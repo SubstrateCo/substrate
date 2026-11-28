@@ -36,7 +36,7 @@ import {
   type RuntimeHarnessHost,
 } from "@substrate/harness-runtime";
 
-import type { AgentInbox, AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
+import type { AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
 import { AgentWorkServerError } from "../server/agent-work-server.ts";
 import { createAgentWorkRuntime } from "./runtime.ts";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -552,7 +552,6 @@ export async function runtimeFixture(
     failOpen?: boolean;
     now?: number;
     agents?: CatalogAgent[];
-    inbox?: AgentInbox;
   } = {},
 ) {
   const path = options.path ?? ":memory:";
@@ -561,7 +560,6 @@ export async function runtimeFixture(
   const accountDirectory = await mkdtemp(join(tmpdir(), "opencode", "agent-work-host-"));
   let now = options.now ?? Date.parse("2026-06-01T10:00:00Z");
   const apps: AppSettings = { organizationId, enabledApps: ["messages", "agents"] };
-  if (options.inbox) apps.enabledApps.push("inbox");
   const messages = new Map<string, AgentSourceMessage>();
   const control = fakeControlPlane(() => now);
   const requestPosts: { method: string; body: unknown }[] = [];
@@ -672,7 +670,7 @@ export async function runtimeFixture(
           harness: agent.harness,
           enabled: agent.enabled,
           disabledApps: agent.disabledApps,
-          substrateGuide: Boolean(options.inbox),
+          substrateGuide: false,
         })),
       }),
     );
@@ -748,7 +746,6 @@ export async function runtimeFixture(
           invalidate: () => {},
         },
         enabledApps: async () => apps.enabledApps,
-        inbox: options.inbox,
         now: () => now,
         log: () => {},
       },

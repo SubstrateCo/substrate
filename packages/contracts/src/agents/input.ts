@@ -6,7 +6,7 @@ import { z } from "zod";
 const id = z.uuid();
 const name = z.string().trim().min(1).max(200);
 /** Optional apps whose Substrate skill and tools an agent can go without. */
-export const agentOptionalAppIds = ["tasks", "crm", "inbox"] as const;
+export const agentOptionalAppIds = ["tasks", "crm"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];
 const disabledApps = z
   .array(z.enum(agentOptionalAppIds))

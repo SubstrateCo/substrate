@@ -11,7 +11,7 @@ test("settings use the available width without clipping app names or controls", 
   await visit(user, undefined, "/settings/organization/apps");
   const content = page.locator('[data-slot="settings-content"]');
   const messages = page.getByRole("region", { name: "Messages", exact: true });
-  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const calendar = page.getByRole("region", { name: "Calendar", exact: true });
   await expect(messages).toBeVisible();
 
   for (const width of [1920, 1280, 900, 390]) {
@@ -21,11 +21,11 @@ test("settings use the available width without clipping app names or controls", 
       const frame = await content.locator("..").boundingBox();
       expect(box!.x - frame!.x).toBeLessThanOrEqual(24);
       expect(frame!.x + frame!.width - box!.x - box!.width).toBeLessThanOrEqual(24);
-      expect((await inbox.boundingBox())!.width).toBeCloseTo(
+      expect((await calendar.boundingBox())!.width).toBeCloseTo(
         (await messages.boundingBox())!.width,
         0,
       );
-      for (const card of [messages, inbox]) {
+      for (const card of [messages, calendar]) {
         const title = card.locator('[data-slot="item-title"]');
         const fits = await title.evaluate((element) => {
           const range = document.createRange();
@@ -38,8 +38,8 @@ test("settings use the available width without clipping app names or controls", 
           "the app card has no horizontal overflow",
         ).toBe(true);
       }
-      const toggle = await inbox.getByRole("switch").boundingBox();
-      const card = await inbox.boundingBox();
+      const toggle = await calendar.getByRole("switch").boundingBox();
+      const card = await calendar.boundingBox();
       expect(toggle!.x + toggle!.width).toBeLessThanOrEqual(card!.x + card!.width);
     }).toPass();
     await captureScreenshot(page, `settings-apps-${width}`, { fullPage: false });

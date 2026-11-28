@@ -27,7 +27,7 @@ test("an organization without settings has only the required apps", async () => 
   expect(await enabledApps(context())).toEqual(["messages", "agents"]);
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(requireAppEnabled(context(), "crm"))).toBeInstanceOf(AppDisabledError);
-  expect(await rejection(requireAppEnabled(context(), "inbox"))).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
 });
 
 test("app rows reject missing organizations", async () => {

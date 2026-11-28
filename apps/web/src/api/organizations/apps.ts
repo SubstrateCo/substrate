@@ -1,4 +1,4 @@
-import type { OrganizationAppId, UserAppId } from "@substrate/contracts/apps";
+import type { OrganizationAppId } from "@substrate/contracts/apps";
 import type { ApiInput } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
@@ -12,9 +12,3 @@ export const updateOrganizationApps = ({
   signal,
 }: ApiInput<{ organizationId: string; enabledApps: OrganizationAppId[] }>) =>
   readResult(api.organizations.apps.$patch({ json: data }, { init: { signal } }));
-
-export const updatePersonalApp = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; appId: UserAppId; enabled: boolean }>) =>
-  readResult(api.organizations.apps.user.$patch({ json: data }, { init: { signal } }));

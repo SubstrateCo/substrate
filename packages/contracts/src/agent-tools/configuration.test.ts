@@ -32,9 +32,13 @@ test("the guide prepends Substrate's instructions, and enabled apps install thei
   const installed = agent.managedSkills.filter((skill) => skill.installed).map((skill) => skill.id);
   expect(installed).toContain("substrate-tasks");
   expect(installed).not.toContain("substrate-inbox");
-  expect(agent.managedSkills.map((skill) => skill.id)).toEqual(
-    startupSkills.map((skill) => skill.id),
-  );
+  expect(agent.managedSkills.map((skill) => skill.id)).toEqual([
+    ...startupSkills.map((skill) => skill.id),
+    "substrate-inbox",
+  ]);
+  expect(agent.managedSkills.find((skill) => skill.id === "substrate-inbox")).toMatchObject({
+    installed: false,
+  });
 });
 
 test("helper folders get no publishing, helper management or local tools", () => {

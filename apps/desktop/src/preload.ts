@@ -17,7 +17,6 @@ import {
 } from "@substrate/contracts/desktop/window";
 import * as windowIPC from "@substrate/contracts/desktop/window-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
-import * as mailIPC from "@substrate/contracts/mail/ipc";
 import {
   realtimeChannel,
   realtimeEventChannel,
@@ -37,10 +36,6 @@ if (process.isMainFrame && window.location.origin === origin) {
   contextBridge.exposeInMainWorld(
     "substrateAttention",
     exposeBridge(attentionIPC.channel, attentionIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
-  );
-  contextBridge.exposeInMainWorld(
-    "substrateMail",
-    exposeBridge(mailIPC.channel, mailIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
   );
   const realtime: RealtimeAPI = {
     ...exposeBridge(realtimeChannel, realtimeIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),

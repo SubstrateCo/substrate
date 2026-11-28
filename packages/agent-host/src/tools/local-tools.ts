@@ -2,9 +2,7 @@ import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
-import { runPrivateInbox } from "../runtime/private-inbox.ts";
 import type { TurnExecutor } from "../runtime/turn-executor.ts";
-import { InboxToolError } from "../tools/inbox-error.ts";
 
 class ToolError extends Error {
   readonly code: string;
@@ -29,24 +27,15 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
 
   async function run(request: LocalToolRequest) {
     const live = liveTurn(request);
-    switch (request.tool) {
-      case "search_inbox":
-      case "read_inbox_message":
-        return runPrivateInbox(context, request, () => deps.executor.live.get(live.turnId));
-      case "save_handoff": {
-        const input = mcpTools.save_handoff.input.parse(request.input);
-        await context.store.handoffs.save(
-          context.organizationId,
-          live.sessionId,
-          live.epoch,
-          input,
-          context.now(),
-        );
-        return { saved: true };
-      }
-      default:
-        throw new ToolError("UNAVAILABLE", "This tool does not run on this desktop.");
-    }
+    const input = mcpTools.save_handoff.input.parse(request.input);
+    await context.store.handoffs.save(
+      context.organizationId,
+      live.sessionId,
+      live.epoch,
+      input,
+      context.now(),
+    );
+    return { saved: true };
   }
 
   return async function handle(request: LocalToolRequest): Promise<WorkspaceApiResult> {
@@ -54,7 +43,7 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
       // SAFETY: tool results are plain JSON objects built above.
       return { success: true, data: (await run(request)) as never };
     } catch (error) {
-      if (error instanceof ToolError || error instanceof InboxToolError)
+      if (error instanceof ToolError)
         return { success: false, error: { code: error.code, message: error.message } };
       return {
         success: false,

@@ -13,12 +13,10 @@ export function organizationRepository(context: RepositoryContext, identity: Ses
   return {
     apps: async (): Promise<AppSettings> => ({
       organizationId: identity.organizationId,
-      enabledApps: await enabledApps(context, identity.userId),
+      enabledApps: await enabledApps(context),
     }),
     updateApps: (apps: Parameters<ReturnType<typeof appRepository>["update"]>[0]) =>
       appRepository(context, identity).update(apps),
-    updateUserApp: (input: Parameters<ReturnType<typeof appRepository>["updateUserApp"]>[0]) =>
-      appRepository(context, identity).updateUserApp(input),
     async summary() {
       const [row] = await context.db
         .select({

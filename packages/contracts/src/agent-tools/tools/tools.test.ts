@@ -5,6 +5,14 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
+test("retired mail tools are not accepted by either tool endpoint", () => {
+  for (const tool of ["search_inbox", "read_inbox_message"]) {
+    expect(mcpCall.safeParse({ ...scope, tool }).success).toBe(false);
+    expect(localToolCall.safeParse({ ...scope, tool, sessionId: "s" }).success).toBe(false);
+    expect(leaseTools("main", ["tasks", "crm"])).not.toContain(tool);
+  }
+});
+
 test("local tools never reach the server and server calls need a turn", () => {
   expect(mcpCall.safeParse({ ...scope, tool: "get_me" }).success).toBe(true);
   expect(mcpCall.safeParse({ ...scope, tool: "save_handoff" }).success).toBe(false);
@@ -27,7 +35,7 @@ test("every tool input rejects unknown keys, so a model cannot supply trusted co
   expect(loose).toEqual([]);
 });
 
-test("routine and helper tools run on the server; the host handles only handoffs and the inbox", () => {
+test("routine and helper tools run on the server; the host handles only handoffs", () => {
   for (const name of ["list_routines", "create_routine", "start_helper", "finish_helper"])
     expect(mcpCall.safeParse({ ...scope, tool: name }).success).toBe(true);
   expect(
@@ -35,24 +43,17 @@ test("routine and helper tools run on the server; the host handles only handoffs
       .filter(([, tool]) => tool.scope === "local")
       .map(([name]) => name)
       .sort(),
-  ).toEqual(["read_inbox_message", "save_handoff", "search_inbox"]);
+  ).toEqual(["save_handoff"]);
 });
 
 test("helpers can only report, and only helpers can report", () => {
-  const main = leaseTools("main", ["inbox"]);
-  const helper = leaseTools("helper", ["inbox"]);
+  const main = leaseTools("main");
+  const helper = leaseTools("helper");
   expect(main).not.toContain("finish_helper");
   expect(main).toContain("start_helper");
-  expect(main).toContain("search_inbox");
+  expect(main).toContain("save_handoff");
   expect(helper).toContain("finish_helper");
-  for (const name of [
-    "start_helper",
-    "message_helper",
-    "create_routine",
-    "save_handoff",
-    "search_inbox",
-    "reply",
-  ])
+  for (const name of ["start_helper", "message_helper", "create_routine", "save_handoff", "reply"])
     expect(helper).not.toContain(name);
   expect(helper).toContain("read_thread");
 });

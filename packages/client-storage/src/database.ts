@@ -9,14 +9,8 @@ export type LocalTransaction = Parameters<Parameters<SqliteRemoteDatabase["trans
 
 const defaultMigrationsDirectory = fileURLToPath(new URL("../migrations/", import.meta.url));
 
-/** SQLite's built-in lower() only folds ASCII. Use the same normalization as the JS query. */
-export function foldSearchText(text: string) {
-  return text.normalize("NFC").toLowerCase().normalize("NFC");
-}
-
-function nodeConnection(path: string, readOnly: boolean) {
-  const db = new DatabaseSync(path, { readOnly });
-  db.function("fold_search", { deterministic: true }, (value) => foldSearchText(String(value)));
+function nodeConnection(path: string) {
+  const db = new DatabaseSync(path);
   const statements = new Map<string, StatementSync>();
   const execute: RemoteCallback = async (query, params, method) => {
     let statement = statements.get(query);
@@ -43,8 +37,6 @@ function nodeConnection(path: string, readOnly: boolean) {
   };
 }
 
-export const openLocalReader = (path: string) => nodeConnection(path, true);
-
 export async function openLocalDatabase(
   path: string,
   migrationsDirectory = defaultMigrationsDirectory,
@@ -52,9 +44,6 @@ export async function openLocalDatabase(
   let connection: ReturnType<typeof nodeConnection>;
   if (typeof Bun !== "undefined") {
     const database = new (await import("bun:sqlite")).Database(path);
-    database.function("fold_search", { deterministic: true }, (value) =>
-      foldSearchText(String(value)),
-    );
     const execute: RemoteCallback = async (query, params, method) => {
       // Cached queries are finalized on close, releasing Windows file locks.
       const statement = database.query(query);
@@ -67,7 +56,7 @@ export async function openLocalDatabase(
       return { rows: method === "get" ? rows[0]! : rows };
     };
     connection = { database: drizzle(execute), close: () => database.close() };
-  } else connection = nodeConnection(path, false);
+  } else connection = nodeConnection(path);
   const { database, close } = connection;
   try {
     await database.run(sql`PRAGMA journal_mode = WAL`);

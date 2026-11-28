@@ -40,10 +40,7 @@ const tools = {
 };
 const catalog = new Map(Object.entries(tools));
 
-const policies = new Map<string, ToolOutputPolicy>([
-  ["read_private", "turn-only"],
-  ["read_archive", "inline"],
-]);
+const policies = new Map<string, ToolOutputPolicy>([["read_archive", "inline"]]);
 
 export const testServer = {
   name: "workspace",

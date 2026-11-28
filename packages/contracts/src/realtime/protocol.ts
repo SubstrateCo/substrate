@@ -30,7 +30,6 @@ export const realtimeDomain = z.enum([
   "notification-preferences",
   "access",
   "organization",
-  "apps",
   "session",
   "agents",
   "agent-work",

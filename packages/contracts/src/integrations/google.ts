@@ -1,6 +1,6 @@
 /**
- * Google products whose grants the Substrate server may hold. Inbox has a separate native
- * desktop grant; Gmail scopes must not be added to this registry.
+ * Google products whose grants the Substrate server may hold.
+ * Gmail scopes must not be added to this registry.
  */
 export const googleProducts = ["calendar"] as const;
 export type GoogleProduct = (typeof googleProducts)[number];

@@ -4,7 +4,6 @@ import {
   createHostApi,
   createServerCall,
   type AgentDirectory,
-  type AgentInbox,
   type AgentWorkRuntime,
   type HarnessPort,
 } from "@substrate/agent-host";
@@ -17,7 +16,6 @@ import type {
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
-import type { MailScope } from "@substrate/contracts/mail/ipc";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import type {
@@ -75,7 +73,6 @@ export function createAgentWorkService(options: {
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
   authority: DesktopSessionAuthority;
   harness: HarnessPort;
-  inbox?(scope: MailScope): AgentInbox;
   accountsDirectory: string;
   migrationsDirectory?: string;
   notify(change: AgentWorkChange): void;
@@ -152,7 +149,6 @@ export function createAgentWorkService(options: {
         server,
         host,
         harness: options.harness,
-        inbox: options.inbox?.({ userId: auth.userId, organizationId: auth.organizationId }),
         agents,
         enabledApps: async () => (await authority.appSettings()).enabledApps,
         now: () => Date.now(),
@@ -283,7 +279,7 @@ export function createAgentWorkService(options: {
         });
       }
       if (event.type !== "change") return;
-      const appsChanged = event.domain === "organization" || event.domain === "apps";
+      const appsChanged = event.domain === "organization";
       if (event.domain === "session" || event.domain === "access" || appsChanged) sessionChanged();
       if (event.domain === "access") void ensure();
       if (event.domain === "agents") {

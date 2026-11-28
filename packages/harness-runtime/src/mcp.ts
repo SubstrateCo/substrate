@@ -1,5 +1,4 @@
 import {
-  mcpOutputOffloadBytes,
   type JsonObject,
   type OffloadedOutput,
   type ToolCallResult,
@@ -178,11 +177,6 @@ async function callTool<Binding>(
     if (file) return file;
     const { data } = result;
     const policy = provider.outputPolicy(name);
-    if (
-      policy === "turn-only" &&
-      (lease.context !== turn || Buffer.byteLength(JSON.stringify(data)) > mcpOutputOffloadBytes)
-    )
-      return unavailable;
     const sequence = (lease.outputs.get(name) ?? 0) + 1;
     const offloaded =
       policy === "offload"

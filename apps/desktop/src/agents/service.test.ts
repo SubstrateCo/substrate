@@ -471,7 +471,7 @@ test("a workspace change during store open closes the stale store before replace
   }
 });
 
-test("agent work reuses the verified session until a session, access, organization or app hint or ready", async () => {
+test("agent work reuses the verified session until a session, access or organization hint or ready", async () => {
   const f = await serviceFixture();
   f.service.start();
   await f.service.call("homedAgents");
@@ -485,15 +485,15 @@ test("agent work reuses the verified session until a session, access, organizati
   await flush();
   expect(f.sessionChecks()).toBe(1);
 
-  for (const domain of ["session", "access", "organization", "apps"] as const) {
+  for (const domain of ["session", "access", "organization"] as const) {
     f.service.onRealtime(change(domain));
     await f.service.call("homedAgents");
   }
   f.service.onRealtime({ version: 1, type: "ready" });
   await f.service.call("homedAgents");
   await flush();
-  expect(f.sessionChecks()).toBe(6);
-  expect(f.memberChecks()).toBe(6);
+  expect(f.sessionChecks()).toBe(5);
+  expect(f.memberChecks()).toBe(5);
 });
 
 test("confirmed session denial blocks access to the previous local runtime", async () => {

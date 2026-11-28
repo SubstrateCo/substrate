@@ -29,6 +29,13 @@
       "when": 1795820969704,
       "tag": "0003_notification_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795881032998,
+      "tag": "0004_minor_skaar",
+      "breakpoints": true
     }
   ]
 }

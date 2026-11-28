@@ -120,13 +120,6 @@ test("downloads and images leave the JSON path", async () => {
   });
 });
 
-test("Inbox results stay in the owner's turn", () => {
-  const { tools } = provider();
-  expect(tools.outputPolicy("search_inbox")).toBe("turn-only");
-  expect(tools.outputPolicy("read_inbox_message")).toBe("turn-only");
-  expect(tools.outputPolicy("list_projects")).toBe("offload");
-});
-
 test("error hints tell the agent when to stop instead of retrying", () => {
   const { tools } = provider();
   expect(tools.errorHint("FORBIDDEN")).toContain("start a new run");

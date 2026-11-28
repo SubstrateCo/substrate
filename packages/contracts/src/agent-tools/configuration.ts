@@ -3,6 +3,7 @@ import type { AppId } from "../apps/index.ts";
 import type { HarnessAgent, HarnessConfiguration } from "../harness-runtime/configuration.ts";
 import { startupInstructions } from "./defaults.ts";
 import { enabledStartupSkills, startupSkills } from "./skills/index.ts";
+import { retiredStartupSkillIds } from "./skills/registry.ts";
 import { leaseTools } from "./tools/index.ts";
 
 /** The agent fields that decide how the runtime runs it. */
@@ -41,10 +42,19 @@ function harnessAgent(
     instructions: agent.substrateGuide
       ? `${startupInstructions({ ...agent, organizationId }, apps)}${agent.instructions}`
       : agent.instructions,
-    managedSkills: startupSkills.map((skill) => ({
-      ...skill,
-      installed: installed.includes(skill),
-    })),
+    managedSkills: [
+      ...startupSkills.map((skill) => ({
+        ...skill,
+        installed: installed.includes(skill),
+      })),
+      ...retiredStartupSkillIds.map((id) => ({
+        id,
+        name: id,
+        description: "",
+        content: "",
+        installed: false,
+      })),
+    ],
     tools: { main: leaseTools("main", apps), helper: leaseTools("helper", apps) },
   };
 }

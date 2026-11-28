@@ -2,9 +2,7 @@ import { entityAccessRules, type EntityType } from "../access/entity-rules.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
-export const optionalAppIds = ["tasks", "crm", "calendar", "inbox"] as const;
-export const userAppIds = ["inbox"] as const;
-export type UserAppId = (typeof userAppIds)[number];
+export const optionalAppIds = ["tasks", "crm", "calendar"] as const;
 export const organizationOptionalAppIds = ["tasks", "crm", "calendar"] as const;
 export type OrganizationOptionalAppId = (typeof organizationOptionalAppIds)[number];
 export type OptionalAppId = (typeof optionalAppIds)[number];
@@ -15,11 +13,6 @@ export const appIds = [...coreAppIds, ...optionalAppIds] as const;
 export type AppId = (typeof appIds)[number];
 export const organizationAppIds = [...coreAppIds, ...organizationOptionalAppIds] as const;
 export type OrganizationAppId = (typeof organizationAppIds)[number];
-export type AppScope = "organization" | "user";
-
-export function appScope(app: AppId): AppScope {
-  return userAppIds.some((id) => id === app) ? "user" : "organization";
-}
 
 export interface AppSettings {
   organizationId: string;
@@ -45,10 +38,3 @@ export const updateApps = appsWorkspace.extend({
       "Core apps must stay enabled and apps must be unique.",
     ),
 });
-
-export const updateUserApp = appsWorkspace
-  .extend({
-    appId: z.enum(userAppIds),
-    enabled: z.boolean(),
-  })
-  .strict();

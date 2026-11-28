@@ -1,7 +1,6 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
 import { crmGuide } from "./crm.ts";
 import type { AppGuide } from "./guide.ts";
-import { inboxGuide } from "./inbox.ts";
 import { messagingSkill } from "./messaging.ts";
 import { searchSkill } from "./search.ts";
 import { tasksGuide } from "./tasks.ts";
@@ -10,7 +9,9 @@ import { tasksGuide } from "./tasks.ts";
  * One guide for each optional app that agents can use. A new app adds its guide here; nothing
  * else in the agent's general instructions names an app.
  */
-export const appGuides: readonly AppGuide[] = [tasksGuide, crmGuide, inboxGuide];
+export const appGuides: readonly AppGuide[] = [tasksGuide, crmGuide];
+
+export const retiredStartupSkillIds = ["substrate-inbox"] as const;
 
 /** The guides of the apps that are enabled, in a fixed order. */
 export function enabledAppGuides(enabledApps: readonly AppId[]) {

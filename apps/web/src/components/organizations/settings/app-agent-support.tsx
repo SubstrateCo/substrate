@@ -2,7 +2,7 @@ import { ItemFooter } from "@/components/ui/item";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Blocks, Sparkles, type LucideIcon } from "lucide-react";
 
-export type AppAgentSupport = { mcp: boolean | "read-only"; skill?: string };
+export type AppAgentSupport = { mcp: boolean; skill?: string };
 
 export function AppAgentSupportFooter({ app, support }: { app: string; support: AppAgentSupport }) {
   if (!support.mcp && !support.skill) return null;
@@ -13,11 +13,7 @@ export function AppAgentSupportFooter({ app, support }: { app: string; support: 
           <SupportIcon
             icon={Blocks}
             label="MCP enabled"
-            description={
-              support.mcp === "read-only"
-                ? `Ask your agent privately about ${app} on its home desktop. Agents have read-only access.`
-                : `Agents can read and change ${app} through MCP tools.`
-            }
+            description={`Agents can read and change ${app} through MCP tools.`}
           />
         )}
         {support.skill && (

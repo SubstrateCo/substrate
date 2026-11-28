@@ -26,7 +26,6 @@
     "better-auth": "catalog:auth",
     "conf": "^16.0.0",
     "electron-updater": "^6.8.11",
-    "entities": "4.5.0",
     "ws": "^8.22.1",
     "zod": "catalog:"
   },
@@ -48,7 +47,6 @@
     ],
     "asar": true,
     "asarUnpack": [
-      "mail-list-worker.mjs",
       "harness-worker-entry.mjs",
       "client-storage-migrations/**",
       "node_modules/**/*"

@@ -33,7 +33,6 @@
         "better-auth": "catalog:auth",
         "conf": "^16.0.0",
         "electron-updater": "^6.8.11",
-        "entities": "4.5.0",
         "ws": "^8.22.1",
         "zod": "catalog:",
       },
@@ -191,7 +190,6 @@
       },
       "devDependencies": {
         "@playwright/test": "catalog:tooling",
-        "@substrate/client-storage": "workspace:*",
         "@tailwindcss/vite": "^4.3.4",
         "@tanstack/router-plugin": "^1.168.48",
         "@types/bun": "catalog:tooling",
@@ -246,10 +244,8 @@
       "dependencies": {
         "@substrate/contracts": "workspace:*",
         "drizzle-orm": "catalog:database",
-        "html-to-text": "^10.0.1",
       },
       "devDependencies": {
-        "@types/html-to-text": "^9.0.4",
         "@types/node": "catalog:tooling",
         "drizzle-kit": "catalog:database",
       },
@@ -1619,8 +1615,6 @@
     "@types/hammerjs": ["@types/hammerjs@2.0.46", "", {}, "sha512-ynRvcq6wvqexJ9brDMS4BnBLzmr0e14d6ZJTEShTBWKymQiHwlAyGu0ZPEFI2Fh1U53F7tN9ufClWM5KvqkKOw=="],
 
     "@types/hast": ["@types/hast@3.0.5", "", { "dependencies": { "@types/unist": "*" } }, "sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g=="],
-
-    "@types/html-to-text": ["@types/html-to-text@9.0.4", "", {}, "sha512-pUY3cKH/Nm2yYrEmDlPR1mR7yszjGx4DrwPjQ702C4/D5CwHuZTgZdIdwPkRbcuhs7BAh2L5rg3CL5cbRiGTCQ=="],
 
     "@types/http-cache-semantics": ["@types/http-cache-semantics@4.2.0", "", {}, "sha512-L3LgimLHXtGkWikKnsPg0/VFx9OGZaC+eN1u4r+OB1XRqH3meBIAVC2zr1WdMH+RHmnRkqliQAOHNJ/E0j/e0Q=="],
 

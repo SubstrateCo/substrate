@@ -137,9 +137,6 @@ export function isSameDay(a: DateInput, b: DateInput) {
   const second = toDate(b);
   return !!first && !!second && first.toDateString() === second.toDateString();
 }
-export function formatMailListDate(value: DateInput, today: DateInput = Date.now()) {
-  return isSameDay(value, today) ? formatTime(value) : formatShortDate(value, today);
-}
 
 export function formatDayLabel(value: DateInput, now: DateInput = Date.now()) {
   const date = toDate(value);

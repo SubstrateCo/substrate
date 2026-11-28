@@ -4,7 +4,6 @@ import { agentWorkTools } from "./agent-work.ts";
 import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
 import { fileTools } from "./files.ts";
-import { inboxTools } from "./inbox.ts";
 import { linkTools } from "./links.ts";
 import { localTools as hostTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
@@ -38,7 +37,7 @@ function required<T extends Record<string, ToolDefinition>>(tools: T, apps: read
 }
 
 type Scoped<T, S extends ToolScope> = { [K in keyof T]: T[K] & { scope: S } };
-const localTools = { ...hostTools, ...required(inboxTools, ["inbox"]) };
+const localTools = hostTools;
 function scoped<T extends Record<string, ToolDefinition>, S extends ToolScope>(
   tools: T,
   scope: S,

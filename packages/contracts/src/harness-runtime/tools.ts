@@ -37,10 +37,8 @@ export interface ToolDescriptor {
  * What the runtime may do with a successful result.
  * offload: inline when small, else written to the session folder and returned as a reference.
  * inline: always inline, never written to the session folder.
- * turn-only: inline only while the call's turn is still bound and the result is small; else the
- * call fails. Never written to the session folder.
  */
-export type ToolOutputPolicy = "offload" | "inline" | "turn-only";
+export type ToolOutputPolicy = "offload" | "inline";
 
 /** One tool call on a session's lease, during a bound turn. */
 export interface ToolCall<Binding> {

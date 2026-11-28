@@ -9,7 +9,6 @@ import {
   CalendarDays,
   Handshake,
   ListTodo,
-  Mail,
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
@@ -36,7 +35,6 @@ export const workspaceApps = [
     to: "/tasks",
     shortcut: "app.tasks",
   },
-  { id: "inbox", label: "Inbox", icon: Mail, to: "/inbox", shortcut: "app.inbox" },
   { id: "crm", label: "CRM", icon: Handshake, to: "/crm", shortcut: "app.crm" },
 
   {

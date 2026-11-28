@@ -69,7 +69,7 @@ test("user definitions do not require organization membership and cannot cross o
     name: "Updated",
     model: "test-model",
     enabled: false,
-    disabledApps: ["crm", "inbox"],
+    disabledApps: ["crm"],
     substrateGuide: false,
   });
   expect(updated).toMatchObject({
@@ -77,11 +77,11 @@ test("user definitions do not require organization membership and cannot cross o
     name: "Updated",
     model: "test-model",
     enabled: false,
-    disabledApps: ["crm", "inbox"],
+    disabledApps: ["crm"],
     substrateGuide: false,
   });
   expect((await owner.list()).agents[0]).toMatchObject({
-    disabledApps: ["crm", "inbox"],
+    disabledApps: ["crm"],
     substrateGuide: false,
   });
 });

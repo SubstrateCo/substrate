@@ -8,7 +8,6 @@ import { createAgentWorkService } from "../agents/service.ts";
 import { sessionTokenCookie } from "../auth/auth-client.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
 import { createHarnessProcess } from "../harness/worker/harness-process.ts";
-import { createMailService } from "../mail/service.ts";
 import {
   createMeetingReminders,
   type CalendarEventTarget,
@@ -35,7 +34,6 @@ export function composeDesktop(options: {
   device: { name: string; platform: string };
   workerEntry: string;
   migrationsDirectory?: string;
-  mailListWorkerEntry?: string;
   emit(channel: string, value: AgentWorkChange | RealtimeUpdate): void;
   showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
   openNotification?: (target: NoticeTarget) => void;
@@ -45,11 +43,9 @@ export function composeDesktop(options: {
   pickWorkspace?: () => Promise<string | null>;
 }) {
   const authority = new DesktopSessionAuthority(options);
-  const mail = createMailService({ ...options, authority });
   const agentWork = createAgentWorkService({
     ...options,
     authority,
-    inbox: mail.forAgent,
     harness: {
       synchronize: () => harness.run("synchronize").then(() => {}),
       execute: (command) => harness.execute(command),
@@ -105,11 +101,6 @@ export function composeDesktop(options: {
     getCookie: () => options.getCookie(),
     emit: (event) => {
       options.emit(realtimeEventChannel, event);
-      if (
-        event.type === "change" &&
-        (event.domain === "access" || event.domain === "organization" || event.domain === "apps")
-      )
-        void mail.stop();
       agentWork.onRealtime(event);
       void meetingReminders?.receive(event);
       if (event.type === "ready") void notifications.connect(notificationOrganization);
@@ -139,9 +130,7 @@ export function composeDesktop(options: {
     },
   };
   const lifecycle = createLifecycle({
-    stopAgentWork: async () => {
-      await Promise.all([agentWork.stop(), mail.stop()]);
-    },
+    stopAgentWork: () => agentWork.stop(),
     closeSessions: () => harness.closeSessions(),
     disposeWorker: () => {
       harness.disconnect();
@@ -153,5 +142,5 @@ export function composeDesktop(options: {
       screen?.deactivate();
     },
   });
-  return { harness, agentWork, realtime, authority, mail, meetingReminders, ...lifecycle };
+  return { harness, agentWork, realtime, authority, meetingReminders, ...lifecycle };
 }

@@ -8,7 +8,6 @@ import { Switch } from "@/components/ui/switch";
 const appLabels: Record<AgentOptionalAppId, string> = {
   tasks: "Tasks",
   crm: "CRM",
-  inbox: "Inbox",
 };
 
 export type WorkingFolder =

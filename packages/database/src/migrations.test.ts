@@ -8,6 +8,52 @@ import { readFileSync } from "node:fs";
 
 const f = setupDatabase();
 
+test("Inbox removal preserves agents and their remaining app preferences", async () => {
+  const migration = readFileSync(
+    new URL("../migrations/0004_minor_skaar.sql", import.meta.url),
+    "utf8",
+  );
+  const backfill = migration
+    .split("--> statement-breakpoint")
+    .find((statement) => statement.includes('UPDATE "user_agents"'));
+  expect(backfill).toBeDefined();
+  const preferences = [["inbox", "crm", "tasks"], ["inbox"], ["crm"], []];
+  await f.db.insert(userAgents).values(
+    preferences.map((disabledApps, index) => ({
+      userId: "alice",
+      name: `Agent ${index}`,
+      instructions: "Keep these instructions.",
+      avatarCode: "100000",
+      harness: "claude" as const,
+      // SAFETY: This seeds the historical app ID that the migration removes.
+      disabledApps: disabledApps as (typeof userAgents.$inferInsert)["disabledApps"],
+    })),
+  );
+  await f.db.execute(sql.raw(backfill!));
+  const remaining: (typeof userAgents.$inferSelect)["disabledApps"][] = [
+    ["crm", "tasks"],
+    [],
+    ["crm"],
+    [],
+  ];
+  expect(
+    await f.db
+      .select({
+        name: userAgents.name,
+        instructions: userAgents.instructions,
+        disabledApps: userAgents.disabledApps,
+      })
+      .from(userAgents)
+      .orderBy(userAgents.name),
+  ).toEqual(
+    remaining.map((disabledApps, index) => ({
+      name: `Agent ${index}`,
+      instructions: "Keep these instructions.",
+      disabledApps,
+    })),
+  );
+});
+
 test("the avatar migration gives existing agents valid looks with readable eyes", async () => {
   const migration = readFileSync(
     new URL("../migrations/0001_agent_avatars.sql", import.meta.url),

@@ -54,10 +54,6 @@ export function realtimeQueryTargets(
   const organizationId = event.organizationId;
   const targets: RealtimeQueryTarget[] = [];
   switch (event.domain) {
-    case "apps":
-      if (organizationId)
-        targets.push({ queryKey: queryKeys.organizationApps(organizationId, userId) });
-      break;
     case "session":
       targets.push({ queryKey: queryKeys.session });
       break;

@@ -1,5 +1,4 @@
 import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
-import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type {
   AgentRequestDelivery,
   AgentSourcesResult,
@@ -142,16 +141,8 @@ export interface AgentDirectory {
   invalidate(): void;
 }
 
-/** The owner's mail, bound to the verified account and organization by the host. */
-export interface AgentInbox {
-  search(q: McpInput<"search_inbox">): Promise<McpOutput<"search_inbox">>;
-  read(q: McpInput<"read_inbox_message">): Promise<McpOutput<"read_inbox_message">>;
-}
-
 export interface HostCapabilities {
   enabledApps?(): Promise<readonly AppId[]>;
-  /** The owner's private inbox. Without it, inbox tools fail as unavailable. */
-  inbox?: AgentInbox;
 }
 
 export interface Clock {

@@ -206,44 +206,6 @@ test("an inline result stays in the turn however large it is", async () => {
   }
 });
 
-test("a turn-only result is returned when small and refused when large, never written", async () => {
-  let data = { text: "small" };
-  const mcp = await connected(async () => ({ success: true, data }));
-  try {
-    mcp.lease.bind(turn);
-    const call = () => mcp.client.callTool({ name: "read_private", arguments: { id: "a" } });
-    expect((await call()).structuredContent).toEqual(data);
-    data = { text: "💌".repeat(3000) };
-    const large = await call();
-    expect(large.isError).toBe(true);
-    expect(text(large)).not.toContain("💌");
-    expect(await readdir(folder)).toEqual([]);
-  } finally {
-    await mcp.close();
-  }
-});
-
-test("a turn-only result is refused when its turn ended during the call", async () => {
-  const release = Promise.withResolvers<void>();
-  const mcp = await connected(async () => {
-    await release.promise;
-    return { success: true, data: { text: "private" } };
-  });
-  try {
-    mcp.lease.bind(turn);
-    const pending = mcp.client.callTool({ name: "read_private", arguments: { id: "a" } });
-    while (!mcp.calls.length) await new Promise((resolve) => setImmediate(resolve));
-    mcp.lease.unbind();
-    mcp.lease.bind({ turnId: crypto.randomUUID(), binding });
-    release.resolve();
-    const result = await pending;
-    expect(result.isError).toBe(true);
-    expect(text(result)).not.toContain("private");
-  } finally {
-    await mcp.close();
-  }
-});
-
 test("an image reaches the model as an image block, not as offloaded JSON", async () => {
   const data = Buffer.alloc(32 * 1024, 7).toString("base64");
   const described = { file: "bug", content: { kind: "image", mimeType: "image/webp" } };

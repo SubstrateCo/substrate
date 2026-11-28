@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./mail": "./src/mail/index.ts",
     "./agent-work": "./src/agent-work/index.ts"
   },
   "scripts": {
@@ -13,11 +12,9 @@
   },
   "dependencies": {
     "@substrate/contracts": "workspace:*",
-    "drizzle-orm": "catalog:database",
-    "html-to-text": "^10.0.1"
+    "drizzle-orm": "catalog:database"
   },
   "devDependencies": {
-    "@types/html-to-text": "^9.0.4",
     "@types/node": "catalog:tooling",
     "drizzle-kit": "catalog:database"
   }
