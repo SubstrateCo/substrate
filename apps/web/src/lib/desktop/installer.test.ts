@@ -1,4 +1,9 @@
-import { browserInstallerPlatform, chooseInstallers, installMode } from "./installer";
+import {
+  browserInstallerPlatform,
+  chooseInstallers,
+  installMode,
+  isMobileBrowser,
+} from "./installer";
 import { describe, expect, test } from "bun:test";
 
 const agents = {
@@ -9,7 +14,22 @@ const agents = {
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   iphone:
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+  android:
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
 };
+
+describe("mobile browser", () => {
+  test.each([
+    ["iPhone", agents.iphone, 5, true],
+    ["Android phone", agents.android, 5, true],
+    ["iPad, which reports a Mac user agent", agents.mac, 5, true],
+    ["Mac", agents.mac, 0, false],
+    ["Windows", agents.windows, 0, false],
+    ["Linux desktop", agents.linux, 0, false],
+  ] as const)("%s is mobile: %p", (_, userAgent, maxTouchPoints, expected) => {
+    expect(isMobileBrowser({ userAgent, maxTouchPoints })).toBe(expected);
+  });
+});
 
 describe("browser installer platform", () => {
   test.each([

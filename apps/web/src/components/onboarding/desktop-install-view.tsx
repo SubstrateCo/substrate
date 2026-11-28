@@ -24,6 +24,7 @@ export function DesktopInstallView({
   error,
   onRetry,
   heading = true,
+  mobile = false,
 }: {
   openHref: string;
   browserLink: LinkProps;
@@ -33,9 +34,10 @@ export function DesktopInstallView({
   error: Error | null;
   onRetry: () => void;
   heading?: boolean;
+  mobile?: boolean;
 }) {
   const loading = mode.kind === "loading";
-  const phone = useMediaQuery("(max-width: 767px)");
+  const phone = useMediaQuery("(max-width: 767px)") || mobile;
   const { title, description } = phone
     ? {
         title: "Continue in your browser",
@@ -86,12 +88,14 @@ export function DesktopInstallView({
         {(!phone || mode.kind === "download") && (
           <InstallPrimaryAction mode={mode} browserLink={browserLink} secondary={phone} />
         )}
-        <Button asChild size="lg" variant="outline">
-          <a href={openHref} rel="noreferrer">
-            <ArrowUpRight aria-hidden="true" />
-            Open Substrate
-          </a>
-        </Button>
+        {!mobile && (
+          <Button asChild size="lg" variant="outline">
+            <a href={openHref} rel="noreferrer">
+              <ArrowUpRight aria-hidden="true" />
+              Open Substrate
+            </a>
+          </Button>
+        )}
         <InstallSecondaryLinks
           mode={mode}
           others={others}

@@ -6,7 +6,12 @@ import type { LinkProps } from "@tanstack/react-router";
 import { DesktopInstallView } from "@/components/onboarding/desktop-install-view";
 import { safeRedirect } from "@/lib/auth/navigation";
 import { desktop } from "@/lib/desktop/identity";
-import { browserInstallerPlatform, chooseInstallers, installMode } from "@/lib/desktop/installer";
+import {
+  browserInstallerPlatform,
+  chooseInstallers,
+  installMode,
+  isMobileBrowser,
+} from "@/lib/desktop/installer";
 import { resourceState } from "@/lib/resource-state";
 import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
 
@@ -19,7 +24,8 @@ export function DesktopInstall({
   browserLink: LinkProps;
   heading?: boolean;
 }) {
-  const release = useQuery(desktopReleaseQueryOptions());
+  const mobile = isMobileBrowser(navigator);
+  const release = useQuery({ ...desktopReleaseQueryOptions(), enabled: !mobile });
   const path = desktopPath.safeParse(safeRedirect(destination));
   const platform = browserInstallerPlatform(navigator);
   const { primary, others } = chooseInstallers(
@@ -34,11 +40,12 @@ export function DesktopInstall({
       openHref={desktopLink(path.success ? path.data : "/messages", desktop.scheme)}
       browserLink={browserLink}
       platform={platform}
-      mode={installMode(resourceState(release).status, primary)}
-      others={others}
-      error={release.error}
+      mode={mobile ? { kind: "browser" } : installMode(resourceState(release).status, primary)}
+      others={mobile ? [] : others}
+      error={mobile ? null : release.error}
       onRetry={() => void release.refetch()}
       heading={heading}
+      mobile={mobile}
     />
   );
 }

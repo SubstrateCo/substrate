@@ -19,6 +19,15 @@ export function browserInstallerPlatform(
   return undefined;
 }
 
+/**
+ * Phones and tablets cannot run the desktop app. iPadOS reports itself as a Mac, so a touch
+ * screen on a Mac user agent marks an iPad.
+ */
+export function isMobileBrowser(browser: Pick<Navigator, "userAgent" | "maxTouchPoints">) {
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(browser.userAgent)) return true;
+  return /Macintosh/i.test(browser.userAgent) && browser.maxTouchPoints > 1;
+}
+
 export function chooseInstallers(
   available: Record<InstallerPlatform, boolean>,
   detected: InstallerPlatform | undefined,

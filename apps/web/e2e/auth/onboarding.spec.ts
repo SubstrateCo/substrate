@@ -131,6 +131,22 @@ test.describe("on a Mac", () => {
   });
 });
 
+test.describe("on a phone", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+  });
+
+  test("downloads offer only the browser, not desktop installers", async ({ page }) => {
+    await page.goto("/download");
+    await expect(
+      page.getByRole("link", { name: "Continue in browser", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Download for / })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open Substrate", exact: true })).toHaveCount(0);
+  });
+});
+
 test("a signed-in visitor skips the welcome page and opens their workspace", async ({
   account,
   client,
