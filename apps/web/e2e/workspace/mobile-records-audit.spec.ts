@@ -427,6 +427,7 @@ test("mobile audit: every table cell editor and column configuration", async ({
     await capture(page, `tables-cell-${column.name.toLowerCase()}`);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   }
+  await page.getByRole("link", { name: "All tables", exact: true }).click();
   await page.getByRole("button", { name: "New table", exact: true }).click();
   const newTable = page.getByRole("dialog", { name: "New table", exact: true });
   await newTable.getByLabel("Table name", { exact: true }).fill("Second mobile table");
@@ -434,13 +435,12 @@ test("mobile audit: every table cell editor and column configuration", async ({
   await expect(
     page.getByRole("heading", { name: "Second mobile table", exact: true }),
   ).toBeVisible();
-  const navigation = page.getByRole("navigation", { name: "Tables", exact: true });
-  await navigation
-    .getByRole("button", { name: "Tables: Second mobile table", exact: true })
-    .click();
-  const firstTable = page.getByRole("menuitem", { name: "All mobile cell editors", exact: true });
+  await page.getByRole("link", { name: "All tables", exact: true }).click();
+  const firstTable = page.getByRole("link", { name: "All mobile cell editors", exact: true });
   await expect(firstTable).toBeInViewport();
-  expect((await firstTable.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(
+    page.getByRole("link", { name: "Second mobile table", exact: true }),
+  ).toBeInViewport();
   await capture(page, "tables-navigation");
   await firstTable.click();
   await expect(

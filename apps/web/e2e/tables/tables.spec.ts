@@ -112,6 +112,31 @@ test("a user creates a table and a blank row without any name or title column", 
   ).toBeVisible();
 });
 
+test("tables opens to a list of tables and opens the chosen one", async ({ account, client }) => {
+  const first = await seeded(account, 2);
+  const second = await seeded(account, 1);
+  const user = await client(account);
+  await visit(user, undefined, "/tables");
+  const list = user.page.getByRole("table");
+  await expect(list.getByRole("link", { name: first.table.name, exact: true })).toBeVisible();
+  await expect(list.getByRole("link", { name: second.table.name, exact: true })).toBeVisible();
+  await expect(user.page.getByRole("heading", { name: first.table.name })).toHaveCount(0);
+  await captureScreenshot(user.page, "tables-list-desktop");
+  await list.getByRole("link", { name: second.table.name, exact: true }).click();
+  await expect(
+    user.page.getByRole("heading", { name: second.table.name, exact: true }),
+  ).toBeVisible();
+  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(1);
+  await captureScreenshot(user.page, "tables-opened-desktop");
+  await user.page.getByRole("link", { name: "All tables", exact: true }).click();
+  await expect(list.getByRole("link", { name: first.table.name, exact: true })).toBeVisible();
+  await user.page.setViewportSize({ width: 390, height: 844 });
+  await captureScreenshot(user.page, "tables-list-mobile");
+  await list.getByRole("link", { name: first.table.name, exact: true }).click();
+  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(2);
+  await captureScreenshot(user.page, "tables-opened-mobile");
+});
+
 test("server pages, filters and saved views work with formatted values", async ({
   account,
   client,
