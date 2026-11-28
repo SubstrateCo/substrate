@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -38,11 +38,7 @@ for (const trigger of ["profile", "session"] as const) {
       (data) => ({ status: "resolved", data }),
       (error: Error) => ({ status: "rejected", error }),
     );
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
-      revalidate: async () => {},
+    const cache = testRealtimeCache(client, {
       batchMs: 5,
     });
     try {
@@ -93,10 +89,7 @@ test("organization refreshes an unobserved route load without rejecting its orig
     (error: Error) => ({ status: "rejected", error }),
   );
   let routed = 0;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routed++;
     },
@@ -141,10 +134,7 @@ test("a late unobserved loader cannot refresh or revalidate a disposed generatio
     retry: false,
     queryFn: () => read(),
   });
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routed = true;
     },
@@ -183,12 +173,7 @@ test("refresh preserves genuine loader failure rather than hiding it", async () 
     queryFn: () => read(),
   });
   const outcome = routeLoad.catch((error: Error) => error);
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const resync = cache.receive({ version: 1, type: "ready" }).catch((error: Error) => error);
     await advanceTimersAsync(0);

@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -26,10 +26,7 @@ test("overlapping timer, focus and visibility reconciliations share one recovery
     queryFn: () => read(),
   });
   const stop = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routes++;
     },
@@ -66,11 +63,7 @@ test("reconciliation skips a full read soon after a fresh one, and reads again o
     queryFn: () => read(),
   });
   const stop = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     reconcileEveryMs: 1000,
   });
   try {
@@ -107,12 +100,7 @@ test("reconciliation skips a full read soon after the socket's ready", async () 
     queryFn: () => read(),
   });
   const stop = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.receive({ version: 1, type: "ready" });
     await cache.reconcile();
@@ -143,12 +131,7 @@ test("resync reads each active query once", async () => {
     observe("session", queryKeys.session),
     observe("release", ["desktop", "release"]),
   ];
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await advanceTimersAsync(0);
     reads.clear();
@@ -173,12 +156,7 @@ test("resync keeps content visible while it rechecks access, then removes it whe
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const pending = cache.resync();
     expect(observer.getCurrentResult().data).toEqual(["formerly visible"]);
@@ -205,12 +183,7 @@ test("reconciliation discovers a committed message without a change hint or reco
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await observer.refetch();
     stored = ["first", "committed without a hint"];
@@ -235,12 +208,7 @@ test("reconciliation clears cached private content after a missed revocation", a
     },
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.reconcile();
     expect(observer.getCurrentResult().data).toBeUndefined();
@@ -268,11 +236,7 @@ test("reconciliation reports failed reads and returns to fresh after recovery", 
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     onHealth: (value) => health.push(value),
   });
   try {
@@ -302,12 +266,7 @@ test("background reconciliation keeps healthy messages visible while the read is
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const pending = cache.reconcile();
     expect(observer.getCurrentResult().data).toEqual(["already visible"]);
@@ -333,12 +292,7 @@ test("reconciliation clears revoked messages when a request already in flight fa
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const fetching = observer.refetch();
     const pending = cache.reconcile();
@@ -373,12 +327,7 @@ test("reconciliation keeps unmounted history cached but stale, so its next view 
     queryFn: async () => [],
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.reconcile();
     expect(observer.getCurrentResult().data).toEqual([]);

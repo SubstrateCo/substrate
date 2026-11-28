@@ -4,7 +4,7 @@ import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query
 
 import { messagePageOptions } from "../context/links";
 import { queryKeys } from "../keys";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -44,12 +44,7 @@ test("an access recheck keeps the history page shown as placeholder until a deni
     placeholderData: (previous, query) =>
       prefix.every((part, index) => query?.queryKey[index] === part) ? previous : undefined,
   });
-  const cache = createRealtimeCache({
-    queryClient: client,
-    userId: "user",
-    organizationId: "org",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     expect(observer.getCurrentResult().data).toEqual(["private history"]);
     const reset = cache.receive(access());
@@ -87,12 +82,7 @@ test("an access recheck keeps a message context placeholder until a denial clear
     queryFn: async () => [page("one")],
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    userId: "user",
-    organizationId: "org",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await observer.refetch();
     observer.setOptions({

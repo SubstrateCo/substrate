@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -40,10 +40,7 @@ for (const observed of [false, true]) {
     });
     const unsubscribeProjects = projectsObserver.subscribe(() => {});
     const routed: string[][] = [];
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
+    const cache = testRealtimeCache(client, {
       revalidate: async () => {
         routed.push(await client.query(opts));
       },
@@ -87,10 +84,7 @@ test("ready routes with the session read that this load started, without a secon
   };
   const original = client.query(opts);
   const routed: string[][] = [];
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routed.push(await client.query(opts));
     },
@@ -128,10 +122,7 @@ for (const outcome of ["failure", "disposal"] as const) {
     await client.query(opts);
     client.setQueryData(queryKeys.session, ["old session"], { updatedAt: loadedEarlier() });
     let routed = false;
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
+    const cache = testRealtimeCache(client, {
       revalidate: async () => {
         routed = true;
       },
@@ -170,10 +161,7 @@ test("ready resync ignores a canceled page that has been replaced by another vis
   });
   const unsubscribeOld = oldObserver.subscribe(() => {});
   let routed = false;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routed = true;
     },
@@ -232,11 +220,7 @@ test("ready waits for the reads of this load without repeating them, and reads e
     }),
   ].map((observer) => observer.subscribe(() => {}));
   const health: string[] = [];
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     onHealth: (value) => health.push(value),
   });
   try {
@@ -283,11 +267,7 @@ for (const trigger of ["tasks", "messaging"] as const) {
       queryFn: ({ signal }) => read(signal),
     });
     const unsubscribe = observer.subscribe(() => {});
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
-      revalidate: async () => {},
+    const cache = testRealtimeCache(client, {
       batchMs: 5,
     });
     try {
@@ -333,11 +313,7 @@ for (const domain of ["messaging", "context"] as const) {
       queryFn: () => read(),
     });
     const unsubscribe = observer.subscribe(() => {});
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
-      revalidate: async () => {},
+    const cache = testRealtimeCache(client, {
       batchMs: 5,
     });
     try {
@@ -378,11 +354,7 @@ test("refresh retains loaded content until the replacement request completes", a
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -423,10 +395,7 @@ test("disposed generation cancels private work and cannot restart it or revalida
     queryFn: ({ signal }) => read(signal),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routed = true;
     },
@@ -462,11 +431,7 @@ test("a plain thread reply refreshes related discussion counts without reference
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -505,12 +470,7 @@ test("ready keeps harness reads that have not failed and retries failed ones", a
   const loaded = new QueryObserver(client, { queryKey: loadedKey, queryFn: () => readLoaded() });
   const failed = new QueryObserver(client, { queryKey: failedKey, queryFn: () => readFailed() });
   const unsubscribe = [loaded.subscribe(() => {}), failed.subscribe(() => {})];
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await advanceTimersAsync(0);
     await cache.receive({ version: 1, type: "ready" });

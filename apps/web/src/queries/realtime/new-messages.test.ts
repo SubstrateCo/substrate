@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { messagesQueryOptions } from "../messaging/options";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import type { MessageTarget } from "@/api/context/links";
 import type { listMessages, Message } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
@@ -35,11 +35,7 @@ function fixture({ stored, threadId }: { stored: Message[]; threadId?: string })
     const index = stored.findIndex((message) => message.id === data.afterMessageId);
     return stored.slice(index + 1).slice(-50);
   }) as typeof listMessages;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
     loadMessages: load,
   });
@@ -169,11 +165,7 @@ function replyFixture(rootCounts: number[]) {
     },
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
     loadTarget: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);

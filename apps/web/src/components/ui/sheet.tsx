@@ -10,14 +10,6 @@ function Sheet({ ...props }: React.ComponentProps<typeof Dialog.Root>) {
   return <Dialog.Root data-slot="sheet" {...props} />;
 }
 
-function SheetTrigger({ ...props }: React.ComponentProps<typeof Dialog.Trigger>) {
-  return <Dialog.Trigger data-slot="sheet-trigger" {...props} />;
-}
-
-function SheetClose({ ...props }: React.ComponentProps<typeof Dialog.Close>) {
-  return <Dialog.Close data-slot="sheet-close" {...props} />;
-}
-
 function SheetPortal({ ...props }: React.ComponentProps<typeof Dialog.Portal>) {
   return <Dialog.Portal data-slot="sheet-portal" {...props} />;
 }
@@ -85,29 +77,6 @@ function SheetContent({
   );
 }
 
-function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-header"
-      className={cn("flex shrink-0 flex-col gap-0.5 p-4", className)}
-      {...props}
-    />
-  );
-}
-
-function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-footer"
-      className={cn(
-        "mt-auto flex shrink-0 flex-col gap-2 p-4 max-sm:[&_button]:h-auto max-sm:[&_button]:min-h-11 max-sm:[&_button]:whitespace-normal",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof Dialog.Title>) {
   return (
     <Dialog.Title
@@ -121,26 +90,4 @@ function SheetTitle({ className, ...props }: React.ComponentProps<typeof Dialog.
   );
 }
 
-function SheetDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof Dialog.Description>) {
-  return (
-    <Dialog.Description
-      data-slot="sheet-description"
-      className={cn("text-sm wrap-anywhere text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-export {
-  Sheet,
-  SheetTrigger,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetFooter,
-  SheetTitle,
-  SheetDescription,
-};
+export { Sheet, SheetContent, SheetTitle };

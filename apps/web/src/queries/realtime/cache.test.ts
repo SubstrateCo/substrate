@@ -6,7 +6,8 @@ import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query
 import type { SearchInput } from "../context/search";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
-import { createRealtimeCache, realtimeQueryTargets } from "./cache";
+import { realtimeQueryTargets } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -26,12 +27,7 @@ for (const domain of ["messaging", "notifications", "agent-work", "access"] as c
     const other = queryKeys.attention("other");
     client.setQueryData(key, { count: 6 });
     client.setQueryData(other, { count: 9 });
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
-      revalidate: async () => {},
-    });
+    const cache = testRealtimeCache(client);
     try {
       await cache.receive(change(domain));
       await advanceTimersAsync(100);
@@ -57,12 +53,7 @@ test("a preference hint refreshes every notification setting of this user only",
     queryKeys.agents("user"),
   ];
   for (const key of [...refreshed, ...untouched]) client.setQueryData(key, {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.receive(change("notification-preferences"));
     await advanceTimersAsync(100);
@@ -87,11 +78,7 @@ test("a task hint during an in-flight read stays stale when its panel becomes hi
   };
   const observer = new QueryObserver(client, options);
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -128,11 +115,7 @@ for (const domain of ["context", "profile"] as const) {
         queryFn: () => read(),
       });
       const unsubscribe = observer.subscribe(() => {});
-      const cache = createRealtimeCache({
-        queryClient: client,
-        organizationId: "org",
-        userId: "user",
-        revalidate: async () => {},
+      const cache = testRealtimeCache(client, {
         batchMs: 5,
       });
       try {
@@ -171,12 +154,7 @@ test("access resets clear hidden task data without issuing hidden reads", async 
   });
   const unsubscribe = observer.subscribe(() => {});
   client.setQueryData(key, ["private"]);
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const reset = cache.receive(change("access"));
     expect(client.getQueryData(key)).toBeUndefined();
@@ -229,12 +207,7 @@ test("access hints reload the viewer's role in the organization summary", async 
     queryFn: async () => ({ role: "member" }),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.receive(change("access"));
     expect(client.getQueryData(key)).toEqual({ role: "member" });
@@ -488,11 +461,7 @@ test("a new-message hint reads history once and loaded message context not at al
     observe(queryKeys.messageReactions("org", "conversation", "message"), "reactions"),
     observe([...queryKeys.context("org"), "message-pages", "conversation", ["m1", "m2"]], "pages"),
   ];
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -761,12 +730,7 @@ test("an access change drops the owner's cached agent work for that workspace on
   const local = queryKeys.agentWorkTurnEvents("user", "org", "turn");
   const elsewhere = queryKeys.agentWorkNeedsYou("user", "other");
   for (const key of [here, local, elsewhere]) client.setQueryData(key, { requests: [] });
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.receive(change("access"));
     expect(client.getQueryData(here)).toBeUndefined();
@@ -800,11 +764,7 @@ test("conversation hints refresh root and reply targets without crossing convers
     });
   });
   const unsubscribes = observers.map((observer) => observer.subscribe(() => {}));
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -846,11 +806,7 @@ test("conversation hints refresh only matching mounted context pages, with a bro
     });
   });
   const unsubscribes = observers.map((observer) => observer.subscribe(() => {}));
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -895,11 +851,7 @@ test("task activity and related context refresh; message changes refresh active 
     });
     const unsubscribe = observer.subscribe(() => {});
     for (const key of Object.values(keys)) client.setQueryData(key, ["existing"]);
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
-      revalidate: async () => {},
+    const cache = testRealtimeCache(client, {
       batchMs: 5,
     });
     await cache.receive(change(domain));
@@ -925,10 +877,7 @@ test("access clears private organization and harness data before revalidation, p
   client.setQueryData(harnessKey, "private config");
   client.setQueryData(otherKey, "other");
   let revalidated = 0;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       expect(client.getQueryData(privateKey)).toBeUndefined();
       expect(client.getQueryData(harnessKey)).toBeUndefined();
@@ -976,11 +925,7 @@ test("context changes refetch known context families only, leaving notifications
     });
   });
   const unsubscribes = observers.map((observer) => observer.subscribe(() => {}));
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -1006,11 +951,7 @@ test("task edits refresh titles shown by message links and existing notification
   client.setQueryData(linked, [{ links: [{ entityId: "task", title: "Old task title" }] }]);
   client.setQueryData(plain, [{ links: [] }]);
   client.setQueryData(notifications, [{ title: "Old task title" }]);
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   await cache.receive(change("tasks"));
@@ -1048,11 +989,7 @@ test("a task hint refreshes one mounted fifty-message context page, and a denied
   const unsubscribe = observer.subscribe(() => {});
   await observer.refetch();
   expect(reads).toBe(1);
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -1081,11 +1018,7 @@ test("duplicate changes coalesce and ready resyncs cached state", async () => {
   const client = new QueryClient();
   const key = queryKeys.projects("org");
   client.setQueryData(key, []);
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   const event = change("tasks");
@@ -1134,11 +1067,7 @@ test("changes during a slow refresh share one follow-up snapshot", async () => {
     queryFn: () => readThread(),
   });
   const unsubscribeThread = threadObserver.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
+  const cache = testRealtimeCache(client, {
     batchMs: 5,
   });
   try {
@@ -1183,11 +1112,7 @@ for (const scenario of ["after", "settled", "before", "none"] as const) {
       queryFn: () => read(),
     });
     const unsubscribe = observer.subscribe(() => {});
-    const cache = createRealtimeCache({
-      queryClient: client,
-      organizationId: "org",
-      userId: "user",
-      revalidate: async () => {},
+    const cache = testRealtimeCache(client, {
       batchMs: 5,
     });
     const localRead = () => void client.invalidateQueries({ queryKey: key });
@@ -1215,10 +1140,7 @@ test("a later ready resyncs: it drops private values first, and health follows t
   const key = queryKeys.projects("org");
   const health: string[] = [];
   let fail = false;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       if (fail) throw new Error("route load failed");
     },

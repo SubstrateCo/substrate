@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -34,12 +34,7 @@ test("forbidden resets preserve mounted observers for a later authorized ready r
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.forbidden();
     expect(observer.getCurrentResult().data).toBeUndefined();
@@ -72,12 +67,7 @@ test("access resets mounted queries without detaching the view, then clears revo
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.receive(access());
     expect(observer.getCurrentResult().data).toEqual(["newly granted project"]);
@@ -110,12 +100,7 @@ test("access events keep mounted data on screen while it is read again", async (
     },
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const first = cache.receive(access());
     await advanceTimersAsync(0);
@@ -147,12 +132,7 @@ test("any denied read clears its data, within the connected workspace only", asy
   };
   client.setQueryData(own, ["private project"]);
   client.setQueryData(other, ["other workspace project"]);
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const read = (queryKey: readonly unknown[]) =>
       client.query({ queryKey, queryFn: denied, retry: false, staleTime: 0 }).catch(() => {});
@@ -184,12 +164,7 @@ test("revocation clears reactor pages without replacing their infinite-query sha
   const unsubscribe = observer.subscribe((result) => {
     seen.push(result.data);
   });
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     await cache.receive(access());
     expect(observer.getCurrentResult().data).toBeUndefined();
@@ -221,12 +196,7 @@ test("a later revocation cancels a slow access reset and cannot be overwritten b
     queryFn: () => read(),
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
-    revalidate: async () => {},
-  });
+  const cache = testRealtimeCache(client);
   try {
     const first = cache.receive(access());
     await advanceTimersAsync(0);
@@ -254,10 +224,7 @@ test("an access event during route revalidation clears newly loaded private data
   client.setQueryData(key, ["private project"]);
   const route = Promise.withResolvers<void>();
   let routes = 0;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routes++;
       if (routes === 1) await route.promise;

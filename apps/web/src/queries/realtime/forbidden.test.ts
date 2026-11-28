@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { createRealtimeCache } from "./cache";
+import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -19,10 +19,8 @@ test("forbidden without an access event evicts private workspace, session, and a
   client.setQueryData(agents, ["agent"]);
   client.setQueryData(queryKeys.session, { user: "user" });
   let routed = false;
-  const cache = createRealtimeCache({
-    queryClient: client,
+  const cache = testRealtimeCache(client, {
     organizationId: "removed",
-    userId: "user",
     revalidate: async () => {
       expect(client.getQueryData(privateKey)).toBeUndefined();
       expect(client.getQueryData(agents)).toBeUndefined();
@@ -42,10 +40,7 @@ test("disposed generation cannot invalidate or route for delayed events", async 
   const key = queryKeys.projects("org");
   client.setQueryData(key, ["existing"]);
   let routed = false;
-  const cache = createRealtimeCache({
-    queryClient: client,
-    organizationId: "org",
-    userId: "user",
+  const cache = testRealtimeCache(client, {
     revalidate: async () => {
       routed = true;
     },
