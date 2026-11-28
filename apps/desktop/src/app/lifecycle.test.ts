@@ -1,4 +1,4 @@
-import { createLifecycle } from "./lifecycle.ts";
+import { createLifecycle, settleWithin } from "./lifecycle.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -43,4 +43,14 @@ test("shutdown still disposes the worker if session close fails", async () => {
   });
   await rejects(lifecycle.shutdown(), /closed/);
   expect(disposed).toBe(true);
+});
+
+test("a quit stops waiting for a shutdown that does not finish by the deadline", async () => {
+  const hung = new Promise<void>(() => {});
+  expect(await settleWithin(hung, 20)).toBe("timed-out");
+});
+
+test("a quit reports a shutdown that finishes or fails before the deadline", async () => {
+  expect(await settleWithin(Promise.resolve(), 1_000)).toBe("settled");
+  expect(await settleWithin(Promise.reject(new Error("closed")), 1_000)).toBe("settled");
 });

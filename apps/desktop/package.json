@@ -46,6 +46,10 @@
       "**/*"
     ],
     "asar": true,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "afterPack": "./scripts/after-pack.mjs",
     "asarUnpack": [
       "harness-worker-entry.mjs",
       "client-storage-migrations/**",

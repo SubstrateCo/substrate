@@ -13,6 +13,7 @@ import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
 import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
+import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
@@ -224,7 +225,18 @@ function main() {
         ]);
       else app.setAsDefaultProtocolClient(desktopScheme);
     }
+    let updating = false;
+    let relaunching = false;
     app.on("second-instance", (_event, argv) => {
+      // This app is closing and still holds the single-instance lock. Start again once it exits,
+      // with the new launch's arguments, instead of showing a window that is about to close.
+      if (quitting) {
+        if (!updating && !relaunching) {
+          relaunching = true;
+          app.relaunch({ args: argv.slice(1) });
+        }
+        return;
+      }
       acceptLinks(argv);
       showWindow();
     });
@@ -232,27 +244,27 @@ function main() {
       if (process.platform !== "darwin") app.quit();
     });
     let shutdownComplete = false;
+    async function finishShutdown() {
+      mainWindow?.hide();
+      tray?.destroy();
+      tray = undefined;
+      const shutdown = services?.shutdown().catch(console.error) ?? Promise.resolve();
+      if ((await settleWithin(shutdown, quitShutdownDeadlineMs)) === "timed-out")
+        console.warn("Shutdown did not finish in time. Quitting.");
+      shutdownComplete = true;
+    }
     // The update installer replaces the app as soon as it quits. Finish the same shutdown first,
     // so before-quit does not hold the old version open while the installer runs.
     async function shutdownForUpdate() {
       quitting = true;
-      try {
-        await services?.shutdown();
-      } finally {
-        shutdownComplete = true;
-      }
+      updating = true;
+      await finishShutdown();
     }
     app.on("before-quit", (event) => {
       quitting = true;
       if (shutdownComplete || !services) return;
       event.preventDefault();
-      void services
-        .shutdown()
-        .catch(console.error)
-        .finally(() => {
-          shutdownComplete = true;
-          app.quit();
-        });
+      void finishShutdown().finally(() => app.quit());
     });
     void app
       .whenReady()

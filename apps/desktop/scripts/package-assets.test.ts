@@ -1,8 +1,12 @@
 import { writeHarnessWorkerLoader } from "./harness-worker.ts";
-import { stageInstalledPackages } from "./package-assets.ts";
+import {
+  bundleLaunchPackage,
+  stageInstalledPackages,
+  thirdPartyNotices,
+} from "./package-assets.ts";
 import { afterEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,6 +40,7 @@ interface Manifest {
   peerDependenciesMeta?: Record<string, { optional: boolean }>;
   exports?: Record<string, string>;
   main?: string;
+  bin?: string | Record<string, string>;
 }
 async function installed(
   directory: string,
@@ -277,6 +282,86 @@ test("a shared dependency is copied once at the top level and conflicting versio
   expect(await resolved("outer", "nested")).toBe("2.0.0");
   expect(await resolved("outer", "parser")).toBe("2.0.0");
   expect(await resolved("outer/node_modules/nested", "parser")).toBe("1.0.0");
+});
+
+async function esmAdapter(f: Awaited<ReturnType<typeof fixture>>) {
+  const adapter = await installed(f.source, "@scope/adapter", {
+    dependencies: { helper: "1" },
+  });
+  const manifest = JSON.parse(await readFile(join(adapter, "package.json"), "utf8"));
+  await writeFile(
+    join(adapter, "package.json"),
+    JSON.stringify({
+      ...manifest,
+      type: "module",
+      license: "Apache-2.0",
+      bin: { adapter: "./dist/index.js" },
+    }),
+  );
+  await asset(
+    adapter,
+    "dist/index.js",
+    'import { message } from "helper";\nconsole.log(message);\n',
+  );
+  await asset(adapter, "dist/index.js.map", "{}");
+  await asset(adapter, "LICENSE", "adapter license text");
+  const helper = await installed(f.source, "helper", { main: "lib/index.mjs" }, "2.1.0");
+  await asset(helper, "lib/index.mjs", 'export const message = "helper ran";\n');
+  await asset(helper, "LICENSE.md", "helper license text");
+  await stageInstalledPackages({
+    names: ["@scope/adapter"],
+    fromDirectory: f.source,
+    nodeModulesDirectory: f.output,
+  });
+  return join(f.output, "@scope/adapter");
+}
+
+test("a launch package ships its bin as one bundled script that runs without node_modules", async () => {
+  const f = await fixture();
+  const staged = await esmAdapter(f);
+  const destination = join(f.root, "app", "node_modules", "@scope/adapter");
+  expect(await bundleLaunchPackage(staged, destination)).toBe("1.0.0");
+  expect((await readdir(destination, { recursive: true })).sort()).toEqual(
+    ["LICENSE", "dist", join("dist", "index.js"), "package.json"].sort(),
+  );
+  const manifest = JSON.parse(await readFile(join(destination, "package.json"), "utf8"));
+  expect(manifest).toEqual({
+    name: "@scope/adapter",
+    version: "1.0.0",
+    license: "Apache-2.0",
+    type: "module",
+    bin: { adapter: "./dist/index.js" },
+  });
+  // Resolve the script the way harness-runtime detect.ts does, then run it with no dependencies on disk.
+  const manifestPath = createRequire(join(f.root, "app", "entry.mjs")).resolve(
+    "@scope/adapter/package.json",
+  );
+  const run = Bun.spawnSync([process.execPath, join(dirname(manifestPath), manifest.bin.adapter)]);
+  expect({ exitCode: run.exitCode, stdout: run.stdout.toString().trim() }).toEqual({
+    exitCode: 0,
+    stdout: "helper ran",
+  });
+});
+
+test("a CommonJS launch script fails bundling rather than shipping an ESM file it cannot load", async () => {
+  const f = await fixture();
+  await installed(f.source, "cjs-adapter", { bin: "lib/index.js" });
+  await stageInstalledPackages({
+    names: ["cjs-adapter"],
+    fromDirectory: f.source,
+    nodeModulesDirectory: f.output,
+  });
+  expect(
+    bundleLaunchPackage(join(f.output, "cjs-adapter"), join(f.root, "app", "cjs-adapter")),
+  ).rejects.toThrow("Launch script must be an ES module: cjs-adapter lib/index.js.");
+});
+
+test("third-party notices list every staged package with its license text", async () => {
+  const f = await fixture();
+  await esmAdapter(f);
+  const notices = await thirdPartyNotices(f.output);
+  expect(notices).toContain("@scope/adapter@1.0.0 (Apache-2.0)\n\nadapter license text");
+  expect(notices).toContain("helper@2.1.0\n\nhelper license text");
 });
 
 test("worker bootstrap loads the unpacked entry rather than an ASAR virtual path", async () => {

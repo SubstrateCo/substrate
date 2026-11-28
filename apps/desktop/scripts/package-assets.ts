@@ -1,6 +1,6 @@
-import { cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { z } from "zod";
 
 const manifestSchema = z.object({
@@ -196,4 +196,105 @@ export async function stageInstalledPackages(options: {
   for (const [name, source] of roots)
     versions[name] = await install(name, source, [top], new Set());
   return versions;
+}
+
+const launchManifestSchema = z.object({
+  name: z.string(),
+  version: z.string(),
+  license: z.string().optional(),
+  type: z.string().optional(),
+  bin: z.union([z.string(), z.record(z.string(), z.string())]),
+});
+const launchScriptsSchema = z.union([
+  z.string().transform((path) => [path]),
+  z.record(z.string(), z.string()).transform((paths) => Object.values(paths)),
+]);
+const licenseFile = /^(licen[cs]e|notice|copying|thirdpartynotice)/i;
+
+async function licenseFiles(directory: string) {
+  return (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && licenseFile.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/**
+ * Ship a staged package that runs as its own process as its bin scripts alone, each bundled with
+ * its dependencies into one file at the same path, beside its license files and a manifest with no
+ * dependencies. Thousands of small package files make Windows installs and updates slow.
+ */
+export async function bundleLaunchPackage(source: string, destination: string) {
+  const manifest = launchManifestSchema.parse(
+    JSON.parse(await readFile(join(source, "package.json"), "utf8")),
+  );
+  const scripts = new Set(launchScriptsSchema.parse(manifest.bin));
+  for (const script of scripts) {
+    const path = normalize(script);
+    if (!(path.endsWith(".mjs") || (manifest.type === "module" && path.endsWith(".js"))))
+      throw new Error(`Launch script must be an ES module: ${manifest.name} ${script}.`);
+    const output = join(destination, path);
+    if (!confined(destination, output)) throw new Error(`Unsafe launch script: ${script}.`);
+    const result = await Bun.build({
+      entrypoints: [join(source, path)],
+      outdir: dirname(output),
+      naming: basename(output),
+      target: "node",
+      format: "esm",
+    });
+    if (!result.success)
+      throw new AggregateError(result.logs, `Launch package bundle failed: ${manifest.name}.`);
+  }
+  for (const name of await licenseFiles(source))
+    await cp(join(source, name), join(destination, name));
+  const { name, version, license, type, bin } = manifest;
+  await writeFile(
+    join(destination, "package.json"),
+    JSON.stringify({ name, version, license, type, bin }, null, 2) + "\n",
+  );
+  return version;
+}
+
+function confined(root: string, path: string) {
+  const from = relative(root, path);
+  return from !== "" && !isAbsolute(from) && from !== ".." && !from.startsWith(`..${sep}`);
+}
+
+/** License texts of every package under a staged node_modules, for the code bundles inline. */
+export async function thirdPartyNotices(nodeModulesDirectory: string) {
+  const notices = new Map<string, string>();
+  async function visit(directory: string) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const path = join(directory, entry.name);
+      if (entry.name.startsWith("@")) {
+        await visit(path);
+        continue;
+      }
+      const manifest = launchManifestSchema
+        .pick({ name: true, version: true, license: true })
+        .parse(JSON.parse(await readFile(join(path, "package.json"), "utf8")));
+      const id = `${manifest.name}@${manifest.version}`;
+      if (!notices.has(id)) {
+        const texts = await Promise.all(
+          (await licenseFiles(path)).map((name) => readFile(join(path, name), "utf8")),
+        );
+        const heading = manifest.license ? `${id} (${manifest.license})` : id;
+        notices.set(id, [heading, ...texts.map((text) => text.trim())].join("\n\n"));
+      }
+      const nested = join(path, "node_modules");
+      if (
+        await stat(nested).then(
+          (info) => info.isDirectory(),
+          () => false,
+        )
+      )
+        await visit(nested);
+    }
+  }
+  await visit(nodeModulesDirectory);
+  return [...notices.keys()]
+    .sort()
+    .map((id) => notices.get(id))
+    .join(`\n\n${"-".repeat(80)}\n\n`)
+    .concat("\n");
 }

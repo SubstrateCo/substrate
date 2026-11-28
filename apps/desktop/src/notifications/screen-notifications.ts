@@ -34,7 +34,6 @@ export function setupScreenNotifications(options: {
   return {
     center,
     store,
-    activate: () => overlay.ensure(),
     deactivate: () => overlay.destroy(),
   };
 }

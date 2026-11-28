@@ -1,19 +1,29 @@
-import { stageInstalledPackages } from "./package-assets.ts";
-import { cp, lstat, mkdir, realpath, symlink, unlink, writeFile } from "node:fs/promises";
+import {
+  bundleLaunchPackage,
+  stageInstalledPackages,
+  thirdPartyNotices,
+} from "./package-assets.ts";
+import { cp, lstat, mkdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ACP adapters run as their own Node processes, so they ship as real package folders.
-// @modelcontextprotocol/server stays external with the ACP SDK: its fromMcpServer must get an
-// McpServer from the same copy it imports, not one bundled into the worker.
-const harnessWorkerExternals = [
-  "@agentclientprotocol/sdk",
-  "@modelcontextprotocol/sdk",
-  "@modelcontextprotocol/server",
+// ACP adapters and the skills CLI run as their own Node processes. harness-runtime finds them by
+// package name from the worker (acp/detect.ts, skill-packages.ts), so they ship as package folders.
+const harnessLaunchPackages = [
   "@agentclientprotocol/claude-agent-acp",
   "@agentclientprotocol/codex-acp",
   "skills",
 ] as const;
+// The worker bundles these. The ACP SDK's fromMcpServer must get an McpServer from the copy it
+// imports, and one bundle holds one copy. They are staged only for their license notices.
+const harnessWorkerPackages = [
+  "@agentclientprotocol/sdk",
+  "@modelcontextprotocol/sdk",
+  "@modelcontextprotocol/server",
+] as const;
+const harnessRuntimeDirectory = fileURLToPath(
+  new URL("../../../packages/harness-runtime/", import.meta.url),
+);
 
 // The adapters' bundled agent CLIs. Substrate always launches an adapter with its cliEnv set to
 // the user's CLI (inspectAgent in packages/harness-runtime/src/acp/detect.ts), and the adapters resolve these
@@ -36,13 +46,40 @@ const harnessWorkerExcludedPackages = [
   "@anthropic-ai/claude-agent-sdk-win32-x64",
 ] as const;
 
+/**
+ * Stage the launch packages' installed graph, then ship each as its bundled scripts. Returns
+ * their versions for the app manifest, so packaging includes exactly these folders.
+ */
 export async function stageHarnessProductionAssets(outdir: string) {
-  return stageInstalledPackages({
-    names: harnessWorkerExternals,
-    exclude: harnessWorkerExcludedPackages,
-    fromDirectory: fileURLToPath(new URL("../../../packages/harness-runtime/", import.meta.url)),
-    nodeModulesDirectory: join(outdir, "node_modules"),
-  });
+  // A fixed folder: bundles name their source paths in comments, so the same sources give the
+  // same bytes, and differential updates download less.
+  const staging = fileURLToPath(new URL("../.harness-staging/", import.meta.url));
+  await rm(staging, { recursive: true, force: true });
+  try {
+    const staged = join(staging, "node_modules");
+    const versions = await stageInstalledPackages({
+      names: [...harnessLaunchPackages, ...harnessWorkerPackages],
+      exclude: harnessWorkerExcludedPackages,
+      fromDirectory: harnessRuntimeDirectory,
+      nodeModulesDirectory: staged,
+    });
+    const launchVersions: Record<string, string> = {};
+    for (const name of harnessLaunchPackages) {
+      const version = await bundleLaunchPackage(
+        join(staged, name),
+        join(outdir, "node_modules", name),
+      );
+      if (version !== versions[name]) throw new Error(`Staged ${name} changed version.`);
+      launchVersions[name] = version;
+    }
+    await writeFile(
+      join(outdir, "harness-third-party-notices.txt"),
+      await thirdPartyNotices(staged),
+    );
+    return launchVersions;
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
 }
 
 export async function writeHarnessWorkerLoader(outdir: string) {
@@ -70,8 +107,8 @@ export async function bundleHarnessWorker(
     naming: "harness-worker-entry.mjs",
     target: "node",
     format: "esm",
-    // Native SDKs resolve their own companion executables/assets relative to their modules.
-    external: [...harnessWorkerExternals],
+    // No externals: production ships launch packages only as their bin scripts. The worker
+    // finds those by path at run time, and bundles any library it imports, such as skills.
   });
   if (!result.success)
     throw new AggregateError(result.logs, "Desktop harness worker bundle failed.");
@@ -83,9 +120,7 @@ export async function bundleHarnessWorker(
   );
   const developmentDirectory = fileURLToPath(new URL("../.runtime/", import.meta.url));
   if (resolve(outdir) === resolve(developmentDirectory)) {
-    const dependencies = fileURLToPath(
-      new URL("../../../packages/harness-runtime/node_modules/", import.meta.url),
-    );
+    const dependencies = join(harnessRuntimeDirectory, "node_modules");
     const destination = join(outdir, "node_modules");
     const existing = await lstat(destination).catch(() => undefined);
     if (existing?.isSymbolicLink()) {
@@ -96,7 +131,7 @@ export async function bundleHarnessWorker(
     await mkdir(destination, { recursive: true });
     // Link resolved package roots individually: a junction around Bun's node_modules
     // changes how its relative package links resolve on Windows.
-    for (const name of harnessWorkerExternals) {
+    for (const name of harnessLaunchPackages) {
       const source = await realpath(join(dependencies, name));
       const target = join(destination, name);
       await mkdir(dirname(target), { recursive: true });

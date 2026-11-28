@@ -99,15 +99,16 @@ export function createOverlayWindow(options: {
     target.showInactive();
   }
 
+  // Close the overlay when it has no cards: a hidden window keeps a renderer process (about
+  // 100 MB) running. show() creates a new one, which calls ready() and replays the cards.
   function hide() {
     wanted = false;
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
       hideTimer = undefined;
-      const target = live();
-      if (!target || wanted) return;
-      ignoreMouse(target);
-      target.hide();
+      if (wanted) return;
+      live()?.destroy();
+      window = undefined;
     }, overlayHideDelayMs);
   }
 
@@ -134,9 +135,6 @@ export function createOverlayWindow(options: {
   powerMonitor.on("unlock-screen", recreate);
 
   return {
-    ensure() {
-      if (!live()) create();
-    },
     destroy() {
       clearTimeout(hideTimer);
       clearTimeout(recreateTimer);

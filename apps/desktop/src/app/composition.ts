@@ -37,7 +37,7 @@ export function composeDesktop(options: {
   emit(channel: string, value: AgentWorkChange | RealtimeUpdate): void;
   showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
   openNotification?: (target: NoticeTarget) => void;
-  screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "activate" | "deactivate">;
+  screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "deactivate">;
   openExternal?: (url: string) => void;
   openCalendarEvent?: (target: CalendarEventTarget) => void;
   pickWorkspace?: () => Promise<string | null>;
@@ -112,7 +112,6 @@ export function composeDesktop(options: {
     connect(input: { organizationId: string | null }) {
       notificationOrganization = input.organizationId;
       notifications.disconnect();
-      if (input.organizationId) screen?.activate();
       void meetingReminders?.connect(input.organizationId);
       socket.connect(input);
       clearInterval(notificationRecovery);
