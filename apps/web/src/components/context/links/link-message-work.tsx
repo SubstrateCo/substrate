@@ -34,7 +34,16 @@ export function LinkMessageWork({
   const [query, setQuery] = useState("");
   const apps = useOrganizationApps();
   const kinds = (
-    ["task", "project", "contact", "account", "deal", "contact_interaction"] as const
+    [
+      "task",
+      "project",
+      "contact",
+      "account",
+      "deal",
+      "contact_interaction",
+      "table",
+      "table_row",
+    ] as const
   ).filter((kind) => apps.entityEnabled(kind));
   const [selectedKind, setKind] = useState<ContextEntityType>("task");
   const kind = kinds.find((item) => item === selectedKind) ?? "contact";
@@ -84,6 +93,7 @@ export function LinkMessageWork({
         kind,
         title: item.title,
         projectEntityId: item.projectEntityId ?? null,
+        tableName: item.tableName,
         projectName:
           kind === "task" && item.projectEntityId
             ? projectNames.get(item.projectEntityId)

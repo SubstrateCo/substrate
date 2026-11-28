@@ -20,6 +20,7 @@ import {
   messagingReactions,
 } from "../../messaging/schema";
 import { projects } from "../../projects/schema";
+import { dataTables, tableRows } from "../../tables/schema";
 import { tasks } from "../../tasks/tasks.schema";
 import { messageEntityReferences } from "../schema";
 import { referenceArchived } from "./reference-archive";
@@ -27,7 +28,8 @@ import { and, asc, eq, exists, inArray, isNull, isNotNull, or, sql } from "drizz
 
 export async function messageWorkLinks(ctx: RepositoryContext, messageIds: string[]) {
   const projectEntityId = sql`coalesce(${tasks.projectEntityId}, ${projects.entityId})`;
-  const title = sql<string>`coalesce(${tasks.title}, ${projects.name}, ${contacts.displayName}, ${crmAccounts.name}, ${crmDeals.title}, ${contactInteractions.summary})`;
+  const rowTitle = sql`CASE WHEN ${tableRows.entityId} IS NOT NULL THEN 'Row · ' || right(${tableRows.entityId}::text, 8) END`;
+  const title = sql<string>`coalesce(${tasks.title}, ${projects.name}, ${contacts.displayName}, ${crmAccounts.name}, ${crmDeals.title}, ${contactInteractions.summary}, ${rowTitle}, ${dataTables.name})`;
   const work = await ctx.db
     .select({
       messageId: messageEntityReferences.messageId,
@@ -36,6 +38,8 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       title,
       projectEntityId: sql<string | null>`${projectEntityId}`,
       contactEntityId: contactInteractions.contactEntityId,
+      tableEntityId: dataTables.entityId,
+      tableName: dataTables.name,
       status: tasks.status,
       purpose: messageEntityReferences.purpose,
       canRemove: sql<boolean>`(${messagingConversations.taskEntityId} IS NULL OR
@@ -47,6 +51,30 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       )`,
     })
     .from(messageEntityReferences)
+    .leftJoin(
+      tableRows,
+      and(
+        eq(tableRows.organizationId, messageEntityReferences.organizationId),
+        eq(tableRows.entityId, messageEntityReferences.entityId),
+        eq(messageEntityReferences.entityType, "table_row"),
+      ),
+    )
+    .leftJoin(
+      dataTables,
+      and(
+        eq(dataTables.organizationId, messageEntityReferences.organizationId),
+        or(
+          and(
+            eq(messageEntityReferences.entityType, "table"),
+            eq(dataTables.entityId, messageEntityReferences.entityId),
+          ),
+          and(
+            eq(messageEntityReferences.entityType, "table_row"),
+            eq(dataTables.entityId, tableRows.tableEntityId),
+          ),
+        ),
+      ),
+    )
     .innerJoin(
       messagingMessages,
       and(
@@ -113,11 +141,20 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       ),
     )
     .orderBy(asc(messageEntityReferences.createdAt));
-  type Link = Omit<(typeof work)[number], "messageId"> & { statusName: string | null };
+  type Link = Omit<(typeof work)[number], "messageId" | "tableEntityId" | "tableName"> & {
+    statusName: string | null;
+    tableEntityId?: string;
+    tableName?: string;
+  };
   const byMessage = new Map<string, Link[]>();
-  for (const { messageId, ...link } of work) {
+  for (const { messageId, tableEntityId, tableName, ...link } of work) {
     const links = byMessage.get(messageId) ?? [];
-    links.push({ ...link, statusName: link.status ? taskStatusLabels[link.status] : null });
+    const item: Link = { ...link, statusName: link.status ? taskStatusLabels[link.status] : null };
+    if (tableEntityId && tableName) {
+      item.tableEntityId = tableEntityId;
+      item.tableName = tableName;
+    }
+    links.push(item);
     byMessage.set(messageId, links);
   }
   return byMessage;

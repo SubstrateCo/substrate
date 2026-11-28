@@ -1,0 +1,35 @@
+import type { QueryRows } from "@substrate/contracts/tables/input";
+
+import { queryOptions, skipToken } from "@tanstack/react-query";
+
+import { queryKeys } from "../keys";
+import { getTable, getTableRow, listTables, queryTableRows } from "@/api/tables/requests";
+
+export const tablesQueryOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.tables(organizationId), "list"],
+    queryFn: ({ signal }) => listTables({ data: { organizationId }, signal }),
+    retry: false,
+  });
+export const tableQueryOptions = (organizationId: string, tableId?: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.tables(organizationId), "table", tableId],
+    queryFn: tableId
+      ? ({ signal }) => getTable({ data: { organizationId, tableId }, signal })
+      : skipToken,
+    retry: false,
+  });
+export const tableRowQueryOptions = (organizationId: string, rowId?: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.tables(organizationId), "row", rowId],
+    queryFn: rowId
+      ? ({ signal }) => getTableRow({ data: { organizationId, rowId }, signal })
+      : skipToken,
+    retry: false,
+  });
+export const tableRowsQueryOptions = (organizationId: string, input: QueryRows) =>
+  queryOptions({
+    queryKey: [...queryKeys.tables(organizationId), "rows", input],
+    queryFn: ({ signal }) => queryTableRows({ data: { organizationId, ...input }, signal }),
+    retry: false,
+  });

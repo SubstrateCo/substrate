@@ -4,6 +4,7 @@ import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-
 import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../projects/archive";
 import { projects } from "../projects/schema";
+import { tablesRepository } from "../tables/repository";
 import { tasks } from "../tasks/tasks.schema";
 import { crmContextTargets, isCrmContextType } from "./crm-targets";
 import { and, eq } from "drizzle-orm";
@@ -78,6 +79,23 @@ export async function requireContextTarget<Level extends Minimum = "view">(
   if (entity.entityType === "task" || entity.entityType === "project")
     return requireWork(context, entityId, minimum, access);
   const type = entity.entityType;
+  if (type === "table" || type === "table_row") {
+    const tables = tablesRepository(context);
+    const title =
+      type === "table" ? (await tables.get(entityId)).name : `Row · ${entityId.slice(-8)}`;
+    return {
+      entityId,
+      entityType: type,
+      title,
+      projectEntityId: null,
+      contactEntityId: null,
+      status: null,
+      statusName: null,
+      level,
+      updatedAt: entity.updatedAt,
+      accessEntityId: entity.accessEntityId,
+    };
+  }
   if (!isCrmContextType(type)) throw new AccessDeniedError();
   const { table, title, active } = crmContextTargets[type];
   const [record] = await context.db

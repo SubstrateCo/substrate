@@ -5,7 +5,12 @@ import type { LucideIcon } from "lucide-react";
 type OptionFilterOperator = "is" | "is not";
 type DateFilterOperator = "is" | "is before" | "is after";
 type NumberFilterOperator = "less than" | "equal to" | "greater than" | "between";
-export type FilterOperator = OptionFilterOperator | DateFilterOperator | NumberFilterOperator;
+type TextFilterOperator = "contains" | "is" | "is not";
+export type FilterOperator =
+  | OptionFilterOperator
+  | DateFilterOperator
+  | NumberFilterOperator
+  | TextFilterOperator;
 
 export type FilterOption = {
   value: string;
@@ -41,12 +46,19 @@ export type DateFilterField<Id extends string = string> = FilterFieldBase<Id> & 
 export type NumberFilterField<Id extends string = string> = FilterFieldBase<Id> & {
   kind: "number";
   operators?: readonly NumberFilterOperator[];
+  numeric?: "decimal";
+};
+
+export type TextFilterField<Id extends string = string> = FilterFieldBase<Id> & {
+  kind: "text";
+  operators?: readonly TextFilterOperator[];
 };
 
 export type FilterField<Id extends string = string> =
   | OptionFilterField<Id>
   | DateFilterField<Id>
-  | NumberFilterField<Id>;
+  | NumberFilterField<Id>
+  | TextFilterField<Id>;
 
 export type FilterClause = { operator: FilterOperator; values: readonly string[] };
 

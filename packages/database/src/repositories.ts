@@ -42,6 +42,7 @@ import {
 } from "./features/notifications/preferences";
 import { createFeedRepository } from "./features/notifications/service";
 import { projectRepository } from "./features/projects/repository";
+import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 
 async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
@@ -60,6 +61,7 @@ export class ActorRepositories {
   readonly tasks;
   readonly crm;
   readonly calendar;
+  readonly tables;
   protected readonly repositoryContext;
 
   constructor(
@@ -77,6 +79,7 @@ export class ActorRepositories {
     this.tasks = taskRepository(this.repositoryContext);
     this.crm = crmRepository(this.repositoryContext);
     this.calendar = calendarRepository(this.repositoryContext);
+    this.tables = tablesRepository(this.repositoryContext);
   }
 
   async transaction<T>(
@@ -157,6 +160,7 @@ function standalone(
       | "contacts"
       | "crm"
       | "calendar"
+      | "tables"
       | "contactInteractions"
       | "entities"
       | "links"
@@ -176,6 +180,15 @@ function standalone(
     return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
   }
   return {
+    tables: domain("tables", [
+      "list",
+      "get",
+      "query",
+      "getRow",
+      "rowLocation",
+      "availableActors",
+      "activity",
+    ]),
     contacts: domain("contacts", [
       "get",
       "getDetail",

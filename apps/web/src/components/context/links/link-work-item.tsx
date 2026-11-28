@@ -17,6 +17,7 @@ export function LinkWorkItem({
   kind,
   title,
   projectName,
+  tableName,
   state,
   disabled,
   onChoose,
@@ -25,6 +26,7 @@ export function LinkWorkItem({
   kind: ContextEntityType;
   title: string;
   projectName?: string;
+  tableName?: string;
   state: LinkWorkState;
   disabled: boolean;
   onChoose: () => void;
@@ -33,6 +35,7 @@ export function LinkWorkItem({
   const selected = state === "selected";
   let subtitle: string = label;
   if (kind === "task") subtitle = projectName ? `Task · ${projectName}` : "Task";
+  if (kind === "table_row") subtitle = tableName ? `Table row · ${tableName}` : "Table row";
   return (
     <CommandItem
       value={id}

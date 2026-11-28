@@ -28,6 +28,7 @@ import { serverToolHandlers } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
+import { tablesRepository } from "../../tables/repository";
 import { tasks } from "../../tasks/tasks.schema";
 import { requirePlace } from "../place";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -149,6 +150,14 @@ async function precheck(
     const { interaction } = await requireInteraction(ctx, entityId);
     const author = interaction.createdByActorEntityId;
     if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+  } else if (tool === "delete_table_rows") {
+    const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
+    await ctx.requireAccess(value.tableId, "edit", { type: "table" });
+    for (const mutation of value.mutations)
+      await tablesRepository(ctx).getRow(value.tableId, mutation.rowId);
+  } else if (tool === "share_table") {
+    const value = mcpTools.share_table.input.parse({ ...input, requestId });
+    await ctx.requireAccess(value.tableId, "owner", { type: "table" });
   } else parseInput(tool, input, requestId);
 }
 export async function checkProposalAccess(

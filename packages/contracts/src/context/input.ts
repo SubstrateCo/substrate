@@ -23,6 +23,8 @@ export const contextEntityTypes = [
   "account",
   "deal",
   "contact_interaction",
+  "table",
+  "table_row",
 ] as const;
 export type ContextEntityType = (typeof contextEntityTypes)[number];
 /**
@@ -39,6 +41,8 @@ export const contextSearchKinds = [
   "account",
   "deal",
   "contact_interaction",
+  "table",
+  "table_row",
   "message",
   "conversation",
   "person",

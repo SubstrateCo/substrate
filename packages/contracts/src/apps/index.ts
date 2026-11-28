@@ -2,8 +2,8 @@ import { entityAccessRules, type EntityType } from "../access/entity-rules.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
-export const optionalAppIds = ["tasks", "crm", "calendar"] as const;
-export const organizationOptionalAppIds = ["tasks", "crm", "calendar"] as const;
+export const optionalAppIds = ["tasks", "crm", "calendar", "tables"] as const;
+export const organizationOptionalAppIds = ["tasks", "crm", "calendar", "tables"] as const;
 export type OrganizationOptionalAppId = (typeof organizationOptionalAppIds)[number];
 export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>

@@ -10,6 +10,7 @@ import {
   Handshake,
   ListTodo,
   MessageSquare,
+  Table2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -35,6 +36,7 @@ export const workspaceApps = [
     to: "/tasks",
     shortcut: "app.tasks",
   },
+  { id: "tables", label: "Tables", icon: Table2, to: "/tables", shortcut: "app.tables" },
   { id: "crm", label: "CRM", icon: Handshake, to: "/crm", shortcut: "app.crm" },
 
   {

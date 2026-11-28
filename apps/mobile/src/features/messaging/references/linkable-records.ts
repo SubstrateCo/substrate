@@ -8,6 +8,8 @@ export type LinkableRecord = {
 };
 
 export const linkableKindLabels: Record<ContextEntityType, string> = {
+  table: "Tables",
+  table_row: "Table rows",
   task: "Tasks",
   project: "Projects",
   contact: "Contacts",

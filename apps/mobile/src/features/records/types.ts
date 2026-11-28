@@ -24,6 +24,8 @@ export function targetForEntity(
     case "contact_interaction":
       return { kind: "interaction", id: entityId };
     case "calendar_event":
+    case "table":
+    case "table_row":
       return null;
   }
 }

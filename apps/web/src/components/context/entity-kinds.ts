@@ -10,11 +10,14 @@ import {
   MessageSquareText,
   MessagesSquare,
   UserRound,
+  Table2,
   type LucideIcon,
 } from "lucide-react";
 
 export const entityKinds = {
   task: { icon: ListTodo, label: "Task" },
+  table: { icon: Table2, label: "Table" },
+  table_row: { icon: Table2, label: "Table row" },
   project: { icon: FolderKanban, label: "Project" },
   contact: { icon: Contact, label: "Contact" },
   account: { icon: Building2, label: "Account" },

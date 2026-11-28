@@ -13,6 +13,7 @@ import { AccessDeniedError } from "../../errors";
 import { calendarEvents } from "../calendar/schema";
 import { crmAccounts, crmDeals } from "../crm/schema";
 import { projects } from "../projects/schema";
+import { dataTables, tableRows } from "../tables/schema";
 import { tasks } from "../tasks/tasks.schema";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
@@ -57,7 +58,8 @@ async function targetRows<T extends ContextTargetType>(
   if (!ids.length) return new Map<string, ContextTarget<T>>();
   const meetingTitle = sql`CASE WHEN ${calendarEvents.entityId} IS NOT NULL
     THEN coalesce(nullif(btrim(${calendarEvents.title}), ''), 'Untitled meeting') END`;
-  const title = sql<string>`coalesce(${tasks.title}, ${projects.name}, ${contacts.displayName}, ${crmAccounts.name}, ${crmDeals.title}, ${contactInteractions.summary}, ${meetingTitle})`;
+  const rowTitle = sql`CASE WHEN ${tableRows.entityId} IS NOT NULL THEN 'Row · ' || right(${tableRows.entityId}::text, 8) END`;
+  const title = sql<string>`coalesce(${tasks.title}, ${projects.name}, ${contacts.displayName}, ${crmAccounts.name}, ${crmDeals.title}, ${contactInteractions.summary}, ${meetingTitle}, ${dataTables.name}, ${rowTitle})`;
   const rows = await ctx.db
     .select({
       id: entities.entityId,
@@ -67,6 +69,22 @@ async function targetRows<T extends ContextTargetType>(
       contactEntityId: contactInteractions.contactEntityId,
     })
     .from(entities)
+    .leftJoin(
+      dataTables,
+      and(
+        eq(dataTables.organizationId, entities.organizationId),
+        eq(dataTables.entityId, entities.entityId),
+        eq(entities.entityType, "table"),
+      ),
+    )
+    .leftJoin(
+      tableRows,
+      and(
+        eq(tableRows.organizationId, entities.organizationId),
+        eq(tableRows.entityId, entities.entityId),
+        eq(entities.entityType, "table_row"),
+      ),
+    )
     .leftJoin(
       tasks,
       and(

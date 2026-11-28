@@ -11,6 +11,7 @@ import type {
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 
 export function fieldOperators(field: FilterField): readonly FilterOperator[] {
+  if (field.kind === "text") return field.operators ?? ["contains", "is", "is not"];
   if (field.kind === "number")
     return field.operators ?? ["equal to", "less than", "greater than", "between"];
   return field.operators?.length ? field.operators : ["is"];
@@ -93,7 +94,7 @@ export function summarizeClause(
   clause: FilterClause,
   now: Date | number = Date.now(),
 ): ClauseSummary {
-  if (field.kind === "number") {
+  if (field.kind === "number" || field.kind === "text") {
     const text = clause.values.join(" and ");
     return { text, labels: [...clause.values], icons: [] };
   }

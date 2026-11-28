@@ -23,6 +23,8 @@ export function linkedWorkLink(
   crmEnabled: boolean,
 ) {
   if (link.entityType === "account") return crmLink(organizationId, "accounts", link.entityId);
+  if (link.entityType === "table") return tableLink(organizationId, link.entityId);
+  if (link.entityType === "table_row") return tableLink(organizationId, undefined, link.entityId);
   if (link.entityType === "deal") return crmLink(organizationId, "deals", link.entityId);
   if (link.entityType === "contact") return personLink(organizationId, link.entityId, crmEnabled);
   if (link.entityType === "contact_interaction")
@@ -86,6 +88,7 @@ export function calendarLink(organizationId: string, eventId?: string, date?: st
 }
 
 export type RecordLink =
+  | ReturnType<typeof tableLink>
   | ReturnType<typeof calendarLink>
   | ReturnType<typeof crmLink>
   | ReturnType<typeof contactLink>
@@ -97,6 +100,10 @@ export type RecordLink =
 
 export function interactionLink(organizationId: string, recordId: string) {
   return linkOptions({ to: "/interactions", search: { workspaceId: organizationId, recordId } });
+}
+
+export function tableLink(organizationId: string, tableId?: string, rowId?: string) {
+  return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
 }
 
 export function crmLink(organizationId: string, section: "accounts" | "deals", recordId?: string) {

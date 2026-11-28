@@ -36,6 +36,13 @@
       "when": 1795881032998,
       "tag": "0004_minor_skaar",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795883039084,
+      "tag": "0005_tables",
+      "breakpoints": true
     }
   ]
 }

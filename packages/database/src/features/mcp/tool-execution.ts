@@ -90,6 +90,30 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     reader,
   );
   const replayChecks: ReplayChecks = {
+    async create_table(_, previous) {
+      await ctx.requireAccess(previous.entityId, "view", { type: "table" });
+    },
+    async update_table(value) {
+      await ctx.requireAccess(value.tableId, "view", { type: "table" });
+    },
+    async mutate_table_rows(value, previous) {
+      await ctx.requireAccess(value.tableId, "view", { type: "table" });
+      for (const row of previous.rows)
+        await ctx.requireAccess(row.entityId, "view", { type: "table_row" });
+      for (const mutation of value.mutations) {
+        if (mutation.action === "create" && mutation.sourceMessageId) {
+          const { conversation } = await requireMessage(tx, identity, mutation.sourceMessageId);
+          if (conversation.organizationId !== identity.organizationId)
+            throw new AccessDeniedError();
+        }
+      }
+    },
+    async delete_table_rows(value) {
+      await ctx.requireAccess(value.tableId, "view", { type: "table" });
+    },
+    async share_table(value) {
+      await ctx.requireAccess(value.tableId, "view", { type: "table" });
+    },
     async create_crm_from_message(value, previous) {
       const { conversation, message } = await requireMessage(tx, identity, value.messageId);
       if (message.deletedAt || conversation.organizationId !== identity.organizationId)

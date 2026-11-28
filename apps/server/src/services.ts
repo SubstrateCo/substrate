@@ -33,6 +33,7 @@ import { createMessagingService } from "./v1/messaging/service";
 import { createSharingService } from "./v1/messaging/sharing-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
 import { createOrganizationService } from "./v1/organizations/service";
+import { createTablesService } from "./v1/tables/service";
 import { createTasksService } from "./v1/tasks/service";
 
 export function createServices(deps: {
@@ -48,6 +49,7 @@ export function createServices(deps: {
   const repository = createStorageRepository(deps.db);
   return {
     attention: createAttentionService(),
+    tables: createTablesService(deps),
     desktop: createDesktopService(deps.desktop),
     calendar: createCalendarService({ ...deps.calendar, publish: deps.publish }),
     integrations: createIntegrationService({

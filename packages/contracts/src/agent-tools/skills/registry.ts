@@ -3,13 +3,14 @@ import { crmGuide } from "./crm.ts";
 import type { AppGuide } from "./guide.ts";
 import { messagingSkill } from "./messaging.ts";
 import { searchSkill } from "./search.ts";
+import { tablesGuide } from "./tables.ts";
 import { tasksGuide } from "./tasks.ts";
 
 /**
  * One guide for each optional app that agents can use. A new app adds its guide here; nothing
  * else in the agent's general instructions names an app.
  */
-export const appGuides: readonly AppGuide[] = [tasksGuide, crmGuide];
+export const appGuides: readonly AppGuide[] = [tasksGuide, crmGuide, tablesGuide];
 
 export const retiredStartupSkillIds = ["substrate-inbox"] as const;
 

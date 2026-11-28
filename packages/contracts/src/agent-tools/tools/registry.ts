@@ -8,6 +8,7 @@ import { linkTools } from "./links.ts";
 import { localTools as hostTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import type { ToolDefinition } from "./shared.ts";
+import { tableTools } from "./tables.ts";
 import { taskTools } from "./tasks.ts";
 import { z } from "zod";
 
@@ -20,6 +21,7 @@ const serverTools = {
   ...required(crmTools, ["crm"]),
   ...contextTools,
   ...required(taskTools, ["tasks"]),
+  ...required(tableTools, ["tables"]),
   ...messagingTools,
   ...fileTools,
   ...linkTools,

@@ -47,6 +47,7 @@
     "./files/attachments": "./src/files/attachments.ts",
     "./files/pictures": "./src/files/pictures.ts",
     "./tasks": "./src/tasks/status.ts",
+    "./tables/input": "./src/tables/input.ts",
     "./tasks/input": "./src/tasks/input.ts",
     "./tasks/export": "./src/tasks/export.ts",
     "./tasks/links": "./src/tasks/links.ts",

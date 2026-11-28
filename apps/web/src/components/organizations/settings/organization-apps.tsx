@@ -21,6 +21,12 @@ import { currentOrganizationQueryOptions } from "@/queries/organizations/options
 
 const catalog = [
   {
+    id: "tables",
+    description: "Create typed tables and shared trackers with safe user and agent edits.",
+    required: false,
+    agentSupport: { mcp: true, skill: "substrate-tables" },
+  },
+  {
     id: "messages",
     description: "Keep conversations, channels, and shared context together.",
     required: true,
@@ -61,6 +67,11 @@ const catalog = [
 }>;
 
 const disableCopy = {
+  tables: {
+    label: "Tables",
+    description:
+      "Tables and their rows will be unavailable to everyone in this organization. Existing data is preserved. Enable Tables again to restore access.",
+  },
   tasks: {
     label: "Tasks",
     description:

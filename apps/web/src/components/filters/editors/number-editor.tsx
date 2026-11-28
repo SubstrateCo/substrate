@@ -32,12 +32,14 @@ export function NumberEditor({
   const [end, setEnd] = useState(clause?.values[1] ?? clause?.values[0] ?? "1");
   const validNumber = (value: string) =>
     value !== "" &&
-    Number.isInteger(Number(value)) &&
-    Number(value) >= 0 &&
-    Number(value) <= 1_000_000;
+    (field.numeric === "decimal"
+      ? Number.isFinite(Number(value))
+      : Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 1_000_000);
   const valid =
     validNumber(start) &&
     (operator !== "between" || (validNumber(end) && Number(end) >= Number(start)));
+  let valueLabel = operator === "between" ? "Minimum count" : "Count";
+  if (field.numeric === "decimal") valueLabel = "Value";
   return (
     <form
       className="grid gap-3 p-3"
@@ -75,16 +77,14 @@ export function NumberEditor({
       </div>
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 gap-2">
-          <Label htmlFor={`${field.id}-count`}>
-            {operator === "between" ? "Minimum count" : "Count"}
-          </Label>
+          <Label htmlFor={`${field.id}-count`}>{valueLabel}</Label>
           <Input
             id={`${field.id}-count`}
             type="number"
             autoFocus
-            min={0}
-            max={1_000_000}
-            step={1}
+            min={field.numeric === "decimal" ? undefined : 0}
+            max={field.numeric === "decimal" ? undefined : 1_000_000}
+            step={field.numeric === "decimal" ? "any" : 1}
             value={start}
             onChange={(event) => setStart(event.target.value)}
           />
@@ -96,8 +96,8 @@ export function NumberEditor({
               id={`${field.id}-until`}
               type="number"
               min={Number(start)}
-              max={1_000_000}
-              step={1}
+              max={field.numeric === "decimal" ? undefined : 1_000_000}
+              step={field.numeric === "decimal" ? "any" : 1}
               value={end}
               onChange={(event) => setEnd(event.target.value)}
             />

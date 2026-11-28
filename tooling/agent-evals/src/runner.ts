@@ -83,7 +83,6 @@ export interface RunRecord {
   error?: string;
 }
 
-const optionalApps = ["tasks", "crm"] as const;
 const turnTimeoutMs = 8 * 60_000;
 
 function failure(error: Error): WorkspaceApiResult {
@@ -157,11 +156,7 @@ export async function runScenario(
             inArray(organizationApps.appId, appsOff),
           ),
         );
-    const enabledApps: AppId[] = [
-      "messages",
-      "agents",
-      ...optionalApps.filter((app) => !appsOff.includes(app)),
-    ];
+    const enabledApps: AppId[] = (await seeded.owner.organizations.apps()).enabledApps;
 
     const reader: FileContentReader = {
       bytes: async (objectKey) => seeded.files.get(objectKey) ?? null,

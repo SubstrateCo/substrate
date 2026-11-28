@@ -142,6 +142,8 @@ function labelLink(lookups: ProposalLookups, label: RecordLabel): RecordLink | u
     case "deal":
     case "contact_interaction":
     case "calendar_event":
+    case "table":
+    case "table_row":
       return linkedWorkLink(
         organizationId,
         { projectEntityId: label.projectId, entityType: label.type, entityId: label.id },

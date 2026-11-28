@@ -36,6 +36,7 @@ import { Route as AuthenticatedFrameWorkspaceCalendarIndexRouteImport } from './
 import { Route as AuthenticatedFrameWorkspaceContactsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/index'
 import { Route as AuthenticatedFrameWorkspaceCrmIndexRouteImport } from './routes/_authenticated/_frame/_workspace/crm/index'
 import { Route as AuthenticatedFrameWorkspaceInteractionsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interactions/index'
+import { Route as AuthenticatedFrameWorkspaceTablesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tables/index'
 import { Route as AuthenticatedFrameWorkspaceTasksIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/index'
 import { Route as AuthenticatedFrameSettingsOrganizationIndexRouteImport } from './routes/_authenticated/_frame/settings/organization/index'
 import { Route as AuthenticatedFrameSettingsOrganizationAppsRouteImport } from './routes/_authenticated/_frame/settings/organization/apps'
@@ -194,6 +195,12 @@ const AuthenticatedFrameWorkspaceInteractionsIndexRoute =
     path: '/interactions/',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
+const AuthenticatedFrameWorkspaceTablesIndexRoute =
+  AuthenticatedFrameWorkspaceTablesIndexRouteImport.update({
+    id: '/tables/',
+    path: '/tables/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
 const AuthenticatedFrameWorkspaceTasksIndexRoute =
   AuthenticatedFrameWorkspaceTasksIndexRouteImport.update({
     id: '/tasks/',
@@ -298,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/crm/': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   '/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
+  '/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/settings/organization/': typeof AuthenticatedFrameSettingsOrganizationIndexRoute
   '/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -332,6 +340,7 @@ export interface FileRoutesByTo {
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/crm': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   '/interactions': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
+  '/tables': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationIndexRoute
   '/settings/user': typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -374,6 +383,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/_workspace/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/_authenticated/_frame/_workspace/crm/': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   '/_authenticated/_frame/_workspace/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
+  '/_authenticated/_frame/_workspace/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/_authenticated/_frame/_workspace/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/_authenticated/_frame/settings/organization/': typeof AuthenticatedFrameSettingsOrganizationIndexRoute
   '/_authenticated/_frame/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -411,6 +421,7 @@ export interface FileRouteTypes {
     | '/contacts/'
     | '/crm/'
     | '/interactions/'
+    | '/tables/'
     | '/tasks/'
     | '/settings/organization/'
     | '/settings/user/'
@@ -445,6 +456,7 @@ export interface FileRouteTypes {
     | '/contacts'
     | '/crm'
     | '/interactions'
+    | '/tables'
     | '/tasks'
     | '/settings/organization'
     | '/settings/user'
@@ -486,6 +498,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/_workspace/contacts/'
     | '/_authenticated/_frame/_workspace/crm/'
     | '/_authenticated/_frame/_workspace/interactions/'
+    | '/_authenticated/_frame/_workspace/tables/'
     | '/_authenticated/_frame/_workspace/tasks/'
     | '/_authenticated/_frame/settings/organization/'
     | '/_authenticated/_frame/settings/user/'
@@ -687,6 +700,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceInteractionsIndexRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
+    '/_authenticated/_frame/_workspace/tables/': {
+      id: '/_authenticated/_frame/_workspace/tables/'
+      path: '/tables'
+      fullPath: '/tables/'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
     '/_authenticated/_frame/_workspace/tasks/': {
       id: '/_authenticated/_frame/_workspace/tasks/'
       path: '/tasks'
@@ -782,6 +802,7 @@ interface AuthenticatedFrameWorkspaceRouteRouteChildren {
   AuthenticatedFrameWorkspaceContactsIndexRoute: typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   AuthenticatedFrameWorkspaceCrmIndexRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   AuthenticatedFrameWorkspaceInteractionsIndexRoute: typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
+  AuthenticatedFrameWorkspaceTablesIndexRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   AuthenticatedFrameWorkspaceTasksIndexRoute: typeof AuthenticatedFrameWorkspaceTasksIndexRoute
 }
 
@@ -801,6 +822,8 @@ const AuthenticatedFrameWorkspaceRouteRouteChildren: AuthenticatedFrameWorkspace
       AuthenticatedFrameWorkspaceCrmIndexRoute,
     AuthenticatedFrameWorkspaceInteractionsIndexRoute:
       AuthenticatedFrameWorkspaceInteractionsIndexRoute,
+    AuthenticatedFrameWorkspaceTablesIndexRoute:
+      AuthenticatedFrameWorkspaceTablesIndexRoute,
     AuthenticatedFrameWorkspaceTasksIndexRoute:
       AuthenticatedFrameWorkspaceTasksIndexRoute,
   }

@@ -15,6 +15,7 @@ import { listLinkedMessages } from "./links";
 import { mcpMessagingQueries } from "./messaging";
 import { publishingTools } from "./publishing";
 import { mcpSearchQueries } from "./search";
+import { mcpTableTools } from "./tables";
 import { mcpTaskQueries } from "./tasks";
 import type { ServerTurn } from "./turn";
 import { agentWrites } from "./writes";
@@ -48,6 +49,7 @@ export function serverToolHandlers(
   const messaging = mcpMessagingQueries(ctx, identity);
   const search = mcpSearchQueries(ctx, identity);
   const crm = () => mcpCrmTools(ctx, identity);
+  const tables = mcpTableTools(ctx, identity);
   const own = () => {
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
     return mcpAgentWorkTools(ctx, identity, run.turn);
@@ -78,6 +80,16 @@ export function serverToolHandlers(
     };
   }
   return {
+    list_tables: () => tables.list(),
+    get_table: (value) => tables.get(value),
+    query_table_rows: (value) => tables.query(value),
+    get_table_row: (value) => tables.row(value),
+    create_table: (value) => tables.create(value),
+    update_table: (value) => tables.update(value),
+    mutate_table_rows: (value) => tables.mutate(value),
+    delete_table_rows: (value) => tables.mutate(value),
+    list_table_activity: (value) => tables.activity(value),
+    share_table: (value) => tables.share(value),
     create_crm_from_message: async (value) => crm().createFromMessage(value),
     list_crm_activity: async (value) => crm().activity(value),
     get_crm_settings: async () => crm().settings(),

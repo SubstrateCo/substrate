@@ -31,6 +31,7 @@ import {
 } from "../messaging/schema";
 import { inArchivedProject } from "../projects/archive";
 import { projects } from "../projects/schema";
+import { dataTables, tableRows } from "../tables/schema";
 import { tasks } from "../tasks/tasks.schema";
 import { requireWork } from "./access";
 import { crmContextTargets, crmContextTypes } from "./crm-targets";
@@ -62,6 +63,8 @@ interface SearchResult {
   projectEntityId?: string;
   contactEntityId?: string;
   projectName?: string;
+  tableEntityId?: string;
+  tableName?: string;
   status?: TaskStatus;
   conversationId?: string;
   threadId?: string | null;
@@ -287,7 +290,9 @@ export async function contextSearch(
   const results: (SearchResult & { rank?: number })[] = [];
   const bodies = new Map<string, string>();
   const branchRows: Promise<(SearchResult & { rank?: number })[]>[] = [];
-  const entityTypes = (["task", "project", ...crmContextTypes] as const).filter(searches);
+  const entityTypes = (
+    ["task", "project", ...crmContextTypes, "table", "table_row"] as const
+  ).filter(searches);
   if (entityTypes.length) {
     const minimum = input.editable ? "edit" : "view";
     const taskProject = alias(projects, "task_project");
@@ -303,6 +308,17 @@ export async function contextSearch(
         projectEntityId = type === "task" ? tasks.projectEntityId : projects.entityId;
         if (input.editable)
           active = sql`NOT ${inArchivedProject(table.organizationId, table.entityId)}`;
+      } else if (type === "table" || type === "table_row") {
+        table = type === "table" ? dataTables : tableRows;
+        column =
+          type === "table"
+            ? dataTables.name
+            : sql<string>`'Row · ' || right(${tableRows.entityId}::text, 8)`;
+        matches =
+          type === "table_row"
+            ? or(containsText(column, query), containsText(dataTables.name, query))
+            : containsText(column, query);
+        projectEntityId = sql`NULL::uuid`;
       } else {
         ({ table, title: column, active } = crmContextTargets[type]);
         matches = containsText(column, query);
@@ -323,14 +339,19 @@ export async function contextSearch(
           : sql`NULL::text AS "projectName", NULL::text AS status`;
       const contactEntityId =
         type === "contact_interaction" ? contactInteractions.contactEntityId : sql`NULL::uuid`;
-      const parent =
-        type === "task"
-          ? sql`LEFT JOIN ${projects} "task_project" ON ${taskProject.entityId} = ${tasks.projectEntityId}`
-          : sql``;
+      let parent = sql``;
+      if (type === "task")
+        parent = sql`LEFT JOIN ${projects} "task_project" ON ${taskProject.entityId} = ${tasks.projectEntityId}`;
+      if (type === "table_row")
+        parent = sql`INNER JOIN ${dataTables} ON ${dataTables.organizationId} = ${tableRows.organizationId} AND ${dataTables.entityId} = ${tableRows.tableEntityId}`;
+      const tableLocation =
+        type === "table_row"
+          ? sql`${tableRows.tableEntityId} AS "tableEntityId", ${dataTables.name} AS "tableName"`
+          : sql`NULL::uuid AS "tableEntityId", NULL::text AS "tableName"`;
       const order = sql.join([...rankOrder(column), sql`${table.entityId}`], sql`, `);
       return sql`(SELECT ${table.entityId} AS id, ${column} AS title,
           ${projectEntityId} AS "projectEntityId", ${type} AS kind, ${context},
-          ${contactEntityId} AS "contactEntityId", ${rankBy(column)} AS rank
+          ${contactEntityId} AS "contactEntityId", ${tableLocation}, ${rankBy(column)} AS rank
           FROM ${table} ${parent} WHERE ${where} ORDER BY ${order} LIMIT ${limit})`;
     });
     const union = sql.join(branches, sql` UNION ALL `);
@@ -344,6 +365,8 @@ export async function contextSearch(
           projectName: string | null;
           status: TaskStatus | null;
           contactEntityId: string | null;
+          tableEntityId: string | null;
+          tableName: string | null;
           rank: number;
         }>(
           withVisibility(
@@ -354,19 +377,33 @@ export async function contextSearch(
           ),
         )
         .then((rows) =>
-          rows.map(({ projectEntityId, projectName, status, contactEntityId, ...row }) => {
-            if (row.kind === "task")
-              return {
-                ...row,
-                projectEntityId: projectEntityId!,
-                projectName: projectName ?? undefined,
-                status: status ?? undefined,
-              };
-            if (row.kind === "project") return { ...row, projectEntityId: projectEntityId! };
-            const result: SearchResult = row;
-            if (contactEntityId) result.contactEntityId = contactEntityId;
-            return result;
-          }),
+          rows.map(
+            ({
+              projectEntityId,
+              projectName,
+              status,
+              contactEntityId,
+              tableEntityId,
+              tableName,
+              ...row
+            }) => {
+              if (row.kind === "task")
+                return {
+                  ...row,
+                  projectEntityId: projectEntityId!,
+                  projectName: projectName ?? undefined,
+                  status: status ?? undefined,
+                };
+              if (row.kind === "project") return { ...row, projectEntityId: projectEntityId! };
+              const result: SearchResult = row;
+              if (tableEntityId && tableName) {
+                result.tableEntityId = tableEntityId;
+                result.tableName = tableName;
+              }
+              if (contactEntityId) result.contactEntityId = contactEntityId;
+              return result;
+            },
+          ),
         ),
     );
   }

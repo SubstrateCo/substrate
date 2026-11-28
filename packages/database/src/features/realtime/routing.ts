@@ -139,7 +139,7 @@ interface WorkRecord {
 
 interface CrmContextRecord {
   entityId: string;
-  entityType: "contact" | "account" | "deal" | "contact_interaction";
+  entityType: "contact" | "account" | "deal" | "contact_interaction" | "table" | "table_row";
   accessEntityId: string;
 }
 

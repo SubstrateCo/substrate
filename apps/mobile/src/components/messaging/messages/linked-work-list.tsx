@@ -13,9 +13,12 @@ import {
   MessagesSquare,
   Unlink,
   User,
+  Table2,
 } from "lucide-react-native";
 
 const icons = {
+  table: Table2,
+  table_row: Table2,
   task: CheckSquare,
   project: FolderKanban,
   contact: User,
@@ -42,7 +45,13 @@ export function LinkedWorkList({
     <View className="gap-1 pt-1">
       {links.map((link) => {
         const target = targetFor(link);
-        const detail = [link.purpose === "source" ? "Created here" : "Linked", link.statusName]
+        const detail = [
+          link.purpose === "source" ? "Created here" : "Linked",
+          link.statusName,
+          link.entityType === "table" || link.entityType === "table_row"
+            ? "Open in the desktop app"
+            : undefined,
+        ]
           .filter(Boolean)
           .join(" · ");
         return (

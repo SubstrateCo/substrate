@@ -22,6 +22,7 @@ import { createMessagingRoutes } from "./v1/messaging/routes";
 import { createSharingRoutes } from "./v1/messaging/sharing-routes";
 import { createNotificationPreferencesRoutes } from "./v1/notifications/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
+import { createTablesRoutes } from "./v1/tables/routes";
 import { createTasksRoutes } from "./v1/tasks/routes";
 import { Hono } from "hono";
 
@@ -37,6 +38,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/files/attachments", createAttachmentRoutes(services.attachments, scopes))
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
+    .route("/tables", createTablesRoutes(services.tables, scopes))
     .route("/crm", createCrmExportRoutes(services.crm, scopes))
     .route("/crm", createCrmManagementRoutes(services.crm, scopes))
     .route("/crm", createCrmRoutes(services.crm, scopes))

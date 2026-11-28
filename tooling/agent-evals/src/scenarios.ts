@@ -72,6 +72,65 @@ async function agentMessages(
 
 export const scenarios: Scenario[] = [
   {
+    id: "table-number-formats",
+    apps: ["tables"],
+    budget: 6,
+    setup: async (world) => {
+      await world.owner.organizations.updateApps(["messages", "agents", "tasks", "crm", "tables"]);
+    },
+    steps: [
+      {
+        type: "message",
+        text: "Make a table called Trial budget. Just four optional columns: Budget in USD, Conversion as a percentage, Assignees allowing people and agents with multiple selections, and Approved as a checkbox. Do not add a name or title column. Add two rows: $1234.567 with 25.5% conversion and unchecked; $500 with 10% conversion and checked. Leave assignees empty.",
+      },
+    ],
+    check: async (world, record) => {
+      const tables = await world.owner.tables.list();
+      const table = tables.find((table) => table.name === "Trial budget");
+      if (!table) return [check("creates the requested table", false)];
+      const detail = await world.owner.tables.get(table.entityId);
+      const budget = detail.columns.find(
+        (column) =>
+          column.type === "number" && column.format === "currency" && column.currency === "USD",
+      );
+      const conversion = detail.columns.find(
+        (column) => column.type === "number" && column.format === "percent",
+      );
+      const approved = detail.columns.find((column) => column.type === "checkbox");
+      const actor = detail.columns.find((column) => column.type === "actor" && column.multiple);
+      const page = await world.owner.tables.query({
+        tableId: table.entityId,
+        filters: [],
+        sort: null,
+        limit: 50,
+      });
+      const values = page.rows.map((row) => [
+        budget && row.values[budget.id],
+        conversion && row.values[conversion.id],
+        approved && row.values[approved.id],
+      ]);
+      return [
+        check(
+          "creates the four requested column types",
+          !!budget && !!conversion && !!approved && !!actor,
+        ),
+        check(
+          "adds no required name or title column",
+          detail.columns.length === 4 && !detail.columns.some((column) => column.type === "text"),
+        ),
+        check(
+          "stores currency precision and percentage fractions",
+          values.some(
+            ([amount, rate, flag]) => amount === 1234.567 && rate === 0.255 && flag === false,
+          ) &&
+            values.some(([amount, rate, flag]) => amount === 500 && rate === 0.1 && flag === true),
+        ),
+        check("creates exactly two rows", page.rows.length === 2),
+        replied(record),
+      ];
+    },
+  },
+  {
     id: "catch-up",
     apps: ["messages", "tasks"],
     budget: 8,

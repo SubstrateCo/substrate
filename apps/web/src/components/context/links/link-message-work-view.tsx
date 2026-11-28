@@ -25,6 +25,8 @@ import { listPhase, type ListPhase, type ResourceStatus } from "@/lib/resource-s
 import { Link2, Plus } from "lucide-react";
 
 const kindLabels: Record<ContextEntityType, string> = {
+  table: "Tables",
+  table_row: "Table rows",
   task: "Tasks",
   project: "Projects",
   contact: "Contacts",
@@ -33,6 +35,8 @@ const kindLabels: Record<ContextEntityType, string> = {
   contact_interaction: "Interactions",
 };
 const kindOptions: ContextEntityType[] = [
+  "table",
+  "table_row",
   "task",
   "project",
   "contact",
@@ -47,6 +51,7 @@ export type LinkableWork = {
   title: string;
   projectEntityId: string | null;
   projectName?: string;
+  tableName?: string;
 };
 
 export function LinkMessageWork({
@@ -191,6 +196,7 @@ export function LinkMessageWork({
                       kind={item.kind}
                       title={item.title}
                       projectName={item.projectName}
+                      tableName={item.tableName}
                       state={linkWorkState({
                         linked: linkedIds.has(item.id),
                         chosen: chosen.has(item.id),
