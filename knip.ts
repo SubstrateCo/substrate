@@ -53,7 +53,7 @@ export default {
       project: ["src/**/*.ts"],
     },
     "packages/client-storage": {
-      entry: ["src/mail/list-worker-entry.ts"],
+      entry: [],
       project: ["src/**/*.ts", "*.config.ts"],
     },
     "packages/contracts": {

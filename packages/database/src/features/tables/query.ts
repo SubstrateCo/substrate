@@ -22,7 +22,7 @@ export function textArray(values: string[]) {
   )}]::text[]`;
 }
 
-export function columnExpression(column: TableColumn) {
+function columnExpression(column: TableColumn) {
   const value = sql`(${tableRows.values} ->> ${column.id})`;
   switch (column.type) {
     case "number":
@@ -104,7 +104,7 @@ function arrayValue(filter: TableFilter) {
   return filter.value;
 }
 
-export function compileFilter(column: TableColumn, filter: TableFilter): SQL {
+function compileFilter(column: TableColumn, filter: TableFilter): SQL {
   const expression = columnExpression(column);
   const raw = sql`(${tableRows.values} -> ${column.id})`;
   if (filter.operator === "is_empty" || filter.operator === "is_not_empty") {

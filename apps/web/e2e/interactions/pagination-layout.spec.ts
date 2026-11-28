@@ -36,6 +36,7 @@ test("pages fit the screen; page turns and loading keep the table frame and page
     const results = page.getByRole("region", { name: "People directory results", exact: true });
     const fits = () => results.evaluate((element) => element.scrollHeight <= element.clientHeight);
     await expect(next).toBeEnabled();
+    await expect(table.getByRole("row").nth(2)).toBeVisible();
     const rows = await table.getByRole("row").count();
     expect(rows).toBeGreaterThan(2);
     expect(await fits()).toBe(true);
