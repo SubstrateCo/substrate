@@ -2,8 +2,8 @@ import type { WorkTone } from "@/lib/agent-work/status";
 import { cn } from "cn";
 
 const tones: Record<WorkTone, string> = {
-  idle: "bg-muted-foreground/60",
-  muted: "bg-muted-foreground/40",
+  idle: "bg-muted-foreground",
+  muted: "bg-muted-foreground",
   working: "bg-primary",
   attention: "bg-warning",
   done: "bg-success",
@@ -34,10 +34,11 @@ export function WorkIndicator({
       aria-label={label}
       title={label}
       className={cn(
-        "absolute rounded-full border-2 border-surface",
-        compact ? "-right-0.5 -bottom-0.5 size-2.5" : "-right-1 -bottom-1 size-3",
+        "absolute rounded-full border",
+        compact
+          ? "-right-0.5 -bottom-0.5 size-2.5 border-sidebar"
+          : "-right-1 -bottom-1 size-3 border-surface",
         tones[tone],
-        tone === "working" && "motion-safe:animate-pulse",
       )}
     />
   );
