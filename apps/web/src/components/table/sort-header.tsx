@@ -13,10 +13,12 @@ export function SortHeader() {
       type="button"
       variant="disclosure"
       size="xs"
-      className="-ml-2"
+      className="-ml-2 max-w-full"
       onClick={header.column.getToggleSortingHandler()}
     >
-      <header.FlexRender />
+      <span className="min-w-0 truncate">
+        <header.FlexRender />
+      </span>
       <Icon aria-hidden="true" />
     </Button>
   );

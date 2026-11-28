@@ -137,6 +137,37 @@ test("tables opens to a list of tables and opens the chosen one", async ({ accou
   await captureScreenshot(user.page, "tables-opened-mobile");
 });
 
+test("long column names stay inside their header on a phone", async ({ account, client }) => {
+  await enable(account);
+  const names = [
+    "Funding rounds with dates and amounts — one bullet per round",
+    "Who funded each round — matched to the investor list",
+  ];
+  const table = await write<Table>(account, {
+    action: "createTable",
+    requestId: randomUUID(),
+    name: `Long headers ${randomUUID().slice(-6)}`,
+    columns: names.map((name) => ({ id: randomUUID(), name, type: "text", multiline: false })),
+  });
+  await write(account, {
+    action: "mutateRows",
+    tableId: table.entityId,
+    requestId: randomUUID(),
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create", values: {} }],
+  });
+  const user = await client(account);
+  await user.page.setViewportSize({ width: 390, height: 844 });
+  await visit(user, undefined, "/tables", { tableId: table.entityId });
+  for (const name of names) {
+    const head = user.page.getByRole("columnheader", { name });
+    const sort = head.getByRole("button");
+    const [cell, button] = await Promise.all([head.boundingBox(), sort.boundingBox()]);
+    expect(button!.x + button!.width).toBeLessThanOrEqual(cell!.x + cell!.width);
+  }
+  await captureScreenshot(user.page, "tables-long-headers-mobile");
+});
+
 test("server pages, filters and saved views work with formatted values", async ({
   account,
   client,
