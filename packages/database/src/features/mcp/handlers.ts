@@ -8,6 +8,7 @@ import { attachReference, detachReference } from "../context/service";
 import { createAttachmentRepository } from "../files/repository";
 import { taskRepository } from "../tasks/repository";
 import { mcpAgentWorkTools } from "./agent-work";
+import { mcpCalendarTools } from "./calendar";
 import { mcpContextQueries } from "./context";
 import { mcpCrmTools } from "./crm";
 import { mcpFileQueries, type FileContentReader } from "./files";
@@ -50,6 +51,7 @@ export function serverToolHandlers(
   const search = mcpSearchQueries(ctx, identity);
   const crm = () => mcpCrmTools(ctx, identity);
   const tables = mcpTableTools(ctx, identity);
+  const calendar = mcpCalendarTools(ctx);
   const own = () => {
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
     return mcpAgentWorkTools(ctx, identity, run.turn);
@@ -90,6 +92,9 @@ export function serverToolHandlers(
     delete_table_rows: (value) => tables.mutate(value),
     list_table_activity: (value) => tables.activity(value),
     share_table: (value) => tables.share(value),
+    list_calendars: () => calendar.list(),
+    list_calendar_events: (value) => calendar.events(value),
+    get_calendar_event: (value) => calendar.event(value),
     create_crm_from_message: async (value) => crm().createFromMessage(value),
     list_crm_activity: async (value) => crm().activity(value),
     get_crm_settings: async () => crm().settings(),

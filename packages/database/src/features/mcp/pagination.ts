@@ -54,6 +54,16 @@ export function newestFirstPagination(
   };
 }
 
+/** Pages rows ordered by (time, id) ascending. The cursor is the last row's position. */
+export function earliestFirstPagination(
+  scope: ActorScope,
+  tool: string,
+  input: { cursor?: string; limit: number },
+) {
+  const p = newestFirstPagination(scope, tool, input);
+  return { after: p.before, take: p.take, page: p.page.bind(p) };
+}
+
 type NewestFirst = ReturnType<typeof newestFirstPagination>;
 
 export const newest = (time: SQLWrapper) => sql<Date | string>`date_trunc('milliseconds', ${time})`;

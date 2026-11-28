@@ -33,6 +33,7 @@ import { entityLinks } from "../../core/links/schema";
 import { member } from "../../core/organizations/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, mapPostgresError, ValidationError } from "../../errors";
+import { containsText } from "../context/search";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
 import { normalizeAttendeeEmail } from "./sync";
 import { effectiveSyncStatus, presentCalendar, presentEventSummary } from "./views";
@@ -411,7 +412,29 @@ export function calendarRepository(context: RepositoryContext) {
       });
     },
 
-    async events(input: Omit<CalendarEventRangeInput, "organizationId">) {
+    /** Readable calendars of every owner, for agents and other non-owner readers. */
+    async list(): Promise<CalendarView[]> {
+      const rows = await db
+        .select({ calendar: calendars })
+        .from(calendars)
+        .where(
+          and(
+            eq(calendars.organizationId, org),
+            context.readable(calendars.entityId, "view", "calendar"),
+          ),
+        )
+        .orderBy(desc(calendars.isPrimary), asc(calendars.name), asc(calendars.entityId));
+      return rows.map((row) => presentCalendar(row.calendar));
+    },
+
+    async events(
+      input: Omit<CalendarEventRangeInput, "organizationId"> & {
+        /** Part of the title, or of an attendee's name or email. */
+        query?: string;
+        /** Rows after this (startsAt, entityId) position, at most `take` of them. */
+        page?: { after?: { at: string; id: string }; take: number };
+      },
+    ) {
       const from = new Date(input.from);
       const until = new Date(input.until);
       if (Number.isNaN(from.getTime()) || Number.isNaN(until.getTime()) || until <= from)
@@ -420,13 +443,42 @@ export function calendarRepository(context: RepositoryContext) {
       if (ids && !ids.length) return [];
       if (ids?.some((id) => !uuidPattern.test(id)))
         throw new ValidationError("Invalid calendar ID.");
+      const query = input.query?.trim();
+      const after = input.page?.after;
       return summaries(
         and(
           ids ? inArray(calendarEvents.calendarEntityId, ids) : undefined,
           lt(calendarEvents.startsAt, until),
           or(gt(calendarEvents.endsAt, from), gte(calendarEvents.startsAt, from)),
+          query
+            ? or(
+                containsText(calendarEvents.title, query),
+                exists(
+                  db
+                    .select({ one: sql`1` })
+                    .from(calendarEventAttendees)
+                    .where(
+                      and(
+                        eq(calendarEventAttendees.organizationId, calendarEvents.organizationId),
+                        eq(calendarEventAttendees.eventEntityId, calendarEvents.entityId),
+                        or(
+                          containsText(calendarEventAttendees.normalizedEmail, query),
+                          containsText(
+                            sql`coalesce(${calendarEventAttendees.displayName}, '')`,
+                            query,
+                          ),
+                        ),
+                      ),
+                    ),
+                ),
+              )
+            : undefined,
+          after
+            ? sql`(${calendarEvents.startsAt}, ${calendarEvents.entityId}) > (${after.at}::timestamptz, ${after.id}::uuid)`
+            : undefined,
         ),
         [asc(calendarEvents.startsAt), asc(calendarEvents.entityId)],
+        input.page?.take,
       );
     },
 
