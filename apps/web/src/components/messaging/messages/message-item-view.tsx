@@ -16,8 +16,10 @@ import { useHasPersonCard } from "@/components/messaging/people/person-card-cont
 import { PersonCardTarget } from "@/components/messaging/people/person-card-slot";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
+import { Ellipsis } from "lucide-react";
 
 export function MessageItem({
   message,
@@ -35,8 +37,13 @@ export function MessageItem({
   avatarBadge,
   status,
   renderReaction,
+  onOpenActions,
+  actionsOpen = false,
   children,
 }: {
+  /** Opens the touch actions sheet, from a hold or the touch-only actions button. */
+  onOpenActions?: () => void;
+  actionsOpen?: boolean;
   authorMood?: Mood;
   editor?: ReactNode;
   message: Message;
@@ -74,6 +81,24 @@ export function MessageItem({
       }
       highlighted={highlighted || editing}
       arriving={arriving}
+      onLongPress={editing ? undefined : onOpenActions}
+      actionsOpen={actionsOpen}
+      touchActions={
+        !editing &&
+        onOpenActions && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11"
+            aria-label="Open message actions"
+            aria-haspopup="dialog"
+            onClick={onOpenActions}
+          >
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        )
+      }
       toolbar={
         !editing && (
           <MessageToolbar

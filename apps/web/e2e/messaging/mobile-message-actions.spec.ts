@@ -1,6 +1,6 @@
-import { post, test } from "../test-support/fixtures";
+import { post, test, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 async function hold(page: Page, row: Locator) {
   const bounds = await row.boundingBox();
@@ -16,42 +16,45 @@ async function hold(page: Page, row: Locator) {
   };
 }
 
-test("phone message actions appear on hold and the bottom rail stays aligned", async ({
-  actors,
-  browser,
-}) => {
-  const channel = await post<{ id: string }>(actors.sender, "messaging/conversations", {
+async function phoneChannel(browser: Browser, actor: Actor, name: string, bodies: string[]) {
+  const channel = await post<{ id: string }>(actor, "messaging/conversations", {
     kind: "channel",
-    name: "Launch team",
+    name,
     private: true,
     emails: [],
     shareHistory: true,
   });
-  await post(actors.sender, "messaging/messages", {
-    conversationId: channel.id,
-    body: "The launch checklist is ready for review.",
-  });
-  await post(actors.sender, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Let’s share feedback here before the release.",
-  });
+  for (const body of bodies)
+    await post(actor, "messaging/messages", { conversationId: channel.id, body });
   const context = await browser.newContext({
     baseURL: process.env.PLAYWRIGHT_BASE_URL,
-    storageState: actors.sender.state,
+    storageState: actor.state,
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
     reducedMotion: "reduce",
   });
+  const page = await context.newPage();
+  await page.goto(`/messages?workspaceId=${actor.organizationId}&conversationId=${channel.id}`);
+  return { context, page };
+}
+
+const actionSheet = (page: Page) =>
+  page.getByRole("dialog", { name: "Message actions", exact: true });
+
+test("phone message actions open in a sheet on hold and the bottom rail stays aligned", async ({
+  actors,
+  browser,
+}) => {
+  const { context, page } = await phoneChannel(browser, actors.sender, "Launch team", [
+    "The launch checklist is ready for review.",
+    "Let’s share feedback here before the release.",
+  ]);
   try {
-    const page = await context.newPage();
-    await page.goto(
-      `/messages?workspaceId=${actors.sender.organizationId}&conversationId=${channel.id}`,
-    );
     const row = page.getByRole("article").filter({ hasText: "The launch checklist is ready" });
-    const toolbar = row.getByRole("group", { name: "Message actions", exact: true });
+    const sheet = actionSheet(page);
     await expect(row).toBeVisible();
-    await expect(toolbar).toBeHidden();
+    await expect(row.getByRole("group", { name: "Message actions", exact: true })).toBeHidden();
 
     const rail = page.getByRole("navigation", { name: "Apps", exact: true });
     const controls = await rail.locator("a, button").all();
@@ -72,7 +75,7 @@ test("phone message actions appear on hold and the bottom rail stays aligned", a
     await captureScreenshot(page, "mobile-messages-resting");
 
     await row.tap();
-    await expect(toolbar).toBeHidden();
+    await expect(sheet).toBeHidden();
     await row.dispatchEvent("pointerdown", {
       pointerType: "touch",
       isPrimary: true,
@@ -85,31 +88,77 @@ test("phone message actions appear on hold and the bottom rail stays aligned", a
       clientY: 260,
     });
     await row.dispatchEvent("pointerup", { pointerType: "touch" });
-    // Stay past the hold threshold: a scroll gesture must not reveal the actions later.
+    // Stay past the hold threshold: a scroll gesture must not open the actions later.
     await page.waitForTimeout(600);
-    await expect(toolbar).toBeHidden();
+    await expect(sheet).toBeHidden();
+
     const release = await hold(page, row);
-    await expect(toolbar).toBeVisible();
+    await expect(sheet).toBeVisible();
     await release();
-    await captureScreenshot(page, "mobile-message-long-press");
-    await toolbar.getByRole("button", { name: "React with thumbs up", exact: true }).tap();
+    await expect(sheet.getByRole("button", { name: "Copy text", exact: true })).toBeVisible();
+    await captureScreenshot(page, "mobile-message-actions-sheet", { fullPage: false });
+    await sheet.getByRole("button", { name: "React with thumbs up", exact: true }).tap();
+    await expect(sheet).toBeHidden();
     await expect(row.getByRole("button", { name: "👍, 1 reaction", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await page.getByRole("article").filter({ hasText: "Let’s share feedback" }).tap();
-    await expect(toolbar).toBeHidden();
     await captureScreenshot(page, "mobile-message-reacted");
 
     const releaseAgain = await hold(page, row);
-    await expect(toolbar).toBeVisible();
+    await expect(sheet).toBeVisible();
     await releaseAgain();
-    await toolbar.getByRole("button", { name: "React to message", exact: true }).tap();
+    await sheet.getByRole("button", { name: "React to message", exact: true }).tap();
     const picker = page.getByRole("dialog", { name: "Emoji", exact: true });
     await expect(picker).toBeVisible();
     await picker.getByRole("searchbox", { name: "Search emoji", exact: true }).fill("rocket");
     await picker.getByRole("button", { name: "rocket ship launch", exact: true }).tap();
     await expect(row.getByRole("button", { name: "🚀, 1 reaction", exact: true })).toBeVisible();
+    await expect(sheet).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
+
+test("in a long chat, a hold opens the actions and one tap on Delete asks to confirm", async ({
+  actors,
+  browser,
+}) => {
+  const earlier = Array.from({ length: 25 }, (_, index) => `Earlier update ${index + 1}`);
+  const { context, page } = await phoneChannel(browser, actors.sender, "Cleanup", [
+    ...earlier,
+    "This message will be edited.",
+    "This message will be deleted.",
+  ]);
+  try {
+    const sheet = actionSheet(page);
+    const doomed = page.getByRole("article").filter({ hasText: "This message will be deleted." });
+    await expect(doomed).toBeInViewport();
+    // A press right after a scroll stops the scroll instead of opening actions. Wait until the
+    // list has finished scrolling to the latest message, as a person would.
+    await expect
+      .poll(async () => {
+        const top = await doomed.evaluate((element) => element.getBoundingClientRect().top);
+        await page.waitForTimeout(200);
+        return top === (await doomed.evaluate((element) => element.getBoundingClientRect().top));
+      })
+      .toBe(true);
+    const release = await hold(page, doomed);
+    await expect(sheet).toBeVisible();
+    await release();
+    // The list scrolls itself when content changes. The sheet must stay open.
+    await page.waitForTimeout(300);
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Delete message", exact: true }).tap();
+    await expect(page.getByRole("dialog", { name: "Delete message?", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel", exact: true }).tap();
+
+    const edited = page.getByRole("article").filter({ hasText: "This message will be edited." });
+    await edited.getByRole("button", { name: "Open message actions", exact: true }).tap();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Edit message", exact: true }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(edited.getByRole("textbox")).toBeFocused();
   } finally {
     await context.close();
   }

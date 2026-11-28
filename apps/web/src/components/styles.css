@@ -287,6 +287,11 @@
   right: calc(anchor(--page-outlet right, 0px) + 0.75rem);
 }
 
+/* Stops the iOS link and image callout, so a hold can open the app's own actions. */
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

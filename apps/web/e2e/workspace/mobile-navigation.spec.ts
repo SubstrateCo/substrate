@@ -111,6 +111,10 @@ test.describe("fullscreen desktop stays unchanged", () => {
     const actions = row.getByRole("group", { name: "Message actions", exact: true });
     await expect(actions).toHaveCSS("position", "absolute");
     await expect(actions).toHaveCSS("opacity", "1");
+    // The always-visible actions button and the actions sheet are touch-only.
+    await expect(
+      row.getByRole("button", { name: "Open message actions", exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Bold", exact: true }).hover();
     await expect(
       page.getByRole("tooltip", { name: /Bold/ }).locator('[data-slot="kbd-group"]'),

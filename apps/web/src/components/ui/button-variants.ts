@@ -46,7 +46,7 @@ export const buttonVariants = cva(
           "size-6 rounded-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-7 rounded-md in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
-        selection: "h-auto min-h-12 px-3 py-2",
+        selection: "h-auto min-h-12 gap-x-2 px-3 py-2",
         chip: "h-auto min-h-6 gap-1 rounded-md px-2 py-1 text-left text-xs whitespace-normal [&_svg:not([class*='size-'])]:size-3",
       },
     },

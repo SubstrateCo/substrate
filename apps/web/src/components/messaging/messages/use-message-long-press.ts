@@ -1,72 +1,100 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type SyntheticEvent,
+} from "react";
 
 import { useMediaQuery } from "@/hooks/use-media-query";
 
-export function useMessageLongPress(enabled: boolean) {
-  const mobile = useMediaQuery("(max-width: 767px)");
-  const row = useRef<HTMLElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+const holdMs = 450;
+const pressFeedbackMs = 120;
+const moveTolerancePx = 10;
+/** A press this soon after a scroll is the finger stopping a momentum scroll. */
+const scrollSettleMs = 150;
+const interactive = "button, a, input, textarea, [role=button], [contenteditable=true]";
+
+const startsOnControl = (target: EventTarget) =>
+  target instanceof Element && target.closest(interactive) !== null;
+
+/**
+ * Opens message actions on a touch hold. The timer serves iOS, which sends no `contextmenu`
+ * on a hold; Android's `contextmenu` opens them as soon as the browser recognizes the hold.
+ * The press that opens the actions swallows its own click, so lifting the finger does not
+ * activate what is under it.
+ */
+export function useMessageLongPress(onLongPress: (() => void) | undefined) {
+  const touch = useMediaQuery("(pointer: coarse)");
+  const enabled = touch && !!onLongPress;
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const feedback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const origin = useRef<{ x: number; y: number } | undefined>(undefined);
-  const [open, setOpen] = useState(false);
+  const fired = useRef(false);
+  const lastScroll = useRef(0);
+  const [pressing, setPressing] = useState(false);
 
   const cancel = () => {
-    clearTimeout(timer.current);
+    clearTimeout(hold.current);
+    clearTimeout(feedback.current);
     origin.current = undefined;
+    setPressing(false);
   };
+  const fire = () => {
+    cancel();
+    fired.current = true;
+    if ("vibrate" in navigator) navigator.vibrate(10);
+    onLongPress?.();
+  };
+
+  useEffect(() => {
+    if (!enabled) return;
+    const scrolled = () => {
+      lastScroll.current = performance.now();
+    };
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", scrolled, { capture: true });
+  }, [enabled]);
 
   useEffect(
     () => () => {
-      clearTimeout(timer.current);
+      clearTimeout(hold.current);
+      clearTimeout(feedback.current);
     },
     [],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: globalThis.PointerEvent) => {
-      if (event.target instanceof Node && !row.current?.contains(event.target)) setOpen(false);
-    };
-    const close = () => setOpen(false);
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("scroll", close, true);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("scroll", close, true);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
-
+  if (!enabled) return {};
   return {
-    ref: row,
-    "data-touch-actions": open || undefined,
+    "data-pressing": pressing || undefined,
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       cancel();
-      const primaryTouch = event.pointerType === "touch" && event.isPrimary;
-      if (!enabled || !mobile) return;
-      if (!primaryTouch || !(event.target instanceof Element)) return;
-      if (event.target.closest("button, a, input, textarea, [role=button], [contenteditable=true]"))
-        return;
+      fired.current = false;
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      if (startsOnControl(event.target)) return;
+      if (performance.now() - lastScroll.current < scrollSettleMs) return;
       origin.current = { x: event.clientX, y: event.clientY };
-      timer.current = setTimeout(() => {
-        origin.current = undefined;
-        setOpen(true);
-      }, 500);
+      feedback.current = setTimeout(() => setPressing(true), pressFeedbackMs);
+      hold.current = setTimeout(fire, holdMs);
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
-      if (
-        origin.current &&
-        Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 10
-      )
-        cancel();
+      if (!origin.current) return;
+      const moved = Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y);
+      if (moved > moveTolerancePx) cancel();
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
     onContextMenu: (event: MouseEvent<HTMLElement>) => {
-      if (open || origin.current) event.preventDefault();
+      if (startsOnControl(event.target)) return;
+      event.preventDefault();
+      if (!fired.current) fire();
+    },
+    onClickCapture: (event: SyntheticEvent<HTMLElement>) => {
+      if (!fired.current) return;
+      fired.current = false;
+      event.preventDefault();
+      event.stopPropagation();
     },
   };
 }
