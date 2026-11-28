@@ -11,6 +11,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { LoadingState } from "@/components/feedback/loading-state";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { tableLink } from "@/lib/navigation/record-links";
 import { queryKeys } from "@/queries/keys";
 import {
@@ -28,6 +30,7 @@ import {
 import { Plus, Table2 } from "lucide-react";
 
 export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: string }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -62,34 +65,63 @@ export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: 
   return (
     <PageLayout id="tables" aria-label="Tables application">
       <PageContent>
+        {mobile && !!tables.data?.length && (
+          <div className="md:hidden">
+            <MobileSectionNav
+              label="Tables"
+              current={
+                tables.data.find((table) => table.entityId === selectedId)?.name ?? "Choose table"
+              }
+              items={tables.data.map((table) => ({
+                key: table.entityId,
+                label: table.name,
+                link: tableLink(organizationId, table.entityId),
+                current: table.entityId === selectedId,
+              }))}
+              actions={
+                <Button
+                  variant="ghost"
+                  size="selection"
+                  className="min-w-11"
+                  aria-label="New table"
+                  onClick={openCreate}
+                >
+                  <Plus aria-hidden="true" />
+                </Button>
+              }
+            />
+          </div>
+        )}
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
-          <PageHeader
-            title="Tables"
-            actions={
-              <Button
-                variant={tables.data?.length ? "outline" : "default"}
-                size="sm"
-                onClick={openCreate}
-              >
-                <Plus aria-hidden="true" />
-                New table
-              </Button>
-            }
-          >
-            {!!tables.data?.length && (
-              <NativeSelect
-                aria-label="Table"
-                value={selectedId ?? ""}
-                onChange={(event) => void navigate(tableLink(organizationId, event.target.value))}
-              >
-                {tables.data.map((table) => (
-                  <NativeSelectOption key={table.entityId} value={table.entityId}>
-                    {table.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-          </PageHeader>
+          {(!mobile || !tables.data?.length) && (
+            <PageHeader
+              title="Tables"
+              actions={
+                <Button
+                  variant={tables.data?.length ? "outline" : "default"}
+                  size="sm"
+                  onClick={openCreate}
+                >
+                  <Plus aria-hidden="true" />
+                  New table
+                </Button>
+              }
+            >
+              {!!tables.data?.length && (
+                <NativeSelect
+                  aria-label="Table"
+                  value={selectedId ?? ""}
+                  onChange={(event) => void navigate(tableLink(organizationId, event.target.value))}
+                >
+                  {tables.data.map((table) => (
+                    <NativeSelectOption key={table.entityId} value={table.entityId}>
+                      {table.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </PageHeader>
+          )}
           {tables.error && (
             <ErrorState
               title="Could not load tables"

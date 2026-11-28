@@ -20,6 +20,7 @@ import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";
 import { Input } from "@/components/ui/input";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
 import { Building2, Users, Hash } from "lucide-react";
@@ -88,6 +89,7 @@ export function InteractionDirectory({
   onSourceCalendarChange: (value?: string) => void;
 }) {
   const [search, setSearch] = useState("");
+  const mobile = useMediaQuery("(max-width: 767px)");
   const [repeat, setRepeat] = useState(false);
   const [countFilter, setCountFilter] = useState<
     Pick<InteractionFilters, "countOperator" | "count" | "countUntil">
@@ -115,13 +117,18 @@ export function InteractionDirectory({
           type="search"
           aria-label={type === "people" ? "Search people" : "Search organizations"}
           placeholder={type === "people" ? "Search people" : "Search organizations"}
-          className="w-72 max-w-full"
+          className={mobile ? "min-w-0 flex-1" : "w-72 max-w-full"}
           value={search}
           maxLength={200}
           onChange={(e) => setSearch(e.target.value)}
         />
         <div className="ml-auto">
-          <SortControl options={sortOptions} value={sort} onValueChange={setSort} />
+          <SortControl
+            options={sortOptions}
+            value={sort}
+            onValueChange={setSort}
+            iconOnly={mobile}
+          />
         </div>
       </div>
       <div className="min-w-0">

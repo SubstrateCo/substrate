@@ -21,6 +21,7 @@ import { NewInteraction } from "./new-interaction";
 import { useSourceCalendarField } from "./use-source-calendar-field";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
+import { MobileSectionNav, type MobileSectionItem } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
@@ -33,8 +34,10 @@ import {
 import { PageSheet } from "@/components/layout/page-sheet";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
 
 const sections = [
@@ -82,6 +85,7 @@ export function InteractionsWorkspace({
   const navigate = useNavigate({ from: "/interactions/" });
   const apps = useOrganizationApps();
   const [creating, setCreating] = useState(false);
+  const mobile = useMediaQuery("(max-width: 767px)");
   const activeDays = sectionDays(section, days);
   const crmUnavailable = (section === "accounts" || section === "account") && !apps.enabled("crm");
   const showsProfile =
@@ -109,7 +113,58 @@ export function InteractionsWorkspace({
     });
   return (
     <PageLayout id="interactions" aria-label="Interactions workspace">
-      <PageSidebar aria-label="Interactions">
+      <PageSidebar
+        aria-label="Interactions"
+        mobileNavigation={
+          <MobileSectionNav
+            label="Interactions views"
+            actions={!showsProfile ? createButton : undefined}
+            current={
+              sections.find((item) => item.value === directorySectionOf(section))?.label ??
+              "Timeline"
+            }
+            items={[
+              ...sections.flatMap<MobileSectionItem>(({ value, label, icon: Icon }) =>
+                value === "accounts" && !apps.enabled("crm")
+                  ? []
+                  : [
+                      {
+                        key: value,
+                        label,
+                        icon: <Icon aria-hidden="true" />,
+                        link: {
+                          to: "/interactions",
+                          search: {
+                            workspaceId: organizationId,
+                            section: value,
+                            days: sectionDays(value, days),
+                            loggedBy,
+                            sourceCalendarEntityId,
+                          },
+                        },
+                        current: directorySectionOf(section) === value,
+                      },
+                    ],
+              ),
+              {
+                key: "timeline",
+                label: "Timeline",
+                link: {
+                  to: "/interactions",
+                  search: {
+                    workspaceId: organizationId,
+                    section: "timeline",
+                    days,
+                    loggedBy,
+                    sourceCalendarEntityId,
+                  },
+                },
+                current: section === "timeline",
+              },
+            ]}
+          />
+        }
+      >
         <PageSidebarHeader title="Interactions" />
         <PageSidebarContent>
           <SidebarNav
@@ -138,8 +193,15 @@ export function InteractionsWorkspace({
         </PageSidebarContent>
       </PageSidebar>
       <PageContent className="@container">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-4 sm:p-6">
-          {!showsProfile && <PageHeader title={titles[section]} actions={createButton} />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:gap-6 sm:p-6">
+          {!showsProfile &&
+            (mobile ? (
+              <Heading level={1} variant="page" className="sr-only">
+                {titles[section]}
+              </Heading>
+            ) : (
+              <PageHeader title={titles[section]} actions={createButton} />
+            ))}
           {crmUnavailable ? (
             <ContentNotice
               title="CRM is unavailable"

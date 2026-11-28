@@ -93,7 +93,7 @@ export function CalendarFilter({
               const checkboxId = `${id}-${calendar.entityId}`;
               return (
                 <li key={calendar.entityId}>
-                  <Label variant="row" htmlFor={checkboxId}>
+                  <Label variant="row" htmlFor={checkboxId} className="min-h-11 md:min-h-0">
                     <Checkbox
                       id={checkboxId}
                       checked={!hidden.has(calendar.entityId)}

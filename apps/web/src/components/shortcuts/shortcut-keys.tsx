@@ -17,7 +17,7 @@ export function ShortcutKeys({
   const label = useShortcutLabel();
   return (
     <KbdGroup
-      className={cn("shrink-0 whitespace-nowrap", className)}
+      className={cn("shrink-0 whitespace-nowrap max-md:hidden", className)}
       aria-hidden={labelled ? undefined : "true"}
       aria-label={labelled ? label(hotkey) : undefined}
     >

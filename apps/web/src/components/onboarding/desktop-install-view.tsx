@@ -5,6 +5,7 @@ import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   type InstallMode,
   type InstallerPlatform,
@@ -34,7 +35,14 @@ export function DesktopInstallView({
   heading?: boolean;
 }) {
   const loading = mode.kind === "loading";
-  const { title, description } = installCopy(platform, mode);
+  const phone = useMediaQuery("(max-width: 767px)");
+  const { title, description } = phone
+    ? {
+        title: "Continue in your browser",
+        description:
+          "Use Substrate on this device. The desktop app is also available for your computer.",
+      }
+    : installCopy(platform, mode);
 
   const summary = loading ? (
     <Skeleton className="h-4 w-56 max-w-full" />
@@ -70,14 +78,26 @@ export function DesktopInstallView({
       )}
       <InstallError mode={mode} error={error} onRetry={onRetry} />
       <div className="flex flex-col gap-2">
-        <InstallPrimaryAction mode={mode} browserLink={browserLink} />
+        {phone && (
+          <Button asChild size="lg">
+            <Link {...browserLink}>Continue in browser</Link>
+          </Button>
+        )}
+        {(!phone || mode.kind === "download") && (
+          <InstallPrimaryAction mode={mode} browserLink={browserLink} secondary={phone} />
+        )}
         <Button asChild size="lg" variant="outline">
           <a href={openHref} rel="noreferrer">
             <ArrowUpRight aria-hidden="true" />
             Open Substrate
           </a>
         </Button>
-        <InstallSecondaryLinks mode={mode} others={others} browserLink={browserLink} />
+        <InstallSecondaryLinks
+          mode={mode}
+          others={others}
+          browserLink={browserLink}
+          hideBrowser={phone}
+        />
       </div>
     </section>
   );
@@ -129,13 +149,15 @@ function InstallError({
 function InstallPrimaryAction({
   mode,
   browserLink,
+  secondary = false,
 }: {
   mode: InstallMode;
   browserLink: LinkProps;
+  secondary?: boolean;
 }) {
   if (mode.kind === "download")
     return (
-      <Button asChild size="lg">
+      <Button asChild size="lg" variant={secondary ? "outline" : "default"}>
         <a href={downloadHref(mode.platform)} rel="noreferrer">
           <Download aria-hidden="true" />
           Download for {installerPlatformNames[mode.platform]}
@@ -155,10 +177,12 @@ function InstallSecondaryLinks({
   mode,
   others,
   browserLink,
+  hideBrowser,
 }: {
   mode: InstallMode;
   others: InstallerPlatform[];
   browserLink: LinkProps;
+  hideBrowser: boolean;
 }) {
   const browser = mode.kind === "download" || mode.kind === "error";
   return (
@@ -170,7 +194,7 @@ function InstallSecondaryLinks({
           </a>
         </Button>
       ))}
-      {browser && (
+      {browser && !hideBrowser && (
         <Button asChild size="sm" variant="link">
           <Link {...browserLink}>Continue in browser</Link>
         </Button>

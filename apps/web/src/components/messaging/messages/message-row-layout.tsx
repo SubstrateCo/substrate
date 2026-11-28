@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useMessageLongPress } from "./use-message-long-press";
 import { enterMotion } from "@/components/motion/motion";
 import { cn } from "cn";
 
@@ -19,8 +20,10 @@ export function MessageRowLayout({
   arriving?: boolean;
 }) {
   const continued = "continued" in author;
+  const longPress = useMessageLongPress(Boolean(toolbar));
   return (
     <article
+      {...longPress}
       aria-label={continued ? author.continued : undefined}
       className={cn(
         "group/message relative flex w-full gap-3 px-4 hover:bg-row-hover has-data-[state=open]:bg-row-hover",

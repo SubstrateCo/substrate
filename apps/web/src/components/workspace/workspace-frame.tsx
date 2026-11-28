@@ -50,6 +50,7 @@ export function WorkspaceFrame({
           !unreadMessages.error && unreadMessages.data?.some((row) => row.unreadCount > 0)
         }
         agentsNeedYou={!needsYou.error && needsYouCount(needsYou.data) > 0}
+        workspaceName={organization.data?.name}
         switcher={
           organizationId ? (
             <OrganizationSwitcher organizationId={organizationId} />

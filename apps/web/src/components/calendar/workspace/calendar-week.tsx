@@ -2,8 +2,10 @@ import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { compareEvents, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/days";
 import {
   dayMinutes,
@@ -42,12 +44,22 @@ export function CalendarWeek({
   selectedEventId?: string;
   eventLink: (event: CalendarEventSummary) => LinkProps;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const [weekday, setWeekday] = useState(() => {
+    const selected = events.find((event) => event.entityId === selectedEventId);
+    const index = days.findIndex((day) =>
+      selected ? eventOnDay(selected, day) : isSameDay(day, now),
+    );
+    return index < 0 ? 3 : index;
+  });
   const scroller = useRef<HTMLDivElement>(null);
-  const columns = days.map((day) => ({
-    day,
-    allDay: events.filter((event) => event.allDay && eventOnDay(event, day)).sort(compareEvents),
-    placed: layoutDay(events, day),
-  }));
+  const columns = days
+    .filter((_, index) => !mobile || index === weekday)
+    .map((day) => ({
+      day,
+      allDay: events.filter((event) => event.allDay && eventOnDay(event, day)).sort(compareEvents),
+      placed: layoutDay(events, day),
+    }));
   const scrollMinutes = initialScrollMinutes(columns.flatMap(({ placed }) => placed));
   const hasAllDay = columns.some(({ allDay }) => allDay.length > 0);
   const weekKey = days[0]?.getTime();
@@ -59,12 +71,31 @@ export function CalendarWeek({
         (element.scrollHeight * scrollMinutes) / dayMinutes - hourLabelOffset,
       );
   });
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Scroll once per week shown, not on every refresh of its events.
-  useLayoutEffect(() => scrollToStart(), [weekKey]);
+  const mobileDay = mobile ? weekday : undefined;
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Scroll when the displayed week or phone day changes, not on every refresh of its events.
+  useLayoutEffect(() => scrollToStart(), [weekKey, mobileDay]);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
-      <div className="flex min-h-0 min-w-xl flex-1 flex-col">
-        <div className="flex shrink-0 scrollbar-gutter-stable overflow-y-hidden border-b">
+      {mobile && (
+        <div role="group" aria-label="Week days" className="grid shrink-0 grid-cols-7 border-b">
+          {days.map((day, index) => (
+            <Button
+              key={day.getTime()}
+              variant={weekday === index ? "accent" : "ghost"}
+              size="selection"
+              className="w-full min-w-0 flex-col"
+              aria-label={formatDayLabel(day, now)}
+              aria-pressed={weekday === index}
+              onClick={() => setWeekday(index)}
+            >
+              <span className="text-xs text-muted-foreground">{formatWeekdayShort(day)}</span>
+              <span className={cn(isSameDay(day, now) && "text-primary")}>{day.getDate()}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:min-w-xl">
+        <div className="hidden shrink-0 scrollbar-gutter-stable overflow-y-hidden border-b md:flex">
           <div className="w-14 shrink-0" />
           <div data-testid="week-day-headings" className="grid flex-1 grid-cols-7">
             {days.map((day) => {
@@ -95,7 +126,10 @@ export function CalendarWeek({
             <div className="flex w-14 shrink-0 items-start justify-end px-2 py-1.5 text-xs text-muted-foreground">
               All day
             </div>
-            <div data-testid="week-all-day-columns" className="grid flex-1 grid-cols-7">
+            <div
+              data-testid="week-all-day-columns"
+              className="grid min-w-0 flex-1 grid-cols-1 md:grid-cols-7"
+            >
               {columns.map(({ day, allDay }) => (
                 <ul key={day.getTime()} className="min-w-0 space-y-0.5 border-l p-0.5">
                   {allDay.map((event) => (
@@ -130,7 +164,10 @@ export function CalendarWeek({
                 </div>
               ))}
             </div>
-            <div data-testid="week-time-columns" className="grid flex-1 grid-cols-7">
+            <div
+              data-testid="week-time-columns"
+              className="grid min-w-0 flex-1 grid-cols-1 md:grid-cols-7"
+            >
               {columns.map(({ day, placed }) => (
                 <DayColumn
                   key={day.getTime()}

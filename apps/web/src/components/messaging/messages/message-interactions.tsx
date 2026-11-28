@@ -28,7 +28,7 @@ export function MessageToolbar({
     <div
       role="group"
       aria-label="Message actions"
-      className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground shadow-raised transition-opacity duration-100 group-hover/message:opacity-100 group-has-focus-visible/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-sm:pointer-coarse:static max-sm:pointer-coarse:mt-1 [@media(hover:hover)]:opacity-0"
+      className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground shadow-raised transition-opacity duration-100 group-hover/message:opacity-100 group-has-focus-visible/message:opacity-100 group-data-[touch-actions]/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap max-md:pointer-coarse:static max-md:pointer-coarse:mt-1 max-md:pointer-coarse:not-group-data-[touch-actions]/message:not-has-data-[state=open]:hidden [@media(hover:hover)]:opacity-0"
     >
       {canReact &&
         quickReactions.map(({ emoji, name }) => {

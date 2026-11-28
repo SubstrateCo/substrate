@@ -14,7 +14,7 @@ export function TaskFilterLayout({
       role={toolbar ? "toolbar" : undefined}
       aria-label={toolbar ? "Task filters" : undefined}
       className={cn(
-        "flex shrink-0 flex-wrap items-start gap-2 border-b px-3 py-2 @md:px-6",
+        "flex shrink-0 flex-wrap items-start gap-2 border-b px-3 py-2 max-md:px-2 @md:px-6",
         toolbar && "@3xl:flex-nowrap",
       )}
     >

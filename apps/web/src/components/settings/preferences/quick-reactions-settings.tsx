@@ -8,9 +8,11 @@ import {
 } from "@/components/messaging/composer/quick-reactions";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { RotateCcw } from "lucide-react";
 
 export function QuickReactionsSettings() {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const quickReactions = useQuickReactions();
   const emojis = quickReactions.map((item) => item.emoji);
   const isDefault = emojis.join() === defaultQuickReactions.join();
@@ -18,7 +20,11 @@ export function QuickReactionsSettings() {
     <SettingsSection title="Messages">
       <SettingsRow
         label="Quick reactions"
-        description="Shown first when you point at a message. Select one to replace it."
+        description={
+          mobile
+            ? "Quick reactions for messages. Select one to replace it."
+            : "Shown first when you point at a message. Select one to replace it."
+        }
         control={
           <div role="group" aria-label="Quick reactions" className="flex items-center gap-2">
             {quickReactions.map(({ emoji, name }, slot) => (

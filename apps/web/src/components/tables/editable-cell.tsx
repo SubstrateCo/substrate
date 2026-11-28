@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { Check, Minus } from "lucide-react";
 
 export type SaveCell = (input: {
@@ -173,6 +174,7 @@ function CellEditor({
   actors: TableActor[];
   onChange: (value: CellValue) => void;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   if (column.type === "checkbox")
     return (
       <Label>
@@ -185,6 +187,28 @@ function CellEditor({
     );
   if (column.type === "date")
     return <DateField label={column.name} value={String(value ?? "")} onChange={onChange} />;
+  if (column.type === "datetime" && mobile) {
+    const date = value ? new Date(String(value)) : undefined;
+    const local = date
+      ? new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 23)
+      : "";
+    return (
+      <div className="grid gap-2">
+        <Label htmlFor="cell-value">{column.name}</Label>
+        <Input
+          id="cell-value"
+          autoFocus
+          type="datetime-local"
+          step="0.001"
+          value={local}
+          onChange={(event) =>
+            onChange(event.target.value ? new Date(event.target.value).toISOString() : "")
+          }
+        />
+        <p className="text-sm text-muted-foreground">Uses your local time zone.</p>
+      </div>
+    );
+  }
   if (column.type === "select")
     return (
       <div className="grid gap-2">

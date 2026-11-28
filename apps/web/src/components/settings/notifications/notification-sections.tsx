@@ -12,6 +12,8 @@ import { NotificationScheduleRows } from "./notification-schedule-rows";
 import { MuteSelect, SettingSelect } from "./setting-select";
 import { SettingsRow, SettingsSection } from "@/components/layout/settings-section";
 import { Switch } from "@/components/ui/switch";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { attentionBridge } from "@/lib/desktop/bridges";
 import { formatDateTime } from "@/lib/format/date";
 import { levelLabels, muteState, muteUntil, type MuteChoice } from "@/lib/notifications/mute";
 
@@ -73,11 +75,16 @@ export function AlertSettings({
   onChange: (change: AccountChange) => void;
   onScheduleChange: (change: Partial<Omit<NotificationSchedule, "timeZone">>) => void;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const off = !preferences.alertsEnabled;
   return (
     <SettingsSection
       title="Alerts"
-      description="Alerts are system notifications on this computer. Every item stays in your notification feed, even when alerts are off."
+      description={
+        mobile
+          ? "Alerts are system notifications in the desktop app. These settings apply across your devices. Every item stays in your notification feed, even when alerts are off."
+          : "Alerts are system notifications on this computer. Every item stays in your notification feed, even when alerts are off."
+      }
     >
       <div className="min-w-0 divide-y">
         <SettingsRow
@@ -128,6 +135,7 @@ export function AlertAppearanceSettings({
   pending: boolean;
   onChange: (change: AccountChange) => void;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   return (
     <SettingsSection title="Appearance">
       <div className="min-w-0 divide-y">
@@ -158,20 +166,22 @@ export function AlertAppearanceSettings({
             />
           }
         />
-        <SettingsRow
-          label="Flash taskbar"
-          htmlFor="notification-flash"
-          description="Flash the taskbar or Dock icon when an alert arrives. When away flashes only after you stop using this computer."
-          control={
-            <SettingSelect
-              id="notification-flash"
-              value={preferences.flash}
-              options={flashOptions}
-              disabled={pending}
-              onChange={(flash) => onChange({ flash })}
-            />
-          }
-        />
+        {(!mobile || attentionBridge()) && (
+          <SettingsRow
+            label="Flash taskbar"
+            htmlFor="notification-flash"
+            description="Flash the taskbar or Dock icon when an alert arrives. When away flashes only after you stop using this computer."
+            control={
+              <SettingSelect
+                id="notification-flash"
+                value={preferences.flash}
+                options={flashOptions}
+                disabled={pending}
+                onChange={(flash) => onChange({ flash })}
+              />
+            }
+          />
+        )}
       </div>
     </SettingsSection>
   );

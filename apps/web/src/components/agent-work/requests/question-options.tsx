@@ -24,7 +24,7 @@ function OptionShortcut({ index }: { index: number }) {
     index < 9 && (
       <span
         aria-hidden="true"
-        className="mt-px opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none"
+        className="mt-px opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none max-md:hidden"
       >
         <Kbd>{index + 1}</Kbd>
       </span>

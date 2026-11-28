@@ -8,6 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { CalendarViewMode } from "@/lib/calendar/days";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -21,16 +22,24 @@ function StepButton({
   label,
   direction,
   onClick,
+  mobile,
 }: {
   label: string;
   direction: "previous" | "next";
   onClick: () => void;
+  mobile: boolean;
 }) {
   const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+        <Button
+          variant="ghost"
+          size={mobile ? "selection" : "icon-sm"}
+          className="min-w-11 md:min-w-0"
+          aria-label={label}
+          onClick={onClick}
+        >
           <Icon />
         </Button>
       </TooltipTrigger>
@@ -54,6 +63,7 @@ export function CalendarToolbar({
   onStep: (direction: 1 | -1) => void;
   onViewChange: (view: CalendarViewMode) => void;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const unit = view === "agenda" ? "two weeks" : view;
   return (
     <PageHeader
@@ -62,16 +72,27 @@ export function CalendarToolbar({
       className="h-auto min-h-12 flex-wrap [&>div:last-child]:max-w-full [&>div:last-child]:shrink"
       actions={
         <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={showsToday} onClick={onToday}>
+          <Button
+            variant="outline"
+            size={mobile ? "selection" : "sm"}
+            disabled={showsToday}
+            onClick={onToday}
+          >
             Today
           </Button>
           <div role="group" aria-label="Change period" className="flex gap-0.5">
             <StepButton
               label={`Previous ${unit}`}
               direction="previous"
+              mobile={mobile}
               onClick={() => onStep(-1)}
             />
-            <StepButton label={`Next ${unit}`} direction="next" onClick={() => onStep(1)} />
+            <StepButton
+              label={`Next ${unit}`}
+              direction="next"
+              mobile={mobile}
+              onClick={() => onStep(1)}
+            />
           </div>
           <Select
             value={view}
@@ -79,7 +100,7 @@ export function CalendarToolbar({
               if (next === "agenda" || next === "week" || next === "month") onViewChange(next);
             }}
           >
-            <SelectTrigger size="sm" aria-label="Calendar view">
+            <SelectTrigger size="sm" className="min-h-11 md:min-h-0" aria-label="Calendar view">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

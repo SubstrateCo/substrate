@@ -29,7 +29,7 @@ export function ComposerToolbar({
           </TooltipTrigger>
           <TooltipContent>
             {label}
-            <KbdGroup>
+            <KbdGroup className="max-md:hidden">
               <Kbd>Ctrl</Kbd>
               <Kbd>{key.toUpperCase()}</Kbd>
             </KbdGroup>

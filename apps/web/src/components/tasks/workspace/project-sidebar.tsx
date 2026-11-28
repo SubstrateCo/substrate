@@ -10,6 +10,7 @@ import type { Project } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/stale-notice";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageSidebar,
   PageSidebarContent,
@@ -55,7 +56,47 @@ export function ProjectSidebar({
 }) {
   const phase = listPhase({ items: projects, loading, error });
   return (
-    <PageSidebar aria-label="Projects">
+    <PageSidebar
+      aria-label="Projects"
+      mobileNavigation={
+        <MobileSectionNav
+          label="Projects"
+          current="Projects"
+          items={[
+            ...projects.map((project) => ({
+              key: project.entityId,
+              label: project.name,
+              icon: <ProjectIcon image={project.image} />,
+              current: selectedId === project.entityId,
+              link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
+            })),
+            ...archivedProjects.map((project) => ({
+              key: project.entityId,
+              label: `${project.name} (Archived)`,
+              icon: <ProjectIcon image={project.image} />,
+              current: selectedId === project.entityId,
+              link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
+            })),
+          ]}
+          actions={
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={createButtonRef}
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="New project"
+                  onClick={onCreate}
+                >
+                  <Plus aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>New project</TooltipContent>
+            </Tooltip>
+          }
+        />
+      }
+    >
       <PageSidebarHeader
         title="Projects"
         actions={

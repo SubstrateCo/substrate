@@ -75,6 +75,17 @@ export function WorkspaceSearch({
   }, []);
   const [container, setContainer] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
+    const reveal = () => {
+      if (window.matchMedia("(max-width: 767px)").matches)
+        panel.current
+          ?.querySelector<HTMLElement>(`[data-search-kind="${kind}"]`)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    reveal();
+    window.addEventListener("resize", reveal);
+    return () => window.removeEventListener("resize", reveal);
+  }, [kind]);
+  useLayoutEffect(() => {
     setContainer(panel.current?.closest<HTMLElement>("[data-workspace-search]") ?? null);
   }, []);
   const switchKind = (step: number) =>
@@ -110,9 +121,18 @@ export function WorkspaceSearch({
         className="min-h-0"
       >
         <div className="shrink-0 overflow-x-auto border-b p-2">
-          <TabsList aria-label="Search type" aria-keyshortcuts="Control+Tab">
+          <TabsList
+            className="min-h-14 sm:min-h-0"
+            aria-label="Search type"
+            aria-keyshortcuts="Control+Tab"
+          >
             {kinds.map((type) => (
-              <TabsTrigger key={type} value={type} className="flex-none">
+              <TabsTrigger
+                key={type}
+                value={type}
+                data-search-kind={type}
+                className="min-w-11 flex-none sm:min-w-0"
+              >
                 {kindLabels[type]}
               </TabsTrigger>
             ))}
@@ -142,18 +162,18 @@ export function WorkspaceSearch({
               {results.length}
               {hasMore ? "+" : ""} {results.length === 1 && !hasMore ? "result" : "results"}
             </span>
-            <span aria-hidden="true" className="hidden sm:contents">
+            <span aria-hidden="true" className="hidden max-md:hidden sm:contents">
               <Hint keys={["↑", "↓"]} label="Navigate" /> <Hint keys={["↵"]} label="Open" />
             </span>
           </>
         )}
-        <span aria-hidden="true" className="hidden sm:contents">
+        <span aria-hidden="true" className="hidden max-md:hidden sm:contents">
           <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
         </span>
-        <span aria-hidden="true" className="ml-auto hidden sm:inline">
+        <span aria-hidden="true" className="ml-auto hidden max-md:hidden sm:inline">
           <Hint keys={["Esc"]} label="Close" />
         </span>
-        <Button variant="ghost" size="sm" className="ml-auto sm:hidden" onClick={onClose}>
+        <Button variant="ghost" size="selection" className="ml-auto sm:hidden" onClick={onClose}>
           Close
         </Button>
       </footer>

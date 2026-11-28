@@ -12,11 +12,18 @@ import { SelectField } from "@/components/forms/select-field";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
+import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRecordMutation } from "@/queries/records/mutations";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
+
+function contactMethodHref(identifier: Identifier) {
+  if (identifier.type === "email") return `mailto:${identifier.value}`;
+  return `tel:${identifier.value}${identifier.extension ? `;ext=${identifier.extension}` : ""}`;
+}
 
 export function ContactMethods({
   contactEntityId,
@@ -27,6 +34,7 @@ export function ContactMethods({
   identifiers: Identifier[];
   canEdit: boolean;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const { organizationId } = useWorkspaceScope();
   const [dialog, setDialog] = useState<
     { kind: "edit"; record?: Identifier } | { kind: "remove"; record: Identifier } | null
@@ -55,10 +63,17 @@ export function ContactMethods({
           <Item key={identifier.id} asChild size="xs" className="group/row">
             <li>
               <ItemContent className="min-w-0">
-                <p className="wrap-anywhere">
-                  {identifier.value}
-                  {identifier.extension ? ` ext. ${identifier.extension}` : ""}
-                </p>
+                {mobile ? (
+                  <TextLink className="wrap-anywhere" href={contactMethodHref(identifier)}>
+                    {identifier.value}
+                    {identifier.extension ? ` ext. ${identifier.extension}` : ""}
+                  </TextLink>
+                ) : (
+                  <p className="wrap-anywhere">
+                    {identifier.value}
+                    {identifier.extension ? ` ext. ${identifier.extension}` : ""}
+                  </p>
+                )}
                 <ItemDescription>
                   {identifier.label || (identifier.type === "email" ? "Email" : "Phone")}
                   {identifier.isPrimary ? " · Primary" : ""}

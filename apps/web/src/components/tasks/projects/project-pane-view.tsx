@@ -21,6 +21,8 @@ import { SettingsContent } from "@/components/layout/settings-page";
 import { ProjectLoading } from "@/components/tasks/projects/project-loading";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { Columns3, ListTodo, Plus } from "lucide-react";
@@ -84,6 +86,7 @@ function ProjectPaneContent({
   statusPending?: boolean;
 }) {
   const [view, setView] = useState<"list" | "board">("list");
+  const mobile = useMediaQuery("(max-width: 767px)");
   const { panel, inspector, newTaskButton, restoreFocus } = useTaskPanel({
     selectedTaskId,
     onSelectTask,
@@ -142,6 +145,7 @@ function ProjectPaneContent({
                     aria-label="Task view"
                     value={view}
                     options={viewOptions}
+                    iconOnly={mobile}
                     onValueChange={setView}
                   />
                 }
@@ -290,9 +294,12 @@ function ProjectPaneHeader({
   newTaskButton: RefObject<HTMLButtonElement | null>;
   onCreateTask?: () => void;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   return (
     <PageHeader
-      icon={<ProjectIcon image={project.image} className="size-6" />}
+      variant={mobile ? "pane" : "page"}
+      bordered={false}
+      icon={<ProjectIcon image={project.image} className={mobile ? "size-4" : "size-6"} />}
       title={project.name}
       description={
         project.description && (
@@ -307,12 +314,28 @@ function ProjectPaneHeader({
       actions={
         <div role="group" aria-label="Project actions" className="flex items-center gap-2">
           <div className="flex items-center gap-0.5">{actions}</div>
-          {onCreateTask && (
-            <Button ref={newTaskButton} size="sm" onClick={() => onCreateTask()}>
-              <Plus aria-hidden="true" />
-              New task
-            </Button>
-          )}
+          {onCreateTask &&
+            (mobile ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    ref={newTaskButton}
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="New task"
+                    onClick={() => onCreateTask()}
+                  >
+                    <Plus aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>New task</TooltipContent>
+              </Tooltip>
+            ) : (
+              <Button ref={newTaskButton} size="sm" onClick={() => onCreateTask()}>
+                <Plus aria-hidden="true" />
+                New task
+              </Button>
+            ))}
         </div>
       }
     />

@@ -47,7 +47,10 @@ export interface Client {
 }
 type Actors = { sender: Actor; member: Actor; partner: Actor };
 interface ContextPool {
-  take: (viewport: ViewportSize | null) => Promise<BrowserContext>;
+  take: (
+    viewport: ViewportSize | null,
+    device?: { hasTouch?: boolean; isMobile?: boolean },
+  ) => Promise<BrowserContext>;
   release: (contexts: BrowserContext[]) => void;
 }
 
@@ -203,13 +206,17 @@ export const test = base.extend<
       const idle = new Map<string, BrowserContext[]>();
       const pools = new WeakMap<BrowserContext, BrowserContext[]>();
       await use({
-        take: async (viewport) => {
-          const key = JSON.stringify(viewport);
+        take: async (viewport, device) => {
+          const key = JSON.stringify({ viewport, ...device });
           let pool = idle.get(key);
           if (!pool) idle.set(key, (pool = []));
           const context =
             pool.pop() ??
-            (await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL, viewport }));
+            (await browser.newContext({
+              baseURL: process.env.PLAYWRIGHT_BASE_URL,
+              viewport,
+              ...device,
+            }));
           pools.set(context, pool);
           return context;
         },
@@ -222,7 +229,11 @@ export const test = base.extend<
     { scope: "worker" },
   ],
 
-  client: async ({ browser, viewport, video, reducedMotion, contextPool }, use, testInfo) => {
+  client: async (
+    { browser, viewport, hasTouch, isMobile, video, reducedMotion, contextPool },
+    use,
+    testInfo,
+  ) => {
     const taken: BrowserContext[] = [];
     const recorded: BrowserContext[] = [];
     const pages: Page[] = [];
@@ -235,12 +246,14 @@ export const test = base.extend<
           context = await browser.newContext({
             baseURL: process.env.PLAYWRIGHT_BASE_URL,
             viewport,
+            hasTouch,
+            isMobile,
             storageState: actor.state,
             recordVideo: { dir: testInfo.outputPath("videos"), size: viewport ?? undefined },
           });
           recorded.push(context);
         } else {
-          context = await contextPool.take(viewport);
+          context = await contextPool.take(viewport, { hasTouch, isMobile });
           taken.push(context);
           await context.clearCookies();
           await context.addCookies(actor.state.cookies);

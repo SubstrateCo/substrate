@@ -6,8 +6,10 @@ import { ErrorState } from "../feedback/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
+import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { WorkspaceAppButton } from "@/components/workspace/workspace-app-button";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 export function WorkspaceShell({
   unavailable,
@@ -21,11 +23,13 @@ export function WorkspaceShell({
   hasUnreadNotifications = false,
   hasUnreadMessages = false,
   agentsNeedYou = false,
+  workspaceName,
 }: {
   unavailable: boolean;
   hasUnreadNotifications?: boolean;
   hasUnreadMessages?: boolean;
   agentsNeedYou?: boolean;
+  workspaceName?: string;
   switcher: ReactNode;
   userMenu: ReactNode;
   updateIndicator?: ReactNode;
@@ -36,6 +40,7 @@ export function WorkspaceShell({
 }) {
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const apps = useOrganizationApps();
+  const desktop = useMediaQuery("(min-width: 768px)");
   const badges: Partial<
     Record<
       WorkspaceAppId,
@@ -53,26 +58,38 @@ export function WorkspaceShell({
       data-workspace-shell
       className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
     >
-      <nav
-        aria-label="Apps"
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- The bottom rail must clear the device safe area, which has no spacing token.
-        className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
-      >
-        {switcher}
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
-          {topApps.map(({ id, ...app }) => (
-            <WorkspaceAppButton key={id} {...app} {...badges[id]} />
-          ))}
-          <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
-            {updateIndicator}
-            {bottomApps.map(({ id, ...app }) => (
+      {desktop ? (
+        <nav
+          aria-label="Apps"
+          // oxlint-disable-next-line shadcn/no-arbitrary-values -- The bottom rail must clear the device safe area, which has no spacing token.
+          className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
+        >
+          {switcher}
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
+            {topApps.map(({ id, ...app }) => (
               <WorkspaceAppButton key={id} {...app} {...badges[id]} />
             ))}
-            <WorkspaceAppButton {...notificationsApp} unread={hasUnreadNotifications} />
+            <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
+              {updateIndicator}
+              {bottomApps.map(({ id, ...app }) => (
+                <WorkspaceAppButton key={id} {...app} {...badges[id]} />
+              ))}
+              <WorkspaceAppButton {...notificationsApp} unread={hasUnreadNotifications} />
+            </div>
           </div>
-        </div>
-        {userMenu}
-      </nav>
+          {userMenu}
+        </nav>
+      ) : (
+        <MobileWorkspaceNav
+          apps={visibleApps}
+          badges={badges}
+          hasUnreadNotifications={hasUnreadNotifications}
+          switcher={switcher}
+          userMenu={userMenu}
+          updateIndicator={updateIndicator}
+          workspaceName={workspaceName}
+        />
+      )}
       <div
         ref={realtimeContainerRef}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-tl-2xl"

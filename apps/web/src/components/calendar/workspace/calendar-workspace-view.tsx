@@ -17,9 +17,10 @@ import {
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CalendarGroup } from "@/lib/calendar/groups";
-import { CalendarDays, Plus, Settings, TriangleAlert } from "lucide-react";
+import { CalendarDays, ChevronDown, Plus, Settings, TriangleAlert } from "lucide-react";
 
 export type CalendarBodyState = "loading" | "error" | "no-calendars" | "ready";
 
@@ -56,7 +57,53 @@ export function CalendarWorkspaceView({
 }) {
   return (
     <PageLayout id="calendar" aria-label="Calendar">
-      <PageSidebar aria-label="Calendar">
+      <PageSidebar
+        aria-label="Calendar"
+        mobileNavigation={
+          <nav
+            aria-label="Calendar navigation"
+            className="flex shrink-0 items-center justify-between border-b px-4"
+          >
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="selection">
+                  <span className="flex items-center gap-2">
+                    <CalendarDays aria-hidden="true" />
+                    Calendars
+                    <ChevronDown aria-hidden="true" />
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" aria-label="Calendars">
+                <div className="max-h-64 overflow-y-auto">
+                  {calendarGroups.length > 0 ? (
+                    <CalendarFilter
+                      groups={calendarGroups}
+                      hidden={hidden}
+                      onToggle={onToggleCalendar}
+                    />
+                  ) : (
+                    <SettingsLink variant="ghost">Connect a calendar</SettingsLink>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <SettingsLink
+                  variant="ghost"
+                  size="selection"
+                  className="min-w-11"
+                  aria-label="Calendar settings"
+                >
+                  <Settings />
+                </SettingsLink>
+              </TooltipTrigger>
+              <TooltipContent>Calendar settings</TooltipContent>
+            </Tooltip>
+          </nav>
+        }
+      >
         <PageSidebarHeader
           title="Calendar"
           actions={
@@ -70,7 +117,7 @@ export function CalendarWorkspaceView({
             </Tooltip>
           }
         />
-        <PageSidebarContent className="max-md:max-h-48">
+        <PageSidebarContent>
           {calendarGroups.length > 0 && (
             <CalendarFilter groups={calendarGroups} hidden={hidden} onToggle={onToggleCalendar} />
           )}
@@ -79,11 +126,13 @@ export function CalendarWorkspaceView({
       <PageContent>
         <CalendarToolbar {...toolbar} />
         {calendarGroups.length > 0 && (
-          <CalendarFilterBar
-            groups={calendarGroups}
-            hidden={hidden}
-            onHiddenChange={onHiddenChange}
-          />
+          <div className="hidden md:contents">
+            <CalendarFilterBar
+              groups={calendarGroups}
+              hidden={hidden}
+              onHiddenChange={onHiddenChange}
+            />
+          </div>
         )}
         {needsReconnect && (
           <div className="shrink-0 px-4 pt-3">

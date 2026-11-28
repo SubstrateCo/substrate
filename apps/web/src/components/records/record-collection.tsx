@@ -23,9 +23,11 @@ import {
 } from "@/components/records/record-filters";
 import { useCursorPages, type AppTablePagination } from "@/components/table";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { contactLink, crmLink } from "@/lib/navigation/record-links";
 import { resourceState, type ResourceState } from "@/lib/resource-state";
@@ -146,7 +148,14 @@ function collectionRecords(
   };
 }
 
-export function RecordCollection({ kind }: { kind: CrmKind }) {
+export function RecordCollection({
+  kind,
+  renderMobileHeader,
+}: {
+  kind: CrmKind;
+  renderMobileHeader?: (actions: ReactNode) => ReactNode;
+}) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const { organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
@@ -212,94 +221,112 @@ export function RecordCollection({ kind }: { kind: CrmKind }) {
   const needed = kind === "deals" ? [queries.pipeline, queries.settings] : [];
   const neededError = needed.find((query) => query.error)?.error ?? null;
   return (
-    <div
-      className={cn(
-        "flex min-h-0 min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6",
-        showPipeline ? "overflow-hidden" : "overflow-y-auto",
-      )}
-    >
-      <RecordCollectionHeader
-        kind={kind}
-        archived={archived}
-        search={debounced.query}
-        canCreate={records.canCreate}
-        onCreate={startCreating}
-      />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            type="search"
-            aria-label={`Search ${kind}`}
-            placeholder={`Search ${kind}`}
-            className="w-full min-w-0 sm:w-72"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              pages.reset();
-            }}
+    <>
+      {mobile &&
+        renderMobileHeader?.(
+          <RecordCollectionActions
+            kind={kind}
+            archived={archived}
+            search={debounced.query}
+            canCreate={records.canCreate}
+            onCreate={startCreating}
+          />,
+        )}
+      <div
+        className={cn(
+          "flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6",
+          showPipeline ? "overflow-hidden" : "overflow-y-auto",
+        )}
+      >
+        {mobile && renderMobileHeader ? (
+          <Heading level={1} variant="page" className="sr-only">
+            {sectionLabels[kind]}
+          </Heading>
+        ) : (
+          <RecordCollectionHeader
+            kind={kind}
+            archived={archived}
+            search={debounced.query}
+            canCreate={records.canCreate}
+            onCreate={startCreating}
           />
-          <FilterBar
-            fields={recordFilterFields}
-            value={recordFilterValue(archived)}
-            onValueChange={(value) => {
-              const next = archivedFromFilterValue(value);
-              if (next === archived) return;
-              setArchived(next);
-              pages.reset();
+        )}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="search"
+              aria-label={`Search ${kind}`}
+              placeholder={`Search ${kind}`}
+              className="w-full min-w-0 sm:w-72"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                pages.reset();
+              }}
+            />
+            <FilterBar
+              fields={recordFilterFields}
+              value={recordFilterValue(archived)}
+              onValueChange={(value) => {
+                const next = archivedFromFilterValue(value);
+                if (next === archived) return;
+                setArchived(next);
+                pages.reset();
+              }}
+            />
+            {kind === "deals" && (
+              <div className="ml-auto">
+                <SegmentedControl
+                  aria-label="Deal view"
+                  value={view}
+                  onValueChange={setView}
+                  options={[
+                    { value: "pipeline", label: "Pipeline" },
+                    { value: "list", label: "List" },
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+          <RecordCollectionResults
+            kind={kind}
+            state={resourceState({
+              data: shown.state.data,
+              error: shown.state.error ?? neededError,
+            })}
+            onRetry={() => {
+              void shown.query.refetch();
+              for (const query of needed) void query.refetch();
             }}
-          />
-          {kind === "deals" && (
-            <div className="ml-auto">
-              <SegmentedControl
-                aria-label="Deal view"
-                value={view}
-                onValueChange={setView}
-                options={[
-                  { value: "pipeline", label: "Pipeline" },
-                  { value: "list", label: "List" },
-                ]}
-              />
-            </div>
-          )}
+            loading={shown.loading}
+          >
+            {shown.results}
+          </RecordCollectionResults>
         </div>
-        <RecordCollectionResults
-          kind={kind}
-          state={resourceState({
-            data: shown.state.data,
-            error: shown.state.error ?? neededError,
-          })}
-          onRetry={() => {
-            void shown.query.refetch();
-            for (const query of needed) void query.refetch();
-          }}
-          loading={shown.loading}
-        >
-          {shown.results}
-        </RecordCollectionResults>
+        {creating && (
+          <RecordEditor
+            kind={kind}
+            defaultCurrency={resourceState(queries.settings).data?.defaultCurrency}
+            pending={mutation.isPending}
+            error={mutation.error}
+            onClose={() => setCreating(false)}
+            onSubmit={(write) =>
+              mutation.mutate(write, {
+                onSuccess: (result) => {
+                  setCreating(false);
+                  if ("entityId" in result)
+                    void navigate(
+                      kind === "contacts"
+                        ? contactLink(organizationId, result.entityId)
+                        : crmLink(organizationId, kind, result.entityId),
+                    );
+                },
+              })
+            }
+          />
+        )}
       </div>
-      {creating && (
-        <RecordEditor
-          kind={kind}
-          defaultCurrency={resourceState(queries.settings).data?.defaultCurrency}
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={() => setCreating(false)}
-          onSubmit={(write) =>
-            mutation.mutate(write, {
-              onSuccess: (result) => {
-                setCreating(false);
-                if ("entityId" in result)
-                  void navigate(
-                    kind === "contacts"
-                      ? contactLink(organizationId, result.entityId)
-                      : crmLink(organizationId, kind, result.entityId),
-                  );
-              },
-            })
-          }
-        />
-      )}
-    </div>
+    </>
   );
 }
 
@@ -316,11 +343,12 @@ function RecordCollectionHeader({
   canCreate: boolean;
   onCreate: () => void;
 }) {
-  const singular = singularLabels[kind];
+  const mobile = useMediaQuery("(max-width: 639px)");
   return (
     <PageHeader
       title={sectionLabels[kind]}
       description={
+        !mobile &&
         {
           accounts: "Customer businesses and their connected people and pursuits.",
           contacts: "Customer relationships, contact history, and shared context.",
@@ -328,15 +356,39 @@ function RecordCollectionHeader({
         }[kind]
       }
       actions={
-        <>
-          <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={search} />
-          <Button size="sm" disabled={!canCreate} onClick={onCreate}>
-            <Plus aria-hidden />
-            New {singular}
-          </Button>
-        </>
+        <RecordCollectionActions
+          kind={kind}
+          archived={archived}
+          search={search}
+          canCreate={canCreate}
+          onCreate={onCreate}
+        />
       }
     />
+  );
+}
+
+function RecordCollectionActions({
+  kind,
+  archived,
+  search,
+  canCreate,
+  onCreate,
+}: {
+  kind: CrmKind;
+  archived: boolean;
+  search: string;
+  canCreate: boolean;
+  onCreate: () => void;
+}) {
+  return (
+    <>
+      <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={search} />
+      <Button size="sm" disabled={!canCreate} onClick={onCreate}>
+        <Plus aria-hidden />
+        New {singularLabels[kind]}
+      </Button>
+    </>
   );
 }
 

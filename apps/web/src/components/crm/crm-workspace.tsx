@@ -2,6 +2,7 @@ import { AccountDetail } from "./account-detail";
 import { CrmRecordSheet } from "./crm-record-sheet";
 import type { CrmSection } from "./crm-types";
 import { CrmSettings } from "./settings/crm-settings";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageContent,
   PageLayout,
@@ -41,9 +42,24 @@ export function CrmWorkspace({
         resetScroll: false,
       });
   }, [navigate, requestedSection, section]);
+  const collection = section !== "settings" && (section === "deals" || !recordId);
+  const renderMobileHeader = (actions?: ReactNode) => (
+    <MobileSectionNav
+      label="CRM sections"
+      current={sections.find((item) => item.value === section)!.label}
+      actions={actions}
+      items={sections.map(({ value, label, icon: Icon }) => ({
+        key: value,
+        label,
+        icon: <Icon aria-hidden="true" />,
+        link: { to: "/crm", search: { workspaceId: organizationId, section: value } },
+        current: section === value,
+      }))}
+    />
+  );
   return (
     <PageLayout id="crm" aria-label="CRM workspace">
-      <PageSidebar aria-label="CRM">
+      <PageSidebar aria-label="CRM" mobileNavigation={collection ? [] : renderMobileHeader()}>
         <PageSidebarHeader title="CRM" />
         <PageSidebarContent>
           <SidebarNav
@@ -59,7 +75,7 @@ export function CrmWorkspace({
         </PageSidebarContent>
       </PageSidebar>
       <PageContent className="@container">
-        <CrmContent section={section} recordId={recordId} />
+        <CrmContent section={section} recordId={recordId} renderMobileHeader={renderMobileHeader} />
       </PageContent>
       <CrmRecordSheet
         record={section === "deals" && recordId ? { kind: "deal", entityId: recordId } : null}
@@ -69,11 +85,22 @@ export function CrmWorkspace({
   );
 }
 
-function CrmContent({ section, recordId }: { section: CrmSection; recordId?: string }) {
+function CrmContent({
+  section,
+  recordId,
+  renderMobileHeader,
+}: {
+  section: CrmSection;
+  recordId?: string;
+  renderMobileHeader: (actions: ReactNode) => ReactNode;
+}) {
   if (section === "settings") return <CrmSettings />;
-  if (section === "deals" || !recordId) return <RecordCollection key={section} kind={section} />;
+  if (section === "deals" || !recordId)
+    return (
+      <RecordCollection key={section} kind={section} renderMobileHeader={renderMobileHeader} />
+    );
   return <AccountDetail key={recordId} entityId={recordId} />;
 }
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";

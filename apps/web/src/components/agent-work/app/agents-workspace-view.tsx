@@ -12,6 +12,7 @@ import { ListBody } from "@/components/feedback/list-body";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { toneFill } from "@/components/feedback/tag-styles";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageContent,
   PageLayout,
@@ -25,7 +26,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { WorkStatus } from "@/lib/agent-work/status";
 import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
-import { ArrowLeft, Hand, Plus } from "lucide-react";
+import { Hand, Plus } from "lucide-react";
 
 export type AgentListItem = {
   id: string;
@@ -68,7 +69,43 @@ export function AgentsWorkspaceView({
         aria-label="Agents"
         mobileView={selectedAgentId ? "content" : undefined}
       >
-        <PageSidebar aria-label="Agents">
+        <PageSidebar
+          aria-label="Agents"
+          mobileNavigation={
+            <MobileSectionNav
+              label="Agents"
+              current={agents.find((agent) => agent.id === selectedAgentId)?.name ?? "Needs you"}
+              items={[
+                {
+                  key: "needs-you",
+                  label: needsYouCount ? `Needs you (${needsYouCount})` : "Needs you",
+                  link: agentLink(),
+                  icon: <Hand aria-hidden="true" />,
+                  current: !selectedAgentId,
+                },
+                ...agents.map((agent) => ({
+                  key: agent.id,
+                  label: agent.name,
+                  link: agentLink(agent.id),
+                  icon: <AgentAvatarView avatar={agent.avatar} />,
+                  current: agent.id === selectedAgentId,
+                })),
+              ]}
+              actions={
+                <Button
+                  ref={createButtonRef}
+                  variant="ghost"
+                  size="selection"
+                  aria-label="New agent"
+                  onClick={onCreate}
+                >
+                  <Plus aria-hidden="true" />
+                  New agent
+                </Button>
+              }
+            />
+          }
+        >
           <PageSidebarHeader
             title="Agents"
             actions={
@@ -181,19 +218,7 @@ export function AgentsWorkspaceView({
             </section>
           </PageSidebarContent>
         </PageSidebar>
-        <PageContent>
-          {selectedAgentId && (
-            <div className="shrink-0 border-b px-4 py-2 md:hidden">
-              <Button asChild variant="ghost" size="sm">
-                <Link {...agentLink()}>
-                  <ArrowLeft aria-hidden="true" />
-                  All agents
-                </Link>
-              </Button>
-            </div>
-          )}
-          {content}
-        </PageContent>
+        <PageContent>{content}</PageContent>
         {sheet}
         {aside}
       </PageLayout>

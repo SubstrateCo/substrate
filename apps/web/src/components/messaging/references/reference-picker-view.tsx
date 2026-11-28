@@ -256,8 +256,8 @@ export function ReferencePickerView({
             </div>
           </TabsContent>
         ))}
-        <Separator />
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground">
+        <Separator className="max-md:hidden" />
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
           <span className="flex items-center gap-1">
             <KbdGroup>
               <Kbd>↑</Kbd>

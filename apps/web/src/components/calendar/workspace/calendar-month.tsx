@@ -3,7 +3,9 @@ import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { CalendarColorDot } from "../calendar-color";
+import { CalendarMonthMobile } from "./calendar-month-mobile";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   agendaTimeLabel,
   compareEvents,
@@ -27,9 +29,21 @@ export function CalendarMonth({
   selectedEventId?: string;
   eventLink: (event: CalendarEventSummary) => LinkProps;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   const offset = days[0]!.getDay();
   const cells = Math.ceil((offset + days.length) / 7) * 7;
   const sorted = [...events].sort(compareEvents);
+  if (mobile)
+    return (
+      <CalendarMonthMobile
+        key={formatDateOnly(days[0]!)}
+        days={days}
+        events={events}
+        now={now}
+        selectedEventId={selectedEventId}
+        eventLink={eventLink}
+      />
+    );
   return (
     <div
       role="region"

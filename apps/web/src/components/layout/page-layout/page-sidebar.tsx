@@ -4,6 +4,7 @@ import { panelId, usePageLayout } from "./page-layout-context";
 import { readPaneWidth } from "./pane-width";
 import { PageHeader } from "@/components/layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
 
 const width = { default: 240, min: 180, max: 360 };
@@ -11,12 +12,19 @@ const width = { default: 240, min: 180, max: 360 };
 export function PageSidebar({
   className,
   defaultWidth = width.default,
+  mobileNavigation,
   "aria-label": label,
   ...props
-}: ComponentProps<"aside"> & { "aria-label": string; defaultWidth?: number }) {
+}: ComponentProps<"aside"> & {
+  "aria-label": string;
+  defaultWidth?: number;
+  mobileNavigation?: ReactNode;
+}) {
   const layout = usePageLayout("PageSidebar");
   const [saved] = useState(() => readPaneWidth(layout.id, "sidebar"));
+  const desktop = useMediaQuery("(min-width: 768px)");
   const covered = layout.hasAside && layout.asideCovers;
+  if (!desktop && mobileNavigation) return covered ? null : mobileNavigation;
   return (
     <>
       <ResizablePanel

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { ProjectDetail } from "../types";
 import {
@@ -17,9 +17,12 @@ import {
   type SortOption,
 } from "@/components/filters";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
-import { ListTodo, UserRound } from "lucide-react";
+import { ListTodo, Search, UserRound } from "lucide-react";
 
 const sortOptions: SortOption<TaskSort>[] = [
   { value: "default", label: "Task ID" },
@@ -86,22 +89,42 @@ export function TaskListToolbar({
   viewControl?: ReactNode;
 }) {
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const [searchOpen, setSearchOpen] = useState(false);
   return (
     <TaskFilterLayout toolbar>
-      <Input
-        className="w-full max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"
-        type="search"
-        aria-label="Search tasks"
-        placeholder="Search tasks"
-        value={filters.query}
-        onChange={(event) => set({ query: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && filters.query) {
-            event.preventDefault();
-            set({ query: "" });
-          }
-        }}
-      />
+      {mobile && !searchOpen && !filters.query ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Search tasks"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Search tasks</TooltipContent>
+        </Tooltip>
+      ) : (
+        <Input
+          className="w-full max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"
+          type="search"
+          aria-label="Search tasks"
+          placeholder="Search tasks"
+          value={filters.query}
+          autoFocus={mobile && searchOpen}
+          onChange={(event) => set({ query: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && (filters.query || mobile)) {
+              event.preventDefault();
+              set({ query: "" });
+              setSearchOpen(false);
+            }
+          }}
+        />
+      )}
       <div className="flex-1 py-0.5 @3xl:min-w-0 @3xl:flex-auto">
         <FilterBar
           fields={taskFilterFields(assignees, filters.assignee)}
@@ -117,6 +140,7 @@ export function TaskListToolbar({
           </p>
         )}
         <SortControl
+          iconOnly={mobile}
           options={sortOptions}
           value={filters.sort}
           onValueChange={(sort) => set({ sort })}
