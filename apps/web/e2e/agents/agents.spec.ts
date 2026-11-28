@@ -1,5 +1,6 @@
 import { callTool, claimTurn, createAgent as createHomedAgent } from "../test-support/agent-work";
 import { conversation, post, test, visit, type Client } from "../test-support/fixtures";
+import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 
@@ -172,6 +173,32 @@ test("a disabled agent directs the owner to enable it before starting a conversa
   await expect(
     user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
   ).toBeVisible();
+});
+
+test("an agent created without the Substrate guide keeps it off in its settings", async ({
+  account,
+  client,
+}) => {
+  const user = await client(account);
+  await visit(user, undefined, "/agents");
+  await user.page.getByLabel("New agent", { exact: true }).first().click();
+  const dialog = user.page.getByRole("dialog");
+  await dialog.getByLabel("Agent name", { exact: true }).fill("Repo helper");
+  const guide = dialog.getByRole("switch", { name: "Substrate guide" });
+  const rules = dialog.getByRole("button", { name: "Built-in rules", exact: true });
+  await expect(guide).toBeChecked();
+  await expect(rules).toBeVisible();
+  await captureScreenshot(user.page, "agent-create-guide-on");
+  await guide.click();
+  await expect(rules).toHaveCount(0);
+  await captureScreenshot(user.page, "agent-create-guide-off");
+  await dialog.getByRole("button", { name: "Create agent", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await openSettings(user.page);
+  const savedGuide = settings(user.page).getByRole("switch", { name: "Substrate guide" });
+  await expect(savedGuide).not.toBeChecked();
+  await savedGuide.scrollIntoViewIfNeeded();
+  await captureScreenshot(user.page, "agent-settings-guide-off");
 });
 
 test("agent definitions and run settings can be created, edited, persisted and deleted", async ({

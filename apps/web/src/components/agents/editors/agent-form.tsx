@@ -12,7 +12,8 @@ import type { FormDialogEditor } from "@/components/feedback/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsFooter, SettingsSection } from "@/components/layout/settings-section";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
 import { z } from "zod";
 
 const agentFields = saveAgentInput.extend({
@@ -176,6 +177,27 @@ export function AgentForm({
             )}
           </form.Subscribe>
         );
+        const guideField = (
+          <form.Field name="substrateGuide">
+            {(field) => (
+              <Field orientation="horizontal" className="items-center">
+                <FieldContent>
+                  <FieldLabel htmlFor={`${formId}-guide`}>Substrate guide</FieldLabel>
+                  <FieldDescription>
+                    Adds Substrate’s workspace guide before its instructions. Turn it off if the
+                    folder it works in has its own instructions.
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id={`${formId}-guide`}
+                  checked={field.state.value ?? true}
+                  disabled={busy}
+                  onCheckedChange={field.handleChange}
+                />
+              </Field>
+            )}
+          </form.Field>
+        );
         const footer = (
           <SettingsFooter
             dirty={dirty}
@@ -209,6 +231,7 @@ export function AgentForm({
                   </FieldDescription>
                 </Field>
                 {instructionsField}
+                {guideField}
               </>
             ),
           });
