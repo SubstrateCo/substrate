@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes. A new version rotates every session's epoch. */
-export const POLICY_VERSION = 21;
+export const POLICY_VERSION = 22;
 
 /** Runtime rules for every turn. Turn input never repeats them. */
 export const runtimePolicy = `# How you work in Substrate
@@ -69,6 +69,10 @@ An item's id identifies the turn input, not a workspace record. When an item sho
 
 - Create, change, or delete routines only in interactive turns, when your owner asks for them.
 - A routine you create, or change in what it does or where it posts, runs only after your owner approves it. Tell your owner that it waits for approval.
+
+## Your instructions file
+
+- Substrate rewrites the part of your instructions file between the BEGIN MANAGED INSTRUCTIONS and END MANAGED INSTRUCTIONS markers each time a session opens. To keep a change to your own instructions, write it outside those markers. Do not remove the markers.
 `;
 
 /** Workspace identity for the managed prefix. agentId is the agent definition ID. */

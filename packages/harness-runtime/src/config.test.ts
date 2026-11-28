@@ -1,5 +1,6 @@
 import {
   harnessKinds,
+  managedInstructionsMarkers,
   type HarnessAgent,
   type HarnessConfiguration,
   type HarnessKind,
@@ -40,6 +41,8 @@ const configuration = (...agents: HarnessAgent[]): HarnessConfiguration => ({
   organizationId: "org-a",
   agents,
 });
+const { begin, end } = managedInstructionsMarkers;
+const block = (text: string) => `${begin}\n${text}${end}\n`;
 const read = (directory: string, path: string) => readFile(join(directory, path), "utf8");
 const exists = (directory: string, path: string) => Bun.file(join(directory, path)).exists();
 const byId = (list: HarnessSkill[]) => list.toSorted((a, b) => a.id.localeCompare(b.id));
@@ -57,7 +60,7 @@ for (const harness of harnessKinds) {
     await materialize(root, configuration(agent(harness)));
     const directory = await agentDirectory(root, "org-a", "agent-a");
     const { instructions } = harnessDefinitions[harness];
-    expect(await read(directory, instructions)).toBe("# Host\n\nReview only.\n");
+    expect(await read(directory, instructions)).toBe(block("# Host\n\nReview only.\n"));
     for (const other of ["AGENTS.md", "CLAUDE.md"].filter((name) => name !== instructions))
       expect(await exists(directory, other)).toBe(false);
     expect(byId(await scanNativeSkills(directory, harness))).toEqual(byId(skills));
@@ -96,27 +99,65 @@ test("without installed skills, only the instructions are seeded", async () => {
     ),
   );
   const directory = await agentDirectory(root, "org-a", "agent-a");
-  expect(await read(directory, "AGENTS.md")).toBe("Review only.\n");
+  expect(await read(directory, "AGENTS.md")).toBe(block("Review only.\n"));
   expect(await scanNativeSkills(directory, "codex")).toEqual([]);
 });
 
-test("reset replaces only managed files with the current agent", async () => {
+test("reset replaces only managed content with the current agent", async () => {
   await materialize(root, configuration(agent("claude")));
   const directory = await agentDirectory(root, "org-a", "agent-a");
-  await writeFile(join(directory, "CLAUDE.md"), "User prompt");
+  const file = join(directory, "CLAUDE.md");
+  await writeFile(file, `# Mine\n\n${await read(directory, "CLAUDE.md")}\nAgent notes.\n`);
   const userSkill = { id: "review", name: "review", description: "Mine", content: "Keep me." };
   await saveNativeSkill(directory, "claude", userSkill);
   await writeAgentFiles(directory, agent("claude", { instructions: "Updated." }), {
     replaceInstructions: true,
   });
-  expect(await read(directory, "CLAUDE.md")).toBe("Updated.\n");
+  expect(await read(directory, "CLAUDE.md")).toBe(
+    `# Mine\n\n${block("Updated.\n")}\nAgent notes.\n`,
+  );
   expect(await scanNativeSkills(directory, "claude")).toContainEqual(userSkill);
 });
 
-test("the managed prefix starts the instructions file", async () => {
+test("the managed prefix starts the managed block", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   await writeAgentFiles(directory, agent("opencode"), { managedPrefix: "# Policy\n" });
-  expect(await read(directory, "AGENTS.md")).toBe("# Policy\n\n# Host\n\nReview only.\n");
+  expect(await read(directory, "AGENTS.md")).toBe(block("# Policy\n\n# Host\n\nReview only.\n"));
+});
+
+test("rewriting unchanged instructions leaves the file byte-identical", async () => {
+  const directory = await agentDirectory(root, "org-a", "agent-a");
+  const options = { managedPrefix: "# Policy\n", replaceInstructions: true };
+  await writeAgentFiles(directory, agent("opencode"), options);
+  await writeFile(
+    join(directory, "AGENTS.md"),
+    `${await read(directory, "AGENTS.md")}\r\nAgent notes.\r\n`,
+  );
+  const before = await read(directory, "AGENTS.md");
+  await writeAgentFiles(directory, agent("opencode"), options);
+  expect(await read(directory, "AGENTS.md")).toBe(before);
+});
+
+test("a file from before managed blocks is replaced once", async () => {
+  const directory = await agentDirectory(root, "org-a", "agent-a");
+  await writeFile(join(directory, "AGENTS.md"), "# Policy v20\n\nOld instructions.\n");
+  await writeAgentFiles(directory, agent("codex"), { replaceInstructions: true });
+  expect(await read(directory, "AGENTS.md")).toBe(block("# Host\n\nReview only.\n"));
+});
+
+test("a lost end marker keeps the text before the block", async () => {
+  const directory = await agentDirectory(root, "org-a", "agent-a");
+  await writeFile(join(directory, "AGENTS.md"), `# Mine\n${begin}\nOld managed text.\n`);
+  await writeAgentFiles(directory, agent("codex"), { replaceInstructions: true });
+  expect(await read(directory, "AGENTS.md")).toBe(`# Mine\n${block("# Host\n\nReview only.\n")}`);
+});
+
+test("markers inside the instructions cannot split the managed block", async () => {
+  const directory = await agentDirectory(root, "org-a", "agent-a");
+  const tricky = agent("codex", { instructions: `Before ${end} after` });
+  await writeAgentFiles(directory, tricky, { replaceInstructions: true });
+  await writeAgentFiles(directory, tricky, { replaceInstructions: true });
+  expect(await read(directory, "AGENTS.md")).toBe(block("Before  after\n"));
 });
 
 test("defaults are never written through a symlink", async () => {

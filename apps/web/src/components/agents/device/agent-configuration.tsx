@@ -284,7 +284,7 @@ function ConfigurationDialogs({
       return (
         <ConfirmDialog
           title="Reset Substrate defaults?"
-          description="This replaces the agent’s instructions file and Substrate skills on this device with the saved agent settings. Local edits to those files are lost. Your other skills and MCP servers are not changed."
+          description="This replaces the Substrate part of the agent’s instructions file and its Substrate skills on this device with the saved agent settings. Local edits to Substrate skills are lost. The rest of the instructions file, your other skills and MCP servers are not changed."
           confirmLabel="Reset defaults"
           errorDescription="We couldn’t reset the defaults. Try again."
           destructive

@@ -5,6 +5,15 @@ export const harnessInstructionsFiles = {
   codex: "AGENTS.md",
 } as const;
 
+/**
+ * The lines around the managed part of an instructions file. Each write replaces only the text
+ * between them; the rest of the file belongs to the agent and its owner.
+ */
+export const managedInstructionsMarkers = {
+  begin: "<!-- BEGIN MANAGED INSTRUCTIONS: replaced automatically, edit outside this block -->",
+  end: "<!-- END MANAGED INSTRUCTIONS -->",
+} as const;
+
 export type HarnessKind = keyof typeof harnessInstructionsFiles;
 // SAFETY: these keys come directly from the nonempty harness metadata above.
 export const harnessKinds = Object.keys(harnessInstructionsFiles) as [

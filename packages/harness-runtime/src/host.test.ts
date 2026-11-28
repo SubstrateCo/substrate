@@ -1,8 +1,9 @@
-import type {
-  AdapterCapabilities,
-  HarnessAgent,
-  HarnessEvent,
-  TurnResult,
+import {
+  managedInstructionsMarkers,
+  type AdapterCapabilities,
+  type HarnessAgent,
+  type HarnessEvent,
+  type TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
@@ -12,7 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -359,7 +360,9 @@ test("open rewrites the instructions file with the managed prefix and reports fa
     const ref = await f.host.execute({ ...open, nativeSessionId: "lost" });
     expect(ref).toMatchObject({ nativeSessionId: "native-new", resumed: false });
     const instructions = await readFile(join(root, "orgs", "org-a", agentId, "AGENTS.md"), "utf8");
-    expect(instructions.startsWith("# Managed policy\n")).toBe(true);
+    expect(instructions.startsWith(`${managedInstructionsMarkers.begin}\n# Managed policy\n`)).toBe(
+      true,
+    );
     expect(instructions).toContain("Work locally");
     await rejects(
       f.host.execute({
@@ -372,6 +375,31 @@ test("open rewrites the instructions file with the managed prefix and reports fa
     );
   } finally {
     await f.host.dispose();
+  }
+});
+
+test("reopening after a restart keeps the agent's own edits to its instructions file", async () => {
+  const file = join(root, "orgs", "org-a", agentId, "AGENTS.md");
+  const first = await host();
+  try {
+    await first.host.execute(open);
+    await writeFile(file, `${await readFile(file, "utf8")}\n## Learned\n\nPrefer short replies.\n`);
+  } finally {
+    await first.host.dispose();
+  }
+  const second = await host();
+  try {
+    await second.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ instructions: "Work carefully" })],
+    });
+    await second.host.execute(open);
+    const instructions = await readFile(file, "utf8");
+    expect(instructions).toContain("Work carefully");
+    expect(instructions).not.toContain("Work locally");
+    expect(instructions.endsWith("\n## Learned\n\nPrefer short replies.\n")).toBe(true);
+  } finally {
+    await second.host.dispose();
   }
 });
 

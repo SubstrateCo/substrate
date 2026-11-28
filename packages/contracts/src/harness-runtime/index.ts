@@ -1,4 +1,9 @@
-export { harnessInstructionsFiles, harnessKinds, type HarnessKind } from "./kinds.ts";
+export {
+  harnessInstructionsFiles,
+  harnessKinds,
+  managedInstructionsMarkers,
+  type HarnessKind,
+} from "./kinds.ts";
 export {
   skillRepositorySchema,
   packageSkillNameSchema,

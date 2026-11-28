@@ -31,8 +31,9 @@ export function StartupInstructions({
           Substrate instructions
         </Heading>
         <p className="text-xs text-muted-foreground">
-          Written to {harnessInstructionsFiles[harness]} before your additional instructions for new
-          sessions. Existing agent-folder files are kept; Reset defaults in Skills rewrites them.
+          Written with your additional instructions to a managed block in{" "}
+          {harnessInstructionsFiles[harness]}. Substrate refreshes that block when a session opens
+          and keeps the rest of the file.
         </p>
       </div>
       <CodeBlock size="sm" variant="muted">

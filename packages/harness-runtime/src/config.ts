@@ -1,11 +1,12 @@
-import type {
-  HarnessAgent,
-  HarnessConfiguration,
-  HarnessSkill,
+import {
+  managedInstructionsMarkers,
+  type HarnessAgent,
+  type HarnessConfiguration,
+  type HarnessSkill,
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "./errors.ts";
-import { organizationDirectory, safeId, safePath } from "./paths.ts";
+import { organizationDirectory, readOptional, safeId, safePath } from "./paths.ts";
 import { harnessDefinitions } from "./registry.ts";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 
@@ -32,6 +33,27 @@ async function writeManagedSkills(agentRoot: string, agent: HarnessAgent): Promi
   }
 }
 
+/**
+ * The instructions file with `managed` as its managed block. Text outside the markers is kept
+ * byte for byte. A file without markers predates managed blocks and is replaced once. With only
+ * one marker, the text on its far side is kept.
+ */
+export function mergeInstructions(previous: string | undefined, managed: string): string {
+  const { begin, end } = managedInstructionsMarkers;
+  const block = `${begin}\n${managed.replaceAll(begin, "").replaceAll(end, "")}${end}\n`;
+  if (previous === undefined) return block;
+  const start = previous.indexOf(begin);
+  const stop = previous.indexOf(end, Math.max(start, 0));
+  if (start === -1 && stop === -1) return block;
+  const before = start === -1 ? "" : previous.slice(0, start);
+  const after = stop === -1 ? "" : previous.slice(stop + end.length).replace(/^\r?\n/, "");
+  return `${before}${block}${after}`;
+}
+
+/**
+ * Seeds the instructions file when it is missing. replaceInstructions also rewrites the managed
+ * block of an existing file.
+ */
 export async function writeAgentFiles(
   folder: string,
   agent: HarnessAgent,
@@ -45,12 +67,13 @@ export async function writeAgentFiles(
     false,
     true,
   );
-  await writeFile(target, managedPrefix ? `${managedPrefix}\n${content}` : content, {
-    mode: 0o600,
-    flag: replaceInstructions ? "w" : "wx",
-  }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-  });
+  const previous = await readOptional(target);
+  if (previous === undefined || replaceInstructions)
+    await writeFile(
+      target,
+      mergeInstructions(previous, managedPrefix ? `${managedPrefix}\n${content}` : content),
+      { mode: 0o600 },
+    );
   await writeManagedSkills(folder, agent);
 }
 
