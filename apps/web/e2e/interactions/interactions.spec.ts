@@ -94,7 +94,7 @@ test("source calendar and editable people interaction counts filter real records
     },
   });
   expect(response.ok()).toBe(true);
-  await seedCalendar(account);
+  await seedCalendar(account, ["Team standups", "Personal"]);
   for (const count of [1, 2, 3]) {
     const contact = await createCrm(account, {
       action: "createContact",
@@ -134,6 +134,41 @@ test("source calendar and editable people interaction counts filter real records
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText("Jordan Lee", { exact: true })).toBeVisible();
   await captureScreenshot(page, "interactions-source-calendar");
+  await page
+    .getByRole("button", { name: "Source calendar: Customer meetings", exact: true })
+    .click();
+  await page.getByRole("option", { name: /Team standups/ }).click();
+  await expect(page.getByRole("option", { name: /Customer meetings/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.getByRole("option", { name: /Personal/ })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await captureScreenshot(page, "source-calendar-checkboxes", { fullPage: false });
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("group", { name: "Source calendar is any of 2 calendars", exact: true }),
+  ).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Source calendar operator: is any of", exact: true })
+    .click();
+  await page.getByRole("menuitemradio", { name: "is none of", exact: true }).click();
+  await expect(
+    page.getByRole("group", { name: "Source calendar is none of 2 calendars", exact: true }),
+  ).toBeVisible();
+  await expect(list.getByText("Jordan Lee", { exact: true })).toHaveCount(0);
+  await expect(list.getByText("Customer 3", { exact: true }).first()).toBeVisible();
+  await captureScreenshot(page, "interactions-source-calendar-excluded", { fullPage: false });
+  await page.reload();
+  await expect(list.getByText("Jordan Lee", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Source calendar operator: is none of", exact: true })
+    .click();
+  await page.getByRole("menuitemradio", { name: "is any of", exact: true }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
   await page.reload();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await page.getByRole("link", { name: "People", exact: true }).click();

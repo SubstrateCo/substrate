@@ -6,7 +6,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { RelationshipMap } from "./interaction-connections";
-import type { InteractionDays, InteractionScope } from "./interaction-filters";
+import type {
+  InteractionDays,
+  InteractionScope,
+  SourceCalendarFilter,
+} from "./interaction-filters";
 import { InteractionTimeline } from "./interaction-timeline";
 import { ContactLink } from "@/components/contacts/contact-link";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -63,7 +67,7 @@ export function InteractionProfile({
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
   createAction?: ReactNode;
-  onSourceCalendarChange: (value?: string) => void;
+  onSourceCalendarChange: (value: SourceCalendarFilter) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const profile = useQuery(interactionProfileOptions(organizationId, entityId, type));

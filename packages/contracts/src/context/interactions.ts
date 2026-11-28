@@ -3,6 +3,11 @@ import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 const workspace = z.object({ organizationId });
+/** A query string sends one ID as a string and several as an array. */
+const calendarEntityIds = z
+  .union([z.uuid(), z.array(z.uuid()).max(50)])
+  .transform((value) => (Array.isArray(value) ? value : [value]))
+  .optional();
 export const interactionRecord = workspace.extend({ entityId: z.uuid() });
 export const contactInteractionList = workspace.extend({ contactEntityId: z.uuid() });
 export const interactionFields = z.object({
@@ -46,7 +51,10 @@ export const interactionPeriod = workspace
       }),
     /** Only interactions the signed-in actor logged. The server derives the actor. */
     loggedBy: z.literal("me").optional(),
-    sourceCalendarEntityId: z.uuid().optional(),
+    /** Only interactions recorded from any of these calendars. */
+    sourceCalendarEntityIds: calendarEntityIds,
+    /** Leave out interactions recorded from these calendars. Other interactions stay. */
+    excludedSourceCalendarEntityIds: calendarEntityIds,
   })
   .refine(({ from, until }) => {
     const duration = Date.parse(until) - Date.parse(from);

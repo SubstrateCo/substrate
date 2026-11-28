@@ -106,7 +106,8 @@ export function InteractionDashboard({
                     section: "timeline",
                     days,
                     loggedBy: period.loggedBy === "me" ? "me" : "anyone",
-                    sourceCalendarEntityId: period.sourceCalendarEntityId,
+                    sourceCalendarEntityIds: period.sourceCalendarEntityIds,
+                    excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
                   }}
                 >
                   View timeline

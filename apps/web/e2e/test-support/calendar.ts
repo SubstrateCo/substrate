@@ -10,13 +10,15 @@ const fixture = z.object({
   contactEntityId: z.uuid(),
 });
 
-export async function seedCalendar(actor: Actor) {
+/** Connects "Customer meetings" with recorded meetings, plus empty extra calendars. */
+export async function seedCalendar(actor: Actor, extraCalendarNames: string[] = []) {
   const { stdout } = await promisify(execFile)(
     "bun",
     [
       fileURLToPath(new URL("../../../server/scripts/seed-calendar-e2e.ts", import.meta.url)),
       actor.email,
       actor.organizationId,
+      ...extraCalendarNames,
     ],
     { env: { ...process.env, NODE_ENV: "test" }, timeout: 30_000 },
   );

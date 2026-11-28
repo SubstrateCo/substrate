@@ -14,6 +14,9 @@ import {
   interactionFilterValue,
   type InteractionDays,
   type InteractionFilters,
+  sameSourceCalendars,
+  type SourceCalendarFilter,
+  sourceCalendarsOf,
 } from "./interaction-filters";
 import { useSourceCalendarField } from "./use-source-calendar-field";
 import type { getInteractionDirectory } from "@/api/context/interactions";
@@ -86,7 +89,7 @@ export function InteractionDirectory({
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
   type: "people" | "accounts";
-  onSourceCalendarChange: (value?: string) => void;
+  onSourceCalendarChange: (value: SourceCalendarFilter) => void;
 }) {
   const [search, setSearch] = useState("");
   const mobile = useMediaQuery("(max-width: 767px)");
@@ -102,7 +105,7 @@ export function InteractionDirectory({
     days,
     repeat,
     ...countFilter,
-    sourceCalendarEntityId: period.sourceCalendarEntityId,
+    sourceCalendars: sourceCalendarsOf(period),
   };
   const countField: FilterField<"count"> = {
     id: "count",
@@ -148,8 +151,8 @@ export function InteractionDirectory({
               count: next.count,
               countUntil: next.countUntil,
             });
-            if (next.sourceCalendarEntityId !== period.sourceCalendarEntityId)
-              onSourceCalendarChange(next.sourceCalendarEntityId);
+            if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, period))
+              onSourceCalendarChange(next.sourceCalendars);
             if (next.days !== days) onDaysChange(next.days);
           }}
         />

@@ -22,6 +22,9 @@ import {
   type InteractionLoggedBy,
   type InteractionOrigin,
   type InteractionScope,
+  sameSourceCalendars,
+  type SourceCalendarFilter,
+  sourceCalendarsOf,
 } from "./interaction-filters";
 import { InteractionList } from "./interaction-list";
 import { OwnInteractionsNotice } from "./own-interactions-notice";
@@ -58,7 +61,7 @@ export function InteractionTimeline({
   onScopeChange?: (scope: InteractionScope) => void;
   loggedBy?: InteractionLoggedBy;
   onLoggedByChange?: (loggedBy: InteractionLoggedBy) => void;
-  onSourceCalendarChange?: (value?: string) => void;
+  onSourceCalendarChange?: (value: SourceCalendarFilter) => void;
 }) {
   const apps = useOrganizationApps();
   const calendarFields = useSourceCalendarField();
@@ -72,7 +75,7 @@ export function InteractionTimeline({
     kind,
     origin,
     scope,
-    sourceCalendarEntityId: period.sourceCalendarEntityId,
+    sourceCalendars: sourceCalendarsOf(period),
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -101,8 +104,8 @@ export function InteractionTimeline({
             const next = interactionFiltersFrom(value, filters);
             setKind(next.kind);
             setOrigin(next.origin);
-            if (next.sourceCalendarEntityId !== period.sourceCalendarEntityId)
-              onSourceCalendarChange?.(next.sourceCalendarEntityId);
+            if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, period))
+              onSourceCalendarChange?.(next.sourceCalendars);
             if (next.days !== days) onDaysChange(next.days);
             if (next.scope && next.scope !== scope) onScopeChange?.(next.scope);
             if (next.loggedBy && next.loggedBy !== loggedBy) onLoggedByChange?.(next.loggedBy);
@@ -154,7 +157,12 @@ function TimelinePage({
     return <ErrorState title="Couldn’t load interactions" onRetry={() => void query.refetch()} />;
   if (!query.data) return <LoadingState label="Loading interactions" rows={5} />;
   const { items, nextCursor } = query.data;
-  const filtered = search || kind || origin || period.sourceCalendarEntityId;
+  const filtered =
+    search ||
+    kind ||
+    origin ||
+    period.sourceCalendarEntityIds?.length ||
+    period.excludedSourceCalendarEntityIds?.length;
   const empty =
     !filtered && period.loggedBy === "me" && onShowEveryone ? (
       <OwnInteractionsNotice onShowEveryone={onShowEveryone} />

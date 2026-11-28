@@ -25,7 +25,7 @@ export function contextContactInteractionRepository(context: RepositoryContext) 
     ) =>
       interactionWorkspaceRepository(context).workspaceActivity(
         input,
-        interactionCalendarFilter(context, input.sourceCalendarEntityId),
+        interactionCalendarFilter(context, input),
       ),
     workspaceDirectory: (input: Parameters<typeof interactionDirectoryPage>[1]) =>
       interactionDirectoryPage(context, input),
@@ -49,7 +49,7 @@ export function contextContactInteractionRepository(context: RepositoryContext) 
       }
       const page = await interactionWorkspaceRepository(context).workspaceTimeline(
         input,
-        and(condition, interactionCalendarFilter(context, input.sourceCalendarEntityId)),
+        and(condition, interactionCalendarFilter(context, input)),
       );
       return { ...page, items: await presentInteractions(context, page.items) };
     },

@@ -56,7 +56,7 @@ export async function interactionDirectoryPage(
         eq(table.organizationId, context.scope.organizationId),
         context.readable(table.entityId),
         readableInteractionPeriod(context, value),
-        interactionCalendarFilter(context, value.sourceCalendarEntityId),
+        interactionCalendarFilter(context, value),
         pattern ? ilike(name, pattern) : undefined,
       ),
     )

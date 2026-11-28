@@ -25,7 +25,10 @@ describe("interactionFiltersFrom", () => {
       repeat: true,
       scope: "linked",
     } as const;
-    expect(interactionFiltersFrom(interactionFilterValue(filters), { days: "7" })).toEqual(filters);
+    expect(interactionFiltersFrom(interactionFilterValue(filters), { days: "7" })).toEqual({
+      ...filters,
+      sourceCalendars: {},
+    });
   });
 
   test("keeps the current required choices when their clauses are missing", () => {
@@ -35,6 +38,7 @@ describe("interactionFiltersFrom", () => {
       origin: undefined,
       repeat: false,
       scope: "related",
+      sourceCalendars: {},
     });
   });
 
@@ -62,15 +66,33 @@ describe("interactionFiltersFrom", () => {
 test("calendar and numeric count clauses preserve zero and inclusive range bounds", () => {
   const filters = {
     days: "all" as const,
-    sourceCalendarEntityId: "calendar",
+    sourceCalendars: { sourceCalendarEntityIds: ["work", "team"] },
     countOperator: "between" as const,
     count: 0,
     countUntil: 3,
   };
   const value = interactionFilterValue(filters);
-  expect(value.sourceCalendar).toEqual({ operator: "is", values: ["calendar"] });
+  expect(value.sourceCalendar).toEqual({ operator: "is", values: ["work", "team"] });
   expect(value.count).toEqual({ operator: "between", values: ["0", "3"] });
   expect(interactionFiltersFrom(value, filters)).toMatchObject(filters);
+});
+
+test("an excluded calendar becomes an exclusion and clears the included calendars", () => {
+  const next = interactionFiltersFrom(
+    {
+      period: { operator: "is", values: ["30"] },
+      sourceCalendar: { operator: "is not", values: ["personal"] },
+    },
+    { days: "30", sourceCalendars: { sourceCalendarEntityIds: ["work"] } },
+  );
+  expect(next.sourceCalendars).toEqual({
+    sourceCalendarEntityIds: undefined,
+    excludedSourceCalendarEntityIds: ["personal"],
+  });
+  expect(interactionFilterValue(next).sourceCalendar).toEqual({
+    operator: "is not",
+    values: ["personal"],
+  });
 });
 
 test("removing optional filters clears their query parameters", () => {
@@ -78,12 +100,15 @@ test("removing optional filters clears their query parameters", () => {
     { period: { operator: "is", values: ["30"] } },
     {
       days: "30",
-      sourceCalendarEntityId: "calendar",
+      sourceCalendars: { sourceCalendarEntityIds: ["calendar"] },
       countOperator: "equal to",
       count: 2,
     },
   );
-  expect(next.sourceCalendarEntityId).toBeUndefined();
+  expect(next.sourceCalendars).toEqual({
+    sourceCalendarEntityIds: undefined,
+    excludedSourceCalendarEntityIds: undefined,
+  });
   expect(next.countOperator).toBeUndefined();
   expect(next.count).toBeUndefined();
   expect(next.countUntil).toBeUndefined();

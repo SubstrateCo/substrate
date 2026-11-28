@@ -1,3 +1,5 @@
+import type { InteractionPeriod } from "@substrate/contracts/context/interactions";
+
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import {
@@ -12,6 +14,10 @@ import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
+type CalendarFilter = Pick<
+  InteractionPeriod,
+  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
+>;
 
 async function recordedMeeting(title?: string) {
   await enableCalendar(f);
@@ -96,7 +102,7 @@ test("source calendar filters summaries, timelines and directories without expos
     from: "2026-11-01T00:00:00.000Z",
     until: "2026-12-01T00:00:00.000Z",
     timeZone: "UTC",
-    sourceCalendarEntityId: calendar,
+    sourceCalendarEntityIds: [calendar],
   };
   const owner = f.forActor(f.alice).contactInteractions;
   expect((await owner.workspaceActivity(period)).summary.total).toBe(1);
@@ -111,7 +117,65 @@ test("source calendar filters summaries, timelines and directories without expos
   expect((await member.workspaceTimeline(period)).items).toEqual([]);
   expect((await member.workspaceDirectory({ ...period, type: "people" })).items).toEqual([]);
   expect(
-    (await owner.workspaceActivity({ ...period, sourceCalendarEntityId: crypto.randomUUID() }))
-      .summary.total,
+    (
+      await owner.workspaceActivity({
+        ...period,
+        sourceCalendarEntityIds: [crypto.randomUUID()],
+      })
+    ).summary.total,
   ).toBe(0);
+});
+
+test("several source calendars can be included, and an excluded calendar keeps other interactions", async () => {
+  await enableCalendar(f);
+  const [work, team, personal] = [
+    await insertCalendar(f),
+    await insertCalendar(f),
+    await insertCalendar(f),
+  ];
+  const recorded: Record<string, string> = {};
+  for (const source of [work, team, personal]) {
+    const meeting = await insertMeeting(f, source, {
+      attendees: [{ email: `${source}@client.com`, displayName: "Guest" }],
+    });
+    const { result } = await recordMeetingInteractions(f.db, {
+      organizationId: f.orgA,
+      eventEntityId: meeting,
+      now: new Date("2026-11-20T12:00:00Z"),
+    });
+    recorded[source] = result.interactionEntityIds[0]!;
+  }
+  const owner = f.forActor(f.alice);
+  const contact = await owner.contacts.create({ displayName: "Caller" });
+  const manual = await owner.contactInteractions.createInteraction({
+    contactEntityId: contact.entityId,
+    kind: "call",
+    occurredAt: new Date("2026-11-21T12:00:00Z"),
+    summary: "Phone call",
+  });
+  const period = {
+    organizationId: f.orgA,
+    from: "2026-11-01T00:00:00.000Z",
+    until: "2026-12-01T00:00:00.000Z",
+    timeZone: "UTC",
+  };
+  const timeline = async (filter: CalendarFilter) =>
+    (await owner.contactInteractions.workspaceTimeline({ ...period, ...filter })).items
+      .map((row) => row.entityId)
+      .toSorted();
+
+  expect(await timeline({ sourceCalendarEntityIds: [work, team] })).toEqual(
+    [recorded[work]!, recorded[team]!].toSorted(),
+  );
+  expect(await timeline({ excludedSourceCalendarEntityIds: [personal] })).toEqual(
+    [recorded[work]!, recorded[team]!, manual.entityId].toSorted(),
+  );
+  expect(
+    (
+      await owner.contactInteractions.workspaceActivity({
+        ...period,
+        excludedSourceCalendarEntityIds: [personal],
+      })
+    ).summary.total,
+  ).toBe(3);
 });

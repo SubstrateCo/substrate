@@ -11,6 +11,8 @@ import {
   interactionFilterValue,
   type InteractionDays,
   type InteractionLoggedBy,
+  sameSourceCalendars,
+  type SourceCalendarFilter,
 } from "./interaction-filters";
 import { ContactProfileLink } from "./interaction-link";
 import { interactionWindow } from "./interaction-period";
@@ -68,7 +70,7 @@ export function InteractionsWorkspace({
   section,
   days,
   loggedBy,
-  sourceCalendarEntityId,
+  sourceCalendars,
   profileId,
   recordId,
   tab,
@@ -76,7 +78,7 @@ export function InteractionsWorkspace({
   section: InteractionSection;
   days: InteractionDays;
   loggedBy: InteractionLoggedBy;
-  sourceCalendarEntityId?: string;
+  sourceCalendars: SourceCalendarFilter;
   profileId?: string;
   recordId?: string;
   tab?: "activity" | "map";
@@ -106,10 +108,10 @@ export function InteractionsWorkspace({
       to: "/interactions",
       search: (previous) => ({ ...previous, loggedBy: value }),
     });
-  const setSourceCalendar = (value?: string) =>
+  const setSourceCalendar = (value: SourceCalendarFilter) =>
     void navigate({
       to: "/interactions",
-      search: (previous) => ({ ...previous, sourceCalendarEntityId: value }),
+      search: (previous) => ({ ...previous, ...value }),
     });
   return (
     <PageLayout id="interactions" aria-label="Interactions workspace">
@@ -139,7 +141,7 @@ export function InteractionsWorkspace({
                             section: value,
                             days: sectionDays(value, days),
                             loggedBy,
-                            sourceCalendarEntityId,
+                            ...sourceCalendars,
                           },
                         },
                         current: directorySectionOf(section) === value,
@@ -156,7 +158,7 @@ export function InteractionsWorkspace({
                     section: "timeline",
                     days,
                     loggedBy,
-                    sourceCalendarEntityId,
+                    ...sourceCalendars,
                   },
                 },
                 current: section === "timeline",
@@ -183,7 +185,7 @@ export function InteractionsWorkspace({
                         section: value,
                         days: sectionDays(value, days),
                         loggedBy,
-                        sourceCalendarEntityId,
+                        ...sourceCalendars,
                       },
                     },
                     current: directorySectionOf(section) === value,
@@ -213,7 +215,7 @@ export function InteractionsWorkspace({
               section={section}
               activeDays={activeDays}
               loggedBy={loggedBy}
-              sourceCalendarEntityId={sourceCalendarEntityId}
+              sourceCalendars={sourceCalendars}
               onSourceCalendarChange={setSourceCalendar}
               profileId={profileId}
               tab={tab}
@@ -239,7 +241,7 @@ function InteractionsContent({
   section,
   activeDays,
   loggedBy,
-  sourceCalendarEntityId,
+  sourceCalendars,
   onSourceCalendarChange,
   profileId,
   tab,
@@ -250,8 +252,8 @@ function InteractionsContent({
   section: InteractionSection;
   activeDays: InteractionDays;
   loggedBy: InteractionLoggedBy;
-  sourceCalendarEntityId?: string;
-  onSourceCalendarChange: (value?: string) => void;
+  sourceCalendars: SourceCalendarFilter;
+  onSourceCalendarChange: (value: SourceCalendarFilter) => void;
   profileId?: string;
   tab?: "activity" | "map";
   onDaysChange: (days: InteractionDays) => void;
@@ -264,11 +266,11 @@ function InteractionsContent({
     organizationId,
     activeDays === "all" ? 30 : Number(activeDays),
   );
-  const sourcePeriod = { ...period, sourceCalendarEntityId };
+  const sourcePeriod = { ...period, ...sourceCalendars };
   const filter = { ...sourcePeriod, allTime: activeDays === "all" ? ("true" as const) : undefined };
   const mine = loggedBy === "me" ? ("me" as const) : undefined;
   if (section === "dashboard") {
-    const current = { days: activeDays, loggedBy, sourceCalendarEntityId };
+    const current = { days: activeDays, loggedBy, sourceCalendars };
     return (
       <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -280,13 +282,16 @@ function InteractionsContent({
               const next = interactionFiltersFrom(value, current);
               if (next.days !== activeDays) onDaysChange(next.days);
               else if (next.loggedBy && next.loggedBy !== loggedBy) onLoggedByChange(next.loggedBy);
-              else if (next.sourceCalendarEntityId !== sourceCalendarEntityId)
-                onSourceCalendarChange(next.sourceCalendarEntityId);
+              else if (
+                next.sourceCalendars &&
+                !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
+              )
+                onSourceCalendarChange(next.sourceCalendars);
             }}
           />
         </div>
         <InteractionDashboard
-          key={`${activeDays}:${loggedBy}:${sourceCalendarEntityId}`}
+          key={`${activeDays}:${loggedBy}:${JSON.stringify(sourceCalendars)}`}
           period={{ ...sourcePeriod, loggedBy: mine }}
           dates={dates}
           days={activeDays === "7" ? "7" : "30"}

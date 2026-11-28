@@ -20,7 +20,7 @@ if (
   !url.pathname.endsWith("_e2e_test")
 )
   throw new Error("Calendar fixtures require a local E2E database and NODE_ENV=test.");
-const [email, organizationId] = process.argv.slice(2);
+const [email, organizationId, ...extraCalendarNames] = process.argv.slice(2);
 if (!email || !organizationId) throw new Error("A fixture account and organization are required.");
 
 const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
@@ -61,6 +61,13 @@ try {
           timeZone: "UTC",
           isPrimary: true,
         },
+        ...extraCalendarNames.map((name) => ({
+          providerCalendarId: `${name}-${email}`,
+          name,
+          color: null,
+          timeZone: "UTC",
+          isPrimary: false,
+        })),
       ],
     });
     const calendarEntityId = connected[0]!.entityId;

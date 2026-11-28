@@ -1,11 +1,14 @@
 import type {
   InteractionKind,
   InteractionDirectory,
+  InteractionPeriod,
   InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
 
 import { interactionKinds } from "./interaction-types";
 import { withClause, type FilterValue } from "@/components/filters";
+
+type FilterClause = NonNullable<FilterValue[string]>;
 
 export type InteractionDays = "7" | "30" | "all";
 export type InteractionOrigin = NonNullable<InteractionTimeline["origin"]>;
@@ -21,6 +24,12 @@ export type InteractionFilterId =
   | "sourceCalendar"
   | "count";
 
+/** Included calendars ("is any of") or excluded calendars ("is none of"). */
+export type SourceCalendarFilter = Pick<
+  InteractionPeriod,
+  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
+>;
+
 export type InteractionFilters = {
   days: InteractionDays;
   loggedBy?: InteractionLoggedBy;
@@ -28,7 +37,7 @@ export type InteractionFilters = {
   origin?: InteractionOrigin;
   repeat?: boolean;
   scope?: InteractionScope;
-  sourceCalendarEntityId?: string;
+  sourceCalendars?: SourceCalendarFilter;
   countOperator?: InteractionDirectory["countOperator"];
   count?: number;
   countUntil?: number;
@@ -59,7 +68,7 @@ export function interactionFilterValue(
   value = withClause(value, "type", is(filters.kind));
   value = withClause(value, "origin", is(filters.origin));
   value = withClause(value, "frequency", is(filters.repeat ? "repeat" : undefined));
-  value = withClause(value, "sourceCalendar", is(filters.sourceCalendarEntityId));
+  value = withClause(value, "sourceCalendar", sourceCalendarClause(filters.sourceCalendars));
   value = withClause(
     value,
     "count",
@@ -87,9 +96,36 @@ export function interactionFiltersFrom(
     origin: choice(value, "origin", interactionOriginValues),
     repeat: value.frequency?.values[0] === "repeat",
     scope: choice(value, "scope", interactionScopes) ?? current.scope,
-    sourceCalendarEntityId: value.sourceCalendar?.values[0],
+    sourceCalendars: sourceCalendarsFrom(value.sourceCalendar),
     countOperator: countOperators.find((operator) => operator === value.count?.operator),
     count: value.count ? Number(value.count.values[0]) : undefined,
     countUntil: value.count?.operator === "between" ? Number(value.count.values[1]) : undefined,
   };
 }
+
+function sourceCalendarClause(filter: SourceCalendarFilter = {}): FilterClause | undefined {
+  if (filter.excludedSourceCalendarEntityIds?.length)
+    return { operator: "is not", values: filter.excludedSourceCalendarEntityIds };
+  if (filter.sourceCalendarEntityIds?.length)
+    return { operator: "is", values: filter.sourceCalendarEntityIds };
+  return undefined;
+}
+
+/** Sets both keys, so a navigation that spreads the result clears the other operator. */
+function sourceCalendarsFrom(clause: FilterClause | undefined): SourceCalendarFilter {
+  const values = clause?.values.length ? [...clause.values] : undefined;
+  const excluded = clause?.operator === "is not";
+  return {
+    sourceCalendarEntityIds: excluded ? undefined : values,
+    excludedSourceCalendarEntityIds: excluded ? values : undefined,
+  };
+}
+
+export function sameSourceCalendars(a?: SourceCalendarFilter, b?: SourceCalendarFilter) {
+  return JSON.stringify(sourceCalendarClause(a)) === JSON.stringify(sourceCalendarClause(b));
+}
+
+export const sourceCalendarsOf = (period: SourceCalendarFilter): SourceCalendarFilter => ({
+  sourceCalendarEntityIds: period.sourceCalendarEntityIds,
+  excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
+});
