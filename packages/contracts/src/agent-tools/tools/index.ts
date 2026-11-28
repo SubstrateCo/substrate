@@ -1,6 +1,7 @@
 export {
   leaseTools,
   toolApps,
+  toolCallPolicy,
   localToolCall,
   mcpCall,
   mcpTools,

@@ -155,6 +155,7 @@ export function realtimeTargets(
     case "notification-preferences":
     case "session":
     case "access":
+    case "interfaces":
       return [];
   }
 }

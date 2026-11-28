@@ -36,3 +36,4 @@ export * from "../features/crm/settings.schema";
 export * from "../features/crm/activity.schema";
 export * from "../features/calendar/schema";
 export * from "../features/tables/schema";
+export * from "../features/interfaces/schema";

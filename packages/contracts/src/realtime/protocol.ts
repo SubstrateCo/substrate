@@ -34,6 +34,7 @@ export const realtimeDomain = z.enum([
   "agents",
   "agent-work",
   "profile",
+  "interfaces",
 ]);
 export type RealtimeDomain = z.infer<typeof realtimeDomain>;
 

@@ -10,6 +10,7 @@ import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import type { ImageCodec } from "../files/image-codec";
+import { validateWorkspaceToolCall } from "./validation";
 import type { z } from "zod";
 
 export type ApprovalPending = {
@@ -35,6 +36,7 @@ export function createMcpService({
       call: z.output<typeof mcpCall>,
     ): Promise<ServiceResult<unknown> | { pending: ApprovalPending }> {
       const result = await serviceResult(async () => {
+        validateWorkspaceToolCall(call.tool, call.input);
         const { organizationId, userId, installationId } = scope;
         return publish(
           await executeUserAgentTool(

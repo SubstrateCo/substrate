@@ -48,6 +48,7 @@ const helperStatus = z.enum(helperStatuses);
  */
 export const agentWorkTools = {
   start_helper: {
+    agentOnly: true,
     title: "Start helper",
     description:
       "Start a helper agent in its own folder for a separate, self-contained task. It cannot post messages. Its report comes back to you as a new item when it finishes. At most 2 helpers run at a time.",
@@ -68,6 +69,7 @@ export const agentWorkTools = {
     output: z.object({ helperId: id, status: helperStatus }),
   },
   list_helpers: {
+    agentOnly: true,
     title: "List helpers",
     description: "List your helpers in this session, newest first, with their reports.",
     readOnly: true,
@@ -85,6 +87,7 @@ export const agentWorkTools = {
     }),
   },
   message_helper: {
+    agentOnly: true,
     title: "Message helper",
     description:
       "Send more instructions to a running helper. The helper reads them in its next turn, after the turn it runs now.",
@@ -94,6 +97,7 @@ export const agentWorkTools = {
     output: z.object({ delivered: z.literal("queued") }),
   },
   stop_helper: {
+    agentOnly: true,
     title: "Stop helper",
     description: "Stop a running helper. Its report, if any, stays available in list_helpers.",
     readOnly: false,
@@ -102,6 +106,7 @@ export const agentWorkTools = {
     output: z.object({ helperId: id, status: helperStatus }),
   },
   finish_helper: {
+    agentOnly: true,
     title: "Finish helper",
     description:
       "Helpers only. Report your result to the agent that started you, then end your turn.",
@@ -112,6 +117,7 @@ export const agentWorkTools = {
     output: z.object({ saved: z.literal(true) }),
   },
   list_routines: {
+    agentOnly: true,
     title: "List routines",
     description:
       "List your routines: scheduled work that starts a background turn and posts to the routine's destination.",
@@ -120,6 +126,7 @@ export const agentWorkTools = {
     output: z.object({ items: z.array(routine) }),
   },
   create_routine: {
+    agentOnly: true,
     title: "Create routine",
     description:
       "Create a routine for scheduled work. It runs from its next scheduled time once your owner approves it. Check list_routines first so you do not create a duplicate. Interactive turns only.",
@@ -135,6 +142,7 @@ export const agentWorkTools = {
     output: routine,
   },
   update_routine: {
+    agentOnly: true,
     title: "Update routine",
     description:
       "Change only the fields you supply. Changes apply from the next run; a change to what it does or where it posts waits for your owner's approval. Use enabled to pause or resume. Interactive turns only.",
@@ -154,6 +162,7 @@ export const agentWorkTools = {
     output: routine,
   },
   delete_routine: {
+    agentOnly: true,
     title: "Delete routine",
     description:
       "Delete one of your routines. Its future runs stop and a queued run is dropped. Work it already did stays. Interactive turns only.",

@@ -5,6 +5,8 @@ import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 export const queryKeys = {
   tables: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "tables"] as const,
+  interfaces: (organizationId: string) =>
+    [...queryKeys.organization(organizationId), "interfaces"] as const,
   organizationApps: (organizationId: string, userId?: string) =>
     [...queryKeys.organization(organizationId), "apps", ...(userId ? [userId] : [])] as const,
   messageUnread: (organizationId: string) =>

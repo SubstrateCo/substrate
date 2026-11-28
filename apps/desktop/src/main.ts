@@ -15,6 +15,7 @@ import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
+import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createAttentionSession } from "./notifications/attention-session.ts";
 import { createNativeAttentionBadge } from "./notifications/native-attention-badge.ts";
 import {
@@ -280,6 +281,7 @@ function main() {
           return dispatchAttention(method, value);
         });
         registerWindowBridge(rendererURL, backend, () => mainWindow);
+        registerInterfacesBridge(rendererURL, () => mainWindow);
         const desktopSession = session.fromPartition(sessionPartition);
         const installation = installationId(app.getPath("userData"));
         const accountsDirectory = join(app.getPath("userData"), "accounts");

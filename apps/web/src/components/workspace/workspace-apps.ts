@@ -8,6 +8,7 @@ import {
   Bot,
   CalendarDays,
   Handshake,
+  LayoutDashboard,
   ListTodo,
   MessageSquare,
   Table2,
@@ -37,6 +38,13 @@ export const workspaceApps = [
     shortcut: "app.tasks",
   },
   { id: "tables", label: "Tables", icon: Table2, to: "/tables", shortcut: "app.tables" },
+  {
+    id: "interfaces",
+    label: "Interfaces",
+    icon: LayoutDashboard,
+    to: "/interfaces",
+    shortcut: "app.interfaces",
+  },
   { id: "crm", label: "CRM", icon: Handshake, to: "/crm", shortcut: "app.crm" },
 
   {

@@ -4,6 +4,7 @@ import type { ScreenNotificationsBridge } from "@substrate/contracts/desktop/scr
 import type { DesktopUpdatesAPI } from "@substrate/contracts/desktop/updates-ipc";
 import type { DesktopSettingsAPI, DesktopWindowAPI } from "@substrate/contracts/desktop/window";
 import type { HarnessAPI } from "@substrate/contracts/harness/desktop";
+import type { InterfacesAPI } from "@substrate/contracts/interfaces/ipc";
 import type { RealtimeAPI } from "@substrate/contracts/realtime";
 
 import type { ExposedBridges, ElectronClientOptions } from "@better-auth/electron/client";
@@ -18,6 +19,7 @@ declare global {
     readonly substrateRealtime?: RealtimeAPI;
     readonly substrateUpdates?: DesktopUpdatesAPI;
     readonly substrateScreenNotifications?: ScreenNotificationsBridge;
+    readonly substrateInterfaces?: InterfacesAPI;
   }
 }
 
@@ -29,6 +31,7 @@ export const desktopSettingsBridge = () => window.substrateDesktopSettings;
 export const realtimeBridge = () => window.substrateRealtime;
 export const updatesBridge = () => window.substrateUpdates;
 export const screenNotificationsBridge = () => window.substrateScreenNotifications;
+export const interfacesBridge = () => window.substrateInterfaces;
 export const desktopPlatform = () => windowBridge()?.platform;
 export const hasDesktopAuth = () => Boolean(window.requestAuth);
 

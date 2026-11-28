@@ -1,0 +1,134 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { useState } from "react";
+
+import { InterfaceView } from "./interface-view";
+import { ShareInterfaceDialog } from "./share-interface-dialog";
+import { mutateInterfaces, type InterfaceResponse } from "@/api/interfaces/requests";
+import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { formatDateTime } from "@/lib/format/date";
+import { queryKeys } from "@/queries/keys";
+import { Globe, Info, RotateCw, Share2 } from "lucide-react";
+
+function InterfaceDetails({ detail }: { detail: InterfaceResponse["interface"] }) {
+  const hosts = detail.definition.network.hosts;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Info aria-hidden="true" />
+          Details
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end">
+        <div className="grid gap-4">
+          <div className="grid gap-1">
+            <span className="font-medium">Version {detail.version}</span>
+            <span className="text-muted-foreground">
+              Updated {formatDateTime(detail.updatedAt)}
+            </span>
+          </div>
+          <p className="text-muted-foreground">
+            Runs on this device with your access. Each person sees only the records they can open.
+          </p>
+          <div className="grid gap-2">
+            <span className="flex items-center gap-2 font-medium">
+              <Globe aria-hidden="true" className="size-4" />
+              Web access
+            </span>
+            {hosts.length ? (
+              <ul
+                className="grid gap-1 text-muted-foreground"
+                aria-label="Web hosts this interface can reach"
+              >
+                {hosts.map((host) => (
+                  <li key={host} className="truncate font-mono text-xs">
+                    {host}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-muted-foreground">None. It reaches only Substrate data.</span>
+            )}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function InterfacePane({
+  organizationId,
+  response,
+}: {
+  organizationId: string;
+  response: InterfaceResponse;
+}) {
+  const detail = response.interface;
+  const client = useQueryClient();
+  const [reloads, setReloads] = useState(0);
+  const [sharing, setSharing] = useState(false);
+  const share = useMutation({
+    mutationFn: (input: { actorId: string; level: "view" | "comment" | "edit" | "owner" | null }) =>
+      mutateInterfaces({
+        data: {
+          action: "shareInterface",
+          organizationId,
+          requestId: crypto.randomUUID(),
+          interfaceId: detail.entityId,
+          actorEntityId: input.actorId,
+          level: input.level,
+        },
+      }),
+    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.interfaces(organizationId) }),
+  });
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-6" aria-label={detail.name}>
+      <PageHeader
+        title={detail.name}
+        description={detail.description || undefined}
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setReloads((count) => count + 1)}>
+              <RotateCw aria-hidden="true" />
+              Reload
+            </Button>
+            <InterfaceDetails detail={detail} />
+            {detail.level === "owner" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  share.reset();
+                  setSharing(true);
+                }}
+              >
+                <Share2 aria-hidden="true" />
+                Share
+              </Button>
+            )}
+          </>
+        }
+      />
+      <InterfaceView
+        key={`${detail.entityId}:${detail.version}:${reloads}`}
+        organizationId={organizationId}
+        detail={detail}
+      />
+      {sharing && (
+        <ShareInterfaceDialog
+          detail={detail}
+          people={response.people}
+          pending={share.isPending}
+          error={share.error}
+          onSave={async (actorId, level) => {
+            await share.mutateAsync({ actorId, level });
+          }}
+          onClose={() => setSharing(false)}
+        />
+      )}
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import { organizationApps } from "../../core/apps/schema";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
+import { calendars } from "../../schema";
 import {
   connectCalendar,
   providerAttendee,
@@ -141,6 +142,82 @@ test("pages return every event once in start order, also when starts are equal",
       ),
     ),
   ).toBeInstanceOf(ValidationError);
+});
+
+test("listed events name the other people invited, without the owner and rooms", async () => {
+  const { fixture, turn, alice } = await setup();
+  const owner = await f.forSession("alice", f.orgA);
+  const { result: known } = await owner.contacts.createContact({ displayName: "Dana Smith" });
+  await owner.contacts.mutateContactDetail({
+    action: "addIdentifier",
+    organizationId: f.orgA,
+    contactEntityId: known.entityId,
+    type: "email",
+    value: "Dana@acme.test",
+    label: "Work",
+    isPrimary: true,
+  });
+  await syncCalendarEvents(f.db, alice.entityId, [
+    providerEvent({
+      providerEventId: "review",
+      title: "Review",
+      attendees: [
+        providerAttendee("alice@example.com", { isSelf: true }),
+        providerAttendee("zoe@acme.test"),
+        providerAttendee("bob@example.com", { displayName: "Bob" }),
+        providerAttendee("dana@acme.test", { displayName: "Dana Smith" }),
+        providerAttendee("room-4@acme.test", { isResource: true }),
+      ],
+    }),
+    providerEvent({
+      providerEventId: "focus",
+      title: "Focus",
+      startsAt: "2026-01-01T08:00:00.000Z",
+      endsAt: "2026-01-01T09:00:00.000Z",
+    }),
+  ]);
+  const events = await fixture.call("list_calendar_events", week, turn);
+  expect(events.items.map((item) => [item.title, item.people])).toEqual([
+    ["Focus", []],
+    [
+      "Review",
+      [
+        { name: "Bob", email: "bob@example.com", who: "teammate" },
+        { name: "Dana Smith", email: "dana@acme.test", who: "contact" },
+        { name: null, email: "zoe@acme.test", who: "unknown" },
+      ],
+    ],
+  ]);
+});
+
+test("a search names the calendars in it that are not syncing", async () => {
+  const { fixture, turn, alice } = await setup();
+  const second = await connectCalendar(f.db, {
+    userId: "alice",
+    organizationId: f.orgA,
+    calendar: { providerCalendarId: "home@example.com", name: "Home", isPrimary: false },
+  });
+  await f.db
+    .update(calendars)
+    .set({ syncStatus: "active" })
+    .where(eq(calendars.entityId, alice.entityId));
+  await f.db
+    .update(calendars)
+    .set({ syncStatus: "reauth_required" })
+    .where(eq(calendars.entityId, second.calendar.entityId));
+  const stale = [{ name: "Home", syncStatus: "reauth_required" as const }];
+  expect((await fixture.call("list_calendar_events", week, turn)).outOfDateCalendars).toEqual(
+    stale,
+  );
+  expect(
+    (
+      await fixture.call(
+        "list_calendar_events",
+        { ...week, calendarEntityIds: [alice.entityId] },
+        turn,
+      )
+    ).outOfDateCalendars,
+  ).toEqual([]);
 });
 
 test("calendar tools need the calendar app", async () => {

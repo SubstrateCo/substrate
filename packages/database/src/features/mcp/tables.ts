@@ -5,10 +5,27 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { tablesRepository } from "../tables/repository";
 import { linkSummary } from "./links";
 
+/** A list of at most this many tables carries their columns. */
+const tablesWithColumns = 5;
+
 export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity) {
   const tables = tablesRepository(ctx);
   return {
-    list: async () => ({ tables: await tables.list() }),
+    async list(input: McpInput<"list_tables">) {
+      const query = input.query?.toLowerCase();
+      const found = (await tables.list()).filter(
+        (table) => !query || table.name.toLowerCase().includes(query),
+      );
+      if (found.length > tablesWithColumns) return { tables: found };
+      return {
+        tables: await Promise.all(
+          found.map(async (table) => ({
+            ...table,
+            columns: (await tables.get(table.entityId)).columns,
+          })),
+        ),
+      };
+    },
     get: async ({ tableId }: McpInput<"get_table">) => ({
       table: await tables.get(tableId),
       actors: await tables.availableActors(tableId),

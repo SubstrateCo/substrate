@@ -1416,6 +1416,14 @@ test("list_assignees also finds a person who cannot open the project yet, marked
   expect(items).toEqual([{ id: f.bob, name: "Bob", type: "human", assignable: false }]);
 });
 
+test("list_assignees without a project finds everyone in the workspace", async () => {
+  const { actor, call } = await fixture();
+  expect((await call("list_assignees", { query: "bob" })).items).toEqual([
+    { id: f.bob, name: "Bob", type: "human" },
+  ]);
+  expect((await call("list_assignees", {})).items.map((item) => item.id)).toContain(actor.entityId);
+});
+
 test("list_tasks reaches every match while the agent completes the tasks it has read", async () => {
   const { call, createTask, project } = await fixture();
   const created = [];

@@ -1,0 +1,125 @@
+import type { HarnessSkill } from "../../harness-runtime/local.ts";
+import {
+  builtInActionReference,
+  interfaceCatalogReference,
+  interfaceRunLimits,
+} from "../../interfaces/runtime.ts";
+import type { AppGuide } from "./guide.ts";
+
+const example = {
+  spec: {
+    root: "page",
+    state: { open: [], newTitle: "" },
+    elements: {
+      page: { type: "Stack", props: { gap: "lg" }, children: ["stats", "list"] },
+      stats: { type: "Grid", props: { columns: 2 }, children: ["count"] },
+      count: { type: "Metric", props: { label: "Open tasks", value: { $state: "/openCount" } } },
+      list: {
+        type: "Stack",
+        repeat: { statePath: "/open", key: "id" },
+        children: ["row"],
+      },
+      row: { type: "Card", props: { title: { $item: "title" } }, children: ["done"] },
+      done: {
+        type: "Button",
+        props: { label: "Mark done", variant: "secondary" },
+        on: { press: { action: "markDone", params: { taskId: { $item: "id" } } } },
+      },
+    },
+  },
+  scripts: {
+    load: "const page = await substrate.<list tool>({ ... })\nreturn { open: page.items, openCount: page.items.length }",
+    actions: {
+      markDone:
+        "await substrate.<update tool>({ requestId: crypto.randomUUID(), ... params.taskId ... })\nreturn { open: state.open.filter((t) => t.id !== params.taskId) }",
+    },
+  },
+  network: { hosts: [] },
+};
+
+const interfacesSkill: HarnessSkill = {
+  id: "substrate-interfaces",
+  name: "substrate-interfaces",
+  description:
+    "Use to build or change interfaces: dashboards, boards, trackers, forms and small tools over workspace data. Covers the spec format, components, state, actions, scripts and web requests.",
+  content: `# Interfaces
+
+An interface is a view that you build for people. It runs on each viewer's device with the viewer's own access, so two people can see different data in the same interface. It stores no data of its own: keep data in workspace records, such as table rows or tasks.
+
+## Workflow
+
+1. Read the data first with your own read tools, so that you know the real IDs, fields and columns.
+2. Call create_interface with a name, a short description and the definition. The server checks the whole definition and lists every problem. Fix all of them in one new call.
+3. In your reply, give the interface's name and say what it shows.
+4. To change it, call get_interface, edit the definition and call update_interface with expectedVersion.
+
+## Definition
+
+\`{ spec, scripts?, network? }\`
+
+- spec.root is the key of the top element. spec.elements maps keys to elements: \`{ type, props, children?, visible?, on?, repeat?, watch? }\`. Each element has exactly one parent. spec.state is the initial state.
+- scripts.load runs when the interface opens. scripts.actions maps camelCase names to scripts that events run.
+- network.hosts lists every domain that scripts fetch, such as api.github.com or *.example.com. Viewers can see this list.
+
+## Dynamic values
+
+A prop can be a value or an expression:
+- \`{ "$state": "/path" }\` reads state (JSON Pointer).
+- \`{ "$template": "Hello \${/user/name}" }\` builds text from state.
+- \`{ "$cond": { "$state": "/count", "gt": 0 }, "$then": "Some", "$else": "None" }\` picks a value.
+- \`{ "$bindState": "/form/title" }\` on TextInput value, Select value or Checkbox checked writes the input back to state.
+- Inside \`repeat: { statePath: "/rows", key: "id" }\`, the element's children render once per item: \`{ "$item": "field" }\` reads the item and \`{ "$index": true }\` its position.
+- visible takes a condition such as \`{ "$state": "/openCount", "gt": 0 }\`, \`[cond, cond]\` (all), \`{ "$or": [...] }\` or \`{ "$and": [...] }\`. Conditions support eq, neq, gt, gte, lt, lte and not. Compute counts and flags in a script; a condition cannot read an array's length.
+
+## Events and actions
+
+Bind an event in on: \`"on": { "press": { "action": "markDone", "params": { "taskId": { "$item": "id" } } } }\`. A binding can add \`"confirm": { "title", "message", "variant": "danger" }\` before a write. Built-in actions:
+${builtInActionReference()}
+
+## Scripts
+
+Scripts are plain JavaScript program bodies (no TypeScript, imports, timers or eval). Each run has:
+- \`state\`: the current state, read-only. \`params\`: the action's resolved params ({} for load).
+- \`substrate.<tool>(input)\`: calls a workspace tool by the same name and with the same input as when you call it. The result is the tool's output. Workspace tools are available automatically, but tools that require owner approval, an agent turn or the agent's device are denied, not proposed. The server names the allowed tools if you use another one. Each tool's app must be enabled and the viewer must have access. Writes need a new \`requestId\`: use \`crypto.randomUUID()\`.
+- \`http.fetch(url, { method?, headers?, body? })\`: an HTTPS request to a host in network.hosts. It returns \`{ status, ok, headers, body }\` where body is text; use \`JSON.parse(response.body)\`. Never put secrets in an interface; every viewer can read the definition.
+- \`console.log\` for debugging.
+- \`Intl\` is not available. Return raw numbers and ISO dates, and let components format them: Metric and DataTable columns take format "currency" (with currency), "percent", "date" or "datetime", so values align and read like the rest of the app.
+
+A script returns an object whose keys replace the same top-level state keys, or nothing. Return only the keys the script owns: the load script returns data, never a key bound to an input, or it erases what the viewer is typing. A thrown error is shown to the viewer. Limits per run: ${interfaceRunLimits.timeoutMs / 1000} s, ${interfaceRunLimits.callsPerRun} tool calls and ${interfaceRunLimits.fetchesPerRun} fetches.
+
+## Components
+
+${interfaceCatalogReference()}
+
+Prefer TableView to show and edit a table; build custom rows only for a board, summary or filtered list. TableView has its own title and actions, so place it directly in a Stack, not inside a Card. TableView fires no events and takes no watch: a number computed from its rows does not follow the viewer's edits by itself. Put a Button next to the number with \`"on": { "press": { "action": "refresh" } }\`, which runs the load script again. Use RecordLink to open a task, project, row or CRM record.
+
+Calendar data is read-only. Use the calendar app's read tools in scripts and show events with DataTable or repeated rows; there is no calendar component. Each viewer sees their own connected calendars, not the author's. The event list returns outOfDateCalendars: when it is not empty, show an Alert that names those calendars, and do not present an empty result as a free schedule. Event queries need from and until with an explicit UTC offset and a period of at most 42 days. Follow nextCursor for more events. Calendar and table tools each require their own app to be enabled.
+
+## Layout
+
+The page already shows the interface's name and description above the spec, so do not repeat them as a heading. Start with a vertical Stack (gap "lg") as the root: a Grid of Metric for key numbers first, then the main content in Cards with short titles. Keep labels short. Do not add decoration.
+
+## Example
+
+\`\`\`json
+${JSON.stringify(example, null, 2)}
+\`\`\`
+Replace the placeholder tool names with your real tools and their real inputs.`,
+};
+
+export const interfacesGuide: AppGuide = {
+  app: "interfaces",
+  title: "Interfaces",
+  purpose:
+    'Interactive views that you build for people over workspace data: dashboards, boards, trackers, forms, calculators and small tools. "Make me a dashboard", "build a page that shows", "give me a view of" and "an app for" are about interfaces.',
+  rules: [
+    "Interfaces store no data. Keep their data in workspace records and read or change it from scripts.",
+    "Never put secrets or tokens in an interface definition. Every viewer can read it.",
+    "Name an interface in a message by its name. It cannot be mentioned with @[...].",
+  ],
+  inputs: [
+    "create_interface { requestId, name, description?, definition: { spec: { root, elements, state? }, scripts?: { load?, actions? }, network?: { hosts } } }",
+    "update_interface { requestId, interfaceId, expectedVersion, name?, description?, definition? }",
+  ],
+  skill: interfacesSkill,
+};

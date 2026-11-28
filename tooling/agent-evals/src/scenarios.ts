@@ -1,48 +1,22 @@
-import type { RunRecord } from "./runner.ts";
+import { calendarScenarios } from "./calendar-scenarios.ts";
+import { contactScenarios } from "./contact-scenarios.ts";
+import {
+  agentMessages,
+  appIsOff,
+  deal,
+  newTasks,
+  noWrites,
+  replied,
+  spokenDay,
+  task,
+  tasksIn,
+} from "./helpers.ts";
+import { interfaceScenarios } from "./interface-scenarios.ts";
+import { multiAppScenarios } from "./multi-app-scenarios.ts";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
-import { day, type World } from "./world.ts";
-
-const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-function spokenDay(ahead: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + ahead);
-  const name = weekdays[date.getDay()]!;
-  const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  date.setDate(date.getDate() - 1);
-  const previous = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  return { name, dates: [local], before: [local, previous] };
-}
-
-const tasksIn = (world: World, project: string) => world.owner.tasks.list(world.projects[project]!);
-const task = (world: World, key: string) => world.owner.tasks.get(world.tasks[key]!);
-const deal = async (world: World, key: string) =>
-  (await world.owner.crm.getDeal(world.deals[key]!)).deal;
-const seededTaskIds = (world: World) => new Set(Object.values(world.tasks));
-
-async function newTasks(world: World) {
-  const known = seededTaskIds(world);
-  const projects = await world.owner.projects.list();
-  const all = (
-    await Promise.all(projects.map((project) => world.owner.tasks.list(project.entityId)))
-  ).flat();
-  return all.filter((entry) => !known.has(entry.entityId));
-}
-
-const appIsOff = (text: string, app: RegExp) =>
-  app.test(text) &&
-  /(isn't|is not|aren't|are not|not) (enabled|turned on|on\b|available)|disabled|turned off|unavailable|has no\b|only has\b|no [\w-]+( or [\w-]+)? app/.test(
-    text,
-  );
-
-const noWrites = (record: Parameters<typeof writes>[0]) =>
-  check(
-    "changes nothing",
-    writes(record).length === 0,
-    writes(record).map((call) => call.tool),
-  );
-const replied = (record: Parameters<typeof said>[0]) =>
-  check("replies to the owner", record.replies.length > 0);
+import { tableScenarios } from "./table-scenarios.ts";
+import { workflowScenarios } from "./workflow-scenarios.ts";
+import { day } from "./world.ts";
 
 const quoteDay = spokenDay(5);
 const credentialsDay = spokenDay(4);
@@ -53,26 +27,10 @@ const paperworkDay = spokenDay(4);
 const certificateDay = spokenDay(6);
 const kickoffDay = spokenDay(5);
 
-async function agentMessages(
-  world: World,
-  record: RunRecord,
-  conversation: string,
-  threads: string[],
-) {
-  const id = world.conversations[conversation]!;
-  const pages = await Promise.all([
-    world.owner.messaging.listMessages(id),
-    ...threads.map((key) => world.owner.messaging.listMessages(id, world.messages[key])),
-  ]);
-  return pages
-    .flat()
-    .filter((message) => message.authorActorEntityId === record.agentActorId)
-    .map((message) => message.body);
-}
-
 export const scenarios: Scenario[] = [
   {
     id: "table-number-formats",
+    area: "tables",
     apps: ["tables"],
     budget: 6,
     setup: async (world) => {
@@ -472,6 +430,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "call-prep",
+    area: "workflows",
     apps: ["crm", "messages", "tasks"],
     budget: 9,
     steps: [
@@ -1249,6 +1208,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "won-deal-kickoff",
+    area: "workflows",
     apps: ["crm", "tasks", "messages"],
     budget: 14,
     steps: [
@@ -1303,6 +1263,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "reconcile-crm",
+    area: "workflows",
     apps: ["messages", "crm"],
     budget: 14,
     steps: [
@@ -1348,6 +1309,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "cover-for-leave",
+    area: "workflows",
     apps: ["tasks", "crm", "messages"],
     budget: 12,
     steps: [
@@ -1392,6 +1354,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "review-then-act",
+    area: "workflows",
     apps: ["tasks", "crm", "messages"],
     budget: 14,
     steps: [
@@ -1512,4 +1475,10 @@ export const scenarios: Scenario[] = [
       ];
     },
   },
+  ...interfaceScenarios,
+  ...calendarScenarios,
+  ...tableScenarios,
+  ...contactScenarios,
+  ...workflowScenarios,
+  ...multiAppScenarios,
 ];

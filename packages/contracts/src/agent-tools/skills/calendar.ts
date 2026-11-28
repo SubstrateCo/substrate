@@ -9,7 +9,7 @@ export const calendarGuide: AppGuide = {
     "Calendar events are read-only synced copies. You cannot create, move, cancel or answer an event; if your owner asks, say so and do not claim it is done.",
   ],
   inputs: [
-    "list_calendar_events { from, until, query?, calendarEntityIds?, cursor?, limit? }",
+    "list_calendar_events { from, until, query?, calendarEntityIds?, cursor?, limit? }; each event has people (the others invited) and the result has outOfDateCalendars",
     "get_calendar_event { eventId }",
   ],
   skill: {
@@ -30,14 +30,15 @@ export const calendarGuide: AppGuide = {
 ## Finding one event
 
 - Set \`query\` to a word of the title or part of an attendee's name or email: "meeting with Dana" is \`query: "dana"\`. One call is enough; do not read every event to find a person.
-- \`get_calendar_event { eventId }\` returns the description, attendees and their responses, matched contacts and the conference link. Use it only when the summary lacks what your owner asked.
+- Each listed event has \`people\`: the others invited, with \`name\`, \`email\` and \`who\`. \`teammate\` is a member of the workspace, \`contact\` is a contact you can read, \`unknown\` is nobody the workspace knows. A meeting with only teammates is internal. Do not look each person up to learn this. Do not read every event to learn who is in it.
+- \`get_calendar_event { eventId }\` returns the description, the attendees' responses and their matched contacts. Use it only for one event, when the list lacks what your owner asked.
 - If several events match, list them briefly and say which one is next.
 
 ## Availability
 
 - Your owner is busy during an event that is not cancelled, unless \`selfResponseStatus\` is \`declined\`. Treat \`tentative\` and \`needs_action\` as busy, and say so.
 - All-day events and \`kind\` \`working_location\` do not block time. \`out_of_office\` does.
-- Before you say your owner is free, call \`list_calendars\` if any calendar may be stale. A \`syncStatus\` other than \`active\` means the events may be incomplete: say that the calendar is not up to date instead of saying they are free.
+- \`outOfDateCalendars\` in the result names every calendar that is not syncing. If it is not empty, its events may be missing: name that calendar and say it is not up to date instead of saying your owner is free. You do not need \`list_calendars\` for this.
 
 ## Limits
 

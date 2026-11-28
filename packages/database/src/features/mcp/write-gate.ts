@@ -1,5 +1,6 @@
 import {
   mcpTools,
+  toolCallPolicy,
   type ServerToolName,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
@@ -28,6 +29,5 @@ export function writeGate(turn: Pick<ServerTurn, "handoff" | "kind">, tool: Serv
 }
 
 export function approvalNeeded(tool: ServerToolName) {
-  const definition: ToolDefinition = mcpTools[tool];
-  return !definition.ownWork && definition.approval === "owner";
+  return toolCallPolicy(tool, "agent") === "approval";
 }

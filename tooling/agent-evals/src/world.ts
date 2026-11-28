@@ -664,6 +664,7 @@ export async function seedWorld(db: Database) {
   await say("d2", "priya", "danaDm", "Thursday at 2 works.");
 
   return {
+    db,
     run,
     organizationId,
     users,

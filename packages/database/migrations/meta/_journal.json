@@ -43,6 +43,13 @@
       "when": 1795883039084,
       "tag": "0005_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795888020689,
+      "tag": "0006_interfaces",
+      "breakpoints": true
     }
   ]
 }

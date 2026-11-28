@@ -41,6 +41,11 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
       expect.objectContaining({ id: budget, format: "currency", currency: "USD" }),
     ]),
   );
+  const listed = await fixture.call("list_tables", { query: "budg" }, turn);
+  expect(listed.tables.map((entry) => entry.columns?.map((column) => column.id))).toEqual([
+    [budget, approved, assignee],
+  ]);
+  expect((await fixture.call("list_tables", { query: "nothing" }, turn)).tables).toEqual([]);
   const write = {
     requestId: crypto.randomUUID(),
     tableId: table.entityId,

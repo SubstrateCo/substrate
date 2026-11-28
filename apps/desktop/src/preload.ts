@@ -17,6 +17,7 @@ import {
 } from "@substrate/contracts/desktop/window";
 import * as windowIPC from "@substrate/contracts/desktop/window-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
+import * as interfacesIPC from "@substrate/contracts/interfaces/ipc";
 import {
   realtimeChannel,
   realtimeEventChannel,
@@ -80,6 +81,14 @@ if (process.isMainFrame && window.location.origin === origin) {
     ipcRenderer.invoke.bind(ipcRenderer),
   );
   contextBridge.exposeInMainWorld("substrateHarness", api);
+  contextBridge.exposeInMainWorld(
+    "substrateInterfaces",
+    exposeBridge(
+      interfacesIPC.channel,
+      interfacesIPC.methods,
+      ipcRenderer.invoke.bind(ipcRenderer),
+    ),
+  );
   contextBridge.exposeInMainWorld("substrateAgentWork", {
     ...exposeBridge(agentWorkChannel, agentWorkIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
     onChange: (callback: (change: AgentWorkChange) => void) => {

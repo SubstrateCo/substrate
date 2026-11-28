@@ -49,12 +49,24 @@ export const tableTools = {
   list_tables: {
     title: "List tables",
     description:
-      "Find readable tables by name. Returns IDs, row counts and schema versions. Use get_table for column definitions before writing cells.",
+      "Find readable tables. Returns IDs, row counts and schema versions. Set query to part of the name. When at most 5 tables match, each carries its columns with their IDs, formats and options, so you can query and write rows without get_table. get_table adds the saved views, the members and the people and agents you can assign.",
     readOnly: true,
-    input: z.strictObject({}),
+    input: z.strictObject({
+      query: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe("Return only tables whose name contains this text, ignoring case."),
+    }),
     output: z.object({
       tables: z.array(
-        table.pick({ entityId: true, name: true, schemaVersion: true, rowCount: true }),
+        table.pick({ entityId: true, name: true, schemaVersion: true, rowCount: true }).extend({
+          columns: columnsSchema
+            .optional()
+            .describe("Present when at most 5 tables match. Narrow with query to get them."),
+        }),
       ),
     }),
   },
@@ -132,7 +144,7 @@ export const tableTools = {
   share_table: {
     title: "Change table access",
     description:
-      "Grant or revoke a person's access to the table and all its rows. Use a human actor ID, not an agent: agents use their owner's access. Null level revokes a direct grant. Only table owners can change access; the server requests owner approval. Removing a direct grant does not remove organization-admin access.",
+      "Grant or revoke a person's access to the table and all its rows. Use a person's actor ID from get_table actors or list_assignees, not an agent: agents use their owner's access. Null level revokes a direct grant. Only table owners can change access; the server requests owner approval. Removing a direct grant does not remove organization-admin access.",
     readOnly: false,
     idempotent: true,
     approval: "owner",

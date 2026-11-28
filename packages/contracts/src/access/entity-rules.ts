@@ -2,6 +2,7 @@ import type { OptionalAppId } from "../apps/index.ts";
 import { calendarEntityRules } from "../calendar/access.ts";
 import { contactEntityRules } from "../contacts/access.ts";
 import { crmEntityRules } from "../crm/access.ts";
+import { interfaceEntityRules } from "../interfaces/access.ts";
 import { tableEntityRules } from "../tables/access.ts";
 import { taskEntityRules } from "../tasks/access.ts";
 
@@ -18,6 +19,7 @@ export const entityTypes = [
   "calendar_event",
   "table",
   "table_row",
+  "interface",
 ] as const;
 export type EntityType = (typeof entityTypes)[number];
 
@@ -55,6 +57,7 @@ export const entityAccessRules: EntityRules = {
   ...crmEntityRules,
   ...calendarEntityRules,
   ...tableEntityRules,
+  ...interfaceEntityRules,
 };
 
 /** The sharing of the entity's container: its own for a root, its parent's for a child. */

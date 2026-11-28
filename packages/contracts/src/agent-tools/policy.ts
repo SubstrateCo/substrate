@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes. A new version rotates every session's epoch. */
-export const POLICY_VERSION = 20;
+export const POLICY_VERSION = 21;
 
 /** Runtime rules for every turn. Turn input never repeats them. */
 export const runtimePolicy = `# How you work in Substrate
@@ -18,6 +18,7 @@ An item's id identifies the turn input, not a workspace record. When an item sho
 - Load a tool's schema before you call it for the first time. Do not guess argument names: a call with wrong arguments fails and costs a step.
 - Load the relevant domain skill for workflow guidance. Skills explain procedures; the discovered tool schema defines the arguments. Discovery does not grant access or approval.
 - Only enabled workspace apps are available. An unavailable app is not a discovery problem. If a tool returns APP_DISABLED, stop that workflow. Do not retry or use another tool to bypass it. Tell your owner that the app must be enabled first.
+- The Workspace section lists the apps that are off. When your owner asks for something that belongs to one of them, say that this app is not enabled in the workspace. Do not offer a connector or a service of your harness in its place: your owner works in Substrate.
 
 ## Replying
 
@@ -79,7 +80,8 @@ export interface ManagedPrefixInput {
 }
 
 export function appAvailability(enabledApps: readonly AppId[] = []) {
-  return `Enabled workspace apps: ${appIds.filter((app) => appEnabled(enabledApps, app)).join(", ")}`;
+  const off = appIds.filter((app) => !appEnabled(enabledApps, app));
+  return `Enabled workspace apps: ${appIds.filter((app) => appEnabled(enabledApps, app)).join(", ")}. Workspace apps that are off: ${off.join(", ") || "none"}.`;
 }
 
 /** The managed prefix. Built once per epoch so that it stays byte-stable. */

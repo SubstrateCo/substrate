@@ -16,6 +16,7 @@ import { createAttachmentRoutes } from "./v1/files/attachment-routes";
 import { createPictureRoutes } from "./v1/files/picture-routes";
 import { createFilesRoutes } from "./v1/files/routes";
 import { createIntegrationRoutes } from "./v1/integrations/routes";
+import { createInterfacesRoutes } from "./v1/interfaces/routes";
 import { createMcpRoutes } from "./v1/mcp/routes";
 import { createReadRoutes } from "./v1/messaging/read-routes";
 import { createMessagingRoutes } from "./v1/messaging/routes";
@@ -39,6 +40,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
     .route("/tables", createTablesRoutes(services.tables, scopes))
+    .route("/interfaces", createInterfacesRoutes(services.interfaces, scopes))
     .route("/crm", createCrmExportRoutes(services.crm, scopes))
     .route("/crm", createCrmManagementRoutes(services.crm, scopes))
     .route("/crm", createCrmRoutes(services.crm, scopes))

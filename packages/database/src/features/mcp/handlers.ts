@@ -12,6 +12,7 @@ import { mcpCalendarTools } from "./calendar";
 import { mcpContextQueries } from "./context";
 import { mcpCrmTools } from "./crm";
 import { mcpFileQueries, type FileContentReader } from "./files";
+import { mcpInterfaceTools } from "./interfaces";
 import { listLinkedMessages } from "./links";
 import { mcpMessagingQueries } from "./messaging";
 import { publishingTools } from "./publishing";
@@ -28,9 +29,11 @@ export type ToolHandlers = {
   [K in ServerToolName]: (input: McpInput<K>) => Promise<ToolPayload>;
 };
 
+/** Who runs the tool: an agent's live turn, an approved proposal, or a person's interface. */
 export type ToolRun =
   | { kind: "turn"; turn: ServerTurn }
-  | { kind: "proposal"; id: string; turnId: string };
+  | { kind: "proposal"; id: string; turnId: string }
+  | { kind: "interface" };
 
 export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
 
@@ -51,6 +54,7 @@ export function serverToolHandlers(
   const search = mcpSearchQueries(ctx, identity);
   const crm = () => mcpCrmTools(ctx, identity);
   const tables = mcpTableTools(ctx, identity);
+  const interfaces = mcpInterfaceTools(ctx);
   const calendar = mcpCalendarTools(ctx);
   const own = () => {
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
@@ -65,7 +69,8 @@ export function serverToolHandlers(
         run.turn,
       ).reply(input);
     }
-    if (!input.to || input.ask) throw new ValidationError(needsLiveTurn);
+    if (run.kind === "interface" || !input.to || input.ask)
+      throw new ValidationError(needsLiveTurn);
     const message = await writes.postMessage({
       conversationId: input.to.conversationId,
       threadId: input.to.threadId,
@@ -82,7 +87,7 @@ export function serverToolHandlers(
     };
   }
   return {
-    list_tables: () => tables.list(),
+    list_tables: (value) => tables.list(value),
     get_table: (value) => tables.get(value),
     query_table_rows: (value) => tables.query(value),
     get_table_row: (value) => tables.row(value),
@@ -92,6 +97,11 @@ export function serverToolHandlers(
     delete_table_rows: (value) => tables.mutate(value),
     list_table_activity: (value) => tables.activity(value),
     share_table: (value) => tables.share(value),
+    list_interfaces: () => interfaces.list(),
+    get_interface: (value) => interfaces.get(value),
+    create_interface: (value) => interfaces.create(value),
+    update_interface: (value) => interfaces.update(value),
+    share_interface: (value) => interfaces.share(value),
     list_calendars: () => calendar.list(),
     list_calendar_events: (value) => calendar.events(value),
     get_calendar_event: (value) => calendar.event(value),

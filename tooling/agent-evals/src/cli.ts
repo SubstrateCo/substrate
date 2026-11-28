@@ -1,6 +1,7 @@
 import { createEvalDatabase } from "./database.ts";
 import { grade, markdown, summarize, type GradedRun, type ModelSummary } from "./report.ts";
 import { runDirectory, runScenario, type ModelTarget } from "./runner.ts";
+import { areas } from "./scenario.ts";
 import { scenarios } from "./scenarios.ts";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ const { values } = parseArgs({
     label: { type: "string", default: "run" },
     models: { type: "string", default: targets.map((target) => target.label).join(",") },
     scenarios: { type: "string" },
+    areas: { type: "string" },
     concurrency: { type: "string", default: "6" },
     repeat: { type: "string", default: "1" },
     compare: { type: "string" },
@@ -34,7 +36,15 @@ const picked = values.models.split(",").map((name) => {
   return target;
 });
 const wanted = values.scenarios?.split(",").map((id) => id.trim());
-const chosen = wanted ? scenarios.filter((entry) => wanted.includes(entry.id)) : scenarios;
+const parts = values.areas?.split(",").map((name) => name.trim());
+for (const name of parts ?? [])
+  if (!areas.some((area) => area === name))
+    throw new Error(`Unknown area ${name}. Known: ${areas.join(", ")}.`);
+const chosen = scenarios.filter(
+  (entry) =>
+    (!wanted || wanted.includes(entry.id)) &&
+    (!parts || (!!entry.area && parts.includes(entry.area))),
+);
 if (!chosen.length) throw new Error("No scenario matches.");
 
 // Agent folders live outside the repository, as on a desktop: harnesses read instruction files

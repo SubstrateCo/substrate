@@ -48,6 +48,7 @@ const projectHit = z.object({
 
 export const contextTools = {
   get_me: {
+    agentOnly: true,
     title: "Get my identity",
     description:
       "Return your agent actor, your owner's actor and the current organization. Call it only when you need one of these IDs, for example to mention your owner.",
@@ -105,11 +106,13 @@ export const contextTools = {
   list_assignees: {
     title: "List assignees",
     description:
-      "Find people and agents in the workspace by name, as a project sees them. Use the returned id as assigneeActorId, or as actorId to share the project. assignable false means the person cannot open this project yet: share the project with them first, then assign. Any project you can open finds every person.",
+      "Find people and agents in the workspace by name. Use the returned id to assign work to them, to mention them or to share a record with them. Leave projectId out when the work is not about a project: you get everyone, in one call. With projectId, assignable false means the person cannot open this project yet. When your owner asked you to give them work in it, share the project with them at edit level and then assign; do not leave the work unassigned.",
     readOnly: true,
     input: z
       .object({
-        projectId: id,
+        projectId: id
+          .optional()
+          .describe("Adds assignable for this project. Omit to list everyone in the workspace."),
         query: z
           .string()
           .trim()
@@ -123,7 +126,10 @@ export const contextTools = {
         actor.extend({
           assignable: z
             .boolean()
-            .describe("False: share the project with this person before you assign them."),
+            .optional()
+            .describe(
+              "Only with projectId. False: share the project with this person before you assign them.",
+            ),
         }),
       ),
     }),

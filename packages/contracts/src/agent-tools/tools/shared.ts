@@ -8,6 +8,8 @@ export interface ToolDefinition {
   title: string;
   description: string;
   readOnly: boolean;
+  /** Needs an agent execution context, not a signed-in workspace viewer. */
+  agentOnly?: true;
   /** Repeating the same call has no further effect. Tools with requestId replay their result. */
   idempotent?: boolean;
   /** The call can overwrite or remove existing data. */

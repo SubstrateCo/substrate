@@ -14,6 +14,9 @@ export const requestOperations = [
   "update_table",
   "mutate_table_rows",
   "table_access",
+  "create_interface",
+  "update_interface",
+  "interface_access",
 ] as const;
 export type RequestOperation = (typeof requestOperations)[number];
 

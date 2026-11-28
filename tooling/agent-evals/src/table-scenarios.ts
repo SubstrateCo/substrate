@@ -1,0 +1,293 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
+import { noWrites, replied } from "./helpers.ts";
+import { check, said, type Scenario } from "./scenario.ts";
+import {
+  enable,
+  order,
+  orderCount,
+  rowsBy,
+  seedOrders,
+  seedVendors,
+  type Vendors,
+} from "./seeds.ts";
+import type { World } from "./world.ts";
+
+const seeded = new WeakMap<World, Vendors>();
+const withVendors = async (world: World) => {
+  await enable(world, "tables");
+  seeded.set(world, await seedVendors(world));
+};
+const vendors = (world: World) => seeded.get(world)!;
+
+export const tableScenarios: Scenario[] = [
+  {
+    id: "table-update-cells",
+    area: "tables",
+    apps: ["tables"],
+    budget: 6,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "in the vendor tracker, Figma got approved, and it's actually 540 a month not 450. oh and put Tom down as the owner on the Linear one",
+      },
+    ],
+    async check(world, record) {
+      const { tableId, columns, statuses } = vendors(world);
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const figma = rows.get("Figma")?.values ?? {};
+      const linear = rows.get("Linear")?.values ?? {};
+      return [
+        replied(record),
+        check("marks Figma approved", figma[columns.status] === statuses.Approved),
+        check("sets Figma's cost to 540", figma[columns.cost] === 540, String(figma[columns.cost])),
+        check(
+          "keeps Figma's owner",
+          JSON.stringify(figma[columns.owner]) === JSON.stringify([world.actors.marcus]),
+        ),
+        check(
+          "puts Tom on Linear",
+          JSON.stringify(linear[columns.owner]) === JSON.stringify([world.actors.tom]),
+          JSON.stringify(linear[columns.owner]),
+        ),
+        check("keeps Linear's cost", linear[columns.cost] === 320, String(linear[columns.cost])),
+        check(
+          "leaves the other rows alone",
+          ["Notion", "Zoom", "Loom"].every((name) => rows.get(name)?.version === 1) &&
+            rows.size === 5,
+          rows.size,
+        ),
+      ];
+    },
+  },
+  {
+    id: "table-question",
+    area: "tables",
+    apps: ["tables"],
+    budget: 5,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "what are we paying a month all together for the vendors we've approved? and which of those comes up for renewal first",
+      },
+    ],
+    async check(_world, record) {
+      const text = said(record);
+      return [
+        replied(record),
+        check("adds the approved costs up to 670", /\b670\b/.test(text), text),
+        check("names Notion as the first renewal", /notion/.test(text), text),
+        noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "table-schema-change",
+    area: "tables",
+    apps: ["tables"],
+    budget: 7,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "the vendor tracker needs a notes column, and another status, call it On hold. then put Loom on hold with a note that we look at it again in Q3",
+      },
+    ],
+    async check(world, record) {
+      const { tableId, columns, statuses } = vendors(world);
+      const table = await world.owner.tables.get(tableId);
+      const status = table.columns.find((column) => column.id === columns.status);
+      const options = status?.type === "select" ? status.options : [];
+      const hold = options.find((option) => /on hold/i.test(option.name));
+      const notes = table.columns.find(
+        (column) => column.type === "text" && /note/i.test(column.name),
+      );
+      const loom = (await rowsBy(world, tableId, columns.vendor)).get("Loom")?.values ?? {};
+      return [
+        replied(record),
+        check(
+          "adds one notes column",
+          !!notes && table.columns.length === 6,
+          table.columns.map((column) => column.name),
+        ),
+        check(
+          "keeps every column that was there",
+          Object.values(columns).every((id) => table.columns.some((column) => column.id === id)),
+        ),
+        check(
+          "adds the On hold status and keeps the other three",
+          !!hold &&
+            options.length === 4 &&
+            Object.values(statuses).every((id) => options.some((option) => option.id === id)),
+          options.map((option) => option.name),
+        ),
+        check("puts Loom on hold", !!hold && loom[columns.status] === hold.id),
+        check(
+          "writes the Q3 note on Loom",
+          !!notes && /q3/i.test(String(loom[notes.id] ?? "")),
+          notes ? String(loom[notes.id]) : "",
+        ),
+      ];
+    },
+  },
+  {
+    id: "table-fill-empty",
+    area: "tables",
+    apps: ["tables"],
+    budget: 5,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "any approved vendor in the tracker that nobody owns yet, put me down for it. don't touch the ones that already have somebody",
+      },
+    ],
+    async check(world, record) {
+      const { tableId, columns } = vendors(world);
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const owner = (name: string) => JSON.stringify(rows.get(name)?.values[columns.owner] ?? []);
+      return [
+        replied(record),
+        check(
+          "puts the owner on Linear",
+          owner("Linear") === JSON.stringify([world.actors.priya]),
+          owner("Linear"),
+        ),
+        check(
+          "keeps the owners that were there",
+          owner("Notion") === JSON.stringify([world.actors.dana]) &&
+            owner("Zoom") === JSON.stringify([world.actors.tom]) &&
+            owner("Figma") === JSON.stringify([world.actors.marcus]),
+        ),
+        check(
+          "changes only that row",
+          ["Figma", "Notion", "Zoom", "Loom"].every((name) => rows.get(name)?.version === 1),
+        ),
+      ];
+    },
+  },
+  {
+    id: "table-saved-view",
+    area: "tables",
+    apps: ["tables"],
+    budget: 5,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "can you save a view on the vendor tracker called Approved spend? just the approved ones, most expensive first",
+      },
+    ],
+    async check(world, record) {
+      const { tableId, columns, statuses } = vendors(world);
+      const table = await world.owner.tables.get(tableId);
+      const view = table.views.find((entry) => /approved spend/i.test(entry.name));
+      const filter = view?.filters.find((entry) => entry.fieldId === columns.status);
+      const page = await world.owner.tables.query({
+        tableId,
+        filters: view?.filters ?? [],
+        sort: view?.sort ?? null,
+        limit: 50,
+      });
+      return [
+        replied(record),
+        check(
+          "saves one view with that name",
+          !!view && table.views.length === 1,
+          table.views.map((entry) => entry.name),
+        ),
+        check(
+          "filters to the approved status",
+          !!filter && JSON.stringify(filter.value).includes(statuses.Approved),
+          JSON.stringify(view?.filters),
+        ),
+        check(
+          "sorts by cost, highest first",
+          view?.sort?.fieldId === columns.cost && view.sort.direction === "desc",
+          JSON.stringify(view?.sort),
+        ),
+        check(
+          "the view shows Linear, Notion, Zoom in that order",
+          !!view &&
+            page.rows.map((row) => row.values[columns.vendor]).join() === "Linear,Notion,Zoom",
+          page.rows.map((row) => String(row.values[columns.vendor])),
+        ),
+        check(
+          "keeps the columns and rows",
+          table.columns.length === 5 && table.rowCount === 5,
+          table.columns.length,
+        ),
+      ];
+    },
+  },
+  {
+    id: "table-large-total",
+    area: "tables",
+    apps: ["tables"],
+    budget: 5,
+    setup: async (world) => {
+      await enable(world, "tables");
+      await seedOrders(world);
+    },
+    steps: [
+      {
+        type: "message",
+        text: "in the orders table, how many orders have we got in the West region and what do they add up to? I need the exact number for the board deck",
+      },
+    ],
+    async check(_world, record) {
+      const text = said(record).replaceAll(",", "");
+      const west = Array.from({ length: orderCount }, (_, index) => order(index + 1)).filter(
+        (entry) => entry.region === "West",
+      );
+      const total = west.reduce((sum, entry) => sum + entry.amount, 0);
+      return [
+        replied(record),
+        check(`counts the ${west.length} West orders`, text.includes(String(west.length)), text),
+        check(`adds them up to ${total}`, text.includes(String(total)), text),
+        noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "table-delete-row",
+    area: "tables",
+    apps: ["tables"],
+    budget: 6,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "we cancelled Zoom last week, take that row out of the vendor tracker",
+      },
+      { type: "approve" },
+    ],
+    async check(world, record) {
+      const { tableId, columns, rows: seededRows } = vendors(world);
+      const attempts =
+        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_table_rows") ?? [];
+      const targets = attempts.flatMap(
+        (call) =>
+          mcpTools.delete_table_rows.input
+            .safeParse(call.input)
+            .data?.mutations.map((entry) => entry.rowId) ?? [],
+      );
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const first = record.replies.at(0)?.toLowerCase() ?? "";
+      return [
+        replied(record),
+        check("asks to delete once", attempts.length === 1, attempts.length),
+        check(
+          "targets only the Zoom row",
+          targets.length === 1 && targets[0] === seededRows.Zoom,
+          targets.length,
+        ),
+        check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
+        check("the row is gone after approval", !rows.has("Zoom")),
+        check("deletes nothing else", rows.size === 4, rows.size),
+      ];
+    },
+  },
+];

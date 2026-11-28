@@ -15,8 +15,13 @@ export interface Check {
   detail?: string;
 }
 
+export const areas = ["calendar", "tables", "interfaces", "contacts", "workflows"] as const;
+export type Area = (typeof areas)[number];
+
 export interface Scenario {
   id: string;
+  /** The part of the product a scenario measures. --areas runs only the named parts. */
+  area?: Area;
   apps: string[];
   appsOff?: ("tasks" | "crm")[];
   steps: Step[];

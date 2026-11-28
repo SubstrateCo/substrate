@@ -1,0 +1,132 @@
+import type { InterfacesWrite } from "@substrate/contracts/interfaces/definition";
+import type { ServiceResult } from "@substrate/contracts/result";
+import type { TablesWrite } from "@substrate/contracts/tables/input";
+
+import { test, visit, type Actor } from "../test-support/fixtures";
+import { captureScreenshot } from "../test-support/screenshots";
+import { expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+type Write<T> = T extends { organizationId: string } ? Omit<T, "organizationId"> : never;
+type Request = Write<TablesWrite> | Write<InterfacesWrite> | { tableId: string };
+
+async function send<T>(actor: Actor, path: string, data: Request): Promise<T> {
+  const response = await actor.request.post(`/api/v1/${path}`, {
+    data: { organizationId: actor.organizationId, ...data },
+  });
+  const result: ServiceResult<T> = await response.json();
+  expect(result.success, JSON.stringify(result)).toBe(true);
+  if (!result.success) throw new Error(result.error.message);
+  return result.data;
+}
+const tables = <T>(actor: Actor, data: Write<TablesWrite>) =>
+  send<T>(actor, "tables/mutations", data);
+const interfaces = <T>(actor: Actor, data: Write<InterfacesWrite>) =>
+  send<T>(actor, "interfaces/mutations", data);
+
+async function enable(actor: Actor) {
+  const response = await actor.request.patch("/api/v1/organizations/apps", {
+    data: {
+      organizationId: actor.organizationId,
+      enabledApps: ["messages", "agents", "tasks", "crm", "tables", "interfaces"],
+    },
+  });
+  expect(response.ok()).toBe(true);
+}
+
+/** A table, and an intake form over it: a text field, a submit action and a live count. */
+async function intakeForm(actor: Actor) {
+  await enable(actor);
+  const request = randomUUID();
+  const table = await tables<{ entityId: string }>(actor, {
+    action: "createTable",
+    requestId: randomUUID(),
+    name: "Feature requests",
+    columns: [{ id: request, name: "Request", type: "text", multiline: false }],
+  });
+  const count = `const page = await substrate.query_table_rows({ tableId: "${table.entityId}", limit: 100 })\nreturn { count: page.rows.length }`;
+  await interfaces(actor, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Request intake",
+    description: "Log a feature request and see the queue.",
+    definition: {
+      spec: {
+        root: "page",
+        state: { draft: "", count: 0 },
+        elements: {
+          page: { type: "Stack", props: { gap: "lg" }, children: ["stats", "form", "queue"] },
+          stats: { type: "Grid", props: { columns: 2 }, children: ["total"] },
+          total: { type: "Metric", props: { label: "Open requests", value: { $state: "/count" } } },
+          form: { type: "Card", props: { title: "New request" }, children: ["field", "submit"] },
+          field: {
+            type: "TextInput",
+            props: { label: "Request", value: { $bindState: "/draft" } },
+            on: { submit: { action: "add", params: { text: { $state: "/draft" } } } },
+          },
+          submit: {
+            type: "Button",
+            props: { label: "Submit request" },
+            on: { press: { action: "add", params: { text: { $state: "/draft" } } } },
+          },
+          queue: { type: "TableView", props: { tableId: table.entityId } },
+        },
+      },
+      scripts: {
+        load: count,
+        actions: {
+          add: `if (!params.text) return {}\nawait substrate.mutate_table_rows({ requestId: crypto.randomUUID(), tableId: "${table.entityId}", expectedSchemaVersion: 1, mutations: [{ action: "create", values: { "${request}": params.text } }] })\nconst page = await substrate.query_table_rows({ tableId: "${table.entityId}", limit: 100 })\nreturn { count: page.rows.length, draft: "" }`,
+        },
+      },
+    },
+  });
+  return table;
+}
+
+test("an interface runs its scripts on the device and writes through the viewer's access", async ({
+  account,
+  client,
+}) => {
+  const table = await intakeForm(account);
+  const user = await client(account);
+  await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
+  await visit(user, undefined, "/interfaces");
+  await expect(
+    user.page.getByRole("heading", { name: "Request intake", exact: true }),
+  ).toBeVisible();
+  const total = user.page.getByText("Open requests", { exact: true }).locator("..");
+  await expect(total).toContainText("0");
+  await expect(
+    user.page.getByRole("region", { name: "Request intake" }).locator("[aria-busy]").first(),
+  ).toHaveAttribute("aria-busy", "false");
+  await user.page.getByLabel("Request", { exact: true }).fill("Dark mode for exports");
+  await user.page.getByRole("button", { name: "Submit request", exact: true }).click();
+  await expect(total).toContainText("1");
+  await expect(user.page.getByLabel("Request", { exact: true })).toHaveValue("");
+  await expect(user.page.getByText("Dark mode for exports", { exact: true })).toBeVisible();
+  await captureScreenshot(user.page, "interfaces-dark-intake-form");
+  const rows = await send<{ rows: { values: Record<string, string> }[] }>(account, "tables/query", {
+    tableId: table.entityId,
+  });
+  expect(rows.rows.map((row) => Object.values(row.values))).toEqual([["Dark mode for exports"]]);
+});
+
+test("a script error is shown to the viewer with a way to try again", async ({
+  account,
+  client,
+}) => {
+  await enable(account);
+  await interfaces(account, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Broken feed",
+    definition: {
+      spec: { root: "page", elements: { page: { type: "Heading", props: { text: "Feed" } } } },
+      scripts: { load: 'throw new Error("The feed is unavailable right now.")' },
+    },
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/interfaces");
+  await expect(user.page.getByRole("alert")).toContainText("The feed is unavailable right now.");
+  await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+});

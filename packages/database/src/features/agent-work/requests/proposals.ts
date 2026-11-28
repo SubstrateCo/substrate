@@ -158,6 +158,9 @@ async function precheck(
   } else if (tool === "share_table") {
     const value = mcpTools.share_table.input.parse({ ...input, requestId });
     await ctx.requireAccess(value.tableId, "owner", { type: "table" });
+  } else if (tool === "share_interface") {
+    const value = mcpTools.share_interface.input.parse({ ...input, requestId });
+    await ctx.requireAccess(value.interfaceId, "owner", { type: "interface" });
   } else parseInput(tool, input, requestId);
 }
 export async function checkProposalAccess(

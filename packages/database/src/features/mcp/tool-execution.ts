@@ -114,6 +114,15 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     async share_table(value) {
       await ctx.requireAccess(value.tableId, "view", { type: "table" });
     },
+    async create_interface(_, previous) {
+      await ctx.requireAccess(previous.entityId, "view", { type: "interface" });
+    },
+    async update_interface(value) {
+      await ctx.requireAccess(value.interfaceId, "view", { type: "interface" });
+    },
+    async share_interface(value) {
+      await ctx.requireAccess(value.interfaceId, "view", { type: "interface" });
+    },
     async create_crm_from_message(value, previous) {
       const { conversation, message } = await requireMessage(tx, identity, value.messageId);
       if (message.deletedAt || conversation.organizationId !== identity.organizationId)

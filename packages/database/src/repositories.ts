@@ -27,6 +27,7 @@ import { createContextRepository } from "./features/context/service";
 import { createCrmFromMessageInContext } from "./features/crm/from-message";
 import { crmRepository } from "./features/crm/repository";
 import { createAttachmentRepository } from "./features/files/repository";
+import { interfacesRepository } from "./features/interfaces/repository";
 import { createMessagingRepository } from "./features/messaging/service";
 import {
   readSharingInvitation,
@@ -62,6 +63,7 @@ export class ActorRepositories {
   readonly crm;
   readonly calendar;
   readonly tables;
+  readonly interfaces;
   protected readonly repositoryContext;
 
   constructor(
@@ -80,6 +82,7 @@ export class ActorRepositories {
     this.crm = crmRepository(this.repositoryContext);
     this.calendar = calendarRepository(this.repositoryContext);
     this.tables = tablesRepository(this.repositoryContext);
+    this.interfaces = interfacesRepository(this.repositoryContext);
   }
 
   async transaction<T>(
@@ -161,6 +164,7 @@ function standalone(
       | "crm"
       | "calendar"
       | "tables"
+      | "interfaces"
       | "contactInteractions"
       | "entities"
       | "links"
@@ -189,6 +193,7 @@ function standalone(
       "availableActors",
       "activity",
     ]),
+    interfaces: domain("interfaces", ["list", "get", "people", "requireVersion"]),
     contacts: domain("contacts", [
       "get",
       "getDetail",

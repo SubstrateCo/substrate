@@ -47,6 +47,24 @@ const eventSummary = z.object({
     .describe("Your owner's response, or null when your owner is not an attendee."),
 });
 
+const listedEvent = eventSummary.extend({
+  people: z
+    .array(
+      z.object({
+        name: z.string().nullable(),
+        email: z.string(),
+        who: z
+          .enum(["teammate", "contact", "unknown"])
+          .describe(
+            "teammate: a member of this workspace. contact: a contact you can read has this email. unknown: nobody in the workspace has it.",
+          ),
+      }),
+    )
+    .describe(
+      "The other people invited, at most 10. Your owner, rooms and resources are left out. Read the event for responses, the description and the matched contact records.",
+    ),
+});
+
 const outcome = z.union([
   z.object({ state: z.enum(["upcoming", "pending", "recorded"]) }),
   z.object({ state: z.literal("skipped"), reason: z.enum(meetingSkipReasons) }),
@@ -87,7 +105,7 @@ export const calendarTools = {
   },
   list_calendar_events: {
     title: "List calendar events",
-    description: `List events that overlap a period of at most ${maxRangeDays} days, earliest first, from every calendar you can read. Cancelled events are left out. Write from and until with your owner's UTC offset, such as 2026-11-30T00:00:00-05:00. Set query to find events by title or by an attendee's name or email. Events are synced copies: you cannot create, change or answer them.`,
+    description: `List events that overlap a period of at most ${maxRangeDays} days, earliest first, from every calendar you can read. Cancelled events are left out. Write from and until with your owner's UTC offset, such as 2026-11-30T00:00:00-05:00. Set query to find events by title or by an attendee's name or email. Each event names the other people invited and says whether each is a teammate, a known contact or unknown, so you need not read an event or look people up to learn who is in it. outOfDateCalendars names calendars whose events may be missing: never call a time free without saying so. Events are synced copies: you cannot create, change or answer them.`,
     readOnly: true,
     input: z
       .strictObject({
@@ -112,7 +130,13 @@ export const calendarTools = {
         const duration = Date.parse(value.until) - Date.parse(value.from);
         return duration > 0 && duration <= maxRangeDays * 86_400_000;
       }, `until must follow from, at most ${maxRangeDays} days later`),
-    output: page(eventSummary),
+    output: page(listedEvent).extend({
+      outOfDateCalendars: z
+        .array(z.object({ name: z.string(), syncStatus: z.enum(calendarSyncStatuses) }))
+        .describe(
+          "Calendars in this search that are not syncing. Their events may be missing or old; your owner must reconnect them in the Calendar app.",
+        ),
+    }),
   },
   get_calendar_event: {
     title: "Get calendar event",

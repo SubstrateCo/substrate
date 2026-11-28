@@ -13,6 +13,7 @@ export const tablesGuide: AppGuide = {
     "If several people or agents match the requested name, do not guess an assignee. Use an unambiguous identity from context or ask the owner which one they mean.",
   ],
   inputs: [
+    "list_tables takes { query? }; returns tables with entityId and schemaVersion, and their columns when at most 5 match.",
     "get_table takes { tableId }; returns columns, formats, schemaVersion, views and available actors.",
     "query_table_rows takes { tableId, filters?, sort?, columnIds?, cursor?, limit? }; returns rows with entityId and version. Filters are ANDed; one per field. Actor and multi-select filters use any_of/none_of.",
     "mutate_table_rows takes { requestId, tableId, expectedSchemaVersion, mutations: [{ action: 'create', values: { [columnId]: value } } | { action: 'update', rowId, expectedVersion, set?, clear? }] }. Actor values are arrays of actor IDs.",
@@ -24,7 +25,7 @@ export const tablesGuide: AppGuide = {
       "Use for user-defined trackers and tables: typed cells, number formats, saved views, assignments, filtering, pagination and safe versioned edits.",
     content: `# Tables
 
-Find a table with list_tables, then read its schema with get_table. Use existing column and option IDs, not labels as keys. Blank rows and tables with no columns are valid.
+Find a table with list_tables and part of its name. The result carries the columns, so go straight to query_table_rows or mutate_table_rows. Call get_table only for saved views, members or the people and agents you can assign. Use existing column and option IDs, not labels as keys. Blank rows and tables with no columns are valid.
 
 Text, number, actor, checkbox, date, datetime, select, multi_select and url are supported. Dates use YYYY-MM-DD. Date-times need an explicit offset. URL cells accept HTTP and HTTPS. Number formatting never rounds the stored value. Percentages use fractions; currency uses the column's currency code. Single actor cells still use an array, with at most one ID. Use only actors returned by get_table.
 

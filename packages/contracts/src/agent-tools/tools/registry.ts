@@ -5,6 +5,7 @@ import { calendarTools } from "./calendar.ts";
 import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
 import { fileTools } from "./files.ts";
+import { interfaceTools } from "./interfaces.ts";
 import { linkTools } from "./links.ts";
 import { localTools as hostTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
@@ -23,6 +24,7 @@ const serverTools = {
   ...contextTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),
+  ...required(interfaceTools, ["interfaces"]),
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,
@@ -62,6 +64,21 @@ export type ServerToolName = keyof typeof serverTools;
 export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
+
+/** One execution policy for both transports. Interfaces deny calls that agents must propose. */
+export function toolCallPolicy(
+  name: McpToolName,
+  caller: "agent" | "interface",
+): "allow" | "approval" | "deny" {
+  const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
+  if (
+    caller === "interface" &&
+    (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
+  )
+    return "deny";
+  if (!tool.ownWork && tool.approval === "owner") return caller === "agent" ? "approval" : "deny";
+  return "allow";
+}
 
 // SAFETY: these keys come directly from the nonempty tool registries above.
 const serverToolName = z.enum(Object.keys(serverTools) as [ServerToolName, ...ServerToolName[]]);

@@ -27,6 +27,7 @@ import type { ImageCodec } from "./v1/files/image-codec";
 import { createPictureService } from "./v1/files/pictures";
 import { createFileService } from "./v1/files/service";
 import { createIntegrationService } from "./v1/integrations/service";
+import { createInterfacesService } from "./v1/interfaces/service";
 import { createMcpService } from "./v1/mcp/service";
 import { createReadService } from "./v1/messaging/read-service";
 import { createMessagingService } from "./v1/messaging/service";
@@ -50,6 +51,7 @@ export function createServices(deps: {
   return {
     attention: createAttentionService(),
     tables: createTablesService(deps),
+    interfaces: createInterfacesService(deps),
     desktop: createDesktopService(deps.desktop),
     calendar: createCalendarService({ ...deps.calendar, publish: deps.publish }),
     integrations: createIntegrationService({

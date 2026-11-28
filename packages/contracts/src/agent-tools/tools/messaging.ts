@@ -85,6 +85,7 @@ export const messagingTools = {
     output: z.object({ conversationId: id, root: message, replies: page(message) }),
   },
   reply: {
+    agentOnly: true,
     publishes: [
       { kind: "message", id: "messageId", conversationId: "conversationId", threadId: "threadId" },
       { kind: "request", id: "questionId", requestKind: "question" },

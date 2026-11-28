@@ -27,6 +27,13 @@ const catalog = [
     agentSupport: { mcp: true, skill: "substrate-tables" },
   },
   {
+    id: "interfaces",
+    description:
+      "Let agents build dashboards, boards and small tools that run on each person's device with their own access.",
+    required: false,
+    agentSupport: { mcp: true, skill: "substrate-interfaces" },
+  },
+  {
     id: "messages",
     description: "Keep conversations, channels, and shared context together.",
     required: true,
@@ -67,6 +74,11 @@ const catalog = [
 }>;
 
 const disableCopy = {
+  interfaces: {
+    label: "Interfaces",
+    description:
+      "Interfaces will be unavailable to everyone in this organization, and agents cannot build them. Their definitions and the records they show are preserved. Enable Interfaces again to restore access.",
+  },
   tables: {
     label: "Tables",
     description:

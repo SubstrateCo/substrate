@@ -10,6 +10,7 @@
     "./storage": "./src/core/storage/index.ts",
     "./messaging": "./src/features/messaging/index.ts",
     "./mcp": "./src/features/mcp/index.ts",
+    "./interfaces": "./src/features/interfaces/index.ts",
     "./agents": "./src/features/agents/index.ts",
     "./calendar": "./src/features/calendar/index.ts",
     "./realtime": "./src/features/realtime/index.ts",

@@ -89,6 +89,8 @@ export function calendarLink(organizationId: string, eventId?: string, date?: st
 
 export type RecordLink =
   | ReturnType<typeof tableLink>
+  | ReturnType<typeof interfaceLink>
+  | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
   | ReturnType<typeof crmLink>
   | ReturnType<typeof contactLink>
@@ -104,6 +106,15 @@ export function interactionLink(organizationId: string, recordId: string) {
 
 export function tableLink(organizationId: string, tableId?: string, rowId?: string) {
   return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
+}
+
+export function interfaceLink(organizationId: string, interfaceId?: string) {
+  return linkOptions({ to: "/interfaces", search: { workspaceId: organizationId, interfaceId } });
+}
+
+/** Opens a task when its project is unknown; the tasks page finds the project. */
+export function taskLink(organizationId: string, taskId: string) {
+  return linkOptions({ to: "/tasks", search: { workspaceId: organizationId, taskId } });
 }
 
 export function crmLink(organizationId: string, section: "accounts" | "deals", recordId?: string) {

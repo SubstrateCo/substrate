@@ -95,6 +95,9 @@ export function realtimeQueryTargets(
       targets.push({ queryKey: queryKeys.organizations }, { queryKey: queryKeys.userInvitations });
       if (organizationId) targets.push({ queryKey: queryKeys.organization(organizationId) });
       break;
+    case "interfaces":
+      if (organizationId) targets.push({ queryKey: queryKeys.interfaces(organizationId) });
+      break;
     case "messaging":
       if (!organizationId) break;
       targets.push(
