@@ -7,15 +7,13 @@ import { taskPriorityLabels } from "../task-cues/task-labels";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import type { ProjectDetail, Task } from "../types";
 import { BoardCard } from "@/components/layout/board";
-import { actionRow, RowActions } from "@/components/layout/row-actions";
 import { DueDate } from "@/components/time/due-date";
-import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { CornerDownRight, GripVertical } from "lucide-react";
+import { CornerDownRight } from "lucide-react";
 
 export function TaskBoardCard({
   task,
@@ -36,7 +34,7 @@ export function TaskBoardCard({
   onStatusChange?: (status: TaskStatus) => void;
   statusPending: boolean;
 }) {
-  const { setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({
+  const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
     disabled: !onStatusChange || statusPending,
   });
@@ -44,10 +42,10 @@ export function TaskBoardCard({
     <BoardCard
       ref={setNodeRef}
       selected={selected}
-      // oxlint-disable-next-line shadcn/require-static-classes -- actionRow is the shared group/row hook that RowActions reads.
-      className={cn(actionRow, isDragging && "opacity-40")}
+      className={cn(isDragging && "opacity-40")}
+      {...listeners}
     >
-      <div className={cn("flex min-w-0 items-start gap-2", onStatusChange && "pr-6")}>
+      <div className="flex min-w-0 items-start gap-2">
         <span className="relative z-10 shrink-0">
           <TaskStatusMenu
             status={task.status}
@@ -71,27 +69,6 @@ export function TaskBoardCard({
           <TooltipContent>{task.title}</TooltipContent>
         </Tooltip>
       </div>
-      {onStatusChange && (
-        <RowActions label={`Actions for ${task.title}`} className="absolute top-2 right-2 z-10">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={setActivatorNodeRef}
-                variant="ghost"
-                size="icon-xs"
-                disabled={statusPending}
-                className="cursor-grab touch-none active:scale-100 active:cursor-grabbing"
-                {...attributes}
-                {...listeners}
-                aria-label={`Drag ${task.title}`}
-              >
-                <GripVertical aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Drag {task.title}</TooltipContent>
-          </Tooltip>
-        </RowActions>
-      )}
       {task.parentTaskEntityId && (
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
           <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />

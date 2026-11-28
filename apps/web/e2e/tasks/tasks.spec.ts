@@ -241,7 +241,6 @@ test("project sharing needs confirmation and revocation removes cached private c
   await member.page.getByRole("button", { name: "Close task", exact: true }).click();
   await member.page.getByRole("radio", { name: "Board", exact: true }).click();
   const board = member.page.getByRole("region", { name: "Task board", exact: true });
-  await expect(board.getByRole("button", { name: /^Drag / })).toHaveCount(0);
   await expect(board.getByRole("button", { name: /^Change status/ })).toHaveCount(0);
   await expect(board.getByRole("button", { name: /^Add task/ })).toHaveCount(0);
   await board.getByRole("button", { name: `Open ${title}`, exact: true }).click();

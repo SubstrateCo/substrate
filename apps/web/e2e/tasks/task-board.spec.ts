@@ -1,20 +1,43 @@
 import { post, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project } from "../test-support/tasks";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+// The target is found after the drag starts, because the list folds empty statuses open only
+// then. Waiting until its box stops changing lets the fold finish before measuring.
+async function drag(page: Page, from: Locator, to: () => Locator, cancel = false) {
+  const source = await from.boundingBox();
+  if (!source) throw new Error("Drag source is not visible.");
+  await from.hover();
+  await page.mouse.down();
+  await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2);
+  let previous = "";
+  await expect
+    .poll(
+      async () => {
+        const box = JSON.stringify(await to().boundingBox());
+        const settled = box === previous;
+        previous = box;
+        return settled;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
+  const target = await to().boundingBox();
+  if (!target) throw new Error("Drag target is not visible.");
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
+  if (cancel) await page.keyboard.press("Escape");
+  await page.mouse.up();
+}
 
 async function dragCard(page: Page, title: string, status: string, cancel = false) {
   const board = page.getByRole("region", { name: "Task board", exact: true });
-  const handle = board.getByRole("button", { name: `Drag ${title}`, exact: true });
-  const source = await handle.boundingBox();
-  const target = await board.getByRole("region", { name: status, exact: true }).boundingBox();
-  if (!source || !target) throw new Error("Drag targets are not visible.");
-  await handle.hover();
-  await page.mouse.down();
-  await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2);
-  await page.mouse.move(target.x + target.width / 2, target.y + 100, { steps: 20 });
-  if (cancel) await page.keyboard.press("Escape");
-  await page.mouse.up();
+  await drag(
+    page,
+    board.getByRole("button", { name: `Open ${title}`, exact: true }),
+    () => board.getByRole("region", { name: status, exact: true }),
+    cancel,
+  );
 }
 
 test("board fills wide windows and keeps long-title cards compact when columns need scrolling", async ({
@@ -201,6 +224,54 @@ test("board moves persist, filters survive view switches, and cards open the tas
   await expect(page.getByRole("radio", { name: "Board", exact: true })).toBeChecked();
 });
 
+test("list rows drag into another status, including one with no tasks yet", async ({
+  actors,
+  client,
+}) => {
+  const created = await project(actors.sender);
+  await Promise.all(
+    (
+      [
+        ["Design the onboarding flow", "not_started"],
+        ["Connect workspace data", "in_progress"],
+      ] as const
+    ).map(([title, status]) =>
+      post(actors.sender, "tasks/mutations", {
+        action: "createTask",
+        organizationId: actors.sender.organizationId,
+        projectEntityId: created.entityId,
+        title,
+        status,
+      }),
+    ),
+  );
+  const user = await client(actors.sender);
+  const { page } = user;
+  // Empty groups fold open as the drag starts, so drops must still land once the fold ends.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await visit(user, undefined, "/tasks", { projectId: created.entityId });
+  const tasks = page.getByRole("region", { name: "Project tasks", exact: true });
+  const group = (status: string) => tasks.getByRole("group", { name: status, exact: true });
+  const row = (title: string) => page.getByRole("button", { name: new RegExp(`: ${title}`) });
+  await expect(group("Completed")).toHaveCount(0);
+  await drag(page, row("Design the onboarding flow"), () => group("Completed"));
+  await expect(
+    group("Completed").getByRole("button", { name: /^Completed: Design the onboarding flow/ }),
+  ).toBeVisible();
+  await expect(group("Not started")).toHaveCount(0);
+  const statuses = async () =>
+    (await detail(actors.sender, created.entityId)).tasks.map((task) => task.status).sort();
+  await expect.poll(statuses).toEqual(["completed", "in_progress"]);
+  await expect(
+    page.getByRole("button", { name: /^Change status of Connect workspace data/ }),
+  ).toBeEnabled();
+  await drag(page, row("Connect workspace data"), () => group("Completed"));
+  await expect(group("Completed").getByRole("listitem")).toHaveCount(2);
+  await captureScreenshot(page, "task-list-after-drag");
+  await expect.poll(statuses).toEqual(["completed", "completed"]);
+});
+
 test("failed and canceled drags keep the saved status, and pending moves cannot overlap", async ({
   actors,
   client,
@@ -243,9 +314,12 @@ test("failed and canceled drags keep the saved status, and pending moves cannot 
         .getByRole("region", { name: "In progress", exact: true })
         .getByRole("button", { name: "Open Move safely", exact: true }),
     ).toBeVisible();
+    await dragCard(user.page, "Move safely", "In review");
     await expect(
-      board.getByRole("button", { name: "Drag Move safely", exact: true }),
-    ).toBeDisabled();
+      board
+        .getByRole("region", { name: "In progress", exact: true })
+        .getByRole("button", { name: "Open Move safely", exact: true }),
+    ).toBeVisible();
     release.resolve();
     await expect(
       original.getByRole("button", { name: "Open Move safely", exact: true }),

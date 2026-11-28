@@ -91,7 +91,8 @@ export function BoardCard({
   overlay = false,
   className,
   children,
-}: {
+  ...props
+}: Omit<ComponentProps<"li">, "ref"> & {
   ref?: Ref<HTMLLIElement>;
   selected?: boolean;
   overlay?: boolean;
@@ -106,7 +107,7 @@ export function BoardCard({
   );
   if (overlay) return <div className={classes}>{children}</div>;
   return (
-    <li ref={ref} className={classes}>
+    <li ref={ref} className={classes} {...props}>
       {children}
     </li>
   );

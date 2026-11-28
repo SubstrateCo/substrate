@@ -1,6 +1,6 @@
 import type { Task } from "../types";
 import { cn } from "cn";
-import { Eye, CircleCheck, CircleDashed, CircleDot, CircleX } from "lucide-react";
+import { Circle, Eye, CircleCheck, CircleDot, CircleX } from "lucide-react";
 
 export function TaskStatusIcon({
   status,
@@ -10,7 +10,7 @@ export function TaskStatusIcon({
   className?: string;
 }) {
   const Icon = {
-    not_started: CircleDashed,
+    not_started: Circle,
     in_progress: CircleDot,
     in_review: Eye,
     completed: CircleCheck,

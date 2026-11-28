@@ -4,7 +4,9 @@ import { useId, useState, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
+import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
+import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task } from "../types";
 import {
   clearedFilters,
@@ -17,7 +19,10 @@ import { TaskListItem } from "./task-list-item";
 import { TaskFilterLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { TaskStatusGroup } from "./task-status-group";
+import { BoardCard } from "@/components/layout/board";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { useDndContext } from "@dnd-kit/core";
 import { ListTodo, Plus, SearchX } from "lucide-react";
 
 type TaskCues = (task: Task) => {
@@ -182,17 +187,7 @@ function EmptyProject({ onCreate }: { onCreate?: (status?: TaskStatus) => void }
   );
 }
 
-function TaskStatusGroups({
-  tasks,
-  cues,
-  selectedId,
-  onSelect,
-  onCreate,
-  onStatusChange,
-  statusPending,
-  collapsed,
-  onToggle,
-}: {
+type TaskStatusGroupsProps = {
   tasks: Task[];
   cues: TaskCues;
   selectedId: string | null;
@@ -202,8 +197,42 @@ function TaskStatusGroups({
   statusPending: boolean;
   collapsed: Partial<Record<TaskStatus, boolean>>;
   onToggle: (status: TaskStatus, collapse: boolean) => void;
-}) {
+};
+
+function TaskStatusGroups(props: TaskStatusGroupsProps) {
+  return (
+    <TaskStatusDrag
+      tasks={props.tasks}
+      statusPending={props.statusPending}
+      onStatusChange={props.onStatusChange}
+      pinOverlay
+      renderOverlay={(task) => (
+        <BoardCard overlay className="w-80 flex-row items-center">
+          <TaskStatusIcon status={task.status} />
+          <span className="truncate font-medium">{task.title}</span>
+        </BoardCard>
+      )}
+    >
+      <TaskStatusGroupRows {...props} />
+    </TaskStatusDrag>
+  );
+}
+
+function TaskStatusGroupRows({
+  tasks,
+  cues,
+  selectedId,
+  onSelect,
+  onCreate,
+  onStatusChange,
+  statusPending,
+  collapsed,
+  onToggle,
+}: TaskStatusGroupsProps) {
   const listId = useId();
+  // While a task is dragged, show every status so it can move into an empty one.
+  const dnd = useDndContext();
+  const dragging = Boolean(dnd.active);
   const tasksByStatus = new Map<TaskStatus, Task[]>();
   for (const task of tasks) {
     const rows = tasksByStatus.get(task.status);
@@ -214,32 +243,37 @@ function TaskStatusGroups({
     <div className="min-h-0 flex-1 overflow-y-auto pb-6">
       {taskStatusValues.map((status) => {
         const rows = tasksByStatus.get(status);
-        if (!rows) return null;
         const open = !collapsed[status];
+        // Empty groups fold open while a task is dragged, so the rows below glide down. The
+        // drop targets are measured again once a fold ends, as it moves every group below.
         return (
-          <TaskStatusGroup
-            key={status}
-            id={`${listId}-${status}`}
-            status={status}
-            count={rows.length}
-            open={open}
-            onToggle={() => onToggle(status, open)}
-            onCreate={onCreate}
-          >
-            {rows.map((task) => (
-              <TaskListItem
-                key={task.entityId}
-                task={task}
-                {...cues(task)}
-                selected={task.entityId === selectedId}
-                statusPending={statusPending}
-                onSelect={() => onSelect(task.entityId)}
-                onStatusChange={
-                  onStatusChange ? (next) => onStatusChange(task.entityId, next) : undefined
-                }
-              />
-            ))}
-          </TaskStatusGroup>
+          <Collapsible key={status} open={Boolean(rows) || dragging}>
+            <CollapsibleContent onAnimationEnd={() => dnd.measureDroppableContainers([])}>
+              <TaskStatusGroup
+                id={`${listId}-${status}`}
+                status={status}
+                count={rows?.length ?? 0}
+                open={open}
+                onToggle={() => onToggle(status, open)}
+                onCreate={onCreate}
+                dropDisabled={!onStatusChange || statusPending}
+              >
+                {rows?.map((task) => (
+                  <TaskListItem
+                    key={task.entityId}
+                    task={task}
+                    {...cues(task)}
+                    selected={task.entityId === selectedId}
+                    statusPending={statusPending}
+                    onSelect={() => onSelect(task.entityId)}
+                    onStatusChange={
+                      onStatusChange ? (next) => onStatusChange(task.entityId, next) : undefined
+                    }
+                  />
+                ))}
+              </TaskStatusGroup>
+            </CollapsibleContent>
+          </Collapsible>
         );
       })}
     </div>

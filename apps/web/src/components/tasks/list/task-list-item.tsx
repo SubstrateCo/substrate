@@ -16,6 +16,7 @@ import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { hiddenTaskInline, isClosedTask } from "@/lib/tasks/task-status";
+import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Ban, CornerDownRight } from "lucide-react";
 
@@ -48,14 +49,21 @@ export function TaskListItem({
   onStatusChange?: (status: TaskStatus) => void;
   statusPending?: boolean;
 }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({
+    id: task.entityId,
+    disabled: !onStatusChange || statusPending,
+  });
   return (
     <li
+      ref={setNodeRef}
       data-selected={selected || undefined}
       className={cn(
         taskRowClassName,
         rowStateVariants({ selected }),
         !selected && "has-focus-visible:bg-row-hover",
+        isDragging && "opacity-40",
       )}
+      {...listeners}
     >
       <TaskStatusMenu
         status={task.status}

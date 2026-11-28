@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useDroppable } from "@dnd-kit/core";
+import { cn } from "cn";
 import { ChevronRight, Plus } from "lucide-react";
 
 export function TaskStatusGroup({
@@ -17,6 +19,7 @@ export function TaskStatusGroup({
   open,
   onToggle,
   onCreate,
+  dropDisabled,
   children,
 }: {
   id: string;
@@ -25,11 +28,18 @@ export function TaskStatusGroup({
   open: boolean;
   onToggle: () => void;
   onCreate?: (status: TaskStatus) => void;
+  dropDisabled: boolean;
   children: ReactNode;
 }) {
+  const { setNodeRef, isOver } = useDroppable({ id: status, disabled: dropDisabled });
   const label = taskStatusLabels[status];
   return (
-    <div role="group" aria-labelledby={`${id}-label`}>
+    <div
+      ref={setNodeRef}
+      role="group"
+      aria-labelledby={`${id}-label`}
+      className={cn(isOver && "bg-row-highlight")}
+    >
       <TaskGroupHeaderLayout>
         <Heading level={2} variant="inherit" className="min-w-0 flex-1">
           <Pressable
