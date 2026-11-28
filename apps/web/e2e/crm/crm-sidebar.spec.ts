@@ -29,7 +29,9 @@ test("CRM sections use a sidebar and preserve section navigation", async ({ acco
   await page.reload();
   await expect(settings).toHaveAttribute("aria-current", "page");
   await page.setViewportSize({ width: 700, height: 900 });
-  await expect(deals).toBeInViewport();
-  await deals.click();
+  const mobileNavigation = page.getByRole("navigation", { name: "CRM sections", exact: true });
+  await expect(mobileNavigation).toBeInViewport();
+  await mobileNavigation.getByRole("button").first().click();
+  await page.getByRole("menuitem", { name: "Deals", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Deals", exact: true })).toBeVisible();
 });

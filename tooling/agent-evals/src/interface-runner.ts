@@ -69,7 +69,7 @@ function toolInput(input: JsonValue | undefined) {
  * Opens an interface as its owner and runs it with the interpreter and the tool calls of the app:
  * the load script first, then the actions a test presses. It renders nothing.
  */
-export async function openInterface(world: World, interfaceId: string) {
+async function openInterface(world: World, interfaceId: string) {
   const detail = await world.owner.interfaces.get(interfaceId);
   const { spec, scripts } = detail.definition;
   const elements = Object.entries(spec.elements);

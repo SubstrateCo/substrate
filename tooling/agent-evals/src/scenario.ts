@@ -16,7 +16,7 @@ export interface Check {
 }
 
 export const areas = ["calendar", "tables", "interfaces", "contacts", "workflows"] as const;
-export type Area = (typeof areas)[number];
+type Area = (typeof areas)[number];
 
 export interface Scenario {
   id: string;

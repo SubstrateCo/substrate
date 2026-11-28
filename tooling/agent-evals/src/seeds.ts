@@ -17,7 +17,7 @@ export const enable = (world: World, ...apps: OptionalApp[]) =>
   world.owner.organizations.updateApps(["messages", "agents", "tasks", "crm", ...apps]);
 
 /** A local wall-clock time on a day relative to today. */
-export function at(offset: number, hour: number, minute = 0) {
+function at(offset: number, hour: number, minute = 0) {
   const value = new Date();
   value.setDate(value.getDate() + offset);
   value.setHours(hour, minute, 0, 0);
