@@ -6,7 +6,6 @@ import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
-import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task } from "../types";
 import {
   clearedFilters,
@@ -15,11 +14,10 @@ import {
   hasActiveFilters,
   type TaskFilters,
 } from "./task-filters";
-import { TaskListItem } from "./task-list-item";
+import { TaskListItem, TaskListRowPreview } from "./task-list-item";
 import { TaskFilterLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { TaskStatusGroup } from "./task-status-group";
-import { BoardCard } from "@/components/layout/board";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { useDndContext } from "@dnd-kit/core";
@@ -205,12 +203,14 @@ function TaskStatusGroups(props: TaskStatusGroupsProps) {
       tasks={props.tasks}
       statusPending={props.statusPending}
       onStatusChange={props.onStatusChange}
-      pinOverlay
+      vertical
       renderOverlay={(task) => (
-        <BoardCard overlay className="w-80 flex-row items-center">
-          <TaskStatusIcon status={task.status} />
-          <span className="truncate font-medium">{task.title}</span>
-        </BoardCard>
+        <TaskListRowPreview
+          task={task}
+          status={task.status}
+          assignee={props.cues(task).assignee}
+          variant="lifted"
+        />
       )}
     >
       <TaskStatusGroupRows {...props} />
@@ -233,6 +233,10 @@ function TaskStatusGroupRows({
   // While a task is dragged, show every status so it can move into an empty one.
   const dnd = useDndContext();
   const dragging = Boolean(dnd.active);
+  const dragged = tasks.find((task) => task.entityId === dnd.active?.id);
+  const targetStatus = taskStatusValues.find(
+    (status) => status === dnd.over?.id && status !== dragged?.status,
+  );
   const tasksByStatus = new Map<TaskStatus, Task[]>();
   for (const task of tasks) {
     const rows = tasksByStatus.get(task.status);
@@ -257,6 +261,7 @@ function TaskStatusGroupRows({
                 onToggle={() => onToggle(status, open)}
                 onCreate={onCreate}
                 dropDisabled={!onStatusChange || statusPending}
+                source={status === dragged?.status}
               >
                 {rows?.map((task) => (
                   <TaskListItem
@@ -271,6 +276,22 @@ function TaskStatusGroupRows({
                     }
                   />
                 ))}
+                {/* A slot folds open where the dragged row will land. It goes at once on
+                    drop, as the moved row takes its place. */}
+                {dragged && (
+                  <li role="presentation">
+                    <Collapsible open={status === targetStatus}>
+                      <CollapsibleContent>
+                        <TaskListRowPreview
+                          task={dragged}
+                          status={status}
+                          assignee={cues(dragged).assignee}
+                          variant="slot"
+                        />
+                      </CollapsibleContent>
+                    </Collapsible>
+                  </li>
+                )}
               </TaskStatusGroup>
             </CollapsibleContent>
           </Collapsible>

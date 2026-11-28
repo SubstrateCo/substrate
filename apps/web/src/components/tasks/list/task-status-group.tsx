@@ -20,6 +20,7 @@ export function TaskStatusGroup({
   onToggle,
   onCreate,
   dropDisabled,
+  source,
   children,
 }: {
   id: string;
@@ -29,6 +30,8 @@ export function TaskStatusGroup({
   onToggle: () => void;
   onCreate?: (status: TaskStatus) => void;
   dropDisabled: boolean;
+  /** The dragged task is already here, so a drop changes nothing and the group stays plain. */
+  source: boolean;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, disabled: dropDisabled });
@@ -38,7 +41,7 @@ export function TaskStatusGroup({
       ref={setNodeRef}
       role="group"
       aria-labelledby={`${id}-label`}
-      className={cn(isOver && "bg-row-highlight")}
+      className={cn(isOver && !source && "bg-row-highlight ring-2 ring-inset ring-ring/50")}
     >
       <TaskGroupHeaderLayout>
         <Heading level={2} variant="inherit" className="min-w-0 flex-1">

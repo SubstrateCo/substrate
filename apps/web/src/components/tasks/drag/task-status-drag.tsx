@@ -33,30 +33,22 @@ class TaskPointerSensor extends PointerSensor {
   ];
 }
 
-// Keeps the preview's leading edge at the pointer, even when the dragged row moves because
-// the list shows empty status groups once a drag starts.
-const followPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
-  if (!(activatorEvent instanceof MouseEvent) || !draggingNodeRect) return transform;
-  return {
-    ...transform,
-    x: transform.x + activatorEvent.clientX - draggingNodeRect.left - 12,
-    y: transform.y + activatorEvent.clientY - draggingNodeRect.top - draggingNodeRect.height / 2,
-  };
-};
+const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 export function TaskStatusDrag({
   tasks,
   statusPending,
   onStatusChange,
   renderOverlay,
-  pinOverlay = false,
+  vertical = false,
   children,
 }: {
   tasks: Task[];
   statusPending: boolean;
   onStatusChange?: (id: string, status: TaskStatus) => void;
   renderOverlay: (task: Task) => ReactNode;
-  pinOverlay?: boolean;
+  /** List rows move only up and down, so the lifted row stays in line with the list. */
+  vertical?: boolean;
   children: ReactNode;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -94,7 +86,7 @@ export function TaskStatusDrag({
       }}
     >
       {children}
-      <DragOverlay dropAnimation={null} modifiers={pinOverlay ? [followPointer] : undefined}>
+      <DragOverlay dropAnimation={null} modifiers={vertical ? [verticalOnly] : undefined}>
         {active && renderOverlay(active)}
       </DragOverlay>
     </DndContext>

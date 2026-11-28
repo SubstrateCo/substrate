@@ -3,6 +3,7 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 import { TaskAssigneeAvatar } from "../assignee/task-assignee-avatar";
 import { taskPriorityLabels } from "../task-cues/task-labels";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
+import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task } from "../types";
 import {
   taskRowAssigneeClassName,
@@ -27,6 +28,47 @@ export function TaskBlockedCue() {
       <span className="sr-only">, </span>
       Blocked
     </span>
+  );
+}
+
+// A static copy of a row for drags: "lifted" follows the pointer, and "slot" marks where the
+// row will land in its new status group.
+export function TaskListRowPreview({
+  task,
+  status,
+  assignee,
+  variant,
+}: {
+  task: Task;
+  status: TaskStatus;
+  assignee?: ProjectDetail["actors"][number];
+  variant: "lifted" | "slot";
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        taskRowClassName,
+        variant === "lifted" && "cursor-grabbing rounded-md bg-surface shadow-raised",
+        variant === "slot" && "opacity-50",
+      )}
+    >
+      <span className="flex size-6 shrink-0 items-center justify-center">
+        <TaskStatusIcon status={status} />
+      </span>
+      <span className={taskRowContentClassName}>
+        <span className="min-w-0 flex-1 truncate">{task.title}</span>
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <TaskPriorityIcon priority={task.priority} />
+        </span>
+        <span className={taskRowDueDateClassName}>
+          {task.dueDate && <DueDate value={task.dueDate} />}
+        </span>
+      </span>
+      <span className={taskRowAssigneeClassName}>
+        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+      </span>
+    </div>
   );
 }
 
