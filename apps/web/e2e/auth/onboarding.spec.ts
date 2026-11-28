@@ -131,6 +131,16 @@ test.describe("on a Mac", () => {
   });
 });
 
+test("a signed-in visitor skips the welcome page and opens their workspace", async ({
+  account,
+  client,
+}) => {
+  const user = await client(account);
+  await user.page.goto("/");
+  await expect(user.page).toHaveURL(/\/messages/);
+  await expect(user.page.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
+});
+
 test("public downloads preserve a safe destination and do not forward it to the installer host", async ({
   page,
 }) => {
