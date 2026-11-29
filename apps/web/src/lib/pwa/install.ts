@@ -19,6 +19,14 @@ export function installOffer(environment: {
   return environment.appleMobile ? "apple-guide" : null;
 }
 
+/**
+ * Whether to show the install notice. Phones get it, because their browsers hide the install
+ * action in a menu. Computers keep the user-menu item only.
+ */
+export function showsInstallNotice(offer: InstallOffer, mobile: boolean) {
+  return offer === "apple-guide" || (offer === "prompt" && mobile);
+}
+
 let deferred: BeforeInstallPromptEvent | null = null;
 const listeners = new Set<() => void>();
 const changed = () => {
