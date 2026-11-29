@@ -19,6 +19,7 @@ export async function accountAttention(
     .from(member)
     .where(eq(member.userId, userId));
   const keys = new Set<string>();
+  const organizations: AttentionSummary["organizations"] = [];
   for (const { organizationId } of memberships) {
     const identity = { userId, organizationId };
     const resolved = await workspaceContext(db, identity).catch((error: Error) => {
@@ -26,18 +27,21 @@ export async function accountAttention(
       throw error;
     });
     if (!resolved) continue;
+    const organizationKeys = new Set<string>();
     const [messages, notifications, needsYou] = await Promise.all([
       createMessagingRepository(db, identity, resolved).unreadMessageIds(),
       createFeedRepository(resolved.context, identity).attentionKeys(),
       queryNeedsYou(db, identity),
     ]);
-    for (const id of messages) keys.add(`message:${id}`);
-    for (const key of notifications) keys.add(key);
+    for (const id of messages) organizationKeys.add(`message:${id}`);
+    for (const key of notifications) organizationKeys.add(key);
     const items = needsYouItems(needsYou);
-    for (const request of items.requests) keys.add(`request:${request.id}`);
-    for (const turn of items.turns) keys.add(`turn:${turn.id}`);
-    for (const item of items.items) keys.add(`item:${item.id}`);
-    for (const agent of items.agents) keys.add(`agent:${agent.userAgentId}`);
+    for (const request of items.requests) organizationKeys.add(`request:${request.id}`);
+    for (const turn of items.turns) organizationKeys.add(`turn:${turn.id}`);
+    for (const item of items.items) organizationKeys.add(`item:${item.id}`);
+    for (const agent of items.agents) organizationKeys.add(`agent:${agent.userAgentId}`);
+    organizations.push({ organizationId, count: organizationKeys.size });
+    for (const key of organizationKeys) keys.add(key);
   }
-  return { count: keys.size };
+  return { count: keys.size, organizations };
 }

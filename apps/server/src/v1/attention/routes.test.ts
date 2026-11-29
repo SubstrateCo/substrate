@@ -16,13 +16,22 @@ test("attention uses the verified account without requiring an active workspace"
     repositories: {
       forOwnerSession: async ({ userId }) => ({
         ...scope.owner,
-        attention: async () => ({ count: userId === scope.userId ? 6 : 100 }),
+        attention: async () => ({
+          count: userId === scope.userId ? 6 : 100,
+          organizations: [{ organizationId: "inactive-workspace", count: 6 }],
+        }),
       }),
     },
   });
   const response = await createApp(deps).request("/api/v1/attention?userId=another-person");
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ success: true, data: { count: 6 } });
+  expect(await response.json()).toEqual({
+    success: true,
+    data: {
+      count: 6,
+      organizations: [{ organizationId: "inactive-workspace", count: 6 }],
+    },
+  });
 });
 
 for (const verified of [false, true]) {

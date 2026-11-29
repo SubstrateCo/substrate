@@ -1,3 +1,5 @@
+import type { AttentionSummary } from "@substrate/contracts/attention";
+
 import { Link } from "@tanstack/react-router";
 
 import { ErrorState } from "../../feedback/error-state";
@@ -23,6 +25,7 @@ export function OrganizationSwitcher({
   open,
   onOpenChange,
   organizations,
+  attention,
   state,
   pending = false,
   loadError,
@@ -36,6 +39,7 @@ export function OrganizationSwitcher({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizations: { id: string; name: string; logo?: string | null }[];
+  attention: AttentionSummary["organizations"];
   state: ResourceStatus;
   pending?: boolean;
   loadError?: Error | null;
@@ -46,8 +50,21 @@ export function OrganizationSwitcher({
   return (
     <div className="relative">
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
-        <SwitcherTrigger name={name} logo={logo} pending={pending} />
-        <DropdownMenuContent align="start" side="right" sideOffset={12}>
+        <SwitcherTrigger
+          name={name}
+          logo={logo}
+          pending={pending}
+          hasOtherAttention={attention.some(
+            (row) => row.organizationId !== organizationId && row.count > 0,
+          )}
+        />
+        <DropdownMenuContent
+          align="start"
+          side="right"
+          sideOffset={12}
+          // oxlint-disable-next-line shadcn/no-restyle -- Workspace names need a wider content-sized menu, capped at 24rem; this is specific to the organization switcher.
+          className="max-w-sm min-w-64"
+        >
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           {state === "loading" && !organizations.length && (
             <div role="status" aria-label="Loading workspaces">
@@ -70,6 +87,9 @@ export function OrganizationSwitcher({
               key={organization.id}
               organization={organization}
               current={organization.id === organizationId}
+              attentionCount={
+                attention.find((row) => row.organizationId === organization.id)?.count ?? 0
+              }
               onSelect={() => onSelect(organization.id)}
             />
           ))}

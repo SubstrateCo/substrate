@@ -8,7 +8,7 @@ import { attentionOptions } from "@/queries/attention";
 
 export function useDesktopAttention(userId: string) {
   const bridge = attentionBridge();
-  const summary = useQuery({ ...attentionOptions(userId), enabled: !!bridge });
+  const summary = useQuery(attentionOptions(userId));
   const count = isAccessFailure(summary.error) ? 0 : summary.data?.count;
   useEffect(() => {
     if (count !== undefined) void bridge?.set({ userId, count }).catch(() => {});
@@ -19,4 +19,5 @@ export function useDesktopAttention(userId: string) {
     },
     [bridge, userId],
   );
+  return isAccessFailure(summary.error) ? undefined : summary.data;
 }

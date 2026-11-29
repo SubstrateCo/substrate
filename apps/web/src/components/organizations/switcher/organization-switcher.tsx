@@ -1,3 +1,5 @@
+import type { AttentionSummary } from "@substrate/contracts/attention";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
@@ -12,7 +14,13 @@ import {
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 import { toast } from "sonner";
 
-export function OrganizationSwitcher({ organizationId }: { organizationId: string }) {
+export function OrganizationSwitcher({
+  organizationId,
+  attention,
+}: {
+  organizationId: string;
+  attention: AttentionSummary["organizations"];
+}) {
   const [open, setOpen] = useState(false);
   const current = useQuery(currentOrganizationQueryOptions(organizationId));
   const name = (current.isSuccess && current.data.name) || "Workspace";
@@ -27,6 +35,7 @@ export function OrganizationSwitcher({ organizationId }: { organizationId: strin
       open={open}
       onOpenChange={setOpen}
       organizations={resourceState(organizations).data ?? []}
+      attention={attention}
       state={resourceState(organizations).status}
       pending={switchOrganization.isPending}
       loadError={organizations.error}

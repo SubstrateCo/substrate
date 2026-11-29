@@ -11,10 +11,12 @@ export function SwitcherTrigger({
   name,
   logo,
   pending,
+  hasOtherAttention,
 }: {
   name: string;
   logo?: string | null;
   pending: boolean;
+  hasOtherAttention: boolean;
 }) {
   return (
     <Tooltip>
@@ -23,7 +25,8 @@ export function SwitcherTrigger({
           <Button
             variant="workspace"
             size="icon-lg"
-            aria-label={`Switch workspace, current: ${name}`}
+            className="relative"
+            aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}
             disabled={pending}
             aria-busy={pending}
           >
@@ -40,10 +43,19 @@ export function SwitcherTrigger({
                 <Image src={logo} className="size-full object-contain" fallback={initials(name)} />
               )}
             </span>
+            {hasOtherAttention && (
+              <span
+                aria-hidden="true"
+                className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-rail"
+              />
+            )}
           </Button>
         </DropdownMenuTrigger>
       </TooltipTrigger>
-      <TooltipContent side="right">{name}</TooltipContent>
+      <TooltipContent side="right">
+        {name}
+        {hasOtherAttention && " · Unread activity in other workspaces"}
+      </TooltipContent>
     </Tooltip>
   );
 }

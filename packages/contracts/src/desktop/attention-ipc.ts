@@ -5,7 +5,7 @@ import { z } from "zod";
 export const channel = "substrate:attention";
 export const methods = {
   set: {
-    input: attentionSummary.extend({ userId: z.string().min(1) }),
+    input: attentionSummary.pick({ count: true }).extend({ userId: z.string().min(1) }),
   },
 };
 export type DesktopAttentionAPI = BridgeAPI<typeof methods>;

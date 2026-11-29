@@ -2,6 +2,12 @@ import { z } from "zod";
 
 export const attentionSummary = z.strictObject({
   count: z.number().int().nonnegative(),
+  organizations: z.array(
+    z.strictObject({
+      organizationId: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
 });
 
 export type AttentionSummary = z.infer<typeof attentionSummary>;
