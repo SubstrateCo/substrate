@@ -59,16 +59,19 @@ export function ThreadPane({
     threadId,
   );
   const rootContext = useRootContext(organizationId, conversationId, contextMessageIds, root);
+  const rootMessage = root && (
+    <div className="border-b pb-2">
+      <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
+    </div>
+  );
   return (
     <ThreadPaneView
       state={resource.status}
       error={replies.error}
       onRetry={() => void replies.refetch()}
-      root={
-        root && <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
-      }
       replies={
         <ThreadReplies
+          root={rootMessage}
           loaded={!!resource.data}
           empty={empty}
           canPost={canPost}
@@ -82,11 +85,14 @@ export function ThreadPane({
               previousDate={root?.createdAt}
               onLatestVisibleChange={setLatestVisible}
               header={
-                <OlderMessages
-                  label="Older replies"
-                  {...history}
-                  onOlder={() => loadOlder(rows[0]?.id)}
-                />
+                <>
+                  {rootMessage}
+                  <OlderMessages
+                    label="Older replies"
+                    {...history}
+                    onOlder={() => loadOlder(rows[0]?.id)}
+                  />
+                </>
               }
               footer={<JumpToLatest label="Latest replies" {...history} />}
             />
@@ -130,24 +136,32 @@ function useRootContext(
 }
 
 function ThreadReplies({
+  root,
   loaded,
   empty,
   canPost,
   list,
 }: {
+  root: ReactNode;
   loaded: boolean;
   empty: boolean;
   canPost: boolean;
   list: ReactNode;
 }) {
-  if (!loaded) return <MessageLoading label="Loading replies" />;
-  if (empty)
+  if (!loaded || empty)
     return (
-      <ContentNotice
-        icon={MessagesSquare}
-        title="No replies yet"
-        description={canPost ? "Reply below to start the thread." : undefined}
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto pt-4">
+        {root}
+        {!loaded ? (
+          <MessageLoading label="Loading replies" />
+        ) : (
+          <ContentNotice
+            icon={MessagesSquare}
+            title="No replies yet"
+            description={canPost ? "Reply below to start the thread." : undefined}
+          />
+        )}
+      </div>
     );
   return list;
 }
