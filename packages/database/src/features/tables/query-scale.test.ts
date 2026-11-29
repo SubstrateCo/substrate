@@ -4,11 +4,10 @@ import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database";
-import { compileQuery } from "./query";
 import { tablesRepository } from "./repository";
 import { dataTables, tableRows } from "./schema";
 import { expect, test } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -59,20 +58,22 @@ test("wide 10,000-row tables filter, sort and hydrate bounded pages without losi
     columnIds: [sortColumn.id, filterColumn.id],
     limit: 50,
   });
-  const elapsed: number[] = [];
-  let page = await repo.query(input);
-  for (let run = 0; run < 10; run++) {
-    const started = performance.now();
-    page = await repo.query(input);
-    elapsed.push(performance.now() - started);
-  }
+  const page = await repo.query(input);
   expect(page.rows).toHaveLength(50);
   expect(page.rows.every((row) => Number(row.values[filterColumn.id]) >= 500)).toBe(true);
   expect(page.rows.every((row) => Object.keys(row.values).length <= 2)).toBe(true);
   expect(page.nextCursor).not.toBeNull();
   const next = await repo.query({ ...input, cursor: page.nextCursor! });
+  expect(next.rows).toHaveLength(50);
   const firstIds = new Set(page.rows.map((row) => row.entityId));
   expect(next.rows.every((row) => !firstIds.has(row.entityId))).toBe(true);
+  const rows = [...page.rows, ...next.rows];
+  const sortValues = rows.map((row) => Number(row.values[sortColumn.id]));
+  expect(sortValues).toEqual(sortValues.toSorted((a, b) => a - b));
+  for (let index = 1; index < rows.length; index++) {
+    if (sortValues[index] === sortValues[index - 1])
+      expect(rows[index]!.entityId > rows[index - 1]!.entityId).toBe(true);
+  }
   const empty = await repo.query(
     queryRows.parse({
       tableId: table.entityId,
@@ -82,25 +83,4 @@ test("wide 10,000-row tables filter, sort and hydrate bounded pages without losi
   );
   expect(empty.rows).toHaveLength(50);
   expect(empty.rows.every((row) => row.values[sortColumn.id] === undefined)).toBe(true);
-  const compiled = compileQuery(table.columns, 1, ctx.scope, input);
-  const query = f.db
-    .select({ id: tableRows.entityId, value: compiled.sortValue })
-    .from(tableRows)
-    .where(
-      and(
-        eq(tableRows.organizationId, f.orgA),
-        eq(tableRows.tableEntityId, table.entityId),
-        ctx.readable(tableRows.entityId, "view", "table_row"),
-        compiled.where,
-      ),
-    )
-    .orderBy(...compiled.order)
-    .limit(51);
-  const plan = await f.db.execute<{ "QUERY PLAN": { "Execution Time": number }[] }>(
-    sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query.getSQL()}`,
-  );
-  elapsed.sort((a, b) => a - b);
-  console.log(
-    `Tables query spike: 10,000 rows × 30 fields, p95 round trip ${elapsed.at(-1)!.toFixed(1)} ms; SQL ${plan[0]!["QUERY PLAN"][0]!["Execution Time"].toFixed(1)} ms.`,
-  );
 });

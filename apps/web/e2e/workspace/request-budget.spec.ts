@@ -44,7 +44,7 @@ const shell = [
   "GET /api/v1/organizations/current",
 ];
 
-test("messaging sends each request once, and nothing for what is already loaded", async ({
+test("messaging stays within its request budget and reuses loaded data", async ({
   actors,
   client,
 }) => {
@@ -65,7 +65,7 @@ test("messaging sends each request once, and nothing for what is already loaded"
   const window = await client(sender);
   const requests = requestsOf(window);
 
-  await test.step("a cold load reads everything once", async () => {
+  await test.step("a cold load reads the shell and conversation, then refreshes unread state", async () => {
     await visit(window, open.id);
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
     expect(await requests.take()).toEqual(

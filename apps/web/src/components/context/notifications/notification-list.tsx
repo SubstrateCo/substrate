@@ -74,7 +74,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       hasUnread={unread.data?.unread === true}
       paging={{
         hasMore: feed.hasNextPage,
-        loading: feed.isFetchingNextPage,
+        loading: feed.isFetching,
         onMore: () => {
           if (!feed.isFetching) void feed.fetchNextPage();
         },

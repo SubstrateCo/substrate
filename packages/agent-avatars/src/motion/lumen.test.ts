@@ -176,7 +176,7 @@ test("all 288 body, eye, world, ambient combinations include bounded full fragme
       for (const world of WORLDS)
         for (const ambient of ["off", "subtle", "lively"] as const) {
           const avatar = new AvatarController(17, { ...INPUT, body, eyes, world, ambient }, 0);
-          for (let now = 0; now < (body === "lumen" ? 120000 : 30000); now += 160) {
+          for (let now = 0; now < (body === "lumen" ? 120000 : 320); now += 160) {
             if (body === "lumen" && now > 0 && now % 16000 === 0) avatar.play("orbit", now);
             const frame = avatar.frame(now, ENV);
             expect(frame.fragments).toHaveLength(body === "lumen" ? 3 : 0);

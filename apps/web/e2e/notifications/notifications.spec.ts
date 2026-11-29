@@ -313,7 +313,34 @@ test("notifications page complete groups, filter unread, and mark groups and all
   await expect(rows.locator(`a[href="${readHref}"]`)).toHaveCount(0);
   await feed.getByRole("button", { name: "Mark all as read", exact: true }).click();
   await expect(feed.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
-  await feed.getByRole("button", { name: "Show all", exact: true }).click();
+  const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  let refreshing = false;
+  const groups = (url: URL) =>
+    url.pathname === "/api/v1/context/notifications/groups" &&
+    url.searchParams.get("filter") === "all";
+  await recipient.page.route(
+    groups,
+    async (route) => {
+      refreshing = true;
+      await release.promise;
+      try {
+        await route.continue();
+      } finally {
+        delivered.resolve();
+      }
+    },
+    { times: 1 },
+  );
+  try {
+    await feed.getByRole("button", { name: "Show all", exact: true }).click();
+    await expect.poll(() => refreshing).toBe(true);
+    await expect(feed.getByRole("button", { name: "Show older", exact: true })).toBeDisabled();
+  } finally {
+    release.resolve();
+    await delivered.promise;
+    await recipient.page.unroute(groups);
+  }
   await expect(feed.getByRole("group", { name: "Status is Unread", exact: true })).toHaveCount(0);
   await expect(rows).toHaveCount(20);
   await feed.getByRole("button", { name: "Show older", exact: true }).click();
