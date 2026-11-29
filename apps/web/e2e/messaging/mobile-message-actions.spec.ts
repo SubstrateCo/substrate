@@ -57,8 +57,9 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
     await expect(row.getByRole("group", { name: "Message actions", exact: true })).toBeHidden();
 
     const rail = page.getByRole("navigation", { name: "Apps", exact: true });
+    await expect(rail.getByRole("button", { name: "Search", exact: true })).toBeVisible();
     const controls = await rail.locator("a, button").all();
-    expect(controls).toHaveLength(5);
+    expect(controls).toHaveLength(6);
     const reference = await controls[0]!.boundingBox();
     expect(reference).not.toBeNull();
     for (const control of controls) {

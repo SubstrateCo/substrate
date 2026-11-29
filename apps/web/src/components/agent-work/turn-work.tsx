@@ -12,7 +12,6 @@ import { TechnicalDetails } from "./technical-details";
 import { useStopTurn } from "./use-stop-turn";
 import type { TurnVisibilityChange } from "./use-visible-turn-statuses";
 import { MutedWorkLine, WorkStatus } from "./work-status";
-import { WorkStatusTag } from "./work-status-tag";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import {
@@ -35,11 +34,6 @@ type TurnProps = {
 export function TurnLabel({ turn, openRequest }: Pick<TurnProps, "turn" | "openRequest">) {
   const now = useNow(liveTurnStatuses.includes(turn.status));
   return <>{turnLabel(turn, now, openRequest)}</>;
-}
-
-export function TurnStatusTag({ turn }: Pick<TurnProps, "turn">) {
-  const now = useNow(liveTurnStatuses.includes(turn.status));
-  return <WorkStatusTag status={{ tone: turnTone(turn), label: turnLabel(turn, now) }} />;
 }
 
 export function TurnStatus(props: TurnProps) {
