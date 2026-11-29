@@ -53,6 +53,7 @@
     "expo-system-ui": "~56.0.5",
     "expo-web-browser": "~56.0.6",
     "hono": "catalog:",
+    "linkifyjs": "^4.4.0",
     "lucide-react-native": "^1.21.0",
     "nativewind": "^4.2.7",
     "react": "19.2.3",

@@ -7,6 +7,7 @@ import { bodySegments, referenceKey } from "@/features/messaging/references/refe
 import type { ResolvedReference } from "@/features/messaging/references/resolve-references";
 import { referenceDisplay } from "@/features/messaging/references/token-draft";
 import { cn } from "@/lib/utils";
+import { find } from "linkifyjs";
 import { Renderer, type RendererInterface } from "react-native-marked";
 
 const selectable = Platform.OS === "web";
@@ -51,11 +52,36 @@ function ReferenceRun({ text }: { text: string }) {
   if (literal) return text;
   return bodySegments(text).map((segment, index) =>
     segment.type === "text" ? (
-      segment.text
+      <LinkedText key={index} text={segment.text} />
     ) : (
       <ReferenceChip key={index} kind={segment.kind} id={segment.id} />
     ),
   );
+}
+
+function LinkedText({ text }: { text: string }) {
+  const children: ReactNode[] = [];
+  let start = 0;
+  for (const match of find(text, { defaultProtocol: "https" })) {
+    const url = match.type === "url" ? openableLink(match.href) : undefined;
+    if (!url) continue;
+    if (match.start > start) children.push(text.slice(start, match.start));
+    children.push(
+      <Text
+        key={match.start}
+        accessibilityRole="link"
+        accessibilityHint={url}
+        onPress={() => void Linking.openURL(url).catch(() => undefined)}
+        className="text-primary underline"
+      >
+        {match.value}
+      </Text>,
+    );
+    start = match.end;
+  }
+  if (start === 0) return text;
+  if (start < text.length) children.push(text.slice(start));
+  return children;
 }
 
 function headingClass(depth: number) {

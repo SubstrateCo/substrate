@@ -1,4 +1,5 @@
 import { MarkdownLink } from "./markdown-link";
+import { remarkMessageLinks } from "./remark-message-links";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import ReactMarkdown, { type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -43,7 +44,7 @@ export function MarkdownBody({
       className="typeset typeset-message mt-0.5 min-w-0 text-sm wrap-anywhere"
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, ...remarkPlugins]}
+        remarkPlugins={[remarkGfm, ...remarkPlugins, remarkMessageLinks]}
         skipHtml
         components={{ ...components, ...renderers }}
       >

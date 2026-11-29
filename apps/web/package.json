@@ -33,6 +33,7 @@
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",
     "hono": "catalog:",
+    "linkifyjs": "^4.4.0",
     "lucide-react": "^1.69.0",
     "psychoscript": "0.4.0",
     "radix-ui": "^1.8.1",
