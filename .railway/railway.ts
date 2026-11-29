@@ -57,6 +57,10 @@ export default defineRailway(() => {
       // "Substrate Web Production" OAuth client in GCP project substrate-515521.
       GOOGLE_CLIENT_ID: "101818974635-3dgl6172j9499tn9v967m5sq78pimtem.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: preserve(),
+      // Web Push. The keys are one pair; replacing them ends every browser's subscription.
+      VAPID_PUBLIC_KEY: preserve(),
+      VAPID_PRIVATE_KEY: preserve(),
+      VAPID_SUBJECT: "https://substrateco.xyz",
       SUBSTRATE_WINDOWS_DOWNLOAD_URL:
         "https://github.com/SubstrateCo/substrate/releases/latest/download/Substrate-Setup.exe",
       SUBSTRATE_MAC_DOWNLOAD_URL:
