@@ -138,6 +138,7 @@ function ProjectPaneContent({
               className="flex min-h-0 flex-col"
             >
               <TaskList
+                key={detail.project.entityId}
                 detail={detail}
                 view={view}
                 viewControl={

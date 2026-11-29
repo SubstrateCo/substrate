@@ -7,6 +7,7 @@ import { TaskBoard } from "../board/task-board";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import type { ProjectDetail, Task } from "../types";
+import { readCollapsedSections, saveCollapsedSections } from "./section-preferences";
 import {
   clearedFilters,
   defaultTaskFilters,
@@ -48,7 +49,7 @@ export function TaskList({
   onStatusChange?: (taskId: string, status: TaskStatus) => void;
   statusPending?: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState<Partial<Record<TaskStatus, boolean>>>({});
+  const [collapsed, setCollapsed] = useState(() => readCollapsedSections(detail.project.entityId));
   const [filters, setFilters] = useState<TaskFilters>(defaultTaskFilters);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
   const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
@@ -96,9 +97,11 @@ export function TaskList({
         onStatusChange={onStatusChange}
         statusPending={statusPending}
         collapsed={collapsed}
-        onToggle={(status, collapse) =>
-          setCollapsed((current) => ({ ...current, [status]: collapse }))
-        }
+        onToggle={(status, collapse) => {
+          const next = { ...collapsed, [status]: collapse };
+          setCollapsed(next);
+          saveCollapsedSections(detail.project.entityId, next);
+        }}
         onClearFilters={() => setFilters(clearedFilters(filters))}
       />
     </section>
