@@ -1,0 +1,98 @@
+import { defineScopedPreference, definePreference } from "./preference";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { z } from "zod";
+
+class MemoryStorage {
+  items = new Map<string, string>();
+  failing = false;
+  getItem(key: string) {
+    if (this.failing) throw new Error("blocked");
+    return this.items.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    if (this.failing) throw new Error("full");
+    this.items.set(key, value);
+  }
+  removeItem(key: string) {
+    this.items.delete(key);
+  }
+}
+
+let storage: MemoryStorage;
+const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+
+beforeEach(() => {
+  storage = new MemoryStorage();
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
+});
+
+afterEach(() => {
+  if (original) Object.defineProperty(globalThis, "localStorage", original);
+  else Reflect.deleteProperty(globalThis, "localStorage");
+});
+
+const collapsed = () =>
+  definePreference("test:collapsed", {
+    schema: z.record(z.string(), z.boolean()),
+    fallback: {},
+  });
+
+describe("device preferences", () => {
+  it("returns the fallback for a missing, unreadable, or invalid value", () => {
+    const preference = collapsed();
+    expect(preference.read()).toEqual({});
+    storage.items.set("test:collapsed", "not json");
+    expect(preference.read()).toEqual({});
+    storage.items.set("test:collapsed", JSON.stringify({ done: "yes" }));
+    expect(preference.read()).toEqual({});
+  });
+
+  it("reads back a written value and removes the key when the fallback is written", () => {
+    const preference = collapsed();
+    preference.write({ done: true });
+    expect(preference.read()).toEqual({ done: true });
+    preference.write({});
+    expect(storage.items.has("test:collapsed")).toBe(false);
+  });
+
+  it("keeps a change in memory when storage is blocked", () => {
+    const preference = definePreference("test:blocked", { schema: z.boolean(), fallback: false });
+    storage.failing = true;
+    expect(preference.read()).toBe(false);
+    expect(() => preference.write(true)).not.toThrow();
+    expect(preference.read()).toBe(true);
+  });
+
+  it("reads plain-text values saved before the store existed", () => {
+    storage.items.set("test:view", "week");
+    const view = definePreference("test:view", {
+      schema: z.enum(["agenda", "week"]),
+      fallback: "agenda",
+      format: "text",
+    });
+    expect(view.read()).toBe("week");
+  });
+
+  it("keeps one value per scope", () => {
+    const lastProject = defineScopedPreference((userId: string) => `test:${userId}:last`, {
+      schema: z.string().optional(),
+      fallback: undefined,
+    });
+    lastProject("ada").write("project-a");
+    expect(lastProject("ada").read()).toBe("project-a");
+    expect(lastProject("grace").read()).toBeUndefined();
+  });
+
+  it("notifies subscribers of the changed key only when its value changes", () => {
+    const preference = collapsed();
+    const other = definePreference("test:other", { schema: z.boolean(), fallback: false });
+    let calls = 0;
+    const unsubscribe = preference.subscribe(() => calls++);
+    preference.write({ done: true });
+    preference.write({ done: true });
+    other.write(true);
+    unsubscribe();
+    preference.write({});
+    expect(calls).toBe(1);
+  });
+});

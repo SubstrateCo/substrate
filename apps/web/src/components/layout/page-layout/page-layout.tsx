@@ -6,9 +6,9 @@ import {
   type PageLayoutContextValue,
   type PagePane,
 } from "./page-layout-context";
-import { writePaneWidth } from "./pane-width";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { preferences } from "@/lib/device-preferences";
 import { cn } from "cn";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
@@ -56,7 +56,10 @@ export function PageLayout({
     if (!available) return;
     for (const pane of savedPanes) {
       const key = panelId(id, pane);
-      if (key in layout) writePaneWidth(id, pane, (layout[key] / 100) * available);
+      if (key in layout)
+        preferences
+          .paneWidth({ layoutId: id, pane })
+          .write(Math.round((layout[key] / 100) * available));
     }
   };
   return (

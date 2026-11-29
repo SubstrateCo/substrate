@@ -7,7 +7,6 @@ import { TaskBoard } from "../board/task-board";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import type { ProjectDetail, Task } from "../types";
-import { readCollapsedSections, saveCollapsedSections } from "./section-preferences";
 import {
   clearedFilters,
   defaultTaskFilters,
@@ -21,6 +20,7 @@ import { TaskListToolbar } from "./task-list-toolbar";
 import { TaskStatusGroup } from "./task-status-group";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { preferences, usePreference } from "@/lib/device-preferences";
 import { useDndContext } from "@dnd-kit/core";
 import { ListTodo, Plus, SearchX } from "lucide-react";
 
@@ -49,7 +49,8 @@ export function TaskList({
   onStatusChange?: (taskId: string, status: TaskStatus) => void;
   statusPending?: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState(() => readCollapsedSections(detail.project.entityId));
+  const sections = preferences.taskSections(detail.project.entityId);
+  const collapsed = usePreference(sections);
   const [filters, setFilters] = useState<TaskFilters>(defaultTaskFilters);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
   const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
@@ -97,11 +98,7 @@ export function TaskList({
         onStatusChange={onStatusChange}
         statusPending={statusPending}
         collapsed={collapsed}
-        onToggle={(status, collapse) => {
-          const next = { ...collapsed, [status]: collapse };
-          setCollapsed(next);
-          saveCollapsedSections(detail.project.entityId, next);
-        }}
+        onToggle={(status, collapse) => sections.write({ ...collapsed, [status]: collapse })}
         onClearFilters={() => setFilters(clearedFilters(filters))}
       />
     </section>

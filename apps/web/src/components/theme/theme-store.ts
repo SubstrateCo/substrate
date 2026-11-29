@@ -1,19 +1,13 @@
 import type { Theme } from "@substrate/contracts/desktop/window-ipc";
 
+import { preferences } from "@/lib/device-preferences";
+
 type ColorScheme = "light" | "dark";
 
-function storedTheme(storageKey: string): Theme {
-  try {
-    const value = localStorage.getItem(storageKey);
-    if (value === "light" || value === "dark") return value;
-  } catch {}
-  return "system";
-}
-
-export function createThemeStore(storageKey: string) {
+export function createThemeStore() {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   const systemTheme = (): ColorScheme => (media.matches ? "dark" : "light");
-  let snapshot = { theme: storedTheme(storageKey), systemTheme: systemTheme() };
+  let snapshot = { theme: preferences.theme.read(), systemTheme: systemTheme() };
   const listeners = new Set<() => void>();
 
   function update(theme: Theme) {
@@ -28,24 +22,19 @@ export function createThemeStore(storageKey: string) {
     // oxlint-disable-next-line deslop/prefer-literal-union -- This boundary validates string values supplied by UI controls.
     setTheme: (theme: string) => {
       if (theme !== "light" && theme !== "dark" && theme !== "system") return;
-      try {
-        localStorage.setItem(storageKey, theme);
-      } catch {}
+      preferences.theme.write(theme);
       update(theme);
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       const onMediaChange = () => update(snapshot.theme);
-      const onStorage = (event: StorageEvent) => {
-        if (event.key === storageKey || event.key === null) update(storedTheme(storageKey));
-      };
+      const unsubscribeStored = preferences.theme.subscribe(() => update(preferences.theme.read()));
       media.addEventListener("change", onMediaChange);
-      window.addEventListener("storage", onStorage);
       onMediaChange();
       return () => {
         listeners.delete(listener);
         media.removeEventListener("change", onMediaChange);
-        window.removeEventListener("storage", onStorage);
+        unsubscribeStored();
       };
     },
   };
