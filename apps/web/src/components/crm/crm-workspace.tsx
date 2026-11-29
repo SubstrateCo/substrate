@@ -14,6 +14,7 @@ import {
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { RecordCollection } from "@/components/records/record-collection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { preferences } from "@/lib/device-preferences";
 import { Building2, Handshake, Settings } from "lucide-react";
 
 const sections = [
@@ -30,7 +31,8 @@ export function CrmWorkspace({
   recordId?: string;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const section = requestedSection ?? "deals";
+  const [lastSection] = useState(preferences.crmSection.read);
+  const section = requestedSection ?? lastSection;
   const navigate = useNavigate({ from: "/crm/" });
   const dismiss = usePanelReturn();
   useEffect(() => {
@@ -41,6 +43,8 @@ export function CrmWorkspace({
         replace: true,
         resetScroll: false,
       });
+    // Settings is a place to visit, not one to reopen the app on.
+    else if (requestedSection !== "settings") preferences.crmSection.write(requestedSection);
   }, [navigate, requestedSection, section]);
   const collection = section !== "settings" && (section === "deals" || !recordId);
   const renderMobileHeader = (actions?: ReactNode) => (
@@ -103,4 +107,4 @@ function CrmContent({
 }
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
