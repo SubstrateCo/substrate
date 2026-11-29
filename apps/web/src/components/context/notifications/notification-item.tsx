@@ -113,10 +113,9 @@ export function NotificationItem({
             </>
           }
           content={
-            <>
-              <NotificationSummary item={item} actor={actor.name} onOpen={onOpen} />
+            <NotificationSummary item={item} actor={actor.name} onOpen={onOpen}>
               {events && <NotificationEvents events={events} expanded={expanded} />}
-            </>
+            </NotificationSummary>
           }
           meta={<Timestamp value={item.createdAt} format="relative" />}
           action={
@@ -146,7 +145,7 @@ type GroupedEvents = { count: number; unread?: number; render?: () => ReactNode 
 
 function NotificationEvents({ events, expanded }: { events: GroupedEvents; expanded: boolean }) {
   return (
-    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
       {events.render ? (
         <CollapsibleTrigger asChild>
           <Button
@@ -184,7 +183,7 @@ function NotificationRowLayout({
 }) {
   return (
     // oxlint-disable-next-line shadcn/no-restyle -- This multi-control notification is not an anchor; its whole row must respond to hover and link focus.
-    <Item className="group/row relative items-start hover:bg-row-hover has-[a:focus-visible]:bg-row-hover">
+    <Item className="group/row relative flex-nowrap items-start hover:bg-row-hover has-[a:focus-visible]:bg-row-hover">
       <span
         aria-hidden="true"
         className={cn(
@@ -197,8 +196,8 @@ function NotificationRowLayout({
       </ItemMedia>
       <ItemContent className="min-w-0">{content}</ItemContent>
       <ItemActions className="shrink-0">
-        <span className="text-xs text-muted-foreground">{meta}</span>
         {action}
+        <span className="text-xs text-muted-foreground">{meta}</span>
       </ItemActions>
     </Item>
   );
@@ -234,10 +233,12 @@ function NotificationSummary({
   item,
   actor,
   onOpen,
+  children,
 }: {
   item: Notification;
   actor: string;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
+  children?: ReactNode;
 }) {
   const others = item.otherActorCount;
   const actors = others ? `${actor} and ${others} ${others === 1 ? "other" : "others"}` : actor;
@@ -245,13 +246,18 @@ function NotificationSummary({
   const detail = item.source.kind === "project" ? item.source.name : item.excerpt;
   const nameWeight = item.read ? "font-medium" : rowTitleVariants({ state: "unread" });
   return (
-    <>
-      <p className="flex min-w-0 items-baseline gap-2 text-sm">
+    <div className="flex min-w-0 flex-col gap-1 xl:flex-row xl:items-center xl:gap-6">
+      <p
+        className={cn(
+          "flex min-w-0 items-baseline gap-2 text-sm",
+          detail ? "xl:w-96 xl:shrink-0" : "xl:flex-1",
+        )}
+      >
         <Link
           {...item.link}
           aria-label={`${actors} ${verb} ${object}${item.read ? "" : ", unread"}`}
           onClick={onOpen}
-          className="min-w-0 flex-1 rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 flex-1 rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring xl:truncate"
         >
           <span className={nameWeight}>{actors}</span>{" "}
           <span className="text-muted-foreground">{verb}</span>{" "}
@@ -261,15 +267,9 @@ function NotificationSummary({
         </Link>
       </p>
       {detail && (
-        <p
-          className={cn(
-            "mt-0.5 line-clamp-2 text-sm wrap-anywhere",
-            item.read ? "text-muted-foreground" : "text-foreground",
-          )}
-        >
-          {detail}
-        </p>
+        <p className="line-clamp-1 min-w-0 text-xs text-muted-foreground xl:flex-1">{detail}</p>
       )}
-    </>
+      {children}
+    </div>
   );
 }

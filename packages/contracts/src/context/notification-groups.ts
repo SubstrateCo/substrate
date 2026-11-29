@@ -28,9 +28,19 @@ const page = z.object({
   limit: z.coerce.number().int().min(1).max(20).default(20),
 });
 
+const kinds = z
+  .string()
+  .max(60)
+  .regex(/^(mention|reply|assignment|message)(,(mention|reply|assignment|message))*$/)
+  .optional();
 export const notificationGroupsInput = page.extend({
-  filter: z.enum(["all", "unread"]).default("all"),
+  filter: z.enum(["all", "unread", "read"]).default("all"),
+  kinds,
 });
 export type NotificationFilter = z.output<typeof notificationGroupsInput>["filter"];
-export const notificationGroupEventsInput = page.extend({ groupKey });
+export type NotificationGroupFilters = Pick<
+  z.output<typeof notificationGroupsInput>,
+  "filter" | "kinds"
+>;
+export const notificationGroupEventsInput = page.extend({ groupKey, kinds });
 export const notificationGroupReadInput = z.object({ organizationId, groupKey, through: cursor });

@@ -129,13 +129,20 @@ export const queryKeys = {
     [...queryKeys.context(organizationId), "notifications"] as const,
   notificationUnread: (organizationId: string) =>
     [...queryKeys.notifications(organizationId), "unread-status"] as const,
-  notificationGroups: (organizationId: string, filter: NotificationFilter) =>
-    [...queryKeys.notifications(organizationId), "groups", filter] as const,
-  notificationEvents: (organizationId: string, groupKey?: string) =>
+  notificationGroupLists: (organizationId: string) =>
+    [...queryKeys.notifications(organizationId), "groups"] as const,
+  notificationGroups: (organizationId: string, filter: NotificationFilter, kinds?: string) =>
+    [
+      ...queryKeys.notificationGroupLists(organizationId),
+      filter,
+      ...(kinds ? [kinds] : []),
+    ] as const,
+  notificationEvents: (organizationId: string, groupKey?: string, kinds?: string) =>
     [
       ...queryKeys.notifications(organizationId),
       "events",
       ...(groupKey ? [groupKey] : []),
+      ...(kinds ? [kinds] : []),
     ] as const,
   search: (organizationId: string) => [...queryKeys.context(organizationId), "search"] as const,
   searchPages: (organizationId: string) =>

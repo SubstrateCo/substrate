@@ -191,8 +191,7 @@ function workTargets(
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
-    { queryKey: queryKeys.notificationGroups(organizationId, "all") },
-    { queryKey: queryKeys.notificationGroups(organizationId, "unread") },
+    { queryKey: queryKeys.notificationGroupLists(organizationId) },
     { queryKey: queryKeys.notificationEvents(organizationId) },
     ...shared,
   ];

@@ -38,3 +38,55 @@ test("a committed group read asks the server for the dot again instead of waitin
     client.clear();
   }
 });
+
+test("mark all reconciles the unread dot with notifications arriving during the request", async () => {
+  const client = new QueryClient();
+  const dot = new QueryObserver(client, {
+    ...notificationUnreadOptions("org"),
+    queryFn: async () => ({ unread: true }),
+    staleTime: Infinity,
+  });
+  const unsubscribe = dot.subscribe(() => {});
+  try {
+    await dot.refetch();
+    await new MutationObserver(
+      client,
+      readNotificationsOptions(client, "org", {
+        markGroupRead: async () => null,
+        markAllRead: async () => null,
+      }),
+    ).mutate(null);
+    expect(dot.getCurrentResult().data).toEqual({ unread: true });
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("a failed bulk read restores the unread indicator from the server", async () => {
+  const client = new QueryClient();
+  const dot = new QueryObserver(client, {
+    ...notificationUnreadOptions("org"),
+    queryFn: async () => ({ unread: true }),
+    staleTime: Infinity,
+  });
+  const unsubscribe = dot.subscribe(() => {});
+  try {
+    await dot.refetch();
+    const mutation = new MutationObserver(
+      client,
+      readNotificationsOptions(client, "org", {
+        markGroupRead: async () => null,
+        markAllRead: async () => {
+          throw new Error("Offline");
+        },
+      }),
+    );
+    const error = await mutation.mutate(null).catch((error: Error) => error);
+    expect(error).toMatchObject({ message: "Offline" });
+    expect(dot.getCurrentResult().data).toEqual({ unread: true });
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});

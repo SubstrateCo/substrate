@@ -27,28 +27,36 @@ export const notificationUnreadOptions = (organizationId: string | null | undefi
     retry: false,
   });
 
-export const notificationGroupsOptions = (organizationId: string, filter: NotificationFilter) =>
+export const notificationGroupsOptions = (
+  organizationId: string,
+  filter: NotificationFilter,
+  kinds?: string,
+) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.notificationGroups(organizationId, filter),
+    queryKey: queryKeys.notificationGroups(organizationId, filter, kinds),
     // SAFETY: The first page has no cursor; later pages use the server's cursor.
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
       getNotificationGroups({
-        data: { organizationId, filter, after: pageParam, limit: 20 },
+        data: { organizationId, filter, kinds, after: pageParam, limit: 20 },
         signal,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
   });
 
-export const notificationGroupEventsOptions = (organizationId: string, groupKey: string) =>
+export const notificationGroupEventsOptions = (
+  organizationId: string,
+  groupKey: string,
+  kinds?: string,
+) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.notificationEvents(organizationId, groupKey),
+    queryKey: queryKeys.notificationEvents(organizationId, groupKey, kinds),
     // SAFETY: The first page has no cursor; later pages use the server's cursor.
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
       getNotificationGroupEvents({
-        data: { organizationId, groupKey, after: pageParam, limit: 20 },
+        data: { organizationId, groupKey, kinds, after: pageParam, limit: 20 },
         signal,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
@@ -89,10 +97,17 @@ export function markNotificationGroupsRead(
       })
       .filter((item) => filter !== "unread" || item.unreadCount > 0),
   });
-  for (const filter of ["all", "unread"] as const) {
+  for (const [key] of client.getQueriesData<Groups>({
+    queryKey: queryKeys.notificationGroupLists(organizationId),
+  })) {
+    const filter = key[queryKeys.notificationGroupLists(organizationId).length];
     client.setQueryData<Groups>(
-      queryKeys.notificationGroups(organizationId, filter),
-      (feed) => feed && { ...feed, pages: feed.pages.map((page) => markPage(page, filter)) },
+      key,
+      (feed) =>
+        feed && {
+          ...feed,
+          pages: feed.pages.map((page) => markPage(page, filter === "unread" ? "unread" : "all")),
+        },
     );
   }
   type Events = InfiniteData<Awaited<ReturnType<typeof getNotificationGroupEvents>>>;

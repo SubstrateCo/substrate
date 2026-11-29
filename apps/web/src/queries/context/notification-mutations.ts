@@ -25,13 +25,9 @@ export function readNotificationsOptions(
       await client.cancelQueries({ queryKey: queryKeys.notifications(organizationId) });
       markNotificationGroupsRead(client, organizationId, target);
     },
-    onSuccess: (_result, target) =>
-      target
-        ? client.invalidateQueries({ queryKey: queryKeys.notificationUnread(organizationId) })
-        : undefined,
-    onError: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) });
-    },
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }),
+    onError: () => client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }),
   });
 }
 

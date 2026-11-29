@@ -24,6 +24,46 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 const feed = (userId: string) => createFeedService(f.db, { userId, organizationId: f.orgA });
 
+test("type filters match underlying events before paging and show the matching preview", async () => {
+  const { chat, channel } = await setup();
+  await chat.addMembers(channel.id, ["bob@example.com"]);
+  const bob = createAcceptedMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
+  const root = await bob.sendMessage(channel.id, "Design review");
+  await chat.sendMessage(channel.id, `@[person:${f.bob}] Review the navigation`, root.id);
+  await chat.sendMessage(channel.id, "Newest reply without a mention", root.id);
+  const newer = await bob.sendMessage(channel.id, "A newer thread");
+  await chat.sendMessage(channel.id, "An unrelated reply", newer.id);
+  const service = feed("bob");
+  const mentions = await service.groups({ limit: 1, filter: "all", kinds: "mention" });
+  expect(mentions.items).toHaveLength(1);
+  expect(mentions.items[0]).toMatchObject({
+    kind: "mention",
+    count: 1,
+    unreadCount: 1,
+    mixedKinds: false,
+  });
+  expect(mentions.items[0]!.excerpt).toContain("Review the navigation");
+  const details = await service.groupEvents({
+    groupKey: mentions.items[0]!.groupKey,
+    limit: 20,
+    kinds: "mention",
+  });
+  expect(details.items.map((item) => item.kind)).toEqual(["mention"]);
+  const both = await service.groups({ limit: 20, filter: "unread", kinds: "mention,reply" });
+  expect(both.items.map((item) => item.kind)).toEqual(["reply", "reply"]);
+  expect(both.items.find((item) => item.groupKey === `thread:${root.id}`)).toMatchObject({
+    count: 2,
+    unreadCount: 2,
+  });
+  await service.markAllRead();
+  expect((await service.groups({ limit: 1, filter: "unread", kinds: "mention" })).items).toEqual(
+    [],
+  );
+  expect((await service.groups({ limit: 1, filter: "read", kinds: "mention" })).items).toHaveLength(
+    1,
+  );
+});
+
 test("joined notification and activity projections show agent avatars to every recipient", async () => {
   const { alice, project } = await setup();
   const agent = await ownedAgent(f);
