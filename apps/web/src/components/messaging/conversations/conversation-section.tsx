@@ -1,6 +1,6 @@
 import type { LinkProps } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
 import {
@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
+import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { ChevronRight } from "lucide-react";
 
@@ -40,7 +41,10 @@ export function ConversationSection({
       ? conversation.kind !== "channel"
       : conversation.kind === "channel" && !!conversation.partner === (section === "partner"),
   );
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsedSections = usePreference(preferences.conversationSections);
+  const collapsed = collapsedSections[section] ?? false;
+  const setCollapsed = (next: boolean) =>
+    preferences.conversationSections.write({ ...collapsedSections, [section]: next });
   const pinned = collapsed
     ? items.find((conversation) => conversation.id === selectedId)
     : undefined;

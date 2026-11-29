@@ -20,6 +20,7 @@ import {
 import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
 import { AppAvailability } from "@/components/workspace/app-availability";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
@@ -56,6 +57,9 @@ export function MessagingWorkspace({
     conversationId,
   );
   const unread = useQuery(unreadCountsOptions(organizationId));
+  const lastConversationId = usePreference(
+    preferences.lastConversation({ userId, organizationId }),
+  );
   const { people, agents } = useDirectMessageTargets(organizationId, userId);
   const navigate = useNavigate({ from: "/messages" });
   // A phone opened on Messages without a conversation starts at the list, like other chat apps.
@@ -95,11 +99,13 @@ export function MessagingWorkspace({
         mentionCount: row?.mentionCount ?? 0,
       };
     });
+  const sidebarIds = sidebarConversations.map((conversation) => conversation.id);
+  const restoredId = lastViewed(lastConversationId, sidebarIds);
   const selected = conversationId
     ? (listed ? visibleConversations : (selection.data ?? [])).find(
         (conversation) => conversation.id === conversationId,
       )
-    : sidebarConversations[0];
+    : sidebarConversations.find((conversation) => conversation.id === restoredId);
   const selectedId = selected?.id;
   useEffect(() => {
     if (!conversationId && selectedId)
@@ -110,6 +116,13 @@ export function MessagingWorkspace({
         resetScroll: false,
       });
   }, [conversationId, navigate, selectedId]);
+  // Only a sidebar conversation is reopened, so a linked task discussion is not remembered.
+  const sidebarSelectedId =
+    conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
+  useEffect(() => {
+    if (sidebarSelectedId)
+      preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
+  }, [organizationId, sidebarSelectedId, userId]);
   const loading = conversations.isPending || selecting;
   return (
     <MessagingWorkspaceView
