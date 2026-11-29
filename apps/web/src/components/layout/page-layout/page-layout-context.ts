@@ -6,6 +6,8 @@ export type PageLayoutContextValue = {
   id: string;
   depth: number;
   mobileView?: "sidebar" | "content";
+  /** Returns a phone from the content to the sidebar list. */
+  onMobileBack?: () => void;
   hasAside: boolean;
   asideCovers: boolean;
   setHasAside: (hasAside: boolean) => void;

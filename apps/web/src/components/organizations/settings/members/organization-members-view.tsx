@@ -2,11 +2,12 @@ import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
 import { useMemo, useRef, type ReactNode } from "react";
 
+import { MemberMobileRow } from "./member-mobile-row";
 import { memberColumns, type MemberRowData } from "./member-row";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
-import { RowAction } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { AppTable } from "@/components/table";
 import { roleLabel } from "@/lib/organizations/member-policy";
@@ -107,6 +108,18 @@ export function OrganizationMembers({
             description: "People appear here after they accept an invitation.",
           }}
           rowActions={rowActions}
+          renderMobileRow={(member) => (
+            <MemberMobileRow
+              member={member}
+              disabled={changing}
+              onRoleChange={(target, role) => confirm({ kind: "role", member: target, role })}
+              actions={
+                <RowActions label={rowActions.label(member)}>
+                  {rowActions.render(member)}
+                </RowActions>
+              }
+            />
+          )}
         />
       </div>
       {!blocked && confirming && (

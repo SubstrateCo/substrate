@@ -68,7 +68,7 @@ test("phone messaging navigation, thread, people, and creation screens", async (
     await capture(page, "conversation-actions");
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: "Show conversations", exact: true }).tap();
+    await page.getByRole("button", { name: "Back to conversations", exact: true }).tap();
     const sidebar = page.getByRole("complementary", { name: "Conversations", exact: true });
     await expect(sidebar).toBeVisible();
     await capture(page, "conversations");

@@ -7,6 +7,7 @@ import { ConversationKindIcon } from "./conversation-kind-icon";
 import { ConversationOrganizations } from "./conversation-organizations";
 import { Tag } from "@/components/feedback/tag";
 import { PageHeader } from "@/components/layout/page-header";
+import { MobileBackButton } from "@/components/layout/page-layout";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -149,6 +150,7 @@ export function ConversationHeader({
   return (
     <PageHeader
       variant="pane"
+      leading={<MobileBackButton label="Back to conversations" />}
       title={
         visibility?.kind === "agent_dm" ? (
           <>

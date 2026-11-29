@@ -18,12 +18,14 @@ export function PageLayout({
   id,
   "aria-label": label,
   mobileView,
+  onMobileBack,
   className,
   children,
 }: {
   id: string;
   "aria-label": string;
   mobileView?: "sidebar" | "content";
+  onMobileBack?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -39,6 +41,8 @@ export function PageLayout({
     id,
     depth: parent ? parent.depth + 1 : 0,
     mobileView,
+    // A nested layout, such as a pane with a thread aside, still returns to the outer list.
+    onMobileBack: onMobileBack ?? parent?.onMobileBack,
     hasAside,
     asideCovers: !wide,
     setHasAside,

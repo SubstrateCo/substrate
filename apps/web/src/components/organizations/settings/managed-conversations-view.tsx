@@ -3,7 +3,7 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
-import { RowAction } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";
@@ -91,6 +91,21 @@ export function ManagedConversations({
     );
   if (resource.status === "error")
     return <ErrorState title="Couldn’t load conversations" onRetry={onRetry} />;
+  const actions = (row: ManagedConversationRow) => (
+    <>
+      <RowAction
+        label={`Add people to ${conversationName(row)}`}
+        onClick={() => onAddMembers(row.id)}
+      >
+        <UserPlus aria-hidden="true" />
+      </RowAction>
+      <ConversationActionsMenu
+        deleteLabel={row.kind === "channel" ? "Delete channel" : "Delete group"}
+        onTransfer={() => onTransfer(row.id)}
+        onDelete={() => onDelete(row.id)}
+      />
+    </>
+  );
   return (
     <div className="space-y-3">
       {resource.status === "stale" && (
@@ -113,22 +128,25 @@ export function ManagedConversations({
         rowActions={{
           label: (row) => `${conversationName(row)} actions`,
           width: "w-24",
-          render: (row) => (
-            <>
-              <RowAction
-                label={`Add people to ${conversationName(row)}`}
-                onClick={() => onAddMembers(row.id)}
-              >
-                <UserPlus aria-hidden="true" />
-              </RowAction>
-              <ConversationActionsMenu
-                deleteLabel={row.kind === "channel" ? "Delete channel" : "Delete group"}
-                onTransfer={() => onTransfer(row.id)}
-                onDelete={() => onDelete(row.id)}
-              />
-            </>
-          ),
+          render: actions,
         }}
+        renderMobileRow={(row) => (
+          <>
+            <div className="flex min-w-0 items-center gap-2">
+              <KindIcon row={row} />
+              <p className="min-w-0 flex-1 font-medium wrap-anywhere">{conversationName(row)}</p>
+              <RowActions label={`${conversationName(row)} actions`}>{actions(row)}</RowActions>
+            </div>
+            <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">Owner</dt>
+              <dd className="col-span-2 wrap-anywhere">{row.ownerName}</dd>
+              <dt className="text-muted-foreground">Members</dt>
+              <dd className="col-span-2">
+                <MemberSummary members={row.members} />
+              </dd>
+            </dl>
+          </>
+        )}
       />
     </div>
   );

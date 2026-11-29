@@ -163,7 +163,8 @@ export function MobileWorkspaceNav({
           <DialogHeader>
             <DialogTitle>Apps</DialogTitle>
           </DialogHeader>
-          <DialogBody className="@container">
+          {/* One shrinkable column keeps a long workspace or account name from widening the sheet. */}
+          <DialogBody className="@container grid-cols-1">
             <div className="flex items-center justify-between gap-3 border-b pb-4">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 {switcher}

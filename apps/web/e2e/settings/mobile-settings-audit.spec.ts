@@ -61,11 +61,17 @@ for (const [path, label] of sections) {
         content.getByText(/Alerts are system notifications in the desktop app/),
       ).toBeVisible();
     }
+    // Phone lists show each row as a card; the hidden desktop table stays in the page.
     if (label === "Members") {
-      await expect(content.getByRole("cell").filter({ hasText: account.name })).toBeVisible();
-      await expect(content.getByText(account.email, { exact: true })).toBeVisible();
+      await expect(content.getByRole("listitem").filter({ hasText: account.name })).toBeVisible();
+      await expect(
+        content.getByText(account.email, { exact: true }).filter({ visible: true }),
+      ).toBeVisible();
     }
-    if (channel) await expect(content.getByText(channel.name, { exact: true })).toBeVisible();
+    if (channel)
+      await expect(
+        content.getByText(channel.name, { exact: true }).filter({ visible: true }),
+      ).toBeVisible();
     const name = path.replaceAll("/", "-").slice(1);
     await captureScreenshot(page, `mobile-${name}-top`, { fullPage: false });
     const regions = content.getByRole("region");

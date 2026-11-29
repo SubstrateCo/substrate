@@ -30,7 +30,7 @@ test("messages and thread controls remain usable at 640px", async ({ actors, cli
       .getByText(reply, { exact: true }),
   ).toBeVisible();
   await sender.page.getByRole("button", { name: "Close thread", exact: true }).click();
-  await sender.page.getByRole("button", { name: "Show conversations", exact: true }).click();
+  await sender.page.getByRole("button", { name: "Back to conversations", exact: true }).click();
   await conversationButton(sender.page, channel.name).click();
   await expect(editor).toBeInViewport();
   expect(

@@ -58,7 +58,10 @@ export function MessagingWorkspace({
   const unread = useQuery(unreadCountsOptions(organizationId));
   const { people, agents } = useDirectMessageTargets(organizationId, userId);
   const navigate = useNavigate({ from: "/messages" });
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // A phone opened on Messages without a conversation starts at the list, like other chat apps.
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
+  );
   const open = (id: string) => {
     void navigate({
       to: "/messages",

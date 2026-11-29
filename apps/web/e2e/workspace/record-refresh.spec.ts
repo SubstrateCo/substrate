@@ -175,7 +175,8 @@ for (const kind of ["accounts", "deals"] as const) {
     const since = user.events.length;
     await page.goto(`/crm?${search}`);
     await expect(page.getByText(`Couldn’t load ${kind}`, { exact: true })).toBeVisible();
-    const name = page.getByText(saved.name, { exact: true });
+    // The phone card list stays in the page beside the table, so count only what is shown.
+    const name = page.getByText(saved.name, { exact: true }).filter({ visible: true });
     await expect(name).toHaveCount(0);
     setStatus(200);
     await page.getByRole("button", { name: "Try again", exact: true }).click();

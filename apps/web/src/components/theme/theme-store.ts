@@ -63,4 +63,22 @@ export function applyTheme(theme: ColorScheme) {
   // Flush the theme change while transitions are disabled.
   void window.getComputedStyle(document.body).opacity;
   window.setTimeout(() => transitions.remove(), 1);
+  matchBrowserChrome();
+}
+
+/**
+ * Phone browsers and installed apps paint the status and navigation bars with `theme-color`.
+ * Match it to the page background, so the bars blend with the chosen theme.
+ */
+function matchBrowserChrome() {
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!metas.length) return;
+  // Some browsers accept only sRGB colors here. A canvas converts the token's OKLCH value.
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!context) return;
+  context.fillStyle = window.getComputedStyle(document.body).backgroundColor;
+  context.fillRect(0, 0, 1, 1);
+  const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+  const color = `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+  for (const meta of metas) meta.content = color;
 }
