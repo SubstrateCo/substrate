@@ -91,6 +91,7 @@ test("an interface runs its scripts on the device and writes through the viewer'
   const user = await client(account);
   await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
   await visit(user, undefined, "/interfaces");
+  await user.page.getByRole("link", { name: /Request intake/ }).click();
   await expect(
     user.page.getByRole("heading", { name: "Request intake", exact: true }),
   ).toBeVisible();
@@ -105,6 +106,8 @@ test("an interface runs its scripts on the device and writes through the viewer'
   await expect(user.page.getByLabel("Request", { exact: true })).toHaveValue("");
   await expect(user.page.getByText("Dark mode for exports", { exact: true })).toBeVisible();
   await captureScreenshot(user.page, "interfaces-dark-intake-form");
+  await user.page.getByRole("link", { name: "All interfaces" }).click();
+  await expect(user.page.getByRole("searchbox", { name: "Search interfaces" })).toBeVisible();
   const rows = await send<{ rows: { values: Record<string, string> }[] }>(account, "tables/query", {
     tableId: table.entityId,
   });
@@ -127,6 +130,54 @@ test("a script error is shown to the viewer with a way to try again", async ({
   });
   const user = await client(account);
   await visit(user, undefined, "/interfaces");
+  await user.page.getByRole("link", { name: /Broken feed/ }).click();
   await expect(user.page.getByRole("alert")).toContainText("The feed is unavailable right now.");
   await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+});
+
+test("the entry page lists interfaces and opens only the chosen view", async ({
+  account,
+  client,
+}) => {
+  await intakeForm(account);
+  await interfaces(account, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Sales overview",
+    description: "Track pipeline health and revenue at a glance.",
+    definition: {
+      spec: {
+        root: "page",
+        elements: { page: { type: "Heading", props: { text: "Pipeline health" } } },
+      },
+    },
+  });
+  const user = await client(account);
+  await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
+  await visit(user, undefined, "/interfaces");
+  const intake = user.page.getByRole("link", { name: /Request intake/ });
+  const sales = user.page.getByRole("link", { name: /Sales overview/ });
+  await expect(intake).toBeVisible();
+  await expect(sales).toBeVisible();
+  await expect(user.page.getByRole("button", { name: "Submit request" })).toHaveCount(0);
+  await captureScreenshot(user.page, "interfaces-dark-entry");
+  const search = user.page.getByRole("searchbox", { name: "Search interfaces" });
+  await search.fill("revenue");
+  await expect(sales).toBeVisible();
+  await expect(intake).toHaveCount(0);
+  await search.fill("missing");
+  await expect(user.page.getByText("No matching interfaces", { exact: true })).toBeVisible();
+  await search.fill("");
+  await sales.click();
+  await expect(
+    user.page.getByRole("heading", { name: "Pipeline health", exact: true }),
+  ).toBeVisible();
+  await expect(user.page).toHaveURL(/interfaceId=/);
+  await user.page.reload();
+  await expect(
+    user.page.getByRole("heading", { name: "Pipeline health", exact: true }),
+  ).toBeVisible();
+  await user.page.getByRole("link", { name: "All interfaces" }).click();
+  await expect(intake).toBeVisible();
+  await expect(sales).toBeVisible();
 });
