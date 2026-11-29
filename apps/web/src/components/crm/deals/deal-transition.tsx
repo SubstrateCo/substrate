@@ -10,7 +10,6 @@ import { SelectField } from "@/components/forms/select-field";
 
 export function DealTransition({
   stageId: initialStageId,
-  // oxlint-disable-next-line deslop/prefer-literal-union -- Persisted outcomes are strings; normalize unknown values to open.
   outcome: initialOutcome,
   lostReason: initialLostReason,
   stages,
@@ -20,7 +19,7 @@ export function DealTransition({
   onSubmit,
 }: {
   stageId: string;
-  outcome: string;
+  outcome: DealOutcome;
   lostReason: string | null;
   stages: { value: string; label: string }[];
   pending: boolean;
@@ -34,10 +33,7 @@ export function DealTransition({
   ) => void;
 }) {
   const [stageId, setStageId] = useState(initialStageId);
-  const [outcome, setOutcome] = useState<DealOutcome>(() => {
-    if (initialOutcome === "won" || initialOutcome === "lost") return initialOutcome;
-    return "open";
-  });
+  const [outcome, setOutcome] = useState(initialOutcome);
   const [requestId] = useState(() => crypto.randomUUID());
   const [lostReason, setLostReason] = useState(initialLostReason ?? "");
   return (

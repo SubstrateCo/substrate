@@ -1,3 +1,5 @@
+import type { DealOutcome } from "@substrate/contracts/crm/input";
+
 export type CrmSection = "accounts" | "deals" | "settings";
 export type CrmKind = Exclude<CrmSection, "settings"> | "contacts";
 
@@ -14,10 +16,8 @@ export const outcomeOptions = (["open", "won", "lost"] as const).map((value) => 
   value,
   label: outcomeLabels[value],
 }));
-// oxlint-disable-next-line deslop/prefer-literal-union -- Persisted outcomes are strings; retain the unknown-value fallback.
-export function outcomeLabel(outcome: string) {
-  if (outcome === "open" || outcome === "won" || outcome === "lost") return outcomeLabels[outcome];
-  return "Unknown outcome";
+export function outcomeLabel(outcome: DealOutcome) {
+  return outcomeLabels[outcome];
 }
 export function dealAmount(amount: string | null, currency: string | null) {
   if (amount === null) return "Amount not set";

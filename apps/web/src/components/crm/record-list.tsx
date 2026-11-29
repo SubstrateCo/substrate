@@ -1,3 +1,5 @@
+import type { DealOutcome } from "@substrate/contracts/crm/input";
+
 import { Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
@@ -20,7 +22,7 @@ export type CrmListRow = {
   description?: string | null;
   amount?: string | null;
   currency?: string | null;
-  outcome?: string;
+  outcome?: DealOutcome;
   stageName?: string;
 };
 
