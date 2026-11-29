@@ -1,6 +1,7 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 
+import type { TimingLog } from "../app/timing-log.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime-events.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
@@ -31,8 +32,10 @@ export function setupDesktopUpdates(options: {
   showWindow: () => void;
   rendererURL: string;
   prepareInstall: () => Promise<void>;
+  timing: TimingLog;
 }) {
   const repository = options.enabled && app.isPackaged ? readReleaseRepository() : undefined;
+  let loggedStatus: string | undefined;
   const install = repository ? updateInstallMode(process.platform, app.isPackaged) : "unavailable";
   const updater = createDesktopUpdater({
     // The getter constructs the platform updater, so only touch it when updates can run.
@@ -40,8 +43,17 @@ export function setupDesktopUpdates(options: {
     install,
     appVersion: app.getVersion(),
     releasePage: (version) => (repository ? releasePageURL(repository, version) : ""),
-    onChange: (status) =>
-      emitToRenderer(options.getWindow(), updatesIPC.statusChannel, status, options.rendererURL),
+    onChange: (status) => {
+      // Progress repeats "downloading"; log each status once as it begins.
+      if (status.state.status !== loggedStatus) {
+        loggedStatus = status.state.status;
+        options.timing("update-status", {
+          status: status.state.status,
+          version: "version" in status.state ? status.state.version : null,
+        });
+      }
+      emitToRenderer(options.getWindow(), updatesIPC.statusChannel, status, options.rendererURL);
+    },
     onAttention: (state) => {
       if (!Notification.isSupported() || options.getWindow()?.isFocused()) return;
       const notification = new Notification(
@@ -59,7 +71,11 @@ export function setupDesktopUpdates(options: {
       notification.show();
     },
     openExternal: (url) => shell.openExternal(url),
-    prepareInstall: options.prepareInstall,
+    prepareInstall: async () => {
+      await options.prepareInstall();
+      // The updater starts the installer and quits right after this returns.
+      options.timing("installer-starting");
+    },
     log: (message, error) => console.error(message, error),
   });
   const dispatch = handleBridge(updatesIPC.channel, updatesIPC.methods, {

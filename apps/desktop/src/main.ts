@@ -14,6 +14,7 @@ import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
 import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
+import { createTimingLog } from "./app/timing-log.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
@@ -107,6 +108,16 @@ function main() {
       ]
     : ["--hidden"];
   const startHidden = process.argv.includes("--hidden");
+  const timing = createTimingLog(join(app.getPath("userData"), "timing.log"));
+  const startedAt = Math.round(process.getCreationTime() ?? Date.now());
+  const sinceStart = () => Date.now() - startedAt;
+  timing("launch", {
+    version: app.getVersion(),
+    startedAt: new Date(startedAt).toISOString(),
+    // The update installer starts the new version with --updated.
+    updated: process.argv.includes("--updated"),
+    hidden: startHidden,
+  });
   async function stopSession() {
     attentionSession?.clear();
     await services?.shutdown();
@@ -164,6 +175,7 @@ function main() {
     mainWindow?.focus();
   });
 
+  let windowTimed = false;
   function createWindow() {
     const window = createShellWindow({
       name: identity.name,
@@ -185,6 +197,13 @@ function main() {
       onNavigation: () => realtime?.disconnect(),
     });
     mainWindow = window;
+    if (!windowTimed) {
+      windowTimed = true;
+      window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
+      window.webContents.once("did-finish-load", () =>
+        timing("page-loaded", { msSinceStart: sinceStart() }),
+      );
+    }
     if (pendingDestinations.length) navigatePending();
     else void window.loadURL(rendererURL).catch(console.error);
   }
@@ -233,6 +252,7 @@ function main() {
       if (quitting) {
         if (!updating && !relaunching) {
           relaunching = true;
+          timing("relaunch-requested");
           app.relaunch({ args: argv.slice(1) });
         }
         return;
@@ -248,9 +268,12 @@ function main() {
       mainWindow?.hide();
       tray?.destroy();
       tray = undefined;
+      const began = Date.now();
+      timing("shutdown-started", { reason: updating ? "update" : "quit" });
       const shutdown = services?.shutdown().catch(console.error) ?? Promise.resolve();
-      if ((await settleWithin(shutdown, quitShutdownDeadlineMs)) === "timed-out")
-        console.warn("Shutdown did not finish in time. Quitting.");
+      const result = await settleWithin(shutdown, quitShutdownDeadlineMs);
+      if (result === "timed-out") console.warn("Shutdown did not finish in time. Quitting.");
+      timing("shutdown-finished", { ms: Date.now() - began, timedOut: result === "timed-out" });
       shutdownComplete = true;
     }
     // The update installer replaces the app as soon as it quits. Finish the same shutdown first,
@@ -472,6 +495,7 @@ function main() {
           showWindow,
           rendererURL,
           prepareInstall: shutdownForUpdate,
+          timing,
         }).start();
         app.on("activate", () => {
           if (!mainWindow) createWindow();
