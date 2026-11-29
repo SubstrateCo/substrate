@@ -5,6 +5,14 @@
 }
 
 :{$PORT} {
-	# Temporary, so browsers do not cache it once a landing page serves this domain.
-	redir {$REDIRECT_TARGET}{uri} 302
+	encode zstd gzip
+	root * /srv
+	header {
+		Cache-Control no-cache
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+	}
+	file_server
 }

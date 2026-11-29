@@ -91,6 +91,7 @@ export default defineRailway(() => {
       dockerfilePath: "deploy/redirect/Dockerfile",
       watchPatterns: ["deploy/redirect/**"],
     },
+    healthcheck: "/",
     replicas: { [region]: 1 },
     domains: [
       { domain: "substrateco.xyz", port: Number(port) },
@@ -98,7 +99,6 @@ export default defineRailway(() => {
     ],
     env: {
       PORT: port,
-      REDIRECT_TARGET: webURL,
     },
   });
 
