@@ -1,9 +1,8 @@
 import type { CrmTimelineMode, CrmWrite, DealOutcome } from "@substrate/contracts/crm/input";
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
 import type { RecordListInput } from "../records/input";
-import { readResult } from "../result";
 
 export const listAccounts = ({ data, signal }: ApiInput<RecordListInput>) =>
   readResult(api.crm.accounts.$get({ query: { ...data, limit: "100" } }, { init: { signal } }));

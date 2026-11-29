@@ -1,9 +1,10 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { isOrganizationAdmin } from "./admin-access";
 import { authClient } from "@/api/auth-client";
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 import { queryKeys } from "@/queries/keys";
 
 export function useOrganizationAdmin(organizationId: string) {

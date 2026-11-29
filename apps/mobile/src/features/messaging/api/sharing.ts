@@ -1,6 +1,7 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import type { ConversationTarget } from "./conversations";
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 
 const sharing = api.messaging.sharing;
 const init = (signal?: AbortSignal) => ({ init: { signal } });

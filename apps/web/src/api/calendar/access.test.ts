@@ -1,4 +1,5 @@
-import { ApiError } from "../result";
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { isCalendarAccessRequired } from "./access";
 import { expect, test } from "bun:test";
 

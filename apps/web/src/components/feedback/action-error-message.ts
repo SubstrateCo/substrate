@@ -1,5 +1,6 @@
+import { ApiError, NetworkError } from "@substrate/contracts/http-result";
+
 import { AuthError } from "@/api/auth/error";
-import { ApiError, NetworkError } from "@/api/result";
 
 export function actionErrorMessage(
   error: Error,

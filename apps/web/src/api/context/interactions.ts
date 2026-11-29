@@ -4,10 +4,9 @@ import type {
   InteractionWrite,
   InteractionDirectory,
 } from "@substrate/contracts/context/interactions";
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 
 export const listInteractions = ({
   data,

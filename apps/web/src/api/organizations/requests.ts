@@ -1,8 +1,7 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type { organizationWorkspace } from "@substrate/contracts/organizations/input";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import type { z } from "zod";
 
 type Input = ApiInput<z.input<typeof organizationWorkspace>>;

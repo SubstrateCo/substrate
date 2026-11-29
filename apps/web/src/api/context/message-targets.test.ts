@@ -1,6 +1,7 @@
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { QueryClient } from "@tanstack/react-query";
 
-import { ApiError } from "../result";
 import type { getMessageTargets, MessageTarget } from "./links";
 import { createMessageTargetLoader } from "./message-targets";
 import { messageTargetOptions } from "@/queries/context/links";

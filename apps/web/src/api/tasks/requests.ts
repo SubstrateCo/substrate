@@ -1,4 +1,4 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   projectList,
   projectRequest,
@@ -9,7 +9,6 @@ import type {
 
 import { api } from "../client";
 import { uploadPictureBytes } from "../files/pictures";
-import { readResult } from "../result";
 import type { z } from "zod";
 
 export const listProjects = ({ data, signal }: ApiInput<z.input<typeof projectList>>) =>

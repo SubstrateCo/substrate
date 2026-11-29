@@ -1,10 +1,9 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type { InterfaceCall } from "@substrate/contracts/interfaces/calls";
 import type { InterfacesWrite } from "@substrate/contracts/interfaces/definition";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import { z } from "zod";
 
 /** The detail is parsed here: its definition is recursive JSON that the typed client cannot infer. */

@@ -1,5 +1,6 @@
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { invitationOutcome } from "./invitation-outcome";
-import { ApiError } from "@/api/result";
 import { expect, test } from "bun:test";
 
 const now = Date.parse("2026-11-27T12:00:00Z");

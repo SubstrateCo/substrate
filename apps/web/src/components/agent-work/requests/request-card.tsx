@@ -1,7 +1,7 @@
 import type { AgentRequestView } from "@substrate/contracts/agent-work";
+import { ApiError } from "@substrate/contracts/http-result";
 
 import { RequestCardView, RequestResult, type RequestPending } from "./request-card-view";
-import { ApiError } from "@/api/result";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Fold } from "@/components/motion/fold";
 import { useArrivedLive } from "@/components/motion/use-arrived-live";

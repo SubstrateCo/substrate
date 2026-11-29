@@ -1,6 +1,7 @@
+import { ApiError, NetworkError } from "@substrate/contracts/http-result";
+
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { ApiError, NetworkError } from "../api/result";
 import { clearPrivateQueries, watchAccessFailures } from "./privacy";
 import { expect, test } from "bun:test";
 

@@ -4,9 +4,9 @@ import type {
   taskAttachmentRequest,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import type { z } from "zod";
 
 export type TaskAttachmentTarget = z.input<typeof taskAttachmentTarget>;

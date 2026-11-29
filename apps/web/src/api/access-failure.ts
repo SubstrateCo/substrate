@@ -1,7 +1,7 @@
+import { ApiError } from "@substrate/contracts/http-result";
 import { serviceErrorKind } from "@substrate/contracts/result";
 
 import { AuthError, isAuthAccessFailure, isAuthInvitationUnavailable } from "./auth/error";
-import { ApiError } from "./result";
 
 export function isAccessFailure(error: Error | null | undefined): boolean {
   if (!error) return false;

@@ -1,6 +1,6 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { ApiError } from "@substrate/contracts/http-result";
 
-import { ApiError } from "../api/result";
+import type { QueryClient } from "@tanstack/react-query";
 
 /** Observers must lose their old data too, not only the cache's map entry. */
 export function clearPrivateQueries(client: QueryClient) {

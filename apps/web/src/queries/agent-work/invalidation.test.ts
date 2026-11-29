@@ -1,3 +1,5 @@
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
@@ -5,7 +7,6 @@ import { queryTargetFilter, type QueryTarget } from "../targets";
 import { agentWorkInvalidations } from "./invalidation";
 import { requestActionMutationOptions, workMutationOptions } from "./mutations";
 import { bridgeChangeTargets } from "./sync";
-import { ApiError } from "@/api/result";
 import { describe, expect, test } from "bun:test";
 
 type Requests = NonNullable<Parameters<typeof requestActionMutationOptions>[3]>;

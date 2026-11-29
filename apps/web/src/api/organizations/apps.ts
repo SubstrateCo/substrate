@@ -1,8 +1,7 @@
 import type { OrganizationAppId } from "@substrate/contracts/apps";
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 
 export const getOrganizationApps = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
   readResult(api.organizations.apps.$get({ query: data }, { init: { signal } }));

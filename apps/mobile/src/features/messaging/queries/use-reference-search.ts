@@ -1,4 +1,5 @@
 import { appEnabled, type AppId } from "@substrate/contracts/apps";
+import { readResult } from "@substrate/contracts/http-result";
 import type { ReferenceKind, ReferenceTab } from "@substrate/contracts/messaging/references";
 
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +10,6 @@ import { searchContext, type SearchInput } from "../api/context";
 import { messagingKeys } from "../keys";
 import { useMessagingScope } from "../scope";
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 
 const mixedLimit = 5;
 const debounceMs = 200;

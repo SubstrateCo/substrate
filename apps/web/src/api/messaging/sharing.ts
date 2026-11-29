@@ -1,4 +1,4 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type { conversationTargetInput, workspaceInput } from "@substrate/contracts/messaging/input";
 import type {
   sharingAcceptInput,
@@ -10,7 +10,6 @@ import type {
 } from "@substrate/contracts/messaging/sharing";
 
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 import type { z } from "zod";
 
 const sharing = api.messaging.sharing;

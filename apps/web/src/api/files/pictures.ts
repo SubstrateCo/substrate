@@ -2,9 +2,9 @@ import type {
   PictureUploadInput,
   PictureKind as ManagedPictureKind,
 } from "@substrate/contracts/files/pictures";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { api, type Api } from "../client";
-import { readResult } from "../result";
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
 

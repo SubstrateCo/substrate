@@ -1,18 +1,21 @@
-import { readResult, ApiError, NetworkError } from "./result";
+import { readResult, ApiError, NetworkError } from "./http-result";
+import type { ServiceResult } from "./result";
 import { expect, test } from "bun:test";
 
+function envelope(body: ServiceResult<unknown>, init: { status?: number } = {}) {
+  return { status: init.status ?? 200, json: async () => body };
+}
+
 test("returns success data, including nullable session data", async () => {
+  expect(await readResult(Promise.resolve(envelope({ success: true, data: null })))).toBeNull();
   expect(
-    await readResult(Promise.resolve(Response.json({ success: true, data: null }))),
-  ).toBeNull();
-  expect(
-    await readResult(Promise.resolve(Response.json({ success: true, data: { id: "task" } }))),
+    await readResult(Promise.resolve(envelope({ success: true, data: { id: "task" } }))),
   ).toEqual({ id: "task" });
 });
 
 test("rejects error envelopes with their code, message, and HTTP status", async () => {
   const response = Promise.resolve(
-    Response.json(
+    envelope(
       { success: false, error: { code: "FORBIDDEN", message: "Workspace access denied." } },
       { status: 403 },
     ),
@@ -34,7 +37,7 @@ test("rejects an error envelope even when HTTP status is successful", async () =
   try {
     await readResult(
       Promise.resolve(
-        Response.json({ success: false, error: { code: "CONFLICT", message: "Already exists." } }),
+        envelope({ success: false, error: { code: "CONFLICT", message: "Already exists." } }),
       ),
     );
     throw new Error("Expected an API error");
@@ -47,7 +50,7 @@ test("rejects an error envelope even when HTTP status is successful", async () =
 test("preserves public copy and structured reasons", async () => {
   const error = await readResult(
     Promise.resolve(
-      Response.json(
+      envelope(
         {
           success: false,
           error: {
@@ -91,7 +94,12 @@ test("classifies rejected requests but not response parsing failures as connecti
 
 test("non-JSON gateway failures retain their HTTP status", async () => {
   const error = await readResult(
-    Promise.resolve(new Response("<html>Bad gateway</html>", { status: 502 })),
+    Promise.resolve({
+      status: 502,
+      json: async () => {
+        throw new SyntaxError("Unexpected token '<', \"<html>Bad \"... is not valid JSON");
+      },
+    }),
   ).catch((error) => error);
   expect(error).toBeInstanceOf(ApiError);
   expect(error).toMatchObject({ code: "INTERNAL_ERROR", status: 502 });

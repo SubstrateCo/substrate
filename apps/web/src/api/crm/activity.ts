@@ -1,8 +1,7 @@
 import type { CrmActivityCursor, CrmActivityPage } from "@substrate/contracts/crm/activity";
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 
 export const getCrmActivity = ({
   data,

@@ -1,8 +1,7 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type { TablesWrite, tablesQuery } from "@substrate/contracts/tables/input";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import type { z } from "zod";
 
 export const listTables = ({ data, signal }: ApiInput<{ organizationId: string }>) =>

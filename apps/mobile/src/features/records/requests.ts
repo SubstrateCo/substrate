@@ -15,10 +15,10 @@ import type {
 } from "@substrate/contracts/crm/input";
 import type { CrmLink } from "@substrate/contracts/crm/links";
 import type { crmReportDeals } from "@substrate/contracts/crm/report-input";
+import { readResult } from "@substrate/contracts/http-result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 import { z } from "zod";
 
 type Init = { signal?: AbortSignal };

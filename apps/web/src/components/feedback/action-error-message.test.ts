@@ -1,5 +1,6 @@
+import { ApiError, NetworkError } from "@substrate/contracts/http-result";
+
 import { actionErrorMessage } from "./action-error-message";
-import { ApiError, NetworkError } from "@/api/result";
 import { expect, test } from "bun:test";
 
 test("unknown errors use safe action copy instead of server details", () => {

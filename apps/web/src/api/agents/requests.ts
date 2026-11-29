@@ -1,8 +1,8 @@
 import type { SaveAgentTriggersInput, SetAgentAvatarInput } from "@substrate/contracts/agents";
 import type { SaveAgentInput } from "@substrate/contracts/agents";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 
 export const listAgents = (signal?: AbortSignal) =>
   readResult(api.agents.list.$post({}, { init: { signal } }));

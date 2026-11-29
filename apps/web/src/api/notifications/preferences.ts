@@ -1,4 +1,4 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   updateAccountNotificationPreferences as accountChange,
   updateConversationNotificationPreferences as conversationChange,
@@ -6,7 +6,6 @@ import type {
 } from "@substrate/contracts/notifications/preferences";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import type { z } from "zod";
 
 type Workspace = { organizationId: string };

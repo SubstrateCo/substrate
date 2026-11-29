@@ -4,6 +4,7 @@ import type {
   taskAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
 import { projectIcon } from "@substrate/contracts/files/pictures";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { Platform } from "react-native";
 
@@ -11,7 +12,6 @@ import { prepareTaskDownload } from "./task-download";
 import { safeTaskFilename } from "./task-file-helpers";
 import { api, authenticatedFetch } from "@/api/client";
 import { type UploadFile } from "@/api/files/uploads";
-import { readResult } from "@/api/result";
 import { File } from "expo-file-system";
 import { z } from "zod";
 

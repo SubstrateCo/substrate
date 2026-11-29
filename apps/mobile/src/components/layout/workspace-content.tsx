@@ -1,3 +1,5 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
@@ -7,7 +9,6 @@ import { LoadingScreen } from "./loading-screen";
 import { RecordPanel } from "./record-panel";
 import { WorkspaceShell, type WorkspaceTab } from "./workspace-shell";
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 import { NavigationSurface } from "@/components/gestures/navigation-surface";
 import { ConversationList, MessagingScreen } from "@/components/messaging";
 import { Button } from "@/components/ui/button";

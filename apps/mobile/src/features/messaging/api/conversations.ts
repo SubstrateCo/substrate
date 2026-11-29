@@ -1,5 +1,6 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { api } from "@/api/client";
-import { readResult } from "@/api/result";
 
 const messaging = api.messaging;
 const conversations = messaging.conversations;

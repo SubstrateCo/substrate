@@ -1,6 +1,6 @@
 import { contextTargetsLimit } from "@substrate/contracts/context/input";
+import { ApiError } from "@substrate/contracts/http-result";
 
-import { ApiError } from "../result";
 import { getMessageTargets, type MessageTarget } from "./links";
 
 interface Pending {

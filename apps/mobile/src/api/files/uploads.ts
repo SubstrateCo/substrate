@@ -1,9 +1,9 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { Platform } from "react-native";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import { File } from "expo-file-system";
 import { fetch } from "expo/fetch";
 

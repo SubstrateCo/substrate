@@ -1,7 +1,7 @@
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { authenticatedFetch } from "../client";
-import { readResult } from "../result";
 
 export async function fetchPrivateBytes(url: string, signal: AbortSignal, image = false) {
   const response = await authenticatedFetch(url, { signal });

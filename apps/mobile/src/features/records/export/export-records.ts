@@ -1,10 +1,10 @@
 import type { CrmExport } from "@substrate/contracts/crm/export";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { shareRecordExport } from "./export-session";
 import { api } from "@/api/client";
 import { shareTemporaryFile } from "@/api/files/platform";
 import { privateFiles } from "@/api/files/private-files";
-import { readResult } from "@/api/result";
 import type { QueryScope } from "@/queries/keys";
 
 export async function exportRecords(scope: QueryScope, input: CrmExport) {

@@ -1,4 +1,4 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   addAgentInput,
   conversationInput,
@@ -20,7 +20,6 @@ import type {
 } from "@substrate/contracts/messaging/input";
 
 import { api } from "../client";
-import { readResult } from "../result";
 import type { z } from "zod";
 
 export type Message = Awaited<ReturnType<typeof listMessages>>[number];

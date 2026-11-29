@@ -1,7 +1,6 @@
-import type { ApiInput } from "@substrate/contracts/http-result";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 
 type Workspace = { organizationId: string };
 const calendar = api.calendar;

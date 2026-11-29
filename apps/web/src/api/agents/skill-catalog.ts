@@ -1,7 +1,7 @@
 import type { SkillSearch } from "@substrate/contracts/agents/skill-catalog";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
-import { readResult } from "../result";
 
 export class SkillSearchPaused extends Error {
   constructor(readonly retryAt: number) {

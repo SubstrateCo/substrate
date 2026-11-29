@@ -1,8 +1,7 @@
 import { interactionFields } from "@substrate/contracts/context/interactions";
+import { ApiError, NetworkError } from "@substrate/contracts/http-result";
 import { serviceErrorKind, type ServiceErrorCode } from "@substrate/contracts/result";
 import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
-
-import { ApiError, NetworkError } from "@/api/result";
 
 export const taskPriorityLabels: Record<TaskPriority, string> = {
   none: "No priority",

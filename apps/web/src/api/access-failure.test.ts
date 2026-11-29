@@ -1,6 +1,7 @@
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { isAccessFailure, isInvitationUnavailable } from "./access-failure";
 import { AuthError } from "./auth/error";
-import { ApiError } from "./result";
 import { describe, expect, test } from "bun:test";
 
 describe("request failure recovery", () => {
