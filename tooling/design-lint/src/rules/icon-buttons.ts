@@ -13,6 +13,8 @@ const BUTTON = /(?:^|\.)\w*Button$/;
 const NAME_ATTRIBUTES = ["aria-label", "aria-labelledby", "title"];
 
 type Element = NodeOf<"JSXElement">;
+/** Components that require a prop which becomes their accessible name, such as `{ CopyButton: "label" }`. */
+type IconButtonNameOptions = { nameProps?: Record<string, string> };
 
 function iconButton(element: Element) {
   const opening = element.openingElement;
@@ -52,14 +54,27 @@ export const iconButtonName: Rule = {
     messages: {
       missing: `Icon-only <{{component}} size="{{size}}"> has no accessible name, so screen readers announce only "button". Add aria-label with the action ("Delete agent", "New project"). ${see("4 Icons, Action placement")}`,
     },
-    schema: [],
+    schema: [
+      {
+        type: "object",
+        properties: {
+          nameProps: { type: "object", additionalProperties: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    ],
   },
   create(context) {
+    // SAFETY: oxlint validates the options against the schema above before the rule runs.
+    const { nameProps = {} } = (context.options[0] ?? {}) as IconButtonNameOptions;
     return {
       JSXElement(node) {
         const button = iconButton(node);
         if (!button) return;
-        const named = NAME_ATTRIBUTES.some((name) => attribute(node.openingElement, name));
+        const nameProp = nameProps[button.component];
+        const named = [...NAME_ATTRIBUTES, ...(nameProp ? [nameProp] : [])].some((name) =>
+          attribute(node.openingElement, name),
+        );
         if (named || hasTextChild(node.children)) return;
         context.report({
           node: node.openingElement,

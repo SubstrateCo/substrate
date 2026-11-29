@@ -59,7 +59,6 @@ function InvitationActions({
   return (
     <>
       {!invitation.expired && (
-        // oxlint-disable-next-line design/icon-button-name -- CopyButton uses `label` as its aria-label.
         <CopyButton
           grouped
           size="icon-sm"

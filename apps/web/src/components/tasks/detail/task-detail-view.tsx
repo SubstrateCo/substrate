@@ -171,7 +171,6 @@ function TaskDescription({ description, onAdd }: { description: string; onAdd?: 
           label="Description actions"
           className="absolute top-0 right-0 rounded-md bg-background"
         >
-          {/* oxlint-disable-next-line design/icon-button-name -- CopyButton uses `label` as its aria-label. */}
           <CopyButton
             size="icon-sm"
             grouped

@@ -177,7 +177,7 @@ export const designConfig = {
     {
       files: [`${WEB}/**`],
       rules: {
-        "design/icon-button-name": "error",
+        "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],
         "design/no-adhoc-date-format": "error",
         "design/no-decorative-class": "error",
         "design/no-direct-actor-avatar": "error",

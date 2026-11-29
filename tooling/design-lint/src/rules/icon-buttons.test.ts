@@ -13,6 +13,10 @@ ruleTester.run("icon-button-name", iconButtonName, {
     '<Button size="sm"><Plus />New task</Button>',
     '<Button size="icon-sm" {...props}><X /></Button>',
     '<Button size="icon-sm" asChild><Link to="/" aria-label="Home"><House /></Link></Button>',
+    {
+      code: '<CopyButton size="icon-xs" label="Copy link" onCopy={copy} />',
+      options: [{ nameProps: { CopyButton: "label" } }],
+    },
   ],
   invalid: [
     {
@@ -27,6 +31,11 @@ ruleTester.run("icon-button-name", iconButtonName, {
     {
       code: wrapped('<PendingButton size="icon" pending={saving}><RefreshCw /></PendingButton>'),
       errors: [{ messageId: "missing", data: { component: "PendingButton", size: "icon" } }],
+    },
+    {
+      code: '<IconButton size="icon-xs" label="Copy link" />',
+      options: [{ nameProps: { CopyButton: "label" } }],
+      errors: [{ messageId: "missing", data: { component: "IconButton", size: "icon-xs" } }],
     },
   ],
 });
