@@ -2,8 +2,7 @@ import { workspaceContinuation } from "./continuation";
 import type { AuthMode } from "./types";
 
 const invitationPath = /^\/accept-invitation\/[a-zA-Z0-9_-]{1,200}$/;
-// oxlint-disable-next-line eslint/no-control-regex -- Reject control characters at the untrusted URL boundary.
-const controlCharacters = /[\u0000-\u001f]/;
+const controlCharacters = /\p{Cc}/u;
 
 // oxlint-disable-next-line deslop/prefer-literal-union -- This parser receives an untrusted pathname and rejects unknown values.
 export function authModeForPath(path: string): AuthMode | null {

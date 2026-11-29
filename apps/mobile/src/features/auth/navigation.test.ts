@@ -16,6 +16,15 @@ describe("mobile auth links", () => {
     );
   });
 
+  test("rejects control characters in links and destinations", () => {
+    expect(authRouteFromUrl("substrate-mobile://login?note=plain")).toBe("/login");
+    expect(authDestination("/?note=plain")).toBe("/");
+    for (const control of ["\u0000", "\t", "\u001f", "\u007f", "\u0085"]) {
+      expect(authRouteFromUrl(`substrate-mobile://login?note=${control}`)).toBeNull();
+      expect(authDestination(`/?note=${control}`)).toBeUndefined();
+    }
+  });
+
   test("requires an explicit origin for web callbacks", () => {
     expect(authRouteFromUrl("https://other.example/reset-password?token=secret")).toBeNull();
     expect(

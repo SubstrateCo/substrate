@@ -109,8 +109,8 @@ async function validateTree(root: string) {
       const reserved =
         /[. ]$/.test(entry.name) ||
         /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(entry.name);
-      // oxlint-disable-next-line no-control-regex -- Reject Windows control characters in upstream paths.
-      const invalid = !/^[^<>:"|?*\x00-\x1f]+$/.test(entry.name);
+      // Reject Windows-reserved and control characters in upstream paths.
+      const invalid = !/^[^<>:"|?*\p{Cc}]+$/u.test(entry.name);
       if (entry.isSymbolicLink() || invalid || reserved)
         throw new HarnessError("invalid-skill", "Skill contains an unsafe file.");
       const file = join(path, entry.name);

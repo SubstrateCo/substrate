@@ -1,8 +1,7 @@
 import type { UploadFile } from "@/api/files/uploads";
 
 export function safeTaskFilename(name: string) {
-  // oxlint-disable-next-line eslint/no-control-regex -- Download names must not contain filesystem control characters.
-  return name.replace(/[/\\:*?"<>|\u0000-\u001f]/g, "_").replace(/^\.+$/, "_") || "attachment";
+  return name.replace(/[/\\:*?"<>|\p{Cc}]/gu, "_").replace(/^\.+$/, "_") || "attachment";
 }
 
 export function projectPictureFile(asset: {

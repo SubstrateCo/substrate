@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 
 test("download names cannot escape the selected folder or contain platform control characters", () => {
   expect(safeTaskFilename("../private\\report:\u0000.pdf")).toBe(".._private_report__.pdf");
+  expect(safeTaskFilename("a\u001fb\u007fc\u009fd.pdf")).toBe("a_b_c_d.pdf");
   expect(safeTaskFilename("..")).toBe("_");
   expect(safeTaskFilename("")).toBe("attachment");
   expect(safeTaskFilename("Quarterly report.pdf")).toBe("Quarterly report.pdf");

@@ -41,8 +41,8 @@ export function loginEnvironment(method: Pick<AcpAuthMethod, "env">) {
 
 // oxlint-disable-next-line no-control-regex -- terminal escapes are control characters.
 const ansiPattern = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
-// oxlint-disable-next-line no-control-regex -- other control characters except tab and newline.
-const controlPattern = /[\x00-\x08\x0b-\x1f\x7f]/g;
+// Other control characters except tab and newline.
+const controlPattern = /(?![\t\n])\p{Cc}/gu;
 
 export function stripAnsi(text: string): string {
   return text.replace(ansiPattern, "").replace(/\r\n?/g, "\n").replace(controlPattern, "");

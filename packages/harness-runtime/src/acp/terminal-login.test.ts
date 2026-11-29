@@ -86,6 +86,10 @@ describe("terminal output", () => {
       ),
     ).toBe("Done\nlink\nnext");
   });
+
+  test("strips other control characters but keeps tabs and newlines", () => {
+    expect(stripAnsi("a\tb\u0000\u0008c\u007f\u0085d\n")).toBe("a\tbcd\n");
+  });
 });
 
 describe("terminal login process", () => {
