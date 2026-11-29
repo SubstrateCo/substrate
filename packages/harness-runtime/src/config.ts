@@ -38,7 +38,7 @@ async function writeManagedSkills(agentRoot: string, agent: HarnessAgent): Promi
  * byte for byte. A file without markers predates managed blocks and is replaced once. With only
  * one marker, the text on its far side is kept.
  */
-export function mergeInstructions(previous: string | undefined, managed: string): string {
+function mergeInstructions(previous: string | undefined, managed: string): string {
   const { begin, end } = managedInstructionsMarkers;
   const block = `${begin}\n${managed.replaceAll(begin, "").replaceAll(end, "")}${end}\n`;
   if (previous === undefined) return block;
