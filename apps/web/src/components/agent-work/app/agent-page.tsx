@@ -22,11 +22,15 @@ export function AgentPage({
   view,
   settingsOpen,
   selectedTurnId,
+  selectedItemId,
   messageId,
   onMessageNavigate,
   onViewChange,
   onSettingsChange,
   onTranscript,
+  onOpenTranscript,
+  onClearWorkSelection,
+  onSelectQueue,
 }: {
   agentId: string;
   name: string;
@@ -36,11 +40,15 @@ export function AgentPage({
   view: AgentView;
   settingsOpen: boolean;
   selectedTurnId?: string;
+  selectedItemId?: string;
   messageId?: string;
   onMessageNavigate: (target: { messageId?: string; turnId?: string }) => void;
   onViewChange: (view: AgentView) => void;
   onSettingsChange: (open: boolean) => void;
   onTranscript: (turnId: string) => void;
+  onOpenTranscript: (turnId: string) => void;
+  onClearWorkSelection: () => void;
+  onSelectQueue: (itemId: string) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
@@ -79,8 +87,13 @@ export function AgentPage({
         <AgentActivity
           agentId={agentId}
           name={name}
+          status={status}
           selectedTurnId={selectedTurnId}
-          onTranscript={onTranscript}
+          selectedItemId={selectedItemId}
+          onSelectQueue={onSelectQueue}
+          onSelectTurn={onTranscript}
+          onClearSelection={onClearWorkSelection}
+          onTranscript={onOpenTranscript}
         />
       }
     />

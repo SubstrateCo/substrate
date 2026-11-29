@@ -123,9 +123,7 @@ export function AgentPageView({
       {view === "messages" ? (
         <div className="flex min-h-0 flex-1 flex-col">{messages}</div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <div className="mx-auto w-full max-w-4xl">{work}</div>
-        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{work}</div>
       )}
     </section>
   );

@@ -65,6 +65,7 @@ export function agentLink(
     view?: AgentView;
     settings?: AgentSettingsPage;
     turnId?: string;
+    itemId?: string;
     messageId?: string;
   },
 ) {

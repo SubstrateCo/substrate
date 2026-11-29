@@ -41,7 +41,11 @@ test("mobile audit agent list creation messages and work", async ({ account, cli
   await captureScreenshot(page, "mobile-agent-messages", { fullPage: false });
   await page.getByRole("radio", { name: "Work", exact: true }).click();
   await expect(page.getByRole("status", { name: "Loading work", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No work yet", exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Waiting work", exact: true })
+      .getByText("Please review the mobile release.", { exact: true }),
+  ).toBeVisible();
   await captureScreenshot(page, "mobile-agent-work", { fullPage: false });
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await expect(settings).toBeInViewport();
@@ -88,10 +92,14 @@ test("mobile audit agent needs-you question and loaded work transcript", async (
   await needsYou.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Nothing needs you", exact: true })).toBeVisible();
   await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
-  const work = page.getByRole("list", { name: "Work", exact: true });
+  const work = page.getByRole("list", { name: "Running work", exact: true });
   await expect(work.getByRole("button").first()).toBeVisible();
   await captureScreenshot(page, "mobile-agent-work-populated", { fullPage: false });
   await work.getByRole("button").first().click();
+  await page
+    .getByRole("region", { name: "Work details", exact: true })
+    .getByRole("button", { name: "Transcript", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "The transcript is on another desktop", exact: true }),
   ).toBeVisible();

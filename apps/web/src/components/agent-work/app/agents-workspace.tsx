@@ -28,6 +28,7 @@ import { Unlink } from "lucide-react";
 type AgentsSearch = {
   agentId?: string;
   turnId?: string;
+  itemId?: string;
   messageId?: string;
   view?: AgentView;
   settings?: AgentSettingsPage;
@@ -76,12 +77,14 @@ function AgentsContent({
 export function AgentsWorkspace({
   agentId,
   turnId,
+  itemId,
   messageId,
   view,
   settings,
 }: {
   agentId?: string;
   turnId?: string;
+  itemId?: string;
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
@@ -90,6 +93,7 @@ export function AgentsWorkspace({
   const navigate = useNavigate({ from: "/agents" });
   const dismiss = usePanelReturn();
   const [creating, setCreating] = useState(false);
+  const [transcript, setTranscript] = useState<{ agentId: string; turnId: string }>();
   const newAgentButton = useRef<HTMLButtonElement>(null);
   const focusAfterRender = useFocusAfterRender();
   const { catalogState, retryCatalog, agents, status, selected, firstAgent } = useWorkspaceAgents(
@@ -132,6 +136,7 @@ export function AgentsWorkspace({
             view={view}
             settingsOpen={!!settings}
             selectedTurnId={turnId}
+            selectedItemId={itemId}
             messageId={messageId}
             onMessageNavigate={(target) =>
               go({ agentId: selected.id, view: "messages", settings, ...target })
@@ -139,6 +144,11 @@ export function AgentsWorkspace({
             onViewChange={(next) => go({ agentId: selected.id, view: next, settings })}
             onSettingsChange={(open) => changeSettings(open ? "overview" : undefined)}
             onTranscript={(id) => go({ agentId: selected.id, view: "work", turnId: id })}
+            onSelectQueue={(id) => go({ agentId: selected.id, view: "work", itemId: id })}
+            onOpenTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
+            onClearWorkSelection={() => {
+              if (turnId || itemId) go({ agentId: selected.id, view: "work" });
+            }}
           />
         )
       }
@@ -189,14 +199,14 @@ export function AgentsWorkspace({
       aside={
         view === "work" &&
         selected &&
-        turnId && (
+        transcript?.agentId === selected.id && (
           <ActivityTurnTranscript
-            key={turnId}
+            key={transcript.turnId}
             agentId={selected.id}
             agentName={selected.name}
             device={status(selected.id)?.device?.name}
-            turnId={turnId}
-            onClose={() => dismiss({ turnId: undefined })}
+            turnId={transcript.turnId}
+            onClose={() => setTranscript(undefined)}
           />
         )
       }

@@ -13,6 +13,8 @@ export const agentStatusOptions = (userId: string, organizationId: string) =>
         ? ({ signal }) => listAgentStatus({ data: { organizationId }, signal })
         : skipToken,
     retry: false,
+    // Offline status changes with time, even when no realtime event arrives.
+    refetchInterval: 30_000,
   });
 
 export const needsYouOptions = (userId: string, organizationId: string | null | undefined) =>

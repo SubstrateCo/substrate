@@ -1,318 +1,173 @@
-import type { HelperStatus } from "@substrate/contracts/agent-work";
-
 import type { ReactNode } from "react";
 
+import { WorkStatusTag } from "../work-status-tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
-import { PendingButton } from "@/components/feedback/pending-button";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
-import { Tag } from "@/components/feedback/tag";
-import { rowStateVariants, rowTitleVariants } from "@/components/layout/row-state";
-import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
-import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
+import { SegmentedControl } from "@/components/forms/segmented-control";
+import { rowStateVariants } from "@/components/layout/row-state";
+import { Pager, type PagerProps } from "@/components/table/table-pagination";
 import { Timestamp } from "@/components/time/timestamp";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Item, ItemActions, ItemContent, ItemHeader, ItemMedia } from "@/components/ui/item";
+import { Heading } from "@/components/ui/heading";
+import { Item, ItemContent, ItemHeader, ItemMedia } from "@/components/ui/item";
+import type { WorkStatus } from "@/lib/agent-work/status";
+import type { WorkGroup } from "@/lib/agent-work/work-console";
 import { listPhase } from "@/lib/resource-state";
 import { cn } from "cn";
-import { Activity, ChevronRight } from "lucide-react";
+import { Check, Clock, Hand, History, ListTodo } from "lucide-react";
 
-function ActivityRowContent({
-  summary,
-  time,
-  status,
-  place,
-}: {
-  summary: ReactNode;
-  time: ReactNode;
-  status: ReactNode;
-  place: ReactNode;
-}) {
-  return (
-    <>
-      <ItemHeader>
-        {summary}
-        <ItemActions>{time}</ItemActions>
-      </ItemHeader>
-      <span className="flex min-w-0 items-center gap-2">
-        {status}
-        <span className="min-w-0 truncate text-xs text-muted-foreground">{place}</span>
-      </span>
-    </>
-  );
-}
-
-function ActivityRowsLoading() {
-  return (
-    <div role="status" aria-label="Loading work">
-      <SettingsList hidden>
-        {[0, 1, 2].map((i) => (
-          <li key={i} className="grid">
-            <Item size="xs">
-              <ItemContent className="min-w-0">
-                <ActivityRowContent
-                  summary={
-                    <span className="min-w-0 flex-1 truncate text-sm">
-                      <SkeletonText width="14rem" />
-                    </span>
-                  }
-                  time={
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      <SkeletonText width="3rem" />
-                    </span>
-                  }
-                  status={
-                    <span className="text-xs">
-                      <SkeletonText width="4rem" />
-                    </span>
-                  }
-                  place={<SkeletonText width="9rem" />}
-                />
-              </ItemContent>
-            </Item>
-          </li>
-        ))}
-      </SettingsList>
-    </div>
-  );
-}
-
-export type ActivityRow = {
+export type ConsoleRow = {
   id: string;
-  summary: string;
-  place?: string;
-  kind: string;
-  status: ReactNode;
+  subject: string;
+  group: WorkGroup;
+  status: WorkStatus;
+  context: string;
   createdAt: string;
   selected: boolean;
-  note?: string;
-  attention?: ReactNode;
 };
 
-export type ActivityItem =
-  | { kind: "row"; row: ActivityRow }
-  | { kind: "routines"; id: string; rows: ActivityRow[] };
-
-export type HelperRow = { id: string; task: string; status: HelperStatus; report: string | null };
-
-function ActivityRowButton({
-  row,
-  onTranscript,
-}: {
-  row: ActivityRow;
-  onTranscript: (turnId: string) => void;
-}) {
+function WorkRow({ row, onSelect }: { row: ConsoleRow; onSelect: (id: string) => void }) {
+  const icons = { "Needs you": Hand, Waiting: Clock, History: Check, Running: ListTodo };
+  const Icon = icons[row.group];
   return (
-    <Item asChild size="xs">
+    <Item asChild>
       <button
         type="button"
         aria-current={row.selected ? "true" : undefined}
-        onClick={() => onTranscript(row.id)}
+        onClick={() => onSelect(row.id)}
         className={cn("text-left", rowStateVariants({ selected: row.selected }))}
       >
+        <ItemMedia>
+          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+        </ItemMedia>
         <ItemContent className="min-w-0">
-          <ActivityRowContent
-            summary={
-              <span
-                className={cn(
-                  "min-w-0 flex-1 truncate text-sm",
-                  rowTitleVariants({ selected: row.selected }),
-                )}
-              >
-                {row.summary}
-              </span>
-            }
-            time={
-              <Timestamp value={row.createdAt} className="shrink-0 text-xs text-muted-foreground" />
-            }
-            status={row.status}
-            place={[row.kind, row.place].filter(Boolean).join(" · ")}
-          />
-          {row.note && <span className="text-xs text-muted-foreground">{row.note}</span>}
+          <ItemHeader>
+            <span className="min-w-0 flex-1 truncate font-medium">{row.subject}</span>
+            <Timestamp value={row.createdAt} className="shrink-0 text-xs text-muted-foreground" />
+          </ItemHeader>
+          <span className="flex min-w-0 items-center gap-2">
+            <WorkStatusTag status={row.status} />
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{row.context}</span>
+          </span>
         </ItemContent>
       </button>
     </Item>
   );
 }
 
-function RoutineRunsGroup({
-  rows,
-  onTranscript,
-}: {
-  rows: ActivityRow[];
-  onTranscript: (turnId: string) => void;
-}) {
-  const newest = rows[0];
-  return (
-    <Collapsible className="group/runs" defaultOpen={rows.some((row) => row.selected)}>
-      <CollapsibleTrigger asChild>
-        <Item asChild size="xs">
-          <button type="button" className="text-left hover:bg-row-hover">
-            <ItemMedia>
-              <ChevronRight
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-out group-data-[state=open]/runs:rotate-90 motion-reduce:transition-none"
-              />
-            </ItemMedia>
-            <ItemContent className="min-w-0">
-              <span className="truncate text-sm">{rows.length} routine runs finished</span>
-            </ItemContent>
-            <ItemActions>
-              <Timestamp
-                value={newest.createdAt}
-                className="shrink-0 text-xs text-muted-foreground"
-              />
-            </ItemActions>
-          </button>
-        </Item>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul aria-label={`${rows.length} routine runs`} className="divide-y border-t bg-inset pl-6">
-          {rows.map((row) => (
-            <li key={row.id} className="grid">
-              <ActivityRowButton row={row} onTranscript={onTranscript} />
-            </li>
-          ))}
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
-const helperStatusLabels: Record<HelperStatus, string> = {
-  running: "Running",
-  finished: "Finished",
-  failed: "Failed",
-  stopped: "Stopped",
-};
-
 export function AgentActivityView({
   name,
-  items,
-  helpers,
+  summary,
+  mode,
+  onModeChange,
+  rows,
   loading,
   error,
   onRetry,
-  hasMore,
-  loadingMore,
-  onMore,
-  onTranscript,
+  onSelect,
+  detail,
+  pagination,
 }: {
   name: string;
-  items: ActivityItem[];
-  helpers: HelperRow[];
+  summary: ReactNode;
+  mode: "current" | "history";
+  onModeChange: (mode: "current" | "history") => void;
+  rows: ConsoleRow[];
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
-  hasMore: boolean;
-  loadingMore: boolean;
-  onMore: () => void;
-  onTranscript: (turnId: string) => void;
+  onSelect: (id: string) => void;
+  detail?: ReactNode;
+  pagination?: PagerProps;
 }) {
+  const groups: WorkGroup[] =
+    mode === "current" ? ["Needs you", "Running", "Waiting"] : ["History"];
   return (
-    <div className="grid gap-8">
-      <SettingsSection
-        title="Work"
-        description="Everything this agent worked on, newest first, including routines and helpers. Open a row to see its transcript."
-      >
-        <ListBody
-          phase={listPhase({ items, loading, error })}
-          loading={<ActivityRowsLoading />}
-          error={<ErrorState variant="compact" title="Couldn’t load work" onRetry={onRetry} />}
-          empty={
-            <ContentNotice
-              icon={Activity}
-              title="No work yet"
-              description={`When you message ${name} or one of its routines runs, the work shows here.`}
-            />
-          }
-          stale={<StaleNotice title="Couldn’t load work" onRetry={onRetry} />}
-        >
-          {(rows) => (
-            <SettingsList label="Work">
-              {rows.map((item) =>
-                item.kind === "row" ? (
-                  <li key={item.row.id} className="grid">
-                    <ActivityRowButton row={item.row} onTranscript={onTranscript} />
-                    {item.row.attention}
-                  </li>
-                ) : (
-                  <li key={`routines:${item.id}`} className="grid">
-                    <RoutineRunsGroup rows={item.rows} onTranscript={onTranscript} />
-                  </li>
-                ),
-              )}
-            </SettingsList>
+    <section
+      aria-label="Agent work"
+      className="@container/work flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {summary}
+        </div>
+        <SegmentedControl
+          aria-label="Work view"
+          value={mode}
+          options={[
+            { value: "current", label: "Current", icon: ListTodo },
+            { value: "history", label: "History", icon: History },
+          ]}
+          onValueChange={onModeChange}
+        />
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <div
+          className={cn(
+            "min-h-0 min-w-0 flex-1 flex-col",
+            detail
+              ? "hidden @min-[52rem]/work:flex @min-[52rem]/work:max-w-sm @min-[52rem]/work:border-r"
+              : "flex",
           )}
-        </ListBody>
-        {hasMore && (
-          <PendingButton
-            type="button"
-            size="sm"
-            variant="outline"
-            className="w-fit"
-            pending={loadingMore}
-            onClick={onMore}
-          >
-            Show older work
-          </PendingButton>
-        )}
-      </SettingsSection>
-      {helpers.length > 0 && (
-        <SettingsSection
-          title="Helpers"
-          description="Short tasks this agent handed to helpers, with their reports."
         >
-          <SettingsList label="Helpers">
-            {helpers.map((helper) => (
-              <li key={helper.id} className="text-sm">
-                <Collapsible className="group/helper">
-                  <CollapsibleTrigger asChild>
-                    <Item asChild size="xs">
-                      <button type="button" className="text-left hover:bg-row-hover">
-                        <ItemMedia>
-                          <ChevronRight
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-out group-data-[state=open]/helper:rotate-90 motion-reduce:transition-none"
-                          />
-                        </ItemMedia>
-                        <ItemContent className="min-w-0">
-                          <span className="truncate">{helper.task}</span>
-                        </ItemContent>
-                        <ItemActions>
-                          <Tag>{helperStatusLabels[helper.status]}</Tag>
-                        </ItemActions>
-                      </button>
-                    </Item>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="grid gap-3 border-t bg-inset px-4 py-3 pl-10">
-                      <div className="grid gap-1">
-                        <p className="text-xs font-medium text-muted-foreground">Task</p>
-                        <p className="text-sm wrap-anywhere whitespace-pre-wrap">{helper.task}</p>
-                      </div>
-                      <div className="grid gap-1">
-                        <p className="text-xs font-medium text-muted-foreground">Report</p>
-                        {helper.report ? (
-                          <MessageMarkdown body={helper.report} />
-                        ) : (
-                          <p className="text-sm text-muted-foreground">
-                            {helper.status === "running"
-                              ? "No report yet."
-                              : "This helper left no report."}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              </li>
-            ))}
-          </SettingsList>
-        </SettingsSection>
-      )}
-    </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+            <ListBody
+              phase={listPhase({ items: rows, loading, error })}
+              loading={<LoadingState label="Loading work" variant="compact" />}
+              error={<ErrorState title="Couldn’t load work" onRetry={onRetry} />}
+              stale={<StaleNotice title="Couldn’t refresh work" onRetry={onRetry} />}
+              empty={
+                <ContentNotice
+                  icon={mode === "current" ? Check : History}
+                  title={
+                    mode === "current" ? "Nothing waiting on this agent" : "No completed work yet"
+                  }
+                  description={
+                    mode === "current"
+                      ? `${name} has no active or queued work. New work will appear here.`
+                      : "Finished work and its results will appear here."
+                  }
+                />
+              }
+            >
+              {() => (
+                <div className="grid content-start gap-6">
+                  {groups.map((group) => {
+                    const entries = rows.filter((row) => row.group === group);
+                    if (!entries.length) return null;
+                    return (
+                      <section key={group} aria-label={group} className="grid min-w-0 gap-2">
+                        <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
+                          {group}
+                          <span className="font-normal tabular-nums">{entries.length}</span>
+                        </Heading>
+                        <ul
+                          aria-label={group === "History" ? "Work history" : `${group} work`}
+                          className="grid gap-1"
+                        >
+                          {entries.map((row) => (
+                            <li key={row.id} className="grid min-w-0">
+                              <WorkRow row={row} onSelect={onSelect} />
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+            </ListBody>
+          </div>
+          {pagination && (
+            <div className="border-t px-4 py-2">
+              <Pager {...pagination} />
+            </div>
+          )}
+        </div>
+        {detail && <div className="flex min-h-0 min-w-0 flex-1 flex-col">{detail}</div>}
+      </div>
+    </section>
   );
 }

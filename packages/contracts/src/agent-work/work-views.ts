@@ -99,11 +99,35 @@ export interface AgentWorkHelperView {
   finishedAt: string | null;
 }
 
-/** GET /agent-work/agents/:id/activity: one page of an agent's turns, newest first. */
+export type AgentQueueWaitReason =
+  | "agent_off"
+  | "no_desktop"
+  | "desktop_offline"
+  | "needs_attention"
+  | "earlier_work"
+  | "capacity"
+  | "scheduled"
+  | "session_closed"
+  | "pickup"
+  | "uncertain";
+
+export interface AgentQueuedWorkView {
+  sessionId: string;
+  subject: string | null;
+  items: AgentWorkItemView[];
+  waitReason: AgentQueueWaitReason;
+  blockingTurnId: string | null;
+}
+
+/** GET /agent-work/agents/:id/activity: current work and a page of history. */
 export interface AgentActivityView {
-  /** The agent's sessions and helpers. Only the first page carries them. */
+  /** Current work is independent of history pagination. Only the first page carries it. */
   sessions: AgentWorkSessionView[];
   helpers: AgentWorkHelperView[];
+  currentTurns: AgentWorkTurnView[];
+  queue: AgentQueuedWorkView[];
+  /** Accessible source excerpts and routine/helper subjects, keyed by work or message ID. */
+  subjects: Record<string, string>;
   turns: AgentWorkTurnView[];
   nextCursor: string | null;
 }

@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentTurns, agentWorkItems } from "../../../schema";
+import { agentTurns, agentWorkItems, desktopDevices, userAgents } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
@@ -14,6 +14,89 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 const f = setupDatabase();
+
+test("activity exposes the full pending batch before a desktop claims it and explains offline work", async () => {
+  const x = await views();
+  const first = await x.alice.sendMessage(x.dm.id, "Summarize customer feedback");
+  const second = await x.alice.sendMessage(x.dm.id, "Include the renewal risks");
+  await f.db
+    .update(desktopDevices)
+    .set({ lastSeenAt: new Date(0) })
+    .where(eq(desktopDevices.id, x.agent.device.id));
+  const activity = await x.owner.agentActivity(x.agent.agentId);
+  expect(activity.turns).toEqual([]);
+  expect(activity.currentTurns).toEqual([]);
+  expect(activity.queue).toEqual([
+    expect.objectContaining({
+      subject: "Summarize customer feedback",
+      waitReason: "desktop_offline",
+      blockingTurnId: null,
+      items: [
+        expect.objectContaining({ sourceRef: expect.objectContaining({ messageId: first.id }) }),
+        expect.objectContaining({ sourceRef: expect.objectContaining({ messageId: second.id }) }),
+      ],
+    }),
+  ]);
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));
+  expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("agent_off");
+  await f.db
+    .update(userAgents)
+    .set({ enabled: true, homeDeviceId: null })
+    .where(eq(userAgents.id, x.agent.agentId));
+  expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("no_desktop");
+});
+
+test("queue distinguishes a full desktop from work not yet picked up without exposing other agents", async () => {
+  const x = await views();
+  await x.alice.sendMessage(x.dm.id, "Review the launch risks");
+  await f.db
+    .update(agentWorkItems)
+    .set({ availableAt: new Date(0) })
+    .where(eq(agentWorkItems.userAgentId, x.agent.agentId));
+  const turns = [];
+  for (let index = 0; index < 3; index++) {
+    const sibling = await x.sibling(`Private work ${index}`);
+    turns.push(
+      await insertTurn(f.db, sibling, {
+        key: sessionKeys.dm(x.dm.id),
+        kind: "interactive",
+        origin: null,
+      }),
+    );
+  }
+  const full = await x.owner.agentActivity(x.agent.agentId);
+  expect(full.queue[0]).toMatchObject({ waitReason: "capacity", blockingTurnId: null });
+  expect(full.currentTurns).toEqual([]);
+  await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, turns[0]!.id));
+  expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("pickup");
+});
+
+test("current work remains visible when newer history fills a page and queue links to its blocker", async () => {
+  const x = await views();
+  await x.alice.sendMessage(x.dm.id, "Review the launch plan");
+  const [claimed] = await x.claim();
+  await f.db
+    .update(agentTurns)
+    .set({ status: "needs_attention", leaseDeviceId: null, leaseExpiresAt: null })
+    .where(eq(agentTurns.id, claimed!.turn.id));
+  await x.alice.sendMessage(x.dm.id, "Then send the update");
+  for (let index = 0; index <= activityPageSize; index++) {
+    const turn = await insertTurn(f.db, x.agent, {
+      key: sessionKeys.dm(x.dm.id),
+      kind: "interactive",
+      origin: null,
+    });
+    await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, turn.id));
+  }
+  const activity = await x.owner.agentActivity(x.agent.agentId);
+  expect(activity.turns).toHaveLength(activityPageSize);
+  expect(activity.currentTurns.map((turn) => turn.id)).toEqual([claimed!.turn.id]);
+  expect(activity.queue[0]).toMatchObject({
+    waitReason: "needs_attention",
+    blockingTurnId: claimed!.turn.id,
+  });
+  expect(activity.subjects[claimed!.turn.id]).toBe("Review the launch plan");
+});
 
 test("conversation work keeps its source visible when the host consumes it during the read", async () => {
   const x = await views();
@@ -130,7 +213,10 @@ test("activity pages through the agent's turns, newest first; the first page has
     const turn = await insertTurn(f.db, x.agent, spec);
     await f.db
       .update(agentTurns)
-      .set({ createdAt: new Date(Date.now() - (activityPageSize - index) * 1000) })
+      .set({
+        status: "completed",
+        createdAt: new Date(Date.now() - (activityPageSize - index) * 1000),
+      })
       .where(eq(agentTurns.id, turn.id));
     ids.push(turn.id);
   }
@@ -139,8 +225,11 @@ test("activity pages through the agent's turns, newest first; the first page has
   expect(first.sessions.map((session) => session.key)).toEqual([sessionKeys.dm(x.dm.id)]);
   const second = await x.owner.agentActivity(x.agent.agentId, first.nextCursor!);
   expect(second).toEqual({
-    sessions: [],
+    sessions: [expect.anything()],
     helpers: [],
+    currentTurns: [],
+    queue: [],
+    subjects: {},
     turns: [expect.anything()],
     nextCursor: null,
   });
@@ -176,7 +265,7 @@ test("work in a place the owner cannot open keeps its state but hides its place 
   expect(activity.sessions).toEqual([
     expect.objectContaining({ key: null, origin: null, placeVisible: false, kind: "thread" }),
   ]);
-  expect(activity.turns).toEqual([
+  expect(activity.currentTurns).toEqual([
     expect.objectContaining({
       id: turn.id,
       status: "running",
@@ -186,4 +275,17 @@ test("work in a place the owner cannot open keeps its state but hides its place 
       placeVisible: false,
     }),
   ]);
+  expect(activity.subjects).toEqual({});
+  const session = await x.session({
+    key: sessionKeys.thread(root.id),
+    kind: "thread",
+    origin: place,
+  });
+  await x.item(session, { source: "owner_message", messageId: root.id, ...place });
+  const queued = await x.owner.agentActivity(x.agent.agentId);
+  expect(queued.queue[0]).toMatchObject({
+    subject: null,
+    items: [expect.objectContaining({ sourceRef: null })],
+  });
+  expect(queued.subjects).toEqual({});
 });

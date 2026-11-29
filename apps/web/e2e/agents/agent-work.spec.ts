@@ -259,6 +259,7 @@ test("the owner approves an agent's routine and reviews its work from a browser"
 
   await sheet.getByRole("button", { name: "Close agent settings", exact: true }).click();
   await user.page.getByRole("radio", { name: "Work", exact: true }).click();
-  const work = user.page.getByRole("list", { name: "Work", exact: true });
-  await expect(work.getByText("Checked in", { exact: true })).toBeVisible();
+  await user.page.getByRole("radio", { name: "History", exact: true }).click();
+  const work = user.page.getByRole("list", { name: "Work history", exact: true });
+  await expect(work.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
 });

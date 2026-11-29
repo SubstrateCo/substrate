@@ -19,7 +19,7 @@ import { leaseUntil } from "./lease-time";
 import { hostTurns } from "./views";
 import { and, eq, exists, inArray, isNull, lte, ne } from "drizzle-orm";
 
-const deviceTurnCap = 3;
+export const deviceTurnCap = 3;
 const turnBatchLimit = 20;
 
 export interface ClaimOptions {

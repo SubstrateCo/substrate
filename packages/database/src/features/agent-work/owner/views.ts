@@ -1,4 +1,5 @@
 import { mcpTools, taskResult, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
+import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 import type {
   AgentActivityView,
   AgentConversationWorkView,
@@ -21,14 +22,16 @@ import type { HelperRow } from "../helpers";
 import { agentHelpers } from "../helpers.schema";
 import type { TurnRow } from "../host/held-turn";
 import { openStatuses, type ItemRow } from "../items";
-import { queryConversationRequests } from "../requests/request-views";
+import { answerableBy, queryConversationRequests } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
-import type { SessionRow } from "../sessions";
+import { folderKey, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { visibleAmong } from "../status";
+import { statusViews } from "../status";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { activitySubjects, queueBlocker } from "./activity-context";
+import { and, asc, desc, eq, exists, inArray, isNull, not, or, sql } from "drizzle-orm";
 
 export const activityPageSize = 30;
 const conversationTurnLimit = 50;
@@ -321,8 +324,24 @@ export async function agentActivity(
   cursor?: string,
 ): Promise<AgentActivityView> {
   const { db } = ctx;
-  await requireOwnedAgent(db, identity, userAgentId);
+  const agent = await requireOwnedAgent(db, identity, userAgentId);
   const before = cursor === undefined ? undefined : parseCursor(cursor);
+  const isCurrent = or(
+    inArray(agentTurns.status, [...liveTurnStatuses, "needs_attention"]),
+    exists(
+      db
+        .select({ id: agentRequests.id })
+        .from(agentRequests)
+        .where(
+          and(
+            eq(agentRequests.turnId, agentTurns.id),
+            eq(agentRequests.ownerUserId, identity.userId),
+            eq(agentRequests.organizationId, identity.organizationId),
+            answerableBy("answer"),
+          ),
+        ),
+    ),
+  )!;
   const rows = await db
     .select()
     .from(agentTurns)
@@ -330,6 +349,7 @@ export async function agentActivity(
       and(
         ownedBy(agentTurns, identity),
         eq(agentTurns.userAgentId, userAgentId),
+        not(isCurrent),
         before &&
           sql`(${agentTurns.createdAt}, ${agentTurns.id}) < (${before.createdAt.toISOString()}::timestamptz, ${before.id}::uuid)`,
       ),
@@ -340,30 +360,109 @@ export async function agentActivity(
   const last = page.at(-1);
   const nextCursor =
     rows.length > activityPageSize && last ? `${last.createdAt.getTime()}:${last.id}` : null;
-  const [ownSessions, helpers] = before
-    ? [[], []]
+  const [current, queued, helpers, statuses, deviceTurns] = before
+    ? [[], [], [], [], []]
     : await Promise.all([
         db
           .select()
-          .from(agentSessions)
-          .where(and(ownedBy(agentSessions, identity), eq(agentSessions.userAgentId, userAgentId)))
-          .orderBy(desc(agentSessions.updatedAt), desc(agentSessions.id))
-          .limit(200),
+          .from(agentTurns)
+          .where(
+            and(ownedBy(agentTurns, identity), eq(agentTurns.userAgentId, userAgentId), isCurrent),
+          )
+          .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id)),
+        db
+          .select()
+          .from(agentWorkItems)
+          .where(
+            and(
+              ownedBy(agentWorkItems, identity),
+              eq(agentWorkItems.userAgentId, userAgentId),
+              inArray(agentWorkItems.status, ["pending", "confirmed_unconsumed", "uncertain"]),
+            ),
+          )
+          .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id)),
         db
           .select()
           .from(agentHelpers)
           .where(and(ownedBy(agentHelpers, identity), eq(agentHelpers.userAgentId, userAgentId)))
           .orderBy(desc(agentHelpers.createdAt), desc(agentHelpers.id))
           .limit(100),
+        statusViews(db, identity),
+        db
+          .select()
+          .from(agentTurns)
+          .where(
+            and(ownedBy(agentTurns, identity), inArray(agentTurns.status, [...liveTurnStatuses])),
+          ),
       ]);
-  const sessions = await sessionsOf(
-    db,
-    [...page.map((turn) => turn.sessionId), ...helpers.map((helper) => helper.parentSessionId)],
-    ownSessions,
-  );
+  const sessions = await sessionsOf(db, [
+    ...page.map((turn) => turn.sessionId),
+    ...current.map((turn) => turn.sessionId),
+    ...queued.map((item) => item.sessionId),
+    ...helpers.flatMap((helper) => [helper.parentSessionId, helper.sessionId]),
+  ]);
   const visible = await sessionVisibility(db, identity, [...sessions.values()]);
+  const turns = [...current, ...page];
+  const turnItems = turns.length
+    ? await db
+        .select()
+        .from(agentWorkItems)
+        .where(
+          inArray(
+            agentWorkItems.turnId,
+            turns.map((turn) => turn.id),
+          ),
+        )
+        .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
+    : [];
+  const subjects = await activitySubjects(
+    db,
+    identity,
+    [...queued, ...turnItems],
+    turns,
+    sessions,
+    visible,
+    new Map(
+      helpers.flatMap((helper) => {
+        const parent = sessions.get(helper.parentSessionId);
+        return parent && visible(parent) ? [[helper.sessionId, helper.task]] : [];
+      }),
+    ),
+  );
+  const groups = new Map<string, ItemRow[]>();
+  for (const item of queued) {
+    // Passive context is delivered to a live turn; it is not independently queued work.
+    if (item.source === "thread_context") continue;
+    const items = groups.get(item.sessionId) ?? [];
+    items.push(item);
+    groups.set(item.sessionId, items);
+  }
+  const device = statuses.find((status) => status.userAgentId === userAgentId)?.device ?? null;
+  const occupied = deviceTurns.filter((turn) => turn.leaseDeviceId === device?.id).length;
   return {
-    sessions: ownSessions.map((session) => sessionView(session, visible(session))),
+    sessions: [...sessions.values()].map((session) => sessionView(session, visible(session))),
+    currentTurns: await turnViews(ctx, identity, current, sessions, visible),
+    subjects,
+    queue: [...groups].map(([sessionId, items]) => {
+      const session = sessions.get(sessionId)!;
+      return {
+        sessionId,
+        subject: subjects[sessionId] ?? null,
+        items: items.map((item) => itemView(item, visible(session))),
+        ...queueBlocker({
+          enabled: agent.enabled,
+          device,
+          session,
+          items,
+          live: deviceTurns.find((turn) => turn.folderKey === folderKey(session)),
+          attention: current.find(
+            (turn) => turn.sessionId === sessionId && turn.status === "needs_attention",
+          ),
+          occupied,
+          now: new Date(),
+        }),
+      };
+    }),
     helpers: helpers.map((helper) => {
       const parent = sessions.get(helper.parentSessionId);
       return helperView(helper, parent ? visible(parent) : false);
