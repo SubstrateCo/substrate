@@ -5,9 +5,11 @@ import type { ReactNode } from "react";
 import { WorkIndicator } from "./work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { Tag } from "@/components/feedback/tag";
+import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
+import { cn } from "cn";
 import { LockKeyhole } from "lucide-react";
 
 export function PendingReply({
@@ -39,8 +41,9 @@ export function PendingReply({
           ),
           byline: (
             <>
-              {/* oxlint-disable-next-line design/no-decorative-class -- The agent's name, as in a message byline. */}
-              <span className="text-sm font-semibold wrap-anywhere">{name}</span>
+              <span className={cn("text-sm wrap-anywhere", emphasisVariants({ reason: "author" }))}>
+                {name}
+              </span>
               <Tag>Agent</Tag>
               <Tooltip>
                 <TooltipTrigger asChild>

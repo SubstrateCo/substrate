@@ -1,3 +1,4 @@
+import { emphasisVariants } from "./emphasis";
 import { cva } from "class-variance-authority";
 
 export const rowStateVariants = cva("", {
@@ -15,8 +16,7 @@ export const rowStateVariants = cva("", {
 export const rowTitleVariants = cva("", {
   variants: {
     state: {
-      // oxlint-disable-next-line design/no-decorative-class -- Unread rows.
-      unread: "font-semibold text-foreground",
+      unread: [emphasisVariants({ reason: "unread" }), "text-foreground"],
       read: "",
       closed: "",
       canceled: "text-muted-foreground line-through",

@@ -1,4 +1,5 @@
 import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
@@ -24,8 +25,7 @@ export function MessageLoading({ label }: { label: string }) {
               ),
               byline: (
                 <>
-                  {/* oxlint-disable-next-line design/no-decorative-class -- The message author. */}
-                  <span className="text-sm font-semibold">
+                  <span className={cn("text-sm", emphasisVariants({ reason: "author" }))}>
                     <SkeletonText width="7rem" />
                   </span>
                   <span className="text-xs">

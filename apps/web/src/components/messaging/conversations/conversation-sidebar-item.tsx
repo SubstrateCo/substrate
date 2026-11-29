@@ -7,6 +7,7 @@ import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { badgeCount } from "@/components/feedback/badge-count";
 import { CountBadge } from "@/components/feedback/count-badge";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { emphasisVariants } from "@/components/layout/emphasis";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,8 +30,7 @@ function SidebarItemContent({
   return (
     <>
       {icon}
-      {/* oxlint-disable-next-line design/no-decorative-class -- An unread conversation. */}
-      <span className={unread ? "min-w-0 truncate font-semibold" : "min-w-0 truncate"}>
+      <span className={cn("min-w-0 truncate", unread && emphasisVariants({ reason: "unread" }))}>
         {title}
       </span>
       {children}

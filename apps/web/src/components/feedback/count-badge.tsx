@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { emphasisVariants } from "@/components/layout/emphasis";
 import { cn } from "cn";
 
 export function CountBadge({
@@ -15,8 +16,8 @@ export function CountBadge({
   return (
     <span
       className={cn(
-        // oxlint-disable-next-line design/no-decorative-class -- An unread count.
-        "inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs leading-none font-semibold text-primary-foreground tabular-nums",
+        "inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs leading-none text-primary-foreground tabular-nums",
+        emphasisVariants({ reason: "unread" }),
         className,
       )}
       {...props}

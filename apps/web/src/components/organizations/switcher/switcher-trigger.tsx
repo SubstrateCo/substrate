@@ -1,9 +1,11 @@
+import { emphasisVariants } from "@/components/layout/emphasis";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { initials } from "@/lib/people/initials";
+import { cn } from "cn";
 
 export function SwitcherTrigger({
   name,
@@ -27,8 +29,10 @@ export function SwitcherTrigger({
           >
             <span
               aria-hidden="true"
-              // oxlint-disable-next-line design/no-decorative-class -- Initials.
-              className="flex size-6 items-center justify-center overflow-hidden rounded-md text-xs font-semibold"
+              className={cn(
+                "flex size-6 items-center justify-center overflow-hidden rounded-md text-xs",
+                emphasisVariants({ reason: "initials" }),
+              )}
             >
               {pending ? (
                 <Spinner aria-hidden="true" role="presentation" />
