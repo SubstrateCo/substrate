@@ -51,7 +51,8 @@ export function WorkspaceTools({
         "[data-open-workspace-search]",
       );
       if (local?.offsetWidth) local.focus();
-      else input.current?.focus();
+      else if (input.current?.offsetWidth) input.current.focus();
+      else document.querySelector<HTMLElement>("[data-workspace-search-trigger]")?.focus();
     }
   }, [focusRequest]);
   const onPointerDown = useEffectEvent((event: PointerEvent) => {
@@ -99,7 +100,14 @@ export function WorkspaceTools({
         "group/search-host",
         desktop
           ? "relative z-10 min-w-0 text-sm font-normal text-foreground [&_[data-slot=command-input-wrapper]]:h-7 [&_[data-slot=command-input-wrapper]]:rounded-md [&_[data-slot=command-input-wrapper]]:border-rail-foreground/12 [&_[data-slot=command-input-wrapper]]:bg-surface/65 [&_[data-slot=command-input-wrapper]]:px-2 [&_[data-slot=command-input-wrapper]]:shadow-none dark:[&_[data-slot=command-input-wrapper]]:bg-popover [&_[data-slot=command-input]]:text-xs [&_[data-slot=command]]:bg-transparent"
-          : "relative z-30 shrink-0 border-b bg-sidebar px-4 py-2 text-sm font-normal text-foreground",
+          : cn(
+              "relative z-30 shrink-0 border-b bg-sidebar px-4 py-2 text-sm font-normal text-foreground",
+              // Phones open search from the bottom navigation, so the bar shows only while search is open.
+              open
+                ? // oxlint-disable-next-line shadcn/no-arbitrary-values -- Keep the search bar clear of the phone's status bar; the minimum uses the spacing token.
+                  "max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-b-0 max-md:pt-[max(--spacing(2),env(safe-area-inset-top))]"
+                : "max-md:hidden",
+            ),
       )}
     >
       <div ref={setLocalSearchTarget} hidden={open} className="empty:hidden" />

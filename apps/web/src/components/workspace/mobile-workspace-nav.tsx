@@ -13,7 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "cn";
-import { Contact, LayoutGrid, Settings } from "lucide-react";
+import { Contact, LayoutGrid, Search, Settings } from "lucide-react";
 
 type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
@@ -72,6 +72,7 @@ export function MobileWorkspaceNav({
   userMenu,
   updateIndicator,
   workspaceName,
+  onSearch,
 }: {
   apps: readonly App[];
   badges: Partial<Record<WorkspaceAppId, AppBadge>>;
@@ -80,6 +81,7 @@ export function MobileWorkspaceNav({
   userMenu: ReactNode;
   updateIndicator?: ReactNode;
   workspaceName?: string;
+  onSearch?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
@@ -119,6 +121,19 @@ export function MobileWorkspaceNav({
           search={searchFor(app.to)}
         />
       ))}
+      {onSearch && (
+        <Button
+          variant="rail"
+          size="selection"
+          className="min-w-0 flex-1 flex-col"
+          aria-label="Search"
+          data-workspace-search-trigger
+          onClick={onSearch}
+        >
+          <Search aria-hidden="true" className="size-5" />
+          <span className="text-xs">Search</span>
+        </Button>
+      )}
       <Destination
         app={notificationsApp}
         label="Alerts"

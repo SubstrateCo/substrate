@@ -173,7 +173,7 @@ export function WorkspaceSearch({
         <span aria-hidden="true" className="ml-auto hidden max-md:hidden sm:inline">
           <Hint keys={["Esc"]} label="Close" />
         </span>
-        <Button variant="ghost" size="selection" className="ml-auto sm:hidden" onClick={onClose}>
+        <Button variant="ghost" size="selection" className="ml-auto md:hidden" onClick={onClose}>
           Close
         </Button>
       </footer>

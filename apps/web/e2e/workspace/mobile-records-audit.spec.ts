@@ -180,6 +180,12 @@ test("mobile audit: workspace search results, tabs, empty results and close", as
   const { page } = user;
   await visit(user, undefined, "/contacts");
   const input = page.getByRole("combobox", { name: "Search workspace", exact: true });
+  const navigation = page.getByRole("navigation", { name: "Apps", exact: true });
+  const openSearch = navigation.getByRole("button", { name: "Search", exact: true });
+  await expect(page.getByRole("heading", { name: "Contacts", exact: true })).toBeVisible();
+  await expect(input, "the search bar takes no room until search opens").toBeHidden();
+  await openSearch.tap();
+  await expect(input).toBeFocused();
   await input.fill(name);
   const panel = page.getByRole("region", { name: "Workspace search", exact: true });
   await expect(panel.getByRole("link", { name: `Contact: ${name}`, exact: true })).toBeVisible();
@@ -192,10 +198,12 @@ test("mobile audit: workspace search results, tabs, empty results and close", as
   await panel.getByRole("link", { name: `Contact: ${name}`, exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(panel).toBeHidden();
+  await expect(input).toBeHidden();
   await page.keyboard.press("Escape");
-  await expect(input).toHaveValue(name);
-  await input.tap();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeHidden();
+  await openSearch.tap();
   await expect(panel).toBeVisible();
+  await input.fill(name);
   await panel.getByRole("tab", { name: "Channels", exact: true }).click();
   await expect(panel.getByText(`No results for “${name}”`, { exact: true })).toBeVisible();
   await capture(page, "search-channels-empty");
@@ -212,6 +220,8 @@ test("mobile audit: workspace search results, tabs, empty results and close", as
   await capture(page, "search-short");
   await panel.getByRole("button", { name: "Close", exact: true }).click();
   await expect(panel).toBeHidden();
+  await expect(input).toBeHidden();
+  await expect(openSearch).toBeFocused();
 });
 
 test("mobile audit: notifications empty, grouped, expanded and unread filter", async ({

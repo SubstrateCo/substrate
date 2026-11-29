@@ -4,6 +4,7 @@ import { useContext, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
+import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
@@ -24,12 +25,15 @@ export function WorkspaceShell({
   hasUnreadMessages = false,
   agentsNeedYou = false,
   workspaceName,
+  searchable = false,
 }: {
   unavailable: boolean;
   hasUnreadNotifications?: boolean;
   hasUnreadMessages?: boolean;
   agentsNeedYou?: boolean;
   workspaceName?: string;
+  /** Shows Search in the phone navigation. The Electron title bar keeps its own search field. */
+  searchable?: boolean;
   switcher: ReactNode;
   userMenu: ReactNode;
   updateIndicator?: ReactNode;
@@ -40,6 +44,7 @@ export function WorkspaceShell({
 }) {
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const apps = useOrganizationApps();
+  const { openSearch } = useWorkspaceSearch();
   const desktop = useMediaQuery("(min-width: 768px)");
   const badges: Partial<
     Record<
@@ -88,6 +93,7 @@ export function WorkspaceShell({
           userMenu={userMenu}
           updateIndicator={updateIndicator}
           workspaceName={workspaceName}
+          onSearch={searchable ? () => openSearch("all") : undefined}
         />
       )}
       <div

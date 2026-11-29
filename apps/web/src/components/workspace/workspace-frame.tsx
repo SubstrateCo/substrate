@@ -15,6 +15,7 @@ import { useAppShortcuts } from "@/components/workspace/use-app-shortcuts";
 import { useDesktopAttention } from "@/components/workspace/use-desktop-attention";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
+import { desktopPlatform } from "@/lib/desktop/bridges";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { useAgentWorkBridgeSync } from "@/queries/agent-work/sync";
 import { notificationUnreadOptions } from "@/queries/context/notification-groups";
@@ -41,6 +42,7 @@ export function WorkspaceFrame({
   useAgentWorkBridgeSync(userId, organizationId);
   useAppShortcuts();
   useDesktopAttention(userId);
+  const showSearch = !!organizationId && !!organization.data && !organization.error;
   return (
     <WorkspaceSearchProvider>
       <WorkspaceShell
@@ -51,6 +53,7 @@ export function WorkspaceFrame({
         }
         agentsNeedYou={!needsYou.error && needsYouCount(needsYou.data) > 0}
         workspaceName={organization.data?.name}
+        searchable={showSearch && !desktopPlatform()}
         switcher={
           organizationId ? (
             <OrganizationSwitcher organizationId={organizationId} />
@@ -74,9 +77,7 @@ export function WorkspaceFrame({
         loading={!!organizationId && organization.isPending}
         onRetry={() => void organization.refetch()}
       >
-        {organizationId && organization.data && !organization.error && (
-          <WorkspaceTools key={organizationId} organizationId={organizationId} />
-        )}
+        {showSearch && <WorkspaceTools key={organizationId} organizationId={organizationId} />}
         {children}
       </WorkspaceShell>
     </WorkspaceSearchProvider>
