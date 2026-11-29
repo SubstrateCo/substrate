@@ -190,7 +190,7 @@ export function WorkDetail({
           {open.length > 0 && (
             <RecordSection title="Needs your response">
               {open.map((request) => (
-                <RequestCard key={request.id} request={request} />
+                <RequestCard key={request.id} request={request} inline />
               ))}
             </RecordSection>
           )}

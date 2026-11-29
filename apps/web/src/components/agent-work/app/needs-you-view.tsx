@@ -1,109 +1,90 @@
-import { Link, type LinkProps } from "@tanstack/react-router";
-
 import type { ReactNode } from "react";
 
+import { WorkConsoleLayout } from "./work-console-layout";
+import { WorkList, type WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { ListBody } from "@/components/feedback/list-body";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
-import { StaleNotice } from "@/components/feedback/stale-notice";
 import { PageHeader } from "@/components/layout/page-header";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
-import { useListMotion } from "@/components/motion/use-list-motion";
-import { Button } from "@/components/ui/button";
-import { listPhase } from "@/lib/resource-state";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CheckCheck, Hand } from "lucide-react";
 
-export type NeedsYouEntry = {
-  key: string;
-  agentName: string;
-  place: ReactNode;
-  body: ReactNode;
-  agentLink?: LinkProps;
-};
-
 export function NeedsYouView({
-  entries,
+  groups,
+  count,
+  agentId,
+  agents,
+  onAgentChange,
   loading,
   error,
   onRetry,
+  onSelect,
+  detail,
 }: {
-  entries: NeedsYouEntry[];
+  groups: WorkListGroup[];
+  count: number;
+  agentId: string;
+  agents: { id: string; name: string }[];
+  onAgentChange: (agentId: string) => void;
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
+  onSelect: (id: string) => void;
+  detail?: ReactNode;
 }) {
-  const page = useListMotion<HTMLDivElement>("top", "fade");
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
-      <div ref={page} className="relative mx-auto flex min-h-full w-full max-w-4xl flex-col gap-6">
-        <PageHeader
-          title="Needs you"
-          description="Questions, approvals, and stopped work from your agents."
-        />
-        <ListBody
-          phase={listPhase({ items: entries, loading, error })}
-          loading={
-            <div role="status" aria-label="Loading what needs you">
-              <ul aria-hidden="true" className="grid gap-5">
-                {[0, 1].map((i) => (
-                  <li key={i} className="grid min-w-0 gap-1.5">
-                    <p className="text-xs">
-                      <SkeletonText width="10rem" />
-                    </p>
-                    <MessageCard
-                      icon={Hand}
-                      tone="attention"
-                      title={<SkeletonText width="12rem" />}
-                    >
-                      <MessageCardBody>
-                        <SkeletonText width="18rem" />
-                        <SkeletonText width="12rem" />
-                      </MessageCardBody>
-                    </MessageCard>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          }
-          error={<ErrorState title="Couldn’t load what needs you" onRetry={onRetry} />}
+    <WorkConsoleLayout
+      label="Needs you inbox"
+      header={
+        <>
+          <PageHeader
+            variant="pane"
+            title="Needs you"
+            icon={<Hand aria-hidden="true" className="size-5" />}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+            <p className="text-xs text-muted-foreground">
+              {count} pending {count === 1 ? "decision" : "decisions"} · Oldest first
+            </p>
+            {agents.length > 1 && (
+              <Select value={agentId} onValueChange={onAgentChange}>
+                <SelectTrigger aria-label="Filter by agent" size="sm" className="max-w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All agents</SelectItem>
+                  {agents.map((agent) => (
+                    <SelectItem key={agent.id} value={agent.id}>
+                      {agent.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        </>
+      }
+      list={
+        <WorkList
+          groups={groups}
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          onSelect={onSelect}
           empty={
             <ContentNotice
               icon={CheckCheck}
-              title="Nothing needs you"
-              description="When an agent asks a question or proposes an action, it shows here."
+              title={agentId === "all" ? "Nothing needs you" : "Nothing needs you from this agent"}
+              description="Pending questions, approvals, and recovery decisions appear here. Finished work stays in each agent’s Work history."
             />
           }
-          stale={<StaleNotice title="Couldn’t load what needs you" onRetry={onRetry} />}
-        >
-          {(rows) => (
-            <ul aria-label="Needs you" className="grid gap-5">
-              {rows.map((entry) => (
-                <li key={entry.key} data-motion-key={entry.key} className="grid min-w-0 gap-1.5">
-                  <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                    {entry.agentLink ? (
-                      <Button
-                        asChild
-                        size="xs"
-                        variant="link"
-                        className="-mx-2"
-                        aria-label={`${entry.agentName}, open agent`}
-                      >
-                        <Link {...entry.agentLink}>{entry.agentName}</Link>
-                      </Button>
-                    ) : (
-                      <span className="font-medium text-foreground">{entry.agentName}</span>
-                    )}
-                    <span aria-hidden="true">·</span>
-                    {entry.place}
-                  </p>
-                  {entry.body}
-                </li>
-              ))}
-            </ul>
-          )}
-        </ListBody>
-      </div>
-    </div>
+        />
+      }
+      detail={detail}
+    />
   );
 }

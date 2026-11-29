@@ -83,7 +83,11 @@ test("mobile audit agent needs-you question and loaded work transcript", async (
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/agents");
-  const needsYou = page.getByRole("list", { name: "Needs you", exact: true });
+  await page
+    .getByRole("list", { name: "Questions", exact: true })
+    .getByRole("button", { name: /Which color should the mobile launch use/ })
+    .click();
+  const needsYou = page.getByRole("region", { name: "Decision details", exact: true });
   const option = needsYou.getByRole("radio", { name: /Blue/ });
   await expect(option).toBeVisible();
   await option.click();

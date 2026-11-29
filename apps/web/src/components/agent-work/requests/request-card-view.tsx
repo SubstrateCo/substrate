@@ -5,8 +5,8 @@ import { Link } from "@tanstack/react-router";
 import { ApprovalRequest } from "./approval-request";
 import { ProposalPreview } from "./proposal-preview";
 import { QuestionsRequest } from "./questions-request";
+import { RequestFrame } from "./request-frame";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { useNow } from "@/hooks/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import {
@@ -80,6 +80,7 @@ export function RequestCardView({
   error,
   target,
   arriving = false,
+  inline = false,
   onRespond,
   onApprove,
   onDecline,
@@ -88,6 +89,7 @@ export function RequestCardView({
   pending?: RequestPending;
   error?: string;
   arriving?: boolean;
+  inline?: boolean;
   target: ProposalTarget | null;
   onRespond: (response: AgentRequestResponse) => void;
   onApprove: () => void;
@@ -98,89 +100,78 @@ export function RequestCardView({
   const busy = !!pending;
   if (!payload)
     return (
-      <MessageCard icon={Hand} tone="attention" title={hiddenRequestTitle} arriving={arriving}>
-        <MessageCardBody>
-          <p className="text-xs text-muted-foreground">
-            {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
-          </p>
-        </MessageCardBody>
-      </MessageCard>
+      <RequestFrame inline={inline} icon={Hand} title={hiddenRequestTitle} arriving={arriving}>
+        <p className="text-xs text-muted-foreground">
+          {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
+        </p>
+      </RequestFrame>
     );
   if (payload.type === "proposal")
     return (
-      <MessageCard
+      <RequestFrame
+        inline={inline}
         icon={Lightbulb}
-        tone="attention"
         title={`${request.agent.name} proposes`}
         arriving={arriving}
       >
-        <MessageCardBody>
-          {request.proposal && target ? (
-            <ProposalPreview target={target} />
-          ) : (
-            <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
-          )}
-          {target && proposalTargetHidden(target) && (
-            <p className="text-xs text-muted-foreground">
-              You can’t open everything this changes, so you can’t approve it.
-            </p>
-          )}
-          <RequestError message={error} />
-          <div className="flex flex-wrap gap-2">
-            <PendingButton
-              type="button"
-              size="sm"
-              disabled={
-                busy ||
-                !request.proposal ||
-                !target ||
-                proposalTargetLoading(target) ||
-                proposalTargetHidden(target)
-              }
-              pending={pending?.kind === "approve"}
-              onClick={onApprove}
-            >
-              Approve
-            </PendingButton>
-            <PendingButton
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              pending={pending?.kind === "decline"}
-              onClick={onDecline}
-            >
-              Decline
-            </PendingButton>
-          </div>
-        </MessageCardBody>
-      </MessageCard>
+        {request.proposal && target ? (
+          <ProposalPreview target={target} />
+        ) : (
+          <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
+        )}
+        {target && proposalTargetHidden(target) && (
+          <p className="text-xs text-muted-foreground">
+            You can’t open everything this changes, so you can’t approve it.
+          </p>
+        )}
+        <RequestError message={error} />
+        <div className="flex flex-wrap gap-2">
+          <PendingButton
+            type="button"
+            size="sm"
+            disabled={
+              busy ||
+              !request.proposal ||
+              !target ||
+              proposalTargetLoading(target) ||
+              proposalTargetHidden(target)
+            }
+            pending={pending?.kind === "approve"}
+            onClick={onApprove}
+          >
+            Approve
+          </PendingButton>
+          <PendingButton
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            pending={pending?.kind === "decline"}
+            onClick={onDecline}
+          >
+            Decline
+          </PendingButton>
+        </div>
+      </RequestFrame>
     );
   return (
-    <MessageCard
+    <RequestFrame
+      inline={inline}
       icon={Hand}
-      tone="attention"
       title={payload.title}
       meta={deadline ? <Deadline deadline={deadline} /> : undefined}
       arriving={arriving}
     >
-      <MessageCardBody>
-        {payload.type === "approval" ? (
-          <ApprovalRequest
-            payload={payload}
-            pendingOptionId={pending?.kind === "option" ? pending.optionId : undefined}
-            onRespond={(optionId) => onRespond({ type: "approval", optionId })}
-          />
-        ) : (
-          <QuestionsRequest
-            key={request.id}
-            payload={payload}
-            pending={busy}
-            onSubmit={onRespond}
-          />
-        )}
-        <RequestError message={error} />
-      </MessageCardBody>
-    </MessageCard>
+      {payload.type === "approval" ? (
+        <ApprovalRequest
+          payload={payload}
+          pendingOptionId={pending?.kind === "option" ? pending.optionId : undefined}
+          onRespond={(optionId) => onRespond({ type: "approval", optionId })}
+        />
+      ) : (
+        <QuestionsRequest key={request.id} payload={payload} pending={busy} onSubmit={onRespond} />
+      )}
+      <RequestError message={error} />
+    </RequestFrame>
   );
 }

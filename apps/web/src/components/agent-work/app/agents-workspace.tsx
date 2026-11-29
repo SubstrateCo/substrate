@@ -29,6 +29,7 @@ type AgentsSearch = {
   agentId?: string;
   turnId?: string;
   itemId?: string;
+  attentionId?: string;
   messageId?: string;
   view?: AgentView;
   settings?: AgentSettingsPage;
@@ -78,6 +79,7 @@ export function AgentsWorkspace({
   agentId,
   turnId,
   itemId,
+  attentionId,
   messageId,
   view,
   settings,
@@ -85,6 +87,7 @@ export function AgentsWorkspace({
   agentId?: string;
   turnId?: string;
   itemId?: string;
+  attentionId?: string;
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
@@ -123,7 +126,14 @@ export function AgentsWorkspace({
       catalogState={catalogState}
       onRetryCatalog={retryCatalog}
       onCreate={() => setCreating(true)}
-      needsYou={<NeedsYou />}
+      needsYou={
+        <NeedsYou
+          agentAvatars={agents}
+          selectedId={attentionId}
+          onSelect={(id) => go({ attentionId: id })}
+          onBack={() => go({})}
+        />
+      }
       agent={
         selected && (
           <AgentPage

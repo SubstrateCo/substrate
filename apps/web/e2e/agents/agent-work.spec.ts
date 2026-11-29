@@ -175,7 +175,11 @@ test("the owner answers an agent's question from another window; members see onl
       .getByRole("img", { name: "Needs you", exact: true }),
   ).toBeVisible();
   await expect(inbox.page.getByRole("link", { name: "Agents, needs you" })).toBeVisible();
-  const needsYou = inbox.page.getByRole("list", { name: "Needs you" });
+  await inbox.page
+    .getByRole("list", { name: "Questions", exact: true })
+    .getByRole("button", { name: /Blue or green/ })
+    .click();
+  const needsYou = inbox.page.getByRole("region", { name: "Decision details", exact: true });
   await expect(needsYou.getByRole("link", { name: `In ${channel.name}` })).toBeVisible();
   await needsYou.getByRole("radio", { name: /Blue/ }).click();
   await needsYou.getByRole("button", { name: "Submit" }).click();
@@ -211,6 +215,11 @@ test("the owner approves an agent's deletion; the task is deleted only after app
 
   const approver = await client(owner);
   await visit(approver, undefined, "/agents");
+  await approver.page
+    .getByRole("list", { name: "Approvals", exact: true })
+    .getByRole("button")
+    .filter({ has: approver.page.getByRole("img", { name: agent.name, exact: true }) })
+    .click();
   const proposal = approver.page.getByRole("region", { name: `${agent.name} proposes` });
   await expect(proposal.getByText("Delete a task and its subtasks")).toBeVisible();
   await expect(proposal.getByRole("link", { name: title, exact: true })).toBeVisible();

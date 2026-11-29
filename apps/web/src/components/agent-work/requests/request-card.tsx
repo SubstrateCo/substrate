@@ -31,7 +31,13 @@ function pendingOf(input: RequestAction): RequestPending {
     : { kind: "answer" };
 }
 
-export function RequestCard({ request }: { request: AgentRequestView }) {
+export function RequestCard({
+  request,
+  inline = false,
+}: {
+  request: AgentRequestView;
+  inline?: boolean;
+}) {
   const { userId, organizationId } = useWorkspaceScope();
   const attempt = useRequestAction(userId, organizationId);
   const open = isOpenRequest(request);
@@ -56,6 +62,7 @@ export function RequestCard({ request }: { request: AgentRequestView }) {
     <Fold state="open">
       <RequestCardView
         request={request}
+        inline={inline}
         target={target}
         pending={pending}
         error={error}
