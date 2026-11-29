@@ -12,6 +12,9 @@ export type PageLayoutContextValue = {
   asideCovers: boolean;
   setHasAside: (hasAside: boolean) => void;
   registerPane: (pane: PagePane, element: HTMLDivElement | null) => void;
+  /** The phone section bar's action slot, where the content can place its own tools. */
+  mobileActions: HTMLElement | null;
+  setMobileActions: (element: HTMLElement | null) => void;
 };
 
 export const PageLayoutContext = createContext<PageLayoutContextValue | null>(null);
@@ -24,6 +27,11 @@ export function usePageLayout(component: string) {
 
 export function useAsideCovers() {
   return usePageLayout("useAsideCovers").asideCovers;
+}
+
+/** Whether the page shows a phone section bar that can hold the content's tools. */
+export function useMobileSectionActions() {
+  return Boolean(useContext(PageLayoutContext)?.mobileActions);
 }
 
 export function panelId(layoutId: string, pane: PagePane) {

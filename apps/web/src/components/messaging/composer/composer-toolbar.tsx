@@ -19,6 +19,8 @@ export function ComposerToolbar({
               type="button"
               size="icon-sm"
               variant="ghost"
+              // Phones keep the composer's row for emoji, files, and Send; Markdown still formats.
+              className="max-md:hidden"
               aria-label={label}
               aria-keyshortcuts={`Control+${key.toUpperCase()}`}
               disabled={pending}

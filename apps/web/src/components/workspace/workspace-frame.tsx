@@ -80,7 +80,9 @@ export function WorkspaceFrame({
         loading={!!organizationId && organization.isPending}
         onRetry={() => void organization.refetch()}
       >
-        {showSearch && <WorkspaceTools key={organizationId} organizationId={organizationId} />}
+        {showSearch && (
+          <WorkspaceTools key={organizationId} organizationId={organizationId} userId={userId} />
+        )}
         {children}
       </WorkspaceShell>
     </WorkspaceSearchProvider>

@@ -100,8 +100,12 @@ export function MobileWorkspaceNav({
       [`${previousWorkspace}:${previousAppPath}`]: previousLocation.search,
     }));
   }
-  const searchFor = (to: string) =>
-    to === appPath ? location.search : destinations[`${workspaceId}:${to}`];
+  // Tapping the app you are in returns to its start, as phone tab bars do. Other apps reopen
+  // where you left them.
+  const searchFor = (to: string) => {
+    if (to !== appPath) return destinations[`${workspaceId}:${to}`];
+    return workspaceId ? { workspaceId } : {};
+  };
   const primary = apps.filter(({ id }) => ["messages", "tasks", "agents"].includes(id));
   const secondaryActive =
     !primary.some((app) => pathname.startsWith(app.to)) &&

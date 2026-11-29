@@ -39,6 +39,10 @@ export function useTaskPanel({
         onSelectTask(id);
         setCreating(null);
       },
+      // A phone stays on the list after a new task, so the next one is one tap away.
+      added: () => {
+        setCreating(null);
+      },
       cancel: () => {
         setCreating(null);
       },

@@ -1,6 +1,6 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { SearchResultItem } from "./search-result";
 import { SearchResults } from "@/components/context/search/search-results";
@@ -48,7 +48,10 @@ export function WorkspaceSearch({
   onMore,
   onRetry,
   onClose,
+  people,
 }: {
+  /** Matching people and agents, shown first in All. */
+  people?: ReactNode;
   query: string;
   kind: SearchKind;
   kinds?: readonly SearchKind[];
@@ -141,6 +144,7 @@ export function WorkspaceSearch({
         <TabsContent value={kind} className="flex min-h-0 flex-col">
           <SearchResults
             query={query}
+            people={kind === "all" ? people : undefined}
             browsing={kind === "channel" && !query.trim()}
             filtered={kind !== "all"}
             joiningId={joiningId}

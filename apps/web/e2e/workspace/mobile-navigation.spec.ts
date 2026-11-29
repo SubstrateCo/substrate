@@ -33,6 +33,12 @@ test("phone app navigation is labelled, fits, and keeps the last place in each a
   await navigation.getByRole("link", { name: /^Messages/ }).tap();
   await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
   await expect(editor).toHaveText("Keep this draft while I check the tasks.");
+  // Tapping the app you are in returns to its start: Chat goes back to the conversation list.
+  await navigation.getByRole("link", { name: /^Messages/ }).tap();
+  await expect(
+    page.getByRole("complementary", { name: "Conversations", exact: true }),
+  ).toBeVisible();
+  await expect(editor).toBeHidden();
   await navigation.getByRole("link", { name: "Tasks", exact: true }).tap();
   await expect(page).toHaveURL(new RegExp(`projectId=${selectedProject.entityId}`));
   await navigation.getByRole("button", { name: "All apps", exact: true }).tap();

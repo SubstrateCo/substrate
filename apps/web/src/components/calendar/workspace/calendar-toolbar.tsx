@@ -72,14 +72,17 @@ export function CalendarToolbar({
       className="h-auto min-h-12 flex-wrap [&>div:last-child]:max-w-full [&>div:last-child]:shrink"
       actions={
         <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size={mobile ? "selection" : "sm"}
-            disabled={showsToday}
-            onClick={onToday}
-          >
-            Today
-          </Button>
+          {/* A phone shows Today only when it can move, so the range and its controls share a row. */}
+          {!(mobile && showsToday) && (
+            <Button
+              variant="outline"
+              size={mobile ? "selection" : "sm"}
+              disabled={showsToday}
+              onClick={onToday}
+            >
+              Today
+            </Button>
+          )}
           <div role="group" aria-label="Change period" className="flex gap-0.5">
             <StepButton
               label={`Previous ${unit}`}

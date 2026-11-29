@@ -20,6 +20,7 @@ import { actionRow, RowAction, RowActions } from "@/components/layout/row-action
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -56,13 +57,18 @@ export function ProjectSidebar({
   createButtonRef?: Ref<HTMLButtonElement>;
 }) {
   const phase = listPhase({ items: projects, loading, error });
+  const selected = [...projects, ...archivedProjects].find(
+    (project) => project.entityId === selectedId,
+  );
   return (
     <PageSidebar
       aria-label="Projects"
       mobileNavigation={
+        // The selected project names the bar, so the project needs no header row of its own.
         <MobileSectionNav
           label="Projects"
-          current="Projects"
+          current={selected?.name ?? "Projects"}
+          icon={selected && <ProjectIcon image={selected.image} />}
           items={[
             ...projects.map((project) => ({
               key: project.entityId,
@@ -79,21 +85,29 @@ export function ProjectSidebar({
               link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
             })),
           ]}
+          menuFooter={
+            <DropdownMenuItem onSelect={onCreate}>
+              <Plus aria-hidden="true" />
+              New project
+            </DropdownMenuItem>
+          }
           actions={
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  ref={createButtonRef}
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="New project"
-                  onClick={onCreate}
-                >
-                  <Plus aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>New project</TooltipContent>
-            </Tooltip>
+            !selected && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    ref={createButtonRef}
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="New project"
+                    onClick={onCreate}
+                  >
+                    <Plus aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>New project</TooltipContent>
+              </Tooltip>
+            )
           }
         />
       }

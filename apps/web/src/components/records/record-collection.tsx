@@ -257,7 +257,7 @@ export function RecordCollection({
               type="search"
               aria-label={`Search ${kind}`}
               placeholder={`Search ${kind}`}
-              className="w-full min-w-0 sm:w-72"
+              className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);

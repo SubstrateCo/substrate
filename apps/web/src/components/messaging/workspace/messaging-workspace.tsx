@@ -17,6 +17,7 @@ import {
   MessagingWorkspace as MessagingWorkspaceView,
   WorkspaceLoading,
 } from "@/components/messaging/workspace/messaging-workspace-view";
+import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
 import { AppAvailability } from "@/components/workspace/app-availability";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -24,11 +25,9 @@ import { lastViewed, preferences, usePreference } from "@/lib/device-preferences
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/read-state";
-import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 import { Unlink } from "lucide-react";
 import { toast } from "sonner";
 
@@ -66,6 +65,13 @@ export function MessagingWorkspace({
   const [sidebarOpen, setSidebarOpen] = useState(
     () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
   );
+  // Tapping Chat again inside a conversation leaves it, so the phone returns to the list.
+  const [shownConversationId, setShownConversationId] = useState(conversationId);
+  if (shownConversationId !== conversationId) {
+    setShownConversationId(conversationId);
+    if (shownConversationId && !conversationId && window.matchMedia("(max-width: 767px)").matches)
+      setSidebarOpen(true);
+  }
   const open = (id: string) => {
     void navigate({
       to: "/messages",
@@ -234,14 +240,4 @@ function useUnlistedSelection(
   });
   const selecting = !listed && (conversations.isPending || selection.isPending);
   return { listed, selection, selecting };
-}
-
-function useDirectMessageTargets(organizationId: string, userId: string) {
-  const workspacePeople = useQuery(workspacePeopleQueryOptions(organizationId));
-  const people = (workspacePeople.data ?? []).filter((person) => person.id !== userId);
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const agents = (catalog.data?.agents ?? [])
-    .filter((agent) => agent.enabled)
-    .map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }));
-  return { people, agents };
 }

@@ -18,6 +18,9 @@ import { actorIdentity, actorLabel } from "@/lib/actors/identity";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { Compass, MessageCircle, Plus, Users } from "lucide-react";
 
+// Section tools stay small beside a label, but a finger needs a larger target.
+const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
+
 type Choice =
   | { kind: "create"; conversation: Conversation["kind"] }
   | { kind: "person"; person: PickerPerson }
@@ -38,7 +41,7 @@ function SectionAction({
         <Button
           size="icon-xs"
           variant="ghost"
-          className="[&_svg:not([class*='size-'])]:size-3.5"
+          className={sectionActionClass}
           aria-label={label}
           onClick={onClick}
         >
@@ -124,7 +127,7 @@ export function DirectMessageCreateMenu({
               ref={trigger}
               size="icon-xs"
               variant="ghost"
-              className="[&_svg:not([class*='size-'])]:size-3.5"
+              className={sectionActionClass}
               aria-label="New message"
             >
               <Plus />

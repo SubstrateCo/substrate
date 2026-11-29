@@ -31,6 +31,7 @@ export function PageLayout({
 }) {
   const parent = useContext(PageLayoutContext);
   const [hasAside, setHasAside] = useState(false);
+  const [mobileActions, setMobileActions] = useState<HTMLElement | null>(null);
   const wide = useMediaQuery("(min-width: 1024px)");
   const panes = useRef(new Map<PagePane, HTMLDivElement>());
   const registerPane = (pane: PagePane, element: HTMLDivElement | null) => {
@@ -47,6 +48,8 @@ export function PageLayout({
     asideCovers: !wide,
     setHasAside,
     registerPane,
+    mobileActions,
+    setMobileActions,
   };
   const saveWidths = (layout: Layout, meta: LayoutChangedMeta) => {
     if (!meta.isUserInteraction) return;
