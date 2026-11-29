@@ -82,7 +82,7 @@ export function AlertSettings({
       title="Alerts"
       description={
         mobile
-          ? "Alerts are system notifications in the desktop app. These settings apply across your devices. Every item stays in your notification feed, even when alerts are off."
+          ? "Alerts are system notifications in the desktop app and on devices with push notifications on. These settings apply across your devices. Every item stays in your notification feed, even when alerts are off."
           : "Alerts are system notifications on this computer. Every item stays in your notification feed, even when alerts are off."
       }
     >

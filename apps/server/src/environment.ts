@@ -106,8 +106,25 @@ const variables = z
       .string()
       .regex(/^[A-Za-z0-9.-]{1,64}$/, "Use a tenant ID, a domain, or common.")
       .default("common"),
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_SUBJECT: z
+      .string()
+      .refine(
+        (value) => value.startsWith("mailto:") || URL.parse(value)?.protocol === "https:",
+        "Use a mailto: address or an HTTPS URL.",
+      )
+      .optional(),
   })
   .superRefine((env, ctx) => {
+    const vapid = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] as const;
+    if (vapid.some((key) => env[key]) && !vapid.every((key) => env[key]))
+      for (const key of vapid.filter((key) => !env[key]))
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: `Set ${vapid.join(", ")} together.`,
+        });
     for (const [user, password] of [
       ["SMTP_USER", "SMTP_PASSWORD"],
       ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
@@ -176,6 +193,14 @@ const variables = z
       realtimeChannel: env.REALTIME_CHANNEL,
       windowsDownloadURL: env.SUBSTRATE_WINDOWS_DOWNLOAD_URL,
       macDownloadURL: env.SUBSTRATE_MAC_DOWNLOAD_URL,
+      push:
+        env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+          ? {
+              publicKey: env.VAPID_PUBLIC_KEY,
+              privateKey: env.VAPID_PRIVATE_KEY,
+              subject: env.VAPID_SUBJECT,
+            }
+          : undefined,
       calendarProviders: {
         google:
           env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET

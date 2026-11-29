@@ -25,6 +25,7 @@ import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createSharpImageCodec } from "./v1/files/image";
 import { createSharingMail } from "./v1/messaging/sharing-mail";
+import { createPush } from "./v1/notifications/push";
 import { createOutboxRelay } from "./v1/realtime/outbox-relay";
 import { createRedisPublisher } from "./v1/realtime/publisher";
 import { createRealtimeRoutes } from "./v1/realtime/routes";
@@ -51,8 +52,12 @@ const publish = createCommittedPublisher({
     return refresh.publish(hints, stored);
   },
   sharingMail: { trigger: () => sharingMail.worker.trigger() },
+  push: { trigger: () => push?.worker.trigger() },
 });
 const sharingMail = createSharingMail({ db, mail, publish });
+const push = environment.push
+  ? createPush({ db, config: environment.push, webURL: environment.webURL })
+  : undefined;
 const auth = createAuth({ db, mail, publish, realtime: createAuthPublisher(db, publish) });
 const storage = createS3Storage();
 const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
@@ -74,6 +79,7 @@ const services = createServices({
     triggerSync: () => calendarSync.worker.trigger(),
   },
   googleLink: createGoogleLinkTickets(auth, { apiURL: environment.apiURL }),
+  pushPublicKey: environment.push?.publicKey,
 });
 const scopes = createScopes({
   api: createSessionApi(auth.api),
@@ -96,6 +102,7 @@ const app = createApp({
 });
 await realtime.start();
 const stopSharingMail = sharingMail.start();
+const stopPush = push?.start() ?? (async () => {});
 const stopCalendarSync = calendarSync.start();
 const stopOutboxRelay = outboxRelay.start();
 const server = Bun.serve({
@@ -170,6 +177,7 @@ function shutdown() {
   void server
     .stop(true)
     .then(() => stopSharingMail())
+    .then(() => stopPush())
     .then(() => stopCalendarSync())
     .then(() => stopOutboxRelay())
     .then(() => refresh.close())

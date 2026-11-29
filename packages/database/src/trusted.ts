@@ -16,6 +16,14 @@ export {
 } from "./core/outbox/outbox";
 export type { RealtimeChange } from "./core/outbox/schema";
 export { pruneRecords } from "./maintenance";
+export {
+  claimPushes,
+  finishPush,
+  forgetPushSubscription,
+  loadPushDelivery,
+  type ClaimedPush,
+  type PushDelivery,
+} from "./features/notifications/push";
 export { sweepAgentLeases } from "./features/agent-work/host/sweep";
 export { fireRoutines } from "./features/agent-work/routines/scheduler";
 export { migrateDatabase } from "./migrations";

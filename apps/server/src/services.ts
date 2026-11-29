@@ -32,6 +32,7 @@ import { createMcpService } from "./v1/mcp/service";
 import { createReadService } from "./v1/messaging/read-service";
 import { createMessagingService } from "./v1/messaging/service";
 import { createSharingService } from "./v1/messaging/sharing-service";
+import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createTablesService } from "./v1/tables/service";
@@ -46,6 +47,7 @@ export function createServices(deps: {
   desktop: DesktopConfig;
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
+  pushPublicKey?: string;
 }) {
   const repository = createStorageRepository(deps.db);
   return {
@@ -89,6 +91,7 @@ export function createServices(deps: {
     mcp: createMcpService(deps),
     organizations: createOrganizationService(deps),
     notificationPreferences: createNotificationPreferencesService(deps),
+    push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
   };
 }
 export type Services = ReturnType<typeof createServices>;

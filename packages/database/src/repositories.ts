@@ -41,6 +41,7 @@ import {
   accountNotificationRepository,
   notificationPreferencesRepository,
 } from "./features/notifications/preferences";
+import { pushSubscriptionRepository } from "./features/notifications/push";
 import { createFeedRepository } from "./features/notifications/service";
 import { projectRepository } from "./features/projects/repository";
 import { tablesRepository } from "./features/tables/repository";
@@ -330,6 +331,12 @@ export function createRepositories(
               await ownerSession(tx, identity);
               return work(accountNotificationRepository(tx, owner.userId));
             }),
+        ),
+        push: commitWrites(pushSubscriptionRepository(db, owner.userId), [], (work) =>
+          commit(db, async (tx) => {
+            await ownerSession(tx, identity);
+            return work(pushSubscriptionRepository(tx, owner.userId));
+          }),
         ),
         agents: commitWrites(agents, ["list"], (work) =>
           commit(db, async (tx) => {

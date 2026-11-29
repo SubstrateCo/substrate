@@ -7,6 +7,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -26,6 +27,9 @@ export const notifications = pgTable(
     messageId: uuid("message_id").references(() => messagingMessages.id, { onDelete: "cascade" }),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    /** When Web Push should next try this row. Null when no push is pending. */
+    pushDueAt: timestamp("push_due_at", { withTimezone: true }),
+    pushAttempts: integer("push_attempts").default(0).notNull(),
   },
   (table) => [
     foreignKey({
@@ -57,5 +61,8 @@ export const notifications = pgTable(
     index("notification_entity_idx")
       .on(table.organizationId, table.entityId)
       .where(sql`${table.entityId} IS NOT NULL`),
+    index("notification_push_due_idx")
+      .on(table.pushDueAt)
+      .where(sql`${table.pushDueAt} IS NOT NULL`),
   ],
 );

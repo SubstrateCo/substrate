@@ -47,6 +47,8 @@ export const queryKeys = {
       "conversation",
       conversationId,
     ] as const,
+  // This browser's push subscription, which only this browser knows.
+  pushState: (userId: string) => [...queryKeys.user(userId), "push-state"] as const,
   allHarnessModels: (userId: string) => [...queryKeys.user(userId), "harness-models"] as const,
   harnessModels: (userId: string, organizationId: string, harness: string, agentId?: string) =>
     [...queryKeys.allHarnessModels(userId), organizationId, harness, agentId ?? ""] as const,

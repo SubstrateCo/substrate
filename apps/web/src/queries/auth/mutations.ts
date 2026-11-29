@@ -6,6 +6,7 @@ import { authClient } from "@/api/auth/client";
 import { authError } from "@/api/auth/error";
 import { isDesktop } from "@/lib/desktop/auth";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
+import { disablePush } from "@/lib/push/browser";
 
 export function useEmailLogin() {
   const client = useQueryClient();
@@ -87,6 +88,8 @@ export function useSignOut() {
         client,
         async () => {
           if (desktop) return window.signOut!();
+          // The next account in this browser must turn push on itself.
+          await disablePush().catch(() => {});
           const result = await authClient.signOut();
           if (result.error) throw authError(result.error);
         },

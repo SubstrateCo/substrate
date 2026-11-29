@@ -28,6 +28,9 @@
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
 		@unhashed not path /assets/*
 		header @unhashed Cache-Control no-cache
+		# Go's built-in MIME table does not list web app manifests.
+		@manifest path *.webmanifest
+		header @manifest Content-Type application/manifest+json
 
 		# Extensionless workspace routes use SPA history. Missing assets stay 404.
 		@route {

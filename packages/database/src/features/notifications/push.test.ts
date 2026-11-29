@@ -1,0 +1,122 @@
+import { session } from "../../core/authentication/schema";
+import { AccessDeniedError } from "../../errors";
+import { createRepositories } from "../../repositories";
+import { setupDatabase } from "../../testing/database";
+import { rejection } from "../../testing/rejection";
+import { notificationWorkspacePreferences } from "./preferences.schema";
+import { claimPushes, finishPush, loadPushDelivery, pushAttemptLimit } from "./push";
+import { pushSubscriptions } from "./push.schema";
+import { notifications } from "./schema";
+import { expect, test } from "bun:test";
+import { eq, sql } from "drizzle-orm";
+
+const f = setupDatabase();
+const webURL = "https://app.example.com/";
+const keys = { p256dh: "BPublicKey", auth: "secret" };
+const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`;
+
+async function signIn(userId: string, id = `${userId}-session`, expiresIn = 60 * 60_000) {
+  await f.db.insert(session).values({
+    id,
+    userId,
+    token: `${id}-token`,
+    expiresAt: new Date(Date.now() + expiresIn),
+  });
+  return id;
+}
+const push = async (userId: string) =>
+  (await createRepositories(f.db).forOwnerSession({ userId })).push;
+
+async function messageBob() {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const sent = await alice.sendMessage(dm.id, "Ready to ship");
+  return { dm, sent };
+}
+
+test("a new unread notification is claimed for one push attempt at a time", async () => {
+  const { sent } = await messageBob();
+  const [claimed, ...rest] = await claimPushes(f.db);
+  expect(rest).toEqual([]);
+  expect(claimed).toMatchObject({ attempt: 1, organizationId: f.orgA, userId: "bob" });
+  const [row] = await f.db.select().from(notifications).where(eq(notifications.messageId, sent.id));
+  expect(row!.id).toBe(claimed!.id);
+  expect(await claimPushes(f.db)).toEqual([]);
+});
+
+test("a delivery is read as the recipient sees it and goes to their live sessions only", async () => {
+  const { dm, sent } = await messageBob();
+  const live = await signIn("bob");
+  const expired = await signIn("bob", "bob-old", -60_000);
+  await (await push("bob")).save(live, { endpoint: endpoint("live"), keys });
+  await (await push("bob")).save(expired, { endpoint: endpoint("expired"), keys });
+  const [claimed] = await claimPushes(f.db);
+  const delivery = await loadPushDelivery(f.db, claimed!, webURL);
+  expect(delivery).toEqual({
+    payload: {
+      title: "New message",
+      body: "Open Substrate to see it.",
+      url: `${webURL}messages?workspaceId=${f.orgA}&conversationId=${dm.id}&messageId=${sent.id}`,
+      tag: `conversation:${dm.id}`,
+    },
+    urgency: "normal",
+    subscriptions: [{ endpoint: endpoint("live"), ...keys }],
+  });
+});
+
+test("muted, read and expired notifications send nothing", async () => {
+  await messageBob();
+  await (await push("bob")).save(await signIn("bob"), { endpoint: endpoint("bob"), keys });
+  await f.db.insert(notificationWorkspacePreferences).values({
+    organizationId: f.orgA,
+    userId: "bob",
+    mutedUntil: new Date(Date.now() + 60 * 60_000),
+  });
+  const [muted] = await claimPushes(f.db);
+  expect(await loadPushDelivery(f.db, muted!, webURL)).toBeNull();
+
+  await f.db.update(notifications).set({ pushDueAt: sql`now()`, readAt: sql`now()` });
+  expect(await claimPushes(f.db)).toEqual([]);
+  await f.db.update(notifications).set({
+    readAt: null,
+    pushDueAt: sql`now()`,
+    createdAt: sql`now() - interval '16 minutes'`,
+  });
+  expect(await claimPushes(f.db)).toEqual([]);
+  expect((await f.db.select().from(notifications))[0]!.pushDueAt).toBeNull();
+});
+
+test("a failed attempt retries later until the attempt limit, and a stale finish changes nothing", async () => {
+  await messageBob();
+  const [first] = await claimPushes(f.db);
+  await finishPush(f.db, first!, true);
+  const [retrying] = await f.db.select().from(notifications);
+  expect(retrying!.pushDueAt!.getTime()).toBeGreaterThan(Date.now());
+
+  await f.db.update(notifications).set({ pushDueAt: sql`now()` });
+  const [second] = await claimPushes(f.db);
+  await finishPush(f.db, first!, false);
+  expect((await f.db.select().from(notifications))[0]!.pushDueAt).not.toBeNull();
+  await f.db.update(notifications).set({ pushAttempts: pushAttemptLimit });
+  await finishPush(f.db, { id: second!.id, attempt: pushAttemptLimit }, true);
+  expect((await f.db.select().from(notifications))[0]!.pushDueAt).toBeNull();
+});
+
+test("a browser belongs to the last account that saved it, and signing out removes it", async () => {
+  await f.verifyEmails();
+  const bobSession = await signIn("bob");
+  const aliceSession = await signIn("alice");
+  await (await push("bob")).save(bobSession, { endpoint: endpoint("shared"), keys });
+  await (await push("alice")).save(aliceSession, { endpoint: endpoint("shared"), keys });
+  expect(await f.db.select({ userId: pushSubscriptions.userId }).from(pushSubscriptions)).toEqual([
+    { userId: "alice" },
+  ]);
+  await (await push("bob")).remove(endpoint("shared"));
+  expect(await f.db.select().from(pushSubscriptions)).toHaveLength(1);
+  expect(
+    await rejection((await push("bob")).save(aliceSession, { endpoint: endpoint("x"), keys })),
+  ).toBeInstanceOf(AccessDeniedError);
+  await f.db.delete(session).where(eq(session.id, aliceSession));
+  expect(await f.db.select().from(pushSubscriptions)).toEqual([]);
+});

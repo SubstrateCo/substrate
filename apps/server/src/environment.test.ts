@@ -177,6 +177,28 @@ describe("server environment", () => {
     );
   });
 
+  test("Web Push keys come as a set and enable push only when complete", () => {
+    const vapid = {
+      VAPID_PUBLIC_KEY: "public",
+      VAPID_PRIVATE_KEY: "private",
+      VAPID_SUBJECT: "https://substrate.example",
+    };
+    expect(parse({}).push).toBeUndefined();
+    for (const key of Object.keys(vapid))
+      expect(() => parse({ ...vapid, [key]: "" })).toThrow("together");
+    expect(parse(vapid).push).toEqual({
+      publicKey: "public",
+      privateKey: "private",
+      subject: "https://substrate.example",
+    });
+    expect(parse({ ...vapid, VAPID_SUBJECT: "mailto:ops@substrate.example" }).push?.subject).toBe(
+      "mailto:ops@substrate.example",
+    );
+    expect(() => parse({ ...vapid, VAPID_SUBJECT: "http://substrate.example" })).toThrow(
+      "VAPID_SUBJECT",
+    );
+  });
+
   test.each([
     ["SUBSTRATE_WINDOWS_DOWNLOAD_URL", "windowsDownloadURL"],
     ["SUBSTRATE_MAC_DOWNLOAD_URL", "macDownloadURL"],

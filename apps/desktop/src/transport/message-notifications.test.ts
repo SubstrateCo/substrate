@@ -1,11 +1,10 @@
+import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
+
 import {
-  alertText,
   createMessageNotifications,
-  noticeURL,
   type AlertPreferences,
   type MessageNotice,
   type NativeAlert,
-  type NoticeTarget,
 } from "./message-notifications.ts";
 import { expect, test } from "bun:test";
 
@@ -304,29 +303,6 @@ test("alerts follow the account's sound, flash and preview settings", async () =
   state.rows = [notice("next", { conversationId: "c2", createdAt: "2026-01-01T00:00:02.000Z" })];
   await notifications.reconcile();
   expect(state.shown[1]!.alert).toMatchObject({ silent: false, flash: "always" });
-});
-
-test("clicked alerts open the message, the task, or the feed in their workspace", () => {
-  const base = "substrate://app/";
-  const organizationId = "org";
-  expect(
-    noticeURL({ kind: "message", organizationId, conversationId: "c", messageId: "m" }, base),
-  ).toBe("substrate://app/messages?workspaceId=org&conversationId=c&messageId=m");
-  expect(
-    noticeURL({ kind: "task", organizationId, projectEntityId: "p", taskEntityId: "t" }, base),
-  ).toBe("substrate://app/tasks?workspaceId=org&projectId=p&taskId=t");
-  expect(noticeURL({ kind: "feed", organizationId }, base)).toBe(
-    "substrate://app/notifications?workspaceId=org",
-  );
-});
-
-test("hidden previews never show names or message text", () => {
-  const row = notice("one");
-  expect(alertText(row, 1, "hidden")).toEqual({
-    title: "New message",
-    body: "Open Substrate to see it.",
-  });
-  expect(alertText(row, 3, "sender")).toEqual({ title: "3 new in Launch", body: "From Maya" });
 });
 
 test("a failed initial feed read recovers quietly, then alerts for new arrivals", async () => {

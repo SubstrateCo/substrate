@@ -2,6 +2,7 @@ import {
   agentWorkChangeChannel,
   type AgentWorkChange,
 } from "@substrate/contracts/agent-work/desktop";
+import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 import { realtimeEventChannel, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { createAgentWorkService } from "../agents/service.ts";
@@ -18,7 +19,6 @@ import { readCalendarFeed } from "../transport/calendar-feed.ts";
 import {
   createMessageNotifications,
   type NativeAlert,
-  type NoticeTarget,
 } from "../transport/message-notifications.ts";
 import { readAlertPreferences, readNotificationFeed } from "../transport/notification-feed.ts";
 import { createRealtimeController } from "../transport/realtime-controller.ts";

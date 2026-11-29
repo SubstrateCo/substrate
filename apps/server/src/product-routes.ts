@@ -21,6 +21,7 @@ import { createMcpRoutes } from "./v1/mcp/routes";
 import { createReadRoutes } from "./v1/messaging/read-routes";
 import { createMessagingRoutes } from "./v1/messaging/routes";
 import { createSharingRoutes } from "./v1/messaging/sharing-routes";
+import { createPushRoutes } from "./v1/notifications/push-routes";
 import { createNotificationPreferencesRoutes } from "./v1/notifications/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
 import { createTablesRoutes } from "./v1/tables/routes";
@@ -35,6 +36,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
       "/notifications",
       createNotificationPreferencesRoutes(services.notificationPreferences, scopes),
     )
+    .route("/notifications/push", createPushRoutes(services.push, scopes))
     .route("/files/pictures", createPictureRoutes(services.pictures, scopes))
     .route("/files/attachments", createAttachmentRoutes(services.attachments, scopes))
     .route("/files", createFilesRoutes(services.files, scopes))

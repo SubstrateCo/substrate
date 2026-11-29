@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ export function UserMenu({
               </Link>
             </Button>
           )}
+          <InstallAppButton onClick={close} />
         </div>
         <Separator />
         <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-2">

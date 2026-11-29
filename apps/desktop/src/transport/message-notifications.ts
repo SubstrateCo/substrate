@@ -1,29 +1,22 @@
+import {
+  alertText,
+  noticeTarget,
+  type NoticeRow,
+  type NoticeTarget,
+} from "@substrate/contracts/notifications/notice";
 import type {
   AccountNotificationPreferences,
   NotificationFlashMode,
 } from "@substrate/contracts/notifications/preferences";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
-export interface MessageNotice {
+export interface MessageNotice extends NoticeRow {
   id: string;
-  kind: string;
   createdAt: string;
   readAt: string | null;
   alert: boolean;
-  messageId: string | null;
-  conversationId: string | null;
-  entityId: string | null;
-  projectEntityId: string | null;
-  title: string;
-  actorName: string | null;
-  excerpt: string | null;
-  sourceName: string | null;
 }
 export type AlertPreferences = Pick<AccountNotificationPreferences, "preview" | "sound" | "flash">;
-export type NoticeTarget =
-  | { kind: "message"; organizationId: string; conversationId: string; messageId: string }
-  | { kind: "task"; organizationId: string; projectEntityId: string; taskEntityId: string }
-  | { kind: "feed"; organizationId: string };
 export interface NativeAlert {
   title: string;
   body: string;
@@ -38,57 +31,6 @@ const soundWindow = 10_000;
 
 const groupOf = (row: MessageNotice) =>
   row.conversationId ? `conversation:${row.conversationId}` : `entity:${row.entityId}`;
-
-function targetOf(row: MessageNotice, organizationId: string): NoticeTarget | null {
-  if (row.conversationId && row.messageId && ["message", "mention", "reply"].includes(row.kind))
-    return {
-      kind: "message",
-      organizationId,
-      conversationId: row.conversationId,
-      messageId: row.messageId,
-    };
-  if (row.kind === "assignment" && row.entityId && row.projectEntityId)
-    return {
-      kind: "task",
-      organizationId,
-      projectEntityId: row.projectEntityId,
-      taskEntityId: row.entityId,
-    };
-  return null;
-}
-
-export function noticeURL(target: NoticeTarget, rendererURL: string) {
-  const paths = { message: "/messages", task: "/tasks", feed: "/notifications" };
-  const destination = new URL(paths[target.kind], rendererURL);
-  destination.searchParams.set("workspaceId", target.organizationId);
-  if (target.kind === "message") {
-    destination.searchParams.set("conversationId", target.conversationId);
-    destination.searchParams.set("messageId", target.messageId);
-  } else if (target.kind === "task") {
-    destination.searchParams.set("projectId", target.projectEntityId);
-    destination.searchParams.set("taskId", target.taskEntityId);
-  }
-  return destination.href;
-}
-
-function alertTitle(row: MessageNotice, count: number, hidden: boolean) {
-  if (count > 1)
-    return hidden
-      ? `${count} new notifications`
-      : `${count} new in ${row.sourceName ?? "Substrate"}`;
-  if (row.kind === "assignment")
-    return hidden ? "Task assigned to you" : `Task assigned: ${row.title}`;
-  if (hidden || !row.sourceName) return row.title;
-  return `${row.title} in ${row.sourceName}`;
-}
-
-export function alertText(row: MessageNotice, count: number, preview: AlertPreferences["preview"]) {
-  const title = alertTitle(row, count, preview === "hidden");
-  if (preview === "hidden") return { title, body: "Open Substrate to see it." };
-  const sender = row.actorName ?? "Someone";
-  if (preview === "sender" || !row.excerpt) return { title, body: `From ${sender}` };
-  return { title, body: `${sender}: ${row.excerpt}` };
-}
 
 export function createMessageNotifications(options: {
   read(organizationId: string): Promise<MessageNotice[]>;
@@ -168,7 +110,7 @@ export function createMessageNotifications(options: {
     initialized = true;
     if (!since) return;
     const missed = rows.filter(
-      (row) => row.alert && !row.readAt && row.createdAt > since && targetOf(row, id),
+      (row) => row.alert && !row.readAt && row.createdAt > since && noticeTarget(row, id),
     );
     if (missed.length) summary(id, epoch, new Set(missed.map((row) => row.id)));
   }
@@ -218,7 +160,7 @@ export function createMessageNotifications(options: {
         const arrivals = [...rows]
           .reverse()
           .filter((row) => !seen.has(row.id) && row.createdAt >= newest)
-          .filter((row) => row.alert && !row.readAt && targetOf(row, id));
+          .filter((row) => row.alert && !row.readAt && noticeTarget(row, id));
         shownAt = shownAt.filter((at) => now() - at < burstWindow);
         const burst =
           new Set(arrivals.map(groupOf)).size > burstLimit ||
@@ -245,7 +187,7 @@ export function createMessageNotifications(options: {
               summary(id, epoch, ids);
               continue;
             }
-            const target = targetOf(row, id)!;
+            const target = noticeTarget(row, id)!;
             display(key, ids, alertText(row, ids.size, preferences.preview), async () => {
               if (!current(epoch)) return;
               const latest = await options.read(id);

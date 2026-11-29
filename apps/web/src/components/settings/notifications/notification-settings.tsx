@@ -6,11 +6,13 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 
 import { AlertAppearanceSettings, AlertSettings } from "./notification-sections";
+import { PushSettings } from "./push-settings";
 import { WorkspaceNotificationSettings } from "./workspace-notification-settings";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
+import { isDesktop } from "@/lib/desktop/auth";
 import { localTimeZone } from "@/lib/format/date";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -75,6 +77,7 @@ export function NotificationSettings({
             />
           </>
         )}
+        {!isDesktop() && <PushSettings userId={userId} />}
         {organizationId && (
           <WorkspaceNotificationSettings userId={userId} organizationId={organizationId} />
         )}

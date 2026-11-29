@@ -7,6 +7,7 @@ import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/scr
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import { desktopSettingsChannel } from "@substrate/contracts/desktop/window";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
+import { noticeURL } from "@substrate/contracts/notifications/notice";
 import { realtimeChannel } from "@substrate/contracts/realtime";
 import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
 
@@ -30,7 +31,6 @@ import { registerWindowBridge } from "./shell/title-bar.ts";
 import { trustedSender } from "./shell/trusted-sender.ts";
 import { createShellWindow, configurePermissions } from "./shell/window.ts";
 import { desktopAPITransport } from "./transport/api-transport.ts";
-import { noticeURL } from "./transport/message-notifications.ts";
 import { configureProtocols } from "./transport/protocols.ts";
 import { publicConfigSchema, resolvePublicConfig } from "./transport/public-config.ts";
 import { emitToRenderer } from "./transport/realtime-events.ts";

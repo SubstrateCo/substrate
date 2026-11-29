@@ -46,9 +46,12 @@ export async function notify(
     return named ? [sql`WHEN ${named} THEN ${group.kind}::text`] : [];
   });
   const kind = matches.length ? sql<Kind>`CASE ${sql.join(matches, sql` `)} END` : sql<Kind>`NULL`;
-  // Insert-select lists every column in table order. The id and creation time repeat the column
-  // defaults. The joins use unique keys, so each actor is one row; the unique event key keeps
-  // one alert per recipient.
+  // Insert-select lists every column in table order. The id, creation time and push attempts
+  // repeat the column defaults. The joins use unique keys, so each actor is one row; the unique
+  // event key keeps one alert per recipient. Only unread rows wait for Web Push.
+  const readAt = seenBy.length
+    ? sql<Date | null>`CASE WHEN ${inArray(actors.entityId, seenBy)} THEN now() END`
+    : sql<Date | null>`NULL::timestamptz`;
   const candidates = ctx.db
     .select({
       id: sql<string>`uuidv7()`.as("id"),
@@ -62,11 +65,10 @@ export async function notify(
       messageId: sql<string | null>`${"messageId" in target ? target.messageId : null}::uuid`.as(
         "message_id",
       ),
-      readAt: (seenBy.length
-        ? sql<Date | null>`CASE WHEN ${inArray(actors.entityId, seenBy)} THEN now() END`
-        : sql<Date | null>`NULL::timestamptz`
-      ).as("read_at"),
+      readAt: readAt.as("read_at"),
       createdAt: sql<Date>`now()`.as("created_at"),
+      pushDueAt: sql<Date | null>`CASE WHEN ${readAt} IS NULL THEN now() END`.as("push_due_at"),
+      pushAttempts: sql<number>`0`.as("push_attempts"),
     })
     .from(actors)
     .innerJoin(user, and(eq(user.id, actors.userId), eq(user.emailVerified, true)))

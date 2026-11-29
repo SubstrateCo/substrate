@@ -1,7 +1,9 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-update-notice";
+import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
+import { usePushSync } from "@/hooks/use-push-sync";
 import { requireVerifiedSession } from "@/route-guards/auth";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -19,12 +21,14 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const { session } = Route.useRouteContext();
+  usePushSync(session.user.id);
   return (
     <RealtimeConnection
       userId={session.user.id}
       organizationId={session.session.activeOrganizationId ?? null}
     >
       <DesktopUpdateNotice />
+      <InstallAppNotice />
       <Outlet />
     </RealtimeConnection>
   );

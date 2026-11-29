@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ mode }) => {
   const env: { SUBSTRATE_WEB_URL?: string; SUBSTRATE_API_URL?: string } = loadEnv(
@@ -40,6 +41,38 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       tanstackRouter({ target: "react", autoCodeSplitting: true }),
       react({ compiler: true }),
+      VitePWA({
+        strategies: "injectManifest",
+        srcDir: "src/service-worker",
+        filename: "sw.ts",
+        // The app registers the worker itself, and only outside the desktop app.
+        injectRegister: false,
+        registerType: "autoUpdate",
+        injectManifest: {
+          globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
+          globIgnores: ["overlay.html"],
+        },
+        manifest: {
+          name: "Substrate",
+          short_name: "Substrate",
+          description: "Messages, tasks, agents and CRM in one workspace.",
+          start_url: "/messages",
+          scope: "/",
+          display: "standalone",
+          theme_color: "#195daa",
+          background_color: "#ffffff",
+          icons: [
+            { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
+            { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
+            {
+              src: "/pwa-maskable-512x512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "maskable",
+            },
+          ],
+        },
+      }),
     ],
   };
 });

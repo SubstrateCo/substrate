@@ -50,6 +50,13 @@
       "when": 1795888020689,
       "tag": "0006_interfaces",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795911062000,
+      "tag": "0007_web_push",
+      "breakpoints": true
     }
   ]
 }

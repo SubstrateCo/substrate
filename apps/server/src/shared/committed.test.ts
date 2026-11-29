@@ -3,9 +3,10 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import { createCommittedPublisher } from "./committed";
 import { expect, test } from "bun:test";
 
-test("committed publishing preserves the result and only triggers requested mail", async () => {
+test("committed publishing preserves the result and only triggers requested mail and push", async () => {
   const published: RealtimeHint[][] = [];
   let triggers = 0;
+  let pushes = 0;
   const publish = createCommittedPublisher({
     publish: async (hints) => {
       published.push(hints);
@@ -13,6 +14,11 @@ test("committed publishing preserves the result and only triggers requested mail
     sharingMail: {
       trigger: () => {
         triggers++;
+      },
+    },
+    push: {
+      trigger: () => {
+        pushes++;
       },
     },
   });
@@ -23,4 +29,7 @@ test("committed publishing preserves the result and only triggers requested mail
   expect(await publish({ result: null, hints: [], mail: ["sharing"] })).toBeNull();
   expect(published).toEqual([hints, []]);
   expect(triggers).toBe(1);
+  expect(pushes).toBe(0);
+  await publish({ result: null, hints: [], push: true });
+  expect(pushes).toBe(1);
 });

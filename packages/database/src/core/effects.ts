@@ -7,13 +7,17 @@ export interface Committed<T> {
   result: T;
   hints: RealtimeHint[];
   mail?: "sharing"[];
+  /** Set when the work queued Web Push deliveries. */
+  push?: true;
   outbox?: OutboxBatch;
 }
 
 export class RepositoryEffects {
   private readonly hints = new Map<string, RealtimeHint>();
   private readonly mailKinds = new Set<"sharing">();
+  private pushQueued = false;
 
+  /** Records the unread notifications a write inserted. */
   async notify<T extends { organizationId: string; actorId: string }>(
     write: () => Promise<T[]>,
   ): Promise<T[]> {
@@ -23,6 +27,7 @@ export class RepositoryEffects {
         audience: realtimeKeys.actor(row.organizationId, row.actorId),
         domain: "notifications",
       });
+    if (inserted.length) this.pushQueued = true;
     return inserted;
   }
 
@@ -41,6 +46,7 @@ export class RepositoryEffects {
   merge(effects: RepositoryEffects) {
     for (const hint of effects.hints.values()) this.hint(hint);
     for (const kind of effects.mailKinds) this.mail(kind);
+    if (effects.pushQueued) this.pushQueued = true;
   }
 
   committed<T>(result: T): Committed<T> {
@@ -49,6 +55,7 @@ export class RepositoryEffects {
       hints: [...this.hints.values()],
     };
     if (this.mailKinds.size) committed.mail = [...this.mailKinds];
+    if (this.pushQueued) committed.push = true;
     return committed;
   }
 }
