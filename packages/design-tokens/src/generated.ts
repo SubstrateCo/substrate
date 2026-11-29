@@ -1,5 +1,5 @@
 /* Generated from apps/web/src/components/styles.css and Tailwind defaults. Do not edit.
-Source SHA-256: 5c73accbcd08da5f73436daf31a20ad62e8304d3bc676ca1b6950fe8b753f8e1 */
+Source SHA-256: e80096ce458b5867270949c9554b98e214c495c0a3a19698483b56df850995b4 */
 export const themes = {
   light: {
     accent: "rgba(232, 239, 248, 1)",

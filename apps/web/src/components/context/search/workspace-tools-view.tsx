@@ -104,8 +104,7 @@ export function WorkspaceTools({
               "relative z-30 shrink-0 border-b bg-sidebar px-4 py-2 text-sm font-normal text-foreground",
               // Phones open search from the bottom navigation, so the bar shows only while search is open.
               open
-                ? // oxlint-disable-next-line shadcn/no-arbitrary-values -- Keep the search bar clear of the phone's status bar; the minimum uses the spacing token.
-                  "max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-b-0 max-md:pt-[max(--spacing(2),env(safe-area-inset-top))]"
+                ? "max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-b-0 max-md:pt-safe-2"
                 : "max-md:hidden",
             ),
       )}

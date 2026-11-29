@@ -109,8 +109,7 @@ export function MobileWorkspaceNav({
   return (
     <nav
       aria-label="Apps"
-      // oxlint-disable-next-line shadcn/no-arbitrary-values -- Keep navigation clear of the phone's home indicator.
-      className="z-20 flex shrink-0 items-center border-t bg-rail pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground"
+      className="z-20 flex shrink-0 items-center border-t bg-rail pt-1 pb-safe-1 text-rail-foreground"
     >
       {primary.map((app) => (
         <Destination

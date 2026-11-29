@@ -87,8 +87,7 @@ export function MessageActionSheet({
             />
           </div>
         )}
-        {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Keep the last action clear of the phone's home indicator; the minimum uses the spacing token. */}
-        <div className="flex flex-col px-2 pt-2 pb-[max(--spacing(2),env(safe-area-inset-bottom))]">
+        <div className="flex flex-col px-2 pt-2 pb-safe-2">
           {groups.map((group, index) => (
             <Fragment key={group[0]!.label}>
               {index > 0 && <Separator className="my-1" />}

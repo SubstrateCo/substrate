@@ -287,6 +287,19 @@
   right: calc(anchor(--page-outlet right, 0px) + 0.75rem);
 }
 
+/* Spacing that never falls below the device safe area, such as the phone's status bar or home indicator. */
+@utility pt-safe-* {
+  padding-top: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-top));
+}
+
+@utility pb-safe-* {
+  padding-bottom: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-bottom));
+}
+
+@utility bottom-safe-* {
+  bottom: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-bottom));
+}
+
 /* Stops the iOS link and image callout, so a hold can open the app's own actions. */
 @utility touch-callout-none {
   -webkit-touch-callout: none;
