@@ -24,6 +24,7 @@ import {
   tableRowQueryOptions,
   tablesQueryOptions,
 } from "@/queries/tables/options";
+import { cn } from "cn";
 import { Plus } from "lucide-react";
 
 export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: string }) {
@@ -61,7 +62,13 @@ export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: 
   return (
     <PageLayout id="tables" aria-label="Tables application">
       <PageContent>
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col gap-6 p-6",
+            // An open table fits its page size to the pane, so only the grid scrolls.
+            listing ? "overflow-y-auto" : "overflow-hidden",
+          )}
+        >
           {listing ? (
             <>
               <PageHeader

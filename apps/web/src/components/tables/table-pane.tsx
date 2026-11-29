@@ -5,7 +5,7 @@ import type {
   TableView,
 } from "@substrate/contracts/tables/input";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
@@ -33,6 +33,9 @@ import { queryKeys } from "@/queries/keys";
 import { tableRowsQueryOptions } from "@/queries/tables/options";
 import { Columns3, Plus } from "lucide-react";
 
+/** The server returns at most 100 rows per page. */
+const maxPageSize = 100;
+
 export function TablePane({
   organizationId,
   detail,
@@ -59,15 +62,27 @@ export function TablePane({
   const [columnBaseVersion, setColumnBaseVersion] = useState(table.schemaVersion);
   const [deleting, setDeleting] = useState<DataRow | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [pageSize, setPageSize] = useState<number>();
   const input = {
     tableId: table.entityId,
     filters: [...toTableFilters(table.columns, filters), ...additional],
     sort,
     columnIds: visible,
     cursor: pages.cursor,
-    limit: 50,
+    limit: pageSize ?? 1,
   };
-  const rows = useQuery(tableRowsQueryOptions(organizationId, input));
+  const rows = useQuery({
+    ...tableRowsQueryOptions(organizationId, input),
+    enabled: pageSize !== undefined,
+    // A new fitted page size must not unmount the rows, or an open cell editor closes.
+    placeholderData: keepPreviousData,
+  });
+  const fitPageSize = (fit: number) => {
+    const next = Math.min(fit, maxPageSize);
+    if (next === pageSize) return;
+    setPageSize(next);
+    pages.reset();
+  };
   const mutation = useMutation({
     mutationFn: (data: TablesWrite) => mutateTables({ data }),
     onSuccess: () => pages.reset(),
@@ -311,8 +326,9 @@ export function TablePane({
         pagination={{
           mode: "server",
           pageIndex: pages.pageIndex,
-          pageSize: 50,
+          pageSize: pageSize ?? 1,
           hasNextPage: !!rows.data?.nextCursor,
+          onFitPageSize: fitPageSize,
           onPageChange: (next) =>
             next < pages.pageIndex
               ? pages.previous()

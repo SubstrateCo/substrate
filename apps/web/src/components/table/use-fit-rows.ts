@@ -11,20 +11,22 @@ export function useFitRows(
   useLayoutEffect(() => {
     const element = results.current;
     if (!element || !enabled) return;
-    const measure = () => {
-      const body = element.querySelector("tbody");
-      const frame = body?.closest("[data-slot=table-container]")?.parentElement;
-      const row = body?.querySelector("tr")?.getBoundingClientRect().height;
-      if (!body || !frame || !row) return;
-      const chrome = frame.getBoundingClientRect().height - body.getBoundingClientRect().height;
-      report(Math.max(1, Math.floor((element.clientHeight - chrome) / row)));
-    };
-    measure();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(() => {
       clearTimeout(timer);
       timer = setTimeout(measure, settleMs);
     });
+    const measure = () => {
+      const body = element.querySelector("tbody");
+      const frame = body?.closest("[data-slot=table-container]")?.parentElement;
+      const row = body?.querySelector("tr")?.getBoundingClientRect().height;
+      if (!body || !frame || !row) return;
+      // Loaded rows can be taller than skeleton rows, so measure again when the body changes.
+      observer.observe(body);
+      const chrome = frame.getBoundingClientRect().height - body.getBoundingClientRect().height;
+      report(Math.max(1, Math.floor((element.clientHeight - chrome) / row)));
+    };
+    measure();
     observer.observe(element);
     return () => {
       clearTimeout(timer);
