@@ -34,6 +34,8 @@ const referenceIcons = {
 
 const referenceClass =
   "inline-flex max-w-full items-baseline gap-1 rounded-md bg-accent px-1 align-baseline text-sm font-medium text-accent-foreground no-underline ring-1 ring-border ring-inset";
+// Table cells size columns from their content, so a truncated label would claim its full width.
+const labelClass = "truncate in-[td]:whitespace-normal";
 
 export function EntityReference({
   reference,
@@ -104,7 +106,7 @@ function ReferenceContent({ reference, label }: { reference: WorkspaceReference;
         <span className="flex shrink-0 self-center [&>svg]:size-3.5">
           <TaskStatusIcon status={status.value} />
         </span>
-        <span className="truncate">{label}</span>
+        <span className={labelClass}>{label}</span>
         <span className="sr-only">, {status.label}</span>
       </>
     );
@@ -112,7 +114,7 @@ function ReferenceContent({ reference, label }: { reference: WorkspaceReference;
   return (
     <>
       <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />
-      <span className="truncate">{label}</span>
+      <span className={labelClass}>{label}</span>
     </>
   );
 }
