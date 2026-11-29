@@ -1,6 +1,7 @@
 import type { AvatarBody } from "../config/presets.ts";
 
 export const PROFILE_SAMPLES = 72;
+export const LUMEN_FACE_SCALE = 0.58 * 0.9 * 0.9;
 
 const TAU = Math.PI * 2;
 const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => (i / PROFILE_SAMPLES) * TAU);
@@ -14,6 +15,7 @@ export interface BodyGeometry {
   extentY: number;
   bottom: number;
   eyeY: number;
+  faceScale?: number;
 }
 
 function radialFromOutline(outline: readonly Point[]): number[] {
@@ -138,6 +140,15 @@ const BODY_PROFILES: Record<AvatarBody, BodyGeometry> = {
   blob: geometry(blobRadii(0), -0.03),
   drop: geometry(soften(radialFromOutline(teardrop()), 3), 0.24),
   hexagon: geometry(radialFromOutline(roundedPolygon(6, 1, 0.22, 0)), 0),
+  prism: geometry(radialFromOutline(roundedPolygon(3, 1, 0.3, -Math.PI / 2)), 0.15),
+  lumen: {
+    ...geometry(
+      ANGLES.map(() => 1),
+      -0.04,
+    ),
+    radii: ANGLES.map(() => LUMEN_FACE_SCALE),
+    faceScale: LUMEN_FACE_SCALE,
+  },
 };
 
 export function bodyGeometry(body: AvatarBody): BodyGeometry {

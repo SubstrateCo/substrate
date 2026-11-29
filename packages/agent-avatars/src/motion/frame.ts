@@ -1,5 +1,6 @@
 import type { EyeStyle, World } from "../config/presets.ts";
 import type { BodyGeometry } from "../geometry/bodies.ts";
+import type { BodyDetail } from "../geometry/details.ts";
 import {
   arcEyePath,
   chevronEyePath,
@@ -9,7 +10,8 @@ import {
   spiralPath,
 } from "../geometry/eyes.ts";
 import { fmt } from "../geometry/path.ts";
-import { compose, rotation, scaling, translation, type Matrix } from "./matrix.ts";
+import type { LumenFragment } from "./lumen.ts";
+import { compose, rotation, scaling, translation, transformValue, type Matrix } from "./matrix.ts";
 import type { EyeKind, ParticleKind, Pose } from "./pose.ts";
 
 export const VIEW_BOX = "-50 -50 100 100";
@@ -34,7 +36,10 @@ export interface ParticleFrame {
 }
 
 export interface Frame {
+  fragments: readonly LumenFragment[];
   body: string;
+  details: readonly BodyDetail[];
+  detailOpacity: number;
   transform: string;
   matrix: Matrix;
   light: { x: number; y: number };
@@ -47,12 +52,16 @@ export interface Frame {
 }
 
 export interface FrameInput {
+  fragments?: readonly LumenFragment[];
   body: string;
+  details: readonly BodyDetail[];
+  detailVisibility: number;
   geometry: BodyGeometry;
   eyes: EyeStyle;
   world: World;
   pose: Pose;
   eyeKind: EyeKind;
+  eyeVisibility: number;
   eyeSpin: number;
   openL: number;
   openR: number;
@@ -107,10 +116,34 @@ interface EyeDraw {
   lidRight: number;
   side: -1 | 1;
   spin: number;
+  faceScale: number;
+}
+
+const eyeLine = (e: EyeDraw) => Math.max(1.8 * e.faceScale, e.w * 0.34);
+
+function eyeReach(e: EyeDraw): number {
+  const size = Math.max(e.w, e.fullH);
+  const stroke = eyeLine(e) / 2;
+  switch (e.kind) {
+    case "open":
+      return Math.hypot(e.w / 2, e.h / 2);
+    case "closed":
+      return Math.hypot(e.w * 0.55, e.fullH * 0.37) + stroke;
+    case "happy": {
+      const bulge = size * 0.42 * Math.min(1, e.h / e.fullH + 0.2);
+      return Math.hypot(e.w * 0.575, bulge) + stroke;
+    }
+    case "squeeze":
+      return Math.hypot(e.w * 0.4, e.fullH * 0.31) + stroke;
+    case "spiral":
+      return size * 0.5 + stroke * 0.7;
+    case "heart":
+      return size * 1.25 * Math.min(1, e.h / e.fullH + 0.15) * Math.SQRT1_2;
+  }
 }
 
 function drawEye(e: EyeDraw): Omit<EyeFrame, "opacity"> {
-  const line = Math.max(1.8, e.w * 0.34);
+  const line = eyeLine(e);
   const size = Math.max(e.w, e.fullH);
   switch (e.kind) {
     case "closed":
@@ -276,23 +309,25 @@ export function buildFrame(input: FrameInput): Frame {
   const { pose, geometry } = input;
   const R = BODY_RADIUS;
   const bottom = geometry.bottom * R;
-  const baseY = CENTER_Y + (1 - geometry.bottom) * R * 0.5;
+  const baseY = input.world === "space" ? CENTER_Y : CENTER_Y + (1 - geometry.bottom) * R * 0.5;
+  const pivot = input.world === "space" ? 0 : bottom;
   const depth = Math.max(0.2, 1 + pose.z);
-  const sx = pose.squashX * pose.scale * depth;
-  const sy = pose.squashY * pose.scale * depth;
+  const sx = transformValue(pose.squashX * pose.scale * depth);
+  const sy = transformValue(pose.squashY * pose.scale * depth);
   const roll = pose.roll;
   const centerY = baseY - pose.hop;
-  const transform = `translate(${fmt(pose.x)} ${fmt(centerY)}) rotate(${fmt((roll * 180) / Math.PI)}) translate(0 ${fmt(bottom)}) scale(${fmt(sx)} ${fmt(sy)}) translate(0 ${fmt(-bottom)})`;
+  const transform = `translate(${fmt(pose.x)} ${fmt(centerY)}) rotate(${fmt((roll * 180) / Math.PI)}) translate(0 ${fmt(pivot)}) scale(${sx} ${sy}) translate(0 ${fmt(-pivot)})`;
   const matrix = compose(
     translation(fmt(pose.x), fmt(centerY)),
     rotation(fmt((roll * 180) / Math.PI)),
-    translation(0, fmt(bottom)),
-    scaling(fmt(sx), fmt(sy)),
-    translation(0, fmt(-bottom)),
+    translation(0, fmt(pivot)),
+    scaling(sx, sy),
+    translation(0, fmt(-pivot)),
   );
 
-  const ax = R * geometry.extentX * 0.96;
-  const ay = R * geometry.extentY * 0.96;
+  const faceScale = geometry.faceScale ?? 1;
+  const ax = R * geometry.extentX * 0.96 * faceScale;
+  const ay = R * geometry.extentY * 0.96 * faceScale;
   const dims = EYE_DIMENSIONS[input.eyes];
   const lon0 = Math.asin(clamp(dims.spread, -0.95, 0.95));
   const lat0 = Math.asin(clamp(geometry.eyeY / geometry.extentY, -0.9, 0.9));
@@ -302,24 +337,41 @@ export function buildFrame(input: FrameInput): Frame {
   const eye = (side: -1 | 1): EyeFrame => {
     const p = project(side * lon0 + lonShift, lat0 + latShift, ax, ay);
     const scale =
-      pose.eyeScale * (side < 0 ? pose.eyeScaleL * dims.scaleL : pose.eyeScaleR * dims.scaleR);
+      pose.eyeScale *
+      faceScale *
+      (side < 0 ? pose.eyeScaleL * dims.scaleL : pose.eyeScaleR * dims.scaleR);
     const open = Math.max(0, pose.eyeOpen) * (side < 0 ? input.openL : input.openR);
     const w = dims.w * R * scale * p.fx;
     const fullH = dims.h * R * scale * p.fy;
-    const drawn = drawEye({
+    const drawing: EyeDraw = {
       kind: input.eyeKind,
       cx: p.x,
       cy: p.y - input.eyeLift,
       w,
-      h: Math.max(fullH * open, 1.1),
+      h: Math.max(fullH * open, 1.1 * faceScale),
       fullH,
       round: dims.round,
       lidLeft: clamp(side < 0 ? pose.lidOuter : pose.lidInner, 0, 0.9),
       lidRight: clamp(side < 0 ? pose.lidInner : pose.lidOuter, 0, 0.9),
       side,
       spin: input.eyeSpin,
-    });
-    return { ...drawn, opacity: fmt(smoothstep(0.05, 0.3, p.z)) };
+      faceScale,
+    };
+    if (faceScale < 1) {
+      // Keep the complete path and its stroke inside the smaller face-bearing core.
+      const core = R * Math.min(geometry.extentX, geometry.extentY) * faceScale - 0.03;
+      const available = Math.max(0, core - eyeReach(drawing));
+      const distance = Math.hypot(drawing.cx, drawing.cy);
+      if (distance > available) {
+        drawing.cx *= available / distance;
+        drawing.cy *= available / distance;
+      }
+    }
+    const drawn = drawEye(drawing);
+    return {
+      ...drawn,
+      opacity: fmt(smoothstep(0.05, 0.3, p.z) * input.eyeVisibility),
+    };
   };
 
   const cheek = (side: -1 | 1) => {
@@ -339,6 +391,11 @@ export function buildFrame(input: FrameInput): Frame {
 
   return {
     body: input.body,
+    fragments: input.fragments ?? [],
+    details: input.details,
+    detailOpacity: fmt(
+      input.detailVisibility * smoothstep(0.2, 0.8, Math.cos(pose.yaw) * Math.cos(pose.pitch)),
+    ),
     transform,
     matrix,
     light: rotate(-0.34 * R2, -0.46 * R, -roll),

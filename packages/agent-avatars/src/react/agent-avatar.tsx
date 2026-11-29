@@ -14,7 +14,7 @@ import { type AvatarConfig, type Palette } from "../config/resolve.ts";
 import { AvatarController, type ControllerInput, type Environment } from "../motion/controller.ts";
 import { VIEW_BOX } from "../motion/frame.ts";
 import { useAvatarModel, useControllerSync, type AgentAvatarHandle } from "../render/hooks.ts";
-import { gradients, LAYERS } from "../render/paint.ts";
+import { DETAIL_SLOTS, FRAGMENT_SLOTS, gradients, LAYERS } from "../render/paint.ts";
 import { acquirePageSignals, pageSignals } from "../runtime/page-signals.ts";
 import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
 import { observeVisibility } from "../runtime/visibility.ts";
@@ -172,11 +172,11 @@ function AgentAvatarView(props: AgentAvatarProps) {
         unsubscribe();
         unsubscribe = null;
       }
-      if (!options().live) render(performance.now(), true);
+      if (!running) render(performance.now(), true);
     };
     refreshRef.current = refresh;
 
-    render(performance.now(), true);
+    render(performance.now(), !(initial.input.body === "lumen" && initial.live));
     const unobserve = observeVisibility(svg, (isVisible) => {
       visible = isVisible;
       refresh();
@@ -269,6 +269,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
         </defs>
         <ellipse data-part="shadow" fill={`url(#${id}-shadow)`} />
         <g data-part="group">
+          <FragmentSlots layer="back" id={id} />
           <path data-part="body" fill={`url(#${id}-fill)`} />
           <g clipPath={`url(#${id}-clip)`}>
             <circle data-part="light" r={LAYERS.lightRadius} fill={`url(#${id}-light)`} />
@@ -284,6 +285,9 @@ function AgentAvatarView(props: AgentAvatarProps) {
               ry={LAYERS.spec.ry}
               fill={`url(#${id}-spec)`}
             />
+            {DETAIL_SLOTS.map((i) => (
+              <path key={`detail-${i}`} data-part="detail" d="" opacity={0} strokeLinecap="round" />
+            ))}
           </g>
           <path
             data-part="outline"
@@ -306,6 +310,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
               <circle data-part="glint" fill="#fff" />
             </g>
           ))}
+          <FragmentSlots layer="front" id={id} />
         </g>
         {[0, 1, 2].map((i) => (
           <path
@@ -323,3 +328,21 @@ function AgentAvatarView(props: AgentAvatarProps) {
 }
 
 export const AgentAvatar = memo(AgentAvatarView);
+
+function FragmentSlots({ layer, id }: { layer: string; id: string }) {
+  return FRAGMENT_SLOTS.map((i) => (
+    <g key={i} data-part={`fragment-${layer}`} opacity={0}>
+      <path data-part="fragment-body" fill={`url(#${id}-fragment-${i})`} />
+      <path data-part="fragment-facet" fill={`url(#${id}-fragment-${i})`} />
+      <path data-part="fragment-shade" fill="#000" />
+      <path data-part="fragment-edge" fill="#fff" />
+      <path
+        data-part="fragment-highlight"
+        fill="none"
+        stroke="#fff"
+        strokeWidth={0.65}
+        strokeLinecap="round"
+      />
+    </g>
+  ));
+}

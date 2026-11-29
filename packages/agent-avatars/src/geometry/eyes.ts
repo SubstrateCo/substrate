@@ -43,12 +43,13 @@ export function openEyePath(
     0,
     Math.min((Math.min(w, h) / 2) * round, (y1 - Math.max(topLeft, topRight)) / 2, w / 2),
   );
-  const slope = (topRight - topLeft) / w;
+  const slope = w === 0 ? 0 : (topRight - topLeft) / w;
+  const skew = Number.isFinite(slope) ? slope * r : (topRight - topLeft) * (r / w);
   return [
     `M${fmt(x0)} ${fmt(topLeft + r)}`,
-    corner(x0, topLeft, x0 + r, topLeft + slope * r, x0, topLeft + r),
-    `L${fmt(x1 - r)} ${fmt(topRight - slope * r)}`,
-    corner(x1, topRight, x1, topRight + r, x1 - r, topRight - slope * r),
+    corner(x0, topLeft, x0 + r, topLeft + skew, x0, topLeft + r),
+    `L${fmt(x1 - r)} ${fmt(topRight - skew)}`,
+    corner(x1, topRight, x1, topRight + r, x1 - r, topRight - skew),
     `L${fmt(x1)} ${fmt(y1 - r)}`,
     corner(x1, y1, x1 - r, y1, x1, y1 - r),
     `L${fmt(x0 + r)} ${fmt(y1)}`,

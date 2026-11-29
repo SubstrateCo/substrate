@@ -25,6 +25,8 @@ const bodyLabels: Record<AvatarBody, string> = {
   blob: "Blob",
   drop: "Drop",
   hexagon: "Hexagon",
+  prism: "Prism",
+  lumen: "Lumen",
 };
 
 const colorLabels: Record<BodyColorName, string> = {

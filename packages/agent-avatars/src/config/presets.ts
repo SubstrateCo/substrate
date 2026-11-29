@@ -1,4 +1,13 @@
-export const BODIES = ["circle", "squircle", "pill", "blob", "drop", "hexagon"] as const;
+export const BODIES = [
+  "circle",
+  "squircle",
+  "pill",
+  "blob",
+  "drop",
+  "hexagon",
+  "prism",
+  "lumen",
+] as const;
 export type AvatarBody = (typeof BODIES)[number];
 
 export const EYE_STYLES = ["round", "tall", "wide", "dot", "square", "curious"] as const;

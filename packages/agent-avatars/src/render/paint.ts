@@ -8,7 +8,15 @@ interface GradientStop {
   opacity?: number;
 }
 
-type GradientName = "fill" | "light" | "spec" | "bounce" | "shadow" | "blush" | "eye";
+type GradientName =
+  | "fill"
+  | "light"
+  | "spec"
+  | "bounce"
+  | "shadow"
+  | "blush"
+  | "eye"
+  | `fragment-${number}`;
 
 export type GradientSpec =
   | {
@@ -25,8 +33,27 @@ export type GradientSpec =
 
 const BLUSH = "#ff6f91";
 
+export const DETAIL_SLOTS = [0, 1] as const;
+export const FRAGMENT_SLOTS = [0, 1, 2] as const;
+
+export function detailPaint(palette: Palette) {
+  return { fill: palette.shade, stroke: "none", strokeWidth: 0, opacity: 0.3 };
+}
+
 export function gradients(palette: Palette): GradientSpec[] {
   return [
+    ...FRAGMENT_SLOTS.map((i): GradientSpec => ({
+      kind: "linear",
+      name: `fragment-${i}`,
+      x1: 0.15,
+      y1: 0,
+      x2: 0.85,
+      y2: 1,
+      stops: [
+        { offset: 0, color: palette.from },
+        { offset: 1, color: palette.to },
+      ],
+    })),
     {
       kind: "linear",
       name: "fill",

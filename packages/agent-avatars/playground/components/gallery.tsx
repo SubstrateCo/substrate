@@ -24,6 +24,17 @@ const STARTING_NAMES = [
 
 const randomName = () => `agent-${Math.random().toString(36).slice(2, 8)}`;
 
+const CHARACTERS: readonly { name: string; config: AvatarConfig }[] = [
+  {
+    name: "Prism",
+    config: { body: "prism", color: "slate", fill: "gradient", eyes: "tall", eyeColor: "white" },
+  },
+  {
+    name: "Lumen",
+    config: { body: "lumen", color: "ocean", fill: "gradient", eyes: "round", eyeColor: "white" },
+  },
+];
+
 interface GalleryProps {
   onPick: (config: AvatarConfig) => void;
   outline: boolean;
@@ -36,6 +47,15 @@ export function Gallery({ onPick, outline, ambient }: GalleryProps) {
 
   return (
     <>
+      <h2>Meet Prism and Lumen</h2>
+      <div className="board">
+        {CHARACTERS.map(({ name, config }) => (
+          <button key={name} type="button" className="board-item" onClick={() => onPick(config)}>
+            <AgentAvatar {...config} seed={name} size={72} outline={outline} ambient={ambient} />
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
       <div className="gallery-header">
         <h2>Generated from a seed</h2>
         <form

@@ -1,4 +1,5 @@
 import { AvatarController, type ControllerInput, type Environment } from "./controller.ts";
+import type { Frame } from "./frame.ts";
 import { describe, expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -89,6 +90,116 @@ const eyesVisible = (frame: { eyes: { opacity: number }[] }) =>
   Math.max(...frame.eyes.map((eye) => eye.opacity));
 const scaleOf = (frame: { transform: string }) =>
   Number(/scale\(([-\d.]+)/.exec(frame.transform)?.[1]);
+
+describe("listening", () => {
+  test("follows the supplied target without hover", () => {
+    const input: ControllerInput = { ...awake, mood: "listening", ambient: "off" };
+    const left = new AvatarController(1, input, 0).still(0, {
+      lastActivity: 0,
+      look: { x: -0.7, y: -0.5 },
+    });
+    const right = new AvatarController(1, input, 0).still(0, {
+      lastActivity: 0,
+      look: { x: 0.7, y: 0.5 },
+    });
+    expect(right.eyes[0].glint.x - left.eyes[0].glint.x).toBeGreaterThan(5);
+    expect(right.eyes[0].glint.y - left.eyes[0].glint.y).toBeGreaterThan(3);
+  });
+
+  test("acknowledges occasionally and holds still between nods", () => {
+    const input: ControllerInput = { ...awake, mood: "listening", ambient: "subtle" };
+    const avatar = new AvatarController(1, input, 0);
+    const quiet = new AvatarController(1, { ...input, ambient: "off" }, 0);
+    let acknowledging = 0;
+    let largest = 0;
+    const frames = 1875;
+    for (let i = 0; i < frames; i++) {
+      const now = i * 16;
+      const difference = Math.abs(
+        avatar.frame(now, env(now)).eyes[0].glint.y - quiet.frame(now, env(now)).eyes[0].glint.y,
+      );
+      if (difference > 1.5) acknowledging++;
+      largest = Math.max(largest, difference);
+    }
+    expect(acknowledging / frames).toBeGreaterThan(0.03);
+    expect(acknowledging / frames).toBeLessThan(0.25);
+    expect(largest).toBeLessThan(8);
+  });
+});
+
+const displayedMotion = (frame: Frame) => [
+  ...frame.matrix,
+  frame.light.x,
+  frame.light.y,
+  frame.spec.x,
+  frame.spec.y,
+];
+
+describe("motion interruptions", () => {
+  const input: ControllerInput = { ...awake, mood: "listening", ambient: "off" };
+  const scenarios = [
+    {
+      name: "a requested gesture interrupts a jump",
+      start: (avatar: AvatarController) => avatar.play("jump", 0),
+      interrupt: (avatar: AvatarController, now: number) => avatar.play("nod", now),
+      at: 400,
+      after: input,
+    },
+    {
+      name: "another poke interrupts the first recoil",
+      start: (avatar: AvatarController) => avatar.poke(0.8, 0.5, 0),
+      interrupt: (avatar: AvatarController, now: number) => avatar.poke(-0.8, -0.5, now),
+      at: 80,
+      after: input,
+    },
+    {
+      name: "a mood transition interrupts an automatic spin",
+      start: (avatar: AvatarController) =>
+        avatar.update({ ...input, mood: "happy", ambient: "lively" }, 0),
+      interrupt: (avatar: AvatarController, now: number) => avatar.update(input, now),
+      at: 400,
+      after: input,
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    test(scenario.name, () => {
+      const avatar = new AvatarController(1, input, 0);
+      avatar.frame(0, env(0));
+      scenario.start(avatar);
+      for (let now = 16; now < scenario.at; now += 16) avatar.frame(now, env(now));
+      const beforeFrame = avatar.frame(scenario.at, env(scenario.at));
+      const before = displayedMotion(beforeFrame);
+      scenario.interrupt(avatar, scenario.at);
+      const replacedFrame = avatar.frame(scenario.at, env(scenario.at));
+      const replaced = displayedMotion(replacedFrame);
+      expect(replacedFrame.eyes).toEqual(beforeFrame.eyes);
+      expect(Math.max(...before.map((value, i) => Math.abs(value - replaced[i]!)))).toBeLessThan(
+        0.001,
+      );
+      let previous = replaced;
+      for (let now = scenario.at + 16; now <= scenario.at + 1200; now += 16) {
+        const next = displayedMotion(avatar.frame(now, env(now)));
+        expect(
+          Math.max(...next.slice(0, 4).map((value, i) => Math.abs(value - previous[i]!))),
+        ).toBeLessThan(0.06);
+        // Translation and lighting move less than 2% of the 100-unit view box per frame.
+        expect(
+          Math.max(...next.slice(4).map((value, i) => Math.abs(value - previous[i + 4]!))),
+        ).toBeLessThan(2);
+        previous = next;
+      }
+      for (let now = scenario.at + 1216; now <= 5000; now += 16) avatar.frame(now, env(now));
+      const settled = displayedMotion(avatar.frame(5000, env(5000)));
+      const resting = new AvatarController(1, scenario.after, 0);
+      for (let now = 0; now < 5000; now += 16) resting.frame(now, env(now));
+      const reference = displayedMotion(resting.frame(5000, env(5000)));
+      expect(Math.max(...settled.map((value, i) => Math.abs(value - reference[i]!)))).toBeLessThan(
+        0.1,
+      );
+    });
+  }
+});
 
 describe("transitions", () => {
   test("a body change morphs the outline only while the face is turned away", () => {
