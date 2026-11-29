@@ -23,6 +23,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { preferences } from "@/lib/device-preferences";
 import { listPhase } from "@/lib/resource-state";
 import { cn } from "cn";
 import { ChevronRight, Plus, RotateCcw } from "lucide-react";
@@ -190,14 +191,23 @@ function ArchivedProjects({
   projectLink: (id: string) => LinkProps;
 }) {
   const containsSelected = projects.some((project) => project.entityId === selectedId);
-  const [open, setOpen] = useState(containsSelected);
+  const [open, setOpen] = useState(
+    () => containsSelected || preferences.archivedProjectsOpen.read(),
+  );
   const [openedFor, setOpenedFor] = useState(containsSelected ? selectedId : undefined);
   if (containsSelected && openedFor !== selectedId) {
     setOpenedFor(selectedId);
     setOpen(true);
   } else if (!containsSelected && openedFor) setOpenedFor(undefined);
   return (
-    <Collapsible asChild open={open} onOpenChange={setOpen}>
+    <Collapsible
+      asChild
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        preferences.archivedProjectsOpen.write(next);
+      }}
+    >
       <section aria-label="Archived projects" className="group/archived flex flex-col gap-0.5">
         <Heading level={3} variant="inherit" className="flex h-7 items-center px-2">
           <CollapsibleTrigger asChild>
