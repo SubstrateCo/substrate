@@ -7,6 +7,7 @@ import { z } from "zod";
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar/")({
   component: CalendarRoute,
   validateSearch: z.object({
+    section: z.enum(["calendar", "settings"]).optional().catch(undefined),
     view: z.enum(["agenda", "week", "month"]).optional(),
     date: z
       .string()
@@ -18,10 +19,10 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
 });
 
 function CalendarRoute() {
-  const { view, date, eventId } = Route.useSearch();
+  const { section, view, date, eventId } = Route.useSearch();
   return (
     <AppAvailability app="calendar">
-      <CalendarWorkspace view={view} date={date} eventId={eventId} />
+      <CalendarWorkspace section={section} view={view} date={date} eventId={eventId} />
     </AppAvailability>
   );
 }

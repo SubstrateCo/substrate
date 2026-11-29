@@ -44,7 +44,7 @@ async function eventRows(calendarEntityId: string) {
 test("a claim leases one due calendar until the lease expires", async () => {
   const { calendar } = await connectAlice();
   const now = new Date(Date.now() + 1000);
-  const { result: claim } = await claimCalendarSync(f.db, { leaseMs: 60_000, now });
+  const { result: claim, hints } = await claimCalendarSync(f.db, { leaseMs: 60_000, now });
   expect(claim).toMatchObject({
     organizationId: f.orgA,
     calendarEntityId: calendar.entityId,
@@ -54,6 +54,12 @@ test("a claim leases one due calendar until the lease expires", async () => {
     providerCalendarId: "primary@example.com",
     syncCursor: null,
   });
+  expect(hints).toEqual([
+    { audience: realtimeKeys.entity(f.orgA, calendar.entityId), domain: "context" },
+  ]);
+  const alice = await f.forSession("alice", f.orgA);
+  const [account] = (await alice.calendar.settings()).accounts;
+  expect(account!.calendars[0]).toMatchObject({ syncing: true });
   expect((await claimCalendarSync(f.db, { leaseMs: 60_000, now })).result).toBeNull();
   const later = new Date(now.getTime() + 60_001);
   const { result: reclaimed } = await claimCalendarSync(f.db, { leaseMs: 60_000, now: later });

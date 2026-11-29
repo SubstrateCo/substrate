@@ -11,10 +11,81 @@ import {
   lastSyncedLabel,
   meetingOutcomeSummary,
   meetingSkipReasonLabels,
+  pastYearAvailable,
   sortAttendees,
+  syncErrorLabel,
   syncStatusLabels,
+  syncSummary,
 } from "./labels";
+import { calendarView } from "./test-support";
 import { expect, test } from "bun:test";
+
+const now = new Date(2026, 10, 22, 12, 0);
+const minutesFromNow = (minutes: number) =>
+  new Date(now.getTime() + minutes * 60_000).toISOString();
+
+test("the sync summary says what the sync is doing and what happens next", () => {
+  const calendar = (overrides: Parameters<typeof calendarView>[0]) =>
+    syncSummary(calendarView(overrides), now);
+  expect(
+    calendar({ name: "Work", lastSyncedAt: minutesFromNow(-3), nextSyncAt: minutesFromNow(2) }),
+  ).toEqual({ text: "Last synced 3m ago", detail: "Next sync in 2 min", tone: "default" });
+  expect(calendar({ name: "Work", syncing: true, syncStatus: "error" }).text).toBe("Syncing now…");
+  expect(
+    calendar({
+      name: "Work",
+      syncStatus: "error",
+      syncErrorCode: "provider_http_503",
+      nextSyncAt: minutesFromNow(-1),
+    }),
+  ).toEqual({
+    text: "Google had a temporary problem.",
+    detail: "Retrying in a moment",
+    tone: "warning",
+  });
+  expect(
+    calendar({
+      name: "Work",
+      syncStatus: "pending",
+      syncWindowStart: new Date(2025, 10, 22).toISOString(),
+    }),
+  ).toEqual({ text: "Next sync imports events since Nov 22, 2025", tone: "default" });
+  expect(calendar({ name: "Work", syncStatus: "reauth_required" }).tone).toBe("warning");
+  // A paused calendar keeps its old schedule fields, but no sync is coming.
+  expect(calendar({ name: "Work", syncStatus: "paused", nextSyncAt: minutesFromNow(2) })).toEqual({
+    text: "Paused. Events don’t update until you resume.",
+    tone: "default",
+  });
+});
+
+test("a sync error code reads as a reason, and an unknown one still reads as a sentence", () => {
+  expect(syncErrorLabel("provider_unreachable", "google")).toBe("Couldn’t reach Google.");
+  expect(syncErrorLabel("provider_http_500", "microsoft")).toBe(
+    "Microsoft had a temporary problem.",
+  );
+  expect(syncErrorLabel("provider_http_404", "google")).toBe("The last sync didn’t finish.");
+  expect(syncErrorLabel(null, "google")).toBe("The last sync didn’t finish.");
+});
+
+test("the past year is offered until both start dates reach back a year", () => {
+  const yearAgo = new Date(now.getTime() - 365 * 86_400_000).toISOString();
+  const recent = new Date(2026, 10, 1).toISOString();
+  const offered = (overrides: Partial<Parameters<typeof calendarView>[0]>) =>
+    pastYearAvailable(
+      calendarView({
+        name: "Work",
+        interactionsFrom: recent,
+        syncWindowStart: recent,
+        ...overrides,
+      }),
+      now,
+    );
+  expect(offered({})).toBe(true);
+  expect(offered({ interactionsFrom: yearAgo })).toBe(true);
+  expect(offered({ interactionsFrom: yearAgo, syncWindowStart: yearAgo })).toBe(false);
+  expect(offered({ syncStatus: "paused" })).toBe(false);
+  expect(offered({ syncStatus: "reauth_required" })).toBe(false);
+});
 
 test("every skip reason reads as a distinct human reason", () => {
   const labels = meetingSkipReasons.map((reason) => meetingSkipReasonLabels[reason]);
@@ -44,7 +115,8 @@ test("a skipped non-meeting names the kind of event", () => {
 });
 
 test("sync statuses read as the states the user acts on", () => {
-  expect(syncStatusLabels.pending.label).toBe("Syncing");
+  // "Syncing" is kept for a run that holds the calendar now; pending only waits for one.
+  expect(syncStatusLabels.pending.label).toBe("Waiting");
   expect(syncStatusLabels.active.label).toBe("Up to date");
   expect(syncStatusLabels.reauth_required).toEqual({ label: "Reconnect needed", tone: "warning" });
   expect(syncStatusLabels.error.tone).toBe("destructive");
@@ -118,6 +190,7 @@ test("a paused calendar resumes, and a disconnected one only reconnects while it
     backfill: false,
     disconnect: false,
     reconnect: true,
+    sync: false,
   });
   expect(calendarActions({ syncStatus: "disconnected", credentialAccountId: null }).reconnect).toBe(
     false,

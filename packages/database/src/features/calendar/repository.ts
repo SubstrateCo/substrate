@@ -34,6 +34,7 @@ import { member } from "../../core/organizations/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, mapPostgresError, ValidationError } from "../../errors";
 import { containsText } from "../context/search";
+import { belongsToAnotherMember, eventAttendees, isOwnerAttendee } from "./ownership";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
 import { normalizeAttendeeEmail } from "./sync";
 import { effectiveSyncStatus, presentCalendar, presentEventSummary } from "./views";
@@ -103,7 +104,7 @@ function selfResponseStatus() {
     FROM ${calendarEventAttendees}
     WHERE ${calendarEventAttendees.organizationId} = ${calendarEvents.organizationId}
       AND ${calendarEventAttendees.eventEntityId} = ${calendarEvents.entityId}
-      AND ${calendarEventAttendees.isSelf}
+      AND ${isOwnerAttendee()}
     ORDER BY ${calendarEventAttendees.normalizedEmail}
     LIMIT 1)`;
 }
@@ -412,6 +413,19 @@ export function calendarRepository(context: RepositoryContext) {
       });
     },
 
+    /** Makes a syncable calendar due now. A sync that is already running is not interrupted. */
+    syncNow(input: { calendarEntityId: string }) {
+      return context.transaction(async (ctx) => {
+        const calendar = await requireCalendar(ctx, input.calendarEntityId);
+        const status = effectiveSyncStatus(calendar);
+        if (status === "paused" || status === "disconnected")
+          throw new ValidationError("Resume the calendar first.");
+        if (status === "reauth_required")
+          throw new ValidationError("Reconnect the calendar first.");
+        return changeCalendar(ctx, calendar, { nextSyncAt: new Date() });
+      });
+    },
+
     /** Readable calendars of every owner, for agents and other non-owner readers. */
     async list(): Promise<CalendarView[]> {
       const rows = await db
@@ -485,7 +499,12 @@ export function calendarRepository(context: RepositoryContext) {
     async event(entityId: string): Promise<CalendarEventDetail> {
       await context.requireAccess(entityId, "view");
       const [row] = await db
-        .select({ event: calendarEvents, calendar: calendars, attendeeCount: attendeeCount() })
+        .select({
+          event: calendarEvents,
+          calendar: calendars,
+          belongsToAnotherMember: belongsToAnotherMember(),
+          attendeeCount: attendeeCount(),
+        })
         .from(calendarEvents)
         .innerJoin(
           calendars,
@@ -496,19 +515,10 @@ export function calendarRepository(context: RepositoryContext) {
         )
         .where(and(eq(calendarEvents.organizationId, org), eq(calendarEvents.entityId, entityId)));
       if (!row) throw new AccessDeniedError();
-      const attendees = await db
-        .select()
-        .from(calendarEventAttendees)
-        .where(
-          and(
-            eq(calendarEventAttendees.organizationId, org),
-            eq(calendarEventAttendees.eventEntityId, entityId),
-          ),
-        )
-        .orderBy(
-          desc(calendarEventAttendees.isOrganizer),
-          asc(calendarEventAttendees.normalizedEmail),
-        );
+      // Organizers first; the sort is stable, so email order holds within each group.
+      const attendees = (await eventAttendees(db, org, entityId)).sort(
+        (a, b) => Number(b.isOrganizer) - Number(a.isOrganizer),
+      );
       const emails = attendees.map((attendee) => attendee.normalizedEmail);
       const memberEmail = sql<string>`lower(${user.email})`;
       const members = new Set(
@@ -566,7 +576,7 @@ export function calendarRepository(context: RepositoryContext) {
             matches.set(match.email, { entityId: match.entityId, displayName: match.displayName });
       }
       const role = (attendee: (typeof attendees)[number]): AttendeeRole => {
-        if (attendee.isSelf) return "self";
+        if (attendee.isOwner) return "self";
         if (attendee.isResource) return "resource";
         if (members.has(attendee.normalizedEmail)) return "member";
         if (attendee.responseStatus === "declined") return "declined";
@@ -605,7 +615,7 @@ export function calendarRepository(context: RepositoryContext) {
 
       const { event, calendar } = row;
       const qualification = qualifyMeeting({
-        calendar,
+        calendar: { ...calendar, belongsToAnotherMember: row.belongsToAnotherMember },
         event,
         attendees,
         now: new Date(),
@@ -624,7 +634,7 @@ export function calendarRepository(context: RepositoryContext) {
           event,
           calendar,
           row.attendeeCount,
-          attendees.find((attendee) => attendee.isSelf)?.responseStatus ?? null,
+          attendees.find((attendee) => attendee.isOwner)?.responseStatus ?? null,
         ),
         description: event.description,
         htmlLink: event.htmlLink,

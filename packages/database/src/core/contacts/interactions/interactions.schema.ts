@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -41,6 +42,11 @@ export const contactInteractions = pgTable(
     endedAt: timestamp("ended_at", { withTimezone: true }),
     summary: text("summary").notNull(),
     origin: contactInteractionOrigin("origin").notNull(),
+    /**
+     * Names the outside occurrence this interaction records, such as one meeting that several
+     * synced calendars hold. A contact has at most one interaction for each key.
+     */
+    sourceKey: text("source_key"),
     createdByActorEntityId: uuid("created_by_actor_entity_id").notNull(),
   },
   (table) => [
@@ -84,6 +90,13 @@ export const contactInteractions = pgTable(
       table.organizationId,
       table.entityId,
       table.contactEntityId,
+    ),
+    uniqueIndex("contact_interactions_source_unique")
+      .on(table.organizationId, table.contactEntityId, table.sourceKey)
+      .where(sql`${table.sourceKey} IS NOT NULL`),
+    check(
+      "contact_interactions_source_key_check",
+      sql`${table.sourceKey} IS NULL OR length(${table.sourceKey}) BETWEEN 1 AND 2000`,
     ),
   ],
 );

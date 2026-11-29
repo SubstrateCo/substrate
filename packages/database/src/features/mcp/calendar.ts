@@ -4,10 +4,11 @@ import { user } from "../../core/authentication/schema";
 import { contactIdentifiers, contacts } from "../../core/contacts/schema";
 import { member } from "../../core/organizations/schema";
 import type { RepositoryContext } from "../../core/repository-context";
+import { isOwnerAttendee } from "../calendar/ownership";
 import { calendarRepository } from "../calendar/repository";
 import { calendarEventAttendees } from "../calendar/schema";
 import { earliestFirstPagination } from "./pagination";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, not, sql } from "drizzle-orm";
 
 const listedPeople = 10;
 
@@ -31,7 +32,7 @@ export function mcpCalendarTools(ctx: RepositoryContext) {
         and(
           eq(calendarEventAttendees.organizationId, org),
           inArray(calendarEventAttendees.eventEntityId, eventIds),
-          eq(calendarEventAttendees.isSelf, false),
+          not(isOwnerAttendee()),
           eq(calendarEventAttendees.isResource, false),
         ),
       )

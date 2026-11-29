@@ -17,6 +17,7 @@ export const meetingSkipReasons = [
   "all_day",
   "private",
   "owner_declined",
+  "owner_not_attending",
   "no_other_people",
   "too_many_people",
   "no_external_attendees",
@@ -42,6 +43,10 @@ export interface CalendarView {
   syncStatus: CalendarSyncStatus;
   syncErrorCode: string | null;
   lastSyncedAt: string | null;
+  /** When the next scheduled sync is due, or null when none is scheduled. */
+  nextSyncAt: string | null;
+  /** True while a sync run holds an unexpired lease. */
+  syncing: boolean;
   interactionsFrom: string;
   syncWindowStart: string;
 }
@@ -87,6 +92,8 @@ export interface CalendarEventSummary {
   attendeeCount: number;
   /** The owner's response, or null when the owner is not listed as an attendee. */
   selfResponseStatus: AttendeeResponseStatus | null;
+  /** Shared by every calendar's copy of the same invite, and by a recurring meeting's instances. */
+  icalUid: string | null;
 }
 
 export type AttendeeRole = "self" | "contact" | "new_contact" | "member" | "resource" | "declined";

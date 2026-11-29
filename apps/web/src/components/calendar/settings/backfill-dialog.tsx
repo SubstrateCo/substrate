@@ -19,13 +19,13 @@ export function BackfillDialog({
 }) {
   return (
     <ConfirmDialog
-      title={`Backfill ${calendarName}?`}
+      title={`Include the past year of ${calendarName}?`}
       description={
         recordsInteractions
-          ? `Meetings from the last ${backfillPastDays} days will create contacts and interactions for their outside attendees. Every member of this organization can see them.`
-          : `Meetings from the last ${backfillPastDays} days will appear in your calendar. “Create contacts and interactions” is off for this calendar, so they don’t create any.`
+          ? `Substrate imports meetings from the last ${backfillPastDays} days. Ended meetings create contacts and interactions for their outside attendees, which every member of this organization can see. This can take a few minutes.`
+          : `Substrate imports meetings from the last ${backfillPastDays} days into your calendar. “Create contacts and interactions” is off for this calendar, so they don’t create any.`
       }
-      confirmLabel="Backfill past meetings"
+      confirmLabel="Include the past year"
       pending={pending}
       error={error}
       errorDescription="Couldn’t start the backfill. Try again."

@@ -13,7 +13,7 @@ async function setApps(actor: Actor, calendar: boolean) {
   expect(response.ok(), "The fixture sets the organization's apps").toBe(true);
 }
 
-test("a new user sees how to connect a calendar in settings and in the Calendar app", async ({
+test("a new user connects a calendar from the Calendar app's own settings", async ({
   account,
   client,
 }) => {
@@ -21,16 +21,12 @@ test("a new user sees how to connect a calendar in settings and in the Calendar 
   const user = await client(account);
   const { page } = user;
 
-  await visit(user, undefined, "/settings/user/calendars");
-  const sections = page.getByRole("navigation", { name: "Settings sections", exact: true });
-  await expect(sections.getByRole("link", { name: "Calendars", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Calendars", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "No calendars connected", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Connect Google account", exact: true }),
-  ).toBeVisible();
+  await visit(user, undefined, "/settings/user");
+  const settingsSections = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  await expect(settingsSections.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
+  await expect(settingsSections.getByRole("link", { name: "Calendars", exact: true })).toHaveCount(
+    0,
+  );
 
   const apps = page.getByRole("navigation", { name: "Apps", exact: true });
   await apps.getByRole("link", { name: /^Calendar/ }).click();
@@ -38,7 +34,79 @@ test("a new user sees how to connect a calendar in settings and in the Calendar 
   const notice = page.getByRole("status").filter({ hasText: "No calendars connected" });
   await expect(notice).toBeVisible();
   await notice.getByRole("link", { name: "Connect a calendar", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/user\/calendars/);
+  await expect(page).toHaveURL(/section=settings/);
+  const sections = page.getByRole("navigation", { name: "Calendar sections", exact: true });
+  await expect(sections.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("heading", { name: "Calendar settings", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No calendars connected", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Connect Google account", exact: true }),
+  ).toBeVisible();
+  await captureScreenshot(page, "calendar-settings-empty");
+  await sections.getByRole("link", { name: "Calendar", exact: true }).click();
+  await expect(notice).toBeVisible();
+});
+
+test("calendar settings show each sync state and include the past year in view", async ({
+  account,
+  client,
+}) => {
+  await setApps(account, true);
+  await seedCalendar(account, ["Team planning"]);
+  const user = await client(account);
+  const { page } = user;
+  await visit(user, undefined, "/calendar", { section: "settings" });
+
+  const customer = page.getByRole("listitem").filter({ hasText: "Customer meetings" });
+  const team = page.getByRole("listitem").filter({ hasText: "Team planning" });
+  await expect(customer.getByText(/^Last synced/)).toBeVisible();
+  // The fixture starts at midnight UTC on Jan 1, 2020, which is Dec 31 west of UTC.
+  await expect(customer.getByText(/Since \w+ \d+, 20(19|20)$/)).toBeVisible();
+  // The fixture already reaches back past a year, so only the new calendar offers more history.
+  await expect(customer.getByRole("button", { name: "Include the past year" })).toHaveCount(0);
+  await expect(team.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(team.getByText(/^Next sync imports events since/)).toBeVisible();
+  const pastYear = team.getByRole("button", { name: "Include the past year", exact: true });
+  await expect(pastYear).toBeVisible();
+  await captureScreenshot(page, "calendar-settings-connected");
+
+  await pastYear.click();
+  const dialog = page.getByRole("dialog", { name: "Include the past year of Team planning?" });
+  await expect(dialog).toBeVisible();
+  await captureScreenshot(page, "calendar-settings-past-year-dialog");
+  await dialog.getByRole("button", { name: "Include the past year", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(pastYear).toHaveCount(0);
+  const yearAgo = new Date(Date.now() - 365 * 86_400_000).getFullYear();
+  await expect(team.getByText(new RegExp(`Since \\w+ \\d+, ${yearAgo}$`))).toBeVisible();
+
+  // The fixture account has no Google tokens, so the requested sync loses access and says so.
+  await customer
+    .getByRole("button", { name: "Actions for Customer meetings", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Sync now", exact: true }).click();
+  await expect(customer.getByText("Reconnect needed", { exact: true })).toBeVisible();
+  await expect(customer.getByText("Stopped until you reconnect Google.")).toBeVisible();
+  await captureScreenshot(page, "calendar-settings-reconnect-needed");
+
+  await page
+    .getByRole("navigation", { name: "Calendar sections", exact: true })
+    .getByRole("link", { name: "Calendar", exact: true })
+    .click();
+  const banner = page.getByRole("alert").filter({ hasText: "needs to be reconnected" });
+  await expect(banner).toBeVisible();
+  // The sidebar keeps the calendar's name and describes its state.
+  await expect(
+    page.getByRole("checkbox", { name: "Customer meetings", exact: true }),
+  ).toHaveAccessibleDescription("Reconnect needed");
+  await captureScreenshot(page, "calendar-reconnect-banner");
+  await banner.getByRole("link", { name: "Reconnect calendar", exact: true }).click();
+  await expect(page).toHaveURL(/section=settings/);
 });
 
 test("a disabled Calendar explains how to enable it and the owner enables it in apps", async ({
@@ -59,7 +127,7 @@ test("a disabled Calendar explains how to enable it and the owner enables it in 
       .getByRole("link", { name: /^Calendar/ }),
   ).toHaveCount(0);
 
-  await visit(user, undefined, "/settings/user/calendars");
+  await visit(user, undefined, "/calendar", { section: "settings" });
   await expect(
     page.getByRole("heading", { name: "Calendar is disabled", exact: true }),
   ).toBeVisible();

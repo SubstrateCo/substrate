@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 
 import type { ComponentProps, ReactNode } from "react";
 
@@ -9,150 +9,154 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { LoadingState } from "@/components/feedback/loading-state";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageContent,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
+  SidebarNav,
 } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { CalendarGroup } from "@/lib/calendar/groups";
+import type { CalendarHealth } from "@/lib/calendar/health";
+import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import { CalendarDays, ChevronDown, Plus, Settings, TriangleAlert } from "lucide-react";
 
+export type CalendarSection = "calendar" | "settings";
 export type CalendarBodyState = "loading" | "error" | "no-calendars" | "ready";
 
+const sections = [
+  { value: "calendar", label: "Calendar", icon: CalendarDays },
+  { value: "settings", label: "Settings", icon: Settings },
+] as const;
+
 function SettingsLink({ children, ...props }: Omit<ComponentProps<typeof Button>, "asChild">) {
+  const { organizationId } = useWorkspaceScope();
   return (
     <Button {...props} asChild>
-      <Link to="/settings/user/calendars">{children}</Link>
+      <Link {...calendarSettingsLink(organizationId)}>{children}</Link>
     </Button>
   );
 }
 
+/** The Calendar app frame: the section links, the calendar list, and one section's content. */
 export function CalendarWorkspaceView({
-  state,
-  onRetry,
-  calendarGroups,
-  hidden,
-  onToggleCalendar,
-  onHiddenChange,
-  toolbar,
-  needsReconnect,
-  body,
+  section,
+  calendars,
+  children,
   aside,
 }: {
-  state: CalendarBodyState;
-  onRetry: () => void;
-  calendarGroups: readonly CalendarGroup[];
-  hidden: ReadonlySet<string>;
-  onToggleCalendar: (calendarEntityId: string, visible: boolean) => void;
-  onHiddenChange: (hidden: ReadonlySet<string>) => void;
-  toolbar: ComponentProps<typeof CalendarToolbar>;
-  needsReconnect: boolean;
-  body: ReactNode;
+  section: CalendarSection;
+  /** The calendar list to filter by, in the calendar section. */
+  calendars?: ComponentProps<typeof CalendarFilter>;
+  children: ReactNode;
   aside?: ReactNode;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const items = sections.map(({ value, label, icon }) => ({
+    key: value,
+    label,
+    icon,
+    link: linkOptions({ to: "/calendar", search: { workspaceId: organizationId, section: value } }),
+    current: section === value,
+  }));
+  const showsCalendars = !!calendars && calendars.groups.length > 0;
+  const filter = calendars && <CalendarFilter {...calendars} />;
   return (
     <PageLayout id="calendar" aria-label="Calendar">
       <PageSidebar
         aria-label="Calendar"
         mobileNavigation={
-          <nav
-            aria-label="Calendar navigation"
-            className="flex shrink-0 items-center justify-between border-b px-4"
-          >
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" size="selection">
-                  <span className="flex items-center gap-2">
-                    <CalendarDays aria-hidden="true" />
-                    Calendars
-                    <ChevronDown aria-hidden="true" />
-                  </span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" aria-label="Calendars">
-                <div className="max-h-64 overflow-y-auto">
-                  {calendarGroups.length > 0 ? (
-                    <CalendarFilter
-                      groups={calendarGroups}
-                      hidden={hidden}
-                      onToggle={onToggleCalendar}
-                    />
-                  ) : (
-                    <SettingsLink variant="ghost">Connect a calendar</SettingsLink>
-                  )}
-                </div>
-              </PopoverContent>
-            </Popover>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <SettingsLink
-                  variant="ghost"
-                  size="selection"
-                  className="min-w-11"
-                  aria-label="Calendar settings"
-                >
-                  <Settings />
-                </SettingsLink>
-              </TooltipTrigger>
-              <TooltipContent>Calendar settings</TooltipContent>
-            </Tooltip>
-          </nav>
+          <MobileSectionNav
+            label="Calendar sections"
+            current={sections.find((item) => item.value === section)!.label}
+            items={items.map(({ icon: Icon, ...item }) => ({
+              ...item,
+              icon: <Icon aria-hidden="true" />,
+            }))}
+            actions={
+              showsCalendars && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="selection">
+                      Calendars
+                      <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" aria-label="Calendars">
+                    <div className="max-h-64 overflow-y-auto">{filter}</div>
+                  </PopoverContent>
+                </Popover>
+              )
+            }
+          />
         }
       >
-        <PageSidebarHeader
-          title="Calendar"
-          actions={
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <SettingsLink variant="ghost" size="icon-sm" aria-label="Calendar settings">
-                  <Settings />
-                </SettingsLink>
-              </TooltipTrigger>
-              <TooltipContent>Calendar settings</TooltipContent>
-            </Tooltip>
-          }
-        />
+        <PageSidebarHeader title="Calendar" />
         <PageSidebarContent>
-          {calendarGroups.length > 0 && (
-            <CalendarFilter groups={calendarGroups} hidden={hidden} onToggle={onToggleCalendar} />
-          )}
+          <SidebarNav label="Calendar sections" items={items} />
+          {showsCalendars && filter}
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent>
-        <CalendarToolbar {...toolbar} />
-        {calendarGroups.length > 0 && (
-          <div className="hidden md:contents">
-            <CalendarFilterBar
-              groups={calendarGroups}
-              hidden={hidden}
-              onHiddenChange={onHiddenChange}
-            />
-          </div>
-        )}
-        {needsReconnect && (
-          <div className="shrink-0 px-4 pt-3">
-            <InlineNotice
-              icon={TriangleAlert}
-              tone="warning"
-              action={
-                <SettingsLink variant="outline" size="sm">
-                  Reconnect calendar
-                </SettingsLink>
-              }
-            >
-              A calendar needs to be reconnected. Its events may be out of date.
-            </InlineNotice>
-          </div>
-        )}
-        <CalendarStateBody state={state} onRetry={onRetry} body={body} />
-      </PageContent>
+      <PageContent className="@container">{children}</PageContent>
       {aside}
     </PageLayout>
+  );
+}
+
+/** The calendar section: toolbar, filters, sync health, and the selected view. */
+export function CalendarEventsView({
+  state,
+  onRetry,
+  calendarGroups,
+  hidden,
+  onHiddenChange,
+  toolbar,
+  health,
+  body,
+}: {
+  state: CalendarBodyState;
+  onRetry: () => void;
+  calendarGroups: readonly CalendarGroup[];
+  hidden: ReadonlySet<string>;
+  onHiddenChange: (hidden: ReadonlySet<string>) => void;
+  toolbar: ComponentProps<typeof CalendarToolbar>;
+  health: CalendarHealth | null;
+  body: ReactNode;
+}) {
+  return (
+    <>
+      <CalendarToolbar {...toolbar} />
+      {calendarGroups.length > 0 && (
+        <div className="hidden md:contents">
+          <CalendarFilterBar
+            groups={calendarGroups}
+            hidden={hidden}
+            onHiddenChange={onHiddenChange}
+          />
+        </div>
+      )}
+      {health && (
+        <div className="shrink-0 px-4 pt-3">
+          <InlineNotice
+            icon={TriangleAlert}
+            tone="warning"
+            action={
+              <SettingsLink variant="outline" size="sm">
+                {health.action}
+              </SettingsLink>
+            }
+          >
+            {health.message}
+          </InlineNotice>
+        </div>
+      )}
+      <CalendarStateBody state={state} onRetry={onRetry} body={body} />
+    </>
   );
 }
 

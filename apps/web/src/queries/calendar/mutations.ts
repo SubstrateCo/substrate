@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { connectCalendars, runCalendarAction, updateCalendar } from "@/api/calendar/requests";
+import {
+  connectCalendars,
+  runCalendarAction,
+  updateCalendar,
+  type CalendarAction,
+} from "@/api/calendar/requests";
 
 function useCalendarInvalidation(organizationId: string) {
   const client = useQueryClient();
@@ -32,8 +37,22 @@ export function useUpdateCalendar(organizationId: string) {
 export function useCalendarAction(organizationId: string) {
   const invalidate = useCalendarInvalidation(organizationId);
   return useMutation({
-    mutationFn: (data: { calendarEntityId: string; action: "disconnect" | "backfill" }) =>
+    mutationFn: (data: { calendarEntityId: string; action: CalendarAction }) =>
       runCalendarAction({ data: { organizationId, ...data } }),
     onSuccess: invalidate,
+  });
+}
+
+/** Asks every given calendar to sync now. */
+export function useSyncCalendars(organizationId: string) {
+  const invalidate = useCalendarInvalidation(organizationId);
+  return useMutation({
+    mutationFn: (calendarEntityIds: string[]) =>
+      Promise.all(
+        calendarEntityIds.map((calendarEntityId) =>
+          runCalendarAction({ data: { organizationId, calendarEntityId, action: "sync" } }),
+        ),
+      ),
+    onSettled: invalidate,
   });
 }

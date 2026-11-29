@@ -57,6 +57,13 @@
       "when": 1795911062000,
       "tag": "0007_web_push",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795916944961,
+      "tag": "0008_abandoned_gorilla_man",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,11 @@ function input(
   people = 3,
 ): QualificationInput {
   return {
-    calendar: { recordsInteractions: true, interactionsFrom: new Date("2026-11-01T00:00:00Z") },
+    calendar: {
+      recordsInteractions: true,
+      interactionsFrom: new Date("2026-11-01T00:00:00Z"),
+      belongsToAnotherMember: false,
+    },
     event: {
       kind: "default",
       status: "confirmed",
@@ -19,6 +23,7 @@ function input(
     attendees: Array.from({ length: people }, (_, index) => ({
       responseStatus: "accepted",
       isSelf: index === 0,
+      isOwner: index === 0,
       isResource: false,
     })),
     now,
@@ -52,11 +57,12 @@ test("the people limit counts the owner and is inclusive at 15", () => {
 
 test("rooms do not count as people, and an unlisted owner does", () => {
   const value = input({}, 15);
-  value.attendees.push({ responseStatus: "accepted", isSelf: false, isResource: true });
+  const guest = { responseStatus: "accepted", isSelf: false, isOwner: false } as const;
+  value.attendees.push({ ...guest, isResource: true });
   expect(qualifyMeeting(value).state).toBe("eligible");
   const solo = input({}, 0);
   expect(qualifyMeeting(solo)).toEqual({ state: "skipped", reason: "no_other_people" });
-  solo.attendees.push({ responseStatus: "accepted", isSelf: false, isResource: false });
+  solo.attendees.push({ ...guest, isResource: false });
   expect(qualifyMeeting(solo).state).toBe("eligible");
 });
 
@@ -64,6 +70,26 @@ test("an owner who declined did not meet", () => {
   const value = input();
   value.attendees[0]!.responseStatus = "declined";
   expect(qualifyMeeting(value)).toEqual({ state: "skipped", reason: "owner_declined" });
+});
+
+test("on a calendar another member shared, a meeting without the owner is not theirs", () => {
+  // The provider marks the calendar's own person, the other member, as self.
+  const shared = input();
+  shared.attendees[0]!.isOwner = false;
+  expect(qualifyMeeting(shared)).toEqual({ state: "skipped", reason: "owner_not_attending" });
+  // An invite that names only the calendar's person omits them, so no one is self.
+  const omitted = input({}, 2);
+  omitted.attendees[0]!.isSelf = false;
+  omitted.attendees[0]!.isOwner = false;
+  omitted.calendar.belongsToAnotherMember = true;
+  expect(qualifyMeeting(omitted)).toEqual({ state: "skipped", reason: "owner_not_attending" });
+  // The owner invited too counts, whoever the calendar belongs to.
+  const invited = input();
+  invited.attendees[0]!.isOwner = false;
+  invited.attendees[1]!.isOwner = true;
+  expect(qualifyMeeting(invited).state).toBe("eligible");
+  invited.attendees[1]!.responseStatus = "declined";
+  expect(qualifyMeeting(invited)).toEqual({ state: "skipped", reason: "owner_declined" });
 });
 
 test("calendar consent and the interaction start gate eligible meetings", () => {

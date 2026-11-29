@@ -3,16 +3,24 @@ import type { CalendarAccountView } from "@substrate/contracts/calendar";
 import { useId } from "react";
 
 import { ProviderIcon } from "../provider-icon";
-import { CalendarRow, type CalendarRowActions } from "./calendar-row";
+import { CalendarColumnHeader, CalendarRow, type CalendarRowActions } from "./calendar-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import { providerLabels } from "@/lib/calendar/labels";
-import { Plus, RotateCcw, TriangleAlert, Unlink } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
+import { Ellipsis, Plus, RefreshCw, RotateCcw, TriangleAlert, Unlink } from "lucide-react";
 
 export interface CalendarAccountActions extends CalendarRowActions {
+  onSyncAccount: (account: CalendarAccountView) => void;
   onAddCalendars: (account: CalendarAccountView) => void;
   onRemoveAccount: (account: CalendarAccountView) => void;
   onReconnectAccess: () => void;
@@ -22,12 +30,14 @@ export function CalendarAccountCard({
   account,
   now,
   pendingCalendarId,
+  syncingAccount,
   reconnecting,
   actions,
 }: {
   account: CalendarAccountView;
   now: number;
   pendingCalendarId: string | null;
+  syncingAccount: boolean;
   reconnecting: boolean;
   actions: CalendarAccountActions;
 }) {
@@ -37,6 +47,7 @@ export function CalendarAccountCard({
   const needsAccess =
     !account.hasCalendarAccess ||
     account.calendars.some((calendar) => calendar.syncStatus === "reauth_required");
+  const syncable = account.calendars.filter(canSyncNow);
   return (
     <section
       aria-labelledby={`${id}-title`}
@@ -51,10 +62,24 @@ export function CalendarAccountCard({
             <Heading level={3} id={`${id}-title`} className="truncate" title={name}>
               {name}
             </Heading>
-            <p className="text-xs text-muted-foreground">{provider} Calendar</p>
+            <p className="text-xs text-muted-foreground">
+              {`${provider} Calendar · ${account.calendars.length} ${account.calendars.length === 1 ? "calendar" : "calendars"} connected`}
+            </p>
           </div>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {syncable.length > 0 && (
+            <PendingButton
+              variant="outline"
+              size="sm"
+              pending={syncingAccount}
+              disabled={syncable.every((calendar) => calendar.syncing)}
+              onClick={() => actions.onSyncAccount(account)}
+            >
+              <RefreshCw aria-hidden />
+              Sync now
+            </PendingButton>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -64,14 +89,27 @@ export function CalendarAccountCard({
             <Plus aria-hidden />
             Add calendars
           </Button>
-          <Button
-            variant="destructive-ghost"
-            size="sm"
-            onClick={() => actions.onRemoveAccount(account)}
-          >
-            <Unlink aria-hidden />
-            Remove account
-          </Button>
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${name}`}>
+                    <Ellipsis />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>More actions</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => actions.onRemoveAccount(account)}
+              >
+                <Unlink />
+                Remove account
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
       {needsAccess && (
@@ -97,6 +135,7 @@ export function CalendarAccountCard({
           </InlineNotice>
         </div>
       )}
+      {account.calendars.length > 0 && <CalendarColumnHeader />}
       {account.calendars.length > 0 ? (
         <ul aria-label={`Calendars from ${name}`} className="divide-y border-t">
           {account.calendars.map((calendar) => (

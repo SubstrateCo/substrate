@@ -64,6 +64,14 @@ export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
       async (c) =>
         respond(c, await service.backfill(c.var.scope, c.req.valid("param").calendarEntityId)),
     )
+    .post(
+      "/calendars/:calendarEntityId/sync",
+      v("param", calendarParams),
+      v("json", calendarWorkspace),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(c, await service.syncNow(c.var.scope, c.req.valid("param").calendarEntityId)),
+    )
     .get("/events", v("query", calendarEventRange), scopes.workspace("query"), async (c) => {
       const { organizationId: _, ...range } = c.req.valid("query");
       return respond(c, await service.events(c.var.scope, range));

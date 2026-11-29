@@ -11,7 +11,6 @@ import {
   Bell,
   Building2,
   Blocks,
-  CalendarDays,
   Globe,
   Hash,
   Mail,
@@ -27,7 +26,6 @@ const accountGroup: SettingsNavGroup = {
     { to: "/settings/user", label: "Profile", icon: UserRound },
     { to: "/settings/user/preferences", label: "Preferences", icon: SlidersHorizontal },
     { to: "/settings/user/notifications", label: "Notifications", icon: Bell },
-    { to: "/settings/user/calendars", label: "Calendars", icon: CalendarDays },
     { to: "/settings/user/invitations", label: "Your invitations", icon: Mail },
   ],
 };

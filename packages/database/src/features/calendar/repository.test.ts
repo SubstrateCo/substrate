@@ -196,6 +196,28 @@ test("backfill moves both start times back a year, but never forward", async () 
   expect(row!.syncCursor).toBeNull();
 });
 
+test("sync now makes a syncable calendar due, and refuses paused or reconnect-needed ones", async () => {
+  const { calendar } = await connectAlice();
+  const calendarEntityId = calendar.entityId;
+  await f.db
+    .update(calendars)
+    .set({ syncStatus: "error", nextSyncAt: new Date(Date.now() + dayMs) });
+  const alice = await session("alice");
+  const before = Date.now();
+  const { result } = await alice.calendar.syncNow({ calendarEntityId });
+  expect(result.syncStatus).toBe("error");
+  const due = Date.parse(result.nextSyncAt!);
+  expect(due).toBeGreaterThanOrEqual(before);
+  expect(due).toBeLessThanOrEqual(Date.now());
+  for (const syncStatus of ["paused", "reauth_required"] as const) {
+    await f.db.update(calendars).set({ syncStatus, nextSyncAt: null });
+    expect(await rejection(alice.calendar.syncNow({ calendarEntityId }))).toMatchObject({
+      name: "ValidationError",
+    });
+    expect((await f.db.select().from(calendars))[0]!.nextSyncAt).toBeNull();
+  }
+});
+
 test("only the owner reads or manages a calendar, even against an organization admin", async () => {
   const { calendar: aliceCalendar } = await connectAlice();
   const { calendar: bobCalendar } = await connectCalendar(f.db, {
@@ -226,6 +248,7 @@ test("only the owner reads or manages a calendar, even against an organization a
     () => alice.calendar.update({ calendarEntityId, recordsInteractions: true }),
     () => alice.calendar.disconnect({ calendarEntityId }),
     () => alice.calendar.backfill({ calendarEntityId }),
+    () => alice.calendar.syncNow({ calendarEntityId }),
   ])
     expect(await rejection(attempt())).toMatchObject({ name: "AccessDeniedError" });
   const settings = await alice.calendar.settings();

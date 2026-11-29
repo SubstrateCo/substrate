@@ -5,6 +5,7 @@ import { useOrganizationApps } from "@/components/workspace/organization-apps-co
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { eventDate } from "@/lib/calendar/days";
+import { collapseSharedMeetings } from "@/lib/calendar/shared-meetings";
 import { calendarLink } from "@/lib/navigation/record-links";
 import { contactMeetingsOptions } from "@/queries/calendar/options";
 
@@ -20,7 +21,7 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
   const now = useNow(true, 60_000);
   return (
     <MeetingList
-      meetings={query.data}
+      meetings={query.data && collapseSharedMeetings(query.data)}
       error={query.error}
       now={now}
       onRetry={() => void query.refetch()}

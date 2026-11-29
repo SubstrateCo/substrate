@@ -23,14 +23,22 @@ export async function enableCalendar(f: Fixture, organizationId = f.orgA) {
 
 export async function insertCalendar(
   f: Fixture,
-  options: { recordsInteractions?: boolean; interactionsFrom?: Date } = {},
+  options: {
+    recordsInteractions?: boolean;
+    interactionsFrom?: Date;
+    /** Defaults to Alice. */
+    owner?: { userId: string; actorEntityId: string };
+    /** A person's address for their primary calendar, as Google names it. */
+    providerCalendarId?: string;
+  } = {},
 ) {
+  const owner = options.owner ?? { userId: "alice", actorEntityId: f.alice };
   const entity = rootEntityValues(f.orgA, "calendar");
   await f.db.insert(schema.entities).values(entity);
   await f.db.insert(schema.entityGrants).values({
     organizationId: f.orgA,
     entityId: entity.entityId,
-    actorEntityId: f.alice,
+    actorEntityId: owner.actorEntityId,
     level: "owner",
   });
   const start = options.interactionsFrom ?? new Date("2026-01-01T00:00:00Z");
@@ -38,10 +46,10 @@ export async function insertCalendar(
     entityId: entity.entityId,
     organizationId: f.orgA,
     entityType: "calendar",
-    ownerActorEntityId: f.alice,
-    ownerUserId: "alice",
+    ownerActorEntityId: owner.actorEntityId,
+    ownerUserId: owner.userId,
     provider: "google",
-    providerCalendarId: `primary-${entity.entityId}`,
+    providerCalendarId: options.providerCalendarId ?? `primary-${entity.entityId}`,
     name: "Alice",
     recordsInteractions: options.recordsInteractions ?? true,
     interactionsFrom: start,
@@ -61,6 +69,12 @@ export async function insertMeeting(
     startsAt?: Date;
     endsAt?: Date;
     attendees?: TestAttendee[];
+    icalUid?: string;
+    /**
+     * The calendar's own person, whom Google marks as self. Defaults to Alice. Null leaves them
+     * out, as Google does when an invite names only them.
+     */
+    selfEmail?: string | null;
   } = {},
 ) {
   const entityId = crypto.randomUUID();
@@ -77,6 +91,7 @@ export async function insertMeeting(
     entityType: "calendar_event",
     calendarEntityId,
     providerEventId: entityId,
+    icalUid: options.icalUid ?? null,
     kind: options.kind ?? "default",
     status: "confirmed",
     title: options.title ?? "Quarterly review",
@@ -86,9 +101,11 @@ export async function insertMeeting(
     syncGeneration: 0,
   });
   const attendees = options.attendees ?? [];
-  const self: TestAttendee[] = attendees.some((attendee) => attendee.isSelf)
-    ? []
-    : [{ email: "alice@example.com", isSelf: true, responseStatus: "accepted" }];
+  const selfEmail = options.selfEmail === undefined ? "alice@example.com" : options.selfEmail;
+  const self: TestAttendee[] =
+    selfEmail === null || attendees.some((attendee) => attendee.isSelf)
+      ? []
+      : [{ email: selfEmail, isSelf: true, responseStatus: "accepted" }];
   await f.db.insert(schema.calendarEventAttendees).values(
     [...self, ...attendees].map((attendee) => ({
       organizationId: f.orgA,

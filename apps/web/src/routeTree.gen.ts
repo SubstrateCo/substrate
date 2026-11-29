@@ -46,7 +46,6 @@ import { Route as AuthenticatedFrameSettingsOrganizationInvitationsRouteImport }
 import { Route as AuthenticatedFrameSettingsOrganizationMembersRouteImport } from './routes/_authenticated/_frame/settings/organization/members'
 import { Route as AuthenticatedFrameSettingsOrganizationSharingRouteImport } from './routes/_authenticated/_frame/settings/organization/sharing'
 import { Route as AuthenticatedFrameSettingsUserIndexRouteImport } from './routes/_authenticated/_frame/settings/user/index'
-import { Route as AuthenticatedFrameSettingsUserCalendarsRouteImport } from './routes/_authenticated/_frame/settings/user/calendars'
 import { Route as AuthenticatedFrameSettingsUserInvitationsRouteImport } from './routes/_authenticated/_frame/settings/user/invitations'
 import { Route as AuthenticatedFrameSettingsUserNotificationsRouteImport } from './routes/_authenticated/_frame/settings/user/notifications'
 import { Route as AuthenticatedFrameSettingsUserPreferencesRouteImport } from './routes/_authenticated/_frame/settings/user/preferences'
@@ -256,12 +255,6 @@ const AuthenticatedFrameSettingsUserIndexRoute =
     path: '/user/',
     getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
   } as any)
-const AuthenticatedFrameSettingsUserCalendarsRoute =
-  AuthenticatedFrameSettingsUserCalendarsRouteImport.update({
-    id: '/user/calendars',
-    path: '/user/calendars',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
-  } as any)
 const AuthenticatedFrameSettingsUserInvitationsRoute =
   AuthenticatedFrameSettingsUserInvitationsRouteImport.update({
     id: '/user/invitations',
@@ -304,7 +297,6 @@ export interface FileRoutesByFullPath {
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
-  '/settings/user/calendars': typeof AuthenticatedFrameSettingsUserCalendarsRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
   '/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
@@ -340,7 +332,6 @@ export interface FileRoutesByTo {
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
-  '/settings/user/calendars': typeof AuthenticatedFrameSettingsUserCalendarsRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
   '/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
@@ -384,7 +375,6 @@ export interface FileRoutesById {
   '/_authenticated/_frame/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/_authenticated/_frame/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/_authenticated/_frame/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
-  '/_authenticated/_frame/settings/user/calendars': typeof AuthenticatedFrameSettingsUserCalendarsRoute
   '/_authenticated/_frame/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/_authenticated/_frame/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
   '/_authenticated/_frame/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
@@ -423,7 +413,6 @@ export interface FileRouteTypes {
     | '/settings/organization/invitations'
     | '/settings/organization/members'
     | '/settings/organization/sharing'
-    | '/settings/user/calendars'
     | '/settings/user/invitations'
     | '/settings/user/notifications'
     | '/settings/user/preferences'
@@ -459,7 +448,6 @@ export interface FileRouteTypes {
     | '/settings/organization/invitations'
     | '/settings/organization/members'
     | '/settings/organization/sharing'
-    | '/settings/user/calendars'
     | '/settings/user/invitations'
     | '/settings/user/notifications'
     | '/settings/user/preferences'
@@ -502,7 +490,6 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/settings/organization/invitations'
     | '/_authenticated/_frame/settings/organization/members'
     | '/_authenticated/_frame/settings/organization/sharing'
-    | '/_authenticated/_frame/settings/user/calendars'
     | '/_authenticated/_frame/settings/user/invitations'
     | '/_authenticated/_frame/settings/user/notifications'
     | '/_authenticated/_frame/settings/user/preferences'
@@ -783,13 +770,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserIndexRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
     }
-    '/_authenticated/_frame/settings/user/calendars': {
-      id: '/_authenticated/_frame/settings/user/calendars'
-      path: '/user/calendars'
-      fullPath: '/settings/user/calendars'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsUserCalendarsRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
-    }
     '/_authenticated/_frame/settings/user/invitations': {
       id: '/_authenticated/_frame/settings/user/invitations'
       path: '/user/invitations'
@@ -888,7 +868,6 @@ const AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren =
 
 interface AuthenticatedFrameSettingsRouteRouteChildren {
   AuthenticatedFrameSettingsOrganizationRouteRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
-  AuthenticatedFrameSettingsUserCalendarsRoute: typeof AuthenticatedFrameSettingsUserCalendarsRoute
   AuthenticatedFrameSettingsUserInvitationsRoute: typeof AuthenticatedFrameSettingsUserInvitationsRoute
   AuthenticatedFrameSettingsUserNotificationsRoute: typeof AuthenticatedFrameSettingsUserNotificationsRoute
   AuthenticatedFrameSettingsUserPreferencesRoute: typeof AuthenticatedFrameSettingsUserPreferencesRoute
@@ -899,8 +878,6 @@ const AuthenticatedFrameSettingsRouteRouteChildren: AuthenticatedFrameSettingsRo
   {
     AuthenticatedFrameSettingsOrganizationRouteRoute:
       AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren,
-    AuthenticatedFrameSettingsUserCalendarsRoute:
-      AuthenticatedFrameSettingsUserCalendarsRoute,
     AuthenticatedFrameSettingsUserInvitationsRoute:
       AuthenticatedFrameSettingsUserInvitationsRoute,
     AuthenticatedFrameSettingsUserNotificationsRoute:

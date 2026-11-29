@@ -7,7 +7,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 const apiURL = "https://api.example.test";
-const handoff = `${apiURL}/desktop/open?path=%2Fsettings%2Fuser%2Fcalendars`;
+const handoff = `${apiURL}/desktop/open?path=%2Fcalendar%3Fsection%3Dsettings`;
 
 afterEach(() => setSystemTime());
 

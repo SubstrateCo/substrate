@@ -1,0 +1,3 @@
+ALTER TABLE "contact_interactions" ADD COLUMN "source_key" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "contact_interactions_source_unique" ON "contact_interactions" USING btree ("organization_id","contact_entity_id","source_key") WHERE "contact_interactions"."source_key" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "contact_interactions" ADD CONSTRAINT "contact_interactions_source_key_check" CHECK ("contact_interactions"."source_key" IS NULL OR length("contact_interactions"."source_key") BETWEEN 1 AND 2000);

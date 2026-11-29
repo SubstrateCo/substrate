@@ -41,15 +41,16 @@ export const updateCalendar = ({
 export const runCalendarAction = ({
   data: { calendarEntityId, action, ...json },
   signal,
-}: ApiInput<Workspace & { calendarEntityId: string; action: "disconnect" | "backfill" }>) => {
+}: ApiInput<Workspace & { calendarEntityId: string; action: CalendarAction }>) => {
   const route = calendar.calendars[":calendarEntityId"];
   const request = { param: { calendarEntityId }, json };
-  return readResult(
-    action === "disconnect"
-      ? route.disconnect.$post(request, { init: { signal } })
-      : route.backfill.$post(request, { init: { signal } }),
-  );
+  const init = { init: { signal } };
+  if (action === "disconnect") return readResult(route.disconnect.$post(request, init));
+  if (action === "sync") return readResult(route.sync.$post(request, init));
+  return readResult(route.backfill.$post(request, init));
 };
+
+export type CalendarAction = "disconnect" | "backfill" | "sync";
 
 export const listCalendarEvents = ({
   data,

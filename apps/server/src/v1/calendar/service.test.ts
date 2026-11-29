@@ -29,6 +29,8 @@ const calendarView = (providerCalendarId: string): CalendarView => ({
   syncStatus: "active",
   syncErrorCode: null,
   lastSyncedAt: null,
+  nextSyncAt: null,
+  syncing: false,
   interactionsFrom: "2026-11-01T00:00:00.000Z",
   syncWindowStart: "2026-10-01T00:00:00.000Z",
 });

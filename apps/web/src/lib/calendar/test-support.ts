@@ -19,6 +19,8 @@ export function calendarView(
     syncStatus: "active",
     syncErrorCode: null,
     lastSyncedAt: null,
+    nextSyncAt: null,
+    syncing: false,
     interactionsFrom: "2026-01-01T00:00:00.000Z",
     syncWindowStart: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -53,6 +55,7 @@ export function calendarEvent(
     conferenceUrl: null,
     attendeeCount: 2,
     selfResponseStatus: "accepted",
+    icalUid: null,
     ...overrides,
   };
 }

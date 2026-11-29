@@ -111,6 +111,15 @@ export function createCalendarService(
         return calendar;
       }),
 
+    syncNow: (scope: WorkspaceScope, calendarEntityId: string) =>
+      serviceResult(async () => {
+        const calendar = await publish(
+          await scope.repositories.calendar.syncNow({ calendarEntityId }),
+        );
+        triggerSync();
+        return calendar;
+      }),
+
     events: (scope: WorkspaceScope, input: Omit<CalendarEventRangeInput, "organizationId">) =>
       serviceResult(() => scope.repositories.calendar.events(input)),
 

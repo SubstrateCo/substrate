@@ -6,12 +6,15 @@ import { linkOptions, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ComponentProps } from "react";
 
 import { CalendarEventPanel } from "../event/calendar-event-panel";
+import { CalendarSettings } from "../settings/calendar-settings";
 import { CalendarMonth } from "./calendar-month";
 import { CalendarWeek } from "./calendar-week";
 import {
   CalendarAgendaBody,
+  CalendarEventsView,
   CalendarWorkspaceView,
   type CalendarBodyState,
+  type CalendarSection,
 } from "./calendar-workspace-view";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
@@ -27,6 +30,8 @@ import {
   type CalendarViewMode,
 } from "@/lib/calendar/days";
 import { groupCalendarsByAccount } from "@/lib/calendar/groups";
+import { calendarHealth } from "@/lib/calendar/health";
+import { collapseSharedMeetings } from "@/lib/calendar/shared-meetings";
 import { readCalendarView, saveCalendarView } from "@/lib/calendar/view-preference";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
@@ -48,6 +53,24 @@ function useWritePreferredViewToUrl(
 }
 
 export function CalendarWorkspace({
+  section = "calendar",
+  ...props
+}: {
+  section?: CalendarSection;
+  view?: CalendarViewMode;
+  date?: string;
+  eventId?: string;
+}) {
+  if (section === "settings")
+    return (
+      <CalendarWorkspaceView section="settings">
+        <CalendarSettings />
+      </CalendarWorkspaceView>
+    );
+  return <CalendarEvents {...props} />;
+}
+
+function CalendarEvents({
   view: requestedView,
   date,
   eventId,
@@ -74,19 +97,21 @@ export function CalendarWorkspace({
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const calendarGroups = settings.data ? groupCalendarsByAccount(settings.data) : [];
   const accessRequired = isCalendarAccessRequired(events.error);
-  const needsReconnect =
-    accessRequired ||
-    (settings.data?.accounts.some(
-      (account) =>
-        (!account.hasCalendarAccess && account.calendars.length > 0) ||
-        account.calendars.some((calendar) => calendar.syncStatus === "reauth_required"),
-    ) ??
-      false);
   let state: CalendarBodyState = "ready";
   if (settings.error || (events.error && !accessRequired)) state = "error";
   else if (!settings.data || (!events.data && !accessRequired)) state = "loading";
   else if (calendarGroups.length === 0) state = "no-calendars";
-  const visible = (events.data ?? []).filter((event) => !hidden.has(event.calendarEntityId));
+  // Collapse after the calendar filter, so hiding one copy's calendar still shows the meeting.
+  const visible = collapseSharedMeetings(
+    (events.data ?? []).filter((event) => !hidden.has(event.calendarEntityId)),
+    new Set(
+      calendarGroups.flatMap((group) =>
+        group.calendars
+          .filter((calendar) => calendar.isPrimary)
+          .map((calendar) => calendar.entityId),
+      ),
+    ),
+  );
   const today = startOfDay(new Date(now));
   const showsToday = days.some((day) => day.getTime() === today.getTime());
   const search = (next: { view?: CalendarViewMode; date?: string; eventId?: string }) =>
@@ -101,6 +126,7 @@ export function CalendarWorkspace({
       search: (previous) => ({
         ...previous,
         workspaceId: organizationId,
+        section: undefined,
         view,
         date,
         eventId: event.entityId,
@@ -110,48 +136,18 @@ export function CalendarWorkspace({
   const titleDate = view === "week" ? days[3]! : anchor;
   return (
     <CalendarWorkspaceView
-      state={state}
-      onRetry={() => {
-        void settings.refetch();
-        void events.refetch();
+      section="calendar"
+      calendars={{
+        groups: calendarGroups,
+        hidden,
+        onToggle: (calendarEntityId, show) =>
+          setHidden((current) => {
+            const next = new Set(current);
+            if (show) next.delete(calendarEntityId);
+            else next.add(calendarEntityId);
+            return next;
+          }),
       }}
-      calendarGroups={calendarGroups}
-      hidden={hidden}
-      onToggleCalendar={(calendarEntityId, show) =>
-        setHidden((current) => {
-          const next = new Set(current);
-          if (show) next.delete(calendarEntityId);
-          else next.add(calendarEntityId);
-          return next;
-        })
-      }
-      onHiddenChange={setHidden}
-      toolbar={{
-        title:
-          view !== "agenda"
-            ? formatMonthYear(titleDate)
-            : formatDateRange(days[0]!, days.at(-1)!, now),
-        view,
-        showsToday,
-        onToday: () => search({ date: undefined }),
-        onStep: (direction) => search({ date: shiftAnchor(view, anchor, direction) }),
-        onViewChange: (next) => {
-          saveCalendarView(next);
-          search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
-        },
-      }}
-      needsReconnect={needsReconnect}
-      body={
-        <CalendarBody
-          view={view}
-          days={days}
-          events={visible}
-          now={now}
-          today={showsToday ? today : undefined}
-          selectedEventId={eventId}
-          eventLink={eventLink}
-        />
-      }
       aside={
         <CalendarEventPanel
           eventId={eventId}
@@ -159,7 +155,44 @@ export function CalendarWorkspace({
           onClose={() => dismiss({ eventId: undefined })}
         />
       }
-    />
+    >
+      <CalendarEventsView
+        state={state}
+        onRetry={() => {
+          void settings.refetch();
+          void events.refetch();
+        }}
+        calendarGroups={calendarGroups}
+        hidden={hidden}
+        onHiddenChange={setHidden}
+        toolbar={{
+          title:
+            view !== "agenda"
+              ? formatMonthYear(titleDate)
+              : formatDateRange(days[0]!, days.at(-1)!, now),
+          view,
+          showsToday,
+          onToday: () => search({ date: undefined }),
+          onStep: (direction) => search({ date: shiftAnchor(view, anchor, direction) }),
+          onViewChange: (next) => {
+            saveCalendarView(next);
+            search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
+          },
+        }}
+        health={calendarHealth(settings.data, accessRequired)}
+        body={
+          <CalendarBody
+            view={view}
+            days={days}
+            events={visible}
+            now={now}
+            today={showsToday ? today : undefined}
+            selectedEventId={eventId}
+            eventLink={eventLink}
+          />
+        }
+      />
+    </CalendarWorkspaceView>
   );
 }
 

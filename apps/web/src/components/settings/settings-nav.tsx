@@ -24,7 +24,6 @@ type SettingsPath =
   | "/settings/user/preferences"
   | "/settings/user/notifications"
   | "/settings/user/invitations"
-  | "/settings/user/calendars"
   | "/settings/organization"
   | "/settings/organization/apps"
   | "/settings/organization/members"

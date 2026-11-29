@@ -177,7 +177,8 @@ export async function claimCalendarSync(
       syncWindowStart: row.syncWindowStart,
       leaseToken,
     },
-    hints: [],
+    // Open calendar views show that this calendar is syncing now.
+    hints: [{ audience: realtimeKeys.entity(row.organizationId, row.entityId), domain: "context" }],
   };
 }
 

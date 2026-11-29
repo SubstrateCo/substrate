@@ -6,26 +6,25 @@ import { useState } from "react";
 
 import { BackfillDialog } from "./backfill-dialog";
 import type { CalendarAccountActions } from "./calendar-account-card";
-import { CalendarSettingsView } from "./calendar-settings-view";
+import { CalendarSettingsFrame, CalendarSettingsView } from "./calendar-settings-view";
 import { ChooseCalendars } from "./choose-calendars";
 import { calendarErrorCopy } from "./error-copy";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
-import { SettingsPanel } from "@/components/layout/settings-page";
-import { AppAvailability } from "@/components/workspace/app-availability";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { calendarAccountName } from "@/lib/calendar/groups";
+import { canSyncNow } from "@/lib/calendar/labels";
 import { useCalendarAccountLink, useUnlinkCalendarAccount } from "@/queries/calendar/account-link";
 import {
   useCalendarAction,
   useConnectCalendars,
+  useSyncCalendars,
   useUpdateCalendar,
 } from "@/queries/calendar/mutations";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
-import { Building2 } from "lucide-react";
 
 type Dialog =
   | { kind: "choose"; account: CalendarAccountView }
@@ -33,36 +32,29 @@ type Dialog =
   | { kind: "backfill"; calendar: CalendarView }
   | { kind: "disconnect"; calendar: CalendarView };
 
-export function CalendarSettingsPage({ organizationId }: { organizationId: string | null }) {
+/** Calendar settings inside the Calendar app, for the session user's own calendars. */
+export function CalendarSettings() {
+  const { organizationId } = useWorkspaceScope();
   return (
-    <SettingsPanel title="Calendars">
-      {organizationId ? (
-        <AppAvailability app="calendar" variant="compact">
-          <CalendarSettings key={organizationId} organizationId={organizationId} />
-        </AppAvailability>
-      ) : (
-        <ContentNotice
-          variant="compact"
-          icon={Building2}
-          title="Choose an organization"
-          description="Calendars connect to one organization. Open an organization to connect yours."
-        />
-      )}
-    </SettingsPanel>
+    <CalendarSettingsFrame>
+      <CalendarSettingsContent key={organizationId} organizationId={organizationId} />
+    </CalendarSettingsFrame>
   );
 }
 
-function CalendarSettings({ organizationId }: { organizationId: string }) {
+function CalendarSettingsContent({ organizationId }: { organizationId: string }) {
   const query = useQuery(calendarSettingsOptions(organizationId));
-  const now = useNow(true, 60_000);
+  const now = useNow(true, 30_000);
   const update = useUpdateCalendar(organizationId);
   const action = useCalendarAction(organizationId);
+  const sync = useSyncCalendars(organizationId);
   const connect = useConnectCalendars(organizationId);
   const link = useCalendarAccountLink();
   const unlink = useUnlinkCalendarAccount(organizationId);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [syncingAccountId, setSyncingAccountId] = useState<string | null>(null);
   const reset = () => {
-    for (const mutation of [update, action, connect, link, unlink]) mutation.reset();
+    for (const mutation of [update, action, sync, connect, link, unlink]) mutation.reset();
   };
   const open = (next: Dialog) => {
     reset();
@@ -72,8 +64,21 @@ function CalendarSettings({ organizationId }: { organizationId: string }) {
   if (query.error)
     return <ErrorState title="Couldn’t load your calendars" onRetry={() => void query.refetch()} />;
   if (!query.data) return <LoadingState label="Loading calendars" />;
-  const pendingCalendarId = savingCalendar(query.data.accounts, update, action, connect);
+  const pendingCalendarId =
+    savingCalendar(query.data.accounts, update, action, connect) ??
+    (sync.isPending && !syncingAccountId ? (sync.variables[0] ?? null) : null);
+  const syncCalendars = (calendarEntityIds: string[], accountId: string | null) => {
+    reset();
+    setSyncingAccountId(accountId);
+    sync.mutate(calendarEntityIds, { onSettled: () => setSyncingAccountId(null) });
+  };
   const actions: CalendarAccountActions = {
+    onSync: (calendar) => syncCalendars([calendar.entityId], null),
+    onSyncAccount: (account) =>
+      syncCalendars(
+        account.calendars.filter(canSyncNow).map((calendar) => calendar.entityId),
+        account.credentialAccountId,
+      ),
     onRecordsInteractions: (calendar, recordsInteractions) => {
       reset();
       update.mutate({ calendarEntityId: calendar.entityId, recordsInteractions });
@@ -99,7 +104,9 @@ function CalendarSettings({ organizationId }: { organizationId: string }) {
       link.mutate();
     },
   };
-  const inlineError = dialog ? null : (update.error ?? action.error ?? connect.error ?? link.error);
+  const inlineError = dialog
+    ? null
+    : (update.error ?? action.error ?? sync.error ?? connect.error ?? link.error);
   const accessRequired = isCalendarAccessRequired(inlineError);
   return (
     <>
@@ -107,6 +114,7 @@ function CalendarSettings({ organizationId }: { organizationId: string }) {
         settings={query.data}
         now={now}
         pendingCalendarId={pendingCalendarId}
+        syncingAccountId={syncingAccountId}
         linking={link.isPending}
         error={accessRequired ? null : inlineError}
         errorDescription={calendarErrorCopy(

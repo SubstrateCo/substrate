@@ -51,6 +51,10 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
       headers: { origin },
       data: { organizationId },
     }),
+    await member.request.post(`/api/v1/calendar/calendars/${missing}/sync`, {
+      headers: { origin },
+      data: { organizationId },
+    }),
   ])
     await rejected(response);
   expect(

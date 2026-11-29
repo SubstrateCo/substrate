@@ -19,7 +19,8 @@ import { recordCrmActivity } from "../crm/activity/activity";
 import { crmContactProfiles } from "../crm/schema";
 import { completionGates, endedMeetingsQuery } from "./completion-queries";
 import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
-import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
+import { belongsToAnotherMember, eventAttendees } from "./ownership";
+import { calendarEvents, calendars } from "./schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type Meeting = { organizationId: string; eventEntityId: string };
@@ -54,6 +55,7 @@ export function recordMeetingInteractions(
       .select({
         event: calendarEvents,
         calendar: calendars,
+        belongsToAnotherMember: belongsToAnotherMember(),
         open: sql<boolean>`${completionGates()}`,
       })
       .from(calendarEvents)
@@ -73,17 +75,13 @@ export function recordMeetingInteractions(
     if (!row || row.event.interactionsRecordedAt || !row.open) return nothing();
     const { event, calendar } = row;
 
-    const attendees = await tx
-      .select()
-      .from(calendarEventAttendees)
-      .where(
-        and(
-          eq(calendarEventAttendees.organizationId, organizationId),
-          eq(calendarEventAttendees.eventEntityId, eventEntityId),
-        ),
-      )
-      .orderBy(asc(calendarEventAttendees.normalizedEmail));
-    const qualification = qualifyMeeting({ calendar, event, attendees, now });
+    const attendees = await eventAttendees(tx, organizationId, eventEntityId);
+    const qualification = qualifyMeeting({
+      calendar: { ...calendar, belongsToAnotherMember: row.belongsToAnotherMember },
+      event,
+      attendees,
+      now,
+    });
     if (qualification.state === "upcoming") return nothing();
     if (
       qualification.state === "skipped" &&
@@ -132,12 +130,14 @@ async function ownerContext(db: DatabaseExecutor, calendar: typeof calendars.$in
   }
 }
 
-type Attendee = typeof calendarEventAttendees.$inferSelect;
+type Attendee = Awaited<ReturnType<typeof eventAttendees>>[number];
 type Person = { email: string; normalizedEmail: string; displayName: string | null };
 
 async function outsidePeople(ctx: RepositoryContext, attendees: Attendee[]): Promise<Person[]> {
   const candidates = attendees.flatMap((attendee) => {
-    if (attendee.isSelf || attendee.isResource || attendee.responseStatus === "declined") return [];
+    // Self is the owner, or on a shared calendar the member who shared it: never an outsider.
+    const calendarPerson = attendee.isOwner || attendee.isSelf;
+    if (calendarPerson || attendee.isResource || attendee.responseStatus === "declined") return [];
     try {
       const { value, normalizedValue } = normalizedIdentifier({
         type: "email",
@@ -254,6 +254,17 @@ async function resolveContacts(ctx: RepositoryContext, people: Person[]) {
   return { contactIds: [...contactIds].sort(), created };
 }
 
+/**
+ * One meeting occurrence across synced calendars: every copy of an invite shares its iCalendar
+ * UID, and the instances of a recurring meeting share it too, so the start tells them apart.
+ */
+function meetingSourceKey(event: { icalUid: string | null; startsAt: Date }) {
+  if (!event.icalUid) return null;
+  const key = `ical:${event.icalUid}@${event.startsAt.toISOString()}`;
+  // Longer keys than the column allows are left unkeyed rather than failing the meeting.
+  return key.length <= 2000 ? key : null;
+}
+
 async function createInteractions(
   ctx: RepositoryContext,
   event: typeof calendarEvents.$inferSelect,
@@ -278,11 +289,42 @@ async function createInteractions(
       ),
     );
   const done = new Set(linked.map((row) => row.contactEntityId));
+  const sourceKey = meetingSourceKey(event);
+  // Another synced copy of the same meeting may have recorded it already, as another owner.
+  const recorded = sourceKey
+    ? await ctx.db
+        .select({
+          entityId: contactInteractions.entityId,
+          contactEntityId: contactInteractions.contactEntityId,
+        })
+        .from(contactInteractions)
+        .where(
+          and(
+            eq(contactInteractions.organizationId, organizationId),
+            inArray(contactInteractions.contactEntityId, contactIds),
+            eq(contactInteractions.sourceKey, sourceKey),
+          ),
+        )
+    : [];
   const summary = event.title.trim().slice(0, 10000) || "Meeting";
   const interactionIds: string[] = [];
   for (const parent of parents) {
     const contactEntityId = parent.entity.entityId;
     if (done.has(contactEntityId)) continue;
+    const existing = recorded.find((row) => row.contactEntityId === contactEntityId);
+    if (existing) {
+      // Link this copy too, so each owner's event shows the one interaction.
+      await ctx.db
+        .insert(entityLinks)
+        .values({
+          organizationId,
+          ...relatedPair(existing.entityId, event.entityId),
+          relationType: "related_to",
+          createdByActorEntityId: actorEntityId,
+        })
+        .onConflictDoNothing();
+      continue;
+    }
     const entity = await ctx.createChildEntity("contact_interaction", parent);
     await ctx.db.insert(contactInteractions).values({
       entityId: entity.entityId,
@@ -294,6 +336,7 @@ async function createInteractions(
       endedAt: event.endsAt,
       summary,
       origin: "calendar_event",
+      sourceKey,
       createdByActorEntityId: actorEntityId,
     });
     await ctx.db.insert(entityLinks).values({

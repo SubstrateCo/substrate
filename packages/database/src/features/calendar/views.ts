@@ -14,6 +14,7 @@ export function effectiveSyncStatus(row: Pick<CalendarRow, "credentialAccountId"
 }
 
 export function presentCalendar(row: CalendarRow): CalendarView {
+  const now = new Date();
   return {
     entityId: row.entityId,
     provider: row.provider,
@@ -27,6 +28,8 @@ export function presentCalendar(row: CalendarRow): CalendarView {
     syncStatus: effectiveSyncStatus(row),
     syncErrorCode: row.syncErrorCode,
     lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
+    nextSyncAt: row.nextSyncAt?.toISOString() ?? null,
+    syncing: !!row.syncLeaseExpiresAt && row.syncLeaseExpiresAt > now,
     interactionsFrom: row.interactionsFrom.toISOString(),
     syncWindowStart: row.syncWindowStart.toISOString(),
   };
@@ -53,5 +56,6 @@ export function presentEventSummary(
     conferenceUrl: event.conferenceUrl,
     attendeeCount,
     selfResponseStatus,
+    icalUid: event.icalUid,
   };
 }

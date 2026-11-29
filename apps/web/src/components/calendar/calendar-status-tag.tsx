@@ -1,8 +1,16 @@
 import type { CalendarSyncStatus } from "@substrate/contracts/calendar";
 
 import { Tag } from "@/components/feedback/tag";
-import { syncStatusLabels, type StatusTone } from "@/lib/calendar/labels";
-import { Check, CircleAlert, Pause, TriangleAlert, Unlink, type LucideIcon } from "lucide-react";
+import { syncingLabel, syncStatusLabels, type StatusTone } from "@/lib/calendar/labels";
+import {
+  Check,
+  CircleAlert,
+  Clock,
+  Pause,
+  TriangleAlert,
+  Unlink,
+  type LucideIcon,
+} from "lucide-react";
 
 const toneIcons: Partial<Record<StatusTone, LucideIcon>> = {
   success: Check,
@@ -10,12 +18,23 @@ const toneIcons: Partial<Record<StatusTone, LucideIcon>> = {
   destructive: CircleAlert,
 };
 
-export function CalendarStatusTag({ status }: { status: CalendarSyncStatus }) {
-  const { label, tone } = syncStatusLabels[status];
+/** Neutral statuses share a tone, so each names itself with its own icon. */
+const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
+  pending: Clock,
+  paused: Pause,
+  disconnected: Unlink,
+};
+
+export function CalendarStatusTag({
+  status,
+  syncing = false,
+}: {
+  status: CalendarSyncStatus;
+  syncing?: boolean;
+}) {
+  const { label, tone } = syncing ? syncingLabel : syncStatusLabels[status];
   const Icon =
-    tone === "working"
-      ? undefined
-      : (toneIcons[tone] ?? (status === "disconnected" ? Unlink : Pause));
+    syncing || tone === "working" ? undefined : (toneIcons[tone] ?? neutralIcons[status]);
   return (
     <Tag
       tone={tone === "neutral" ? "default" : tone}

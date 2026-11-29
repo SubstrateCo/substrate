@@ -9,7 +9,7 @@ import { RecordSection } from "@/components/layout/record-section";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { meetingOutcomeSummary } from "@/lib/calendar/labels";
-import { personLink } from "@/lib/navigation/record-links";
+import { calendarSettingsLink, personLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { CircleCheck, CircleSlash, Clock, Hourglass } from "lucide-react";
 
@@ -51,8 +51,11 @@ export function CalendarEventOutcome({
             </p>
             <p className="text-sm text-muted-foreground">{description}</p>
             {outcome.state === "skipped" && outcome.reason === "before_interactions_from" && (
-              <Link to="/settings/user/calendars" className="text-sm underline underline-offset-4">
-                Open calendar settings
+              <Link
+                {...calendarSettingsLink(organizationId)}
+                className="text-sm underline underline-offset-4"
+              >
+                Include the past year in Calendar settings
               </Link>
             )}
           </div>

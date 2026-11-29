@@ -1,4 +1,3 @@
-import { seedCalendar } from "../test-support/calendar";
 import { conversation, inviteMember, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
@@ -36,7 +35,6 @@ const sections = [
   ["/settings/user", "Profile"],
   ["/settings/user/preferences", "Preferences"],
   ["/settings/user/notifications", "Notifications"],
-  ["/settings/user/calendars", "Calendars"],
   ["/settings/user/invitations", "Your invitations"],
   ["/settings/organization", "General"],
   ["/settings/organization/apps", "Apps"],
@@ -107,49 +105,6 @@ for (const [path, label] of sections) {
     await page.keyboard.press("Escape");
   });
 }
-
-test("mobile audit enabled calendar settings empty connected and account dialogs", async ({
-  account,
-  client,
-}) => {
-  const enabled = await account.request.patch("/api/v1/organizations/apps", {
-    data: {
-      organizationId: account.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "calendar"],
-    },
-  });
-  expect(enabled.ok()).toBe(true);
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/settings/user/calendars");
-  await expect(
-    page.getByRole("heading", { name: "No calendars connected", exact: true }),
-  ).toBeVisible();
-  await captureScreenshot(page, "mobile-settings-calendars-enabled-empty", { fullPage: false });
-  await seedCalendar(account);
-  await page.reload();
-  await expect(page.getByText("Customer meetings", { exact: true })).toBeVisible();
-  await captureScreenshot(page, "mobile-settings-calendars-connected", { fullPage: false });
-  const row = page.getByRole("listitem").filter({ hasText: "Customer meetings" });
-  await row.scrollIntoViewIfNeeded();
-  await captureScreenshot(page, "mobile-settings-calendars-controls", { fullPage: false });
-  const toggle = row.getByRole("switch", { name: "Create contacts and interactions", exact: true });
-  await expect(toggle).toBeVisible();
-  const box = await toggle.boundingBox();
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  await row.getByRole("button", { name: "Actions for Customer meetings", exact: true }).click();
-  await expect(
-    page.getByRole("menuitem", { name: "Disconnect calendar", exact: true }),
-  ).toBeVisible();
-  await captureScreenshot(page, "mobile-settings-calendars-menu", { fullPage: false });
-  await page.getByRole("menuitem", { name: "Disconnect calendar", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await captureScreenshot(page, "mobile-settings-calendars-disconnect", { fullPage: false });
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Remove account", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await captureScreenshot(page, "mobile-settings-calendars-remove-account", { fullPage: false });
-});
 
 test("mobile notification schedule and profile save remain usable", async ({ account, client }) => {
   const user = await client(account);
