@@ -87,7 +87,18 @@ export function AgentsWorkspaceView({
                   key: agent.id,
                   label: agent.name,
                   link: agentLink(agent.id),
-                  icon: <AgentAvatarView avatar={agent.avatar} />,
+                  icon: (
+                    <span className="relative grid size-6 shrink-0 place-items-center">
+                      <AgentAvatarView avatar={agent.avatar} />
+                      {agent.status && (
+                        <WorkIndicator
+                          tone={agent.status.tone}
+                          label={agent.status.label}
+                          compact
+                        />
+                      )}
+                    </span>
+                  ),
                   current: agent.id === selectedAgentId,
                 })),
               ]}

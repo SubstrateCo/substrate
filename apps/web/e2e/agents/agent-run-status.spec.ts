@@ -41,6 +41,7 @@ test("one owner-only run status follows its source visibility and keeps run cont
   const timeline = user.page.getByRole("log", { name: "Messages", exact: true });
   const composer = user.page.getByRole("textbox", { name: /^Message / });
   await expect(inline.getByRole("button", { name: /Working ·/ })).toBeVisible();
+  await expect(inline.getByRole("img", { name: "Agent is working", exact: true })).toBeVisible();
   await expect(inline).toBeInViewport({ ratio: 1 });
   await expect(inline.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
   await expect(inline.getByRole("button", { name: "Stop run", exact: true })).toHaveAttribute(
@@ -93,6 +94,7 @@ test("one owner-only run status follows its source visibility and keeps run cont
   );
   await finishTurn(owner, turn, { status: "cancelled", interruption: "stop" });
   await expect(inline.getByRole("button", { name: /^Stopped/ })).toBeVisible();
+  await expect(inline.getByRole("img")).toHaveCount(0);
   await expect(inline.getByRole("button", { name: "Stop run", exact: true })).toHaveCount(0);
   await expect(floating).toHaveText("");
 
@@ -135,6 +137,7 @@ test("a queued status expanding the last message stays fully visible at the bott
   });
   const pending = user.page.getByRole("region", { name: "Jarvis reply", exact: true });
   await expect(pending.getByText("Queued", { exact: true })).toBeVisible();
+  await expect(pending.getByRole("img")).toHaveCount(0);
   expect(await timeline.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
     true,
   );
@@ -181,6 +184,7 @@ test("quiet agent work stays in its own message row between human messages", asy
   });
   await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
   await expect(pending.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
+  await expect(pending.getByRole("img")).toHaveCount(0);
   await expect(user.page.getByRole("article").filter({ has: pending })).toHaveCount(0);
   await expect(pending.getByRole("article")).toHaveCount(1);
   await expect(pending.getByText("We still need the desktop app.")).toHaveCount(0);

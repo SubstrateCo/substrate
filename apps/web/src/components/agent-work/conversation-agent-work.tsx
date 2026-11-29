@@ -279,7 +279,7 @@ export function ConversationAgentWork({
             )),
         badge: (messageId) => {
           const turn = replyTurn(messageId);
-          if (!turn || turnMood(turn, openRequest(turn.id))) return null;
+          if (!turn) return null;
           return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
         },
         mood: (messageId) => {

@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { WorkIndicator } from "./work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { toneText } from "@/components/feedback/tag-styles";
 import { enterMotion } from "@/components/motion/motion";
@@ -46,7 +47,10 @@ function NoticePill({ line }: { line: ComposerNoticeLine }) {
         enterMotion.rise,
       )}
     >
-      <AgentAvatarView avatar={line.avatar} size="xs" mood={line.mood ?? undefined} />
+      <span className="relative inline-flex shrink-0">
+        <AgentAvatarView avatar={line.avatar} size="xs" mood={line.mood ?? undefined} />
+        <WorkIndicator tone={line.tone} />
+      </span>
       <span className="shrink-0 font-medium text-foreground">{line.agentName}</span>
       {line.status ?? (
         <span className={cn("min-w-0 truncate pr-2 tabular-nums", toneText[line.tone])}>

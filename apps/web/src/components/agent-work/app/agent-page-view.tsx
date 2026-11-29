@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { WorkIndicator } from "../work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { toneText } from "@/components/feedback/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -87,13 +88,16 @@ export function AgentPageView({
           </span>
         }
         icon={
-          <AgentAvatarView
-            avatar={avatar}
-            size="md"
-            mood={status?.mood ?? undefined}
-            ambient="lively"
-            interactive
-          />
+          <span className="relative inline-flex shrink-0">
+            <AgentAvatarView
+              avatar={avatar}
+              size="md"
+              mood={status?.mood ?? undefined}
+              ambient="lively"
+              interactive
+            />
+            {status && <WorkIndicator tone={status.tone} />}
+          </span>
         }
         actions={
           <div className="flex items-center gap-2">

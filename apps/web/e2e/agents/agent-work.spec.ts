@@ -150,11 +150,17 @@ test("the owner answers an agent's question from another window; members see onl
   const pane = thread.page.getByRole("complementary", { name: "Thread" });
   const card = pane.getByRole("region", { name: "The agent has a question" });
   await expect(card.getByText("Blue or green?")).toBeVisible();
+  await expect(
+    thread.page.getByRole("img", { name: "Agent needs you", exact: true }).first(),
+  ).toBeVisible();
   const member = await client(actors.member);
   await visit(member, channel.id, "/messages", { messageId: reply.messageId });
   const memberPane = member.page.getByRole("complementary", { name: "Thread" });
   await expect(memberPane.getByText("I need one detail first.")).toBeVisible();
   await expect(memberPane.getByText("Blue or green?")).toHaveCount(0);
+  await expect(member.page.getByRole("img", { name: "Agent needs you", exact: true })).toHaveCount(
+    0,
+  );
   await expect(
     member.page
       .getByRole("navigation", { name: "Apps" })
@@ -163,6 +169,11 @@ test("the owner answers an agent's question from another window; members see onl
 
   const inbox = await client(owner);
   await visit(inbox, undefined, "/agents");
+  await expect(
+    inbox.page
+      .getByRole("region", { name: "Your agents", exact: true })
+      .getByRole("img", { name: "Needs you", exact: true }),
+  ).toBeVisible();
   await expect(inbox.page.getByRole("link", { name: "Agents, needs you" })).toBeVisible();
   const needsYou = inbox.page.getByRole("list", { name: "Needs you" });
   await expect(needsYou.getByRole("link", { name: `In ${channel.name}` })).toBeVisible();

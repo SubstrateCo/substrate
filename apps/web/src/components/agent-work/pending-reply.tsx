@@ -34,7 +34,7 @@ export function PendingReply({
           avatar: (
             <span className="relative mt-0.5 block h-fit">
               <AgentAvatarView avatar={avatar} size="lg" mood={mood ?? undefined} />
-              {!mood && <WorkIndicator tone={tone} />}
+              <WorkIndicator tone={tone} />
             </span>
           ),
           byline: (
