@@ -10,6 +10,8 @@ import {
   isHarnessErrorCode,
   type HarnessCommand,
   type HarnessEvent,
+  type McpCredentialRequest,
+  type McpCredentials,
 } from "@substrate/contracts/harness-runtime";
 
 import { createOpenSessions } from "./open-sessions.ts";
@@ -50,6 +52,9 @@ export function createHarnessProcess(
   proxy: WorkspaceApiProxy,
   localTools: LocalToolProxy,
   timeouts: { commandMs?: number; requestMs?: number } = {},
+  credentials: (request: McpCredentialRequest) => Promise<McpCredentials> = async () => ({
+    status: "sign-in-required",
+  }),
 ): HarnessWorker {
   const env = Object.fromEntries(
     [
@@ -99,11 +104,11 @@ export function createHarnessProcess(
       } catch {}
     }
   }
-  function answer<Request>(
+  function answer<Request, Result>(
     id: number,
     request: Request,
-    handler: (request: Request) => ReturnType<WorkspaceApiProxy>,
-    key: "apiResponse" | "localResponse",
+    handler: (request: Request) => Promise<Result>,
+    key: "apiResponse" | "localResponse" | "credentialResponse",
   ) {
     if (disposed) return;
     void handler(request).then(
@@ -126,6 +131,7 @@ export function createHarnessProcess(
       event?: HarnessEvent;
       api?: WorkspaceApiRequest;
       local?: LocalToolRequest;
+      credential?: McpCredentialRequest;
     }) => {
       if (message.api) {
         answer(message.id, message.api, proxy, "apiResponse");
@@ -133,6 +139,10 @@ export function createHarnessProcess(
       }
       if (message.local) {
         answer(message.id, message.local, localTools, "localResponse");
+        return;
+      }
+      if (message.credential) {
+        answer(message.id, message.credential, credentials, "credentialResponse");
         return;
       }
       if (message.event) {

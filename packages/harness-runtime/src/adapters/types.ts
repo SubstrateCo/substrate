@@ -2,7 +2,6 @@ import type {
   AdapterCapabilities,
   HarnessAgent,
   HarnessEventBody,
-  HarnessMcpServer,
   InterruptReceipt,
   TurnInput,
   TurnKind,
@@ -19,6 +18,20 @@ import type { HostTools } from "./tool-label.ts";
  */
 export type EventScope = "turn" | "session";
 
+/**
+ * A user MCP connection ready for session setup. Secrets are already added: environment holds
+ * the vault's values, and a credentialed remote server points at the host's loopback proxy.
+ */
+export type ResolvedMcpServer =
+  | {
+      name: string;
+      transport: "stdio";
+      command: string;
+      args: string[];
+      environment: Record<string, string>;
+    }
+  | { name: string; transport: "http" | "sse"; url: string; headers: Record<string, string> };
+
 export interface AdapterContext {
   model?: HarnessAgent["model"];
   directory: string;
@@ -34,8 +47,8 @@ export interface AdapterContext {
    */
   lease?: McpLease;
   hostTools?: HostTools;
-  /** The agent's user-added MCP servers. The adapter passes them on every session setup. */
-  mcpServers?: HarnessMcpServer[];
+  /** The agent's MCP connections. The adapter passes them on every session setup. */
+  mcpServers?: ResolvedMcpServer[];
   /** The host adds sessionId, organizationId, turnId, generation and timestamp. */
   emit(event: HarnessEventBody, scope?: EventScope): void;
 }

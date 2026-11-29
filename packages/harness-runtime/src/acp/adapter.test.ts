@@ -87,13 +87,13 @@ test("session setup passes the lease, user MCP servers and the system prompt on 
       lease,
       mcpServers: [
         {
-          id: "files",
           name: "files",
           transport: "stdio",
           command: "C:/bin/files.exe",
+          args: [],
           environment: { ROOT: "C:/data" },
         },
-        { id: "web", name: "web", transport: "http", url: "https://mcp.example.com/" },
+        { name: "web", transport: "http", url: "https://mcp.example.com/", headers: {} },
       ],
     },
   );
@@ -120,6 +120,61 @@ test("session setup passes the lease, user MCP servers and the system prompt on 
     },
   ]);
   expect(f.adapter.nativeSessionId).toBe("native-1");
+  await f.adapter.disconnect();
+});
+
+test("a connection over a transport the agent lacks is left out with a notice", async () => {
+  const f = await open(
+    { agentCapabilities: { mcpCapabilities: { http: true, sse: false } } },
+    {},
+    {
+      mcpServers: [
+        { name: "legacy", transport: "sse", url: "https://old.example/sse", headers: {} },
+        {
+          name: "proxied",
+          transport: "http",
+          url: "http://127.0.0.1:9/r/route",
+          headers: { Authorization: "Bearer route-token" },
+        },
+      ],
+    },
+  );
+  expect(f.calls("session/new")).toEqual([
+    {
+      cwd: "C:/agent",
+      mcpServers: [
+        {
+          type: "http",
+          name: "proxied",
+          url: "http://127.0.0.1:9/r/route",
+          headers: [{ name: "Authorization", value: "Bearer route-token" }],
+        },
+      ],
+    },
+  ]);
+  expect(f.events).toContainEqual({
+    body: expect.objectContaining({ type: "error", code: "mcp-unsupported" }),
+    scope: "session",
+  });
+  await f.adapter.disconnect();
+});
+
+test("an agent that advertises SSE gets SSE connections", async () => {
+  const f = await open(
+    { agentCapabilities: { mcpCapabilities: { sse: true } } },
+    {},
+    {
+      mcpServers: [
+        { name: "legacy", transport: "sse", url: "https://old.example/sse", headers: {} },
+      ],
+    },
+  );
+  expect(f.calls("session/new")).toEqual([
+    {
+      cwd: "C:/agent",
+      mcpServers: [{ type: "sse", name: "legacy", url: "https://old.example/sse", headers: [] }],
+    },
+  ]);
   await f.adapter.disconnect();
 });
 

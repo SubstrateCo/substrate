@@ -3,11 +3,17 @@ import {
   type AdapterCapabilities,
   type HarnessAgent,
   type HarnessEvent,
+  type McpCredentialRequest,
   type TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
-import { createHarnessHost, type ConnectNative, type HostClock } from "./host.ts";
+import {
+  createHarnessHost,
+  type ConnectNative,
+  type HarnessHostOptions,
+  type HostClock,
+} from "./host.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -95,6 +101,7 @@ async function host(
     steer?: boolean;
     connect?: ConnectNative;
     clock?: HostClock;
+    credentials?: HarnessHostOptions["credentials"];
   } = {},
 ) {
   const native = fakeNative(options.steer);
@@ -107,6 +114,7 @@ async function host(
     interruptGraceMs: options.interruptGraceMs,
     clock: options.clock,
     tools: provider.provider,
+    credentials: options.credentials,
   });
   created.subscribe((event) => events.push(event));
   await created.configure({ organizationId: "org-a", agents: [agent()] });
@@ -539,6 +547,87 @@ test("open with another epoch or native session replaces the open session", asyn
   }
 });
 
+test("connection secrets reach a local server's environment, and a remote server only through the proxy", async () => {
+  const requests: McpCredentialRequest[] = [];
+  const f = await host({
+    credentials: async (request) => {
+      requests.push(request);
+      return {
+        status: "ready",
+        headers: { Authorization: "Bearer vault-token" },
+        environment: { TOOLS_KEY: "vault-key" },
+      };
+    },
+  });
+  const servers = [
+    {
+      id: "local",
+      name: "Local",
+      transport: "stdio" as const,
+      command: "tools",
+      environment: { LOG: "1" },
+      credentials: true as const,
+    },
+    {
+      id: "remote",
+      name: "Remote",
+      transport: "http" as const,
+      url: "https://tools.example/mcp",
+      credentials: true as const,
+    },
+  ];
+  try {
+    await f.host.execute({ ...open, mcpServers: servers });
+    const [local, remote] = structuredClone(f.native.state.context?.mcpServers ?? []);
+    const route = structuredClone(remote);
+    if (route.transport !== "http") throw new Error("Expected a remote server.");
+    expect(local).toEqual({
+      name: "Local",
+      transport: "stdio",
+      command: "tools",
+      args: [],
+      environment: { LOG: "1", TOOLS_KEY: "vault-key" },
+    });
+    expect(remote).toMatchObject({
+      name: "Remote",
+      transport: "http",
+      url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/r\/[a-f0-9]{32}$/),
+      headers: { Authorization: expect.stringMatching(/^Bearer [a-f0-9]{64}$/) },
+    });
+    expect(JSON.stringify(remote)).not.toContain("vault-token");
+    expect(requests).toEqual([{ organizationId: "org-a", connectionId: "local" }]);
+    await f.host.execute({ type: "close", organizationId: "org-a", sessionId: "session-a" });
+    const after = await fetch(route.url, { method: "POST", headers: route.headers, body: "{}" });
+    expect(after.status).toBe(404);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a connection that needs credentials is left out when the host has none", async () => {
+  const f = await host();
+  try {
+    await f.host.execute({
+      ...open,
+      mcpServers: [
+        {
+          id: "remote",
+          name: "Remote",
+          transport: "http",
+          url: "https://tools.example/mcp",
+          credentials: true,
+        },
+      ],
+    });
+    expect(f.native.state.context?.mcpServers).toEqual([]);
+    expect(f.events).toContainEqual(
+      expect.objectContaining({ type: "error", code: "mcp-unavailable" }),
+    );
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("the agent's MCP servers reach the adapter, and a change reopens and resumes the session", async () => {
   const f = await host();
   const server = {
@@ -549,7 +638,9 @@ test("the agent's MCP servers reach the adapter, and a change reopens and resume
   };
   try {
     await f.host.execute({ ...open, nativeSessionId: "native-1", mcpServers: [server] });
-    expect(f.native.state.context?.mcpServers).toEqual([server]);
+    expect(f.native.state.context?.mcpServers).toEqual([
+      { name: "Tools", transport: "http", url: "https://tools.example/mcp", headers: {} },
+    ]);
     await f.host.execute({ ...open, nativeSessionId: "native-1", mcpServers: [server] });
     expect(f.native.state.resumes).toEqual(["native-1"]);
     await f.host.execute({ ...open, nativeSessionId: "native-1" });

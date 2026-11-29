@@ -41,7 +41,6 @@ import { HarnessWorkerError, type HarnessWorker } from "../worker/protocol.ts";
 import {
   AgentNotHomedHere,
   prepareLocalInput,
-  prepareMcpServerSave,
   requireHomedHere,
   type LocalMcpServers,
   type LocalWorkspaces,
@@ -190,23 +189,14 @@ export function createHarnessController(options: {
         await requireAgent(agentId);
         return options.workspaces.set(organizationId, agentId, null);
       }
-      case "saveMcpServer": {
-        const { agentId, server } = prepareMcpServerSave(value);
-        await requireAgent(agentId);
-        return options.mcpServers.save(organizationId, agentId, server);
-      }
-      case "deleteMcpServer": {
-        const { agentId, id } = rendererLocalSchemas.deleteMcpServer.parse(value);
-        await requireAgent(agentId);
-        return options.mcpServers.delete(organizationId, agentId, id);
-      }
+
       case "scanConfiguration": {
         const input = prepareLocalInput(method, value, organizationId);
         await requireAgent(input.agentId);
         const native = harnessNativeConfigurationSchema.parse(await target.request(method, input));
         return harnessLocalConfigurationSchema.parse({
           ...native,
-          mcpServers: await options.mcpServers.list(organizationId, input.agentId),
+          mcpServers: await options.mcpServers.forAgent(organizationId, input.agentId),
           workspace: await options.workspaces.get(organizationId, input.agentId),
         });
       }

@@ -1,7 +1,7 @@
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 
-import { prepareLocalInput, prepareMcpServerSave } from "./local-configuration.ts";
+import { prepareLocalInput } from "./local-configuration.ts";
 import { fixture } from "./test-support.ts";
 import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -84,7 +84,7 @@ describe("desktop harness local configuration", () => {
       f.controller.disconnect();
     }
   });
-  test("local configuration rejects paths, traversal, organization selection, and embedded credentials", () => {
+  test("local configuration rejects paths, traversal and organization selection", () => {
     for (const [method, value] of [
       ["scanConfiguration", { harness: "codex" }],
       ["scanConfiguration", { agentId: "../agent", harness: "codex" }],
@@ -97,27 +97,8 @@ describe("desktop harness local configuration", () => {
       ],
     ] as const)
       expect(() => prepareLocalInput(method, value, "org")).toThrow();
-    for (const value of [
-      {
-        agentId: "agent-1",
-        harness: "codex",
-        name: "Server",
-        id: "server",
-        transport: "stdio",
-        command: "server",
-        environment: { API_KEY: "secret" },
-      },
-      {
-        agentId: "agent-1",
-        harness: "codex",
-        id: "server",
-        name: "Server",
-        transport: "http",
-        url: "https://user:password@example.com",
-      },
-    ])
-      expect(() => prepareMcpServerSave(value)).toThrow();
   });
+
   test("local file operations use the verified active organization", async () => {
     const f = fixture(undefined, [], { agents: [agent] });
     await f.controller.run("synchronize");
@@ -161,40 +142,9 @@ describe("desktop harness local configuration", () => {
       content: "Read the sources.",
     });
     expect(f.calls.at(-1)?.value).toMatchObject({ skill: { id: "review-context" } });
-    await f.controller.run("saveMcpServer", {
-      agentId: "agent-1",
-      name: "local-helper",
-      transport: "stdio",
-      command: "node",
-      args: ["helper.mjs"],
-    });
-    expect(f.mcpServers.get("org-1/agent-1")?.map((server) => server.id)).toEqual(["local-helper"]);
   });
-  test("MCP servers are stored per agent of the verified organization, not in agent folders", async () => {
-    const f = fixture(undefined, [], { agents: [agent] });
-    await f.controller.run("synchronize");
-    const calls = f.calls.length;
-    const server = {
-      agentId: "agent-1",
-      id: "tools",
-      name: "Tools",
-      transport: "http",
-      url: "https://tools.example/mcp",
-    } as const;
-    await f.controller.run("saveMcpServer", server);
-    await rejects(f.controller.run("saveMcpServer", { ...server, agentId: "agent-2" }));
-    await rejects(f.controller.run("saveMcpServer", { ...server, organizationId: "org-2" }));
-    expect([...f.mcpServers.entries()]).toEqual([
-      [
-        "org-1/agent-1",
-        [{ id: "tools", name: "Tools", transport: "http", url: "https://tools.example/mcp" }],
-      ],
-    ]);
-    await f.controller.run("deleteMcpServer", { agentId: "agent-1", id: "tools" });
-    expect(f.mcpServers.get("org-1/agent-1")).toEqual([]);
-    expect(f.calls.length).toBe(calls);
-  });
-  test("skills, MCP servers and the working folder of an agent homed elsewhere are not read or changed here", async () => {
+
+  test("skills and the working folder of an agent homed elsewhere are not read or changed here", async () => {
     const stored: HarnessMcpServer = {
       id: "tools",
       name: "Tools",
@@ -209,19 +159,17 @@ describe("desktop harness local configuration", () => {
       ["saveSkill", { ...scope, name: "notes", description: "", content: "Keep notes." }],
       ["deleteSkill", { ...scope, id: "notes" }],
       ["resetDefaults", scope],
-      ["saveMcpServer", { agentId: agent.id, name: "other", transport: "stdio", command: "node" }],
-      ["deleteMcpServer", { agentId: agent.id, id: "tools" }],
       ["chooseWorkspace", { agentId: agent.id }],
       ["clearWorkspace", { agentId: agent.id }],
     ] as const)
       await rejects(f.controller.run(method, value), {
         code: "agent-not-home",
-        message: "Edit this agent's skills and MCP servers on its home desktop.",
+        message: "Edit this agent's skills and MCP connections on its home desktop.",
       });
     expect(f.calls.map((call) => call.method)).toEqual(["configure"]);
     expect(f.mcpServers.get("org-1/agent-1")).toEqual([stored]);
   });
-  test("a scan returns the folder's skills with the agent's stored MCP servers", async () => {
+  test("a scan returns the folder's skills with the agent's MCP connections", async () => {
     const stored: HarnessMcpServer = {
       id: "local-helper",
       name: "local-helper",

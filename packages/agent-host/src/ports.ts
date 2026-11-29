@@ -131,7 +131,7 @@ export interface HarnessPort {
 
 export type HostStore = Pick<
   AgentWorkStore,
-  "nativeSessions" | "turnRuns" | "events" | "handoffs" | "mcpServers" | "workspaces"
+  "nativeSessions" | "turnRuns" | "events" | "handoffs" | "mcpConnections" | "workspaces"
 >;
 
 export interface AgentDirectory {

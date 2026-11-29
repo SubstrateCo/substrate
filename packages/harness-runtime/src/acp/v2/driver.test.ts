@@ -80,7 +80,7 @@ test("an agent that speaks v1 and v2 negotiates v2 on the first start", async ()
     resume: true,
     close: true,
     steering: "native",
-    mcp: { http: true, stdio: true, acp: false },
+    mcp: { http: true, sse: false, stdio: true, acp: false },
   });
   await f.live.close();
 });
@@ -339,7 +339,12 @@ test("a provided MCP server answers the agent's mcp/message requests on v2", asy
     },
     driven().handlers,
   );
-  expect(f.connection.capabilities.mcp).toEqual({ http: false, stdio: false, acp: true });
+  expect(f.connection.capabilities.mcp).toEqual({
+    http: false,
+    sse: false,
+    stdio: false,
+    acp: true,
+  });
   const served = f.connection.provideMcpServer!("substrate", (request) => ({
     result: { method: request.method },
   }));

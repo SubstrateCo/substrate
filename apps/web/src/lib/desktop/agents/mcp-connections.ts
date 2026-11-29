@@ -1,0 +1,52 @@
+import type {
+  McpConnectionInput,
+  McpConnectionTest,
+  McpConnectionView,
+  McpSecretValues,
+} from "@substrate/contracts/harness-runtime";
+import type { HarnessAPI } from "@substrate/contracts/harness/desktop";
+
+import { harnessBridge, withHarnessSession } from "../bridges";
+
+type WithOptionalId<T> = T extends { id: string } ? Omit<T, "id"> & { id?: string } : never;
+/** A connection to save. A new connection has no ID; main derives one from its name. */
+export type McpConnectionSaveInput = WithOptionalId<McpConnectionInput>;
+
+export interface McpConnectionSave {
+  connection: McpConnectionSaveInput;
+  /** Changed secret values only. A missing name keeps the stored value. */
+  secrets?: McpSecretValues;
+  /** Also give the connection to this agent. */
+  agentId?: string;
+}
+
+export interface McpConnectionsController {
+  list(): Promise<McpConnectionView[]>;
+  save(input: McpConnectionSave): Promise<{ id: string }>;
+  delete(id: string): Promise<void>;
+  setAgent(input: { agentId: string; connectionId: string; enabled: boolean }): Promise<void>;
+  test(id: string): Promise<McpConnectionTest>;
+  /** Opens the provider's sign-in page in the browser. Resolves when sign-in finishes. */
+  signIn(id: string): Promise<void>;
+  cancelSignIn(id: string): Promise<void>;
+  signOut(id: string): Promise<void>;
+}
+
+/** The desktop's MCP connections for one organization. Only the home desktop has them. */
+export function desktopMcpConnections(
+  organizationId: string,
+): McpConnectionsController | undefined {
+  if (!organizationId || !harnessBridge()) return undefined;
+  const call = <T>(fn: (mcp: HarnessAPI["mcp"]) => Promise<T>) =>
+    withHarnessSession(organizationId, (bridge) => fn(bridge.mcp));
+  return {
+    list: () => call((mcp) => mcp.list({})),
+    save: (input) => call((mcp) => mcp.save(input)),
+    delete: (id) => call((mcp) => mcp.delete({ id })),
+    setAgent: (input) => call((mcp) => mcp.setAgent(input)),
+    test: (id) => call((mcp) => mcp.test({ id })),
+    signIn: (id) => call((mcp) => mcp.signIn({ id })),
+    cancelSignIn: (id) => call((mcp) => mcp.cancelSignIn({ id })),
+    signOut: (id) => call((mcp) => mcp.signOut({ id })),
+  };
+}

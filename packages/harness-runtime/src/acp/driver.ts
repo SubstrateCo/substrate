@@ -14,7 +14,8 @@ export interface AcpTransport {
 
 export type AcpMcpServer =
   | {
-      type: "http";
+      /** sse: the deprecated HTTP+SSE transport, sent only when the agent advertises it. */
+      type: "http" | "sse";
       name: string;
       url: string;
       headers: { name: string; value: string }[];

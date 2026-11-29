@@ -8,8 +8,10 @@ import {
   type HarnessWorkerResult,
 } from "./protocol.ts";
 import {
+  createCredentialProxy,
   createLocalToolProxy,
   createWorkspaceProxy,
+  type CredentialResponse,
   type LocalToolResponse,
   type WorkspaceApiResponse,
 } from "./workspace-proxy.ts";
@@ -40,6 +42,7 @@ let host: RuntimeHarnessHost | undefined;
 let queue = Promise.resolve();
 const workspaceProxy = createWorkspaceProxy((message) => port.postMessage(message));
 const localToolProxy = createLocalToolProxy((message) => port.postMessage(message));
+const credentialProxy = createCredentialProxy((message) => port.postMessage(message));
 
 function reply(id: number, task: () => Promise<HarnessWorkerResult>) {
   return task().then(
@@ -51,7 +54,11 @@ function reply(id: number, task: () => Promise<HarnessWorkerResult>) {
 
 port.on(
   "message",
-  ({ data }: { data: HarnessWorkerRequest | WorkspaceApiResponse | LocalToolResponse }) => {
+  ({
+    data,
+  }: {
+    data: HarnessWorkerRequest | WorkspaceApiResponse | LocalToolResponse | CredentialResponse;
+  }) => {
     if ("apiResponse" in data) {
       workspaceProxy.receive(data);
       return;
@@ -60,9 +67,14 @@ port.on(
       localToolProxy.receive(data);
       return;
     }
+    if ("credentialResponse" in data) {
+      credentialProxy.receive(data);
+      return;
+    }
     if (data.method === "dispose") {
       workspaceProxy.dispose();
       localToolProxy.dispose();
+      credentialProxy.dispose();
       void reply(data.id, async () => host?.dispose());
       return;
     }
@@ -112,6 +124,7 @@ port.on(
               workspace: workspaceProxy.request,
               local: localToolProxy.request,
             }),
+            credentials: credentialProxy.request,
           });
           host = initialized;
           initialized.subscribe((event) => port.postMessage({ event }));

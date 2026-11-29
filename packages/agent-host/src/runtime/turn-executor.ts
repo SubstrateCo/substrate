@@ -425,7 +425,7 @@ export function createTurnExecutor(
       epoch: native.epoch,
       requireResume,
       prefix: managed.value,
-      mcpServers: await context.store.mcpServers.list(org, session.userAgentId),
+      mcpServers: await context.store.mcpConnections.forAgent(org, session.userAgentId),
     };
     if (managed.workspace) open.workspace = managed.workspace;
     if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;

@@ -19,6 +19,7 @@
   "dependencies": {
     "@better-auth/core": "1.7.18",
     "@better-auth/electron": "catalog:auth",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@substrate/agent-host": "workspace:*",
     "@substrate/client-storage": "workspace:*",
     "@substrate/contracts": "workspace:*",

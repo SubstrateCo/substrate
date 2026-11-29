@@ -16,8 +16,8 @@ const steeringMeta = z.object({ steering: z.object({ supported: z.literal(true) 
  * - additionalDirectories: sessionCapabilities.additionalDirectories (:1653).
  * - systemPrompt: sessionCapabilities.systemPrompt (:1660) means append; its mode.override
  *   (:1848) adds override.
- * - mcp: mcpCapabilities.http (:1590) and .acp (:1604). Stdio servers need no capability: they
- *   are the baseline McpServer variant (:5513-5519).
+ * - mcp: mcpCapabilities.http (:1590), .sse (:1594) and .acp (:1604). Stdio servers need no
+ *   capability: they are the baseline McpServer variant (:5513-5519).
  * - logout, authStatus: agentCapabilities.auth.logout (:2053) and .status (:2046).
  * - steering: not in the SDK. claude-agent-acp 0.109.0 advertises its `_session/steering`
  *   extension as InitializeResponse._meta.steering.supported (dist/v1/steering.js:7,
@@ -40,6 +40,7 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
     },
     mcp: {
       http: agent.mcpCapabilities?.http === true,
+      sse: agent.mcpCapabilities?.sse === true,
       stdio: true,
       acp: agent.mcpCapabilities?.acp === true,
     },
@@ -60,7 +61,7 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
  * - systemPrompt: session.systemPrompt (:1906) means append; its mode.override (:2333) adds
  *   override.
  * - mcp: session.mcp (:1881) with stdio (:2169), http (:2176) and acp (:2189). v2 makes stdio an
- *   explicit marker.
+ *   explicit marker and has no SSE transport.
  * - logout: no marker. A non-empty authMethods (:1746, doc :1739-1745) means the agent must
  *   support auth/login and auth/logout. authStatus: capabilities.auth.status (:1828, :2501).
  * - steering: native. A session/prompt sent while foreground work runs is inserted or held and
@@ -83,6 +84,7 @@ export function peerCapabilitiesV2(initialized: InitializeResponseV2): AcpPeerCa
     },
     mcp: {
       http: session?.mcp?.http != null,
+      sse: false,
       stdio: session?.mcp?.stdio != null,
       acp: session?.mcp?.acp != null,
     },

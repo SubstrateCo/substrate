@@ -1,6 +1,5 @@
 import type {
   AdapterCapabilities,
-  HarnessMcpServer,
   TurnInput,
   TurnResult,
   Usage,
@@ -11,7 +10,7 @@ import { toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.
 import type { AdapterContext, NativeAdapter, TurnOptions } from "../adapters/types.ts";
 import { HarnessError, unsupported } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
-import type { AcpConfigOption, AcpConnectOptions } from "./api.ts";
+import type { AcpConfigOption, AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
 import { adapterCapabilities } from "./capabilities.ts";
 import { connectAcp, type AcpConnectDeps, type AcpLiveConnection } from "./connection.ts";
 import type {
@@ -42,7 +41,18 @@ interface LiveTurn {
   interrupted: boolean;
 }
 
-function acpMcpServers(context: AdapterContext, host?: AcpMcpServerAcp): AcpMcpServer[] {
+const pairs = (values: Record<string, string>) =>
+  Object.entries(values).map(([name, value]) => ({ name, value }));
+
+/**
+ * Substrate's server first, then the agent's connections. A connection over a transport the
+ * agent does not advertise is left out with a notice, so the session still opens.
+ */
+function acpMcpServers(
+  context: AdapterContext,
+  capabilities: AcpPeerCapabilities["mcp"],
+  host?: AcpMcpServerAcp,
+): AcpMcpServer[] {
   const servers: AcpMcpServer[] = [];
   if (host) servers.push(host);
   else if (context.lease)
@@ -52,20 +62,37 @@ function acpMcpServers(context: AdapterContext, host?: AcpMcpServerAcp): AcpMcpS
       url: context.lease.url,
       headers: [{ name: "Authorization", value: `Bearer ${context.lease.token}` }],
     });
-  for (const server of context.mcpServers ?? []) servers.push(userServer(server));
+  for (const server of context.mcpServers ?? []) {
+    if (server.transport === "stdio") {
+      servers.push({
+        type: "stdio",
+        name: server.name,
+        command: server.command,
+        args: server.args,
+        env: pairs(server.environment),
+      });
+      continue;
+    }
+    if (!capabilities[server.transport]) {
+      const transport = server.transport === "sse" ? "SSE" : "HTTP";
+      context.emit(
+        {
+          type: "error",
+          code: "mcp-unsupported",
+          message: `${server.name} was left out: this agent does not support ${transport} MCP servers.`,
+        },
+        "session",
+      );
+      continue;
+    }
+    servers.push({
+      type: server.transport,
+      name: server.name,
+      url: server.url,
+      headers: pairs(server.headers),
+    });
+  }
   return servers;
-}
-
-function userServer(server: HarnessMcpServer): AcpMcpServer {
-  if (server.transport === "http")
-    return { type: "http", name: server.name, url: server.url, headers: [] };
-  return {
-    type: "stdio",
-    name: server.name,
-    command: server.command,
-    args: server.args ?? [],
-    env: Object.entries(server.environment ?? {}).map(([name, value]) => ({ name, value })),
-  };
 }
 
 function toolTitle(
@@ -236,9 +263,13 @@ class AcpSession {
         registration: connection.provideMcpServer(endpoint.server.name, server.handler),
       };
     }
-    const mcpServers = acpMcpServers(context, this.tools?.registration.declaration);
-    if (mcpServers.some((server) => server.type === "http") && !capabilities.mcp.http)
+    if (!this.tools && context.lease && !capabilities.mcp.http)
       unsupported(`Installed ${options.launch.harness} does not advertise ACP HTTP MCP support.`);
+    const mcpServers = acpMcpServers(
+      context,
+      capabilities.mcp,
+      this.tools?.registration.declaration,
+    );
     const setup: AcpSessionSetup = { cwd: context.directory, mcpServers };
     if (context.managedDirectory) {
       if (!capabilities.additionalDirectories)

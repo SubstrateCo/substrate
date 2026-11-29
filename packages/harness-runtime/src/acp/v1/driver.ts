@@ -70,7 +70,8 @@ function setupV1(setup: AcpSessionSetup): NewSessionRequest {
     mcpServers: setup.mcpServers.map((server) => {
       switch (server.type) {
         case "http":
-          return { type: "http", name: server.name, url: server.url, headers: server.headers };
+        case "sse":
+          return { type: server.type, name: server.name, url: server.url, headers: server.headers };
         // McpServerAcp (dist/v1/unstable/schema/types.gen.d.ts:5517, :5609).
         case "acp":
           return { type: "acp", name: server.name, serverId: server.serverId };

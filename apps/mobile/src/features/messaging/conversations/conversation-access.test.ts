@@ -1,8 +1,5 @@
 import type { Conversation, ConversationMember } from "../types";
-import {
-  leaveOwnerCandidates,
-  ownerCandidates,
-} from "./conversation-access";
+import { leaveOwnerCandidates, ownerCandidates } from "./conversation-access";
 import { describe, expect, test } from "bun:test";
 
 const member = (userId: string, organizationId = "org"): ConversationMember => ({
@@ -50,5 +47,4 @@ describe("conversation access", () => {
     expect(leaveOwnerCandidates(channel, "me")).toEqual([{ userId: "alex", name: "alex" }]);
     expect(ownerCandidates(channel)).toEqual([{ userId: "alex", name: "alex" }]);
   });
-
 });

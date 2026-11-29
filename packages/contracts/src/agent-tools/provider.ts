@@ -1,5 +1,5 @@
 import { approvalPendingCode } from "../agent-work/proposals.ts";
-import { substrateMcpServerId } from "../harness-runtime/local.ts";
+import { substrateMcpServerId } from "../harness-runtime/mcp-connections.ts";
 import type { ToolCallResult, ToolProvider } from "../harness-runtime/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import {

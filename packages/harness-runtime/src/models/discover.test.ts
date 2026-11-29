@@ -17,7 +17,7 @@ function agents(probe: AcpPeer["probeConfigOptions"]) {
       sessionOptions: false,
       additionalDirectories: false,
       systemPrompt: { append: false, override: false },
-      mcp: { http: false, stdio: false, acp: false },
+      mcp: { http: false, sse: false, stdio: false, acp: false },
       steering: "none",
       logout: true,
       authStatus: false,
