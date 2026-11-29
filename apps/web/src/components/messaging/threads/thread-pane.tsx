@@ -82,14 +82,11 @@ export function ThreadPane({
               previousDate={root?.createdAt}
               onLatestVisibleChange={setLatestVisible}
               header={
-                <>
-                  {root && <ReplyCount count={root.replyCount} />}
-                  <OlderMessages
-                    label="Older replies"
-                    {...history}
-                    onOlder={() => loadOlder(rows[0]?.id)}
-                  />
-                </>
+                <OlderMessages
+                  label="Older replies"
+                  {...history}
+                  onOlder={() => loadOlder(rows[0]?.id)}
+                />
               }
               footer={<JumpToLatest label="Latest replies" {...history} />}
             />
@@ -153,15 +150,4 @@ function ThreadReplies({
       />
     );
   return list;
-}
-
-function ReplyCount({ count }: { count: number }) {
-  return (
-    <div className="flex items-center gap-3 px-4 pb-2 text-xs font-medium text-muted-foreground">
-      <span>
-        {count} {count === 1 ? "reply" : "replies"}
-      </span>
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  );
 }
