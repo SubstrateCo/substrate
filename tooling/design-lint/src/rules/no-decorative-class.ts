@@ -1,3 +1,5 @@
+import { literalString } from "@substrate/architecture-lint/ast";
+
 import type { AstNode, Rule } from "../ast.ts";
 import { see } from "../design-doc.ts";
 
@@ -83,8 +85,8 @@ export const noDecorativeClass: Rule = {
     };
     return {
       Literal(node) {
-        // oxlint-disable-next-line deslop/no-runtime-typeof -- ESTree Literal values include strings, numbers, booleans, and null.
-        if (typeof node.value === "string") report(node, node.value);
+        const value = literalString(node);
+        if (value !== undefined) report(node, value);
       },
       TemplateElement(node) {
         report(node, node.value.cooked ?? "");

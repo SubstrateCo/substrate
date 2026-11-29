@@ -1,4 +1,4 @@
-import type { AstNode, Rule } from "../ast.ts";
+import { literalString, type AstNode, type Rule } from "../ast.ts";
 import type { ArchitectureConfig } from "../layers/config.ts";
 import type { ImportTarget, LayerModel } from "../layers/model.ts";
 import { layerFinding } from "./layer-finding.ts";
@@ -82,9 +82,8 @@ export function layerImports(config: ArchitectureConfig, model: LayerModel): Rul
         },
         ExportAllDeclaration: (node) => check(node, node.source.value),
         ImportExpression: (node) => {
-          // oxlint-disable-next-line deslop/no-runtime-typeof -- ESTree Literal values include strings, numbers, booleans, and null.
-          if (node.source.type === "Literal" && typeof node.source.value === "string")
-            check(node, node.source.value);
+          const source = literalString(node.source);
+          if (source !== undefined) check(node, source);
         },
       };
     },

@@ -1,4 +1,4 @@
-import type { AstNode, NodeOf } from "@substrate/architecture-lint/ast";
+import { literalString, type AstNode, type NodeOf } from "@substrate/architecture-lint/ast";
 
 export type { AstNode, NodeOf, Rule } from "@substrate/architecture-lint/ast";
 export { elementImport, elementName } from "@substrate/architecture-lint/ast";
@@ -24,8 +24,7 @@ export function hasSpread(element: OpeningElement) {
 
 function staticString(node: AstNode | null | undefined): string | undefined {
   if (!node) return undefined;
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- ESTree Literal values include strings, numbers, booleans, and null.
-  if (node.type === "Literal") return typeof node.value === "string" ? node.value : undefined;
+  if (node.type === "Literal") return literalString(node);
   if (node.type === "JSXExpressionContainer") return staticString(node.expression);
   if (node.type === "TemplateLiteral" && node.expressions.length === 0)
     return node.quasis[0]?.value.cooked ?? undefined;
@@ -40,9 +39,10 @@ export type StringSite = { value: string; node: AstNode };
 
 export function possibleStrings(node: AstNode | null | undefined): StringSite[] {
   if (!node) return [];
-  if (node.type === "Literal")
-    // oxlint-disable-next-line deslop/no-runtime-typeof -- ESTree Literal values include strings, numbers, booleans, and null.
-    return typeof node.value === "string" ? [{ value: node.value, node }] : [];
+  if (node.type === "Literal") {
+    const value = literalString(node);
+    return value === undefined ? [] : [{ value, node }];
+  }
   if (node.type === "TemplateLiteral") {
     return [
       ...node.quasis.map((quasi) => ({ value: quasi.value.cooked ?? "", node: quasi })),

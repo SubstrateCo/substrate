@@ -1,4 +1,4 @@
-import type { AstNode, Context, NodeOf, Rule } from "../ast.ts";
+import { literalString, type AstNode, type Context, type NodeOf, type Rule } from "../ast.ts";
 
 interface EventRef {
   machine: string;
@@ -13,9 +13,8 @@ const MACHINE_DIR = "packages/contracts/src/agent-work/machines/";
 
 function keyOf(node: AstNode): string | undefined {
   if (node.type === "Identifier") return `id:${node.name}`;
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- ESTree Literal values include strings, numbers, booleans, and null.
-  if (node.type === "Literal" && typeof node.value === "string") return `name:${node.value}`;
-  return undefined;
+  const name = literalString(node);
+  return name === undefined ? undefined : `name:${name}`;
 }
 
 function propertyName(node: AstNode): string | undefined {
