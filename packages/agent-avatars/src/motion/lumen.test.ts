@@ -170,8 +170,9 @@ test("off stays deployed and requested tricks change only Lumen fragments", () =
   expect(active.eyes).toEqual(baseline.eyes);
 });
 
-test("all 288 body, eye, world, ambient combinations include bounded full fragment geometry", () => {
-  for (const body of BODIES)
+test.each(BODIES)(
+  "%s includes bounded full fragment geometry across all eyes, worlds and ambient settings",
+  (body) => {
     for (const eyes of EYE_STYLES)
       for (const world of WORLDS)
         for (const ambient of ["off", "subtle", "lively"] as const) {
@@ -192,4 +193,5 @@ test("all 288 body, eye, world, ambient combinations include bounded full fragme
               }
           }
         }
-});
+  },
+);

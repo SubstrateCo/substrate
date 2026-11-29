@@ -160,8 +160,9 @@ test("lively love and working retain their existing expressive target motion", (
   expect(Math.max(...workingHops)).toBeGreaterThan(1);
 });
 
-test("restrained states stay visible, settle and remain finite across all body/eye/world combinations", () => {
-  for (const body of BODIES) {
+test.each(BODIES)(
+  "restrained states stay visible, settle and remain finite for %s across all eyes and worlds",
+  (body) => {
     for (const eyes of EYE_STYLES) {
       for (const world of WORLDS) {
         for (const ambient of ["subtle", "off"] as const) {
@@ -193,5 +194,5 @@ test("restrained states stay visible, settle and remain finite across all body/e
         }
       }
     }
-  }
-});
+  },
+);

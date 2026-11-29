@@ -38,6 +38,7 @@ function requestsOf({ page }: Client) {
 const shell = [
   "GET /api/auth/get-session",
   "GET /api/v1/agent-work/needs-you",
+  "GET /api/v1/attention",
   "GET /api/v1/context/notifications/unread",
   "GET /api/v1/messaging/unread",
   "GET /api/v1/organizations/apps",
@@ -71,6 +72,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
     expect(await requests.take()).toEqual(
       [
         ...shell,
+        "GET /api/v1/attention",
         "GET /api/v1/messaging/unread",
         "GET /api/v1/agent-work/conversations/:id/work",
         "GET /api/v1/agent-work/status",
@@ -90,6 +92,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
     expect(await requests.take()).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
+      "GET /api/v1/attention",
       "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",
@@ -117,6 +120,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await post(member, "messaging/messages", { conversationId: open.id, body });
     await expect(window.page.getByText(body, { exact: true })).toBeVisible();
     expect(await requests.take()).toEqual([
+      "GET /api/v1/attention",
       "GET /api/v1/messaging/messages?afterMessageId",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",

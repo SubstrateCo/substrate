@@ -1,9 +1,4 @@
-import type {
-  getMessagePage,
-  getOrganizationPeople,
-  listAgents,
-  searchContext,
-} from "./api/context";
+import type { getMessagePage, listAgents, searchContext } from "./api/context";
 import type { listConversations, listManagedConversations } from "./api/conversations";
 import type { listMessages } from "./api/messages";
 import type { getSharingDetails, getSharingInvitation, listSharingInbox } from "./api/sharing";
@@ -18,7 +13,6 @@ export type MessageReaction = Message["reactions"][number];
 export type MessageContext = Awaited<ReturnType<typeof getMessagePage>>[number];
 export type LinkedWork = MessageContext["links"][number];
 export type SearchResult = Awaited<ReturnType<typeof searchContext>>[number];
-export type WorkspacePerson = Awaited<ReturnType<typeof getOrganizationPeople>>[number];
 export type Agent = Awaited<ReturnType<typeof listAgents>>["agents"][number];
 export type SharingDetails = Awaited<ReturnType<typeof getSharingDetails>>;
 export type SharingRequest = Awaited<ReturnType<typeof listSharingInbox>>[number];

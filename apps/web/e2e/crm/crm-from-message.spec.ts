@@ -55,7 +55,7 @@ test("create CRM records from a private message only after audience consent and 
     name: "Create account from this message?",
     exact: true,
   });
-  await expect(consent).toContainText("workspace admins");
+  await expect(consent).toContainText("this CRM record’s readers");
   await consent.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Link existing records", exact: true })

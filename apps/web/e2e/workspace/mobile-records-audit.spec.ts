@@ -261,9 +261,9 @@ test("mobile audit: notifications empty, grouped, expanded and unread filter", a
   await page.setViewportSize({ width: 320, height: 568 });
   await capture(page, "notifications-expanded-320");
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("option", { name: "Read", exact: true }).click();
+  await page.getByRole("option", { name: "Status", exact: true }).click();
   await page.getByRole("option", { name: "Unread", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Read is Unread", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Status is Unread", exact: true })).toBeVisible();
   await expect(list.getByRole("button", { name: "Show 2 events", exact: true })).toBeVisible();
   await expect(list.getByText("2 unread", { exact: true })).toBeVisible();
   await list.getByRole("button", { name: "Show 2 events", exact: true }).tap();
@@ -303,7 +303,7 @@ test("mobile audit: tables empty, create, grid, column, cell, row, view and shar
     page.getByRole("heading", { name: "Mobile customer launch tracker", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "New row", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Row ·/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Add column", exact: true }).click();
   await page.getByLabel("Column name", { exact: true }).fill("Release notes");
   await capture(page, "tables-column");
@@ -316,7 +316,7 @@ test("mobile audit: tables empty, create, grid, column, cell, row, view and shar
   await page.getByLabel("Release notes", { exact: true }).fill("Customer launch review is ready.");
   await capture(page, "tables-cell");
   await page.getByRole("button", { name: "Save value", exact: true }).click();
-  await page.getByRole("button", { name: /^Row ·/ }).click();
+  await page.getByRole("button", { name: "Open row", exact: true }).click();
   const row = page.getByRole("dialog", { name: "Table row", exact: true });
   await expect(row.getByText("Customer launch review is ready.", { exact: true })).toBeVisible();
   await capture(page, "tables-row");
