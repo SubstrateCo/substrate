@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarStatusTag } from "../calendar-status-tag";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Tag } from "@/components/feedback/tag";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +15,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { calendarActions, pastYearAvailable, syncSummary } from "@/lib/calendar/labels";
 import { formatFullTimestamp, formatShortDate } from "@/lib/format/date";
 import { cn } from "cn";
@@ -194,21 +194,18 @@ function CalendarRowMenu({
   const allowed = calendarActions(calendar);
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={pending}
-              aria-label={`Actions for ${calendar.name}`}
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{`Actions for ${calendar.name}`}</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label={`Actions for ${calendar.name}`}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={pending}
+            aria-label={`Actions for ${calendar.name}`}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
       <DropdownMenuContent align="end">
         {allowed.sync && (
           <DropdownMenuItem disabled={calendar.syncing} onSelect={() => actions.onSync(calendar)}>

@@ -1,16 +1,10 @@
 import { useState } from "react";
 
 import type { FilterClause, NumberFilterField } from "../types";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 const operators = ["equal to", "less than", "greater than", "between"] as const;
 
@@ -52,28 +46,22 @@ export function NumberEditor({
     >
       <div className="grid gap-2">
         <Label htmlFor={`${field.id}-operator`}>Condition</Label>
-        <Select
+        <OptionSelect
           value={operator}
-          onValueChange={(value) => {
+          onChange={(value) => {
             const next = operators.find((candidate) => candidate === value);
             if (next) setOperator(next);
           }}
-        >
-          <SelectTrigger
-            id={`${field.id}-operator`}
-            className="w-full"
-            aria-label={`${field.label} comparison`}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(field.operators ?? operators).map((value) => (
-              <SelectItem key={value} value={value}>
-                {value.charAt(0).toUpperCase() + value.slice(1)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={(field.operators ?? operators).map((value) => ({
+            value,
+            label: value.charAt(0).toUpperCase() + value.slice(1),
+          }))}
+          trigger={{
+            id: `${field.id}-operator`,
+            className: "w-full",
+            "aria-label": `${field.label} comparison`,
+          }}
+        />
       </div>
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 gap-2">

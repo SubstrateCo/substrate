@@ -38,15 +38,29 @@ export function MessageRecordCreator({
   const error = pipeline.error ?? settings.error;
   if (kind === "deal" && (loading || error || !stages.length))
     return (
-      <DealStageGate
-        pending={loading}
-        error={error}
-        onRetry={() => {
-          void pipeline.refetch();
-          void settings.refetch();
-        }}
+      <ConfirmDialog
+        title="Create deal from this message"
+        description="Choose an active CRM stage and use the workspace currency default."
         onClose={onClose}
-      />
+      >
+        {loading || error ? (
+          <CrmResourceFallback
+            compact
+            pending={loading}
+            error={error}
+            onRetry={() => {
+              void pipeline.refetch();
+              void settings.refetch();
+            }}
+          />
+        ) : (
+          <ContentNotice
+            icon={Handshake}
+            title="No active stages"
+            description="Add an active stage in CRM settings before creating a deal."
+          />
+        )}
+      </ConfirmDialog>
     );
   const section = { account: "accounts", contact: "contacts", deal: "deals" } as const;
   return (
@@ -74,35 +88,5 @@ export function MessageRecordCreator({
         )
       }
     />
-  );
-}
-
-function DealStageGate({
-  pending,
-  error,
-  onRetry,
-  onClose,
-}: {
-  pending: boolean;
-  error: Error | null;
-  onRetry: () => void;
-  onClose: () => void;
-}) {
-  return (
-    <ConfirmDialog
-      title="Create deal from this message"
-      description="Choose an active CRM stage and use the workspace currency default."
-      onClose={onClose}
-    >
-      {pending || error ? (
-        <CrmResourceFallback compact pending={pending} error={error} onRetry={onRetry} />
-      ) : (
-        <ContentNotice
-          icon={Handshake}
-          title="No active stages"
-          description="Add an active stage in CRM settings before creating a deal."
-        />
-      )}
-    </ConfirmDialog>
   );
 }

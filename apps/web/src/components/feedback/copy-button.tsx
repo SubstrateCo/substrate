@@ -2,8 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useEffect, useId, useState, type ComponentProps } from "react";
 
+import { ActionTooltip } from "./action-tooltip";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
@@ -74,10 +74,7 @@ export function CopyButton({
 
   const content = (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label={label}>{button}</ActionTooltip>
       <span role="status" className="sr-only">
         {copied && successMessage}
       </span>

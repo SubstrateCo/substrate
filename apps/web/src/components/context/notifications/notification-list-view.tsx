@@ -5,13 +5,14 @@ import { ErrorState } from "../../feedback/error-state";
 import { PendingButton } from "../../feedback/pending-button";
 import { notificationFilterFields, type NotificationFilters } from "./notification-filters";
 import { NotificationItem, NotificationRowsLoading, type Notification } from "./notification-item";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDayLabel } from "@/lib/format/date";
 import { listPhase, type ListPhase, type ResourceStatus } from "@/lib/resource-state";
 import { Bell, CheckCheck, X } from "lucide-react";
@@ -88,39 +89,23 @@ export function NotificationList({
                 title="Notifications"
                 actions={
                   <>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="inline-flex">
-                          <PendingButton
-                            size="sm"
-                            variant="ghost"
-                            pending={readingAll}
-                            disabled={!hasUnread || state === "unavailable"}
-                            onClick={onReadAll}
-                          >
-                            <CheckCheck aria-hidden="true" /> Mark all as read
-                          </PendingButton>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Mark all your notifications in this workspace as read, including those not
-                        shown.
-                      </TooltipContent>
-                    </Tooltip>
+                    <ActionTooltip label="Mark all your notifications in this workspace as read, including those not shown.">
+                      <span className="inline-flex">
+                        <PendingButton
+                          size="sm"
+                          variant="ghost"
+                          pending={readingAll}
+                          disabled={!hasUnread || state === "unavailable"}
+                          onClick={onReadAll}
+                        >
+                          <CheckCheck aria-hidden="true" /> Mark all as read
+                        </PendingButton>
+                      </span>
+                    </ActionTooltip>
                     {onClose && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Close notifications"
-                            onClick={onClose}
-                          >
-                            <X aria-hidden="true" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Close notifications</TooltipContent>
-                      </Tooltip>
+                      <IconAction label="Close notifications" onClick={onClose}>
+                        <X aria-hidden="true" />
+                      </IconAction>
                     )}
                   </>
                 }

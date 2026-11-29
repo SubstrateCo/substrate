@@ -12,6 +12,7 @@ import { ProjectHeaderLayout, ProjectTabLayout } from "./project-layout";
 import { isProjectTab, projectTabs, type ProjectTab } from "./project-tabs";
 import { ErrorState } from "@/components/feedback/error-state";
 import { FormDialog, type FormDialogEditor } from "@/components/feedback/form-dialog";
+import { IconAction } from "@/components/feedback/icon-action";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved-drafts";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -23,7 +24,6 @@ import { ProjectLoading } from "@/components/tasks/projects/project-loading";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
@@ -311,20 +311,9 @@ function ProjectPaneHeader({
       <div className="flex items-center gap-0.5">{actions}</div>
       {onCreateTask &&
         (mobile ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={newTaskButton}
-                size="icon-sm"
-                variant="ghost"
-                aria-label="New task"
-                onClick={() => onCreateTask()}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>New task</TooltipContent>
-          </Tooltip>
+          <IconAction label="New task" ref={newTaskButton} onClick={() => onCreateTask()}>
+            <Plus aria-hidden="true" />
+          </IconAction>
         ) : (
           <Button ref={newTaskButton} size="sm" onClick={() => onCreateTask()}>
             <Plus aria-hidden="true" />

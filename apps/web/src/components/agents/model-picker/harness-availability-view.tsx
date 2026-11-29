@@ -1,6 +1,5 @@
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { RefreshCw } from "lucide-react";
 
 export type HarnessAvailabilityState =
@@ -50,21 +49,15 @@ export function HarnessAvailabilityView({
         {text}
       </span>
       {onRefresh && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Check again"
-              disabled={refreshing}
-              onClick={onRefresh}
-            >
-              <RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Check again</TooltipContent>
-        </Tooltip>
+        <IconAction
+          label="Check again"
+          type="button"
+          size="icon-xs"
+          disabled={refreshing}
+          onClick={onRefresh}
+        >
+          <RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} />
+        </IconAction>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ArrowDown } from "lucide-react";
 
 export function MessageList({
@@ -143,20 +143,14 @@ export function MessageList({
       )}
       {showLatest && !unseen && (
         <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Scroll to latest"
-                onClick={scrollToLatest}
-              >
-                <ArrowDown />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Scroll to latest</TooltipContent>
-          </Tooltip>
+          <IconAction
+            label="Scroll to latest"
+            type="button"
+            variant="outline"
+            onClick={scrollToLatest}
+          >
+            <ArrowDown />
+          </IconAction>
         </span>
       )}
     </div>

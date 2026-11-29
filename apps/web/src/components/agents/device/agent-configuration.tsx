@@ -12,9 +12,8 @@ import { CatalogSkills } from "./catalog-skills";
 import { ConfigurationStatus } from "./configuration-status";
 import { SkillsSection } from "./skills-section";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { IconAction } from "@/components/feedback/icon-action";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {
@@ -44,21 +43,14 @@ function RefreshConfiguration({
   onRefresh: () => void;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Read the agent’s files again"
-          disabled={disabled}
-          onClick={onRefresh}
-        >
-          <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Read the agent’s files again</TooltipContent>
-    </Tooltip>
+    <IconAction
+      label="Read the agent’s files again"
+      type="button"
+      disabled={disabled}
+      onClick={onRefresh}
+    >
+      <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
+    </IconAction>
   );
 }
 

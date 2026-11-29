@@ -8,6 +8,7 @@ import { SkeletonText } from "../../feedback/skeleton-text";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
@@ -23,7 +24,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { preferences } from "@/lib/device-preferences";
 import { listPhase } from "@/lib/resource-state";
 import { cn } from "cn";
@@ -93,20 +93,9 @@ export function ProjectSidebar({
           }
           actions={
             !selected && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    ref={createButtonRef}
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="New project"
-                    onClick={onCreate}
-                  >
-                    <Plus aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>New project</TooltipContent>
-              </Tooltip>
+              <IconAction label="New project" ref={createButtonRef} onClick={onCreate}>
+                <Plus aria-hidden="true" />
+              </IconAction>
             )
           }
         />
@@ -115,20 +104,9 @@ export function ProjectSidebar({
       <PageSidebarHeader
         title="Projects"
         actions={
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={createButtonRef}
-                size="icon-sm"
-                variant="ghost"
-                aria-label="New project"
-                onClick={onCreate}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>New project</TooltipContent>
-          </Tooltip>
+          <IconAction label="New project" ref={createButtonRef} onClick={onCreate}>
+            <Plus aria-hidden="true" />
+          </IconAction>
         }
       />
       {phase.status === "error" ? null : (

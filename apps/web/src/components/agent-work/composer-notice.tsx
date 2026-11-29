@@ -6,11 +6,11 @@ import type { ReactNode } from "react";
 
 import { WorkIndicator } from "./work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { toneText } from "@/components/feedback/tag-styles";
 import { enterMotion } from "@/components/motion/motion";
 import { useListMotion } from "@/components/motion/use-list-motion";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
@@ -104,21 +104,18 @@ export function ComposerNotice({
       </div>
       {onNewTopic && (
         <div className="shrink-0 pt-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={startingTopic}
-                onClick={onNewTopic}
-              >
-                <MessageSquarePlus aria-hidden="true" />
-                New topic
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Starts a fresh session for this conversation</TooltipContent>
-          </Tooltip>
+          <ActionTooltip label="Starts a fresh session for this conversation">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={startingTopic}
+              onClick={onNewTopic}
+            >
+              <MessageSquarePlus aria-hidden="true" />
+              New topic
+            </Button>
+          </ActionTooltip>
         </div>
       )}
     </div>

@@ -4,9 +4,8 @@ import type { ReactNode } from "react";
 
 import { FormMessage } from "@/components/feedback/form-message";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { SettingsRow, SettingsSection } from "@/components/layout/settings-section";
+import { SettingsSection, SettingsToggle } from "@/components/layout/settings-section";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 import { Laptop } from "lucide-react";
 
@@ -78,37 +77,23 @@ export function AgentRunSettingsView({
           )
         }
       />
-      <SettingsRow
+      <SettingsToggle
         label="Enabled"
-        htmlFor="agent-enabled"
-        control={
-          <Switch
-            id="agent-enabled"
-            checked={enabled}
-            disabled={saving}
-            onCheckedChange={onEnabledChange}
-          />
-        }
+        id="agent-enabled"
+        checked={enabled}
+        disabled={saving}
+        onCheckedChange={onEnabledChange}
       />
-      {triggers.map((trigger) => {
-        const meta = agentTriggers[trigger.kind];
-        const id = `agent-trigger-${trigger.kind}`;
-        return (
-          <SettingsRow
-            key={trigger.kind}
-            label={meta.title}
-            htmlFor={id}
-            control={
-              <Switch
-                id={id}
-                checked={trigger.enabled}
-                disabled={saving}
-                onCheckedChange={(next) => onTriggerChange(trigger.kind, next)}
-              />
-            }
-          />
-        );
-      })}
+      {triggers.map((trigger) => (
+        <SettingsToggle
+          key={trigger.kind}
+          label={agentTriggers[trigger.kind].title}
+          id={`agent-trigger-${trigger.kind}`}
+          checked={trigger.enabled}
+          disabled={saving}
+          onCheckedChange={(next) => onTriggerChange(trigger.kind, next)}
+        />
+      ))}
       <FormMessage error={saveError} errorDescription="We couldn’t save that change. Try again." />
     </WhenItRunsCard>
   );

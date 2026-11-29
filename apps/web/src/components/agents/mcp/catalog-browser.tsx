@@ -9,15 +9,9 @@ import { matchesSearch } from "../device/configuration-section-copy";
 import { ConnectionBadge } from "./connection-badge";
 import { catalogAuthTag } from "./connection-labels";
 import { Tag } from "@/components/feedback/tag";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Input } from "@/components/ui/input";
 import { Pressable } from "@/components/ui/pressable";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "cn";
 import { Check, Plus } from "lucide-react";
 
@@ -116,23 +110,12 @@ export function CatalogBrowser({
           maxLength={120}
           onChange={(event) => onQuery(event.target.value)}
         />
-        <Select
+        <OptionSelect
           value={category}
-          onValueChange={(value) =>
-            onCategory(categories.find((option) => option.value === value)?.value ?? "all")
-          }
-        >
-          <SelectTrigger aria-label="Category" className="max-w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {categories.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={categories}
+          onChange={onCategory}
+          trigger={{ "aria-label": "Category", className: "max-w-full" }}
+        />
       </div>
       <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
         {shown.map((entry) => (

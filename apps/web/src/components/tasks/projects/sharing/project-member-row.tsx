@@ -2,14 +2,8 @@ import { permissionLabels } from "@substrate/contracts/access/levels";
 import type { PermissionLevel } from "@substrate/contracts/tasks";
 
 import { projectPermissionOptions, type ProjectDetail } from "../../types";
+import { OptionSelect } from "@/components/forms/option-select";
 import { AccessRow } from "@/components/people/access-row";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { actorIdentity, actorKindLabel } from "@/lib/actors/identity";
 
 export function ProjectMemberRow(
@@ -38,30 +32,21 @@ export function ProjectMemberRow(
       level={permissionLabels[member.level]}
       levelControl={
         props.editable ? (
-          <Select
+          <OptionSelect
             value={member.level}
             disabled={pending}
-            onValueChange={(next) => {
-              const option = projectPermissionOptions.find((candidate) => candidate.value === next);
-              if (option && option.value !== member.level) props.onChange(option.value);
+            options={projectPermissionOptions}
+            onChange={(next) => {
+              if (next !== member.level) props.onChange(next);
             }}
-          >
-            <SelectTrigger
-              size="sm"
-              variant="ghost"
-              aria-label={`${member.name} permission`}
-              className="w-30"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="end">
-              {projectPermissionOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            trigger={{
+              size: "sm",
+              variant: "ghost",
+              "aria-label": `${member.name} permission`,
+              className: "w-30",
+            }}
+            content={{ position: "popper", align: "end" }}
+          />
         ) : undefined
       }
       disabled={pending}

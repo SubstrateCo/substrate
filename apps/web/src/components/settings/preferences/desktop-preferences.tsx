@@ -7,14 +7,8 @@ import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/window";
 import { useQuery } from "@tanstack/react-query";
 
 import { ErrorState } from "@/components/feedback/error-state";
+import { OptionSelect } from "@/components/forms/option-select";
 import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { desktopSettingsBridge } from "@/lib/desktop/bridges";
@@ -116,25 +110,16 @@ function MeetingReminderRows({
         htmlFor="desktop-meeting-reminder-lead"
         control={
           reminders ? (
-            <Select
+            <OptionSelect
               value={String(reminders.leadMinutes)}
               disabled={!reminders.enabled || update.isPending}
-              onValueChange={(value) => {
+              options={leadOptions}
+              onChange={(value) => {
                 const leadMinutes = Number(value);
                 if (isLead(leadMinutes)) save({ ...reminders, leadMinutes });
               }}
-            >
-              <SelectTrigger id="desktop-meeting-reminder-lead" className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {leadOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              trigger={{ id: "desktop-meeting-reminder-lead", className: "w-44" }}
+            />
           ) : (
             <Skeleton role="status" aria-label="Loading" className="h-9 w-44" />
           )

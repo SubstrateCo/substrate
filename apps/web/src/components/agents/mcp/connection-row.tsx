@@ -8,6 +8,7 @@ import {
   needsSignIn,
   usesOAuth,
 } from "./connection-labels";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Tag } from "@/components/feedback/tag";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +26,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Ellipsis, LogIn, LogOut, Pencil, PlugZap, Trash2, Unplug } from "lucide-react";
 
 export interface ConnectionRowActions {
@@ -128,16 +128,13 @@ function ConnectionMenu({
   const signedIn = usesOAuth(view.connection) && view.signIn === "signed-in";
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={label}>
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label={label}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={label}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
       <DropdownMenuContent align="end">
         {!used && signIn && (
           <DropdownMenuItem onSelect={() => actions.onSignIn(view)}>

@@ -5,15 +5,9 @@ import { useId, useRef, useState } from "react";
 import { ConfirmDialog } from "../../feedback/confirm-dialog";
 import { PendingButton } from "../../feedback/pending-button";
 import { useNativeValidation } from "../../forms/use-native-validation";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 export type InvitationRoleOption = {
   value: OrganizationRole;
@@ -77,28 +71,16 @@ export function InvitationForm({
         </Field>
         <Field className={`${subgridField} ${roleColumn}`}>
           <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-          <Select
+          <OptionSelect
             value={role}
-            onValueChange={(value) => {
-              const option = roles.find((candidate) => candidate.value === value);
-              if (option) setRole(option.value);
+            options={roles}
+            onChange={setRole}
+            trigger={{
+              id: `${id}-role`,
+              className: "w-full",
+              "aria-describedby": `${id}-role-description`,
             }}
-          >
-            <SelectTrigger
-              id={`${id}-role`}
-              className="w-full"
-              aria-describedby={`${id}-role-description`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {roles.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </Field>
         <FieldDescription
           id={`${id}-role-description`}

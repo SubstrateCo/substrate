@@ -5,13 +5,14 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentProps,
   type CSSProperties,
   type ReactNode,
 } from "react";
 
 import { fitViewerImage } from "./image-viewer-layout";
 import { imageFileActions } from "@/components/attachments/image-file-actions";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ActionContextMenu } from "@/components/layout/action-context-menu";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
@@ -25,7 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import {
@@ -200,9 +200,9 @@ function ImageViewerContent({
             </div>
           </div>
           <DialogClose asChild>
-            <ViewerButton label="Close image viewer">
+            <IconAction label="Close image viewer">
               <X aria-hidden="true" />
-            </ViewerButton>
+            </IconAction>
           </DialogClose>
         </header>
         <div ref={observeStage} className="relative z-0 min-h-0 flex-1 overflow-auto">
@@ -263,35 +263,32 @@ function ImageViewerContent({
           />
           {count > 1 && (
             <div role="group" aria-label="Image navigation" className="flex gap-0.5">
-              <ViewerButton label="Previous image" onClick={onPrevious}>
+              <IconAction label="Previous image" onClick={onPrevious}>
                 <ChevronLeft aria-hidden="true" />
-              </ViewerButton>
-              <ViewerButton label="Next image" onClick={onNext}>
+              </IconAction>
+              <IconAction label="Next image" onClick={onNext}>
                 <ChevronRight aria-hidden="true" />
-              </ViewerButton>
+              </IconAction>
             </div>
           )}
           <div role="group" aria-label="Image file actions" className="ml-auto flex gap-0.5">
             {actions.map(({ label, icon: Icon, onSelect }) => (
-              <ViewerButton key={label} label={label} onClick={onSelect}>
+              <IconAction key={label} label={label} onClick={onSelect}>
                 <Icon aria-hidden="true" />
-              </ViewerButton>
+              </IconAction>
             ))}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button asChild variant="ghost" size="icon-sm">
-                  <a
-                    href={src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Open original image"
-                  >
-                    <ArrowUpRight aria-hidden="true" />
-                  </a>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Open original image</TooltipContent>
-            </Tooltip>
+            <ActionTooltip label="Open original image">
+              <Button asChild variant="ghost" size="icon-sm">
+                <a
+                  href={src}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open original image"
+                >
+                  <ArrowUpRight aria-hidden="true" />
+                </a>
+              </Button>
+            </ActionTooltip>
           </div>
         </footer>
       </DialogContent>
@@ -329,16 +326,16 @@ function ViewerTools({
 }) {
   return (
     <div role="group" aria-label="Image view" className="flex items-center gap-0.5">
-      <ViewerButton label="Rotate image" disabled={!ready} onClick={onRotate}>
+      <IconAction label="Rotate image" disabled={!ready} onClick={onRotate}>
         <RotateCw aria-hidden="true" />
-      </ViewerButton>
-      <ViewerButton
+      </IconAction>
+      <IconAction
         label="Zoom out"
         disabled={!ready || zoom <= 1}
         onClick={() => onZoom((value) => Math.max(1, value - 0.5))}
       >
         <ZoomOut aria-hidden="true" />
-      </ViewerButton>
+      </IconAction>
       <Button
         variant="ghost"
         size="sm"
@@ -348,24 +345,13 @@ function ViewerTools({
       >
         {Math.round(zoom * 100)}%
       </Button>
-      <ViewerButton
+      <IconAction
         label="Zoom in"
         disabled={!ready || zoom >= 4}
         onClick={() => onZoom((value) => Math.min(4, value + 0.5))}
       >
         <ZoomIn aria-hidden="true" />
-      </ViewerButton>
+      </IconAction>
     </div>
-  );
-}
-
-function ViewerButton({ label, ...props }: ComponentProps<typeof Button> & { label: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} {...props} />
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   );
 }

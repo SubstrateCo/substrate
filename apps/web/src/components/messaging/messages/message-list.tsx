@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 
 import { MessageItem } from "./message-item";
-import type { MessagePageContext } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/agent-work-context";
 import { DayDivider } from "@/components/messaging/messages/day-divider";
@@ -70,52 +69,21 @@ export function MessageList({
               <DayDivider date={message.createdAt} />
             )}
           {message.id === firstUnreadMessageId && <NewMessagesDivider />}
-          <MessageRow
+          <MessageItem
             message={message}
             grouped={grouped && !pendingAgentReply(messages[index - 1]?.id ?? "")}
             onThread={onThread}
             unreadReplies={unreadReplies?.get(message.id)}
             canPost={canPost}
-            data={contextById.get(message.id)}
-            loading={context.isPending}
-            error={context.error}
-            refetch={context.refetch}
+            context={{
+              data: contextById.get(message.id),
+              loading: context.isPending,
+              error: context.error,
+              onRetry: () => context.refetch(),
+            }}
           />
         </Fragment>
       ))}
     </MessageListView>
-  );
-}
-
-function MessageRow({
-  message,
-  grouped,
-  onThread,
-  unreadReplies,
-  data,
-  loading,
-  error,
-  refetch,
-  canPost,
-}: {
-  message: Message;
-  grouped: boolean;
-  onThread?: (id: string) => void;
-  unreadReplies?: number;
-  data?: MessagePageContext;
-  loading: boolean;
-  error: Error | null;
-  refetch: () => void;
-  canPost: boolean;
-}) {
-  return (
-    <MessageItem
-      message={message}
-      grouped={grouped}
-      onThread={onThread}
-      unreadReplies={unreadReplies}
-      canPost={canPost}
-      context={{ data, loading, error, onRetry: () => refetch() }}
-    />
   );
 }

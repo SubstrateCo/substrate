@@ -8,6 +8,7 @@ import { WorkIndicator } from "../work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
@@ -22,7 +23,6 @@ import {
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { WorkStatus } from "@/lib/agent-work/status";
 import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
@@ -120,20 +120,9 @@ export function AgentsWorkspaceView({
           <PageSidebarHeader
             title="Agents"
             actions={
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    ref={createButtonRef}
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="New agent"
-                    onClick={onCreate}
-                  >
-                    <Plus aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>New agent</TooltipContent>
-              </Tooltip>
+              <IconAction label="New agent" ref={createButtonRef} onClick={onCreate}>
+                <Plus aria-hidden="true" />
+              </IconAction>
             }
           />
           <PageSidebarContent>

@@ -12,6 +12,7 @@ import {
 } from "./management/record-management";
 import { RecordResponsible } from "./management/record-responsible";
 import { CopyLink } from "@/components/context/links/copy-link";
+import { IconAction } from "@/components/feedback/icon-action";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
 import { MoreActionsTrigger } from "@/components/layout/more-actions-trigger";
@@ -28,7 +29,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, type RecordLink } from "@/lib/navigation/record-links";
 import { Archive, Pencil, RotateCcw } from "lucide-react";
@@ -214,20 +214,9 @@ function RecordSheetLayout({
           tools && (
             <>
               {tools.edit && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Edit"
-                      onClick={tools.edit.onEdit}
-                      disabled={tools.edit.disabled}
-                    >
-                      <Pencil aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Edit</TooltipContent>
-                </Tooltip>
+                <IconAction label="Edit" onClick={tools.edit.onEdit} disabled={tools.edit.disabled}>
+                  <Pencil aria-hidden="true" />
+                </IconAction>
               )}
               <CopyLink link={tools.link} grouped />
               {tools.menu}

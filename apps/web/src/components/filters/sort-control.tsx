@@ -1,3 +1,4 @@
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,7 +9,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Pressable } from "@/components/ui/pressable";
 import { Separator } from "@/components/ui/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ArrowUpDown } from "lucide-react";
 
 export type SortOption<Value extends string> = { value: Value; label: string };
@@ -30,22 +30,23 @@ export function SortControl<Value extends string>({
   return (
     <DropdownMenu>
       {iconOnly ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${label}: ${current?.label ?? "Unknown"}`}
-              >
-                <ArrowUpDown aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent>
-            {label}: {current?.label ?? "Unknown"}
-          </TooltipContent>
-        </Tooltip>
+        <ActionTooltip
+          label={
+            <>
+              {label}: {current?.label ?? "Unknown"}
+            </>
+          }
+        >
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`${label}: ${current?.label ?? "Unknown"}`}
+            >
+              <ArrowUpDown aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+        </ActionTooltip>
       ) : (
         <DropdownMenuTrigger asChild>
           <Pressable

@@ -6,10 +6,10 @@ import { TaskStatusMenu } from "../list/task-status-menu";
 import { taskPriorityLabels } from "../task-cues/task-labels";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import type { ProjectDetail, Task } from "../types";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { BoardCard } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
@@ -54,20 +54,17 @@ export function TaskBoardCard({
             disabled={statusPending}
           />
         </span>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Pressable
-              aria-label={`Open ${task.title}`}
-              aria-current={selected || undefined}
-              onClick={onSelect}
-              focus="stretched"
-              className="min-w-0 flex-1 truncate py-0.5 text-left font-medium"
-            >
-              {task.title}
-            </Pressable>
-          </TooltipTrigger>
-          <TooltipContent>{task.title}</TooltipContent>
-        </Tooltip>
+        <ActionTooltip label={task.title}>
+          <Pressable
+            aria-label={`Open ${task.title}`}
+            aria-current={selected || undefined}
+            onClick={onSelect}
+            focus="stretched"
+            className="min-w-0 flex-1 truncate py-0.5 text-left font-medium"
+          >
+            {task.title}
+          </Pressable>
+        </ActionTooltip>
       </div>
       {task.parentTaskEntityId && (
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -77,15 +74,12 @@ export function TaskBoardCard({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="relative z-10 flex items-center">
-              <TaskPriorityIcon priority={task.priority} />
-              <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{taskPriorityLabels[task.priority]}</TooltipContent>
-        </Tooltip>
+        <ActionTooltip label={taskPriorityLabels[task.priority]}>
+          <span className="relative z-10 flex items-center">
+            <TaskPriorityIcon priority={task.priority} />
+            <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
+          </span>
+        </ActionTooltip>
         {task.dueDate && <DueDate value={task.dueDate} />}
         {blocked && <TaskBlockedCue />}
         <span className="flex-1" />

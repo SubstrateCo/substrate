@@ -18,6 +18,7 @@ import {
   AgentWorkStatus,
 } from "@/components/agent-work/agent-work-slot";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
@@ -37,7 +38,6 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useMessageMutations } from "@/queries/messaging/message-mutations";
@@ -246,22 +246,19 @@ function MessageActionsMenu({
   const groups = actions.filter((group) => group.length);
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={trigger}
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="More message actions"
-            >
-              <Ellipsis aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>More message actions</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="More message actions">
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={trigger}
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label="More message actions"
+          >
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
       <DropdownMenuContent
         align="end"
         onCloseAutoFocus={(event) => {

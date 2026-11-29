@@ -2,8 +2,7 @@ import type { NotificationSchedule } from "@substrate/contracts/notifications/pr
 
 import { SettingSelect } from "./setting-select";
 import { timeOptions, weekdayNames } from "@/components/agent-work/routines/schedule";
-import { SettingsRow } from "@/components/layout/settings-section";
-import { Switch } from "@/components/ui/switch";
+import { SettingsRow, SettingsToggle } from "@/components/layout/settings-section";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatTimeZone } from "@/lib/format/date";
 
@@ -32,22 +31,17 @@ export function NotificationScheduleRows({
 }) {
   return (
     <>
-      <SettingsRow
+      <SettingsToggle
         label="Schedule"
-        htmlFor="notification-schedule"
+        id="notification-schedule"
         description={
           schedule
             ? `You get alerts only on the chosen days and hours. Times use ${formatTimeZone(schedule.timeZone)}.`
             : "Get alerts only on the days and hours you choose."
         }
-        control={
-          <Switch
-            id="notification-schedule"
-            checked={schedule !== null}
-            disabled={disabled}
-            onCheckedChange={(checked) => (checked ? onEnable() : onDisable())}
-          />
-        }
+        checked={schedule !== null}
+        disabled={disabled}
+        onCheckedChange={(checked) => (checked ? onEnable() : onDisable())}
       />
       {schedule && (
         <>

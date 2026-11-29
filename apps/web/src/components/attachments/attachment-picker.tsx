@@ -2,9 +2,8 @@ import { useRef, type ReactNode } from "react";
 
 import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
 import { FormMessage } from "@/components/feedback/form-message";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { AttachmentDraft, AttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { cn } from "cn";
 import { Paperclip, RefreshCw, X } from "lucide-react";
@@ -33,22 +32,16 @@ export function AttachFilesButton({
           event.target.value = "";
         }}
       />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size={iconOnly ? "icon-sm" : "sm"}
-            aria-label="Attach files"
-            disabled={disabled}
-            onClick={() => input.current?.click()}
-          >
-            <Paperclip />
-            {!iconOnly && "Attach files"}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Attach files</TooltipContent>
-      </Tooltip>
+      <IconAction
+        label="Attach files"
+        type="button"
+        size={iconOnly ? "icon-sm" : "sm"}
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+      >
+        <Paperclip />
+        {!iconOnly && "Attach files"}
+      </IconAction>
     </>
   );
 }
@@ -136,37 +129,23 @@ function DraftItem({
         </ItemContent>
         <ItemActions>
           {item.status === "failed" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Retry ${item.file.name}`}
-                  disabled={disabled}
-                  onClick={() => uploads.retry(item.id)}
-                >
-                  <RefreshCw />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Retry {item.file.name}</TooltipContent>
-            </Tooltip>
+            <IconAction
+              type="button"
+              label={`Retry ${item.file.name}`}
+              disabled={disabled}
+              onClick={() => uploads.retry(item.id)}
+            >
+              <RefreshCw />
+            </IconAction>
           )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${item.file.name}`}
-                disabled={disabled}
-                onClick={() => uploads.remove(item.id)}
-              >
-                <X />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Remove {item.file.name}</TooltipContent>
-          </Tooltip>
+          <IconAction
+            type="button"
+            label={`Remove ${item.file.name}`}
+            disabled={disabled}
+            onClick={() => uploads.remove(item.id)}
+          >
+            <X />
+          </IconAction>
         </ItemActions>
       </li>
     </Item>

@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 
+import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
 export const recordRows = "-mx-2.5 grid gap-px";
@@ -53,14 +53,9 @@ export function RecordSectionAction({
   ...button
 }: { label: string } & Omit<ComponentProps<typeof Button>, "variant" | "size">) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} {...button}>
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconAction type="button" label={label} {...button}>
+      {children}
+    </IconAction>
   );
 }
 

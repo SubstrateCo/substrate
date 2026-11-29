@@ -1,3 +1,4 @@
+import { IconAction } from "@/components/feedback/icon-action";
 import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { EmojiPopover } from "@/components/messaging/composer/emoji-picker";
 import {
@@ -7,7 +8,6 @@ import {
   useQuickReactions,
 } from "@/components/messaging/composer/quick-reactions";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { RotateCcw } from "lucide-react";
 
@@ -41,20 +41,13 @@ export function QuickReactionsSettings() {
               </EmojiPopover>
             ))}
             {!isDefault && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Reset quick reactions"
-                    onClick={() => setQuickReactions([...defaultQuickReactions])}
-                  >
-                    <RotateCcw aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Reset quick reactions</TooltipContent>
-              </Tooltip>
+              <IconAction
+                label="Reset quick reactions"
+                type="button"
+                onClick={() => setQuickReactions([...defaultQuickReactions])}
+              >
+                <RotateCcw aria-hidden="true" />
+              </IconAction>
             )}
           </div>
         }

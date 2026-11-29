@@ -1,13 +1,7 @@
+import { IconAction } from "@/components/feedback/icon-action";
+import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { CalendarViewMode } from "@/lib/calendar/days";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -31,20 +25,14 @@ function StepButton({
 }) {
   const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size={mobile ? "selection" : "icon-sm"}
-          className="min-w-11 md:min-w-0"
-          aria-label={label}
-          onClick={onClick}
-        >
-          <Icon />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconAction
+      label={label}
+      size={mobile ? "selection" : "icon-sm"}
+      className="min-w-11 md:min-w-0"
+      onClick={onClick}
+    >
+      <Icon />
+    </IconAction>
   );
 }
 
@@ -97,23 +85,16 @@ export function CalendarToolbar({
               onClick={() => onStep(1)}
             />
           </div>
-          <Select
+          <OptionSelect
             value={view}
-            onValueChange={(next) => {
-              if (next === "agenda" || next === "week" || next === "month") onViewChange(next);
+            options={viewOptions}
+            onChange={onViewChange}
+            trigger={{
+              size: "sm",
+              className: "min-h-11 md:min-h-0",
+              "aria-label": "Calendar view",
             }}
-          >
-            <SelectTrigger size="sm" className="min-h-11 md:min-h-0" aria-label="Calendar view">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {viewOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </div>
       }
     />

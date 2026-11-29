@@ -3,6 +3,8 @@ import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/pick
 import { useRef, useState, type ReactNode } from "react";
 
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +15,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { Compass, MessageCircle, Plus, Users } from "lucide-react";
@@ -36,20 +37,9 @@ function SectionAction({
   children: ReactNode;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className={sectionActionClass}
-          aria-label={label}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconAction label={label} size="icon-xs" className={sectionActionClass} onClick={onClick}>
+      {children}
+    </IconAction>
   );
 }
 
@@ -120,22 +110,19 @@ export function DirectMessageCreateMenu({
         if (next) setQuery("");
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              ref={trigger}
-              size="icon-xs"
-              variant="ghost"
-              className={sectionActionClass}
-              aria-label="New message"
-            >
-              <Plus />
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>New message</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="New message">
+        <PopoverTrigger asChild>
+          <Button
+            ref={trigger}
+            size="icon-xs"
+            variant="ghost"
+            className={sectionActionClass}
+            aria-label="New message"
+          >
+            <Plus />
+          </Button>
+        </PopoverTrigger>
+      </ActionTooltip>
       <PopoverContent
         align="start"
         variant="reference"

@@ -3,6 +3,7 @@ import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 import type { ReactNode } from "react";
 
 import { describeSchedule } from "./schedule";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
@@ -16,7 +17,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { needsApproval } from "@/lib/agent-work/routine-groups";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { CalendarClock, Hand, Pencil, Trash2 } from "lucide-react";
@@ -117,14 +117,11 @@ function RoutineRowLayout({
             {tag}
           </ItemTitle>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
-              </TooltipTrigger>
-              <TooltipContent>
-                {formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)}
-              </TooltipContent>
-            </Tooltip>
+            <ActionTooltip
+              label={formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)}
+            >
+              <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
+            </ActionTooltip>
             {next}
           </div>
           {detail}

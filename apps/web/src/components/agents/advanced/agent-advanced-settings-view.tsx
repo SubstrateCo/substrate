@@ -2,8 +2,7 @@ import type { AgentOptionalAppId } from "@substrate/contracts/agents";
 
 import { FormMessage } from "@/components/feedback/form-message";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { SettingsRow, SettingsSection } from "@/components/layout/settings-section";
-import { Switch } from "@/components/ui/switch";
+import { SettingsRow, SettingsSection, SettingsToggle } from "@/components/layout/settings-section";
 
 const appLabels: Record<AgentOptionalAppId, string> = {
   tasks: "Tasks",
@@ -87,38 +86,25 @@ export function AgentAdvancedSettingsView({
             )
           }
         />
-        <SettingsRow
+        <SettingsToggle
           label="Substrate guide"
           description="Adds Substrate’s workspace guide before its instructions."
-          htmlFor="agent-substrate-guide"
-          control={
-            <Switch
-              id="agent-substrate-guide"
-              checked={guide}
-              disabled={saving}
-              onCheckedChange={onGuideChange}
-            />
-          }
+          id="agent-substrate-guide"
+          checked={guide}
+          disabled={saving}
+          onCheckedChange={onGuideChange}
         />
-        {apps.map(({ app, enabled }) => {
-          const id = `agent-app-${app}`;
-          return (
-            <SettingsRow
-              key={app}
-              label={appLabels[app]}
-              description={`Its ${appLabels[app]} skill and tools.`}
-              htmlFor={id}
-              control={
-                <Switch
-                  id={id}
-                  checked={enabled}
-                  disabled={saving}
-                  onCheckedChange={(next) => onAppChange(app, next)}
-                />
-              }
-            />
-          );
-        })}
+        {apps.map(({ app, enabled }) => (
+          <SettingsToggle
+            key={app}
+            label={appLabels[app]}
+            description={`Its ${appLabels[app]} skill and tools.`}
+            id={`agent-app-${app}`}
+            checked={enabled}
+            disabled={saving}
+            onCheckedChange={(next) => onAppChange(app, next)}
+          />
+        ))}
       </div>
       <FormMessage
         error={folderError}

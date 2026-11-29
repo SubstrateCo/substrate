@@ -6,13 +6,13 @@ import { openPicture, pictureErrorMessage } from "./crop-image";
 import { FileUpload, FileUploadContent, FileUploadLayout } from "./file-upload";
 import { pictureAccept, pictureMaxSize } from "./file-validation";
 import { ImageCropDialog, type PictureUploadContext } from "./image-crop-dialog";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription } from "@/components/ui/field";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { initials } from "@/lib/people/initials";
 import { ImageIcon, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -195,26 +195,23 @@ function RemovePictureButton({
 }) {
   const label = removing ? "Removing picture." : "Remove picture";
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="destructive-ghost"
-          size="icon"
-          disabled={disabled}
-          aria-busy={removing}
-          aria-label={label}
-          onClick={onRemove}
-        >
-          {removing ? (
-            <Spinner aria-hidden="true" role="presentation" />
-          ) : (
-            <Trash2 aria-hidden="true" />
-          )}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Remove picture</TooltipContent>
-    </Tooltip>
+    <ActionTooltip label="Remove picture">
+      <Button
+        type="button"
+        variant="destructive-ghost"
+        size="icon"
+        disabled={disabled}
+        aria-busy={removing}
+        aria-label={label}
+        onClick={onRemove}
+      >
+        {removing ? (
+          <Spinner aria-hidden="true" role="presentation" />
+        ) : (
+          <Trash2 aria-hidden="true" />
+        )}
+      </Button>
+    </ActionTooltip>
   );
 }
 

@@ -3,7 +3,7 @@ import { Fragment, useState } from "react";
 import { FieldEditor } from "./editors/field-editor";
 import { clauseLabel, fieldOperators, operatorLabel, summarizeClause } from "./filter-value";
 import type { FilterClause, FilterField } from "./types";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/feedback/icon-action";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +14,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
 import { Separator } from "@/components/ui/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { X } from "lucide-react";
 
 const segmentClassName =
@@ -127,20 +126,14 @@ export function FilterPill({
         <>
           <Separator orientation="vertical" />
           <span className="flex shrink-0 items-center px-0.5">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${field.label} filter`}
-                  onClick={() => onChange(undefined)}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Remove {field.label} filter</TooltipContent>
-            </Tooltip>
+            <IconAction
+              type="button"
+              size="icon-xs"
+              label={`Remove ${field.label} filter`}
+              onClick={() => onChange(undefined)}
+            >
+              <X aria-hidden="true" />
+            </IconAction>
           </span>
         </>
       )}

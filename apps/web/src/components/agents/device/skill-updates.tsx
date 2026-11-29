@@ -1,21 +1,11 @@
-import {
-  skillUpdateFrequencySchema,
-  type SkillPackages,
-  type SkillUpdateFrequency,
-} from "@substrate/contracts/harness-runtime";
+import type { SkillPackages, SkillUpdateFrequency } from "@substrate/contracts/harness-runtime";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PendingButton } from "@/components/feedback/pending-button";
+import { OptionSelect } from "@/components/forms/option-select";
 import { GroupTitle, SettingsRow } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Laptop, RefreshCw } from "lucide-react";
 
 export function SkillUpdates({
@@ -75,20 +65,17 @@ export function SkillUpdates({
           label="Update frequency"
           description="Updates wait until this agent is idle."
           control={
-            <Select
+            <OptionSelect<SkillUpdateFrequency>
               value={state.frequency}
               disabled={busy || saving}
-              onValueChange={(value) => onFrequency(skillUpdateFrequencySchema.parse(value))}
-            >
-              <SelectTrigger aria-label="Skill update frequency">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="daily">Daily</SelectItem>
-                <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="manual">Manual</SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={onFrequency}
+              options={[
+                { value: "daily", label: "Daily" },
+                { value: "weekly", label: "Weekly" },
+                { value: "manual", label: "Manual" },
+              ]}
+              trigger={{ "aria-label": "Skill update frequency" }}
+            />
           }
         />
         <SettingsRow

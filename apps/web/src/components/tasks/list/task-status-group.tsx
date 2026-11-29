@@ -4,10 +4,9 @@ import type { ReactNode } from "react";
 
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import { TaskGroupHeaderLayout } from "./task-list-layout";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { ChevronRight, Plus } from "lucide-react";
@@ -62,19 +61,13 @@ export function TaskStatusGroup({
         </Heading>
         {onCreate && (
           <span className="transition-opacity duration-150 group-hover/header:opacity-100 has-focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Add task to ${label}`}
-                  onClick={() => onCreate(status)}
-                >
-                  <Plus aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Add task to {label}</TooltipContent>
-            </Tooltip>
+            <IconAction
+              size="icon-xs"
+              label={`Add task to ${label}`}
+              onClick={() => onCreate(status)}
+            >
+              <Plus aria-hidden="true" />
+            </IconAction>
           </span>
         )}
       </TaskGroupHeaderLayout>

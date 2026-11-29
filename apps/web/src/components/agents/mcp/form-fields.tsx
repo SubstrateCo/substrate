@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { CopyButton } from "@/components/feedback/copy-button";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -11,7 +12,6 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Plus, X } from "lucide-react";
 
 export function TextField({
@@ -57,14 +57,9 @@ export function TextField({
 
 export function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" aria-label={label} onClick={onClick}>
-          <X />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconAction type="button" size="icon" label={label} onClick={onClick}>
+      <X />
+    </IconAction>
   );
 }
 

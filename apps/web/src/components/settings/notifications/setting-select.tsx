@@ -1,10 +1,4 @@
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { OptionSelect } from "@/components/forms/option-select";
 import { formatDateTime } from "@/lib/format/date";
 import { muteLabels, type MuteChoice, type MuteState } from "@/lib/notifications/mute";
 
@@ -22,25 +16,13 @@ export function SettingSelect<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <Select
+    <OptionSelect
       value={value}
       disabled={disabled}
-      onValueChange={(next) => {
-        const option = options.find((candidate) => candidate.value === next);
-        if (option) onChange(option.value);
-      }}
-    >
-      <SelectTrigger id={id} className="w-56">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      options={options}
+      onChange={onChange}
+      trigger={{ id, className: "w-56" }}
+    />
   );
 }
 

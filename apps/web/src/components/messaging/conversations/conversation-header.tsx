@@ -5,13 +5,14 @@ import { useRef, type ReactNode } from "react";
 import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
 import { ConversationKindIcon } from "./conversation-kind-icon";
 import { ConversationOrganizations } from "./conversation-organizations";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Tag } from "@/components/feedback/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
 import { ListTodo, UserPlus, Users } from "lucide-react";
@@ -43,22 +44,19 @@ function MembersButton({
   const list = useRef<HTMLUListElement>(null);
   return (
     <Popover>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              variant="disclosure"
-              size="sm"
-              aria-label={`Members, ${label}`}
-              data-conversation-members=""
-            >
-              <Users aria-hidden="true" />
-              <span className="tabular-nums">{members.length}</span>
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Members</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="Members">
+        <PopoverTrigger asChild>
+          <Button
+            variant="disclosure"
+            size="sm"
+            aria-label={`Members, ${label}`}
+            data-conversation-members=""
+          >
+            <Users aria-hidden="true" />
+            <span className="tabular-nums">{members.length}</span>
+          </Button>
+        </PopoverTrigger>
+      </ActionTooltip>
       <PopoverContent
         variant="reference"
         align="end"
@@ -84,18 +82,15 @@ function MembersButton({
                   className="group/row flex h-9 items-center gap-2 rounded-md px-2 text-sm"
                 >
                   <ActorAvatar actor={actorIdentity(member)} />
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span
-                        className="min-w-0 flex-1 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-                        tabIndex={0}
-                      >
-                        {member.name}
-                        <ActorKindSuffix actor={actorIdentity(member)} />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>{member.name}</TooltipContent>
-                  </Tooltip>
+                  <ActionTooltip label={member.name}>
+                    <span
+                      className="min-w-0 flex-1 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                      tabIndex={0}
+                    >
+                      {member.name}
+                      <ActorKindSuffix actor={actorIdentity(member)} />
+                    </span>
+                  </ActionTooltip>
                   {renderMemberAction?.(member)}
                 </li>
               )),
@@ -108,20 +103,9 @@ function MembersButton({
 
 export function AddPeopleButton({ expanded, onClick }: { expanded: boolean; onClick: () => void }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClick}
-          aria-label="Add people and agents"
-          aria-expanded={expanded}
-        >
-          <UserPlus />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Add people and agents</TooltipContent>
-    </Tooltip>
+    <IconAction label="Add people and agents" onClick={onClick} aria-expanded={expanded}>
+      <UserPlus />
+    </IconAction>
   );
 }
 

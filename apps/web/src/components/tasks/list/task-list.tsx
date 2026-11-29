@@ -115,19 +115,10 @@ function TaskListBody({
   collapsed,
   onToggle,
   ...rows
-}: {
+}: TaskStatusGroupsProps & {
   view: "list" | "board";
   empty: boolean;
   noMatches: boolean;
-  tasks: Task[];
-  cues: TaskCues;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onCreate?: (status?: TaskStatus) => void;
-  onStatusChange?: (taskId: string, status: TaskStatus) => void;
-  statusPending: boolean;
-  collapsed: Partial<Record<TaskStatus, boolean>>;
-  onToggle: (status: TaskStatus, collapse: boolean) => void;
   onClearFilters: () => void;
 }) {
   if (noMatches) return <NoMatchingTasks onClearFilters={onClearFilters} />;

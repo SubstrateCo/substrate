@@ -1,13 +1,8 @@
 import { useId, type ReactNode } from "react";
 
+import { OptionSelect } from "./option-select";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // Radix items cannot use "" as a value, so an empty choice ("None", "Not set") uses this one.
@@ -48,40 +43,29 @@ export function SelectField<T extends string>({
   return (
     <Field className={className ?? "min-w-0"} data-invalid={invalid}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select
+      <OptionSelect
         value={known ? value || empty : ""}
         disabled={disabled}
-        onValueChange={(next) => {
+        options={options.map((option) => ({ ...option, value: option.value || empty }))}
+        onChange={(next) => {
           const option = options.find((candidate) => (candidate.value || empty) === next);
           if (option) onChange(option.value);
         }}
-      >
-        <SelectTrigger
-          id={id}
-          className="w-full min-w-0"
-          onBlur={onBlur}
-          aria-invalid={invalid}
-          aria-describedby={describedBy}
-        >
-          <SelectValue className="min-w-0" placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent
-          position="popper"
-          align="start"
-          className="w-(--radix-select-trigger-width) max-w-dvw"
-        >
-          {options.map((option) => (
-            <SelectItem
-              key={option.value || empty}
-              value={option.value || empty}
-              className="wrap-anywhere whitespace-normal"
-            >
-              {option.icon}
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        trigger={{
+          id,
+          className: "w-full min-w-0",
+          onBlur,
+          "aria-invalid": invalid,
+          "aria-describedby": describedBy,
+          children: <SelectValue className="min-w-0" placeholder={placeholder} />,
+        }}
+        content={{
+          position: "popper",
+          align: "start",
+          className: "w-(--radix-select-trigger-width) max-w-dvw",
+        }}
+        itemClassName="wrap-anywhere whitespace-normal"
+      />
       {invalid && <FieldError id={`${id}-error`} errors={errors} />}
       {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
     </Field>

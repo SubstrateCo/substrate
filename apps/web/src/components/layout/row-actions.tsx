@@ -1,7 +1,6 @@
 import type { MouseEventHandler, ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { IconAction } from "@/components/feedback/icon-action";
 import { cn } from "cn";
 
 export const actionRow = "group/row";
@@ -43,20 +42,14 @@ export function RowAction({
   children: ReactNode;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant={destructive ? "destructive-ghost" : "ghost"}
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconAction
+      type="button"
+      variant={destructive ? "destructive-ghost" : "ghost"}
+      label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </IconAction>
   );
 }

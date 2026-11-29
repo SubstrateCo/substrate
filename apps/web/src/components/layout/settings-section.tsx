@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { PendingButton } from "../feedback/pending-button";
 import { keepFocusOnPointerDown } from "@/components/feedback/keep-focus";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
 
 export function SettingsSection({
@@ -162,6 +163,23 @@ export function SettingsRow({
       </ItemContent>
       <ItemActions className="max-w-full min-w-0 flex-wrap">{control}</ItemActions>
     </Item>
+  );
+}
+
+export function SettingsToggle({
+  label,
+  description,
+  id,
+  ...toggle
+}: { id: string } & Pick<ComponentProps<typeof SettingsRow>, "label" | "description"> &
+  ComponentProps<typeof Switch>) {
+  return (
+    <SettingsRow
+      label={label}
+      description={description}
+      htmlFor={id}
+      control={<Switch id={id} {...toggle} />}
+    />
   );
 }
 

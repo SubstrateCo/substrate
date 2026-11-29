@@ -1,5 +1,5 @@
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ItemFooter } from "@/components/ui/item";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Blocks, Sparkles, type LucideIcon } from "lucide-react";
 
 export type AppAgentSupport = { mcp: boolean; skill?: string };
@@ -39,19 +39,16 @@ function SupportIcon({
 }) {
   return (
     <li>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            tabIndex={0}
-            role="img"
-            aria-label={`${label}. ${description}`}
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <Icon className="size-4" aria-hidden />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{`${label}. ${description}`}</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label={`${label}. ${description}`}>
+        <span
+          tabIndex={0}
+          role="img"
+          aria-label={`${label}. ${description}`}
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <Icon className="size-4" aria-hidden />
+        </span>
+      </ActionTooltip>
     </li>
   );
 }

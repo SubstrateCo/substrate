@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { badgeCount } from "@/components/feedback/badge-count";
 import { CountBadge } from "@/components/feedback/count-badge";
+import { IconAction } from "@/components/feedback/icon-action";
 import { EmojiPicker } from "@/components/messaging/composer/emoji-picker";
 import { useQuickReactions } from "@/components/messaging/composer/quick-reactions";
 import type { Message } from "@/components/messaging/types";
@@ -60,20 +61,14 @@ export function MessageToolbar({
         <EmojiPicker label="React to message" size="icon" onSelect={onReact} disabled={pending} />
       )}
       {onThread && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="Reply in thread"
-              onClick={() => onThread(message.id)}
-            >
-              <MessageSquare aria-hidden="true" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Reply in thread</TooltipContent>
-        </Tooltip>
+        <IconAction
+          label="Reply in thread"
+          type="button"
+          size="icon"
+          onClick={() => onThread(message.id)}
+        >
+          <MessageSquare aria-hidden="true" />
+        </IconAction>
       )}
       {actions}
     </div>
