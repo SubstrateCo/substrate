@@ -2,6 +2,7 @@ import type { InteractionPeriod } from "@substrate/contracts/context/interaction
 
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
+import { ownedAgent } from "../../../testing/agents";
 import {
   enableCalendar,
   insertCalendar,
@@ -178,4 +179,74 @@ test("several source calendars can be included, and an excluded calendar keeps o
       })
     ).summary.total,
   ).toBe(3);
+});
+
+test("Anyone includes agent logs, but selected calendars require a matching calendar source", async () => {
+  await enableCalendar(f);
+  const sourceCalendarEntityIds: string[] = [];
+  for (let index = 0; index < 3; index++) {
+    const calendar = await insertCalendar(f);
+    sourceCalendarEntityIds.push(calendar);
+    const eventEntityId = await insertMeeting(f, calendar, {
+      attendees: [{ email: `guest-${index}@client.com`, displayName: "Guest" }],
+    });
+    await recordMeetingInteractions(f.db, {
+      organizationId: f.orgA,
+      eventEntityId,
+      now: new Date("2026-11-20T12:00:00Z"),
+    });
+  }
+  const agent = await ownedAgent(f);
+  const owner = f.forActor(f.alice);
+  const contact = await owner.contacts.create({ displayName: "Agent's contact" });
+  const logged = await f.forActor(agent.actorId).contactInteractions.createInteraction({
+    contactEntityId: contact.entityId,
+    kind: "call",
+    occurredAt: new Date("2026-11-21T12:00:00Z"),
+    summary: "Call logged by an agent",
+  });
+  const period = {
+    organizationId: f.orgA,
+    from: "2026-11-01T00:00:00.000Z",
+    until: "2026-12-01T00:00:00.000Z",
+    timeZone: "UTC",
+  };
+  const timeline = async (filter: Partial<InteractionPeriod>) =>
+    (await owner.contactInteractions.workspaceTimeline({ ...period, ...filter })).items.map(
+      (row) => row.entityId,
+    );
+  expect(await timeline({})).toContain(logged.entityId);
+  expect(await timeline({ loggedBy: "me" })).not.toContain(logged.entityId);
+  const selected = await timeline({ sourceCalendarEntityIds });
+  expect(selected).toHaveLength(3);
+  expect(selected).not.toContain(logged.entityId);
+  const mine = await timeline({ sourceCalendarEntityIds, loggedBy: "me" });
+  expect(mine).toHaveLength(3);
+  expect(mine).not.toContain(logged.entityId);
+  expect(await timeline({ excludedSourceCalendarEntityIds: sourceCalendarEntityIds })).toEqual([
+    logged.entityId,
+  ]);
+  expect((await owner.contactInteractions.workspaceActivity(period)).summary.total).toBe(4);
+  expect(
+    (await owner.contactInteractions.workspaceActivity({ ...period, sourceCalendarEntityIds }))
+      .summary.total,
+  ).toBe(3);
+  expect(
+    (
+      await owner.contactInteractions.workspaceActivity({
+        ...period,
+        sourceCalendarEntityIds,
+        loggedBy: "me",
+      })
+    ).summary.total,
+  ).toBe(3);
+  expect(
+    (
+      await owner.contactInteractions.workspaceDirectory({
+        ...period,
+        sourceCalendarEntityIds,
+        type: "people",
+      })
+    ).items,
+  ).not.toContainEqual(expect.objectContaining({ entityId: contact.entityId }));
 });
