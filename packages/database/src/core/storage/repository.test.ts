@@ -1,3 +1,5 @@
+import type { FilePurpose } from "@substrate/contracts/files/input";
+
 import { AccessDeniedError, ConflictError } from "../../errors";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
@@ -10,7 +12,7 @@ import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-const file = (purpose = "avatar", organizationId: string | null = null) => ({
+const file = (purpose: FilePurpose = "avatar", organizationId: string | null = null) => ({
   id: crypto.randomUUID(),
   ownerUserId: organizationId ? null : "alice",
   organizationId,

@@ -1,6 +1,8 @@
+import type { FilePurpose } from "@substrate/contracts/files/input";
+
 export interface UploadObjectKeyInput {
   id: string;
-  purpose: string;
+  purpose: FilePurpose;
   ownerUserId: string | null;
   organizationId: string | null;
 }

@@ -264,7 +264,7 @@ test("page attachments, reactions and replies aggregate without multiplying each
         id: crypto.randomUUID(),
         organizationId: fixture.orgA,
         uploadedBy: "alice",
-        purpose: "file",
+        purpose: "file" as const,
         filename,
         contentType: "text/plain",
         size: 6,

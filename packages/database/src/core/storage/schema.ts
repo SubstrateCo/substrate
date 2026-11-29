@@ -1,3 +1,5 @@
+import type { FilePurpose } from "@substrate/contracts/files/input";
+
 import { user } from "../authentication/schema";
 import { organization } from "../organizations/schema";
 import { sql } from "drizzle-orm";
@@ -18,7 +20,7 @@ export const fileUploads = pgTable(
     uploadedBy: text("uploaded_by")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    purpose: text("purpose").notNull(),
+    purpose: text("purpose").$type<FilePurpose>().notNull(),
     filename: text("filename").notNull(),
     contentType: text("content_type").notNull(),
     size: integer("size").notNull(),
@@ -49,7 +51,7 @@ export const storedFiles = pgTable(
     id: uuid("id").primaryKey(),
     ...ownership(),
     uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
-    purpose: text("purpose").notNull(),
+    purpose: text("purpose").$type<FilePurpose>().notNull(),
     filename: text("filename").notNull(),
     contentType: text("content_type").notNull(),
     size: integer("size").notNull(),

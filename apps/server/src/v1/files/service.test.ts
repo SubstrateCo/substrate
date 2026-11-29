@@ -14,7 +14,7 @@ function fixture() {
     uploadedBy: "alice",
     ownerUserId: null,
     organizationId: "org",
-    purpose: "file",
+    purpose: "file" as const,
     filename: "a.txt",
     contentType: "text/plain",
     size: 5,

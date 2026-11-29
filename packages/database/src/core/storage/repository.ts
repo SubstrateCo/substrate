@@ -1,4 +1,4 @@
-import type { CreateUploadInput } from "@substrate/contracts/files/input";
+import type { CreateUploadInput, FilePurpose } from "@substrate/contracts/files/input";
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 import type { StorageScope } from "@substrate/contracts/files/scope";
 
@@ -25,8 +25,7 @@ import {
 async function requireScope(
   db: DatabaseExecutor,
   scope: StorageScope,
-  // oxlint-disable-next-line deslop/prefer-literal-union -- Persisted upload purposes are strings; all non-avatar uploads need organization access.
-  purpose: string,
+  purpose: FilePurpose,
   manage = true,
 ) {
   if (purpose === "avatar") return;
@@ -44,8 +43,7 @@ function memberAdmin(scope: StorageScope) {
     where ${member.userId} = ${scope.userId} and ${member.organizationId} = ${scope.organizationId})`;
 }
 
-// oxlint-disable-next-line deslop/prefer-literal-union -- Persisted upload purposes are strings; all non-avatar uploads need organization access.
-function requireMemberRole(purpose: string, admin: boolean | null, manage: boolean) {
+function requireMemberRole(purpose: FilePurpose, admin: boolean | null, manage: boolean) {
   if (admin === null || (manage && purpose === "organization-logo" && !admin))
     throw new AccessDeniedError();
 }
