@@ -12,7 +12,7 @@ import {
   Building2,
   Blocks,
   Globe,
-  Hash,
+  Archive,
   Mail,
   Send,
   SlidersHorizontal,
@@ -51,7 +51,7 @@ export function SettingsShell({
             { to: "/settings/organization", label: "General", icon: Building2 },
             { to: "/settings/organization/members", label: "Members", icon: Users },
             { to: "/settings/organization/invitations", label: "Invitations", icon: Send },
-            { to: "/settings/organization/conversations", label: "Conversations", icon: Hash },
+            { to: "/settings/organization/conversations", label: "Resources", icon: Archive },
             { to: "/settings/organization/sharing", label: "External collaboration", icon: Globe },
           ]
         : [{ to: "/settings/organization/apps", label: "Apps", icon: Blocks }],

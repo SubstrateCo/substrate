@@ -99,7 +99,7 @@ const projectResult = z.object({
   members: z
     .array(z.object({ actor, level }))
     .describe(
-      "People with direct access. Organization owners and admins also have owner access without being listed.",
+      "People with project access. Organization owners and admins need a grant too. Agents use their owner's access.",
     ),
   taskCounts,
   linked: recordLinks,

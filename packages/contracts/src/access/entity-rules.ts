@@ -26,10 +26,9 @@ export type EntityType = (typeof entityTypes)[number];
 /**
  * Who reaches the records in a container without a grant.
  * - `grants`: only actors with a grant on the container.
- * - `admins`: grant holders, and organization owners and admins, who own every record.
- * - `members`: every member edits and admins own. Grants are ignored, so it cannot be shared.
+ * - `members`: workspace-wide records; members edit and admins manage. Grants are ignored.
  */
-export type ContainerSharing = "grants" | "admins" | "members";
+export type ContainerSharing = "grants" | "members";
 
 /**
  * A root entity is its own access container and sets its sharing. A child uses its parent's

@@ -131,15 +131,8 @@ export function sharingQueries(
             or(
               and(
                 eq(messagingConversations.organizationId, scope.organizationId),
-                admin
-                  ? or(
-                      ne(messagingConversations.kind, "dm"),
-                      eq(messagingConversations.createdBy, scope.userId),
-                    )
-                  : and(
-                      ne(messagingConversations.kind, "channel"),
-                      eq(messagingConversations.createdBy, scope.userId),
-                    ),
+                eq(messagingConversations.createdBy, scope.userId),
+                admin ? undefined : ne(messagingConversations.kind, "channel"),
               ),
               admin
                 ? and(

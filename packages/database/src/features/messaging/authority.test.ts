@@ -4,6 +4,7 @@ import { createAcceptedMessagingService } from "../../testing/messaging";
 import { createMessagingService } from "./service";
 import { createSharingService } from "./sharing/service";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const resolves = (promise: Promise<unknown>) =>
@@ -38,7 +39,8 @@ async function conversations() {
     private: true,
     emails: ["alice@example.com"],
   });
-  await alice.addMembers(channel.id, partners);
+  await f.db.update(member).set({ role: "admin" }).where(eq(member.userId, "bob"));
+  await bob.addMembers(channel.id, partners);
 }
 
 test("conversation list flags match the sharing and management checks", async () => {
@@ -56,7 +58,7 @@ test("conversation list flags match the sharing and management checks", async ()
     const shareable = new Set((await sharing.listConversations()).map((row) => row.id));
     for (const row of await chat.listConversations()) {
       const share = await resolves(sharing.list(row.id));
-      const manage = await resolves(chat.deleteImpact(row.id));
+      const manage = await resolves(chat.addMembers(row.id, []));
       const flags = { viewer: viewer.userId, name: row.name, kind: row.kind };
       expect({ ...flags, canShare: row.canShare, listed: shareable.has(row.id) }).toEqual({
         ...flags,

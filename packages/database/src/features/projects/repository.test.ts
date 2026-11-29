@@ -12,10 +12,9 @@ import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import * as assignment from "../tasks/assignment";
 import { queryProjects } from "./queries";
 import { projects } from "./schema";
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
@@ -201,7 +200,7 @@ test("project revocation keeps assignments, claims once, and protects the last o
   const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const revoked = await repos.transaction((tx) => tx.projects.revoke(project.entityId, f.bob));
-  expect(queries).toHaveLength(7);
+  expect(queries).toHaveLength(6);
   expect(revoked.hints).toContainEqual({
     audience: realtimeKeys.actor(f.orgA, f.bob),
     domain: "access",
@@ -220,7 +219,7 @@ test("project revocation keeps assignments, claims once, and protects the last o
   });
 });
 
-test("project revocation denies an admin demoted after the assignment check", async () => {
+test("an uninvited admin cannot revoke another member's project access", async () => {
   await f.db.insert(user).values({ id: "carol", name: "Carol", email: "carol@example.com" });
   await f.db
     .insert(member)
@@ -233,24 +232,12 @@ test("project revocation denies an admin demoted after the assignment check", as
     f.db.select().from(entityGrants).where(eq(entityGrants.entityId, project.entityId));
   const before = await grants();
   expect(before.map((grant) => grant.actorEntityId)).not.toContain(f.alice);
-  const original = assignment.requireUnassignedProjectActor;
-  const guard = spyOn(assignment, "requireUnassignedProjectActor").mockImplementation(
-    async (...args) => {
-      await original(...args);
-      await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-    },
-  );
-  try {
-    expect(
-      await rejection(f.forActor(f.alice).projects.revoke(project.entityId, carol.entityId)),
-    ).toBeInstanceOf(AccessDeniedError);
-    expect(guard).toHaveBeenCalledTimes(1);
-  } finally {
-    guard.mockRestore();
-  }
+  expect(
+    await rejection(f.forActor(f.alice).projects.revoke(project.entityId, carol.entityId)),
+  ).toBeInstanceOf(AccessDeniedError);
   expect(await grants()).toEqual(before);
   expect(await f.db.select().from(member).where(eq(member.id, "alice-a"))).toEqual([
-    expect.objectContaining({ role: "member" }),
+    expect.objectContaining({ role: "owner" }),
   ]);
 });
 

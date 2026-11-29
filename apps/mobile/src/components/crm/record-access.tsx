@@ -169,8 +169,7 @@ export function RecordSharing({
       action={{ label: `Share ${noun}`, onPress: () => setSharing(true) }}
     >
       <Text className="px-4 pt-2 text-xs text-muted-foreground">
-        Workspace owners and admins also have access. Linked records and discussions keep their own
-        access.
+        Workspace roles do not grant access. Linked records and discussions keep their own access.
       </Text>
       <SectionQuery
         pending={grants.isPending || directory.pending}
@@ -236,7 +235,7 @@ export function RecordSharing({
       {removing ? (
         <ConfirmSheet
           title={`Remove ${removing.name}'s direct access?`}
-          description="Workspace owners and admins may still have access. This doesn't change who is responsible or access to linked records."
+          description="Their agents also lose access. This doesn't change who is responsible or access to linked records."
           confirmLabel="Remove access"
           destructive
           pending={write.isPending}

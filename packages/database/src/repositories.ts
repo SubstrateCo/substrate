@@ -44,6 +44,7 @@ import {
 import { pushSubscriptionRepository } from "./features/notifications/push";
 import { createFeedRepository } from "./features/notifications/service";
 import { projectRepository } from "./features/projects/repository";
+import { resourceRepository } from "./features/resources/repository";
 import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 
@@ -99,6 +100,7 @@ export class ActorRepositories {
 }
 
 class WorkspaceRepositories extends ActorRepositories {
+  readonly resources;
   readonly messaging;
   readonly context;
   readonly sharing;
@@ -116,6 +118,7 @@ class WorkspaceRepositories extends ActorRepositories {
   ) {
     super(context.db, context.scope, collectedEffects(context.db));
     this.messaging = createMessagingRepository(context.db, identity, resolved);
+    this.resources = resourceRepository(context);
     this.context = createContextRepository(context, identity);
     this.sharing = createSharingRepository(context.db, identity, resolved);
     this.feed = createFeedRepository(context, identity);
@@ -162,6 +165,7 @@ function standalone(
   function domain<
     K extends
       | "contacts"
+      | "resources"
       | "crm"
       | "calendar"
       | "tables"
@@ -185,6 +189,7 @@ function standalone(
     return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
   }
   return {
+    resources: domain("resources", ["list"]),
     tables: domain("tables", [
       "list",
       "get",

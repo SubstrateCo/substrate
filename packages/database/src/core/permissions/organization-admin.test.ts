@@ -18,18 +18,22 @@ async function promote(userId: string, role: string) {
   await f.db.update(member).set({ role }).where(eq(member.userId, userId));
 }
 
-test("organization admins and owners act as owner of unshared records", async () => {
+test("organization roles do not grant access to unshared records", async () => {
   const account = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
   expect(
     await rejection(context(f.outsider, f.orgB).requireAccess(account.entityId, "view")),
   ).toBeInstanceOf(AccessDeniedError);
-  expect((await context(f.alice).requireAccess(account.entityId, "owner")).level).toBe("owner");
+  expect(await rejection(context(f.alice).requireAccess(account.entityId, "view"))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   await promote("alice", "member");
   expect(await rejection(context(f.alice).requireAccess(account.entityId, "view"))).toBeInstanceOf(
     AccessDeniedError,
   );
   await promote("alice", "member,admin");
-  expect((await context(f.alice).requireAccess(account.entityId, "owner")).level).toBe("owner");
+  expect(await rejection(context(f.alice).requireAccess(account.entityId, "view"))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("every member edits an organization's contacts without grants, and outsiders cannot read them", async () => {
@@ -70,7 +74,7 @@ test("admins do not gain owner access to other people's actor records", async ()
   );
 });
 
-test("an admin's agent acts with the admin's live access", async () => {
+test("an admin's agent follows live grants, independently of role changes", async () => {
   const [agent] = await f.db
     .insert(userAgents)
     .values({
@@ -87,18 +91,30 @@ test("an admin's agent acts with the admin's live access", async () => {
     userAgentId: agent!.id,
   });
   const account = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
+  await f
+    .forActor(f.bob)
+    .permissions.grant({ entityId: account.entityId, actorEntityId: f.alice, level: "edit" });
   expect((await context(actor.entityId).requireAccess(account.entityId, "edit")).level).toBe(
-    "owner",
+    "edit",
   );
   await promote("alice", "member");
+  expect((await context(actor.entityId).requireAccess(account.entityId, "edit")).level).toBe(
+    "edit",
+  );
+  await f
+    .forActor(f.bob)
+    .permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice });
   expect(
     await rejection(context(actor.entityId).requireAccess(account.entityId, "view")),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("admins inherit owner access from a shared container, not from the child's own type", async () => {
+test("admins inherit explicit container grants, not access from the child's own type", async () => {
   const bob = context(f.bob);
   const project = await bob.createEntity("project");
+  await f
+    .forActor(f.bob)
+    .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level: "owner" });
   const [inProject, inActor] = await f.db
     .insert(entities)
     .values([
@@ -123,10 +139,14 @@ test("admins inherit owner access from a shared container, not from the child's 
   expect(readable.map((row) => row.id)).toEqual([inProject!.entityId]);
 });
 
-test("readable entities include unshared records for admins only", async () => {
+test("readable entities include granted records regardless of organization role", async () => {
   const account = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
   const ids = async () => (await f.forActor(f.alice).crm.listAccounts()).map((row) => row.entityId);
+  expect(await ids()).toEqual([]);
+  await f
+    .forActor(f.bob)
+    .permissions.grant({ entityId: account.entityId, actorEntityId: f.alice, level: "view" });
   expect(await ids()).toEqual([account.entityId]);
   await promote("alice", "member");
-  expect(await ids()).toEqual([]);
+  expect(await ids()).toEqual([account.entityId]);
 });

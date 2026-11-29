@@ -1,3 +1,5 @@
+import { canJoin } from "@substrate/contracts/messaging/permissions";
+
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, View } from "react-native";
 
@@ -180,7 +182,7 @@ function OpenConversation({
         emptyDescription="Send the first message below."
         onJumpToLatest={() => setLatestFor(linkedAnchor)}
       />
-      {!conversation.joined && !conversation.task ? (
+      {canJoin(conversation) ? (
         <View className="gap-2 border-t border-border px-4 py-3">
           <Text className="text-sm text-muted-foreground">
             You aren&apos;t a member of this channel. Join to get it in your list, or post to

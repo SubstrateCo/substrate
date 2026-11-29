@@ -20,7 +20,7 @@ type PendingChange =
 
 const roleCapabilities: Record<OrganizationRole, string> = {
   member: "work in the channels and projects they are added to.",
-  admin: "manage settings and conversations, invite people, and remove members.",
+  admin: "manage settings and resource cleanup, invite people, and remove members.",
   owner: "manage invitations, roles, and other owners.",
 };
 

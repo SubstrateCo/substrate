@@ -19,7 +19,7 @@ import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 export async function recordCrmActivity(
   ctx: RepositoryContext,
   input: CrmActivityInput,
-  access?: EntityAccess,
+  access?: Pick<EntityAccess, "entity">,
 ) {
   const [event] = await recordCrmActivities(ctx, [input], access ? [access] : []);
   return event!;
@@ -28,7 +28,7 @@ export async function recordCrmActivity(
 export async function recordCrmActivities(
   ctx: RepositoryContext,
   inputs: CrmActivityInput[],
-  verified: EntityAccess[] = [],
+  verified: Pick<EntityAccess, "entity">[] = [],
 ) {
   const values = inputs.map((input) => {
     const parsed = crmActivityInput.safeParse(input);

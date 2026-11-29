@@ -64,7 +64,7 @@ export function MessageToCrmSheet({
       {draft ? (
         <ConfirmSheet
           title={`Create ${kind} from this message?`}
-          description="The fields you entered become visible to this record's readers and workspace admins, and can stay visible after the message is restricted or deleted. The message itself stays restricted. The record keeps the message as its source."
+          description="The fields you entered become visible to this record's readers, and can stay visible after the message is restricted or deleted. The message itself stays restricted. The record keeps the message as its source."
           confirmLabel={`Create ${kind}`}
           pending={create.isPending}
           error={create.error}

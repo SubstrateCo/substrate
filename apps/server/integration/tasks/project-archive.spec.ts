@@ -36,13 +36,24 @@ async function archivedList(actor: WorkspaceClient) {
   );
 }
 
-test("project owners and organization owners and admins archive and restore; others cannot", async ({
+test("project owners use resource access; organization admins clean up only through settings", async ({
   actors,
   workspace,
 }) => {
   const [owner, member] = await workspace(actors.owner, actors.member);
   const memberProject = await create(member, { action: "createProject", name: "Member plan" });
-  await result(await write(owner, { action: "archiveProject", projectEntityId: memberProject }));
+  await rejected(await write(owner, { action: "archiveProject", projectEntityId: memberProject }));
+  await result(
+    await owner.request.post("/api/v1/organizations/resources", {
+      headers: { origin },
+      data: {
+        organizationId: owner.organizationId,
+        type: "project",
+        entityId: memberProject,
+        action: "archive",
+      },
+    }),
+  );
   await result(await write(member, { action: "restoreProject", projectEntityId: memberProject }));
   await result(await write(member, { action: "archiveProject", projectEntityId: memberProject }));
 
@@ -77,8 +88,25 @@ test("project owners and organization owners and admins archive and restore; oth
     await write(member, { action: "archiveProject", projectEntityId: privateProject }),
   );
   await setRole(owner, member, "admin");
-  await result(await write(member, { action: "archiveProject", projectEntityId: privateProject }));
-  await result(await write(member, { action: "restoreProject", projectEntityId: privateProject }));
+  await rejected(
+    await write(member, { action: "archiveProject", projectEntityId: privateProject }),
+  );
+  await rejected(
+    await write(member, { action: "restoreProject", projectEntityId: privateProject }),
+  );
+  for (const action of ["archive", "restore"]) {
+    await result(
+      await member.request.post("/api/v1/organizations/resources", {
+        headers: { origin },
+        data: {
+          organizationId: member.organizationId,
+          type: "project",
+          entityId: privateProject,
+          action,
+        },
+      }),
+    );
+  }
 });
 
 test("only archived projects are deleted, and archived work rejects writes", async ({

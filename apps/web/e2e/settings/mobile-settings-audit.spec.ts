@@ -40,19 +40,19 @@ const sections = [
   ["/settings/organization/apps", "Apps"],
   ["/settings/organization/members", "Members"],
   ["/settings/organization/invitations", "Invitations"],
-  ["/settings/organization/conversations", "Conversations"],
+  ["/settings/organization/conversations", "Resources"],
   ["/settings/organization/sharing", "External collaboration"],
 ] as const;
 
 for (const [path, label] of sections) {
   test(`mobile audit settings ${label}`, async ({ account, client }) => {
-    const channel = label === "Conversations" ? await conversation(account) : undefined;
+    const channel = label === "Resources" ? await conversation(account) : undefined;
     if (label === "Invitations") await inviteMember(account, "mobile-invited@example.test");
     const user = await client(account);
     const { page } = user;
     await visit(user, undefined, path);
     const content = page.locator('[data-slot="settings-content"]');
-    await expect(content).toBeVisible();
+    await expect(content.first()).toBeVisible();
     if (label === "Notifications") {
       await expect(
         content.getByRole("combobox", { name: "Flash taskbar", exact: true }),

@@ -1,5 +1,6 @@
 import type { EntityType } from "@substrate/contracts/access/entity-rules";
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
+import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
 
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../errors";
 import { activeActorCondition, permissionActorEntityId } from "./actors/access";
@@ -205,7 +206,34 @@ export class RepositoryContext {
     options: AccessOptions = {},
   ): Promise<AuthorizedAccess<Minimum>[]> {
     const rows = await this.readAccess(entityIds, minimum, options);
-    const versions = new Map(rows.map((row) => [row.entity.accessEntityId, row.accessVersion]));
+    await this.claimContainers(
+      new Map(rows.map((row) => [row.entity.accessEntityId, row.accessVersion])),
+    );
+    // SAFETY: readAccess granted at least `minimum`, which is what AuthorizedAccess records.
+    return rows.map(({ entity, level }) => ({ entity, level }) as AuthorizedAccess<Minimum>);
+  }
+
+  /** Cleanup authority is not a content grant and cannot be passed as AuthorizedAccess. */
+  async requireResourceManagement(entityId: string, type: ManagedResourceType) {
+    await this.requireOrganizationAdmin({ human: true });
+    const [entity] = await this.db
+      .select()
+      .from(entities)
+      .where(
+        and(
+          eq(entities.organizationId, this.scope.organizationId),
+          eq(entities.entityId, entityId),
+          eq(entities.accessEntityId, entityId),
+          eq(entities.entityType, type),
+          isNull(entities.deletedAt),
+        ),
+      );
+    if (!entity) throw new AccessDeniedError();
+    await this.claimContainers(new Map([[entity.entityId, entity.accessVersion]]));
+    return entity;
+  }
+
+  private async claimContainers(versions: Map<string, number>) {
     for (const [containerId, version] of [...versions].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const [claimed] = await this.db
         .update(entities)
@@ -220,8 +248,6 @@ export class RepositoryContext {
         .returning({ entityId: entities.entityId });
       if (!claimed) throw new ConflictError("This record changed. Try again.");
     }
-    // SAFETY: readAccess granted at least `minimum`, which is what AuthorizedAccess records.
-    return rows.map(({ entity, level }) => ({ entity, level }) as AuthorizedAccess<Minimum>);
   }
 
   async actorCanAccess(actorEntityId: string, entityId: string, minimum: PermissionLevel) {

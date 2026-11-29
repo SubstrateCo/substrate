@@ -3,7 +3,7 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowActions } from "@/components/layout/row-actions";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";
@@ -12,7 +12,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationMember } from "@/lib/messaging/conversations";
 import type { ResourceState } from "@/lib/resource-state";
-import { Hash, LockKeyhole, UserPlus, Users } from "lucide-react";
+import { Hash, LockKeyhole, Users } from "lucide-react";
 
 export interface ManagedConversationRow {
   id: string;
@@ -72,14 +72,10 @@ function MemberSummary({ members }: { members: ConversationMember[] }) {
 export function ManagedConversations({
   resource,
   onRetry,
-  onAddMembers,
-  onTransfer,
   onDelete,
 }: {
   resource: ResourceState<ManagedConversationRow[]>;
   onRetry: () => void;
-  onAddMembers: (id: string) => void;
-  onTransfer: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
   if (resource.status === "unavailable")
@@ -92,19 +88,10 @@ export function ManagedConversations({
   if (resource.status === "error")
     return <ErrorState title="Couldn’t load conversations" onRetry={onRetry} />;
   const actions = (row: ManagedConversationRow) => (
-    <>
-      <RowAction
-        label={`Add people to ${conversationName(row)}`}
-        onClick={() => onAddMembers(row.id)}
-      >
-        <UserPlus aria-hidden="true" />
-      </RowAction>
-      <ConversationActionsMenu
-        deleteLabel={row.kind === "channel" ? "Delete channel" : "Delete group"}
-        onTransfer={() => onTransfer(row.id)}
-        onDelete={() => onDelete(row.id)}
-      />
-    </>
+    <ConversationActionsMenu
+      deleteLabel={row.kind === "channel" ? "Delete channel" : "Delete group"}
+      onDelete={() => onDelete(row.id)}
+    />
   );
   return (
     <div className="space-y-3">

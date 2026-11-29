@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./organizations/resources": "./src/organizations/resources.ts",
     "./access/entity-rules": "./src/access/entity-rules.ts",
     "./apps": "./src/apps/index.ts",
     "./calendar": "./src/calendar/index.ts",

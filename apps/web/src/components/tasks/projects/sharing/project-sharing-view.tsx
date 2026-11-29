@@ -75,7 +75,7 @@ function ProjectAccessCard({ actions, children }: { actions?: ReactNode; childre
     <SettingsCard label="Project access">
       <GroupTitle
         title="Project access"
-        description="These people have direct access, as do their agents. Organization owners and admins and their agents can also access this project."
+        description="These people have access, as do their agents. Organization roles do not grant access to this project."
         actions={actions}
       />
       <ul className="-mx-2.5 divide-y">{children}</ul>
@@ -211,7 +211,7 @@ function ProjectSharingDialog({
       <ConfirmDialog
         {...confirm}
         title={`Remove ${dialog.name}’s direct access?`}
-        description={`Remove ${dialog.name}’s direct access to ${project}? Organization owners and admins keep access through their role.`}
+        description={`Remove ${dialog.name}’s access to ${project}? Their agents also lose access.`}
         confirmLabel="Remove access"
         destructive
         onConfirm={() => {
@@ -221,8 +221,7 @@ function ProjectSharingDialog({
       >
         <p className="text-sm">
           This removes the direct grant for the project and its tasks, subtasks, and comments.
-          Access through an organization owner or admin role remains. Linked messages keep their own
-          permissions.
+          Organization roles do not preserve access. Linked messages keep their own permissions.
         </p>
       </ConfirmDialog>
     );

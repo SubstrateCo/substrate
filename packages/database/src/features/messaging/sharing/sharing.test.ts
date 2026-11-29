@@ -705,8 +705,11 @@ test("a legacy external owner can leave without changing the host organization's
     .from(schema.messagingConversations)
     .where(eq(schema.messagingConversations.id, c.id));
   expect(conversation!.createdBy).toBe("outsider");
-  await host().transferOwnership(c.id, "alice");
-  expect((await host().listConversations())[0]!.createdBy).toBe("alice");
+  expect(await rejection(host().transferOwnership(c.id, "alice"))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await host().deleteConversation(c.id);
+  expect(await host().listManagedConversations()).toEqual([]);
 });
 
 test("mail is durable, leased once, retried after failure, and skipped after revocation", async () => {

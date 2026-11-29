@@ -226,10 +226,10 @@ test("task readers may be mentioned without joining; discussions send mentions o
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.userId, "bob"));
   await f.db.delete(entityGrants).where(eq(entityGrants.actorEntityId, f.bob));
-  expect((await f.messaging("bob").listMessages(id)).map((row) => row.id)).toEqual([sent.id]);
-  expect((await f.messaging("bob").listMessages(id, sent.id)).map((row) => row.body)).toEqual([
-    "Reply",
-  ]);
+  expect(await rejection(f.messaging("bob").listMessages(id))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(f.messaging("bob").listMessages(id, sent.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   expect(await f.messaging("bob").listManagedConversations()).toEqual([]);
 });
 

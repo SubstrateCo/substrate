@@ -106,6 +106,12 @@ test("only actors who can read the project are assignable, like the assignee che
     ),
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
+  expect((await assignable())[f.bob]).toBe(false);
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
   expect((await assignable())[f.bob]).toBe(true);
   await alice.tasks.create({
     projectEntityId: project.entityId,

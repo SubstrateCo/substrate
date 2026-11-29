@@ -90,7 +90,7 @@ export function TasksWorkspace({
             <FormDialog
               {...editor}
               title="New project"
-              description="Organization owners and admins can access every project. Share this project to give others access to its tasks."
+              description="Share this project to give people access to its tasks. Organization owners and admins need access too."
               saveLabel="Create project"
               onClose={() => setCreating(false)}
               onRestoreFocus={focusReturn.restore}

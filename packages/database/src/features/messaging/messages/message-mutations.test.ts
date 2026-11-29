@@ -201,7 +201,7 @@ test("agent scopes cannot mutate messages, and owners cannot edit an agent's pub
   expect(await rejection(chat.deleteMessage(published.id))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("host admins can remove internal members without gaining private message access", async () => {
+test("host admins cannot change private membership; the resource owner removes members", async () => {
   await f.verifyEmails();
   await f.db
     .insert(user)
@@ -218,7 +218,10 @@ test("host admins can remove internal members without gaining private message ac
   expect(await rejection(f.messaging("alice").listMessages(channel.id))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await f.messaging("alice").removeMember(channel.id, carol.actorId)).toEqual({
+  expect(
+    await rejection(f.messaging("alice").removeMember(channel.id, carol.actorId)),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await f.messaging("bob").removeMember(channel.id, carol.actorId)).toEqual({
     removed: true,
     accessRevoked: true,
   });

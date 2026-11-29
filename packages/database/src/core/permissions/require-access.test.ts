@@ -12,7 +12,7 @@ import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("single-entity access reads its target once for both grants and admin access", async () => {
+test("single-entity access reads its target once for the container grant", async () => {
   const { child } = await hierarchy();
   const { db, queries } = recordQueries();
   const [access] = await db.execute<{ level: string }>(

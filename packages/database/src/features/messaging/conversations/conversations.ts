@@ -22,6 +22,7 @@ import {
 } from "../access";
 import {
   canManage,
+  canCleanUp,
   canShare,
   leaveBlocked,
   leavePlan,
@@ -83,7 +84,12 @@ export function conversationOperations(
       });
   }
 
-  async function managedConversation(tx: DatabaseExecutor, viewer: Viewer, id: string) {
+  async function managedConversation(
+    tx: DatabaseExecutor,
+    viewer: Viewer,
+    id: string,
+    cleanup = false,
+  ) {
     if (viewer.agent) throw new AccessDeniedError();
     const [conversation] = await tx
       .select()
@@ -91,7 +97,7 @@ export function conversationOperations(
       .where(
         and(
           eq(messagingConversations.id, id),
-          viewer.admin
+          cleanup && viewer.admin
             ? or(
                 visibleConversations(tx, scope),
                 eq(messagingConversations.organizationId, scope.organizationId),
@@ -99,7 +105,11 @@ export function conversationOperations(
             : visibleConversations(tx, scope),
         ),
       );
-    if (!conversation || !canManage(conversation, viewer)) throw new AccessDeniedError();
+    if (
+      !conversation ||
+      !(cleanup ? canCleanUp(conversation, viewer) : canManage(conversation, viewer))
+    )
+      throw new AccessDeniedError();
     return conversation;
   }
 
@@ -470,7 +480,7 @@ export function conversationOperations(
     async deleteImpact(conversationId: string) {
       return read(async (tx) => {
         const { context, viewer } = await authenticate(tx);
-        await managedConversation(tx, viewer, conversationId);
+        await managedConversation(tx, viewer, conversationId, true);
         const [row] = await tx
           .select({ linkedWork: countDistinct(messageEntityReferences.entityId) })
           .from(messageEntityReferences)
@@ -487,7 +497,10 @@ export function conversationOperations(
     async deleteConversation(conversationId: string) {
       return db.transaction(async (tx) => {
         const { viewer } = await authenticate(tx);
-        const conversation = await requireManaged(tx, viewer, conversationId);
+        const conversation = await claimConversationChange(
+          tx,
+          await managedConversation(tx, viewer, conversationId, true),
+        );
         await withRemovalHints(tx, [conversation], () =>
           tx.delete(messagingConversations).where(eq(messagingConversations.id, conversationId)),
         );

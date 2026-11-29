@@ -137,6 +137,7 @@ test("hidden records, other organizations' records and unknown IDs are left out"
   const bob = f.forActor(f.bob);
   const own = await bob.projects.create({ name: "Mine" });
   const ownTask = await bob.tasks.create({ projectEntityId: own.entityId, title: "Visible" });
+  await bob.projects.share(own.entityId, f.alice, "view");
   await alice.tasks.addLink(hiddenTask.entityId, "blocks", ownTask.entityId);
   const halfHidden = await linkBetween(hiddenTask.entityId, ownTask.entityId);
   const privateChannel = await f

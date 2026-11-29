@@ -204,8 +204,7 @@ clients: drift usually sits in files that no single stack visits.
 
 **P3 `move`: a permission rule has the wrong owner.** Detect: read.
 - Signs:
-  - The central layer hardcodes lists of another domain's types: admin-owned
-    types, member-edited types, apps that gate creation.
+  - The central layer hardcodes another domain's sharing or app-gating rules.
   - Routes or services parse roles or decide admin-only actions.
   - Visual components decide capabilities.
   - One module mixes permission rules with display rules.
@@ -228,6 +227,23 @@ clients: drift usually sits in files that no single stack visits.
 - Fix: one shared capability helper in contracts. Add a server flag where
   the client lacks a fact the rule needs, such as another actor's access.
   For each disagreement, write which side is right before you change code.
+
+**P5 `bypass`: organization cleanup is used as content access.** Detect: lint+read.
+- Signs: a normal record read or sharing write calls `requireResourceManagement`;
+  an organization role synthesizes an owner level or membership; cleanup returns
+  bodies, definitions, rows, descriptions, excerpts or private linked-record counts.
+- Search: `requireResourceManagement`, `canCleanUp`, `scope.admin`, role branches
+  around grant checks, and admin copy in sharing dialogs.
+- Fix: normal operations use `requireAccess`/`readable` and explicit grants.
+  Only `features/resources` uses the root cleanup claim for supported lifecycle
+  writes, reusing domain functions where present, without content grants. Messaging cleanup is limited to
+  non-DM deletion; `canManage` owns membership changes. Keep workspace-wide contacts
+  and cross-organization approvals distinct from private resource access.
+- Verify: an uninvited admin cannot read, edit, share, assign, or receive private
+  content; can list only management metadata and clean up supported roots; and
+  gains no access after cleanup. Check agents, search, realtime recipients, linked
+  previews and cache removal. Adding a person must refresh membership; mentioning
+  them must not create it. Lint P5 restricts the cleanup claim's callers.
 
 ## Cross-layer (X)
 

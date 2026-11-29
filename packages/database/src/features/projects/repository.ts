@@ -4,7 +4,6 @@ import {
   profilePicturePath,
   projectIcon,
 } from "@substrate/contracts/files/pictures";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import {
@@ -33,9 +32,10 @@ import { firstTaskExportPage } from "../tasks/export-query";
 import { projectTaskLinkRows, toLinkView } from "../tasks/links";
 import { tasks } from "../tasks/tasks.schema";
 import { requireUnarchived } from "./archive";
+import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { queryProjects } from "./queries";
 import { projects } from "./schema";
-import { and, count, eq, inArray, isNotNull, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 import { type SelectedFields } from "drizzle-orm/pg-core";
 
 export function projectRepository(context: RepositoryContext) {
@@ -200,24 +200,7 @@ export function projectRepository(context: RepositoryContext) {
   function setArchived(entityId: string, archived: boolean) {
     return context.transaction(async (ctx) => {
       await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-      const [changed] = await ctx.db
-        .update(projects)
-        .set(
-          archived
-            ? { archivedAt: new Date(), archivedByActorEntityId: scope.actorEntityId }
-            : { archivedAt: null, archivedByActorEntityId: null },
-        )
-        .where(
-          and(
-            projectWhere(entityId),
-            archived ? isNull(projects.archivedAt) : isNotNull(projects.archivedAt),
-          ),
-        )
-        .returning();
-      if (!changed) return;
-      await ctx.touch(entityId);
-      ctx.effects.hint(workHint(scope.organizationId, entityId));
-      ctx.effects.hint(workHint(scope.organizationId, entityId, [], "context"));
+      await setProjectArchived(ctx, entityId, archived);
     });
   }
   return {
@@ -260,33 +243,14 @@ export function projectRepository(context: RepositoryContext) {
       if (!row) return context.deny(entityId, "view", { type: "project" });
       return { project: row.project, firstPage: row.firstPage };
     },
-    /** Makes the project and its tasks read-only. Owners and organization admins only. */
+    /** Makes the project and its tasks read-only. Requires project ownership. */
     archive: (entityId: string) => setArchived(entityId, true),
     restore: (entityId: string) => setArchived(entityId, false),
     /** Deletes an archived project. Archive it first. */
     async delete(entityId: string) {
       return context.transaction(async (ctx) => {
-        const tx = ctx.db;
         await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        const [project] = await tx
-          .select({ archivedAt: projects.archivedAt })
-          .from(projects)
-          .where(projectWhere(entityId));
-        if (!project) throw new AccessDeniedError();
-        if (!project.archivedAt) throw new ValidationError("Archive the project first.");
-        ctx.effects.hint({
-          audience: realtimeKeys.organization(scope.organizationId),
-          domain: "access",
-        });
-        await tx
-          .update(entities)
-          .set({ deletedAt: new Date(), updatedAt: new Date() })
-          .where(
-            and(
-              eq(entities.organizationId, scope.organizationId),
-              eq(entities.accessEntityId, entityId),
-            ),
-          );
+        await deleteArchivedProject(ctx, entityId);
       });
     },
     share(entityId: string, actorEntityId: string, level: PermissionLevel) {
@@ -301,7 +265,6 @@ export function projectRepository(context: RepositoryContext) {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
         await requireUnarchived(ctx, [entityId]);
         await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
-        await ctx.requireAccess(entityId, "owner");
         await changePermission(ctx, access, { actorEntityId });
       });
     },

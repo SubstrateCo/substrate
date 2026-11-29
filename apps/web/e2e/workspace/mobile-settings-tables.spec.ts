@@ -19,9 +19,12 @@ test("phone settings lists keep every role control and action on screen", async 
   await expect(members.getByText("Owner", { exact: true })).toBeInViewport({ ratio: 1 });
 
   await page.goto(`/settings/organization/conversations?workspaceId=${account.organizationId}`);
-  await onScreen("Conversations", `Add people to ${channel.name}`);
+  await expect(page.getByRole("button", { name: `Add people to ${channel.name}` })).toHaveCount(0);
   await onScreen("Conversations", "Conversation actions");
   await onScreen("Conversations", /^View 1 member/);
+  await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Change owner", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Delete channel", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );

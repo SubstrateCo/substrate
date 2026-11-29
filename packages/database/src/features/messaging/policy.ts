@@ -40,17 +40,23 @@ const owns = (conversation: ConversationFacts, viewer: Viewer) =>
   !viewer.agent && hosts(conversation, viewer) && conversation.createdBy === viewer.userId;
 
 /**
- * Owners manage their conversation. Host admins manage any of its conversations except DMs,
- * without gaining read access. Agents never manage.
+ * Only resource owners manage membership and ownership. Organization roles do not grant it.
  */
 export const canManage = (conversation: ConversationFacts, viewer: Viewer) =>
+  !conversation.taskEntityId &&
+  !viewer.agent &&
+  !isDirectConversation(conversation.kind) &&
+  owns(conversation, viewer);
+
+/** Organization cleanup never grants membership management or private message access. */
+export const canCleanUp = (conversation: ConversationFacts, viewer: Viewer) =>
   !conversation.taskEntityId &&
   !viewer.agent &&
   !isDirectConversation(conversation.kind) &&
   (owns(conversation, viewer) || (viewer.admin && hosts(conversation, viewer)));
 
 /**
- * Host side: channels need an admin, groups their owner or an admin, and DMs their owner.
+ * Host side: the resource owner shares; channel sharing also needs organization approval.
  * Partner side, with an active connection: an admin for channels and groups, or a DM the
  * viewer can see.
  */
@@ -61,8 +67,7 @@ export function canShare(
 ) {
   if (viewer.agent || conversation.taskEntityId || conversation.kind === "agent_dm") return false;
   if (hosts(conversation, viewer)) {
-    if (conversation.kind === "channel") return viewer.admin;
-    return owns(conversation, viewer) || (viewer.admin && conversation.kind !== "dm");
+    return owns(conversation, viewer) && (conversation.kind !== "channel" || viewer.admin);
   }
   if (!partner.connected) return false;
   return conversation.kind === "dm" ? partner.visible : viewer.admin;
