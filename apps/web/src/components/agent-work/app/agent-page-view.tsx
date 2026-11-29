@@ -86,7 +86,7 @@ export function AgentPageView({
             {status && <HeaderStatus status={status} elsewhere={elsewhere} />}
           </span>
         }
-        leading={
+        icon={
           <AgentAvatarView
             avatar={avatar}
             size="md"
