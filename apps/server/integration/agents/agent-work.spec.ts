@@ -178,6 +178,39 @@ test("only the home desktop's turn runs tools, and a left conversation's request
   expect((await reply(other)).status()).toBe(404);
   expect((await reply()).status()).toBe(404);
   expect((await call(other, "list_projects", {})).status()).toBe(404);
+  const createdRoutine = await call(home, "create_routine", {
+    name: "Decision review",
+    prompt: "Summarize decisions.",
+    cron: "0 */6 * * *",
+    timezone: "UTC",
+  });
+  expect(createdRoutine.ok()).toBe(true);
+  const routine = (await createdRoutine.json()).data;
+  expect(routine.approval).toMatchObject({ status: "pending", revision: 1 });
+  const routinesPath = `/api/v1/agent-work/agents/${agentId}/routines?organizationId=${workspace.id}`;
+  const ownerRoutines = await owner.get(routinesPath);
+  expect(ownerRoutines.ok()).toBe(true);
+  expect((await ownerRoutines.json()).data).toMatchObject([
+    { id: routine.routineId, revision: 1, approvedRevision: null },
+  ]);
+  expect((await member.get(routinesPath)).status()).toBe(404);
+  const approvePath = `/api/v1/agent-work/routines/${routine.routineId}/approve`;
+  expect(
+    (
+      await member.post(approvePath, {
+        headers: { origin },
+        data: { organizationId: workspace.id, revision: 1 },
+      })
+    ).status(),
+  ).toBe(404);
+  expect(
+    (
+      await owner.post(approvePath, {
+        headers: { origin },
+        data: { organizationId: workspace.id, revision: 2 },
+      })
+    ).status(),
+  ).toBe(409);
   expect((await reply(home)).ok()).toBe(true);
   const stale = await owner.post("/api/v1/mcp/call", {
     headers: { origin, "x-substrate-installation": home },

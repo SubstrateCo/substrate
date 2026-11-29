@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
+import { RoutineApprovalView } from "./routine-approval-view";
 import type { RoutineDraft } from "./routine-draft";
 import { RoutineEditor } from "./routine-editor";
 import { RoutineListView } from "./routine-list-view";
@@ -33,10 +34,16 @@ export function Routines({
   agentId,
   name,
   onShowAll,
+  selectedId,
+  selectedRevision,
+  onShowAllRoutines,
 }: {
   agentId: string;
   name: string;
   onShowAll?: () => void;
+  selectedId?: string;
+  selectedRevision?: number;
+  onShowAllRoutines?: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const routines = useQuery(routinesOptions(userId, organizationId, agentId));
@@ -110,13 +117,24 @@ export function Routines({
     onAdd: () => editor.open("new"),
     ...rowActions,
   };
+  let content;
+  if (selectedId)
+    content = (
+      <RoutineApprovalView
+        routine={routines.data?.find((routine) => routine.id === selectedId)}
+        revision={selectedRevision}
+        loading={routines.isPending}
+        error={routines.error}
+        onRetry={() => void routines.refetch()}
+        onShowAll={onShowAllRoutines}
+        {...rowActions}
+      />
+    );
+  else if (onShowAll) content = <RoutineSummaryView {...list} onShowAll={onShowAll} />;
+  else content = <RoutineListView {...list} />;
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
-      {onShowAll ? (
-        <RoutineSummaryView {...list} onShowAll={onShowAll} />
-      ) : (
-        <RoutineListView {...list} />
-      )}
+      {content}
       {editingId && (
         <RoutineEditor
           key={editingId}

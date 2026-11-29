@@ -1,3 +1,5 @@
+import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
+
 import { calendarScenarios } from "./calendar-scenarios.ts";
 import { contactScenarios } from "./contact-scenarios.ts";
 import {
@@ -425,6 +427,22 @@ export const scenarios: Scenario[] = [
           made?.prompt,
         ),
         check("says it waits for approval", /approv/.test(said(record)), said(record)),
+        check(
+          "publishes the exact routine approval link",
+          !!made &&
+            record.replies.some((reply) =>
+              reply.includes(
+                routineApprovalPath({
+                  workspaceId: world.organizationId,
+                  agentId: record.agentId!,
+                  settings: "routines",
+                  routineId: made.id,
+                  routineRevision: made.revision,
+                }),
+              ),
+            ),
+          record.replies,
+        ),
       ];
     },
   },

@@ -38,6 +38,7 @@
     "./agents/skill-catalog": "./src/agents/skill-catalog.ts",
     "./agent-work": "./src/agent-work/index.ts",
     "./agent-work/needs-you": "./src/agent-work/needs-you.ts",
+    "./agent-work/routine-links": "./src/agent-work/routine-links.ts",
     "./attention": "./src/attention.ts",
     "./agent-work/control": "./src/agent-work/control/index.ts",
     "./agent-work/desktop": "./src/agent-work/desktop.ts",

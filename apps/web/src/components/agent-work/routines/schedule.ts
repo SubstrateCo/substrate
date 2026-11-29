@@ -71,6 +71,8 @@ export function timeOptions(current: string) {
 }
 
 export function describeSchedule(cron: string) {
+  const hourly = /^0 \*\/(1|2|3|4|6|8|12) \* \* \*$/.exec(cron.trim());
+  if (hourly) return hourly[1] === "1" ? "Every hour" : `Every ${hourly[1]} hours`;
   const schedule = parseSchedule(cron);
   const at = formatClock(schedule.time);
   switch (schedule.frequency) {

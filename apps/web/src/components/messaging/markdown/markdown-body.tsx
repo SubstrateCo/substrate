@@ -1,5 +1,5 @@
+import { MarkdownLink } from "./markdown-link";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import { TextLink } from "@/components/ui/text-link";
 import ReactMarkdown, { type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -8,7 +8,7 @@ const textOf = (node: TextNode | undefined): string =>
   node?.value ?? (node?.children ?? []).map(textOf).join("");
 
 const renderers = {
-  a: ({ children, href }) => <TextLink href={href}>{children}</TextLink>,
+  a: ({ children, href }) => <MarkdownLink href={href}>{children}</MarkdownLink>,
   table: ({ children }) => (
     <div
       className="typeset-scroll sm:overflow-visible"

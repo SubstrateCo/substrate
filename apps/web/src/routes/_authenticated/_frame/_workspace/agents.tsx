@@ -8,6 +8,8 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
   component: AgentsRoute,
   validateSearch: z.object({
     agentId: z.uuid().optional(),
+    routineId: z.string().optional(),
+    routineRevision: z.number().int().positive().optional(),
     turnId: z.uuid().optional(),
     itemId: z.uuid().optional(),
     attentionId: z
@@ -21,10 +23,22 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
 });
 
 function AgentsRoute() {
-  const { agentId, turnId, itemId, attentionId, messageId, view, settings } = Route.useSearch();
+  const {
+    agentId,
+    routineId,
+    routineRevision,
+    turnId,
+    itemId,
+    attentionId,
+    messageId,
+    view,
+    settings,
+  } = Route.useSearch();
   return (
     <AgentsWorkspace
       agentId={agentId}
+      routineId={routineId}
+      routineRevision={routineRevision}
       turnId={turnId}
       itemId={itemId}
       attentionId={attentionId}

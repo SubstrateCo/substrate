@@ -1,5 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import { parseRoutineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
 
 import { ValidationError } from "../../errors";
 import { agentHelpers } from "../../schema";
@@ -141,7 +142,24 @@ test("routines change only in interactive turns, and the agent's routines wait f
     enabled: true,
     destination: { conversationId: x.dm.id, threadId: null },
   });
+  expect(created.approval.status).toBe("pending");
+  expect(parseRoutineApprovalPath(created.approval.url)).toMatchObject({
+    agentId: x.main.claimed.turn.userAgentId,
+    routineId: created.routineId,
+    routineRevision: 1,
+    settings: "routines",
+  });
   expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([created]);
+  const updated = await x.call(
+    "update_routine",
+    { routineId: created.routineId, changes: { prompt: "Summarize decisions too." } },
+    x.main.context,
+  );
+  expect(updated.approval).toMatchObject({ status: "pending", revision: 2 });
+  expect(parseRoutineApprovalPath(updated.approval.url)).toMatchObject({
+    routineId: created.routineId,
+    routineRevision: 2,
+  });
   const background = await x.turn(routineTurn({ conversationId: x.dm.id, threadId: null }));
   expect((await x.call("list_routines", {}, background)).items).toHaveLength(1);
   const refused = await rejection(

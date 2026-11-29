@@ -36,6 +36,15 @@ const routine = z.object({
   approved: z
     .boolean()
     .describe("Whether your owner approved this version. Routines run only when approved."),
+  approval: z.object({
+    status: z.enum(["pending", "approved"]),
+    revision: z.number().int().positive(),
+    url: z
+      .string()
+      .describe(
+        "Verified in-app destination for this routine revision. When pending, include it in reply as [Open approval](url). Use the returned URL unchanged; never invent one. Opening it does not approve anything. Refresh stale status with list_routines.",
+      ),
+  }),
   nextFireAt: timestamp.nullable(),
   lastFiredAt: timestamp.nullable(),
 });
@@ -129,7 +138,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Create routine",
     description:
-      "Create a routine for scheduled work. It runs from its next scheduled time once your owner approves it. Check list_routines first so you do not create a duplicate. Interactive turns only.",
+      "Create a routine for scheduled work. It runs from its next scheduled time once your owner approves it. Include the returned approval.url in your reply as [Open approval](url), unchanged. Check list_routines first so you do not create a duplicate. Interactive turns only.",
     readOnly: false,
     liveTurnOnly: true,
     input: z
@@ -145,7 +154,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update routine",
     description:
-      "Change only the fields you supply. Changes apply from the next run; a change to what it does or where it posts waits for your owner's approval. Use enabled to pause or resume. Interactive turns only.",
+      "Change only the fields you supply. Changes apply from the next run; a change to what it does or where it posts waits for your owner's approval. When approval.status is pending, include the returned approval.url in your reply as [Open approval](url), unchanged. Use enabled to pause or resume. Interactive turns only.",
     readOnly: false,
     destructive: true,
     liveTurnOnly: true,

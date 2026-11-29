@@ -77,6 +77,8 @@ function AgentsContent({
 
 export function AgentsWorkspace({
   agentId,
+  routineId,
+  routineRevision,
   turnId,
   itemId,
   attentionId,
@@ -85,6 +87,8 @@ export function AgentsWorkspace({
   settings,
 }: {
   agentId?: string;
+  routineId?: string;
+  routineRevision?: number;
   turnId?: string;
   itemId?: string;
   attentionId?: string;
@@ -177,6 +181,18 @@ export function AgentsWorkspace({
           key={selected.id}
           agentId={selected.id}
           page={settings}
+          routineId={routineId}
+          routineRevision={routineRevision}
+          onShowAllRoutines={() =>
+            void navigate({
+              to: "/agents",
+              search: (previous) => ({
+                ...previous,
+                routineId: undefined,
+                routineRevision: undefined,
+              }),
+            })
+          }
           onPageChange={changeSettings}
           onDeleted={onDeleted}
         />

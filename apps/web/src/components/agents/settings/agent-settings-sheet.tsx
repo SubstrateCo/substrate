@@ -21,11 +21,17 @@ export function AgentSettingsSheet({
   page,
   onPageChange,
   onDeleted,
+  routineId,
+  routineRevision,
+  onShowAllRoutines,
 }: {
   agentId: string;
   page: AgentSettingsPage;
   onPageChange: (page: AgentSettingsPage) => void;
   onDeleted: () => void;
+  routineId?: string;
+  routineRevision?: number;
+  onShowAllRoutines: () => void;
 }) {
   const { userId } = useWorkspaceScope();
   const catalog = useQuery(agentCatalogQueryOptions(userId));
@@ -43,6 +49,9 @@ export function AgentSettingsSheet({
           page={page}
           onPageChange={onPageChange}
           onDeleted={onDeleted}
+          routineId={routineId}
+          routineRevision={routineRevision}
+          onShowAllRoutines={onShowAllRoutines}
         />
       </PageSheetBody>
     </>
@@ -57,6 +66,9 @@ function AgentSettingsBody({
   page,
   onPageChange,
   onDeleted,
+  routineId,
+  routineRevision,
+  onShowAllRoutines,
 }: {
   agent: AgentConfigurationView | undefined;
   runSettings: AgentRunSettings | undefined;
@@ -65,6 +77,9 @@ function AgentSettingsBody({
   page: AgentSettingsPage;
   onPageChange: (page: AgentSettingsPage) => void;
   onDeleted: () => void;
+  routineId?: string;
+  routineRevision?: number;
+  onShowAllRoutines: () => void;
 }) {
   if (!agent && error)
     return <ErrorState variant="compact" title="Couldn’t load agent settings" onRetry={onRetry} />;
@@ -80,7 +95,15 @@ function AgentSettingsBody({
         />
       );
     case "routines":
-      return <Routines agentId={agent.id} name={agent.name} />;
+      return (
+        <Routines
+          agentId={agent.id}
+          name={agent.name}
+          selectedId={routineId}
+          selectedRevision={routineRevision}
+          onShowAllRoutines={onShowAllRoutines}
+        />
+      );
     case "skills":
     case "mcps":
       return (
