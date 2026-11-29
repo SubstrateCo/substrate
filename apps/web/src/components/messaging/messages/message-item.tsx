@@ -200,7 +200,7 @@ export function MessageItem({
             <ConfirmDialog
               destructive
               title="Delete message?"
-              description="The text and files will be removed. Replies, thread links, and linked work will remain with a deleted message placeholder."
+              description="The text, files, and thread replies will be removed. Thread links and linked work will remain with deleted message placeholders."
               confirmLabel="Delete message"
               pending={remove.isPending}
               error={remove.error}

@@ -15,7 +15,7 @@ import { referenceChangeHints } from "../../realtime/routing";
 import { loadConversation } from "../access";
 import { validateBody } from "../policy";
 import { messagingMessages, messagingReactions } from "../schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 export function messageMutationOperations(
   db: DatabaseExecutor,
@@ -56,6 +56,22 @@ export function messageMutationOperations(
         )
         .returning();
       if (!updated) throw new AccessDeniedError();
+      const changed = [updated];
+      if (deleting && !message.threadId) {
+        const replies = await tx
+          .update(messagingMessages)
+          .set({ body: "", deletedAt: updated.deletedAt })
+          .where(
+            and(
+              eq(messagingMessages.conversationId, conversation.id),
+              eq(messagingMessages.threadId, messageId),
+              isNull(messagingMessages.deletedAt),
+            ),
+          )
+          .returning();
+        changed.push(...replies);
+      }
+      const messageIds = changed.map(({ id }) => id);
       const references = await tx
         .select({
           entityId: messageEntityReferences.entityId,
@@ -69,7 +85,7 @@ export function messageMutationOperations(
             eq(entities.entityId, messageEntityReferences.entityId),
           ),
         )
-        .where(eq(messageEntityReferences.messageId, messageId));
+        .where(inArray(messageEntityReferences.messageId, messageIds));
       const referenced = references.map(({ entityId, containerId }) => ({
         entityId,
         projectEntityId: containerId,
@@ -78,16 +94,20 @@ export function messageMutationOperations(
         .delete(messageEntityReferences)
         .where(
           and(
-            eq(messageEntityReferences.messageId, messageId),
+            inArray(messageEntityReferences.messageId, messageIds),
             eq(messageEntityReferences.purpose, "mention"),
           ),
         );
       if (deleting) {
-        await tx.delete(messageAttachments).where(eq(messageAttachments.messageId, messageId));
-        await tx.delete(messagingReactions).where(eq(messagingReactions.messageId, messageId));
+        await tx
+          .delete(messageAttachments)
+          .where(inArray(messageAttachments.messageId, messageIds));
+        await tx
+          .delete(messagingReactions)
+          .where(inArray(messagingReactions.messageId, messageIds));
         const removed = await tx
           .delete(notifications)
-          .where(eq(notifications.messageId, messageId))
+          .where(inArray(notifications.messageId, messageIds))
           .returning();
         for (const notification of removed)
           context.effects.hint({
@@ -103,12 +123,13 @@ export function messageMutationOperations(
         });
         referenced.push(...work);
       }
-      context.effects.hint({
-        audience: realtimeKeys.conversation(conversation.id),
-        domain: "messaging",
-        messageId,
-        threadId: message.threadId,
-      });
+      for (const changedMessage of changed)
+        context.effects.hint({
+          audience: realtimeKeys.conversation(conversation.id),
+          domain: "messaging",
+          messageId: changedMessage.id,
+          threadId: changedMessage.threadId,
+        });
       for (const hint of referenceChangeHints(conversation.organizationId, referenced))
         context.effects.hint(hint);
       return { id: messageId };

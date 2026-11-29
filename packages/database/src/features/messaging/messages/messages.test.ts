@@ -173,6 +173,7 @@ test("edits and deletions name the changed message and its thread", async () => 
   ]);
   expect((await alice((chat) => chat.deleteMessage(root.id))).hints).toEqual([
     changed(root.id, null),
+    changed(reply.id, root.id),
   ]);
 });
 

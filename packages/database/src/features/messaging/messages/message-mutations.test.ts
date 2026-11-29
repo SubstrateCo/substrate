@@ -13,6 +13,59 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+for (const kind of ["channel", "dm"] as const)
+  test(`deleting a ${kind} root also deletes other authors' replies without changing other threads`, async () => {
+    await f.verifyEmails();
+    const alice = f.messaging("alice");
+    const bob = f.messaging("bob");
+    const project = await f.forActor(f.alice).projects.create({ name: "Referenced work" });
+    await f
+      .forActor(f.alice)
+      .permissions.grant({ entityId: project.entityId, actorEntityId: f.bob, level: "view" });
+    const conversation = await alice.createConversation({
+      kind,
+      name: kind === "channel" ? "cascade" : undefined,
+      emails: ["bob@example.com"],
+    });
+    const root = await alice.sendMessage(conversation.id, "root");
+    const replyBody = `reply @[person:${f.alice}] @[project:${project.entityId}]`;
+    const reply = await bob.sendMessage(conversation.id, replyBody, root.id);
+    const sibling = await alice.sendMessage(conversation.id, "sibling", root.id);
+    const otherRoot = await alice.sendMessage(conversation.id, "other root");
+    const otherReply = await bob.sendMessage(conversation.id, "other reply", otherRoot.id);
+    const retainedNotifications = (await f.db.select().from(notifications)).filter(
+      (item) => item.messageId === otherRoot.id || item.messageId === otherReply.id,
+    );
+    await alice.toggleReaction(reply.id, "👍");
+    await alice.deleteMessage(sibling.id);
+    expect(
+      (await alice.listMessages(conversation.id, root.id)).find((item) => item.id === reply.id),
+    ).toMatchObject({ body: replyBody, deletedAt: null });
+
+    await alice.deleteMessage(root.id);
+
+    expect(await alice.listMessages(conversation.id, root.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: reply.id,
+          body: "",
+          deletedAt: expect.any(Date),
+          reactions: [],
+        }),
+        expect.objectContaining({ id: sibling.id, body: "", deletedAt: expect.any(Date) }),
+      ]),
+    );
+    expect(
+      (await alice.listMessages(conversation.id)).find((item) => item.id === otherRoot.id),
+    ).toMatchObject({ body: "other root", deletedAt: null });
+    expect(await alice.listMessages(conversation.id, otherRoot.id)).toMatchObject([
+      { id: otherReply.id, body: "other reply", deletedAt: null },
+    ]);
+    expect(await alice.listReactions(reply.id)).toMatchObject({ items: [] });
+    expect(await f.db.select().from(notifications)).toEqual(retainedNotifications);
+    expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
+  });
+
 test("a deletion racing an open reaction shows no reaction on the deleted message", async () => {
   await f.verifyEmails();
   const channel = await f
@@ -222,7 +275,6 @@ test("deleted roots and replies erase content, retain thread links and task prov
     title: "Follow up",
   });
   await f.messaging("alice").deleteMessage(root.id);
-  await f.messaging("bob").deleteMessage(reply.id);
   expect(await f.db.select().from(messagingMessages)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: root.id, body: "", deletedAt: expect.any(Date) }),
@@ -361,7 +413,7 @@ test("deleted sources cannot create or attach new work and message context hides
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("deleted messages disappear from indexed and empty-query search while live replies remain", async () => {
+test("deleted roots and their replies disappear from indexed and empty-query search", async () => {
   await f.verifyEmails();
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "search" });
@@ -369,13 +421,8 @@ test("deleted messages disappear from indexed and empty-query search while live 
   const reply = await chat.sendMessage(channel.id, "livingreply", root.id);
   const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });
   await chat.deleteMessage(root.id);
-  for (const query of ["", "uniquedeletedsecret"])
-    expect((await context.search({ kind: "message", query })).map((item) => item.id)).not.toContain(
-      root.id,
-    );
-  expect(
-    (await context.search({ kind: "message", query: "livingreply" })).map((item) => item.id),
-  ).toEqual([reply.id]);
+  for (const query of ["", "uniquedeletedsecret", "livingreply"])
+    expect((await context.search({ kind: "message", query })).map((item) => item.id)).toEqual([]);
   expect((await context.messageTarget(channel.id, reply.id)).root).toMatchObject({
     id: root.id,
     body: "",
