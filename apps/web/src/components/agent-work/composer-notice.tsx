@@ -1,19 +1,14 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
-import { Link } from "@tanstack/react-router";
-
 import type { ReactNode } from "react";
 
-import { WorkIndicator } from "./work-indicator";
-import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { ComposerAttentionStack } from "./composer-attention-stack";
+import { NoticePill } from "./notice-pill";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { toneText } from "@/components/feedback/tag-styles";
-import { enterMotion } from "@/components/motion/motion";
 import { useListMotion } from "@/components/motion/use-list-motion";
 import { Button } from "@/components/ui/button";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
-import { cn } from "cn";
 import { MessageSquarePlus } from "lucide-react";
 
 export type ComposerNoticeLine = {
@@ -25,67 +20,18 @@ export type ComposerNoticeLine = {
   label: ReactNode;
   status?: ReactNode;
   turnId?: string;
+  attentionId?: string;
   link?: { link: RecordLink; label: string };
 };
 
-function showTurn(from: HTMLElement, turnId: string) {
-  const selector = `[data-turn-status="${CSS.escape(turnId)}"]`;
-  let pane: HTMLElement | null = from;
-  while (pane && !pane.querySelector('[role="log"]')) pane = pane.parentElement;
-  const target = pane?.querySelector(selector) ?? document.querySelector(selector);
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
-}
-
-function NoticePill({ line }: { line: ComposerNoticeLine }) {
-  const { turnId } = line;
-  return (
-    <div
-      data-motion-key={line.key}
-      className={cn(
-        "pointer-events-auto flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg border bg-surface pr-1 pl-2 text-xs text-muted-foreground shadow-floating",
-        enterMotion.rise,
-      )}
-    >
-      <span className="relative inline-flex shrink-0">
-        <AgentAvatarView avatar={line.avatar} size="xs" mood={line.mood ?? undefined} />
-        <WorkIndicator tone={line.tone} />
-      </span>
-      <span className="shrink-0 font-medium text-foreground">{line.agentName}</span>
-      {line.status ?? (
-        <span className={cn("min-w-0 truncate pr-2 tabular-nums", toneText[line.tone])}>
-          {line.label}
-        </span>
-      )}
-      {line.link && (
-        <Link
-          {...line.link.link}
-          className="shrink-0 pr-2 font-medium text-primary hover:underline"
-        >
-          {line.link.label}
-        </Link>
-      )}
-      {turnId && (
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          aria-label={`Show ${line.agentName}’s work`}
-          onClick={(event) => showTurn(event.currentTarget, turnId)}
-        >
-          Show
-        </Button>
-      )}
-    </div>
-  );
-}
-
 export function ComposerNotice({
   lines,
+  attention = [],
   onNewTopic,
   startingTopic,
 }: {
   lines: ComposerNoticeLine[];
+  attention?: ComposerNoticeLine[];
   onNewTopic?: () => void;
   startingTopic: boolean;
 }) {
@@ -97,6 +43,7 @@ export function ComposerNotice({
           ref={stack}
           className="pointer-events-none absolute inset-x-0 bottom-0 mb-3 flex flex-col items-start gap-1.5"
         >
+          <ComposerAttentionStack lines={attention} />
           {lines.map((line) => (
             <NoticePill key={line.key} line={line} />
           ))}

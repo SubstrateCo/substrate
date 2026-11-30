@@ -8,7 +8,6 @@ const noticeTurnStatuses = new Set([...liveTurnStatuses, "needs_attention"]);
 export type NoticeLine =
   | { kind: "turn"; agent: ConversationAgent; turn: AgentWorkTurnView }
   | { kind: "no_desktop"; agent: ConversationAgent }
-  | { kind: "needs_you"; agent: ConversationAgent }
   | { kind: "status"; agent: ConversationAgent; status: AgentStatusView };
 
 export function noticeThread(sessionThreadId: string | null, anchorMessageId: string | undefined) {
@@ -39,7 +38,7 @@ export function noticeLines(input: {
       (status.liveThreadId ?? null) === threadId;
     if (!agent.member && !here) return [];
     if (!status.device) return threadId === null ? [{ kind: "no_desktop", agent }] : [];
-    if (status.state === "needs_you" && threadId === null) return [{ kind: "needs_you", agent }];
+    if (status.state === "needs_you") return [];
     if (here || (!status.device.online && status.state !== "idle" && threadId === null))
       return [{ kind: "status", agent, status }];
     return [];

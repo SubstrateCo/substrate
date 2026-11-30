@@ -22,7 +22,7 @@ test("a live or stopped turn shows in the place where it runs, before the agent'
   expect(kinds({ turns: [turn({ status: "running" })], statuses })).toEqual(["turn"]);
   expect(kinds({ turns: [turn({ status: "needs_attention" })], statuses })).toEqual(["turn"]);
   expect(kinds({ turns: [turn({ status: "running" })], statuses, threadId: "thread" })).toEqual([]);
-  expect(kinds({ turns: [turn({ status: "completed" })], statuses })).toEqual(["needs_you"]);
+  expect(kinds({ turns: [turn({ status: "completed" })], statuses })).toEqual([]);
 });
 
 test("a turn under its thread's root message shows in the conversation's composer", () => {
@@ -39,7 +39,7 @@ test("a turn shows for an agent that left the conversation", () => {
 test("general lines show only in the conversation's own composer, for members", () => {
   expect(kinds({ statuses: published({ device: null }) })).toEqual(["no_desktop"]);
   expect(kinds({ statuses: published({ device: null }), threadId: "thread" })).toEqual([]);
-  expect(kinds({ statuses: published({ state: "needs_you" }) })).toEqual(["needs_you"]);
+  expect(kinds({ statuses: published({ state: "needs_you" }) })).toEqual([]);
   expect(kinds({ statuses: published({ state: "needs_you" }), agents: [visitor] })).toEqual([]);
   const offline = { id: "device", name: "MacBook", online: false };
   expect(kinds({ statuses: published({ state: "working", device: offline }) })).toEqual(["status"]);

@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { AgentWorkProvider } from "./agent-work-slot";
+import { AttentionTarget } from "./attention-target";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
 import { InboxReceipt } from "./inbox-receipt";
 import { ProposalBacklink } from "./requests/proposal-backlink";
@@ -18,6 +19,8 @@ import { TurnLabel, TurnStatus, TurnWork } from "./turn-work";
 import { useVisibleTurnStatuses } from "./use-visible-turn-statuses";
 import { WorkIndicator } from "./work-indicator";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { attentionEntries } from "@/lib/agent-work/attention-inbox";
+import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention-notices";
 import { noticeLines, noticeThread } from "@/lib/agent-work/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation-agents";
 import { proposalSourceLink } from "@/lib/agent-work/links";
@@ -37,11 +40,12 @@ import {
   waits,
 } from "@/lib/agent-work/status";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { agentLink } from "@/lib/navigation/record-links";
+import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import {
   agentStatusOptions,
   conversationRequestsOptions,
   conversationWorkOptions,
+  needsYouOptions,
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 
@@ -102,6 +106,8 @@ export function ConversationAgentWork({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const { offscreen, onVisibilityChange } = useVisibleTurnStatuses();
+  const attentionVisibility = useVisibleTurnStatuses();
+  const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
   const members = conversation.members.flatMap((member) =>
     member.type === "agent" && member.agentId
       ? [{ agentId: member.agentId, name: member.name }]
@@ -142,6 +148,43 @@ export function ConversationAgentWork({
     outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
 
   const notice = (threadId: string | null) => {
+    const attention = attentionNotices(
+      attentionEntries(needsYou).filter((entry) => {
+        if (threadId === null) return true;
+        if (entry.kind !== "request" || entry.request.place.access !== "visible") return false;
+        return (
+          entry.request.place.conversationId === conversation.id &&
+          entry.request.place.threadId === threadId
+        );
+      }),
+      attentionVisibility.visibleIds,
+    ).map(({ agent, entries }): ComposerNoticeLine => {
+      const entry = entries[0]!;
+      const place = entry.kind === "request" ? entry.request.place : undefined;
+      const anchor =
+        entries.length === 1 &&
+        place?.access === "visible" &&
+        place.conversationId === conversation.id &&
+        place.anchorMessageId;
+      let link = agentLink(organizationId, undefined, { attentionId: entry.id });
+      let label = "Open request";
+      if (entries.length > 1) {
+        link = agentLink(organizationId, agent.id, { view: "work" });
+        label = "Review";
+      }
+      const targetLink = anchor ? messageLink(organizationId, conversation.id, anchor) : link;
+      if (anchor || (entries.length === 1 && attentionVisibility.offscreen.has(entry.id)))
+        label = "Show";
+      return {
+        key: agent.id,
+        agentName: agent.name,
+        avatar: avatarOf(agent.id),
+        tone: "attention",
+        label: attentionNoticeLabel(entries),
+        attentionId: entries.length === 1 ? entry.id : undefined,
+        link: { link: targetLink, label },
+      };
+    });
     const lines = noticeLines({
       conversationId: conversation.id,
       threadId,
@@ -151,7 +194,13 @@ export function ConversationAgentWork({
         noticeThread(sessions.get(turn.sessionId)?.origin?.threadId ?? null, anchors.get(turn.id)),
       statuses: statusByAgent,
     })
-      .filter((line) => line.kind !== "turn" || offscreen.has(line.turn.id))
+      .filter(
+        (line) =>
+          line.kind !== "turn" ||
+          (offscreen.has(line.turn.id) &&
+            line.turn.status !== "needs_attention" &&
+            !openRequest(line.turn.id)),
+      )
       .map((line): ComposerNoticeLine => {
         const { agentId, name: agentName } = line.agent;
         const avatar = avatarOf(agentId);
@@ -182,15 +231,6 @@ export function ConversationAgentWork({
               label: "Choose a desktop",
             },
           };
-        if (line.kind === "needs_you")
-          return {
-            key: agentId,
-            agentName,
-            avatar,
-            tone: "attention",
-            label: "Needs you",
-            link: { link: agentLink(organizationId, agentId), label: "Open Agents" },
-          };
         const status = agentStatus(line.status);
         return {
           key: agentId,
@@ -200,7 +240,7 @@ export function ConversationAgentWork({
           mood: status.tone === "working" ? "working" : null,
         };
       });
-    return <ComposerNotice lines={lines} startingTopic={false} />;
+    return <ComposerNotice lines={lines} attention={attention} startingTopic={false} />;
   };
 
   return (
@@ -245,21 +285,39 @@ export function ConversationAgentWork({
                   </div>
                 );
               })}
-              {placed.map((turn) => (
-                <TurnWork
-                  key={turn.id}
-                  turn={turn}
-                  agentName={name(turn.userAgentId)}
-                  underReply={message.fromAgent}
-                  openRequest={openRequest(turn.id)}
-                  uncertainItemIds={uncertainItemsForTurn(turn, uncertainIds)}
-                  onTranscript={onTranscript}
-                  onVisibilityChange={onVisibilityChange}
-                />
-              ))}
+              {placed.map((turn) => {
+                const body = (
+                  <TurnWork
+                    key={turn.id}
+                    turn={turn}
+                    agentName={name(turn.userAgentId)}
+                    underReply={message.fromAgent}
+                    openRequest={openRequest(turn.id)}
+                    uncertainItemIds={uncertainItemsForTurn(turn, uncertainIds)}
+                    onTranscript={onTranscript}
+                    onVisibilityChange={onVisibilityChange}
+                  />
+                );
+                return turn.status === "needs_attention" ? (
+                  <AttentionTarget
+                    key={turn.id}
+                    id={`turn:${turn.id}`}
+                    onVisibilityChange={attentionVisibility.onVisibilityChange}
+                  >
+                    {body}
+                  </AttentionTarget>
+                ) : (
+                  body
+                );
+              })}
               {requestCards.map((request) => (
                 <div key={request.id} className="pr-4 pl-16">
-                  <RequestCard request={request} />
+                  <AttentionTarget
+                    id={`request:${request.id}`}
+                    onVisibilityChange={attentionVisibility.onVisibilityChange}
+                  >
+                    <RequestCard request={request} />
+                  </AttentionTarget>
                 </div>
               ))}
             </>

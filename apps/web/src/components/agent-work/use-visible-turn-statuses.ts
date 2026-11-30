@@ -21,5 +21,8 @@ export function useVisibleTurnStatuses() {
   const offscreen = new Set(
     [...visible].flatMap(([turnId, elements]) => (elements.size === 0 ? [turnId] : [])),
   );
-  return { offscreen, onVisibilityChange };
+  const visibleIds = new Set(
+    [...visible].flatMap(([turnId, elements]) => (elements.size > 0 ? [turnId] : [])),
+  );
+  return { offscreen, visibleIds, onVisibilityChange };
 }
