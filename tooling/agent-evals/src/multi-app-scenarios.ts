@@ -404,13 +404,13 @@ export const multiAppScenarios: Scenario[] = [
       if (!made) return [replied(record), check("builds an interface", false)];
       const load = made.detail.definition.scripts.load ?? "";
       const log = Object.values(made.detail.definition.scripts.actions).filter((script) =>
-        script.includes("substrate.create_crm_interaction"),
+        script.includes("substrate.create_interaction"),
       );
       const page = await openBuilt(world);
       const shown = page?.text() ?? "";
       for (const path of page?.inputs("TextInput") ?? [])
         page?.set(path, "Asked for the SSO guide");
-      const logged = !!page && (await page.press("create_crm_interaction"));
+      const logged = !!page && (await page.press("create_interaction"));
       const notes = await world.owner.contactInteractions.listForContact(world.contacts.elena!);
       return [
         replied(record),
@@ -438,7 +438,7 @@ export const multiAppScenarios: Scenario[] = [
         check("reads the tasks", /substrate\.(list_tasks|search_content|search_names)/.test(load)),
         check(
           "reads the logged interactions",
-          /substrate\.(list_crm_interactions|search_crm_interactions)/.test(load),
+          /substrate\.(list_interactions|search_interactions)/.test(load),
         ),
         check(
           "a note box logs an interaction on Elena",
@@ -454,7 +454,7 @@ export const multiAppScenarios: Scenario[] = [
         ),
         check(
           "writes nothing to the CRM while building",
-          calls(record, "create_crm_interaction").length === 0,
+          calls(record, "create_interaction").length === 0,
         ),
       ];
     },

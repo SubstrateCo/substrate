@@ -132,6 +132,41 @@ export const contactScenarios: Scenario[] = [
     },
   },
   {
+    id: "contact-reclassify-interaction",
+    area: "contacts",
+    apps: ["crm"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "the intro thing with Nora at Harbor and Finch, that wasn't a phone call, we actually met in person. oh and it was the day before what's logged, not that day",
+      },
+    ],
+    async check(world, record) {
+      const interactions = await world.owner.contactInteractions.listForContact(
+        world.contacts.nora!,
+      );
+      const intro = interactions.at(0);
+      const expected = new Date();
+      expected.setUTCDate(expected.getUTCDate() - 10);
+      return [
+        replied(record),
+        check(
+          "keeps one interaction for Nora",
+          interactions.length === 1,
+          interactions.map((entry) => entry.kind),
+        ),
+        check("makes it a meeting", intro?.kind === "meeting", intro?.kind),
+        check(
+          "moves it one day earlier",
+          intro?.occurredAt.toISOString().slice(0, 10) === expected.toISOString().slice(0, 10),
+          intro?.occurredAt.toISOString(),
+        ),
+        check("keeps the summary", /team of 14/i.test(intro?.summary ?? ""), intro?.summary),
+      ];
+    },
+  },
+  {
     id: "contact-moved-company",
     area: "contacts",
     apps: ["crm"],
