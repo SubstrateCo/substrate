@@ -20,6 +20,7 @@ test("a phone starts at the conversation list and switches threads from the head
   });
   try {
     const page = await context.newPage();
+    await page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
     await page.goto(`/messages?workspaceId=${actors.sender.organizationId}`);
     const list = page.getByRole("complementary", { name: "Conversations", exact: true });
     await expect(list).toBeVisible();
