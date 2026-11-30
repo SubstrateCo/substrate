@@ -3,11 +3,13 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { useQuery } from "@tanstack/react-query";
 
+import type { ReactNode } from "react";
+
 import { AgentActivity } from "./agent-activity";
 import { AgentMessages } from "./agent-messages";
 import { AgentPageView } from "./agent-page-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import type { AgentView } from "@/lib/agent-work/agent-sections";
+import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { agentDirectMessage, conversationTextLabel } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
@@ -26,11 +28,12 @@ export function AgentPage({
   messageId,
   onMessageNavigate,
   onViewChange,
-  onSettingsChange,
+  onOpenSettings,
   onTranscript,
   onOpenTranscript,
   onClearWorkSelection,
   onSelectQueue,
+  settings,
 }: {
   agentId: string;
   name: string;
@@ -44,11 +47,13 @@ export function AgentPage({
   messageId?: string;
   onMessageNavigate: (target: { messageId?: string; turnId?: string }) => void;
   onViewChange: (view: AgentView) => void;
-  onSettingsChange: (open: boolean) => void;
+  onOpenSettings: (page: AgentSettingsPage) => void;
   onTranscript: (turnId: string) => void;
   onOpenTranscript: (turnId: string) => void;
   onClearWorkSelection: () => void;
   onSelectQueue: (itemId: string) => void;
+  /** The agent's settings, shown in place of messages or work while open. */
+  settings: ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
@@ -71,7 +76,7 @@ export function AgentPage({
       view={view}
       onViewChange={onViewChange}
       settingsOpen={settingsOpen}
-      onSettingsChange={onSettingsChange}
+      onOpenSettings={() => onOpenSettings("overview")}
       messages={
         <AgentMessages
           agentId={agentId}
@@ -80,7 +85,7 @@ export function AgentPage({
           messageId={messageId}
           turnId={selectedTurnId}
           onNavigate={onMessageNavigate}
-          onSettings={() => onSettingsChange(true)}
+          onSettings={() => onOpenSettings("running")}
         />
       }
       work={
@@ -96,6 +101,7 @@ export function AgentPage({
           onTranscript={onOpenTranscript}
         />
       }
+      settings={settings}
     />
   );
 }

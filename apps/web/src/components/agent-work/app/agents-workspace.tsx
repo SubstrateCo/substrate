@@ -12,11 +12,10 @@ import { FirstAgentView } from "./first-agent-view";
 import { NeedsYou } from "./needs-you";
 import { useWorkspaceAgents } from "./use-workspace-agents";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
-import { AgentSettingsSheet } from "@/components/agents/settings/agent-settings-sheet";
+import { AgentSettings } from "@/components/agents/settings/agent-settings";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/pane-state";
 import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
-import { PageSheet } from "@/components/layout/page-sheet";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
@@ -112,7 +111,7 @@ export function AgentsWorkspace({
   const go = ({ agentId: id, ...target }: AgentsSearch) =>
     void navigate(agentLink(organizationId, id, target));
   const changeSettings = (page?: AgentSettingsPage) => {
-    if (!page || (page === "overview" && settings)) return dismiss({ settings: page });
+    if (!page) return dismiss({ settings: undefined });
     void navigate({
       to: "/agents",
       search: (previous) => ({ ...previous, settings: page }),
@@ -155,49 +154,52 @@ export function AgentsWorkspace({
             onMessageNavigate={(target) =>
               go({ agentId: selected.id, view: "messages", settings, ...target })
             }
-            onViewChange={(next) => go({ agentId: selected.id, view: next, settings })}
-            onSettingsChange={(open) => changeSettings(open ? "overview" : undefined)}
+            onViewChange={(next) =>
+              settings && next === view
+                ? changeSettings()
+                : go({ agentId: selected.id, view: next })
+            }
+            onOpenSettings={changeSettings}
             onTranscript={(id) => go({ agentId: selected.id, view: "work", turnId: id })}
             onSelectQueue={(id) => go({ agentId: selected.id, view: "work", itemId: id })}
             onOpenTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
             onClearWorkSelection={() => {
               if (turnId || itemId) go({ agentId: selected.id, view: "work" });
             }}
+            settings={
+              settings && (
+                <AgentSettings
+                  agentId={selected.id}
+                  page={settings}
+                  pageLink={(page) =>
+                    agentLink(organizationId, selected.id, {
+                      view,
+                      messageId,
+                      turnId,
+                      itemId,
+                      settings: page,
+                    })
+                  }
+                  routineId={routineId}
+                  routineRevision={routineRevision}
+                  onShowAllRoutines={() =>
+                    void navigate({
+                      to: "/agents",
+                      search: (previous) => ({
+                        ...previous,
+                        routineId: undefined,
+                        routineRevision: undefined,
+                      }),
+                    })
+                  }
+                  onDeleted={onDeleted}
+                />
+              )
+            }
           />
         )
       }
     />
-  );
-  const sheet = (
-    <PageSheet
-      open={!!selected && !!settings}
-      label="Agent settings"
-      onOpenChange={(open) => {
-        if (!open && selected) changeSettings();
-      }}
-    >
-      {selected && settings && (
-        <AgentSettingsSheet
-          key={selected.id}
-          agentId={selected.id}
-          page={settings}
-          routineId={routineId}
-          routineRevision={routineRevision}
-          onShowAllRoutines={() =>
-            void navigate({
-              to: "/agents",
-              search: (previous) => ({
-                ...previous,
-                routineId: undefined,
-                routineRevision: undefined,
-              }),
-            })
-          }
-          onPageChange={changeSettings}
-          onDeleted={onDeleted}
-        />
-      )}
-    </PageSheet>
   );
   return (
     <AgentsWorkspaceView
@@ -221,7 +223,6 @@ export function AgentsWorkspace({
         )
       }
       content={content}
-      sheet={sheet}
       aside={
         view === "work" &&
         selected &&

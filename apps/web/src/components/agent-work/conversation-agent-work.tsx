@@ -178,7 +178,7 @@ export function ConversationAgentWork({
             tone: "idle",
             label: noDesktopLabel,
             link: {
-              link: agentLink(organizationId, agentId, { settings: "overview" }),
+              link: agentLink(organizationId, agentId, { settings: "running" }),
               label: "Choose a desktop",
             },
           };

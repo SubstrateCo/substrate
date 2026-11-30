@@ -1,32 +1,21 @@
-import type {
-  AgentConfiguration,
-  AgentRunSettings as RunSettings,
-} from "@substrate/contracts/agents";
+import type { AgentConfiguration } from "@substrate/contracts/agents";
 
-import { AgentAppearance } from "./agent-appearance";
-import { ToolsSummary } from "./tools-summary";
-import { Routines } from "@/components/agent-work/routines/routines";
-import { AgentAdvancedSettings } from "@/components/agents/advanced/agent-advanced-settings";
 import { AgentForm } from "@/components/agents/editors/agent-form";
 import { useAgentFieldRenderers } from "@/components/agents/editors/use-agent-field-renderers";
-import { AgentRunSettings } from "@/components/agents/run-settings/agent-run-settings";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { SettingsCard } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-export function AgentSettingsOverview({
+export function AgentGeneralSettings({
   agent,
-  runSettings,
-  onOpenPage,
   onDeleted,
 }: {
   agent: AgentConfiguration;
-  runSettings?: RunSettings;
-  onOpenPage: (page: "routines" | "skills" | "mcps") => void;
   onDeleted: () => void;
 }) {
   const { userId } = useWorkspaceScope();
@@ -45,29 +34,27 @@ export function AgentSettingsOverview({
         onResetError={() => save.reset()}
         onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
       />
-      <AgentAppearance agent={agent} />
-      {runSettings && <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />}
-      <Routines agentId={agent.id} name={agent.name} onShowAll={() => onOpenPage("routines")} />
-      <ToolsSummary
-        agent={agent}
-        homeDevice={runSettings?.homeDevice ?? null}
-        onOpen={onOpenPage}
-      />
-      <AgentAdvancedSettings agent={agent} homeDevice={runSettings?.homeDevice ?? null} />
-      <Button
-        type="button"
-        variant="destructive-ghost"
-        aria-label={`Delete ${agent.name}`}
-        className="-ml-3 w-fit"
-        disabled={pending}
-        onClick={() => {
-          remove.reset();
-          deletion.open(true);
-        }}
+      <SettingsCard
+        tone="destructive"
+        title="Delete agent"
+        description="Messages it posted stay. You can’t undo this."
       >
-        <Trash2 aria-hidden="true" />
-        Delete agent
-      </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          className="justify-self-start"
+          aria-label={`Delete ${agent.name}`}
+          disabled={pending}
+          onClick={() => {
+            remove.reset();
+            deletion.open(true);
+          }}
+        >
+          <Trash2 aria-hidden="true" />
+          Delete agent
+        </Button>
+      </SettingsCard>
       {deletion.value && (
         <ConfirmDialog
           title={`Delete ${agent.name}?`}

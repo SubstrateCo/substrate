@@ -4,13 +4,17 @@ import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 
-const settings = (page: Page) => page.getByRole("dialog", { name: "Agent settings", exact: true });
+const settings = (page: Page) => page.getByRole("region", { name: "Agent settings", exact: true });
 
 const openSettings = (page: Page) =>
-  page.getByRole("button", { name: "Settings", exact: true }).click();
+  page.getByRole("radio", { name: "Settings", exact: true }).click();
 
+/** Settings fill the agent's pane until the owner goes back to its messages. */
 const closeSettings = (page: Page) =>
-  settings(page).getByRole("button", { name: "Close agent settings", exact: true }).click();
+  page.getByRole("radio", { name: "Messages", exact: true }).click();
+
+const settingsPage = (page: Page, name: string) =>
+  settings(page).getByRole("link", { name, exact: true }).click();
 
 const instructions = (page: Page) =>
   page.getByRole("textbox", { name: "Additional instructions (optional)", exact: true });
@@ -211,6 +215,18 @@ test("an agent created without the Substrate guide keeps it off in its settings"
   await expect(savedGuide).not.toBeChecked();
   await savedGuide.scrollIntoViewIfNeeded();
   await captureScreenshot(user.page, "agent-settings-guide-off");
+  // The guide belongs to the instructions, so it saves with them.
+  await savedGuide.click();
+  const save = settings(user.page).getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeEnabled();
+  await Promise.all([
+    user.page.waitForResponse(
+      (response) => response.url().endsWith("/actors/save") && response.ok(),
+    ),
+    save.click(),
+  ]);
+  await user.page.reload();
+  await expect(savedGuide).toBeChecked();
 });
 
 test("agent definitions and run settings can be created, edited, persisted and deleted", async ({
@@ -247,6 +263,7 @@ test("agent definitions and run settings can be created, edited, persisted and d
   await user.page.reload();
   await expect(instructions(user.page)).toHaveValue("Summarize release risks only.");
 
+  await settingsPage(user.page, "When it runs");
   const directMessage = user.page.getByRole("switch", { name: "Direct message", exact: true });
   const enabled = await directMessage.isChecked();
   await Promise.all([
@@ -258,6 +275,7 @@ test("agent definitions and run settings can be created, edited, persisted and d
   await user.page.reload();
   await expect(directMessage).toBeChecked({ checked: !enabled });
 
+  await settingsPage(user.page, "General");
   await instructions(user.page).fill("Unsaved draft");
   await closeSettings(user.page);
   const discard = user.page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true });

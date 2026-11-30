@@ -46,18 +46,3 @@ export function groupRoutines(
     }))
     .filter((entry) => entry.routines.length > 0);
 }
-
-export function routineHighlights(
-  routines: readonly AgentRoutineView[],
-  { now, upcoming = 2 }: { now: number; upcoming?: number },
-) {
-  const groups = groupRoutines(routines, { now });
-  const pick = (group: RoutineGroup) => groups.find((entry) => entry.group === group)?.routines;
-  const active = [...(pick("soon") ?? []), ...(pick("later") ?? [])];
-  return {
-    needsYou: pick("needsYou") ?? [],
-    upcoming: active.slice(0, upcoming),
-    activeCount: active.length,
-    pausedCount: pick("paused")?.length ?? 0,
-  };
-}

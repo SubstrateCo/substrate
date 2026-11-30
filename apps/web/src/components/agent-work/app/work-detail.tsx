@@ -149,7 +149,7 @@ export function WorkDetail({
                 <Button asChild variant="outline" size="sm" className="w-fit">
                   <Link
                     {...agentLink(organizationId, session?.userAgentId, {
-                      settings: "overview",
+                      settings: "running",
                       view: "work",
                     })}
                   >

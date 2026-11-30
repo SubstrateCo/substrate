@@ -47,7 +47,7 @@ test("mobile audit agent list creation messages and work", async ({ account, cli
       .getByText("Please review the mobile release.", { exact: true }),
   ).toBeVisible();
   await captureScreenshot(page, "mobile-agent-work", { fullPage: false });
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const settings = page.getByRole("radio", { name: "Settings", exact: true });
   await expect(settings).toBeInViewport();
   const box = await settings.boundingBox();
   expect
@@ -110,7 +110,14 @@ test("mobile audit agent needs-you question and loaded work transcript", async (
   await captureScreenshot(page, "mobile-agent-work-transcript", { fullPage: false });
 });
 
-for (const section of ["overview", "routines", "skills", "mcps"] as const) {
+for (const section of [
+  "overview",
+  "appearance",
+  "running",
+  "routines",
+  "skills",
+  "mcps",
+] as const) {
   test(`mobile audit agent settings ${section}`, async ({ account, client }) => {
     const agent = await createAgent(account, "Mobile design reviewer");
     if (section === "routines" || section === "overview") {
@@ -131,7 +138,7 @@ for (const section of ["overview", "routines", "skills", "mcps"] as const) {
     const user = await client(account);
     const { page } = user;
     await visit(user, undefined, "/agents", { agentId: agent.id, settings: section });
-    const sheet = page.getByRole("dialog", { name: "Agent settings", exact: true });
+    const sheet = page.getByRole("region", { name: "Agent settings", exact: true });
     await expect(sheet).toBeVisible();
     if (section === "overview")
       await expect(sheet.getByLabel("Agent name")).toHaveValue(agent.name);

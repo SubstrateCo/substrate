@@ -31,7 +31,8 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
     values.name !== saved.name ||
     values.harness !== saved.harness ||
     (values.model ?? undefined) !== (saved.model ?? undefined) ||
-    values.instructions !== saved.instructions
+    values.instructions !== saved.instructions ||
+    (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
 }
 
@@ -97,13 +98,9 @@ export function AgentForm({
     validators: { onDynamic: agentFields },
     onSubmit: ({ value }) => {
       if (pending) return;
+      // Run settings and apps save on their own pages, so the form keeps their saved values.
       const input = agent
-        ? {
-            ...value,
-            enabled: agent.enabled,
-            disabledApps: agent.disabledApps,
-            substrateGuide: agent.substrateGuide,
-          }
+        ? { ...value, enabled: agent.enabled, disabledApps: agent.disabledApps }
         : value;
       onSave(agentFields.parse(input), { onSuccess: () => form.reset(input) });
     },
@@ -263,6 +260,7 @@ export function AgentForm({
                   {modelField}
                 </Field>
                 {instructionsField}
+                {guideField}
               </fieldset>
               <div className="border-t pt-4">{footer}</div>
             </SettingsSection>

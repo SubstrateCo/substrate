@@ -1,33 +1,41 @@
 import { agentTriggers, type AgentTriggerSetting } from "@substrate/contracts/agents";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { FormMessage } from "@/components/feedback/form-message";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { SettingsSection, SettingsToggle } from "@/components/layout/settings-section";
-import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { GroupTitle, SettingsRow, SettingsToggle } from "@/components/layout/settings-section";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
-import { Laptop } from "lucide-react";
 
 type HomeDevice = { name: string; online: boolean; current: boolean } | null;
 
-export function WhenItRunsCard({ children }: { children: ReactNode }) {
+/** A titled group of setting rows split by dividers. */
+function RunSettingsGroup({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
   return (
-    <SettingsSection title="When it runs">
-      <div className="grid min-w-0 divide-y sm:-mx-3">{children}</div>
-    </SettingsSection>
+    <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-3">
+      <GroupTitle id={`${id}-title`} title={title} description={description} />
+      <div className="grid min-w-0 divide-y border-y">{children}</div>
+    </section>
   );
 }
 
-export function RunsOnRow({ device, action }: { device: ReactNode; action?: ReactNode }) {
+export function TriggersGroup({ children }: { children: ReactNode }) {
   return (
-    <Item size="xs">
-      <ItemMedia variant="icon">
-        <Laptop aria-hidden="true" className="text-muted-foreground" />
-      </ItemMedia>
-      <ItemContent className="min-w-0">{device}</ItemContent>
-      {action && <ItemActions>{action}</ItemActions>}
-    </Item>
+    <RunSettingsGroup
+      title="Starts work when"
+      description="Only your messages start its work. Other people’s messages give it context."
+    >
+      {children}
+    </RunSettingsGroup>
   );
 }
 
@@ -57,44 +65,47 @@ export function AgentRunSettingsView({
   onTriggerChange: (kind: AgentTriggerSetting["kind"], enabled: boolean) => void;
 }) {
   return (
-    <WhenItRunsCard>
-      <RunsOnRow
-        device={
-          <>
-            <p className="text-sm font-medium">{homeDeviceLabel(homeDevice)}</p>
-            <FormMessage
-              error={moveError}
-              errorDescription="We couldn’t move this agent to this device. Try again."
-            />
-          </>
-        }
-        action={
-          canRunHere &&
-          !homeDevice?.current && (
-            <PendingButton size="sm" variant="outline" pending={moving} onClick={onRunHere}>
-              Run on this device
-            </PendingButton>
-          )
-        }
-      />
-      <SettingsToggle
-        label="Enabled"
-        id="agent-enabled"
-        checked={enabled}
-        disabled={saving}
-        onCheckedChange={onEnabledChange}
-      />
-      {triggers.map((trigger) => (
+    <div className="grid min-w-0 gap-8">
+      <RunSettingsGroup title="Agent">
         <SettingsToggle
-          key={trigger.kind}
-          label={agentTriggers[trigger.kind].title}
-          id={`agent-trigger-${trigger.kind}`}
-          checked={trigger.enabled}
+          label="Enabled"
+          description="When it’s off, it starts no new work."
+          id="agent-enabled"
+          checked={enabled}
           disabled={saving}
-          onCheckedChange={(next) => onTriggerChange(trigger.kind, next)}
+          onCheckedChange={onEnabledChange}
         />
-      ))}
+        <SettingsRow
+          label="Runs on"
+          description={homeDeviceLabel(homeDevice)}
+          control={
+            canRunHere &&
+            !homeDevice?.current && (
+              <PendingButton size="sm" variant="outline" pending={moving} onClick={onRunHere}>
+                Run on this device
+              </PendingButton>
+            )
+          }
+        />
+      </RunSettingsGroup>
+      <FormMessage
+        error={moveError}
+        errorDescription="We couldn’t move this agent to this device. Try again."
+      />
+      <TriggersGroup>
+        {triggers.map((trigger) => (
+          <SettingsToggle
+            key={trigger.kind}
+            label={agentTriggers[trigger.kind].title}
+            description={agentTriggers[trigger.kind].description}
+            id={`agent-trigger-${trigger.kind}`}
+            checked={trigger.enabled}
+            disabled={saving}
+            onCheckedChange={(next) => onTriggerChange(trigger.kind, next)}
+          />
+        ))}
+      </TriggersGroup>
       <FormMessage error={saveError} errorDescription="We couldn’t save that change. Try again." />
-    </WhenItRunsCard>
+    </div>
   );
 }

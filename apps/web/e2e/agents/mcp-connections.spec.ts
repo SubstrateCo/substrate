@@ -173,7 +173,7 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
     },
   );
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "mcps" });
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
+  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await expect(sheet.getByText("Local files", { exact: true })).toBeVisible();
   await expect(sheet.getByText("GitHub", { exact: true })).toBeVisible();
   // The server's own icon comes first. GitHub names none, so its catalog logo shows.

@@ -9,17 +9,17 @@ import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { toneText } from "@/components/feedback/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import type { AgentHeaderStatus } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
-import { CircleAlert, MonitorOff, Settings } from "lucide-react";
+import { CircleAlert, MonitorOff } from "lucide-react";
 
 const viewOptions = [
   { value: "messages", label: "Messages" },
   { value: "work", label: "Work" },
-] as const satisfies readonly { value: AgentView; label: string }[];
+  { value: "settings", label: "Settings" },
+] as const satisfies readonly { value: AgentView | "settings"; label: string }[];
 
 function HeaderStatusIcon({ status }: { status: AgentHeaderStatus }) {
   if (status.mood) return null;
@@ -62,9 +62,10 @@ export function AgentPageView({
   view,
   onViewChange,
   settingsOpen,
-  onSettingsChange,
+  onOpenSettings,
   messages,
   work,
+  settings,
 }: {
   name: ReactNode;
   avatar: AgentAvatarCode;
@@ -73,10 +74,16 @@ export function AgentPageView({
   view: AgentView;
   onViewChange: (view: AgentView) => void;
   settingsOpen: boolean;
-  onSettingsChange: (open: boolean) => void;
+  onOpenSettings: () => void;
   messages: ReactNode;
   work: ReactNode;
+  /** Shown instead of messages or work while settings are open. */
+  settings: ReactNode;
 }) {
+  let body = <div className="flex min-h-0 min-w-0 flex-1 flex-col">{work}</div>;
+  if (settingsOpen) body = <div className="flex min-h-0 min-w-0 flex-1 flex-col">{settings}</div>;
+  else if (view === "messages")
+    body = <div className="flex min-h-0 flex-1 flex-col">{messages}</div>;
   return (
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       <PageHeader
@@ -100,31 +107,15 @@ export function AgentPageView({
           </span>
         }
         actions={
-          <div className="flex items-center gap-2">
-            <SegmentedControl
-              aria-label="Agent view"
-              value={view}
-              options={viewOptions}
-              onValueChange={onViewChange}
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-pressed={settingsOpen}
-              onClick={() => onSettingsChange(!settingsOpen)}
-            >
-              <Settings aria-hidden="true" />
-              Settings
-            </Button>
-          </div>
+          <SegmentedControl
+            aria-label="Agent view"
+            value={settingsOpen ? "settings" : view}
+            options={viewOptions}
+            onValueChange={(next) => (next === "settings" ? onOpenSettings() : onViewChange(next))}
+          />
         }
       />
-      {view === "messages" ? (
-        <div className="flex min-h-0 flex-1 flex-col">{messages}</div>
-      ) : (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{work}</div>
-      )}
+      {body}
     </section>
   );
 }

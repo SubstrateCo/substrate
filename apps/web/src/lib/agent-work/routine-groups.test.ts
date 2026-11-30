@@ -1,6 +1,6 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-import { groupRoutines, routineHighlights } from "./routine-groups";
+import { groupRoutines } from "./routine-groups";
 import { expect, test } from "bun:test";
 
 const now = Date.parse("2026-11-26T08:00:00Z");
@@ -54,14 +54,4 @@ test("an unapproved routine needs the owner even while it is turned off", () => 
 test("the active filter keeps only routines that will run, and the search matches the prompt", () => {
   const groups = groupRoutines(all, { now, filter: "active", query: "DIGEST" });
   expect(groups).toEqual([{ group: "soon", routines: [soonLater] }]);
-});
-
-test("the overview highlights every routine that needs the owner and only the next runs", () => {
-  const extra = routine("Approve me too", { revision: 3, approvedRevision: null });
-  expect(routineHighlights([...all, extra], { now, upcoming: 2 })).toEqual({
-    needsYou: [unapproved, extra],
-    upcoming: [soonFirst, soonLater],
-    activeCount: 3,
-    pausedCount: 1,
-  });
 });

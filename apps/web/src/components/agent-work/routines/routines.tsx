@@ -9,7 +9,6 @@ import type { RoutineDraft } from "./routine-draft";
 import { RoutineEditor } from "./routine-editor";
 import { RoutineListView } from "./routine-list-view";
 import type { RoutineRowActions } from "./routine-row";
-import { RoutineSummaryView } from "./routine-summary-view";
 import { describeSchedule } from "./schedule";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
@@ -33,14 +32,12 @@ const saveFailed = "We couldn’t save this routine. Try again.";
 export function Routines({
   agentId,
   name,
-  onShowAll,
   selectedId,
   selectedRevision,
   onShowAllRoutines,
 }: {
   agentId: string;
   name: string;
-  onShowAll?: () => void;
   selectedId?: string;
   selectedRevision?: number;
   onShowAllRoutines?: () => void;
@@ -130,7 +127,6 @@ export function Routines({
         {...rowActions}
       />
     );
-  else if (onShowAll) content = <RoutineSummaryView {...list} onShowAll={onShowAll} />;
   else content = <RoutineListView {...list} />;
   return (
     <div ref={region} tabIndex={-1} className="outline-none">

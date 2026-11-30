@@ -46,7 +46,6 @@ export function AgentsWorkspaceView({
   createButtonRef,
   editor,
   content,
-  sheet,
   aside,
 }: {
   agents: AgentListItem[];
@@ -59,7 +58,6 @@ export function AgentsWorkspaceView({
   createButtonRef?: Ref<HTMLButtonElement>;
   editor?: ReactNode;
   content: ReactNode;
-  sheet?: ReactNode;
   aside?: ReactNode;
 }) {
   return (
@@ -219,7 +217,6 @@ export function AgentsWorkspaceView({
           </PageSidebarContent>
         </PageSidebar>
         <PageContent>{content}</PageContent>
-        {sheet}
         {aside}
       </PageLayout>
       {editor}

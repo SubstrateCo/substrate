@@ -258,15 +258,14 @@ test("the owner approves an agent's routine and reviews its work from a browser"
 
   const user = await client(owner);
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
-  await sheet.getByRole("button", { name: "Manage routines", exact: true }).click();
-  const routines = sheet.getByRole("list", { name: "Routines", exact: true });
+  const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
+  await settings.getByRole("link", { name: "Routines", exact: true }).click();
+  const routines = settings.getByRole("list", { name: "Routines", exact: true });
   await expect(routines.getByText("Needs your approval", { exact: true })).toBeVisible();
   await routines.getByRole("button", { name: `Approve ${name}`, exact: true }).click();
   await expect(routines.getByText("Needs your approval", { exact: true })).toHaveCount(0);
   await expect(user.page.getByText(`${name} approved.`)).toBeVisible();
 
-  await sheet.getByRole("button", { name: "Close agent settings", exact: true }).click();
   await user.page.getByRole("radio", { name: "Work", exact: true }).click();
   await user.page.getByRole("radio", { name: "History", exact: true }).click();
   const work = user.page.getByRole("list", { name: "Work history", exact: true });

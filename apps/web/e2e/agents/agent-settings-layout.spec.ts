@@ -3,14 +3,14 @@ import { decodeAvatarCode } from "@substrate/agent-avatars/config";
 import { createAgent } from "../test-support/agent-work";
 import { test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import { z } from "zod";
 
 const savedCatalog = z.object({
   data: z.object({ agents: z.array(z.object({ id: z.string(), avatar: z.string() })) }),
 });
 
-test("agent settings keep their controls within the sheet at desktop and narrow widths", async ({
+test("agent settings fill the agent pane beside their sections at desktop and narrow widths", async ({
   account,
   client,
 }) => {
@@ -30,68 +30,70 @@ test("agent settings keep their controls within the sheet at desktop and narrow 
   expect(routine.ok()).toBe(true);
   const user = await client(account);
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
-  await expect(sheet.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
+  const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
+  const sections = settings.getByRole("navigation", { name: "Settings sections", exact: true });
+  const box = async (locator: Locator) => {
+    await locator.scrollIntoViewIfNeeded();
+    await expect(locator).toBeVisible();
+    const bounds = await locator.boundingBox();
+    expect(bounds).not.toBeNull();
+    return bounds!;
+  };
+  const withinSettings = async (controls: Locator[]) => {
+    for (const control of controls) {
+      const bounds = await box(control);
+      const frame = await box(settings);
+      expect(bounds.x).toBeGreaterThanOrEqual(frame.x);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width);
+    }
+  };
   for (const width of [1440, 390]) {
     await user.page.setViewportSize({ width, height: 900 });
-    await user.page.reload();
-    await expect(sheet.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
-    for (const control of [
-      sheet.getByLabel("Agent name", { exact: true }),
-      sheet.getByRole("button", { name: /^Model:/ }),
-      sheet.getByRole("radio", { name: "Hexagon", exact: true }),
-      sheet.getByRole("radio", { name: "Cloud", exact: true }),
-      sheet.getByRole("switch", { name: "Enabled", exact: true }),
-      sheet.getByRole("switch", { name: "Run Morning brief on schedule", exact: true }),
-      sheet.getByRole("button", { name: /Skills/ }),
-      sheet.getByRole("button", { name: /MCP connections/ }),
-    ]) {
-      await control.scrollIntoViewIfNeeded();
-      await expect(control).toBeVisible();
-      const bounds = await control.boundingBox();
-      const frame = await sheet.boundingBox();
-      expect(bounds).not.toBeNull();
-      expect(frame).not.toBeNull();
-      expect(bounds!.x).toBeGreaterThanOrEqual(frame!.x);
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(frame!.x + frame!.width);
-    }
-    const name = await sheet.getByLabel("Agent name", { exact: true }).boundingBox();
-    const model = await sheet.getByRole("button", { name: /^Model:/ }).boundingBox();
-    expect(name).not.toBeNull();
-    expect(model).not.toBeNull();
-    expect(model!.y).toBeGreaterThan(name!.y + name!.height);
-    const enabled = await sheet.getByRole("switch", { name: "Enabled", exact: true }).boundingBox();
-    const scheduled = await sheet
-      .getByRole("switch", { name: "Run Morning brief on schedule", exact: true })
-      .boundingBox();
-    expect(enabled).not.toBeNull();
-    expect(scheduled).not.toBeNull();
+    await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
+    const name = settings.getByLabel("Agent name", { exact: true });
+    await expect(name).toHaveValue(agent.name);
+    const general = sections.getByRole("link", { name: "General", exact: true });
+    await expect(general).toHaveAttribute("aria-current", "page");
+    const nav = await box(general);
+    const field = await box(name);
+    if (width === 1440) {
+      // The sections sit beside the page, so settings use the agent pane's width.
+      expect(nav.x + nav.width).toBeLessThan(field.x);
+      expect((await box(settings)).width).toBeGreaterThan(900);
+    } else expect(nav.y + nav.height).toBeLessThan(field.y);
+    const model = settings.getByRole("button", { name: /^Model:/ });
+    expect((await box(model)).y).toBeGreaterThan(field.y + field.height);
+    await withinSettings([
+      name,
+      model,
+      settings.getByRole("switch", { name: "Substrate guide" }),
+      settings.getByRole("button", { name: `Delete ${agent.name}`, exact: true }),
+    ]);
+
+    await sections.getByRole("link", { name: "When it runs", exact: true }).click();
+    const enabled = settings.getByRole("switch", { name: "Enabled", exact: true });
+    const mention = settings.getByRole("switch", { name: "Mention", exact: true });
+    await withinSettings([enabled, mention]);
+    const enabledBox = await box(enabled);
+    const mentionBox = await box(mention);
     expect(
-      Math.abs(enabled!.x + enabled!.width - scheduled!.x - scheduled!.width),
+      Math.abs(enabledBox.x + enabledBox.width - mentionBox.x - mentionBox.width),
     ).toBeLessThanOrEqual(2);
-    const routineIcon = await sheet
-      .getByRole("list", { name: "Routines that need you and the next runs", exact: true })
-      .locator('[data-slot="item-media"]')
-      .first()
-      .boundingBox();
-    const toolIcon = await sheet
-      .getByRole("button", { name: /Skills/ })
-      .locator('[data-slot="item-media"]')
-      .boundingBox();
-    expect(routineIcon).not.toBeNull();
-    expect(toolIcon).not.toBeNull();
-    expect(Math.abs(routineIcon!.x - toolIcon!.x)).toBeLessThanOrEqual(2);
-    await sheet.getByRole("button", { name: "Manage routines", exact: true }).click();
-    const search = await sheet
-      .getByRole("searchbox", { name: "Search routines", exact: true })
-      .boundingBox();
-    const add = await sheet.getByRole("button", { name: "New routine", exact: true }).boundingBox();
-    expect(search).not.toBeNull();
-    expect(add).not.toBeNull();
-    expect(Math.abs(search!.y + search!.height / 2 - add!.y - add!.height / 2)).toBeLessThanOrEqual(
-      2,
+    await expect(
+      settings.getByRole("heading", { name: "Working folder", exact: true }),
+    ).toBeVisible();
+
+    await sections.getByRole("link", { name: "Routines", exact: true }).click();
+    const routineToggle = settings.getByRole("switch", {
+      name: "Run Morning brief on schedule",
+      exact: true,
+    });
+    await withinSettings([routineToggle]);
+    const search = await box(
+      settings.getByRole("searchbox", { name: "Search routines", exact: true }),
     );
-    await sheet.getByRole("button", { name: "Back to settings", exact: true }).click();
+    const add = await box(settings.getByRole("button", { name: "New routine", exact: true }));
+    expect(Math.abs(search.y + search.height / 2 - add.y - add.height / 2)).toBeLessThanOrEqual(2);
   }
 });
 
@@ -101,8 +103,8 @@ test("an agent's shape and colour save at once and stay after reload", async ({
 }) => {
   const agent = await createAgent(account, "Release helper");
   const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
+  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "appearance" });
+  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   const bodies = sheet.getByRole("group", { name: "Shape", exact: true });
   const colours = sheet.getByRole("group", { name: "Colour", exact: true });
   await expect(bodies.getByRole("radio", { checked: true })).toHaveCount(1);
@@ -163,7 +165,7 @@ test("a weekly routine saves its schedule and reopens with the same fields", asy
   await editor.getByRole("button", { name: "Create routine", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await user.page.reload();
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
+  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await sheet
     .getByRole("searchbox", { name: "Search routines", exact: true })
     .fill("Design digest");

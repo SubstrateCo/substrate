@@ -15,7 +15,7 @@ test("skills catalog searches through the backend and supports direct repository
   const agent = await createAgent(account, "Design partner");
   const user = await client(account);
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "skills" });
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
+  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await expect(sheet.getByRole("heading", { name: "Catalog skills", exact: true })).toBeVisible();
   await sheet.getByRole("tab", { name: "Browse skills", exact: true }).click();
   const response = user.page.waitForResponse((reply) =>
@@ -147,7 +147,7 @@ test("catalog settings show native package state and save an update frequency", 
     { organizationId: account.organizationId, agentId: agent.id, builtInSkills: startupSkills },
   );
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "skills" });
-  const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
+  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await expect(sheet.getByRole("list", { name: "Installed catalog skills" })).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Custom skills", exact: true })).toBeVisible();
   await expect(sheet.getByText("team-writing-style", { exact: true })).toBeVisible();

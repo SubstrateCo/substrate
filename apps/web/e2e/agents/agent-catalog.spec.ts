@@ -47,7 +47,7 @@ test("a delayed catalog keeps Needs you usable and opens selected settings when 
       user.page.getByRole("status", { name: "Loading agent", exact: true }),
     ).toBeVisible();
     await expect(
-      user.page.getByRole("dialog", { name: "Agent settings", exact: true }),
+      user.page.getByRole("region", { name: "Agent settings", exact: true }),
     ).toHaveCount(0);
   } finally {
     release.resolve();
@@ -56,7 +56,7 @@ test("a delayed catalog keeps Needs you usable and opens selected settings when 
   await expect(agents(user.page).getByRole("link", { name: agent.name })).toBeVisible();
   await expect(agents(user.page).getByRole("status", { name: "Loading agents" })).toHaveCount(0);
   await expect(
-    user.page.getByRole("dialog", { name: "Agent settings", exact: true }),
+    user.page.getByRole("region", { name: "Agent settings", exact: true }),
   ).toBeVisible();
   await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
 });
