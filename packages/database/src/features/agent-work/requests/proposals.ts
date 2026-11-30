@@ -298,8 +298,8 @@ async function receiptFor(
   const { entityType, projectId } = record;
   if (entityType === "task" && projectId) return { kind: "task", id, projectId };
   if (entityType === "project") return { kind: "project", id };
-  if (entityType === "account" || entityType === "contact" || entityType === "deal")
-    return { kind: "crm", entityType, id };
+  if (entityType === "contact") return { kind: "contact", id };
+  if (entityType === "account" || entityType === "deal") return { kind: "crm", entityType, id };
   return { kind: "done", tool };
 }
 

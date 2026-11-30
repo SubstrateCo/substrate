@@ -5,7 +5,7 @@ import { actors, organizationApps } from "../../schema";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { crmActivityEvents } from "./activity.schema";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { crmAccounts, crmAffiliations } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -93,14 +93,14 @@ test("primary selection resets the old primary without rewriting false rows", as
       order by account_entity_id`);
   const before = await version();
   await a.crm.setAffiliation(input);
-  const events = await f.db.select().from(crmActivityEvents);
+  const events = await f.db.select().from(recordActivityEvents);
   await a.crm.setAffiliation(input);
   expect(await version()).toEqual(before);
   const rows = await f.db.select().from(crmAffiliations);
   expect(rows.filter((row) => row.isPrimary).map((row) => row.accountEntityId)).toEqual([
     input.accountEntityId,
   ]);
-  expect(await f.db.select().from(crmActivityEvents)).toEqual(events);
+  expect(await f.db.select().from(recordActivityEvents)).toEqual(events);
 });
 
 for (const archived of ["contact", "account"] as const) {
@@ -163,7 +163,7 @@ for (const invalid of [
         .update(organizationApps)
         .set({ enabled: false })
         .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
-    const before = await f.db.select().from(crmActivityEvents);
+    const before = await f.db.select().from(recordActivityEvents);
     for (const work of [
       () =>
         repos.crm.setAffiliation({
@@ -177,7 +177,7 @@ for (const invalid of [
         name: invalid === "disabled" ? "AppDisabledError" : "AccessDeniedError",
       });
     expect((await f.db.select().from(crmAffiliations))[0]).toMatchObject(input);
-    expect(await f.db.select().from(crmActivityEvents)).toEqual(before);
+    expect(await f.db.select().from(recordActivityEvents)).toEqual(before);
   });
 }
 
@@ -185,7 +185,7 @@ test("caller rollback restores primary selection and paired activities", async (
   const { a, input } = await records();
   const other = await a.crm.createAccount({ name: "Other" });
   await a.crm.setAffiliation(input);
-  const before = await f.db.select().from(crmActivityEvents);
+  const before = await f.db.select().from(recordActivityEvents);
   expect(
     await rejection(
       a.transaction(async (tx) => {
@@ -196,7 +196,7 @@ test("caller rollback restores primary selection and paired activities", async (
     ),
   ).toMatchObject({ message: "abort" });
   expect(await f.db.select().from(crmAffiliations)).toMatchObject([input]);
-  expect(await f.db.select().from(crmActivityEvents)).toEqual(before);
+  expect(await f.db.select().from(recordActivityEvents)).toEqual(before);
 });
 
 test("concurrent primary selections leave one primary", async () => {

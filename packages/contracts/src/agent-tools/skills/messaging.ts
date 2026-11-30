@@ -36,7 +36,7 @@ What a mention does:
 Rules. If you break one, the whole message fails to send:
 
 - Write \`@[\` only as the start of a valid token. This applies inside code blocks too, so never quote the token syntax.
-- Only the six kinds in the table exist. CRM accounts, contacts and deals, files and single messages cannot be mentioned: write their names as plain text.
+- Only the six kinds in the table exist. Contacts, accounts, deals, files and single messages cannot be mentioned: write their names as plain text.
 - A channel mention needs a channel, not a DM or group. A thread mention needs a channel message that already has replies; for a message without replies, name the channel and the author instead.
 - Mention only people who can see the conversation.
 - Mention only tasks and projects that you can read. The conversation must be in your organization.

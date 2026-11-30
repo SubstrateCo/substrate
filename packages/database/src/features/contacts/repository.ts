@@ -1,3 +1,4 @@
+import type { RecordActivityOptions } from "@substrate/contracts/activity";
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -13,7 +14,7 @@ import {
   type RepositoryContext,
 } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
-import { recordCrmActivity } from "../crm/activity/activity";
+import { listRecordActivity, recordActivity } from "../activity/record-activity";
 import { crmAccounts, crmAffiliations } from "../crm/schema";
 import { mutateContactDetail } from "./contact-detail-actions";
 import { and, asc, eq, gt, ilike, isNotNull, isNull, sql } from "drizzle-orm";
@@ -31,7 +32,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
     createContact: (input: ContactInput) =>
       context.transaction(async (ctx) => {
         const row = await contactRepository(ctx).create(input);
-        await recordCrmActivity(ctx, { entityId: row.entityId, action: "created" });
+        await recordActivity(ctx, { entityId: row.entityId, action: "created" });
         changed(ctx, row.entityId);
         return row;
       }),
@@ -54,7 +55,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
         const row = await repo.updateChanged(id, value);
         changed(ctx, id);
         if (!row) return repo.get(id);
-        await recordCrmActivity(ctx, { entityId: id, action: "updated", changedFields });
+        await recordActivity(ctx, { entityId: id, action: "updated", changedFields });
         return row;
       });
     },
@@ -90,6 +91,8 @@ export function contactApplicationRepository(context: RepositoryContext) {
         .orderBy(asc(contacts.entityId))
         .limit(pageSize(options.limit));
     },
+    activity: (id: string, options?: RecordActivityOptions) =>
+      listRecordActivity(context, id, options, ["contact"]),
     async getContact(id: string) {
       const [row] = await db
         .select({
@@ -156,7 +159,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
         await ctx.touch(id);
         changed(ctx, id);
         if (written.length)
-          await recordCrmActivity(ctx, {
+          await recordActivity(ctx, {
             entityId: id,
             action: archived ? "archived" : "restored",
           });

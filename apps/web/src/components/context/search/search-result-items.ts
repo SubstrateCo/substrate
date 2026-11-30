@@ -1,7 +1,7 @@
 import {
+  contactLink,
   interactionLink,
   messageLink,
-  personLink,
   recordLink,
   workLink,
   type RecordLink,
@@ -24,17 +24,17 @@ export function searchResultItems<T extends SearchHit>(
     const shown =
       ((item.kind !== "task" && item.kind !== "project") || apps.tasks) &&
       ((item.kind !== "account" && item.kind !== "deal") || apps.crm);
-    return shown ? [{ ...item, link: searchResultLink(item, organizationId, apps.crm) }] : [];
+    return shown ? [{ ...item, link: searchResultLink(item, organizationId) }] : [];
   });
 }
 
-function searchResultLink(item: SearchHit, organizationId: string, crm: boolean): RecordLink {
-  if (item.kind === "contact") return personLink(organizationId, item.id, crm);
+function searchResultLink(item: SearchHit, organizationId: string): RecordLink {
+  if (item.kind === "contact") return contactLink(organizationId, item.id);
   if (item.kind === "account" || item.kind === "deal")
     return recordLink(organizationId, item.kind === "account" ? "accounts" : "deals", item.id);
   if (item.kind === "contact_interaction")
     return item.contactEntityId
-      ? personLink(organizationId, item.contactEntityId, crm)
+      ? contactLink(organizationId, item.contactEntityId)
       : interactionLink(organizationId, item.id);
   return item.conversationId
     ? messageLink(

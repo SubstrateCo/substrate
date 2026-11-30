@@ -5,7 +5,7 @@ import { interactionWorkspaceRepository } from "../../../core/contacts/interacti
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
-import { recordCrmActivity } from "../../crm/activity/activity";
+import { recordActivity } from "../../activity/record-activity";
 import { presentInteraction, presentInteractions } from "../../crm/activity/actor-views";
 import { interactionScope } from "../../crm/activity/timeline";
 import { contextInteractionActions } from "./interaction-actions";
@@ -70,7 +70,7 @@ export function contextContactInteractionRepository(context: RepositoryContext) 
         if (await contactArchivedAt(ctx, input.contactEntityId))
           throw new ValidationError(archivedContactMessage);
         const interaction = await contactInteractionRepository(ctx).createManual(input, contact);
-        await recordCrmActivity(ctx, {
+        await recordActivity(ctx, {
           entityId: input.contactEntityId,
           action: "interaction_created",
           relatedEntityId: interaction.entityId,

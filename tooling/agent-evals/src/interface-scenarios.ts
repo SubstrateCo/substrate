@@ -7,6 +7,8 @@ import type { World } from "./world.ts";
 const withInterfaces = (world: World, ...more: ("tables" | "interfaces" | "calendar")[]) =>
   world.owner.organizations.updateApps([
     "messages",
+    "contacts",
+    "interactions",
     "agents",
     "tasks",
     "crm",

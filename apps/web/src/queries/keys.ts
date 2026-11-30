@@ -200,7 +200,7 @@ export const queryKeys = {
   crmRecord: (organizationId: string, kind: string, entityId: string) =>
     [...queryKeys.crm(organizationId), kind, entityId] as const,
   crmPipeline: (organizationId: string) => [...queryKeys.crm(organizationId), "pipeline"] as const,
-  crmActivity: (organizationId: string, entityId: string) =>
+  recordActivity: (organizationId: string, entityId: string) =>
     [...queryKeys.crm(organizationId), "activity", entityId] as const,
   projects: (organizationId: string) => [...queryKeys.tasks(organizationId), "projects"] as const,
   archivedProjects: (organizationId: string) =>

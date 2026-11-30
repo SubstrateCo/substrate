@@ -20,16 +20,15 @@ export function linkedWorkLink(
     entityId: string;
     date?: string;
   },
-  crmEnabled: boolean,
 ) {
   if (link.entityType === "account") return crmLink(organizationId, "accounts", link.entityId);
   if (link.entityType === "table") return tableLink(organizationId, link.entityId);
   if (link.entityType === "table_row") return tableLink(organizationId, undefined, link.entityId);
   if (link.entityType === "deal") return crmLink(organizationId, "deals", link.entityId);
-  if (link.entityType === "contact") return personLink(organizationId, link.entityId, crmEnabled);
+  if (link.entityType === "contact") return contactLink(organizationId, link.entityId);
   if (link.entityType === "contact_interaction")
     return link.contactEntityId
-      ? personLink(organizationId, link.contactEntityId, crmEnabled)
+      ? contactLink(organizationId, link.contactEntityId)
       : interactionLink(organizationId, link.entityId);
   if (link.entityType === "calendar_event")
     return calendarLink(organizationId, link.entityId, link.date);
@@ -106,8 +105,7 @@ export type RecordLink =
   | ReturnType<typeof workLink>
   | ReturnType<typeof messageLink>
   | ReturnType<typeof agentLink>
-  | ReturnType<typeof interactionLink>
-  | ReturnType<typeof interactionPersonLink>;
+  | ReturnType<typeof interactionLink>;
 
 export function interactionLink(organizationId: string, recordId: string) {
   return linkOptions({ to: "/interactions", search: { workspaceId: organizationId, recordId } });
@@ -132,24 +130,6 @@ export function crmLink(organizationId: string, section: "accounts" | "deals", r
 
 export function contactLink(organizationId: string, recordId?: string) {
   return linkOptions({ to: "/contacts", search: { workspaceId: organizationId, recordId } });
-}
-
-export function interactionPersonLink(organizationId: string, contactEntityId: string) {
-  return linkOptions({
-    to: "/interactions",
-    search: {
-      workspaceId: organizationId,
-      section: "person",
-      profileId: contactEntityId,
-      days: "all",
-    },
-  });
-}
-
-export function personLink(organizationId: string, contactEntityId: string, crmEnabled: boolean) {
-  return crmEnabled
-    ? contactLink(organizationId, contactEntityId)
-    : interactionPersonLink(organizationId, contactEntityId);
 }
 
 export function recordLink(organizationId: string, kind: CrmExport["kind"], recordId?: string) {

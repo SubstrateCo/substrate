@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { contactDetailRows, readContactProfile } from "../../core/contacts/profile";
 import { contactRepository } from "../../core/contacts/repository";
 import type { RepositoryContext } from "../../core/repository-context";
-import { recordCrmActivity } from "../crm/activity/activity";
+import { recordActivity } from "../activity/record-activity";
 
 type Action =
   | "addIdentifier"
@@ -65,7 +65,7 @@ export function mutateContactDetail(context: RepositoryContext, input: Input) {
       let field: "identifier" | "address" | "url" = "url";
       if (input.action.endsWith("Identifier")) field = "identifier";
       else if (input.action.endsWith("Address")) field = "address";
-      await recordCrmActivity(ctx, {
+      await recordActivity(ctx, {
         entityId: input.contactEntityId,
         action: "updated",
         changedFields: [field],

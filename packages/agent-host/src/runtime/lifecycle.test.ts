@@ -342,7 +342,9 @@ test("an enabled app the agent stops using rotates its epoch", async () => {
   f.apps.enabledApps = ["messages", "agents", "tasks"];
   const sent = await f.message();
   const before = await f.store.nativeSessions.get(organizationId, sent.sessionId);
-  expect(before?.prefix).toContain("Enabled workspace apps: messages, agents, tasks");
+  expect(before?.prefix).toContain(
+    "Enabled workspace apps: messages, contacts, interactions, agents, tasks",
+  );
   f.catalog[0]!.disabledApps = ["tasks"];
   f.runtime.agentsChanged();
   await f.settle();

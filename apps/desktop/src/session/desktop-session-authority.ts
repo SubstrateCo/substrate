@@ -1,5 +1,5 @@
 import { agentCatalogSchema, type AgentCatalog } from "@substrate/contracts/agents";
-import { appIds } from "@substrate/contracts/apps";
+import { appIds, type AppId } from "@substrate/contracts/apps";
 import { harnessIdSchema } from "@substrate/contracts/harness-runtime";
 
 import { createHash } from "node:crypto";
@@ -14,8 +14,14 @@ const verifiedSessionSchema = z.object({
 const catalogSchema = z.object({ success: z.literal(true), data: agentCatalogSchema });
 const appSettingsSchema = z.object({
   success: z.literal(true),
-  data: z.object({ organizationId: z.string(), enabledApps: z.array(z.enum(appIds)) }),
+  data: z.object({
+    organizationId: z.string(),
+    // A newer server may report apps this build does not know; they are skipped, not an error.
+    enabledApps: z.array(z.string()).transform((apps) => apps.filter(isAppId)),
+  }),
 });
+
+const isAppId = (app: string): app is AppId => appIds.some((known) => known === app);
 
 export class HarnessAccessDenied extends Error {}
 

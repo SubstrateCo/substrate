@@ -2,14 +2,11 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { useOrganizationApps } from "./organization-apps-context";
-import { useWorkspaceScope } from "./workspace-scope-context";
 import { ContactDetail } from "@/components/contacts/contact-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
 import { PageSheet } from "@/components/layout/page-sheet";
 import { PageSheetSuspendedContext } from "@/components/layout/page-sheet-context";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
-import { interactionPersonLink } from "@/lib/navigation/record-links";
 
 type SheetRecord = { kind: "interaction"; id: string } | { kind: "contact"; id: string };
 
@@ -67,15 +64,6 @@ function RecordSheetContent({ record }: { record: SheetRecord }) {
 }
 
 function ContactNameLink({ contact }: { contact: { entityId: string; name: string } }) {
-  const { organizationId } = useWorkspaceScope();
-  const crmEnabled = useOrganizationApps().enabled("crm");
-  const className = "min-w-0 truncate underline-offset-4 hover:underline";
-  if (!crmEnabled)
-    return (
-      <Link {...interactionPersonLink(organizationId, contact.entityId)} className={className}>
-        {contact.name}
-      </Link>
-    );
   return (
     <Link
       to="."
@@ -85,7 +73,7 @@ function ContactNameLink({ contact }: { contact: { entityId: string; name: strin
         interactionId: undefined,
       })}
       resetScroll={false}
-      className={className}
+      className="min-w-0 truncate underline-offset-4 hover:underline"
     >
       {contact.name}
     </Link>

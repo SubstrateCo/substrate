@@ -14,7 +14,15 @@ type OptionalApp = "calendar" | "tables" | "interfaces";
 
 /** Turns optional apps on, next to the tasks and CRM apps of every world. */
 export const enable = (world: World, ...apps: OptionalApp[]) =>
-  world.owner.organizations.updateApps(["messages", "agents", "tasks", "crm", ...apps]);
+  world.owner.organizations.updateApps([
+    "messages",
+    "contacts",
+    "interactions",
+    "agents",
+    "tasks",
+    "crm",
+    ...apps,
+  ]);
 
 /** A local wall-clock time on a day relative to today. */
 function at(offset: number, hour: number, minute = 0) {

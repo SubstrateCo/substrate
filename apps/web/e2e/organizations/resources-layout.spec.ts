@@ -46,7 +46,16 @@ for (const size of [
       const enabled = await account.request.patch("/api/v1/organizations/apps", {
         data: {
           organizationId: account.organizationId,
-          enabledApps: ["messages", "agents", "tasks", "crm", "tables", "interfaces"],
+          enabledApps: [
+            "messages",
+            "contacts",
+            "interactions",
+            "agents",
+            "tasks",
+            "crm",
+            "tables",
+            "interfaces",
+          ],
         },
       });
       expect(enabled.ok()).toBe(true);

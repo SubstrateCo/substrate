@@ -32,7 +32,6 @@ export type RecordKind =
 
 export interface ProposalLookups {
   organizationId: string;
-  crmEnabled: boolean;
   label: (id: string) => RecordLabel | null | undefined;
   project: (projectId: string) => ProposalProject | null | undefined;
 }
@@ -146,11 +145,11 @@ function labelLink(lookups: ProposalLookups, label: RecordLabel): RecordLink | u
     case "calendar_event":
     case "table":
     case "table_row":
-      return linkedWorkLink(
-        organizationId,
-        { projectEntityId: label.projectId, entityType: label.type, entityId: label.id },
-        lookups.crmEnabled,
-      );
+      return linkedWorkLink(organizationId, {
+        projectEntityId: label.projectId,
+        entityType: label.type,
+        entityId: label.id,
+      });
     case "actor":
     case "pipeline_stage":
     case "task_link":

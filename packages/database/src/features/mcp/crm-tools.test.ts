@@ -1,13 +1,13 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { crmActivityEvents } from "../../features/crm/activity.schema";
 import { member } from "../../schema";
 import { ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
@@ -344,9 +344,9 @@ test("an approved stored CRM write runs as the agent", async () => {
     result: { record: { entityId: created!.entityId } },
   });
   const [activity] = await f.db
-    .select({ actor: crmActivityEvents.actorEntityId })
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.entityId, created!.entityId));
+    .select({ actor: recordActivityEvents.actorEntityId })
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.entityId, created!.entityId));
   expect(activity).toEqual({ actor: agent.actorId });
 });
 
@@ -390,17 +390,14 @@ test("a contact created from a message takes its email and account in the same c
     "New lead: Jordan Ames, jordan@pinecrest.example",
   );
   const accountEntityId = await account("Pinecrest Clinics");
-  const created = await call("create_crm_from_message", {
-    kind: "contact",
+  const created = await call("create_contact_from_message", {
     messageId: lead.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
-    fields: {
-      displayName: "Jordan Ames",
-      email: "jordan@pinecrest.example",
-      accountEntityId,
-      title: "Director of Operations",
-    },
+    consentToContactAudience: true,
+    displayName: "Jordan Ames",
+    email: "jordan@pinecrest.example",
+    accountEntityId,
+    title: "Director of Operations",
   });
   expect(created.record).toMatchObject({
     identifiers: [{ type: "email", value: "jordan@pinecrest.example" }],

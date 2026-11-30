@@ -7,7 +7,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { recordRows } from "@/components/layout/record-section";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { eventDate } from "@/lib/calendar/days";
 import { calendarLink, linkedWorkLink } from "@/lib/navigation/record-links";
@@ -20,7 +19,6 @@ export type InteractionConnection = Awaited<
 
 function ConnectionLink({ connection }: { connection: InteractionConnection }) {
   const { organizationId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
   if (connection.entityType === "contact" || connection.entityType === "account")
     return (
       <Link
@@ -51,7 +49,7 @@ function ConnectionLink({ connection }: { connection: InteractionConnection }) {
     );
   return (
     <Link
-      {...linkedWorkLink(organizationId, connection, apps.enabled("crm"))}
+      {...linkedWorkLink(organizationId, connection)}
       className="min-w-0 wrap-anywhere underline underline-offset-4"
     >
       {connection.title}

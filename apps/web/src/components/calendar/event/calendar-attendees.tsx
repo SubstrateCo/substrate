@@ -15,10 +15,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attendeeRoleLabel, sortAttendees } from "@/lib/calendar/labels";
-import { personLink } from "@/lib/navigation/record-links";
+import { contactLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { MapPin } from "lucide-react";
 
@@ -31,7 +30,6 @@ export function CalendarAttendees({
 }) {
   const { organizationId } = useWorkspaceScope();
   const id = useId();
-  const crmEnabled = useOrganizationApps().enabled("crm");
   if (!attendees.length) return null;
   return (
     <RecordSection
@@ -59,7 +57,7 @@ export function CalendarAttendees({
                   <ItemTitle className="max-w-full">
                     {attendee.role === "contact" && attendee.contact ? (
                       <Link
-                        {...personLink(organizationId, attendee.contact.entityId, crmEnabled)}
+                        {...contactLink(organizationId, attendee.contact.entityId)}
                         className="truncate underline-offset-4 hover:underline"
                       >
                         {name}

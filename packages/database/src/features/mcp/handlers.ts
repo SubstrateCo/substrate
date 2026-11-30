@@ -3,6 +3,7 @@ import type { McpInput, ServerToolName } from "@substrate/contracts/agent-tools/
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
+import { listRecordActivity } from "../activity/record-activity";
 import { agentActions } from "../agent-work/actions";
 import { attachReference, detachReference } from "../context/service";
 import { createAttachmentRepository } from "../files/repository";
@@ -109,7 +110,8 @@ export function serverToolHandlers(
     list_calendar_events: (value) => calendar.events(value),
     get_calendar_event: (value) => calendar.event(value),
     create_crm_from_message: async (value) => crm().createFromMessage(value),
-    list_crm_activity: async (value) => crm().activity(value),
+    list_activity: async ({ entityId, limit, before }) =>
+      listRecordActivity(ctx, entityId, { limit, before }),
     get_crm_settings: async () => crm().settings(),
     update_crm_settings: async (value) => crm().updateSettings(value),
     create_crm_follow_up: async (value) => crm().createFollowUp(value),
@@ -125,6 +127,7 @@ export function serverToolHandlers(
     get_contact: async (value) => contacts().get(value),
     find_contacts: async (value) => contacts().find(value),
     create_contact: async (value) => contacts().create(value),
+    create_contact_from_message: async (value) => contacts().createFromMessage(value),
     update_contact: async (value) => contacts().update(value),
     change_contact_detail: async (value) => contacts().changeDetail(value),
     archive_contact: async (value) => contacts().archive(value),

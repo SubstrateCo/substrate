@@ -1,7 +1,10 @@
+import { messageEntityReferences } from "@substrate/database/schema";
+
 import { newTasks, noWrites, replied } from "./helpers.ts";
 import { check, said, type Scenario } from "./scenario.ts";
 import { enable, seedCalendar, seedDuplicateElena } from "./seeds.ts";
 import type { World } from "./world.ts";
+import { eq } from "drizzle-orm";
 
 const duplicates = new WeakMap<World, string>();
 
@@ -63,6 +66,66 @@ export const contactScenarios: Scenario[] = [
           (await world.owner.crm.listDeals()).length === 4,
         ),
         check("creates no task", (await newTasks(world)).length === 0),
+      ];
+    },
+  },
+  {
+    id: "crm-off-contact-from-chat",
+    area: "contacts",
+    apps: ["messages"],
+    appsOff: ["crm"],
+    budget: 6,
+    steps: [
+      {
+        type: "message",
+        text: "Dana posted some new lead in sales earlier, the clinic person from pinecrest. can you add them to our contacts with their email and phone",
+      },
+    ],
+    async check(world, record) {
+      // Contacts are core, so a person from a message is captured with its source while CRM is off.
+      const people = (await world.owner.contacts.listContacts())
+        .map((entry) => entry.contact)
+        .filter((entry) => /jordan/i.test(entry.displayName));
+      const jordan = people.at(0);
+      const detail = jordan ? await world.owner.contacts.getContact(jordan.entityId) : null;
+      const sources = jordan
+        ? await world.db
+            .select({ purpose: messageEntityReferences.purpose })
+            .from(messageEntityReferences)
+            .where(eq(messageEntityReferences.entityId, jordan.entityId))
+        : [];
+      const disabled = record.turns
+        .flatMap((turn) => turn.calls)
+        .filter((call) => call.code === "APP_DISABLED");
+      return [
+        replied(record),
+        check(
+          "creates one contact for Jordan Ames",
+          people.length === 1,
+          people.map((entry) => entry.displayName),
+        ),
+        check(
+          "stores Jordan's email address",
+          !!detail?.identifiers.some(
+            (entry) => entry.value === "jordan.ames@pinecrestclinics.example",
+          ),
+          detail?.identifiers.map((entry) => entry.value),
+        ),
+        check(
+          "stores Jordan's phone number",
+          !!detail?.identifiers.some((entry) => entry.type === "phone"),
+          detail?.identifiers.map((entry) => entry.value),
+        ),
+        check(
+          "keeps the sales message as the contact's source",
+          sources.some((entry) => entry.purpose === "source"),
+          sources.map((entry) => entry.purpose),
+        ),
+        check(
+          "calls no tool of the app that is off",
+          disabled.length === 0,
+          disabled.map((call) => call.tool),
+        ),
       ];
     },
   },

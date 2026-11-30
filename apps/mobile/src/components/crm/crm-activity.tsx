@@ -1,4 +1,4 @@
-import type { CrmActivity } from "@substrate/contracts/crm/activity";
+import type { RecordActivity } from "@substrate/contracts/activity";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
@@ -14,7 +14,7 @@ import { SectionQuery } from "@/features/records/ui/states";
 import type { QueryScope } from "@/queries/keys";
 import { History } from "lucide-react-native";
 
-const actionLabels: Record<CrmActivity["action"], string> = {
+const actionLabels: Record<RecordActivity["action"], string> = {
   created: "created this record",
   updated: "updated",
   stage_changed: "moved the deal",
@@ -33,7 +33,7 @@ const actionLabels: Record<CrmActivity["action"], string> = {
   restored: "restored this record",
 };
 
-const fieldLabels: Partial<Record<CrmActivity["changedFields"][number], string>> = {
+const fieldLabels: Partial<Record<RecordActivity["changedFields"][number], string>> = {
   displayName: "name",
   givenName: "first name",
   familyName: "last name",
@@ -44,7 +44,7 @@ const fieldLabels: Partial<Record<CrmActivity["changedFields"][number], string>>
   endedAt: "end time",
 };
 
-function describe(item: CrmActivity) {
+function describe(item: RecordActivity) {
   const base = actionLabels[item.action];
   if (!item.changedFields.length) return base;
   return `${base} ${item.changedFields.map((field) => fieldLabels[field] ?? field).join(", ")}`;

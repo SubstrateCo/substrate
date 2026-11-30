@@ -18,6 +18,8 @@ type CrmResourceViews = {
   record?: boolean;
   compact?: boolean;
   noun?: string;
+  /** The single record that failed to load, such as "contact". */
+  recordLabel?: string;
 };
 
 export function CrmResourceBoundary<T>({
@@ -57,6 +59,7 @@ export function CrmResourceFallback({
   record = false,
   compact = false,
   noun,
+  recordLabel,
 }: CrmResourceViews & {
   pending: boolean;
   error: Error | null;
@@ -65,7 +68,13 @@ export function CrmResourceFallback({
   const sheet = usePageSheet();
   if (error) {
     const content = (
-      <CrmResourceError error={error} compact={compact} noun={noun} onRetry={onRetry} />
+      <CrmResourceError
+        error={error}
+        compact={compact}
+        noun={noun}
+        recordLabel={recordLabel}
+        onRetry={onRetry}
+      />
     );
     if (!record || !sheet) return content;
     return (
@@ -88,18 +97,20 @@ function CrmResourceError({
   error,
   compact,
   noun,
+  recordLabel,
   onRetry,
 }: {
   error: Error;
   compact: boolean;
   noun?: string;
+  recordLabel?: string;
   onRetry: () => void;
 }) {
   if (!isAccessFailure(error))
     return (
       <ErrorState
         variant={compact ? "compact" : undefined}
-        title={noun ? `Couldn’t load ${noun}` : "Couldn’t load CRM"}
+        title={`Couldn’t load ${noun ?? recordLabel ?? "CRM"}`}
         onRetry={onRetry}
       />
     );

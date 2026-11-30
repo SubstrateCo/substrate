@@ -1,6 +1,10 @@
 import { contactDetailActions, mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
-import { contactWrite, type ContactWrite } from "@substrate/contracts/contacts/input";
+import {
+  contactFields,
+  contactWrite,
+  type ContactWrite,
+} from "@substrate/contracts/contacts/input";
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 
 import { enabledApps } from "../../core/apps/access";
@@ -11,6 +15,7 @@ import { ValidationError } from "../../errors";
 import { contactApplicationRepository } from "../contacts/repository";
 import { contextContactInteractionRepository } from "../context/interactions/contact-interactions";
 import { presentInteractions } from "../crm/activity/actor-views";
+import { createCrmFromMessageInContext } from "../crm/from-message";
 import { crmRepository } from "../crm/repository";
 import { linkSummary } from "./links";
 import { z } from "zod";
@@ -131,6 +136,28 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       if (!email && !phone && !accountEntityId) return { record: created };
       const { identifiers, affiliations } = await contacts.getContact(contactEntityId);
       return { record: { ...created, identifiers, affiliations } };
+    },
+    async createFromMessage(input: McpInput<"create_contact_from_message">) {
+      const { email, phone, phoneCountryCode, accountEntityId, title } = input;
+      const { messageId, requestId, associate, consentToContactAudience: _consent } = input;
+      if (phone) requireDialable(phone, phoneCountryCode);
+      if (accountEntityId && !(await crmEnabled())) throw new ValidationError(accountsNeedCrm);
+      const { entityId } = await createCrmFromMessageInContext(context, identity, {
+        organizationId: context.scope.organizationId,
+        kind: "contact",
+        messageId,
+        requestId,
+        associate,
+        consentToRecordAudience: true,
+        fields: form(contactFields.strict(), {
+          displayName: input.displayName,
+          givenName: input.givenName,
+          familyName: input.familyName,
+          notes: input.notes,
+        }),
+      });
+      await addContactDetails(entityId, { email, phone, phoneCountryCode, accountEntityId, title });
+      return { entityId, record: await contacts.getContact(entityId) };
     },
     async update(input: McpInput<"update_contact">) {
       return { record: await contacts.updateContact(input.entityId, input) };

@@ -6,7 +6,7 @@ import { entityLinks } from "../../core/links/schema";
 import { enableCalendar, insertCalendar, insertMeeting } from "../../testing/calendar-completion";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { crmActivityEvents } from "../crm/activity.schema";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";
 import { calendarEvents, calendars } from "./schema";
 import { expect, test } from "bun:test";
@@ -101,9 +101,9 @@ test("an ended meeting creates interactions for an existing and a new contact", 
   }
 
   const activity = await f.db
-    .select({ entityId: crmActivityEvents.entityId, action: crmActivityEvents.action })
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.actorEntityId, f.alice));
+    .select({ entityId: recordActivityEvents.entityId, action: recordActivityEvents.action })
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.actorEntityId, f.alice));
   expect(activity).toEqual(
     expect.arrayContaining([
       { entityId: created, action: "created" },
@@ -164,9 +164,9 @@ test("an auto-named contact takes the display name, or the derived name, as the 
   expect(await contactName(derived)).toBe("Wren Halvorsen");
   expect(await contactName(role)).toBe("team@client.com");
   const updates = await f.db
-    .select({ entityId: crmActivityEvents.entityId, actor: crmActivityEvents.actorEntityId })
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.action, "updated"));
+    .select({ entityId: recordActivityEvents.entityId, actor: recordActivityEvents.actorEntityId })
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.action, "updated"));
   expect(updates.sort((a, b) => a.entityId.localeCompare(b.entityId))).toEqual(
     [byEmail, derived].sort().map((entityId) => ({ entityId, actor: f.alice })),
   );

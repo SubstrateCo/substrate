@@ -2,7 +2,12 @@ import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode } from "react";
 
-import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
+import {
+  contactsApp,
+  notificationsApp,
+  workspaceApps,
+  type WorkspaceAppId,
+} from "./workspace-apps";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,7 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "cn";
-import { Contact, LayoutGrid, Search, Settings } from "lucide-react";
+import { LayoutGrid, Search, Settings } from "lucide-react";
 
 type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
@@ -187,8 +192,8 @@ export function MobileWorkspaceNav({
                 />
               ))}
               <Destination
-                app={{ label: "Contacts", to: "/contacts", icon: Contact }}
-                search={searchFor("/contacts")}
+                app={contactsApp}
+                search={searchFor(contactsApp.to)}
                 onSelect={() => setOpen(false)}
               />
               <Destination

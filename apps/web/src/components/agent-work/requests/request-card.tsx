@@ -5,7 +5,6 @@ import { RequestCardView, RequestResult, type RequestPending } from "./request-c
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Fold } from "@/components/motion/fold";
 import { useArrivedLive } from "@/components/motion/use-arrived-live";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { proposalResultLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests";
@@ -41,11 +40,7 @@ export function RequestCard({
   const { userId, organizationId } = useWorkspaceScope();
   const attempt = useRequestAction(userId, organizationId);
   const open = isOpenRequest(request);
-  const apps = useOrganizationApps();
-  const target = useProposalTarget(organizationId, request, {
-    enabled: open,
-    crmEnabled: apps.enabled("crm"),
-  });
+  const target = useProposalTarget(organizationId, request, { enabled: open });
   const arriving = useArrivedLive(request.createdAt);
   if (!open)
     return (

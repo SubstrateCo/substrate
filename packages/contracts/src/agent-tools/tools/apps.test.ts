@@ -14,6 +14,8 @@ for (const kind of ["main", "helper"] as const) {
       "get_contact",
       "create_interaction",
       "update_interaction",
+      "create_contact_from_message",
+      "list_activity",
     ] as const)
       expect(tools).toContain(name);
     const crmOnly = leaseTools(kind, ["crm"]);

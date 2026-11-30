@@ -103,7 +103,7 @@ test("mobile audit: calendar empty, agenda, week, month and event", async ({ acc
   const apps = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "calendar"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "calendar"],
     },
   });
   expect(apps.ok()).toBe(true);
@@ -286,7 +286,7 @@ test("mobile audit: tables empty, create, grid, column, cell, row, view and shar
   const apps = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "tables"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "tables"],
     },
   });
   expect(apps.ok()).toBe(true);
@@ -343,7 +343,7 @@ test("mobile audit: every table cell editor and column configuration", async ({
   const apps = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "tables"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "tables"],
     },
   });
   expect(apps.ok()).toBe(true);

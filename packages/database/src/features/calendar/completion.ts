@@ -14,8 +14,8 @@ import { member } from "../../core/organizations/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { contactApplicationRepository } from "../contacts/repository";
-import { recordCrmActivity } from "../crm/activity/activity";
 import { completionGates, endedMeetingsQuery } from "./completion-queries";
 import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
 import { belongsToAnotherMember, eventAttendees } from "./ownership";
@@ -338,7 +338,7 @@ async function createInteractions(
       createdByActorEntityId: actorEntityId,
     });
     await ctx.touch(contactEntityId);
-    await recordCrmActivity(
+    await recordActivity(
       ctx,
       {
         entityId: contactEntityId,

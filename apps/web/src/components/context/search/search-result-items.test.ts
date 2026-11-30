@@ -3,7 +3,6 @@ import {
   contactLink,
   crmLink,
   interactionLink,
-  interactionPersonLink,
   messageLink,
   workLink,
 } from "@/lib/navigation/record-links";
@@ -38,7 +37,7 @@ test("each result links to the app that owns it", () => {
   ]);
 });
 
-test("a person and their interactions open in Interactions when CRM is off", () => {
+test("a person and their interactions open the contact also when CRM is off", () => {
   const people = [
     { id: "maya", kind: "contact" },
     { id: "call", kind: "contact_interaction", contactEntityId: "maya" },
@@ -47,8 +46,8 @@ test("a person and their interactions open in Interactions when CRM is off", () 
   expect(
     searchResultItems(people, "team", { tasks: false, crm: false }).map((i) => i.link),
   ).toEqual([
-    interactionPersonLink("team", "maya"),
-    interactionPersonLink("team", "maya"),
+    contactLink("team", "maya"),
+    contactLink("team", "maya"),
     interactionLink("team", "note"),
   ]);
 });

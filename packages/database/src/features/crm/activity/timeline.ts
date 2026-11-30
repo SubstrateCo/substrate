@@ -1,6 +1,5 @@
 import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
-import { requireAppEnabled } from "../../../core/apps/access";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import { relatedLink } from "../../../core/links/repository";
@@ -112,7 +111,7 @@ export async function timeline(
   entityId: string,
   options: Options = {},
 ) {
-  await requireAppEnabled(context, "crm");
+  // Access checks the record's app: accounts and deals need CRM; contacts are core.
   const access = await context.requireAccess(entityId, "view");
   const { entity } = access;
   if (Boolean(options.beforeOccurredAt) !== Boolean(options.beforeEntityId))

@@ -7,9 +7,8 @@ import { MessageRecordEditor } from "./message-record-editor";
 import { CrmResourceFallback } from "@/components/crm/crm-resource-state";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { personLink, recordLink } from "@/lib/navigation/record-links";
+import { recordLink } from "@/lib/navigation/record-links";
 import { useCreateCrmFromMessage } from "@/queries/context/crm-from-message";
 import { crmSettingsOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
@@ -30,7 +29,6 @@ export function MessageRecordCreator({
   const { organizationId } = useWorkspaceScope();
   const [requestId] = useState(() => crypto.randomUUID());
   const navigate = useNavigate();
-  const apps = useOrganizationApps();
   const create = useCreateCrmFromMessage(organizationId);
   const { pipeline, stages } = useActiveStages(organizationId, kind === "deal");
   const settings = useQuery({ ...crmSettingsOptions(organizationId), enabled: kind === "deal" });
@@ -75,10 +73,11 @@ export function MessageRecordCreator({
           { messageId, requestId, draft },
           {
             onSuccess: (result) => {
-              const target =
-                result.entityType === "contact"
-                  ? personLink(organizationId, result.entityId, apps.enabled("crm"))
-                  : recordLink(organizationId, section[result.entityType], result.entityId);
+              const target = recordLink(
+                organizationId,
+                section[result.entityType],
+                result.entityId,
+              );
               toast.success(`Created ${kind} with message provenance.`, {
                 action: { label: `Open ${kind}`, onClick: () => void navigate(target) },
               });

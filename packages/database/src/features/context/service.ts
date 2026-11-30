@@ -15,7 +15,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordTaskActivity } from "../activity/events";
-import { recordCrmActivity } from "../crm/activity/activity";
+import { recordActivity } from "../activity/record-activity";
 import { requireMessage, visibleConversations } from "../messaging/access";
 import { messageViews, selectMessages } from "../messaging/messages/messages";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
@@ -109,7 +109,7 @@ export async function attachReference(
   if (rows.length && work.entityType === "task")
     await recordTaskActivity(ctx, work, ["Discussion linked"], source.messageId);
   if (rows.length && ["contact", "account", "deal"].includes(work.entityType))
-    await recordCrmActivity(ctx, { entityId: work.entityId, action: "discussion_linked" });
+    await recordActivity(ctx, { entityId: work.entityId, action: "discussion_linked" });
   if (rows.length) hintReferenceChange(ctx, scope, work, source.messageId, conversation.id);
   return rows.length > 0;
 }
@@ -149,7 +149,7 @@ export async function detachReference(
   if (rows.length && work.entityType === "task")
     await recordTaskActivity(ctx, work, ["Discussion unlinked"], source.messageId);
   if (rows.length && ["contact", "account", "deal"].includes(work.entityType))
-    await recordCrmActivity(ctx, { entityId: work.entityId, action: "discussion_unlinked" });
+    await recordActivity(ctx, { entityId: work.entityId, action: "discussion_unlinked" });
   if (rows.length) hintReferenceChange(ctx, scope, work, source.messageId, conversation.id);
   return rows.length > 0;
 }

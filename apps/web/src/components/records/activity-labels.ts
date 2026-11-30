@@ -1,4 +1,4 @@
-import type { CrmActivity } from "@substrate/contracts/crm/activity";
+import type { RecordActivity } from "@substrate/contracts/activity";
 
 export const activityActionLabel = {
   created: "Created record",
@@ -17,7 +17,7 @@ export const activityActionLabel = {
   unshared: "Removed record access",
   archived: "Archived record",
   restored: "Restored record",
-} satisfies Record<CrmActivity["action"], string>;
+} satisfies Record<RecordActivity["action"], string>;
 
 export const activityFieldLabel = {
   name: "Name",
@@ -52,4 +52,4 @@ export const activityFieldLabel = {
   occurredAt: "Occurrence time",
   endedAt: "End time",
   sharing: "Access",
-} satisfies Record<CrmActivity["changedFields"][number], string>;
+} satisfies Record<RecordActivity["changedFields"][number], string>;

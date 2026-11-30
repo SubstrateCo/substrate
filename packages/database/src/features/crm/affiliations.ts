@@ -1,8 +1,8 @@
 import { contacts } from "../../core/contacts/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
+import { recordActivities } from "../activity/record-activity";
 import { crmRecordAccess } from "./access/record-access";
-import { recordCrmActivities } from "./activity/activity";
 import { crmAccounts, crmAffiliations } from "./schema";
 import { and, eq, ne, sql } from "drizzle-orm";
 
@@ -77,7 +77,7 @@ export function crmAffiliationsRepository(context: RepositoryContext) {
         changed(ctx, input.contactEntityId);
         changed(ctx, input.accountEntityId);
         if (!previous || previous.title !== input.title || previous.isPrimary !== input.isPrimary) {
-          await recordCrmActivities(ctx, [
+          await recordActivities(ctx, [
             {
               entityId: input.contactEntityId,
               action: previous ? "updated" : "context_linked",
@@ -111,7 +111,7 @@ export function crmAffiliationsRepository(context: RepositoryContext) {
         changed(ctx, contactId);
         changed(ctx, accountId);
         if (removed.length) {
-          await recordCrmActivities(ctx, [
+          await recordActivities(ctx, [
             {
               entityId: contactId,
               action: "context_unlinked",

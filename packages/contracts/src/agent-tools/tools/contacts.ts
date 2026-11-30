@@ -37,6 +37,21 @@ const mutations = Object.fromEntries(
   mutationSchemas.map((schema) => [schema.shape.action.value, schema]),
 ) as MutationSchemas;
 
+/** Details a new contact can take in the same call. */
+const contactCreateExtras = {
+  email: z.email().max(320).optional().describe("The contact's primary email address."),
+  phone: z.string().trim().min(1).max(100).optional().describe("The primary phone number."),
+  phoneCountryCode: z
+    .string()
+    .length(2)
+    .optional()
+    .describe("Two-letter country, for a phone number without a country prefix."),
+  accountEntityId: id
+    .optional()
+    .describe("The account the contact works at. Only when the workspace keeps accounts."),
+  title: z.string().max(300).optional().describe("Job title at that account."),
+};
+
 /** Contacts and their interaction history. They are core: every workspace has them. */
 export const contactTools = {
   list_contacts: {
@@ -71,22 +86,27 @@ export const contactTools = {
     idempotent: true,
     input: mutations.createContact
       .omit({ organizationId: true, action: true })
-      .extend({
-        requestId,
-        email: z.email().max(320).optional().describe("The contact's primary email address."),
-        phone: z.string().trim().min(1).max(100).optional().describe("The primary phone number."),
-        phoneCountryCode: z
-          .string()
-          .length(2)
-          .optional()
-          .describe("Two-letter country, for a phone number without a country prefix."),
-        accountEntityId: id
-          .optional()
-          .describe("The account the contact works at. Only when the workspace keeps accounts."),
-        title: z.string().max(300).optional().describe("Job title at that account."),
-      })
+      .extend({ requestId, ...contactCreateExtras })
       .strict(),
     output: recordResult,
+  },
+  create_contact_from_message: {
+    title: "Create contact from a message",
+    description:
+      "Create a confirmed new contact for a person a readable message names or wrote about, and keep that message as the contact's source. Takes the same fields as create_contact. Search with list_contacts or find_contacts first. Everyone in the workspace can read contacts: set consentToContactAudience only when your owner asked for this contact, which is the approval, or approved its fields. associate also links the discussion to the contact. Interactive turns only; no outreach or wakes.",
+    readOnly: false,
+    idempotent: true,
+    input: mutations.createContact
+      .omit({ organizationId: true, action: true })
+      .extend({
+        messageId: id.describe("The message the contact comes from."),
+        requestId,
+        consentToContactAudience: z.literal(true),
+        associate: z.boolean().default(false).describe("Also link the discussion to the contact."),
+        ...contactCreateExtras,
+      })
+      .strict(),
+    output: z.object({ entityId: id, record }),
   },
   update_contact: {
     title: "Update contact",

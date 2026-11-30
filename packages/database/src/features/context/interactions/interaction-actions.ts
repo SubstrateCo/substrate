@@ -7,7 +7,7 @@ import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
-import { recordCrmActivity } from "../../crm/activity/activity";
+import { recordActivity } from "../../activity/record-activity";
 import { presentInteraction } from "../../crm/activity/actor-views";
 import { z } from "zod";
 
@@ -56,7 +56,7 @@ export function contextInteractionActions(context: RepositoryContext) {
           Object.fromEntries(changed.map((field) => [field, value[field]])),
           checked,
         );
-        await recordCrmActivity(ctx, {
+        await recordActivity(ctx, {
           entityId: interaction.contactEntityId,
           action: "interaction_updated",
           changedFields: changed,
@@ -73,7 +73,7 @@ export function contextInteractionActions(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const repo = contactInteractionRepository(ctx);
         const previous = await repo.softDelete(entityId);
-        await recordCrmActivity(ctx, {
+        await recordActivity(ctx, {
           entityId: previous.contactEntityId,
           action: "interaction_deleted",
         });

@@ -1,8 +1,8 @@
 import type { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { crmRecordAccess } from "./access/record-access";
-import { recordCrmActivity } from "./activity/activity";
 import { crmAccounts, crmDeals } from "./schema";
 import { and, isNull, isNotNull, sql } from "drizzle-orm";
 
@@ -35,7 +35,7 @@ export async function archiveCrmRecord(
   if (!flipped) await ctx.db.update(table).set(set).where(target(table, entity.entityId));
   changed(ctx, entity.entityId);
   if (flipped)
-    await recordCrmActivity(
+    await recordActivity(
       ctx,
       { entityId: entity.entityId, action: archived ? "archived" : "restored" },
       { entity },

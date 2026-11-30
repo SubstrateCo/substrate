@@ -1,8 +1,8 @@
 import { RepositoryContext } from "../../core/repository-context";
+import { listRecordActivity } from "../activity/record-activity";
 import { assignOwner } from "./access/ownership";
 import { crmSharing } from "./access/sharing";
 import { crmAccountsRepository } from "./accounts";
-import { listCrmActivity } from "./activity/activity";
 import { timeline } from "./activity/timeline";
 import { crmAffiliationsRepository } from "./affiliations";
 import { crmDealsRepository } from "./deals/deals";
@@ -24,8 +24,8 @@ export function crmRepository(context: RepositoryContext) {
     ...crmManagementRepository(context),
     ...crmRecordLinks(context),
     ...crmExportAccess(context),
-    activity: (id: string, options?: Parameters<typeof listCrmActivity>[2]) =>
-      listCrmActivity(context, id, options),
+    activity: (id: string, options?: Parameters<typeof listRecordActivity>[2]) =>
+      listRecordActivity(context, id, options),
     assignOwner: (id: string, input: Parameters<typeof assignOwner>[2]) =>
       assignOwner(context, id, input),
     ...crmSharing(context),

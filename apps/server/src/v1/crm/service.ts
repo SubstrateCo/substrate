@@ -1,4 +1,4 @@
-import type { crmActivityList } from "@substrate/contracts/crm/activity";
+import type { recordActivityList } from "@substrate/contracts/activity";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -13,7 +13,7 @@ export function createCrmService(deps: { publish: CommittedPublisher }) {
   return {
     ...createCrmManagementService(deps),
     export: exportCrm,
-    activity: (scope: WorkspaceScope, input: z.output<typeof crmActivityList>) =>
+    activity: (scope: WorkspaceScope, input: z.output<typeof recordActivityList>) =>
       serviceResult(() =>
         scope.repositories.crm.activity(input.entityId, {
           limit: input.limit,

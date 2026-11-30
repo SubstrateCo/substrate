@@ -1,16 +1,16 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { RepositoryContext } from "../../../core/repository-context";
-import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
-import { rejection } from "../../../testing/rejection";
-import { crmActivityEvents } from "../activity.schema";
-import { listCrmActivity } from "./activity";
+import { RepositoryContext } from "../../core/repository-context";
+import { contextConversation } from "../../testing/context";
+import { setupDatabase } from "../../testing/database";
+import { rejection } from "../../testing/rejection";
+import { listRecordActivity } from "./record-activity";
+import { recordActivityEvents } from "./record-activity.schema";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 const activity = (id: string) =>
-  listCrmActivity(
+  listRecordActivity(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
     id,
   );
@@ -91,7 +91,7 @@ test("a caller rollback removes CRM activity with the record", async () => {
       throw new Error("abort");
     }),
   );
-  expect(await f.db.select().from(crmActivityEvents)).toEqual([]);
+  expect(await f.db.select().from(recordActivityEvents)).toEqual([]);
   expect(await f.forActor(f.alice).crm.listAccounts()).toEqual([]);
 });
 
@@ -130,7 +130,7 @@ test("contact detail and interaction wrappers record changes without duplicate n
   expect(
     (await activity(contact.entityId)).items.filter((row) => row.action === "interaction_deleted"),
   ).toHaveLength(1);
-  expect(JSON.stringify(await f.db.select().from(crmActivityEvents))).not.toContain(
+  expect(JSON.stringify(await f.db.select().from(recordActivityEvents))).not.toContain(
     "buyer@example.com",
   );
 });
@@ -161,7 +161,7 @@ test("publication and follow-up request retries append only one event, with inde
   const rows = (await activity(contact.entityId)).items;
   expect(rows.filter((row) => row.action === "interaction_created")).toHaveLength(1);
   expect(rows.filter((row) => row.action === "follow_up_created")).toHaveLength(1);
-  const bob = await listCrmActivity(
+  const bob = await listRecordActivity(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
     contact.entityId,
   );

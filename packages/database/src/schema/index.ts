@@ -34,7 +34,7 @@ export * from "../features/agent-work/requests/requests.schema";
 export * from "../features/messaging/read-state/read-state.schema";
 export * from "../features/crm/schema";
 export * from "../features/crm/settings.schema";
-export * from "../features/crm/activity.schema";
+export * from "../features/activity/record-activity.schema";
 export * from "../features/calendar/schema";
 export * from "../features/tables/schema";
 export * from "../features/interfaces/schema";

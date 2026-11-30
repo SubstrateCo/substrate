@@ -207,6 +207,7 @@ function standalone(
       "findByIdentifier",
       "listContacts",
       "getContact",
+      "activity",
     ]),
     crm: domain("crm", [
       "listAccounts",

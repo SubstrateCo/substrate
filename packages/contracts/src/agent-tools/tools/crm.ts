@@ -1,12 +1,6 @@
-import {
-  crmActivityActions,
-  crmActivityFields,
-  crmActivityOptions,
-  crmActivityCursor,
-} from "../../crm/activity.ts";
 import { crmList, crmWrite } from "../../crm/input.ts";
 import { recordLinks } from "./links.ts";
-import { id, requestId, timestamp } from "./shared.ts";
+import { id, requestId } from "./shared.ts";
 import { taskResult } from "./tasks.ts";
 import { z } from "zod";
 
@@ -31,14 +25,14 @@ export const crmTools = {
   create_crm_from_message: {
     title: "Create CRM record from a message",
     description:
-      "Create a confirmed new account, contact or deal from a readable same-organization message, preserving structured provenance. Search for existing records first. Your owner must approve the fields and the record-reader audience before you set consentToRecordAudience; a request from your owner in this turn to create this record from this message is that approval. associate additionally links the discussion without widening access. Returns the current public record projection. Interactive turns only; no outreach or agent wakes.",
+      "Create a confirmed new account or deal from a readable same-organization message, preserving structured provenance. For a person, use create_contact_from_message. Search for existing records first. Your owner must approve the fields and the record-reader audience before you set consentToRecordAudience; a request from your owner in this turn to create this record from this message is that approval. associate additionally links the discussion without widening access. Returns the current public record projection. Interactive turns only; no outreach or agent wakes.",
     readOnly: false,
     idempotent: true,
     // One flat object: some MCP clients show no fields for a tool whose input is a union. The
     // server checks fields against the kind with crmFromMessage.
     input: z
       .object({
-        kind,
+        kind: crmKind,
         messageId: id,
         requestId,
         consentToRecordAudience: z.literal(true),
@@ -46,34 +40,11 @@ export const crmTools = {
         fields: z
           .record(z.string(), z.json())
           .describe(
-            "The new record, with the fields of the matching create tool. account: name, website, domain, summary. contact: displayName, givenName, familyName, notes, email, phone, phoneCountryCode, accountEntityId, title. deal: title, stageId, accountEntityId, contactEntityIds, primaryContactEntityId, amount, currency, expectedCloseDate, summary.",
+            "The new record, with the fields of the matching create tool. account: name, website, domain, summary. deal: title, stageId, accountEntityId, contactEntityIds, primaryContactEntityId, amount, currency, expectedCloseDate, summary.",
           ),
       })
       .strict(),
-    output: z.object({ entityId: id, entityType: kind, record }),
-  },
-  list_crm_activity: {
-    title: "Read shared CRM activity",
-    description:
-      "Read permitted internal account, contact or deal changes by people and agents. This is not customer-contact history. Agent attribution uses a safe label, not private agent names or IDs. Pass nextCursor as before to continue.",
-    readOnly: true,
-    input: crmActivityOptions.extend({ entityId: id }).strict(),
-    output: z.object({
-      items: z.array(
-        z
-          .object({
-            id,
-            entityId: id,
-            action: z.enum(crmActivityActions),
-            changedFields: z.array(z.enum(crmActivityFields)),
-            createdAt: timestamp,
-            actor: z.object({ type: z.enum(["human", "agent"]), displayName: z.string() }).strict(),
-            relatedEntityId: id.optional(),
-          })
-          .strict(),
-      ),
-      nextCursor: crmActivityCursor.nullable(),
-    }),
+    output: z.object({ entityId: id, entityType: crmKind, record }),
   },
   get_crm_settings: {
     title: "Read organization CRM defaults",

@@ -7,7 +7,9 @@ import { z } from "zod";
 
 const records = z
   .array(messageRecord)
-  .describe("Tasks, projects and CRM records this message references that you can read.");
+  .describe(
+    "Tasks, projects, contacts and other records this message references that you can read.",
+  );
 const message = z.object({
   id,
   author,
@@ -104,7 +106,7 @@ export const messagingTools = {
           .min(1)
           .max(20000)
           .describe(
-            "Markdown. You can mention a task, project or person as @[task:id], @[project:id] or @[person:id]. Write CRM accounts, contacts and deals by name, and name a message by its channel and author: a message without replies is not a thread and cannot be mentioned.",
+            "Markdown. You can mention a task, project or person as @[task:id], @[project:id] or @[person:id]. Write contacts, accounts and deals by name, and name a message by its channel and author: a message without replies is not a thread and cannot be mentioned.",
           ),
         ask: agentAsk.optional().describe("One question for your owner, shown under the reply."),
         to: z

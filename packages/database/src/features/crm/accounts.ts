@@ -5,8 +5,8 @@ import { parseInput } from "../../core/contacts/inputs";
 import { contacts } from "../../core/contacts/schema";
 import { RepositoryContext, pageSize } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { crmRecordAccess, type ListOptions } from "./access/record-access";
-import { recordCrmActivity } from "./activity/activity";
 import { createOnce } from "./creation";
 import { crmAccounts, crmAffiliations, crmDeals } from "./schema";
 import { and, asc, eq } from "drizzle-orm";
@@ -47,7 +47,7 @@ export function crmAccountsRepository(context: RepositoryContext) {
             })
             .returning();
           changed(ctx, entity.entityId);
-          await recordCrmActivity(ctx, { entityId: entity.entityId, action: "created" });
+          await recordActivity(ctx, { entityId: entity.entityId, action: "created" });
           return row!;
         },
         async (ctx, id) => (await crmAccountsRepository(ctx).getAccount(id)).account,
@@ -70,7 +70,7 @@ export function crmAccountsRepository(context: RepositoryContext) {
           .returning();
         changed(ctx, id);
         if (changedFields.length)
-          await recordCrmActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
+          await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
         return row!;
       });
     },

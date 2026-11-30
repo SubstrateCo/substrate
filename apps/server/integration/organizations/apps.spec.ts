@@ -16,27 +16,33 @@ for (const prefix of ["/api/v1", "/api/mobile"]) {
     try {
       const denied = await member.request.patch(path, {
         headers: { origin: appOrigin },
-        data: { ...params, enabledApps: ["messages", "agents"] },
+        data: { ...params, enabledApps: ["messages", "contacts", "interactions", "agents"] },
       });
       expect(denied.ok()).toBe(false);
       const updated = await owner.request.patch(path, {
         headers: { origin: appOrigin },
-        data: { ...params, enabledApps: ["messages", "agents", "crm"] },
+        data: { ...params, enabledApps: ["messages", "contacts", "interactions", "agents", "crm"] },
       });
       expect(updated.status()).toBe(200);
       expect((await updated.json()).data).toEqual({
         ...params,
-        enabledApps: ["messages", "agents", "crm"],
+        enabledApps: ["messages", "contacts", "interactions", "agents", "crm"],
       });
       const read = await member.request.get(path, { params });
       expect(read.status()).toBe(200);
-      expect((await read.json()).data.enabledApps).toEqual(["messages", "agents", "crm"]);
+      expect((await read.json()).data.enabledApps).toEqual([
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "crm",
+      ]);
       const alias = prefix === "/api/v1" ? "/api/mobile" : "/api/v1";
       const shared = await owner.request.get(`${alias}/organizations/apps`, { params });
       expect(shared.status()).toBe(200);
       expect((await shared.json()).data).toEqual({
         ...params,
-        enabledApps: ["messages", "agents", "crm"],
+        enabledApps: ["messages", "contacts", "interactions", "agents", "crm"],
       });
       expect((await outsider.request.get(path, { params })).status()).toBe(403);
       expect((await request.get(path, { params })).status()).toBe(401);
@@ -47,7 +53,10 @@ for (const prefix of ["/api/v1", "/api/mobile"]) {
       expect(invalid.status()).toBe(400);
       const removedApp = await owner.request.patch(path, {
         headers: { origin: appOrigin },
-        data: { ...params, enabledApps: ["messages", "agents", "inbox"] },
+        data: {
+          ...params,
+          enabledApps: ["messages", "contacts", "interactions", "agents", "inbox"],
+        },
       });
       expect(removedApp.status()).toBe(400);
       const removedEndpoint = await owner.request.patch(`${path}/user`, {
@@ -86,7 +95,7 @@ test("new organizations start with optional apps disabled", async ({ actors: { o
     expect(response.status()).toBe(200);
     expect((await response.json()).data).toEqual({
       organizationId: organization.id,
-      enabledApps: ["messages", "agents"],
+      enabledApps: ["messages", "contacts", "interactions", "agents"],
     });
   } finally {
     const activated = await outsider.request.post("/api/auth/organization/set-active", {

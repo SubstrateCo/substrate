@@ -4,7 +4,7 @@ import { actors, entities } from "../../schema";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { crmActivityEvents } from "../crm/activity.schema";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -46,7 +46,12 @@ async function seeded() {
 }
 
 const updates = async (entityId: string) =>
-  (await f.db.select().from(crmActivityEvents).where(eq(crmActivityEvents.entityId, entityId)))
+  (
+    await f.db
+      .select()
+      .from(recordActivityEvents)
+      .where(eq(recordActivityEvents.entityId, entityId))
+  )
     .filter((row) => row.action === "updated")
     .map((row) => row.changedFields);
 

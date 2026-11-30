@@ -31,8 +31,10 @@ export function RecordSheetLink({ children }: { children: string }) {
 
 export function ConversationSource({ source }: { source: MessageSource }) {
   const crm = useOrganizationApps().enabled("crm");
-  const name = useSourceName(source, crm);
-  if (!crm || !name) return null;
+  // A contact is core; an account or deal source needs the CRM app.
+  const shown = source.type === "contact" || crm;
+  const name = useSourceName(source, shown);
+  if (!shown || !name) return null;
   const { icon: Icon, label } = entityKinds[source.type];
   return (
     <ConversationSourceBar

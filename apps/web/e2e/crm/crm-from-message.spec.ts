@@ -27,7 +27,7 @@ test("create CRM records from a private message only after audience consent and 
     await visit(user, channel.id);
     const source = page.getByRole("article").filter({ hasText: privateBody });
     await source.getByRole("button", { name: "More message actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Link work or CRM", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Link records", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Link existing records", exact: true });
     await picker
       .getByRole("tab", {
@@ -55,7 +55,7 @@ test("create CRM records from a private message only after audience consent and 
     name: "Create account from this message?",
     exact: true,
   });
-  await expect(consent).toContainText("this CRM record’s readers");
+  await expect(consent).toContainText("this record’s readers");
   await consent.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Link existing records", exact: true })
@@ -83,10 +83,12 @@ test("create CRM records from a private message only after audience consent and 
       exact: true,
     });
     await expect(confirmation).toContainText("private message stays separately restricted");
+    // A contact is core and has its own endpoint; accounts and deals belong to the CRM app.
+    const endpoint =
+      kind === "contact" ? "/api/v1/contacts/from-message" : "/api/v1/crm/from-message";
     const saving = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === "/api/v1/crm/from-message" &&
-        response.request().method() === "POST",
+        new URL(response.url()).pathname === endpoint && response.request().method() === "POST",
     );
     await confirmation
       .getByRole("button", { name: `Create ${kind} and save source`, exact: true })
@@ -95,7 +97,7 @@ test("create CRM records from a private message only after audience consent and 
     expect(response.ok()).toBe(true);
     expect(response.request().postDataJSON()).toMatchObject({
       messageId: message.id,
-      kind,
+      ...(kind !== "contact" && { kind }),
       consentToRecordAudience: true,
       associate: false,
     });
@@ -154,7 +156,7 @@ test("retrying after a lost creation response keeps the same request ID and one 
     .filter({ hasText: "Private source for a retry" })
     .getByRole("button", { name: "More message actions", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "Link work or CRM", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link records", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Link existing records", exact: true });
   await picker.getByRole("tab", { name: "Accounts", exact: true }).click();
   await picker

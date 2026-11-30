@@ -10,7 +10,7 @@ import { requireDealRelations } from "../crm/deals/deal-relations";
 import { createCrmFromMessageInContext } from "../crm/from-message";
 import { crmRepository } from "../crm/repository";
 import { requireCrmAdmin } from "../crm/settings";
-import { contactExtras, form, mcpContactTools, requireDialable } from "./contacts";
+import { form } from "./contacts";
 import { linkSummary } from "./links";
 import { mcpTaskQueries } from "./tasks";
 
@@ -24,7 +24,6 @@ function supplied<T extends { [field: string]: JsonValue | undefined }>(changes:
 export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentity) {
   const crm = crmRepository(context);
   const contacts = contactApplicationRepository(context);
-  const { addContactDetails } = mcpContactTools(context, identity);
   const stageNames = async () =>
     new Map((await crm.pipeline()).map((stage) => [stage.id, stage.name]));
   const read = async (input: { kind: "account" | "contact" | "deal"; entityId: string }) => {
@@ -48,25 +47,12 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
   return {
     fromMessageView,
     async createFromMessage(input: McpInput<"create_crm_from_message">) {
-      const extras = input.kind === "contact" ? contactExtras.parse(input.fields) : {};
-      const fields = Object.fromEntries(
-        Object.entries(input.fields).filter(([field]) => !(field in contactExtras.shape)),
-      );
-      if (extras.phone) requireDialable(extras.phone, extras.phoneCountryCode);
       const result = await createCrmFromMessageInContext(
         context,
         identity,
-        form(crmFromMessage, {
-          ...input,
-          fields: input.kind === "contact" ? fields : input.fields,
-          organizationId: context.scope.organizationId,
-        }),
+        form(crmFromMessage, { ...input, organizationId: context.scope.organizationId }),
       );
-      if (input.kind === "contact") await addContactDetails(result.entityId, extras);
       return fromMessageView(result);
-    },
-    async activity(input: McpInput<"list_crm_activity">) {
-      return crm.activity(input.entityId, { limit: input.limit, before: input.before });
     },
     async settings() {
       return { settings: await crm.settings() };

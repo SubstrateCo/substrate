@@ -14,7 +14,7 @@
     "./integrations/google": "./src/integrations/google.ts",
     "./integrations/google-link": "./src/integrations/google-link.ts",
     "./crm/from-message": "./src/crm/from-message.ts",
-    "./crm/activity": "./src/crm/activity.ts",
+    "./activity": "./src/activity/record-activity.ts",
     "./crm/input": "./src/crm/input.ts",
     "./crm/links": "./src/crm/links.ts",
     "./crm/people": "./src/crm/people.ts",

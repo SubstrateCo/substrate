@@ -1,3 +1,9 @@
+import {
+  recordActivityActions,
+  recordActivityCursor,
+  recordActivityFields,
+  recordActivityOptions,
+} from "../../activity/record-activity.ts";
 import { conversationKind } from "../../messaging/input.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { messageRecord } from "./links.ts";
@@ -102,6 +108,29 @@ export const contextTools = {
         }),
       ),
       nextCursor: z.string().nullable(),
+    }),
+  },
+  list_activity: {
+    title: "Read a record's change history",
+    description:
+      "Read who created, changed, linked, shared or archived a contact or another record that keeps a change history, newest first. These are internal changes by people and agents, not customer-contact history: for calls, meetings, emails and notes with a contact use list_interactions. An agent appears under a safe label, not its private name or ID. Pass nextCursor as before to continue.",
+    readOnly: true,
+    input: recordActivityOptions.extend({ entityId: id }).strict(),
+    output: z.object({
+      items: z.array(
+        z
+          .object({
+            id,
+            entityId: id,
+            action: z.enum(recordActivityActions),
+            changedFields: z.array(z.enum(recordActivityFields)),
+            createdAt: timestamp,
+            actor: z.object({ type: z.enum(["human", "agent"]), displayName: z.string() }).strict(),
+            relatedEntityId: id.optional(),
+          })
+          .strict(),
+      ),
+      nextCursor: recordActivityCursor.nullable(),
     }),
   },
   get_me: {

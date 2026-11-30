@@ -1,37 +1,36 @@
 import {
-  crmActivityInput,
-  crmActivityOptions,
-  type CrmActivity,
-  type CrmActivityInput,
-  type CrmActivityOptions,
-  type CrmActivityPage,
-} from "@substrate/contracts/crm/activity";
+  recordActivityInput,
+  recordActivityOptions,
+  type RecordActivity,
+  type RecordActivityInput,
+  type RecordActivityOptions,
+  type RecordActivityPage,
+} from "@substrate/contracts/activity";
 
-import { actors } from "../../../core/actors/schema";
-import { requireAppEnabled } from "../../../core/apps/access";
-import { user } from "../../../core/authentication/schema";
-import { RepositoryContext, type EntityAccess } from "../../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../../errors";
-import { crmActivityEvents } from "../activity.schema";
-import { crmActorView, joinCrmActorPerson } from "./actor-views";
+import { actors } from "../../core/actors/schema";
+import { user } from "../../core/authentication/schema";
+import { RepositoryContext, type EntityAccess } from "../../core/repository-context";
+import { AccessDeniedError, ValidationError } from "../../errors";
+import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
+import { recordActivityEvents } from "./record-activity.schema";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 
-export async function recordCrmActivity(
+export async function recordActivity(
   ctx: RepositoryContext,
-  input: CrmActivityInput,
+  input: RecordActivityInput,
   access?: Pick<EntityAccess, "entity">,
 ) {
-  const [event] = await recordCrmActivities(ctx, [input], access ? [access] : []);
+  const [event] = await recordActivities(ctx, [input], access ? [access] : []);
   return event!;
 }
 
-export async function recordCrmActivities(
+export async function recordActivities(
   ctx: RepositoryContext,
-  inputs: CrmActivityInput[],
+  inputs: RecordActivityInput[],
   verified: Pick<EntityAccess, "entity">[] = [],
 ) {
   const values = inputs.map((input) => {
-    const parsed = crmActivityInput.safeParse(input);
+    const parsed = recordActivityInput.safeParse(input);
     if (!parsed.success) throw new ValidationError("Invalid CRM activity.");
     return parsed.data;
   });
@@ -67,64 +66,67 @@ export async function recordCrmActivities(
       relatedEntityId: value.relatedEntityId,
     };
   });
-  return ctx.db.insert(crmActivityEvents).values(rows).returning({ id: crmActivityEvents.id });
+  return ctx.db
+    .insert(recordActivityEvents)
+    .values(rows)
+    .returning({ id: recordActivityEvents.id });
 }
 
-export async function listCrmActivity(
+export async function listRecordActivity(
   ctx: RepositoryContext,
   entityId: string,
-  options: CrmActivityOptions = {},
-): Promise<CrmActivityPage> {
-  await requireAppEnabled(ctx, "crm");
-  const parsed = crmActivityOptions.safeParse(options);
+  options: RecordActivityOptions = {},
+  entityTypes: readonly string[] = ["account", "contact", "deal"],
+): Promise<RecordActivityPage> {
+  const parsed = recordActivityOptions.safeParse(options);
   if (!parsed.success) throw new ValidationError("Invalid CRM activity cursor or limit.");
+  // Access checks the record's app: accounts and deals need CRM; contacts are core.
   const { entity } = await ctx.requireAccess(entityId, "view");
-  if (!["account", "contact", "deal"].includes(entity.entityType))
-    throw new ValidationError("Choose a CRM record.");
+  if (!entityTypes.includes(entity.entityType)) throw new ValidationError("Choose a CRM record.");
   const { before, limit = 50 } = parsed.data;
   const events = ctx.db
     .select({
-      id: crmActivityEvents.id,
-      entityId: crmActivityEvents.entityId,
-      action: crmActivityEvents.action,
-      changedFields: crmActivityEvents.changedFields,
-      relatedEntityId: crmActivityEvents.relatedEntityId,
-      createdAt: crmActivityEvents.createdAt,
-      cursorCreatedAt: sql<string>`to_char(${crmActivityEvents.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      id: recordActivityEvents.id,
+      entityId: recordActivityEvents.entityId,
+      action: recordActivityEvents.action,
+      changedFields: recordActivityEvents.changedFields,
+      relatedEntityId: recordActivityEvents.relatedEntityId,
+      createdAt: recordActivityEvents.createdAt,
+      cursorCreatedAt: sql<string>`to_char(${recordActivityEvents.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       actorType: actors.type,
       personName: user.name,
     })
-    .from(crmActivityEvents)
+    .from(recordActivityEvents)
     .innerJoin(
       actors,
       and(
-        eq(actors.organizationId, crmActivityEvents.organizationId),
-        eq(actors.entityId, crmActivityEvents.actorEntityId),
+        eq(actors.organizationId, recordActivityEvents.organizationId),
+        eq(actors.entityId, recordActivityEvents.actorEntityId),
       ),
     )
     .$dynamic();
   const rows = await joinCrmActorPerson(events)
     .where(
       and(
-        eq(crmActivityEvents.organizationId, ctx.scope.organizationId),
-        eq(crmActivityEvents.entityId, entityId),
-        ctx.readable(crmActivityEvents.entityId),
+        eq(recordActivityEvents.organizationId, ctx.scope.organizationId),
+        eq(recordActivityEvents.entityId, entityId),
+        ctx.readable(recordActivityEvents.entityId),
         or(
-          isNull(crmActivityEvents.relatedEntityId),
-          ctx.readable(crmActivityEvents.relatedEntityId),
+          isNull(recordActivityEvents.relatedEntityId),
+          ctx.readable(recordActivityEvents.relatedEntityId),
         ),
         before
-          ? sql`(${crmActivityEvents.createdAt}, ${crmActivityEvents.id}) < (${before.createdAt}::timestamptz, ${before.id}::uuid)`
+          ? sql`(${recordActivityEvents.createdAt}, ${recordActivityEvents.id}) < (${before.createdAt}::timestamptz, ${before.id}::uuid)`
           : undefined,
       ),
     )
-    .orderBy(desc(crmActivityEvents.createdAt), desc(crmActivityEvents.id))
+    .orderBy(desc(recordActivityEvents.createdAt), desc(recordActivityEvents.id))
     .limit(limit + 1);
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
   return {
     items: visible.map((row) => {
-      const item: CrmActivity = {
+      const item: RecordActivity = {
         id: row.id,
         entityId: row.entityId,
         action: row.action,

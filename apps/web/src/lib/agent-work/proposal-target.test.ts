@@ -79,7 +79,6 @@ const project: ProposalProject = {
 
 const lookups: ProposalLookups = {
   organizationId: "org",
-  crmEnabled: true,
   label: (entry) => labels.get(entry) ?? null,
   project: (projectId) => (projectId === ids.launch ? project : null),
 };
@@ -341,14 +340,6 @@ describe("CRM calls", () => {
     expect(contact).toMatchObject({
       record: { access: "visible", label: "Ada Park", link: { to: "/contacts" } },
     });
-  });
-
-  test("a contact opens in Interactions when CRM is off", () => {
-    const contact = proposalTarget(call("archive_contact", { entityId: ids.ada, archived: true }), {
-      ...lookups,
-      crmEnabled: false,
-    });
-    expect(contact).toMatchObject({ record: { link: { to: "/interactions" } } });
   });
 
   test("a record of another kind than the call names is hidden", () => {

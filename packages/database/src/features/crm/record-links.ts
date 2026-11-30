@@ -4,9 +4,9 @@ import { contacts } from "../../core/contacts/schema";
 import { linkRepository } from "../../core/links/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { contextTargetsOf } from "../context/target-page";
 import { archivedRecordMessage } from "./access/record-access";
-import { recordCrmActivity } from "./activity/activity";
 import { crmAccounts, crmDeals } from "./schema";
 import { and, eq } from "drizzle-orm";
 
@@ -61,7 +61,7 @@ export function crmRecordLinks(context: RepositoryContext) {
             audience: realtimeKeys.entity(ctx.scope.organizationId, id),
             domain: "context",
           });
-        await recordCrmActivity(ctx, {
+        await recordActivity(ctx, {
           entityId:
             access.entity.entityType === "contact_interaction"
               ? access.entity.accessEntityId

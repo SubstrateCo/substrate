@@ -2,7 +2,7 @@ import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
-export const crmActivityActions = [
+export const recordActivityActions = [
   "created",
   "updated",
   "stage_changed",
@@ -21,7 +21,7 @@ export const crmActivityActions = [
   "restored",
 ] as const;
 
-export const crmActivityFields = [
+export const recordActivityFields = [
   "name",
   "website",
   "domain",
@@ -56,21 +56,21 @@ export const crmActivityFields = [
   "sharing",
 ] as const;
 
-export const crmActivityInput = z.strictObject({
+export const recordActivityInput = z.strictObject({
   entityId: z.uuid(),
-  action: z.enum(crmActivityActions),
-  changedFields: z.array(z.enum(crmActivityFields)).max(crmActivityFields.length).optional(),
+  action: z.enum(recordActivityActions),
+  changedFields: z.array(z.enum(recordActivityFields)).max(recordActivityFields.length).optional(),
   relatedEntityId: z.uuid().optional(),
 });
-export const crmActivityCursor = z.strictObject({
+export const recordActivityCursor = z.strictObject({
   createdAt: utcTimestamp,
   id: z.uuid(),
 });
-export const crmActivityOptions = z.strictObject({
+export const recordActivityOptions = z.strictObject({
   limit: z.number().int().min(1).max(100).optional(),
-  before: crmActivityCursor.optional(),
+  before: recordActivityCursor.optional(),
 });
-export const crmActivityList = z
+export const recordActivityList = z
   .object({
     organizationId,
     entityId: z.uuid(),
@@ -83,16 +83,19 @@ export const crmActivityList = z
     "Supply both activity cursor fields.",
   );
 
-export type CrmActivityInput = z.infer<typeof crmActivityInput>;
-export type CrmActivityOptions = z.infer<typeof crmActivityOptions>;
-export type CrmActivityCursor = z.infer<typeof crmActivityCursor>;
-export type CrmActivity = {
+export type RecordActivityInput = z.infer<typeof recordActivityInput>;
+export type RecordActivityOptions = z.infer<typeof recordActivityOptions>;
+export type RecordActivityCursor = z.infer<typeof recordActivityCursor>;
+export type RecordActivity = {
   id: string;
   entityId: string;
-  action: (typeof crmActivityActions)[number];
-  changedFields: (typeof crmActivityFields)[number][];
+  action: (typeof recordActivityActions)[number];
+  changedFields: (typeof recordActivityFields)[number][];
   createdAt: string;
   actor: { type: "human" | "agent"; displayName: string };
   relatedEntityId?: string;
 };
-export type CrmActivityPage = { items: CrmActivity[]; nextCursor: CrmActivityCursor | null };
+export type RecordActivityPage = {
+  items: RecordActivity[];
+  nextCursor: RecordActivityCursor | null;
+};

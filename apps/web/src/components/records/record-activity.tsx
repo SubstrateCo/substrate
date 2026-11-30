@@ -8,13 +8,19 @@ import { PendingButton } from "@/components/feedback/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import { resourceState } from "@/lib/resource-state";
-import { crmActivityOptions } from "@/queries/crm/activity";
 import { useFirstPageOnLeave } from "@/queries/first-page";
+import { recordActivityOptions } from "@/queries/records/activity";
 import { Unlink } from "lucide-react";
 
-export function CrmActivity({ entityId }: { entityId: string }) {
+export function RecordActivity({
+  entityId,
+  contact = false,
+}: {
+  entityId: string;
+  contact?: boolean;
+}) {
   const { organizationId } = useWorkspaceScope();
-  const options = crmActivityOptions(organizationId, entityId);
+  const options = recordActivityOptions(organizationId, entityId, contact);
   const query = useInfiniteQuery(options);
   useFirstPageOnLeave(options.queryKey);
   const items = resourceState(query).data?.pages.flatMap((page) => page.items) ?? [];

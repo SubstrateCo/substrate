@@ -12,7 +12,7 @@ test("CRM writes refresh customer details, tasks, and related context only in th
     [...queryKeys.contacts("workspace"), "record", "person"],
     [...queryKeys.contactInteractions("workspace"), "person"],
     queryKeys.crmRecord("workspace", "deals", "deal"),
-    queryKeys.crmActivity("workspace", "deal"),
+    queryKeys.recordActivity("workspace", "deal"),
     queryKeys.related("workspace", "person"),
     queryKeys.project("workspace", "project"),
   ];

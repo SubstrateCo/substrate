@@ -7,7 +7,15 @@ async function setApps(actor: Actor, calendar: boolean) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: actor.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", ...(calendar ? ["calendar"] : [])],
+      enabledApps: [
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "tasks",
+        "crm",
+        ...(calendar ? ["calendar"] : []),
+      ],
     },
   });
   expect(response.ok(), "The fixture sets the organization's apps").toBe(true);

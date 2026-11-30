@@ -3,9 +3,9 @@ import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
+import { recordActivities } from "../activity/record-activity";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { mcpCrmTools } from "../mcp/crm";
-import { crmActivityEvents } from "./activity.schema";
-import { recordCrmActivities } from "./activity/activity";
 import { requireDealRelations } from "./deals/deal-relations";
 import { expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";
@@ -194,12 +194,12 @@ test("CRM activities record many rows with one access lookup and one insert", as
   const account = await a.crm.createAccount({ name: "Customer" });
   const tracked = recordQueries();
   const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  expect(await recordCrmActivities(ctx, [])).toEqual([]);
+  expect(await recordActivities(ctx, [])).toEqual([]);
   expect(tracked.queries).toEqual([]);
-  await recordCrmActivities(ctx, [{ entityId: contact.entityId, action: "updated" }]);
+  await recordActivities(ctx, [{ entityId: contact.entityId, action: "updated" }]);
   const singleCount = tracked.queries.length;
   tracked.queries.length = 0;
-  const written = await recordCrmActivities(ctx, [
+  const written = await recordActivities(ctx, [
     {
       entityId: contact.entityId,
       action: "context_linked",
@@ -213,10 +213,10 @@ test("CRM activities record many rows with one access lookup and one insert", as
   expect(tracked.queries.length).toBe(singleCount);
   const rows = await f.db
     .select()
-    .from(crmActivityEvents)
+    .from(recordActivityEvents)
     .where(
       inArray(
-        crmActivityEvents.id,
+        recordActivityEvents.id,
         written.map((row) => row.id),
       ),
     );
@@ -242,7 +242,7 @@ test("CRM activities record many rows with one access lookup and one insert", as
   const hidden = await a.crm.createAccount({ name: "Hidden" });
   await a.crm.share(account.entityId, f.bob, "view");
   const bob = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
-  const count = async () => (await f.db.select().from(crmActivityEvents)).length;
+  const count = async () => (await f.db.select().from(recordActivityEvents)).length;
   const total = await count();
   for (const inputs of [
     [{ entityId: crypto.randomUUID(), action: "updated" as const }],
@@ -266,20 +266,20 @@ test("CRM activities record many rows with one access lookup and one insert", as
       },
     ],
   ])
-    expect(await rejection(recordCrmActivities(bob, inputs))).toMatchObject({
+    expect(await rejection(recordActivities(bob, inputs))).toMatchObject({
       name: "AccessDeniedError",
     });
   const project = await ctx.createEntity("project");
   expect(
     await rejection(
-      recordCrmActivities(ctx, [
+      recordActivities(ctx, [
         { entityId: contact.entityId, action: "updated" },
         { entityId: project.entityId, action: "updated" },
       ]),
     ),
   ).toMatchObject({ name: "ValidationError" });
   expect(await count()).toBe(total);
-  await recordCrmActivities(bob, [
+  await recordActivities(bob, [
     { entityId: contact.entityId, action: "updated" },
     { entityId: account.entityId, action: "context_linked", relatedEntityId: contact.entityId },
   ]);
@@ -296,7 +296,8 @@ test("affiliation changes write paired activity in one insert", async () => {
     actorEntityId: f.alice,
   });
   const inserts = () =>
-    tracked.queries.filter((query) => query.startsWith('insert into "crm_activity_events"')).length;
+    tracked.queries.filter((query) => query.startsWith('insert into "record_activity_events"'))
+      .length;
   await repos.crm.setAffiliation({
     contactEntityId: contact.entityId,
     accountEntityId: account.entityId,

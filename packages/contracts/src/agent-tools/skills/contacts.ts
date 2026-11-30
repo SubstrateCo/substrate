@@ -29,6 +29,12 @@ export const contactsSkill: HarnessSkill = {
 - Do not invent email addresses, phone numbers or customer claims, and do not guess a relationship to a message author.
 - Archive or restore a contact with \`archive_contact\` only when your owner asks. An archived contact takes no new interactions.
 
+## Create a contact from a message
+
+- When a message names or describes a new person, such as a lead posted in a channel, use \`create_contact_from_message\` with the real messageId and the stated name, email and phone. It keeps the message as the contact's source; creating the contact and pasting the message does not.
+- A contact is not the message's author unless the message says so. Message access is not consent to copy its contents: record only the facts your owner asked for or approved.
+- Everyone in the workspace can read contacts. Set consentToContactAudience when your owner asked for this contact in this turn, or after they approved its fields. Set associate when your owner also wants the discussion linked.
+
 ## Interactions
 
 - Historical customer contact is an interaction; future work is a task. An internal note or completed task is not automatically a customer touch.
@@ -36,6 +42,7 @@ export const contactsSkill: HarnessSkill = {
 - A call, meeting or note that your owner tells you about is a manual interaction. Record it with \`create_interaction\` at once; their request is the approval. Record the occurrence time your owner gave, in their time zone.
 - Use \`update_interaction\` to correct an interaction. It changes only the fields you supply. You can change the kind and times only of a manual interaction; a meeting or a published message keeps them. To move an interaction to another contact, delete it and record it again.
 - Use \`delete_interaction\` only when your owner asks; it waits for your owner's approval.
+- Call \`list_activity\` with a contact to see who changed it and when. That is internal change history, not contact with the person: a profile edit is not a call or a meeting.
 - Manual interactions record observed facts and occurrence time. Do not disguise a private-message summary as a manual interaction to bypass source publication controls.
 - Before publishing source-derived text that your owner did not ask you to record, ask your owner to approve the exact summary and its audience: everyone in the workspace can read contacts and retain that summary after source access is removed. Use \`publish_interaction\` with messageId to preserve structured provenance, and set consentToContactAudience only after that approval. This is different from linking a message, which does not copy its text.
 - Use \`attach_message\` with the contact or interaction to associate a discussion without copying its contents. Use \`detach_message\` only to remove that manual association; it does not delete a published interaction or its provenance.

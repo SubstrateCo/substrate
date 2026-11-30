@@ -5,6 +5,7 @@ import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
+import { messageEntityReferences } from "../context/schema";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -77,6 +78,42 @@ test("contacts and interactions work without the CRM app, and accounts say why t
   expect(await rejection(call("list_interactions", { entityId: northwind }))).toBeInstanceOf(
     AppDisabledError,
   );
+  expect(
+    (await call("list_activity", { entityId: ada })).items.map((item) => item.action),
+  ).toContain("created");
+  expect(await rejection(call("list_activity", { entityId: northwind }))).toBeInstanceOf(
+    AppDisabledError,
+  );
+});
+
+test("a contact created from a message keeps its source and details while CRM is off", async () => {
+  const { call, crmOff } = await tools();
+  const { reply } = await contextConversation(f);
+  await crmOff();
+  const input = {
+    requestId: crypto.randomUUID(),
+    messageId: reply.id,
+    consentToContactAudience: true,
+    associate: true,
+    displayName: "Ada Park",
+    email: "ada@example.com",
+  };
+  const created = await call("create_contact_from_message", input);
+  expect(created.record).toMatchObject({
+    profile: { displayName: "Ada Park" },
+    identifiers: [{ type: "email", value: "ada@example.com" }],
+  });
+  const references = await f.db
+    .select({
+      entityId: messageEntityReferences.entityId,
+      purpose: messageEntityReferences.purpose,
+    })
+    .from(messageEntityReferences)
+    .where(eq(messageEntityReferences.messageId, reply.id));
+  expect(references.map((row) => row.purpose).sort()).toEqual(["association", "source"]);
+  expect(references.every((row) => row.entityId === created.entityId)).toBe(true);
+  expect((await call("create_contact_from_message", input)).entityId).toBe(created.entityId);
+  expect((await call("list_contacts", { search: "Ada" })).items).toHaveLength(1);
 });
 
 test("an archived contact takes no new interaction until it is restored", async () => {

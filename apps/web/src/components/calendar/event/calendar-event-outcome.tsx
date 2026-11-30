@@ -6,10 +6,9 @@ import { useId } from "react";
 
 import { InteractionLink } from "@/components/interactions/interaction-link";
 import { RecordSection } from "@/components/layout/record-section";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { meetingOutcomeSummary } from "@/lib/calendar/labels";
-import { calendarSettingsLink, personLink } from "@/lib/navigation/record-links";
+import { calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { CircleCheck, CircleSlash, Clock, Hourglass } from "lucide-react";
 
@@ -31,7 +30,6 @@ export function CalendarEventOutcome({
 }) {
   const { organizationId } = useWorkspaceScope();
   const id = useId();
-  const crmEnabled = useOrganizationApps().enabled("crm");
   const { title, description } = meetingOutcomeSummary(outcome, kind);
   const Icon = icons[outcome.state];
   return (
@@ -68,7 +66,7 @@ export function CalendarEventOutcome({
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm last:pb-0"
               >
                 <Link
-                  {...personLink(organizationId, interaction.contactEntityId, crmEnabled)}
+                  {...contactLink(organizationId, interaction.contactEntityId)}
                   className="min-w-0 truncate font-medium underline-offset-4 hover:underline"
                 >
                   {interaction.contactName}

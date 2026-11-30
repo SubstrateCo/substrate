@@ -47,7 +47,7 @@ test("records are archived and restored through approvals, and the receipt names
     await approve("archive_contact", { entityId: ada.entityId, archived: true }),
   ).toMatchObject({
     status: "executed",
-    receipt: { kind: "crm", entityType: "contact", id: ada.entityId },
+    receipt: { kind: "contact", id: ada.entityId },
   });
   const [contact] = await f.db.select().from(contacts).where(eq(contacts.entityId, ada.entityId));
   expect(contact?.archivedAt).not.toBeNull();

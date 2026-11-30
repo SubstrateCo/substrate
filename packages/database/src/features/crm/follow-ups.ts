@@ -9,9 +9,9 @@ import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { taskRepository } from "../tasks/repository";
 import { tasks } from "../tasks/tasks.schema";
-import { recordCrmActivity } from "./activity/activity";
 import { crmAccounts, crmDeals } from "./schema";
 import { and, asc, eq, notInArray, or } from "drizzle-orm";
 
@@ -97,7 +97,7 @@ export async function createFollowUp(
       audience: realtimeKeys.entity(scope.organizationId, input.entityId),
       domain: "context",
     });
-    await recordCrmActivity(ctx, {
+    await recordActivity(ctx, {
       entityId: activityEntityId,
       action: "follow_up_created",
       relatedEntityId: task.entityId,

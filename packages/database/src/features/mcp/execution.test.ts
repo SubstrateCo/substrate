@@ -12,11 +12,6 @@ import { organizationApps } from "../../core/apps/schema";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
 import { AccessDeniedError, AppDisabledError, ConflictError } from "../../errors";
-import { crmActivityEvents } from "../../features/crm/activity.schema";
-import { crmStages } from "../../features/crm/schema";
-import { crmSettings } from "../../features/crm/settings.schema";
-import { agentToolRequests } from "../../features/mcp/schema";
-import { createMessagingService } from "../../features/messaging/service";
 import {
   actors,
   entities,
@@ -39,7 +34,12 @@ import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { insertTurn, type TurnSpec } from "../../testing/turns";
+import { recordActivityEvents } from "../activity/record-activity.schema";
+import { crmStages } from "../crm/schema";
+import { crmSettings } from "../crm/settings.schema";
+import { createMessagingService } from "../messaging/service";
 import { executeAgentTool as executeRawTool } from "./execution";
+import { agentToolRequests } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -327,17 +327,16 @@ test("CRM message creation preserves agent-authored provenance and replays the c
   expect((await call("list_crm_records", { kind: "account" })).items).toHaveLength(1);
 });
 
-test("CRM message creation replay requires current source access", async () => {
+test("contact message creation replay requires current source access", async () => {
   const { call } = await fixture();
   const { reply, conversation } = await contextConversation(f);
   const input = {
-    kind: "contact",
-    fields: { displayName: "Buyer" },
+    displayName: "Buyer",
     messageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
+    consentToContactAudience: true,
   };
-  await call("create_crm_from_message", input);
+  await call("create_contact_from_message", input);
   await f.db
     .update(messagingParticipants)
     .set({ leftAt: new Date() })
@@ -347,7 +346,9 @@ test("CRM message creation replay requires current source access", async () => {
         eq(messagingParticipants.actorEntityId, f.alice),
       ),
     );
-  expect(await rejection(call("create_crm_from_message", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_contact_from_message", input))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
 });
 
@@ -525,8 +526,8 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
   expect(account.record.ownerActorEntityId).toBe(f.alice);
   const events = await f.db
     .select()
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.entityId, account.record.entityId));
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.entityId, account.record.entityId));
   expect(events).toMatchObject([{ action: "created", actorEntityId: actor.entityId }]);
   await f
     .forActor(f.alice)
@@ -551,7 +552,7 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
     await executeAgentTool(
       f.db,
       { organizationId: f.orgA, userId: "bob", actorEntityId: coworkerActor.entityId },
-      "list_crm_activity",
+      "list_activity",
       { entityId: account.record.entityId },
       turn,
     )
@@ -579,12 +580,12 @@ test("CRM MCP contact wrappers record agent activity once per actual edit", asyn
   await call("update_contact", update);
   const rows = await f.db
     .select()
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.entityId, contact.record.entityId));
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.entityId, contact.record.entityId));
   expect(rows).toHaveLength(2);
   expect(rows.every((row) => row.actorEntityId === actor.entityId)).toBe(true);
   expect(rows.find((row) => row.action === "updated")?.changedFields).toEqual(["displayName"]);
-  const activity = await call("list_crm_activity", { entityId: contact.record.entityId });
+  const activity = await call("list_activity", { entityId: contact.record.entityId });
   expect(activity.items.map((row) => row.action).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "created",
     "updated",

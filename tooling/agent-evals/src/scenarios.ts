@@ -38,7 +38,15 @@ export const scenarios: Scenario[] = [
     apps: ["tables"],
     budget: 6,
     setup: async (world) => {
-      await world.owner.organizations.updateApps(["messages", "agents", "tasks", "crm", "tables"]);
+      await world.owner.organizations.updateApps([
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "tasks",
+        "crm",
+        "tables",
+      ]);
     },
     steps: [
       {

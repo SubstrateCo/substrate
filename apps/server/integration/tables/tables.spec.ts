@@ -28,7 +28,15 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
       headers: { origin: appOrigin },
       data: {
         organizationId: owner.organizationId,
-        enabledApps: ["messages", "agents", "tasks", "crm", ...(enabled ? ["tables"] : [])],
+        enabledApps: [
+          "messages",
+          "contacts",
+          "interactions",
+          "agents",
+          "tasks",
+          "crm",
+          ...(enabled ? ["tables"] : []),
+        ],
       },
     });
   await result(await apps(true));

@@ -7,7 +7,7 @@ import { contactInteractionRepository } from "../../../core/contacts/interaction
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { recordCrmActivity } from "../../crm/activity/activity";
+import { recordActivity } from "../../activity/record-activity";
 import { presentInteraction } from "../../crm/activity/actor-views";
 import { requireMessage } from "../../messaging/access";
 import { messageEntityReferences } from "../schema";
@@ -87,7 +87,7 @@ export async function publishInteraction(
       createdByActorEntityId: scope.actorEntityId,
     });
     await ctx.touch(value.contactEntityId);
-    await recordCrmActivity(ctx, {
+    await recordActivity(ctx, {
       entityId: value.contactEntityId,
       action: "interaction_created",
       relatedEntityId: entity.entityId,

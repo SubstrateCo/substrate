@@ -147,6 +147,12 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     async create_contact(_, previous) {
       await contacts().requireContact(previous.record.entityId);
     },
+    async create_contact_from_message(value, previous) {
+      const { conversation, message } = await requireMessage(tx, identity, value.messageId);
+      if (message.deletedAt || conversation.organizationId !== identity.organizationId)
+        throw new AccessDeniedError();
+      await contacts().requireContact(previous.entityId);
+    },
     async update_contact(value) {
       await contacts().requireContact(value.entityId);
     },
@@ -288,6 +294,14 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
       const current = await crm().fromMessageView(previous);
       // SAFETY: rebuild the current public projection, then cross the same output boundary.
       result = definition.output.parse(JSON.parse(JSON.stringify(current))) as McpOutput<K>;
+    }
+    if (tool === "create_contact_from_message") {
+      const previous = mcpTools.create_contact_from_message.output.parse(result);
+      const record = await contacts().get({ entityId: previous.entityId });
+      // SAFETY: the current contact crosses the same tool-specific output schema as a new result.
+      result = definition.output.parse(
+        JSON.parse(JSON.stringify({ entityId: previous.entityId, record: record.record })),
+      ) as McpOutput<K>;
     }
     if (tool === "create_crm_follow_up") {
       const previous = mcpTools.create_crm_follow_up.output.parse(result);
