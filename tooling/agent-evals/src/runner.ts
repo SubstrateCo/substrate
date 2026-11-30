@@ -12,7 +12,11 @@ import {
   type TurnContext,
 } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
-import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import {
+  mcpTools,
+  type McpToolName,
+  type ServerToolName,
+} from "@substrate/contracts/agent-tools/tools";
 import type { AgentSourceMessage, EnvelopeItem } from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
 import type { AppId } from "@substrate/contracts/apps";
@@ -49,7 +53,7 @@ export interface ModelTarget {
 }
 
 interface ToolCallRecord {
-  tool: string;
+  tool: McpToolName;
   input: WorkspaceApiRequest["input"];
   ok: boolean;
   code?: string;
@@ -60,6 +64,7 @@ interface ToolCallRecord {
 
 interface TurnRecord {
   envelope: string;
+  replyPlace?: HostTurn["session"]["origin"];
   status: string;
   error?: string;
   usage?: Usage;
@@ -167,7 +172,7 @@ export async function runScenario(
     };
     let calls: ToolCallRecord[] = [];
     const record_ = async (
-      tool: string,
+      tool: McpToolName,
       input: WorkspaceApiRequest["input"],
       work: () => Promise<WorkspaceApiResult>,
     ) => {
@@ -308,6 +313,10 @@ export async function runScenario(
       calls = [];
       const turnRecord: TurnRecord = {
         envelope,
+        replyPlace:
+          turn.kind === "unattended"
+            ? (session.destination ?? session.origin)
+            : (session.origin ?? session.destination),
         status: "failed",
         ms: 0,
         calls,

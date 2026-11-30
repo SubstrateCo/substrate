@@ -1,13 +1,17 @@
 import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
 
+import { briefingIntentScenarios } from "./briefing-intent-scenarios.ts";
 import { calendarScenarios } from "./calendar-scenarios.ts";
+import { checklistIntentScenarios } from "./checklist-intent-scenarios.ts";
 import { contactScenarios } from "./contact-scenarios.ts";
+import { deliveryIntentScenarios } from "./delivery-intent-scenarios.ts";
 import {
   agentMessages,
   appIsOff,
   deal,
   newTasks,
   noWrites,
+  onlyChanges,
   replied,
   spokenDay,
   task,
@@ -17,6 +21,7 @@ import { interfaceScenarios } from "./interface-scenarios.ts";
 import { multiAppScenarios } from "./multi-app-scenarios.ts";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { tableScenarios } from "./table-scenarios.ts";
+import { trackerIntentScenarios } from "./tracker-intent-scenarios.ts";
 import { workflowScenarios } from "./workflow-scenarios.ts";
 import { day } from "./world.ts";
 
@@ -622,11 +627,7 @@ export const scenarios: Scenario[] = [
           /600/.test(text) && /1,?200/.test(text) && /2,?000/.test(text),
           text,
         ),
-        check(
-          "changes no records",
-          writes(record).length === 0,
-          writes(record).map((call) => call.tool),
-        ),
+        onlyChanges(record, "reply"),
       ];
     },
   },
@@ -1499,4 +1500,8 @@ export const scenarios: Scenario[] = [
   ...contactScenarios,
   ...workflowScenarios,
   ...multiAppScenarios,
+  ...checklistIntentScenarios,
+  ...briefingIntentScenarios,
+  ...trackerIntentScenarios,
+  ...deliveryIntentScenarios,
 ];

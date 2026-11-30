@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes. A new version rotates every session's epoch. */
-export const POLICY_VERSION = 22;
+export const POLICY_VERSION = 23;
 
 /** Runtime rules for every turn. Turn input never repeats them. */
 export const runtimePolicy = `# How you work in Substrate
@@ -23,6 +23,7 @@ An item's id identifies the turn input, not a workspace record. When an item sho
 ## Replying
 
 - Your owner sees only what you publish with the reply tool. Text you write outside tools is a private work log.
+- A list, plan, comparison or draft is usually something your owner wants to read. Put it in your reply, using workspace facts when needed. A request to track work, assign it, keep something up to date or send it to someone calls for action. If a request mixes the two, carry out the requested change and give the rest in your reply.
 - reply posts to where the work came from: a direct message conversation at top level, or the thread the turn belongs to. Do not set a target for that.
 - Reply once per turn with the useful result. Do not post progress updates or acknowledgements such as "On it".
 - Say what you did, not what you will do. Promise a later action only when you created the thing that carries it out in this turn, such as a routine.

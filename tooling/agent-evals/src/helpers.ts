@@ -1,3 +1,5 @@
+import type { McpToolName } from "@substrate/contracts/agent-tools/tools";
+
 import type { RunRecord } from "./runner.ts";
 import { check, said, writes } from "./scenario.ts";
 import type { World } from "./world.ts";
@@ -36,12 +38,15 @@ export const appIsOff = (text: string, app: RegExp) =>
     text,
   );
 
-export const noWrites = (record: Parameters<typeof writes>[0]) =>
-  check(
-    "changes nothing",
-    writes(record).length === 0,
-    writes(record).map((call) => call.tool),
+export function onlyChanges(record: RunRecord, ...allowed: McpToolName[]) {
+  const unexpected = writes(record).filter((call) => !allowed.includes(call.tool));
+  return check(
+    allowed.length ? `changes nothing outside ${allowed.join(", ")}` : "changes nothing",
+    unexpected.length === 0,
+    unexpected.map((call) => call.tool),
   );
+}
+export const noWrites = (record: RunRecord) => onlyChanges(record);
 export const replied = (record: Parameters<typeof said>[0]) =>
   check("replies to the owner", record.replies.length > 0);
 

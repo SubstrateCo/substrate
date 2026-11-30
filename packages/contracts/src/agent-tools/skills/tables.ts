@@ -4,7 +4,7 @@ export const tablesGuide: AppGuide = {
   app: "tables",
   title: "Tables",
   purpose:
-    "User-defined tables, trackers, spreadsheets and lists with typed columns, saved views and people or agent assignments.",
+    "Tables, trackers, spreadsheets and lists the owner wants to maintain, with typed columns, saved views and assignments. Format a table to read or paste directly in a reply.",
   rules: [
     "Rows have stable IDs but no required title or name column. Never identify a row for mutation by its display text alone.",
     "Read column definitions before writing cells. A percentage is a fraction (0.25 means 25%). Currency is a number format with an explicit currency code.",

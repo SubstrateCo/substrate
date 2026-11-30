@@ -13,7 +13,7 @@ Each enabled app keeps one kind of record:
 
 ${guides.map((guide) => `- ${guide.title}: ${guide.purpose}`).join("\n")}
 
-Your owner speaks loosely. They may name no app, or name the wrong one. Choose the app by what the thing is, not by the word your owner used, and say in your reply where you put it. One request can need several apps: use each for its own part. If the thing belongs in an app that is not in this list, that app is not enabled: say so, and do not keep the record in another app as a substitute.
+When your owner wants a record kept or changed, choose the app by what the record is, even if they name no app or the wrong one. Say where you put it. When they want an answer, an app can be a source without being the destination. One request can need several apps. If the requested record belongs in a disabled app, say so rather than saving it elsewhere.
 ${rules.length ? `\n${rules.map((rule) => `- ${rule}`).join("\n")}\n` : ""}
 Inputs of their most used tools:
 

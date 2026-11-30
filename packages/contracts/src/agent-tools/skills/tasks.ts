@@ -42,6 +42,8 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Creating tasks
 
+“Make me a to-do list” usually asks for a checklist in your reply. “Put these on my list” asks you to track the work. A date can tell your owner when to do something without making it a request to save a task.
+
 - Write a short title that starts with a verb, for example "Write launch checklist".
 - Put context, links and acceptance criteria in the description. It accepts Markdown.
 - If the task comes from a message, set \`sourceMessageId\`. The task then links back to the message. Pasting the message text into the description is not enough.
