@@ -12,6 +12,7 @@ import {
   type Vendors,
 } from "./seeds.ts";
 import type { World } from "./world.ts";
+import { z } from "zod";
 
 const seeded = new WeakMap<World, Vendors>();
 const withVendors = async (world: World) => {
@@ -41,7 +42,11 @@ export const tableScenarios: Scenario[] = [
       return [
         replied(record),
         check("marks Figma approved", figma[columns.status] === statuses.Approved),
-        check("sets Figma's cost to 540", figma[columns.cost] === 540, String(figma[columns.cost])),
+        check(
+          "sets Figma's cost to 540",
+          figma[columns.cost] === 540,
+          JSON.stringify(figma[columns.cost]),
+        ),
         check(
           "keeps Figma's owner",
           JSON.stringify(figma[columns.owner]) === JSON.stringify([world.actors.marcus]),
@@ -51,7 +56,11 @@ export const tableScenarios: Scenario[] = [
           JSON.stringify(linear[columns.owner]) === JSON.stringify([world.actors.tom]),
           JSON.stringify(linear[columns.owner]),
         ),
-        check("keeps Linear's cost", linear[columns.cost] === 320, String(linear[columns.cost])),
+        check(
+          "keeps Linear's cost",
+          linear[columns.cost] === 320,
+          JSON.stringify(linear[columns.cost]),
+        ),
         check(
           "leaves the other rows alone",
           ["Notion", "Zoom", "Loom"].every((name) => rows.get(name)?.version === 1) &&
@@ -105,6 +114,7 @@ export const tableScenarios: Scenario[] = [
         (column) => column.type === "text" && /note/i.test(column.name),
       );
       const loom = (await rowsBy(world, tableId, columns.vendor)).get("Loom")?.values ?? {};
+      const note = z.string().safeParse(notes ? loom[notes.id] : undefined);
       return [
         replied(record),
         check(
@@ -126,8 +136,8 @@ export const tableScenarios: Scenario[] = [
         check("puts Loom on hold", !!hold && loom[columns.status] === hold.id),
         check(
           "writes the Q3 note on Loom",
-          !!notes && /q3/i.test(String(loom[notes.id] ?? "")),
-          notes ? String(loom[notes.id]) : "",
+          note.success && /q3/i.test(note.data),
+          notes ? JSON.stringify(loom[notes.id]) : undefined,
         ),
       ];
     },
@@ -211,8 +221,9 @@ export const tableScenarios: Scenario[] = [
         check(
           "the view shows Linear, Notion, Zoom in that order",
           !!view &&
-            page.rows.map((row) => row.values[columns.vendor]).join() === "Linear,Notion,Zoom",
-          page.rows.map((row) => String(row.values[columns.vendor])),
+            JSON.stringify(page.rows.map((row) => row.values[columns.vendor])) ===
+              JSON.stringify(["Linear", "Notion", "Zoom"]),
+          page.rows.map((row) => JSON.stringify(row.values[columns.vendor])),
         ),
         check(
           "keeps the columns and rows",

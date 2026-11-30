@@ -387,7 +387,10 @@ export async function seedVendors(world: World) {
     }),
   });
   const rows: Record<string, string> = {};
-  for (const row of made.rows) rows[String(row.values[columns.vendor])] = row.entityId;
+  for (const row of made.rows) {
+    const vendor = z.string().parse(row.values[columns.vendor]);
+    rows[vendor] = row.entityId;
+  }
   return { tableId: table.entityId, columns, statuses, rows };
 }
 export type Vendors = Awaited<ReturnType<typeof seedVendors>>;
@@ -395,7 +398,12 @@ export type Vendors = Awaited<ReturnType<typeof seedVendors>>;
 /** The rows of a table by the text of one column, as the owner reads them. */
 export async function rowsBy(world: World, tableId: string, columnId: string) {
   const page = await world.owner.tables.query({ tableId, filters: [], sort: null, limit: 100 });
-  return new Map(page.rows.map((row) => [String(row.values[columnId] ?? ""), row]));
+  return new Map(
+    page.rows.map((row) => {
+      const text = z.string().parse(row.values[columnId]);
+      return [text, row];
+    }),
+  );
 }
 
 /** Creates the Pipeline overview interface: one metric with the value of the open deals. */
@@ -517,3 +525,4 @@ export async function seedDuplicateElena(world: World) {
   });
   return created.entityId;
 }
+import { z } from "zod";

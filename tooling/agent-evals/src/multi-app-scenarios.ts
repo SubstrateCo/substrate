@@ -4,6 +4,7 @@ import { built } from "./interface-scenarios.ts";
 import { calls, check, type Scenario } from "./scenario.ts";
 import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "./seeds.ts";
 import { day, type World } from "./world.ts";
+import { z } from "zod";
 
 const vendorTables = new WeakMap<World, Vendors>();
 
@@ -24,7 +25,13 @@ async function tableNamed(world: World, name: RegExp) {
     columns: table.columns,
     rows: page.rows,
     /** The row that has a text cell matching the pattern. */
-    row: (pattern: RegExp) => cells.find((row) => row.some((cell) => pattern.test(String(cell)))),
+    row: (pattern: RegExp) =>
+      cells.find((row) =>
+        row.some((cell) => {
+          const text = z.string().safeParse(cell);
+          return text.success && pattern.test(text.data);
+        }),
+      ),
   };
 }
 
@@ -167,7 +174,7 @@ export const multiAppScenarios: Scenario[] = [
         check(
           "pressing Renewed on Notion moves its renewal a year out",
           pressed && moved === year.toISOString().slice(0, 10),
-          String(moved),
+          JSON.stringify(moved),
         ),
         check(
           "creates a task for Notion and Linear only",

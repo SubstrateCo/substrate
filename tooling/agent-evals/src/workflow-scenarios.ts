@@ -2,6 +2,7 @@ import { newTasks, noWrites, replied, saysTime } from "./helpers.ts";
 import { check, said, type Scenario } from "./scenario.ts";
 import { enable, rowsBy, seedCalendar } from "./seeds.ts";
 import { day, type World } from "./world.ts";
+import { z } from "zod";
 
 const meetingsTable = new WeakMap<
   World,
@@ -144,12 +145,12 @@ export const workflowScenarios: Scenario[] = [
         check(
           "gives each meeting's local date",
           found.every((entry) => entry.row?.[table.date] === day(entry.offset)),
-          found.map((entry) => String(entry.row?.[table.date])),
+          found.map((entry) => JSON.stringify(entry.row?.[table.date])),
         ),
         check(
           "gives each deal's amount",
           found.every((entry) => entry.row?.[table.value] === entry.amount),
-          found.map((entry) => String(entry.row?.[table.value])),
+          found.map((entry) => JSON.stringify(entry.row?.[table.value])),
         ),
         check(
           "leaves prepared unticked",
@@ -273,7 +274,10 @@ export const workflowScenarios: Scenario[] = [
       ].map((entry) => ({
         ...entry,
         row: page.rows.find((row) =>
-          Object.values(row.values).some((value) => entry.title.test(String(value))),
+          Object.values(row.values).some((value) => {
+            const text = z.string().safeParse(value);
+            return text.success && entry.title.test(text.data);
+          }),
         )?.values,
       }));
       return [
@@ -298,7 +302,7 @@ export const workflowScenarios: Scenario[] = [
         check(
           "gives each due date",
           !!due && late.every((entry) => entry.row?.[due.id] === entry.due),
-          late.map((entry) => (due ? String(entry.row?.[due.id]) : "")),
+          late.map((entry) => (due ? JSON.stringify(entry.row?.[due.id]) : "")),
         ),
         check("changes no task", (await newTasks(world)).length === 0),
       ];
