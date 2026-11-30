@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "lightningcss": "1.33.0",
-    "oxfmt": "^0.79.0",
+    "oxfmt": "catalog:tooling",
     "tailwindcss": "4.3.4"
   },
   "devDependencies": {

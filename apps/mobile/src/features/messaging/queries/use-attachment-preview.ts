@@ -17,10 +17,12 @@ export function useAttachmentPreview(target: MessageAttachmentTarget, enabled: b
     let active = true;
     let pending = previews.get(key);
     if (!pending) {
+      // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `target` is a new object each render.
       pending = attachmentPreview(target);
       previews.set(key, pending);
       pending.catch(() => previews.delete(key));
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- Reset the preview while a new request or retry is pending.
     setState({ loading: true });
     pending.then(
       (uri) => active && setState({ uri, loading: false }),
