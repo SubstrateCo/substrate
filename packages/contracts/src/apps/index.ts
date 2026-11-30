@@ -3,8 +3,7 @@ import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const optionalAppIds = ["tasks", "crm", "calendar", "tables", "interfaces"] as const;
-export const organizationOptionalAppIds = optionalAppIds;
-export type OrganizationOptionalAppId = (typeof organizationOptionalAppIds)[number];
+export type OrganizationOptionalAppId = (typeof optionalAppIds)[number];
 export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>
   optionalAppIds.some((app) => app === id);
@@ -12,7 +11,7 @@ export const isOptionalApp = (id: string): id is OptionalAppId =>
 export const coreAppIds = ["messages", "contacts", "interactions", "agents"] as const;
 export const appIds = [...coreAppIds, ...optionalAppIds] as const;
 export type AppId = (typeof appIds)[number];
-export const organizationAppIds = [...coreAppIds, ...organizationOptionalAppIds] as const;
+export const organizationAppIds = [...coreAppIds, ...optionalAppIds] as const;
 export type OrganizationAppId = (typeof organizationAppIds)[number];
 
 export interface AppSettings {

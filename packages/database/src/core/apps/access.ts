@@ -1,6 +1,5 @@
 import {
   coreAppIds,
-  organizationOptionalAppIds,
   optionalAppIds,
   type AppId,
   type OptionalAppId,
@@ -19,7 +18,7 @@ export async function enabledApps(context: RepositoryContext): Promise<AppId[]> 
       and(
         eq(organizationApps.organizationId, context.scope.organizationId),
         eq(organizationApps.enabled, true),
-        inArray(organizationApps.appId, organizationOptionalAppIds),
+        inArray(organizationApps.appId, optionalAppIds),
       ),
     );
   return [...coreAppIds, ...optionalAppIds.filter((app) => rows.some((row) => row.appId === app))];

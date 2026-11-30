@@ -14,7 +14,7 @@ import { recordSource, type ReadMessage } from "../source";
 import { recordInteractionCreated } from "./interaction-activity";
 
 /** Where an interaction came from. Each origin keeps its own provenance. */
-export type InteractionSource =
+type InteractionSource =
   | { origin: "manual" }
   /** A summary of a message, which stays the interaction's source. */
   | { origin: "message_publication"; read: ReadMessage }

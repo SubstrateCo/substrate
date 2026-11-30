@@ -25,7 +25,7 @@ import {
 } from "drizzle-orm";
 
 /** Joins an interaction to its participants. */
-export const participantOf = (interaction: typeof contactInteractions) =>
+const participantOf = (interaction: typeof contactInteractions) =>
   and(
     eq(interactionParticipants.organizationId, interaction.organizationId),
     eq(interactionParticipants.interactionEntityId, interaction.entityId),

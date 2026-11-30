@@ -47,7 +47,7 @@ export interface RecordAdapter {
 }
 
 /** The query text, and the same text as a word-prefix `tsquery`. */
-export interface ContentQuery {
+interface ContentQuery {
   text: string;
   words: SQL;
 }

@@ -1,8 +1,4 @@
-import {
-  organizationOptionalAppIds,
-  updateApps,
-  type AppSettings,
-} from "@substrate/contracts/apps";
+import { optionalAppIds, updateApps, type AppSettings } from "@substrate/contracts/apps";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -43,9 +39,7 @@ export function appRepository(context: RepositoryContext, identity: SessionIdent
       });
       if (!parsed.success) throw new ValidationError("Invalid app settings.");
       const values = sql.join(
-        organizationOptionalAppIds.map(
-          (appId) => sql`(${appId}::text, ${apps.includes(appId)}::boolean)`,
-        ),
+        optionalAppIds.map((appId) => sql`(${appId}::text, ${apps.includes(appId)}::boolean)`),
         sql`, `,
       );
       const written = await context.db.execute(sql`

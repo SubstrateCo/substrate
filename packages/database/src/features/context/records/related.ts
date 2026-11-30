@@ -24,8 +24,8 @@ import { recordAdapter } from "./adapters";
 import { and, desc, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-export type RelatedDirection = "none" | "outgoing" | "incoming";
-export type MessagePurpose = "source" | "mention" | "association" | "discussion";
+type RelatedDirection = "none" | "outgoing" | "incoming";
+type MessagePurpose = "source" | "mention" | "association" | "discussion";
 
 /** A record related to another one, as its reader may see it. */
 export interface RelatedRecord {
@@ -345,6 +345,3 @@ export async function related(
   ]);
   return { structure, links, messages };
 }
-
-export type RelatedContext = Awaited<ReturnType<typeof related>>;
-export type RelatedMessage = NonNullable<RelatedContext["messages"]>["items"][number];

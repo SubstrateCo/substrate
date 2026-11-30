@@ -10,7 +10,7 @@ export const fileTextPage = 20_000;
  * Where a file is attached. A file ID alone grants nothing: every read checks access to the
  * message or record the file is attached to.
  */
-export const fileLocator = z
+const fileLocator = z
   .discriminatedUnion("type", [
     z.object({ type: z.literal("message_attachment"), messageId: id, attachmentId: id }).strict(),
     z.object({ type: z.literal("record_attachment"), recordId: id, attachmentId: id }).strict(),

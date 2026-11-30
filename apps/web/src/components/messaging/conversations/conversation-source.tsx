@@ -16,7 +16,7 @@ import { dealOptions } from "@/queries/crm/options";
 const linkClassName =
   "underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground";
 
-export function RecordSheetLink({ children }: { children: string }) {
+function RecordSheetLink({ children }: { children: string }) {
   return (
     <Link
       to="/messages"

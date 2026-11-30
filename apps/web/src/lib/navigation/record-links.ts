@@ -42,7 +42,7 @@ export function recordLink(organizationId: string, record: RecordTarget): Record
 }
 
 /** Open a temporary record without losing the current app's location or filters. */
-export function recordOverlayLink(organizationId: string, entityId: string) {
+function recordOverlayLink(organizationId: string, entityId: string) {
   return linkOptions({
     to: ".",
     search: (previous) => ({

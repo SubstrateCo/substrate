@@ -8,14 +8,14 @@ const opensAsRecord = (type: EntityType): type is ContextTargetType =>
   contextTargetTypes.some((target) => target === type);
 
 /** Opens a record of any type that an agent created or changed. */
-export function agentRecordLink(organizationId: string, entityType: EntityType, entityId: string) {
+function agentRecordLink(organizationId: string, entityType: EntityType, entityId: string) {
   return opensAsRecord(entityType)
     ? recordLink(organizationId, { entityType, entityId })
     : undefined;
 }
 
 /** The lowercase noun for one record of the type, such as "task". */
-export function recordNoun(entityType: EntityType) {
+function recordNoun(entityType: EntityType) {
   return recordTypes[entityType].label.toLowerCase();
 }
 

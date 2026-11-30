@@ -44,7 +44,7 @@ export function recordListKey(
 }
 
 /** Existing detail keys, gathered here so record hints use the same keys as their reads. */
-export function recordDetailKey(
+function recordDetailKey(
   organizationId: string,
   entityType: EntityType,
   entityId: string,

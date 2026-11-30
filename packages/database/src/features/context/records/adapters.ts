@@ -18,7 +18,7 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 /**
  * Each record type's adapter. A new entity type does not compile until its domain adds one.
  */
-export const recordAdapters = {
+const recordAdapters = {
   ...taskRecordAdapters,
   ...contactRecordAdapters,
   ...crmRecordAdapters,

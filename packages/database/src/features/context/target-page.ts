@@ -8,7 +8,6 @@ import {
 import { displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError } from "../../errors";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 type ContextTarget<T extends ContextTargetType> = {
@@ -18,12 +17,7 @@ type ContextTarget<T extends ContextTargetType> = {
   location: string | null;
 };
 
-/** Every record a context view shows as related, including the meetings a reader can open. */
-export function requireReadableTargetPage(ctx: RepositoryContext, entityIds: string[]) {
-  return targetPage<ContextTargetType>(ctx, entityIds, contextTargetTypes);
-}
-
-/** requireReadableTargetPage without the failure: records the reader cannot open are left out. */
+/** Related records the reader can open, including meetings. Records they cannot open are left out. */
 export function readableTargetsOf(ctx: RepositoryContext, entityIds: string[]) {
   return targetRows<ContextTargetType>(ctx, entityIds, contextTargetTypes);
 }
@@ -31,16 +25,6 @@ export function readableTargetsOf(ctx: RepositoryContext, entityIds: string[]) {
 /** Linkable records the reader can open. Records they cannot open are left out. */
 export function contextTargetsOf(ctx: RepositoryContext, entityIds: string[]) {
   return targetRows<ContextEntityType>(ctx, entityIds, contextEntityTypes);
-}
-
-async function targetPage<T extends ContextTargetType>(
-  ctx: RepositoryContext,
-  entityIds: string[],
-  types: readonly T[],
-): Promise<Map<string, ContextTarget<T>>> {
-  const rows = await targetRows(ctx, entityIds, types);
-  if (rows.size !== new Set(entityIds).size) throw new AccessDeniedError();
-  return rows;
 }
 
 async function targetRows<T extends ContextTargetType>(

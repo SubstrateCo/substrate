@@ -19,7 +19,7 @@ import { crmRepository } from "../crm/repository";
 import { linkSummary } from "./links";
 import { z } from "zod";
 
-export function requireDialable(value: string, countryCode: string | undefined) {
+function requireDialable(value: string, countryCode: string | undefined) {
   if (!countryCode && !value.trim().startsWith("+"))
     throw new ValidationError(
       "This phone number has no country. Set the two-letter country code, such as US, or write the number with its + country prefix.",

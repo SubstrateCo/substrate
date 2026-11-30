@@ -10,7 +10,7 @@ import { taskResult, projectResult } from "./tasks.ts";
 import { z } from "zod";
 
 /** Domain detail schemas also describe the results of writes in their apps. */
-export const recordDetails = {
+const recordDetails = {
   task: taskResult,
   project: projectResult,
   contact: contactRecordDetail,
