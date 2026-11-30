@@ -23,6 +23,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { useCursorPages } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -193,7 +194,7 @@ export function TablePane({
           </>
         }
       />
-      <div className="flex flex-wrap items-center gap-2">
+      <PageToolbar>
         <NativeSelect
           aria-label="Saved view"
           value={viewId}
@@ -305,7 +306,7 @@ export function TablePane({
             </div>
           </PopoverContent>
         </Popover>
-      </div>
+      </PageToolbar>
       <FilterBar
         fields={tableFilterFields(table.columns, actors).filter(
           (field) => !additional.some((filter) => filter.fieldId === field.id),

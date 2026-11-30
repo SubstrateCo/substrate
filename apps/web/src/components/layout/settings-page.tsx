@@ -1,29 +1,16 @@
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { cn } from "cn";
 
-export function SettingsContent({
-  inset = false,
-  className,
-  children,
-}: {
-  inset?: boolean;
-  className?: string;
-  children?: ReactNode;
-}) {
-  const column = (
+export function SettingsContent({ children }: { children?: ReactNode }) {
+  return (
     <div
       data-slot="settings-content"
-      className={cn(
-        "@container/content mx-auto w-full max-w-4xl min-w-0 space-y-4 sm:space-y-6",
-        className,
-      )}
+      className="@container/content w-full min-w-0 space-y-4 sm:space-y-6"
     >
       {children}
     </div>
   );
-  return inset ? <div className="min-w-0 p-4 sm:p-6">{column}</div> : column;
 }
 
 export function SettingsPanel({

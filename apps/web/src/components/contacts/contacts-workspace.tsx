@@ -1,18 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import { CompanyDetail } from "./company-detail";
 import { ContactDetail } from "./contact-detail";
-import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
-import {
-  PageContent,
-  PageLayout,
-  PageSidebar,
-  PageSidebarContent,
-  PageSidebarHeader,
-  SidebarNav,
-} from "@/components/layout/page-layout";
+import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/page-sheet";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { RecordCollection } from "@/components/records/record-collection";
@@ -53,44 +45,21 @@ export function ContactsWorkspace({
     to: "/contacts" as const,
     search: { workspaceId: organizationId, section: value },
   });
-  const renderMobileHeader = (actions?: ReactNode) => (
-    <MobileSectionNav
-      label="Contacts sections"
-      current={sections.find((item) => item.value === section)!.label}
-      actions={actions}
-      items={sections.map(({ value, label, icon: Icon }) => ({
-        key: value,
-        label,
-        icon: <Icon aria-hidden="true" />,
-        link: link(value),
-        current: section === value,
-      }))}
-    />
-  );
   const companies = section === "companies";
   return (
     <PageLayout id="contacts" aria-label="Contacts">
-      <PageSidebar aria-label="Contacts" mobileNavigation={[]}>
-        <PageSidebarHeader title="Contacts" />
-        <PageSidebarContent>
-          <SidebarNav
-            label="Contacts"
-            items={sections.map(({ value, label, icon }) => ({
-              key: value,
-              label,
-              icon,
-              link: link(value),
-              current: section === value,
-            }))}
-          />
-        </PageSidebarContent>
-      </PageSidebar>
+      <SectionSidebar
+        title="Contacts"
+        items={sections.map(({ value, label, icon }) => ({
+          key: value,
+          label,
+          icon,
+          link: link(value),
+          current: section === value,
+        }))}
+      />
       <PageContent className="@container">
-        <RecordCollection
-          key={section}
-          kind={companies ? "companies" : "contacts"}
-          renderMobileHeader={renderMobileHeader}
-        />
+        <RecordCollection key={section} kind={companies ? "companies" : "contacts"} />
       </PageContent>
       <PageSheet
         open={!!recordId}

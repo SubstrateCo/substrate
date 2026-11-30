@@ -1,12 +1,28 @@
 import type { ComponentProps } from "react";
 
 import { panelId, usePageLayout } from "./page-layout-context";
+import { PageBody } from "@/components/layout/page-layout/page-body";
 import { ResizablePanel } from "@/components/ui/resizable";
 import { cn } from "cn";
 
 const minWidth = 320;
 
-export function PageContent({ className, ...props }: ComponentProps<"div">) {
+type PageContentProps = ComponentProps<"div"> &
+  (
+    | ({ variant: "page" | "pane" } & Omit<ComponentProps<typeof PageBody>, "children" | "variant">)
+    | { variant?: "layout"; width?: never; scroll?: never; header?: never; footer?: never }
+  );
+
+export function PageContent({
+  variant = "layout",
+  width,
+  scroll,
+  header,
+  footer,
+  className,
+  children,
+  ...props
+}: PageContentProps) {
   const layout = usePageLayout("PageContent");
   const covered = layout.hasAside && layout.asideCovers;
   return (
@@ -27,7 +43,15 @@ export function PageContent({ className, ...props }: ComponentProps<"div">) {
           className,
         )}
         {...props}
-      />
+      >
+        {variant !== "layout" ? (
+          <PageBody variant={variant} width={width} scroll={scroll} header={header} footer={footer}>
+            {children}
+          </PageBody>
+        ) : (
+          children
+        )}
+      </div>
     </ResizablePanel>
   );
 }

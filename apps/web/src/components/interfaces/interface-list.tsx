@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { PageSection, PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
 import { Timestamp } from "@/components/time/timestamp";
 import { Input } from "@/components/ui/input";
 import {
@@ -47,8 +48,8 @@ export function InterfaceList({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <PageSection>
+      <PageToolbar>
         <Input
           type="search"
           aria-label="Search interfaces"
@@ -57,10 +58,12 @@ export function InterfaceList({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <span className="ml-auto text-xs text-muted-foreground">
-          {interfaces.length} {interfaces.length === 1 ? "interface" : "interfaces"}
-        </span>
-      </div>
+        <PageToolbarActions>
+          <span className="text-xs text-muted-foreground">
+            {interfaces.length} {interfaces.length === 1 ? "interface" : "interfaces"}
+          </span>
+        </PageToolbarActions>
+      </PageToolbar>
       {matches.length ? (
         <ul aria-label="Interfaces" className="grid gap-2">
           {matches.map((item) => (
@@ -92,6 +95,6 @@ export function InterfaceList({
           description="Try a different name or keyword."
         />
       )}
-    </div>
+    </PageSection>
   );
 }

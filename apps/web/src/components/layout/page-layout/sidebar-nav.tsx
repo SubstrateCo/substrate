@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 
-type SidebarNavItem = {
+export type SidebarNavItem = {
   key: string;
   label: string;
   icon: LucideIcon;

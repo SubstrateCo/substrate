@@ -18,7 +18,7 @@ import { UnsavedDraftsProvider } from "@/components/feedback/unsaved-drafts";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
+import { PageBody, PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
 import { SettingsContent } from "@/components/layout/settings-page";
 import { ProjectLoading } from "@/components/tasks/projects/project-loading";
 import { Button } from "@/components/ui/button";
@@ -109,31 +109,38 @@ function ProjectPaneContent({
           }}
           className="min-h-0 min-w-0 flex-1"
         >
-          <div className="flex min-h-0 flex-1 flex-col">
-            <ProjectHeaderLayout>
-              <ProjectPaneHeader
-                project={detail.project}
-                actions={headerActions}
-                newTaskButton={newTaskButton}
-                onCreateTask={canEdit ? panel.create : undefined}
-              />
-              <ProjectTabLayout>
-                <TabsList variant="line">
-                  {projectTabs.map(({ value, label }) => (
-                    <TabsTrigger key={value} value={value} className="flex-none">
-                      {label}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </ProjectTabLayout>
-            </ProjectHeaderLayout>
-            {state === "stale" && (
-              <StaleNotice
-                className="border-b px-6 py-2"
-                title="This project may be out of date."
-              />
-            )}
-            {notice && <div className="px-6 pt-4">{notice}</div>}
+          <PageBody
+            variant="pane"
+            scroll="content"
+            header={
+              <>
+                <ProjectHeaderLayout>
+                  <ProjectPaneHeader
+                    project={detail.project}
+                    actions={headerActions}
+                    newTaskButton={newTaskButton}
+                    onCreateTask={canEdit ? panel.create : undefined}
+                  />
+                  <ProjectTabLayout>
+                    <TabsList variant="line">
+                      {projectTabs.map(({ value, label }) => (
+                        <TabsTrigger key={value} value={value} className="flex-none">
+                          {label}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </ProjectTabLayout>
+                </ProjectHeaderLayout>
+                {state === "stale" && (
+                  <StaleNotice
+                    className="border-b px-6 py-2"
+                    title="This project may be out of date."
+                  />
+                )}
+                {notice && <div className="px-6 pt-4">{notice}</div>}
+              </>
+            }
+          >
             <TabsContent
               value="tasks"
               forceMount
@@ -167,18 +174,20 @@ function ProjectPaneContent({
                 }
               />
             </TabsContent>
-            <TabsContent value="discussions" className="min-h-0 overflow-y-auto">
-              <div className="flex min-h-full flex-col p-6">{renderContext(detail)}</div>
+            <TabsContent value="discussions" className="flex min-h-0 flex-col">
+              <PageBody scroll="body">{renderContext(detail)}</PageBody>
             </TabsContent>
             <TabsContent
               value="settings"
               forceMount
               hidden={tab !== "settings"}
-              className="min-h-0 overflow-y-auto"
+              className="min-h-0"
             >
-              <SettingsContent inset>{renderSettings(detail)}</SettingsContent>
+              <PageBody width="reading">
+                <SettingsContent>{renderSettings(detail)}</SettingsContent>
+              </PageBody>
             </TabsContent>
-          </div>
+          </PageBody>
         </Tabs>
       </PageContent>
       <TaskSheet

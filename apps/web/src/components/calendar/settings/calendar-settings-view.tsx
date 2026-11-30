@@ -13,6 +13,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { FormMessage } from "@/components/feedback/form-message";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PendingButton } from "@/components/feedback/pending-button";
+import { PageBody } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { providerLabels } from "@/lib/calendar/labels";
@@ -23,14 +24,14 @@ const syncMinutes = calendarSyncIntervalMs / 60_000;
 /** Scrolls the settings column inside the Calendar app's content pane. */
 export function CalendarSettingsFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+    <PageBody width="reading">
       <SettingsPanel
         title="Calendar settings"
         description="Connect your calendars and choose which meetings create contacts and interactions."
       >
         {children}
       </SettingsPanel>
-    </div>
+    </PageBody>
   );
 }
 

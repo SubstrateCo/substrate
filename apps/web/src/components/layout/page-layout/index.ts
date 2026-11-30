@@ -1,6 +1,8 @@
 export { PageAside } from "./page-aside";
 export { MobileBackButton } from "./mobile-back-button";
 export { PageContent } from "./page-content";
+export { PageBody, PageSection, PageToolbar, PageToolbarActions } from "./page-body";
+export { SectionSidebar } from "./section-sidebar";
 export { PageLayout } from "./page-layout";
 export { useAsideCovers, useMobileSectionActions } from "./page-layout-context";
 export {

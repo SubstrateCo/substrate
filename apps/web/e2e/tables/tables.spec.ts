@@ -416,6 +416,50 @@ test("source messages show the table and exact row, and row details link back", 
   await expect(rowLink).toBeFocused();
 });
 
+test("the table page keeps stale data but hides the grid and row sheet after access is lost", async ({
+  account,
+  client,
+}) => {
+  const fixture = await seeded(account, 1);
+  const user = await client(account);
+  await visit(user, undefined, "/tables", {
+    tableId: fixture.table.entityId,
+    rowId: fixture.row.entityId,
+  });
+  const heading = user.page.getByRole("heading", { name: fixture.table.name, exact: true });
+  const sheet = user.page.getByRole("dialog", { name: "Table row", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(sheet).toBeVisible();
+  let status = 500;
+  await user.page.route("**/api/v1/tables/table?*", (route) =>
+    route.fulfill({
+      status,
+      json: {
+        success: false,
+        error: { code: status === 500 ? "INTERNAL_ERROR" : "FORBIDDEN", message: "Unavailable" },
+      },
+    }),
+  );
+  await write(account, {
+    action: "updateTable",
+    tableId: fixture.table.entityId,
+    requestId: randomUUID(),
+    expectedSchemaVersion: 1,
+    name: fixture.table.name,
+  });
+  await expect(user.page.getByText("Could not refresh table", { exact: true })).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(sheet).toBeVisible();
+  status = 403;
+  await user.page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(user.page.getByText("Table unavailable", { exact: true })).toBeVisible();
+  await expect(heading).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(user.page.getByRole("button", { name: "New row", exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: "All tables", exact: true })).toBeVisible();
+});
+
 test("row details keep data after a failed refresh, but redact it after access is lost", async ({
   account,
   client,

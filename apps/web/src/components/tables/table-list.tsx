@@ -37,15 +37,11 @@ export function TableList({
   organizationId,
   tables,
   loading,
-  error,
-  onRetry,
   onCreate,
 }: {
   organizationId: string;
   tables: TableListRow[];
   loading: boolean;
-  error: Error | null;
-  onRetry: () => void;
   onCreate: () => void;
 }) {
   const columns = useMemo(() => listColumns(organizationId), [organizationId]);
@@ -57,9 +53,6 @@ export function TableList({
       getRowId={(table) => table.entityId}
       loading={loading}
       loadingMessage="Loading tables"
-      error={error}
-      onRetry={onRetry}
-      errorTitle="Could not load tables"
       empty={{
         icon: Table2,
         title: "No tables yet",

@@ -18,6 +18,7 @@ import { TaskListItem, TaskListRowPreview } from "./task-list-item";
 import { TaskFilterLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { TaskStatusGroup } from "./task-status-group";
+import { PageBody } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { preferences, usePreference } from "@/lib/device-preferences";
@@ -69,38 +70,45 @@ export function TaskList({
   });
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-      {detail.tasks.length ? (
-        <TaskListToolbar
-          filters={filters}
-          onChange={setFilters}
-          assignees={assignees}
-          filtered={filtered}
-          shown={tasks.length}
-          total={detail.tasks.length}
-          viewControl={viewControl}
+      <PageBody
+        variant="pane"
+        scroll={view === "list" ? "body" : "content"}
+        header={
+          detail.tasks.length ? (
+            <TaskListToolbar
+              filters={filters}
+              onChange={setFilters}
+              assignees={assignees}
+              filtered={filtered}
+              shown={tasks.length}
+              total={detail.tasks.length}
+              viewControl={viewControl}
+            />
+          ) : (
+            viewControl && (
+              <TaskFilterLayout>
+                <div className="ml-auto">{viewControl}</div>
+              </TaskFilterLayout>
+            )
+          )
+        }
+      >
+        <TaskListBody
+          view={view}
+          empty={!detail.tasks.length}
+          noMatches={filtered && !tasks.length}
+          tasks={tasks}
+          cues={cues}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onCreate={onCreate}
+          onStatusChange={onStatusChange}
+          statusPending={statusPending}
+          collapsed={collapsed}
+          onToggle={(status, collapse) => sections.write({ ...collapsed, [status]: collapse })}
+          onClearFilters={() => setFilters(clearedFilters(filters))}
         />
-      ) : (
-        viewControl && (
-          <TaskFilterLayout>
-            <div className="ml-auto">{viewControl}</div>
-          </TaskFilterLayout>
-        )
-      )}
-      <TaskListBody
-        view={view}
-        empty={!detail.tasks.length}
-        noMatches={filtered && !tasks.length}
-        tasks={tasks}
-        cues={cues}
-        selectedId={selectedId}
-        onSelect={onSelect}
-        onCreate={onCreate}
-        onStatusChange={onStatusChange}
-        statusPending={statusPending}
-        collapsed={collapsed}
-        onToggle={(status, collapse) => sections.write({ ...collapsed, [status]: collapse })}
-        onClearFilters={() => setFilters(clearedFilters(filters))}
-      />
+      </PageBody>
     </section>
   );
 }
@@ -137,42 +145,38 @@ function TaskListBody({
 
 function NoMatchingTasks({ onClearFilters }: { onClearFilters: () => void }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <ContentNotice
-        icon={SearchX}
-        title="No matching tasks"
-        description="Try a different filter, or clear the filters to see every task."
-        action={
-          <Button variant="outline" onClick={onClearFilters}>
-            Clear filters
-          </Button>
-        }
-      />
-    </div>
+    <ContentNotice
+      icon={SearchX}
+      title="No matching tasks"
+      description="Try a different filter, or clear the filters to see every task."
+      action={
+        <Button variant="outline" onClick={onClearFilters}>
+          Clear filters
+        </Button>
+      }
+    />
   );
 }
 
 function EmptyProject({ onCreate }: { onCreate?: (status?: TaskStatus) => void }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <ContentNotice
-        icon={ListTodo}
-        title="No tasks yet"
-        description={
-          onCreate
-            ? "Break the project into tasks, then assign and schedule them."
-            : "Tasks appear here when a project editor creates them."
-        }
-        action={
-          onCreate && (
-            <Button onClick={() => onCreate()}>
-              <Plus aria-hidden />
-              New task
-            </Button>
-          )
-        }
-      />
-    </div>
+    <ContentNotice
+      icon={ListTodo}
+      title="No tasks yet"
+      description={
+        onCreate
+          ? "Break the project into tasks, then assign and schedule them."
+          : "Tasks appear here when a project editor creates them."
+      }
+      action={
+        onCreate && (
+          <Button onClick={() => onCreate()}>
+            <Plus aria-hidden />
+            New task
+          </Button>
+        )
+      }
+    />
   );
 }
 
@@ -235,7 +239,7 @@ function TaskStatusGroupRows({
     else tasksByStatus.set(task.status, [task]);
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+    <div className="pb-6">
       {taskStatusValues.map((status) => {
         const rows = tasksByStatus.get(status);
         const open = !collapsed[status];

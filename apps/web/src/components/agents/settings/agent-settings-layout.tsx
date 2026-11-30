@@ -2,7 +2,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { SidebarNav } from "@/components/layout/page-layout";
+import { PageBody, SidebarNav } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,11 +81,11 @@ export function AgentSettingsLayout({
             />
           </div>
         </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 [&_[data-slot=settings-content]]:mx-0">
+        <PageBody width="reading">
           <SettingsPanel title={title} description={description}>
             {children}
           </SettingsPanel>
-        </div>
+        </PageBody>
       </div>
     </section>
   );

@@ -8,6 +8,7 @@ import { PipelineSettings, PipelineSettingsLoading } from "./pipeline-settings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { SelectField, SelectFieldLoading } from "@/components/forms/select-field";
+import { PageBody } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
@@ -39,7 +40,7 @@ export function CrmSettings() {
   const currency = draft ? draft.currency : (state.data?.defaultCurrency ?? null);
   const dirty = !!state.data && currency !== state.data.defaultCurrency;
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+    <PageBody width="reading">
       <SettingsPanel
         title="CRM settings"
         description="Manage your sales pipeline and defaults for new deals."
@@ -125,7 +126,7 @@ export function CrmSettings() {
           {(stages) => <PipelineSettings stages={stages} canEdit={canEdit} />}
         </CrmResourceBoundary>
       </SettingsPanel>
-    </div>
+    </PageBody>
   );
 }
 

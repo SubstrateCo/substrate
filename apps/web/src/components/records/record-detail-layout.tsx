@@ -6,6 +6,7 @@ import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
 import { MoreActionsTrigger } from "@/components/layout/more-actions-trigger";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageBody } from "@/components/layout/page-layout";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
 import { usePageSheet } from "@/components/layout/page-sheet-context";
 import { PropertyList } from "@/components/layout/record-section";
@@ -183,17 +184,15 @@ function RecordPageLayout({
     </>
   );
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto max-w-4xl space-y-6">
-        {loadingLabel ? (
-          <RecordLoadingStatus label={loadingLabel} className="space-y-6">
-            {page}
-          </RecordLoadingStatus>
-        ) : (
-          page
-        )}
-      </div>
-    </div>
+    <PageBody width="reading">
+      {loadingLabel ? (
+        <RecordLoadingStatus label={loadingLabel} className="space-y-6">
+          {page}
+        </RecordLoadingStatus>
+      ) : (
+        page
+      )}
+    </PageBody>
   );
 }
 

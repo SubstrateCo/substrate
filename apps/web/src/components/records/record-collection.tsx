@@ -10,7 +10,15 @@ import { RecordList, type CrmListRow } from "./record-list";
 import { CrmResourceBoundary } from "./record-resource-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
+import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
+import {
+  PageBody,
+  PageSection,
+  PageToolbar,
+  PageToolbarActions,
+  useMobileSectionActions,
+} from "@/components/layout/page-layout";
 import {
   archivedFromFilterValue,
   recordFilterValue,
@@ -30,7 +38,6 @@ import { dealsOptions, pipelineDealsOptions, crmSettingsOptions } from "@/querie
 import { useActiveStages } from "@/queries/crm/stages";
 import { keepPageWhileTurning } from "@/queries/page-turn";
 import { useRecordMutation } from "@/queries/records/mutations";
-import { cn } from "cn";
 import { Archive, Plus } from "lucide-react";
 
 const pageSize = 100;
@@ -140,16 +147,15 @@ function collectionRecords(
 
 export function RecordCollection({
   kind,
-  renderMobileHeader,
   renderPipeline,
   pipelineLoading,
 }: {
   kind: CrmKind;
-  renderMobileHeader?: (actions: ReactNode) => ReactNode;
   renderPipeline?: (props: RecordPipelineProps) => ReactNode;
   pipelineLoading?: ReactNode;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
+  const sectionActions = useMobileSectionActions();
   const { organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
@@ -222,93 +228,88 @@ export function RecordCollection({
     />
   );
   return (
-    <>
-      {mobile && renderMobileHeader?.(actions)}
-      <div
-        className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6",
-          showPipeline ? "overflow-hidden" : "overflow-y-auto",
-        )}
-      >
-        {mobile && renderMobileHeader ? (
+    <PageBody scroll={showPipeline ? "content" : "page"}>
+      {mobile && sectionActions ? (
+        <>
           <Heading level={1} variant="page" className="sr-only">
             {sectionLabels[kind]}
           </Heading>
-        ) : (
-          <RecordCollectionHeader kind={kind} actions={actions} />
-        )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="search"
-              aria-label={`Search ${kind}`}
-              placeholder={`Search ${kind}`}
-              className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                pages.reset();
-              }}
-            />
-            <FilterBar
-              fields={recordFilterFields}
-              value={recordFilterValue(archived)}
-              onValueChange={(value) => {
-                const next = archivedFromFilterValue(value);
-                if (next === archived) return;
-                setArchived(next);
-                pages.reset();
-              }}
-            />
-            {renderPipeline && kind === "deals" && (
-              <div className="ml-auto">
-                <SegmentedControl
-                  aria-label="Deal view"
-                  value={view}
-                  onValueChange={setView}
-                  options={[
-                    { value: "pipeline", label: "Pipeline" },
-                    { value: "list", label: "List" },
-                  ]}
-                />
-              </div>
-            )}
-          </div>
-          <CrmResourceBoundary
-            noun={kind}
-            state={resourceState({
-              data: shown.state.data,
-              error: shown.state.error ?? neededError,
-            })}
-            onRetry={() => {
-              void shown.query.refetch();
-              for (const query of needed) void query.refetch();
+          <MobileSectionActions>{actions}</MobileSectionActions>
+        </>
+      ) : (
+        <RecordCollectionHeader kind={kind} actions={actions} />
+      )}
+      <PageSection>
+        <PageToolbar>
+          <Input
+            type="search"
+            aria-label={`Search ${kind}`}
+            placeholder={`Search ${kind}`}
+            className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              pages.reset();
             }}
-            loading={shown.loading}
-          >
-            {() => shown.results}
-          </CrmResourceBoundary>
-        </div>
-        {creating && (
-          <RecordEditor
-            kind={kind}
-            defaultCurrency={resourceState(queries.settings).data?.defaultCurrency}
-            pending={mutation.isPending}
-            error={mutation.error}
-            onClose={() => setCreating(false)}
-            onSubmit={(write) =>
-              mutation.mutate(write, {
-                onSuccess: (result) => {
-                  setCreating(false);
-                  if ("entityId" in result)
-                    void navigate(directoryLink(organizationId, kind, result.entityId));
-                },
-              })
-            }
           />
-        )}
-      </div>
-    </>
+          <FilterBar
+            fields={recordFilterFields}
+            value={recordFilterValue(archived)}
+            onValueChange={(value) => {
+              const next = archivedFromFilterValue(value);
+              if (next === archived) return;
+              setArchived(next);
+              pages.reset();
+            }}
+          />
+          {renderPipeline && kind === "deals" && (
+            <PageToolbarActions>
+              <SegmentedControl
+                aria-label="Deal view"
+                value={view}
+                onValueChange={setView}
+                options={[
+                  { value: "pipeline", label: "Pipeline" },
+                  { value: "list", label: "List" },
+                ]}
+              />
+            </PageToolbarActions>
+          )}
+        </PageToolbar>
+        <CrmResourceBoundary
+          noun={kind}
+          state={resourceState({
+            data: shown.state.data,
+            error: shown.state.error ?? neededError,
+          })}
+          onRetry={() => {
+            void shown.query.refetch();
+            for (const query of needed) void query.refetch();
+          }}
+          loading={shown.loading}
+        >
+          {() => shown.results}
+        </CrmResourceBoundary>
+      </PageSection>
+      {creating && (
+        <RecordEditor
+          kind={kind}
+          defaultCurrency={resourceState(queries.settings).data?.defaultCurrency}
+          pending={mutation.isPending}
+          error={mutation.error}
+          onClose={() => setCreating(false)}
+          onSubmit={(write) =>
+            mutation.mutate(write, {
+              onSuccess: (result) => {
+                setCreating(false);
+                if ("entityId" in result)
+                  void navigate(directoryLink(organizationId, kind, result.entityId));
+              },
+            })
+          }
+        />
+      )}
+    </PageBody>
   );
 }
 

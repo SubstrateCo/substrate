@@ -164,12 +164,15 @@ function ConversationPaneLayout({
 }) {
   return (
     <PageLayout id="conversation" aria-label="Conversation">
-      <PageContent>
-        <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-          {header === undefined ? defaultHeader : header}
-          {children}
-          {composer && <div className="mt-auto shrink-0">{composer}</div>}
-        </section>
+      <PageContent
+        variant="pane"
+        scroll="content"
+        role="region"
+        aria-label={title}
+        header={header === undefined ? defaultHeader : header}
+        footer={composer}
+      >
+        {children}
       </PageContent>
       {thread}
       {sheet}

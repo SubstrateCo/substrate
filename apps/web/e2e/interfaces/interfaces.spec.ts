@@ -123,6 +123,57 @@ test("an interface runs its scripts on the device and writes through the viewer'
   expect(rows.rows.map((row) => Object.values(row.values))).toEqual([["Dark mode for exports"]]);
 });
 
+test("the interface page keeps stale content but removes it after access is lost", async ({
+  account,
+  client,
+}) => {
+  await enable(account);
+  const created = await interfaces<{ entityId: string }>(account, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Private dashboard",
+    definition: {
+      spec: {
+        root: "page",
+        elements: { page: { type: "Heading", props: { text: "Private results" } } },
+      },
+    },
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/interfaces", { interfaceId: created.entityId });
+  const content = user.page.getByRole("heading", { name: "Private results", exact: true });
+  await expect(content).toBeVisible();
+  let status = 500;
+  await user.page.route("**/api/v1/interfaces/interface?*", (route) =>
+    route.fulfill({
+      status,
+      json: {
+        success: false,
+        error: { code: status === 500 ? "INTERNAL_ERROR" : "FORBIDDEN", message: "Unavailable" },
+      },
+    }),
+  );
+  await interfaces(account, {
+    action: "updateInterface",
+    interfaceId: created.entityId,
+    requestId: randomUUID(),
+    expectedVersion: 1,
+    description: "Updated dashboard",
+  });
+  await expect(user.page.getByText("Could not refresh interface", { exact: true })).toBeVisible();
+  await expect(content).toBeVisible();
+  status = 403;
+  await user.page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(user.page.getByText("Interface unavailable", { exact: true })).toBeVisible();
+  await expect(content).toHaveCount(0);
+  await expect(
+    user.page.getByRole("heading", { name: "Private dashboard", exact: true }),
+  ).toHaveCount(0);
+  await expect(user.page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: "All interfaces", exact: true })).toBeVisible();
+});
+
 test("a script error is shown to the viewer with a way to try again", async ({
   account,
   client,
