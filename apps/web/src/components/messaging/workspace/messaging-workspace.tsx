@@ -132,6 +132,7 @@ export function MessagingWorkspace({
   const loading = conversations.isPending || selecting;
   return (
     <MessagingWorkspaceView
+      viewerId={userId}
       state={resource.status}
       conversations={sidebarConversations}
       selectedId={selected?.id}

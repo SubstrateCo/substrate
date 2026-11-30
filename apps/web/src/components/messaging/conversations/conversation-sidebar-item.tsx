@@ -2,6 +2,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationKindIcon } from "./conversation-kind-icon";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
@@ -54,11 +55,13 @@ export function ConversationSidebarLoadingRow() {
 
 export function ConversationSidebarItem({
   conversation,
+  viewerId,
   selected,
   onSelect,
   link,
 }: {
   conversation: Conversation;
+  viewerId: string;
   selected: boolean;
   onSelect: () => void;
   link: LinkProps;
@@ -72,7 +75,7 @@ export function ConversationSidebarItem({
         onClick={onSelect}
       >
         <SidebarItemContent
-          icon={<ConversationSidebarIcon conversation={conversation} />}
+          icon={<ConversationSidebarIcon conversation={conversation} viewerId={viewerId} />}
           title={conversationName(conversation)}
           unread={!!conversation.unreadCount}
         >
@@ -95,13 +98,27 @@ export function ConversationSidebarItem({
   );
 }
 
-function ConversationSidebarIcon({ conversation }: { conversation: Conversation }) {
+function ConversationSidebarIcon({
+  conversation,
+  viewerId,
+}: {
+  conversation: Conversation;
+  viewerId: string;
+}) {
   const agent =
     conversation.kind === "agent_dm"
       ? conversation.members.find((member) => member.type === "agent")
       : undefined;
   if (agent)
     return <AgentAvatarView avatar={agent.avatar} size="xs" ambient="off" className="-mx-0.5" />;
+  if (conversation.kind === "dm" || conversation.kind === "group")
+    return (
+      <ConversationAvatar
+        kind={conversation.kind}
+        members={conversation.members}
+        viewerId={viewerId}
+      />
+    );
   if (conversation.kind === "channel" && conversation.private)
     return (
       <ActionTooltip label="Private channel">

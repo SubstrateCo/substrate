@@ -3,6 +3,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useRef, type ReactNode } from "react";
 
 import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
+import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationKindIcon } from "./conversation-kind-icon";
 import { ConversationOrganizations } from "./conversation-organizations";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
@@ -129,8 +130,6 @@ export function ConversationHeader({
   renderMemberAction?: (member: HeaderMember) => ReactNode;
 }) {
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
-  const dmMembers = dm ? members.filter((member) => !viewerId || member.userId !== viewerId) : [];
-  const dmPartner = dmMembers.length === 1 ? dmMembers[0] : undefined;
   return (
     <PageHeader
       variant="pane"
@@ -145,8 +144,8 @@ export function ConversationHeader({
         )
       }
       icon={
-        dmPartner ? (
-          <ActorAvatar actor={actorIdentity(dmPartner)} />
+        visibility && visibility.kind !== "channel" && members.length > 0 ? (
+          <ConversationAvatar kind={visibility.kind} members={members} viewerId={viewerId} />
         ) : (
           visibility && <ConversationKindIcon {...visibility} />
         )

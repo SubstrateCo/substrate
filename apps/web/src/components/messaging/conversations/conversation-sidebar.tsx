@@ -30,6 +30,7 @@ function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
 
 export function ConversationSidebar({
   conversations,
+  viewerId,
   state,
   selectedId,
   onSelect,
@@ -38,6 +39,7 @@ export function ConversationSidebar({
   loading = false,
 }: {
   conversations: Conversation[];
+  viewerId: string;
   state: ResourceStatus;
   selectedId?: string;
   onSelect: (id: string) => void;
@@ -56,6 +58,7 @@ export function ConversationSidebar({
               key={section}
               section={section}
               conversations={conversations}
+              viewerId={viewerId}
               selectedId={selectedId}
               loading={loading}
               onSelect={onSelect}

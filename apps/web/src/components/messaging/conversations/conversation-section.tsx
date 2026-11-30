@@ -21,6 +21,7 @@ export type ConversationSectionActions = (section: "channel" | "dm") => ReactNod
 
 export function ConversationSection({
   section,
+  viewerId,
   conversations,
   selectedId,
   loading,
@@ -29,6 +30,7 @@ export function ConversationSection({
   renderSectionActions,
 }: {
   section: keyof typeof sectionLabels;
+  viewerId: string;
   conversations: Conversation[];
   selectedId?: string;
   loading: boolean;
@@ -63,6 +65,7 @@ export function ConversationSection({
           <div className="mt-0.5">
             <ConversationSidebarItem
               conversation={pinned}
+              viewerId={viewerId}
               selected
               onSelect={() => onSelect(pinned.id)}
               link={conversationLink(pinned.id)}
@@ -85,6 +88,7 @@ export function ConversationSection({
                 <ConversationSidebarItem
                   key={conversation.id}
                   conversation={conversation}
+                  viewerId={viewerId}
                   selected={selectedId === conversation.id}
                   onSelect={() => onSelect(conversation.id)}
                   link={conversationLink(conversation.id)}

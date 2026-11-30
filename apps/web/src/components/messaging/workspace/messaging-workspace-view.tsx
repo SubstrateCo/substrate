@@ -16,6 +16,7 @@ import type { ResourceStatus } from "@/lib/resource-state";
 
 export function MessagingWorkspace({
   conversations,
+  viewerId,
   selectedId,
   sidebarOpen,
   onSidebarOpenChange,
@@ -30,6 +31,7 @@ export function MessagingWorkspace({
   renderContent,
 }: {
   conversations: Conversation[];
+  viewerId: string;
   selectedId?: string;
   sidebarOpen: boolean;
   onSidebarOpenChange: (open: boolean) => void;
@@ -67,6 +69,7 @@ export function MessagingWorkspace({
           state={state}
           loading={loading}
           conversations={conversations}
+          viewerId={viewerId}
           selectedId={selectedId}
           onSelect={onSelect}
           conversationLink={conversationLink}
