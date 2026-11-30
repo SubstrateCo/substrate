@@ -135,6 +135,20 @@ describe("file workflow", () => {
     expect(f.expiredUploads.size).toBe(0);
   });
 
+  test("cleanup continues past one repository batch", async () => {
+    const f = fixture();
+    f.candidates.add("another");
+    f.expiredUploads.set("old-upload", { id: "old-upload", temporaryKey: "old-temporary" });
+    f.repository.cleanupCandidates = async () =>
+      [...f.candidates].slice(0, 1).map((objectKey) => ({ objectKey }));
+    f.repository.expiredUploads = async () => [...f.expiredUploads.values()].slice(0, 1);
+    await f.service.cleanup();
+    expect(f.forgottenCandidates).toEqual([["orphan"], ["another"]]);
+    expect(f.forgottenUploads).toEqual([[f.id], ["old-upload"]]);
+    expect(f.candidates.size).toBe(0);
+    expect(f.expiredUploads.size).toBe(0);
+  });
+
   test("a failed storage deletion keeps failed keys but acknowledges completed deletions", async () => {
     const f = fixture();
     f.candidates.add("failed");

@@ -13,6 +13,7 @@ import { normalizePicture } from "./image-policy";
 import { createHash } from "node:crypto";
 
 const uploadTtlMs = 15 * 60_000;
+const cleanupRounds = 20;
 
 export interface FileServiceDependencies {
   repository: StorageRepository;
@@ -112,8 +113,10 @@ export function createFileService(deps: FileServiceDependencies) {
     async cleanup() {
       const before = new Date(Date.now() - 24 * 60 * 60_000);
       await repository.pruneUnusedFiles(before);
-      const candidates = await repository.cleanupCandidates(before);
-      if (candidates.length) {
+      // Each round handles one repository batch. The cap bounds one run; the next run continues.
+      for (let round = 0; round < cleanupRounds; round++) {
+        const candidates = await repository.cleanupCandidates(before);
+        if (!candidates.length) break;
         const removed = await storage.removeMany(
           candidates.map((candidate) => candidate.objectKey),
         );
@@ -121,8 +124,9 @@ export function createFileService(deps: FileServiceDependencies) {
         if (new Set(removed).size !== candidates.length)
           throw new Error("Storage cleanup did not remove every orphan.");
       }
-      const uploads = await repository.expiredUploads(before);
-      if (uploads.length) {
+      for (let round = 0; round < cleanupRounds; round++) {
+        const uploads = await repository.expiredUploads(before);
+        if (!uploads.length) break;
         const removed = new Set(
           await storage.removeMany(uploads.map((upload) => upload.temporaryKey)),
         );

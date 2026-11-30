@@ -3,7 +3,42 @@ import type { Database } from "../executor";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
 import { and, eq, inArray, isNull, lt, not, notExists, sql, type SQL } from "drizzle-orm";
 
+const batchSize = 100;
+// Each prune batch is its own short transaction; the cap bounds one cleanup run.
+const maxPruneBatches = 20;
+
 export function createStorageCleanup(db: Database, fileReferences: SQL) {
+  async function pruneBatch(before: Date) {
+    const prune = db.transaction(async (tx) => {
+      const unused = () => and(not(fileReferences), lt(storedFiles.createdAt, before));
+      const published = sql`coalesce(${storedFiles.publishedAt}, '-infinity'::timestamptz)`;
+      const batch = tx
+        .select({ id: storedFiles.id, published })
+        .from(storedFiles)
+        .where(unused())
+        .limit(batchSize);
+      const deleted = await tx
+        .delete(storedFiles)
+        .where(and(sql`(${storedFiles.id}, ${published}) IN (${batch})`, unused()))
+        .returning();
+      if (!deleted.length) return 0;
+      await tx
+        .insert(storageCandidates)
+        .values(deleted.map((file) => ({ objectKey: file.objectKey })))
+        .onConflictDoNothing();
+      const ids = deleted.map((file) => file.id);
+      await tx
+        .update(fileUploads)
+        .set({ deletedAt: new Date() })
+        .where(inArray(fileUploads.id, ids));
+      return deleted.length;
+    });
+    // A file attached while this batch ran keeps its row; the next run looks again.
+    return prune.catch((error: Error) => {
+      if (!isForeignKeyViolation(error)) throw error;
+      return 0;
+    });
+  }
   return {
     async cleanupCandidates(before: Date) {
       return db
@@ -20,35 +55,11 @@ export function createStorageCleanup(db: Database, fileReferences: SQL) {
             ),
           ),
         )
-        .limit(100);
+        .limit(batchSize);
     },
     async pruneUnusedFiles(before: Date) {
-      const prune = db.transaction(async (tx) => {
-        const unused = () => and(not(fileReferences), lt(storedFiles.createdAt, before));
-        const published = sql`coalesce(${storedFiles.publishedAt}, '-infinity'::timestamptz)`;
-        const batch = tx
-          .select({ id: storedFiles.id, published })
-          .from(storedFiles)
-          .where(unused())
-          .limit(100);
-        const deleted = await tx
-          .delete(storedFiles)
-          .where(and(sql`(${storedFiles.id}, ${published}) IN (${batch})`, unused()))
-          .returning();
-        if (!deleted.length) return;
-        await tx
-          .insert(storageCandidates)
-          .values(deleted.map((file) => ({ objectKey: file.objectKey })))
-          .onConflictDoNothing();
-        const ids = deleted.map((file) => file.id);
-        await tx
-          .update(fileUploads)
-          .set({ deletedAt: new Date() })
-          .where(inArray(fileUploads.id, ids));
-      });
-      await prune.catch((error: Error) => {
-        if (!isForeignKeyViolation(error)) throw error;
-      });
+      for (let batch = 0; batch < maxPruneBatches; batch++)
+        if ((await pruneBatch(before)) < batchSize) return;
     },
     async forgetCandidates(objectKeys: string[]) {
       if (objectKeys.length)
@@ -59,7 +70,7 @@ export function createStorageCleanup(db: Database, fileReferences: SQL) {
         .select({ id: fileUploads.id, temporaryKey: fileUploads.temporaryKey })
         .from(fileUploads)
         .where(and(lt(fileUploads.expiresAt, before), isNull(fileUploads.temporaryCleanedAt)))
-        .limit(100);
+        .limit(batchSize);
     },
     async forgetUploads(ids: string[]) {
       if (ids.length) await db.delete(fileUploads).where(inArray(fileUploads.id, ids));

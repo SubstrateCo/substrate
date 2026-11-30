@@ -435,6 +435,18 @@ describe("stored file relationships", () => {
     expect(remaining).toEqual([]);
   });
 
+  test("one cleanup run prunes more unused files than a single batch holds", async () => {
+    const repo = createStorageRepository(f.db);
+    const files = Array.from({ length: 250 }, () => ({
+      ...file("file", f.orgA),
+      createdAt: new Date(0),
+    }));
+    await f.db.insert(storedFiles).values(files);
+    await repo.pruneUnusedFiles(new Date());
+    expect(await f.db.select({ id: storedFiles.id }).from(storedFiles)).toEqual([]);
+    expect(await f.db.select().from(storageCandidates)).toHaveLength(250);
+  });
+
   test("organization deletion preserves final-object cleanup intent", async () => {
     const repo = createStorageRepository(f.db);
     const logo = file("organization-logo", f.orgA);
