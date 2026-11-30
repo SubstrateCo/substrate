@@ -1,0 +1,287 @@
+import {
+  harnessMcpServer,
+  maxHarnessMcpServers,
+  maxMcpConnections,
+  mcpConnectionSchema,
+  oauthClientSecretKey,
+  type HarnessMcpServer,
+  type McpConnection,
+  type McpConnectionInput,
+} from "@substrate/contracts/harness-runtime";
+
+import type { LocalTransaction, RunTransaction } from "../database.ts";
+import { agentMcpConnections, mcpConnections, mcpSecrets } from "../schema/index.ts";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
+
+/** Vault names that belong to the OAuth sign-in, not to a header or variable. */
+export const oauthStateKey = "oauth:state";
+
+export interface StoredMcpConnection {
+  connection: McpConnection;
+  /** Names of stored secrets. */
+  secrets: string[];
+  agentIds: string[];
+  /** The server's icon as a data URI, or null. */
+  icon: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Encrypted values to write with a save. null deletes a value. */
+export type SecretChanges = Record<string, string | null>;
+
+/** The secret names a connection can hold. Others are dropped when it is saved. */
+function allowedSecrets(connection: McpConnection) {
+  const names =
+    connection.transport === "stdio" ? connection.secretEnvironment : connection.secretHeaders;
+  const allowed = new Set<string>(names);
+  if (connection.transport !== "stdio" && connection.auth.type === "oauth") {
+    allowed.add(oauthStateKey);
+    if (connection.auth.clientId) allowed.add(oauthClientSecretKey);
+  }
+  return allowed;
+}
+
+const connectionWhere = (organizationId: string, id: string) =>
+  and(eq(mcpConnections.organizationId, organizationId), eq(mcpConnections.id, id));
+const secretsWhere = (organizationId: string, id: string) =>
+  and(eq(mcpSecrets.organizationId, organizationId), eq(mcpSecrets.connectionId, id));
+
+async function removeConnectionRows(tx: LocalTransaction, organizationId: string, id: string) {
+  // The local database does not enforce foreign keys, so dependent rows go first.
+  await tx.delete(mcpSecrets).where(secretsWhere(organizationId, id));
+  await tx
+    .delete(agentMcpConnections)
+    .where(
+      and(
+        eq(agentMcpConnections.organizationId, organizationId),
+        eq(agentMcpConnections.connectionId, id),
+      ),
+    );
+  await tx.delete(mcpConnections).where(connectionWhere(organizationId, id));
+}
+
+export function mcpConnectionRepository(run: RunTransaction) {
+  return {
+    /** Every connection in the organization, oldest first. */
+    list: (organizationId: string) =>
+      run(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(mcpConnections)
+          .where(eq(mcpConnections.organizationId, organizationId))
+          .orderBy(asc(mcpConnections.createdAt), asc(mcpConnections.id))
+          .all();
+        const uses = await tx
+          .select({ agentId: agentMcpConnections.agentId, id: agentMcpConnections.connectionId })
+          .from(agentMcpConnections)
+          .where(eq(agentMcpConnections.organizationId, organizationId))
+          .orderBy(asc(agentMcpConnections.createdAt))
+          .all();
+        const secrets = await tx
+          .select({ id: mcpSecrets.connectionId, name: mcpSecrets.name })
+          .from(mcpSecrets)
+          .where(eq(mcpSecrets.organizationId, organizationId))
+          .all();
+        return rows.map((row): StoredMcpConnection => ({
+          connection: mcpConnectionSchema.parse(row.config),
+          secrets: secrets.filter((secret) => secret.id === row.id).map((secret) => secret.name),
+          agentIds: uses.filter((use) => use.id === row.id).map((use) => use.agentId),
+          icon: row.icon,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        }));
+      }),
+    get: (organizationId: string, id: string) =>
+      run(async (tx) => {
+        const row = await tx
+          .select()
+          .from(mcpConnections)
+          .where(connectionWhere(organizationId, id))
+          .get();
+        return row
+          ? { connection: mcpConnectionSchema.parse(row.config), updatedAt: row.updatedAt }
+          : undefined;
+      }),
+    /**
+     * Adds a connection or replaces the one with the same ID, and applies secret changes in the
+     * same transaction. Secrets the new settings no longer name are deleted.
+     */
+    save: (
+      organizationId: string,
+      input: McpConnectionInput,
+      now: number,
+      secrets: SecretChanges = {},
+    ) =>
+      run(async (tx) => {
+        const connection = mcpConnectionSchema.parse(input);
+        const existing = await tx
+          .select({ id: mcpConnections.id, updatedAt: mcpConnections.updatedAt })
+          .from(mcpConnections)
+          .where(connectionWhere(organizationId, connection.id))
+          .get();
+        // Revisions only grow, even when the clock goes back.
+        const revision = Math.max(now, (existing?.updatedAt ?? -1) + 1);
+        if (existing)
+          await tx
+            .update(mcpConnections)
+            .set({ config: connection, updatedAt: revision })
+            .where(connectionWhere(organizationId, connection.id));
+        else {
+          const row = await tx
+            .select({ total: count() })
+            .from(mcpConnections)
+            .where(eq(mcpConnections.organizationId, organizationId))
+            .get();
+          if ((row?.total ?? 0) >= maxMcpConnections)
+            throw new Error(`This desktop can have at most ${maxMcpConnections} MCP connections.`);
+          await tx.insert(mcpConnections).values({
+            organizationId,
+            id: connection.id,
+            config: connection,
+            createdAt: now,
+            updatedAt: revision,
+          });
+        }
+        const allowed = allowedSecrets(connection);
+        for (const [name, ciphertext] of Object.entries(secrets)) {
+          if (!allowed.has(name))
+            throw new Error(`${connection.name} has no secret named ${name}.`);
+          await writeSecret(tx, organizationId, connection.id, name, ciphertext, now);
+        }
+        const stored = await tx
+          .select({ name: mcpSecrets.name })
+          .from(mcpSecrets)
+          .where(secretsWhere(organizationId, connection.id))
+          .all();
+        const stale = stored.map((row) => row.name).filter((name) => !allowed.has(name));
+        if (stale.length)
+          await tx
+            .delete(mcpSecrets)
+            .where(
+              and(secretsWhere(organizationId, connection.id), inArray(mcpSecrets.name, stale)),
+            );
+        return connection;
+      }),
+    delete: (organizationId: string, id: string) =>
+      run((tx) => removeConnectionRows(tx, organizationId, id)),
+    /** Gives a connection to an agent, or takes it away. */
+    setAgent: (
+      organizationId: string,
+      agentId: string,
+      connectionId: string,
+      enabled: boolean,
+      now: number,
+    ) =>
+      run(async (tx) => {
+        const where = and(
+          eq(agentMcpConnections.organizationId, organizationId),
+          eq(agentMcpConnections.agentId, agentId),
+        );
+        const one = and(where, eq(agentMcpConnections.connectionId, connectionId));
+        if (!enabled) {
+          await tx.delete(agentMcpConnections).where(one);
+          return;
+        }
+        if (
+          !(await tx
+            .select()
+            .from(mcpConnections)
+            .where(connectionWhere(organizationId, connectionId))
+            .get())
+        )
+          throw new Error("MCP connection not found.");
+        if (await tx.select().from(agentMcpConnections).where(one).get()) return;
+        const row = await tx
+          .select({ total: count() })
+          .from(agentMcpConnections)
+          .where(where)
+          .get();
+        if ((row?.total ?? 0) >= maxHarnessMcpServers)
+          throw new Error(`An agent can use at most ${maxHarnessMcpServers} MCP connections.`);
+        await tx
+          .insert(agentMcpConnections)
+          .values({ organizationId, agentId, connectionId, createdAt: now });
+      }),
+    /** The agent's connections in the form a harness session receives, in the order given. */
+    forAgent: (organizationId: string, agentId: string) =>
+      run(async (tx): Promise<HarnessMcpServer[]> => {
+        const rows = await tx
+          .select({ config: mcpConnections.config, updatedAt: mcpConnections.updatedAt })
+          .from(agentMcpConnections)
+          .innerJoin(
+            mcpConnections,
+            and(
+              eq(mcpConnections.organizationId, agentMcpConnections.organizationId),
+              eq(mcpConnections.id, agentMcpConnections.connectionId),
+            ),
+          )
+          .where(
+            and(
+              eq(agentMcpConnections.organizationId, organizationId),
+              eq(agentMcpConnections.agentId, agentId),
+            ),
+          )
+          .orderBy(asc(agentMcpConnections.createdAt), asc(agentMcpConnections.connectionId))
+          .all();
+        return rows.map((row) =>
+          harnessMcpServer(mcpConnectionSchema.parse(row.config), row.updatedAt),
+        );
+      }),
+    /** Encrypted values by name. */
+    secrets: (organizationId: string, id: string) =>
+      run(async (tx) => {
+        const rows = await tx
+          .select({ name: mcpSecrets.name, ciphertext: mcpSecrets.ciphertext })
+          .from(mcpSecrets)
+          .where(secretsWhere(organizationId, id))
+          .all();
+        return Object.fromEntries(rows.map((row) => [row.name, row.ciphertext]));
+      }),
+    /**
+     * Keeps the icon the server named in its serverInfo. Not an edit: sessions don't reopen.
+     */
+    setIcon: (organizationId: string, id: string, icon: string | null) =>
+      run(async (tx) => {
+        await tx.update(mcpConnections).set({ icon }).where(connectionWhere(organizationId, id));
+      }),
+    /**
+     * Writes OAuth state without a new revision: a refreshed token must not reopen sessions. The
+     * connection must still use OAuth.
+     */
+    setOAuthState: (organizationId: string, id: string, ciphertext: string | null, now: number) =>
+      run(async (tx) => {
+        const row = await tx
+          .select()
+          .from(mcpConnections)
+          .where(connectionWhere(organizationId, id))
+          .get();
+        if (!row) throw new Error("MCP connection not found.");
+        const connection = mcpConnectionSchema.parse(row.config);
+        if (!allowedSecrets(connection).has(oauthStateKey))
+          throw new Error(`${connection.name} does not use OAuth.`);
+        await writeSecret(tx, organizationId, id, oauthStateKey, ciphertext, now);
+      }),
+  };
+}
+
+async function writeSecret(
+  tx: LocalTransaction,
+  organizationId: string,
+  connectionId: string,
+  name: string,
+  ciphertext: string | null,
+  now: number,
+) {
+  const where = and(secretsWhere(organizationId, connectionId), eq(mcpSecrets.name, name));
+  if (ciphertext === null) {
+    await tx.delete(mcpSecrets).where(where);
+    return;
+  }
+  if (await tx.select({ name: mcpSecrets.name }).from(mcpSecrets).where(where).get())
+    await tx.update(mcpSecrets).set({ ciphertext, updatedAt: now }).where(where);
+  else
+    await tx
+      .insert(mcpSecrets)
+      .values({ organizationId, connectionId, name, ciphertext, updatedAt: now });
+}

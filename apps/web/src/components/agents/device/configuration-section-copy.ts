@@ -9,8 +9,8 @@ export const configurationSections: Record<
     description: "Your own instructions. Catalog updates never change these.",
   },
   mcps: {
-    listTitle: "Your servers",
-    description: "Tools and data the agent can reach through MCP.",
+    listTitle: "Used by this agent",
+    description: "Tools and data the agent can reach through MCP in each new session.",
   },
 };
 

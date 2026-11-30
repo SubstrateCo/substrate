@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ChannelSearchResult } from "@/components/context/search/channel-search-result";
 import {
   SearchResult,
@@ -21,7 +23,10 @@ export function SearchResults({
   hasMore,
   loadingMore,
   onMore,
+  people,
 }: {
+  /** Matching people and agents, shown before the other results. */
+  people?: ReactNode;
   query: string;
   browsing: boolean;
   filtered: boolean;
@@ -44,6 +49,7 @@ export function SearchResults({
   if (loading && results.length === 0 && !error) {
     return (
       <CommandList label="Search results" className="max-h-96 min-h-0">
+        {people}
         <CommandGroup heading={heading}>
           <SearchResultLoading browsing={browsing} />
         </CommandGroup>
@@ -55,13 +61,17 @@ export function SearchResults({
     if (error) notice = errorState;
     return (
       <CommandList label="Search results" className="max-h-96 min-h-0">
-        <div className="flex h-36 flex-col justify-center px-3">{notice}</div>
+        {people}
+        {(!people || error) && (
+          <div className="flex h-36 flex-col justify-center px-3">{notice}</div>
+        )}
       </CommandList>
     );
   }
   return (
     <CommandList label="Search results" className="max-h-96 min-h-0">
       {error && <div className="px-3">{errorState}</div>}
+      {people}
       <CommandGroup heading={heading}>
         {results.map((item) =>
           item.kind === "channel" ? (

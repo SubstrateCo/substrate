@@ -31,7 +31,8 @@ const pageHeaderVariants = cva("flex shrink-0 justify-between gap-x-4", {
 const pageHeaderTitleBlockVariants = cva("min-w-0", {
   variants: {
     variant: {
-      page: "flex-1 basis-60 space-y-1",
+      // On phones a short title keeps its actions beside it; a long one still wraps them below.
+      page: "flex-1 basis-60 space-y-1 max-sm:basis-auto",
       pane: "flex items-center gap-2",
     },
     withChildren: { true: "", false: "" },

@@ -5,9 +5,10 @@ import { hashSeed } from "../config/generate.ts";
 import type { Palette } from "../config/resolve.ts";
 import { AvatarController, type ControllerInput, type Environment } from "../motion/controller.ts";
 import { VIEW_BOX, type EyeFrame, type Frame, type ParticleFrame } from "../motion/frame.ts";
+import type { LumenFragment } from "../motion/lumen.ts";
 import { compose, rotation, scaling, translation, type Matrix } from "../motion/matrix.ts";
 import { useAvatarModel, useControllerSync } from "../render/hooks.ts";
-import { gradients, LAYERS, PARTICLES } from "../render/paint.ts";
+import { DETAIL_SLOTS, detailPaint, gradients, LAYERS, PARTICLES } from "../render/paint.ts";
 import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
 import { appSignals, noteActivity, reduceMotion, subscribeAppSignals } from "./app-signals.ts";
 import { DEFAULT_OUTLINE, useMarkColor, type NativeAgentAvatarProps } from "./props.ts";
@@ -195,6 +196,7 @@ function Layers({ store, id, palette, outline }: LayersProps) {
         fill={url(id, "shadow")}
       />
       <G transform={frame.matrix}>
+        <Fragments fragments={frame.fragments} front={false} id={id} />
         <Path d={frame.body} fill={url(id, "fill")} />
         <G clipPath={url(id, "clip")}>
           <Circle
@@ -216,6 +218,20 @@ function Layers({ store, id, palette, outline }: LayersProps) {
             transform={compose(translation(spec.x, spec.y), rotation(LAYERS.spec.rotate))}
             fill={url(id, "spec")}
           />
+          {DETAIL_SLOTS.map((i) => {
+            const detail = frame.details.at(i);
+            if (!detail) return <Path key={`detail-${i}`} d="" opacity={0} />;
+            const paint = detailPaint(palette);
+            return (
+              <Path
+                key={`detail-${i}`}
+                d={detail.d}
+                {...paint}
+                opacity={paint.opacity * frame.detailOpacity}
+                strokeLinecap="round"
+              />
+            );
+          })}
         </G>
         {outline ? (
           <Path
@@ -242,12 +258,42 @@ function Layers({ store, id, palette, outline }: LayersProps) {
         })}
         <Eye eye={frame.eyes[0]} id={id} palette={palette} />
         <Eye eye={frame.eyes[1]} id={id} palette={palette} />
+        <Fragments fragments={frame.fragments} front id={id} />
       </G>
       {[0, 1, 2].map((i) => (
         <Particle key={`particle-${i}`} particle={frame.particles.at(i)} />
       ))}
     </>
   );
+}
+
+function Fragments({
+  fragments,
+  front,
+  id,
+}: {
+  fragments: readonly LumenFragment[];
+  front: boolean;
+  id: string;
+}) {
+  return fragments
+    .filter((fragment) => fragment.depth > 0 === front)
+    .map((fragment) => (
+      <G key={fragment.id}>
+        <Path d={fragment.body} fill={url(id, `fragment-${fragment.id}`)} />
+        <Path d={fragment.facet} fill={url(id, `fragment-${fragment.id}`)} />
+        <Path d={fragment.body} fill="#000" opacity={fragment.shade} />
+        <Path d={fragment.edge} fill="#fff" opacity={fragment.shine * 0.3} />
+        <Path
+          d={fragment.highlight}
+          fill="none"
+          stroke="#fff"
+          strokeWidth={0.65}
+          opacity={fragment.shine}
+          {...ROUND}
+        />
+      </G>
+    ));
 }
 
 function AgentAvatarView(props: NativeAgentAvatarProps) {
@@ -305,11 +351,11 @@ function AgentAvatarView(props: NativeAgentAvatarProps) {
         unsubscribe();
         unsubscribe = null;
       }
-      if (!options().live) render(true);
+      if (!running) render(true);
     };
     refreshRef.current = refresh;
 
-    render(true);
+    render(!(initial.input.body === "lumen" && initial.live && appSignals().foreground));
     const unsubscribeSignals = subscribeAppSignals(refresh);
     refresh();
 

@@ -22,7 +22,7 @@ async function enable(actor: Actor) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: actor.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "tables"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "tables"],
     },
   });
   expect(response.ok()).toBe(true);
@@ -96,7 +96,7 @@ test("a user creates a table and a blank row without any name or title column", 
     user.page.getByRole("heading", { name: "Untitled rows are valid", exact: true }),
   ).toBeVisible();
   await user.page.getByRole("button", { name: "New row", exact: true }).click();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(1);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(1);
   await expect(user.page.getByRole("columnheader", { name: /Name|Title/i })).toHaveCount(0);
   await user.page.getByRole("button", { name: "Add column", exact: true }).click();
   await user.page.getByLabel("Column name", { exact: true }).fill("Conversion");
@@ -126,14 +126,14 @@ test("tables opens to a list of tables and opens the chosen one", async ({ accou
   await expect(
     user.page.getByRole("heading", { name: second.table.name, exact: true }),
   ).toBeVisible();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(1);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(1);
   await captureScreenshot(user.page, "tables-opened-desktop");
   await user.page.getByRole("link", { name: "All tables", exact: true }).click();
   await expect(list.getByRole("link", { name: first.table.name, exact: true })).toBeVisible();
   await user.page.setViewportSize({ width: 390, height: 844 });
   await captureScreenshot(user.page, "tables-list-mobile");
   await list.getByRole("link", { name: first.table.name, exact: true }).click();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(2);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(2);
   await captureScreenshot(user.page, "tables-opened-mobile");
 });
 
@@ -159,6 +159,7 @@ test("long column names stay inside their header on a phone", async ({ account, 
   const user = await client(account);
   await user.page.setViewportSize({ width: 390, height: 844 });
   await visit(user, undefined, "/tables", { tableId: table.entityId });
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(1);
   for (const name of names) {
     const head = user.page.getByRole("columnheader", { name });
     const sort = head.getByRole("button");
@@ -175,29 +176,37 @@ test("server pages, filters and saved views work with formatted values", async (
   const fixture = await seeded(account, 55);
   const user = await client(account);
   await visit(user, undefined, "/tables", { tableId: fixture.table.entityId });
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(50);
+  const open = user.page.getByRole("button", { name: "Open row", exact: true });
   await expect(
     user.page.getByRole("button", { name: "Edit Budget: $1,234.57", exact: true }),
   ).toBeVisible();
+  const results = user.page.getByRole("region", { name: "table rows results", exact: true });
+  await expect
+    .poll(() => results.evaluate((element) => element.scrollHeight <= element.clientHeight))
+    .toBe(true);
+  const first = await open.count();
   await captureScreenshot(user.page, "tables-desktop-grid");
   await user.page.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(5);
+  await expect(
+    user.page.getByRole("button", { name: "Edit Budget: $1,234.57", exact: true }),
+  ).toHaveCount(0);
+  await expect(open).toHaveCount(Math.min(first, 55 - first));
   await user.page.getByRole("button", { name: "Filter", exact: true }).click();
   await user.page.getByRole("option", { name: "Budget", exact: true }).click();
   await user.page.getByLabel("Budget comparison").click();
   await user.page.getByRole("option", { name: "Greater than", exact: true }).click();
   await user.page.getByLabel("Value", { exact: true }).fill("1000.5");
   await user.page.getByRole("button", { name: "Apply filter", exact: true }).click();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(1);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(1);
   await user.page.getByRole("button", { name: "Save view changes", exact: true }).click();
   await user.page.getByLabel("View name", { exact: true }).fill("High budget");
   await user.page.getByRole("button", { name: "Save view", exact: true }).click();
   await expect(user.page.getByLabel("Saved view", { exact: true })).not.toHaveValue("");
   await captureScreenshot(user.page, "tables-filtered-view");
-  await user.page.getByRole("button", { name: /^Row ·/ }).click();
+  await user.page.getByRole("button", { name: "Open row", exact: true }).click();
   await expect(user.page.getByRole("dialog", { name: "Table row", exact: true })).toBeVisible();
   await expect(user.page.getByLabel("Saved view", { exact: true })).not.toHaveValue("");
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(1);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(1);
   await captureScreenshot(user.page, "tables-row-details");
 });
 
@@ -205,9 +214,11 @@ test("dark mode shows applied typed filters and their editors", async ({ account
   const fixture = await seeded(account, 12);
   const user = await client(account);
   await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
+  // Pages fit the pane, so give every seeded row room to show on one page.
+  await user.page.setViewportSize({ width: 1440, height: 1400 });
   await visit(user, undefined, "/tables", { tableId: fixture.table.entityId });
   await expect(user.page.locator("html")).toHaveClass(/dark/);
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(12);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(12);
   await user.page.getByRole("button", { name: "Filter", exact: true }).click();
   await user.page.getByRole("option", { name: "Budget", exact: true }).click();
   await user.page.getByLabel("Budget comparison").click();
@@ -215,14 +226,14 @@ test("dark mode shows applied typed filters and their editors", async ({ account
   await user.page.getByLabel("Value", { exact: true }).fill("505");
   await captureScreenshot(user.page, "tables-dark-number-filter-editor");
   await user.page.getByRole("button", { name: "Apply filter", exact: true }).click();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(7);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(7);
   await user.page.getByRole("button", { name: "Filter", exact: true }).click();
   await user.page.getByRole("option", { name: "Status", exact: true }).click();
   await user.page.getByRole("option", { name: "Ready", exact: true }).click();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(4);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(4);
   await captureScreenshot(user.page, "tables-dark-select-filter-editor");
   await user.page.keyboard.press("Escape");
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(4);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(4);
   await captureScreenshot(user.page, "tables-dark-applied-filters");
 });
 
@@ -272,7 +283,7 @@ test("the table remains usable in a narrow desktop window", async ({ account, cl
   await user.page.setViewportSize({ width: 800, height: 900 });
   await visit(user, undefined, "/tables", { tableId: fixture.table.entityId });
   await expect(user.page.getByRole("button", { name: "New row", exact: true })).toBeVisible();
-  await expect(user.page.getByRole("button", { name: /^Row ·/ })).toHaveCount(3);
+  await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(3);
   const width = await user.page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
     page: document.documentElement.scrollWidth,
@@ -280,6 +291,71 @@ test("the table remains usable in a narrow desktop window", async ({ account, cl
   expect(width.page).toBeLessThanOrEqual(width.viewport);
   await captureScreenshot(user.page, "tables-narrow-window");
 });
+
+for (const viewport of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "phone", width: 390, height: 844 },
+]) {
+  test(`a wide table fits its rows to the ${viewport.name} pane and scrolls sideways`, async ({
+    account,
+    client,
+  }) => {
+    await enable(account);
+    const columns = Array.from({ length: 12 }, (_, index) => ({
+      id: randomUUID(),
+      name: `Field ${index + 1}`,
+      type: "text" as const,
+      multiline: false,
+    }));
+    const table = await write<Table>(account, {
+      action: "createTable",
+      requestId: randomUUID(),
+      name: `Wide table ${randomUUID().slice(-6)}`,
+      columns,
+    });
+    await write(account, {
+      action: "mutateRows",
+      tableId: table.entityId,
+      requestId: randomUUID(),
+      expectedSchemaVersion: 1,
+      mutations: Array.from({ length: 60 }, (_, index) => ({
+        action: "create" as const,
+        values: Object.fromEntries(columns.map((column) => [column.id, `Value ${index + 1}`])),
+      })),
+    });
+    const user = await client(account);
+    await user.page.setViewportSize(viewport);
+    await visit(user, undefined, "/tables", { tableId: table.entityId });
+    const page = user.page;
+    await expect(page.getByRole("columnheader", { name: "Field 1", exact: true })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Row", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeInViewport();
+    const results = page.getByRole("region", { name: "table rows results", exact: true });
+    const grid = results.locator("[data-slot=table-container]");
+    await expect
+      .poll(() => results.evaluate((element) => element.scrollHeight <= element.clientHeight))
+      .toBe(true);
+    const tables = page.getByRole("region", { name: table.name, exact: true });
+    expect(
+      await tables.evaluate((element) => {
+        const pane = element.parentElement!.parentElement!;
+        return pane.scrollHeight <= pane.clientHeight;
+      }),
+    ).toBe(true);
+    const box = await grid.boundingBox();
+    expect(box!.y + box!.height, "The grid scrollbar is on screen").toBeLessThanOrEqual(
+      viewport.height,
+    );
+    expect(await grid.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    const last = page.getByRole("columnheader", { name: "Field 12", exact: true });
+    await expect(last).not.toBeInViewport();
+    await captureScreenshot(page, `tables-wide-${viewport.name}`);
+    await grid.hover();
+    await page.mouse.wheel(4000, 0);
+    await expect(last).toBeInViewport();
+    await captureScreenshot(page, `tables-wide-${viewport.name}-scrolled`);
+  });
+}
 
 test("source messages show the table and exact row, and row details link back", async ({
   account,

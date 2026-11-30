@@ -56,8 +56,9 @@ owner, and every other layer consumes its result:
 | Part | Owner | Others must not |
 | --- | --- | --- |
 | Identity and scope: session, organization membership, active actor, device | middleware | Re-check the session's actor, organization or installation. |
-| Record access: levels, inheritance, admin and member access, app gating | one central access layer, in the transaction that reads or writes | Build their own grant, role or level SQL, or rank levels. |
-| Per-type rules: who shares a type, whether admins own it, which app gates it | the domain that owns the type, registered in the central registry | Hardcode another domain's types in the central layer. |
+| Record access: container grants, inheritance, workspace-wide access, app gating | one central access layer, in the transaction that reads or writes | Grant private content access from an organization role; build local grant SQL or rank levels. |
+| Organization cleanup: root metadata and lifecycle actions, never content or sharing | dedicated resource management boundary, with live human-admin authority | Turn cleanup into `AuthorizedAccess`, create admin grants, or add the admin as a member. |
+| Per-type rules: explicit grants or workspace-wide access, parent, app gating | the domain that owns the type, registered in the central registry | Hardcode another domain's types in the central layer. |
 | Role policy: who may invite, who administers settings | contracts, shared by server and clients | Parse roles in routes, services or components. |
 | Capabilities shown in a UI | the server's resolved level or flags, plus one shared contracts helper | Re-derive "can edit" from a raw level or role in each client. |
 
@@ -80,7 +81,9 @@ In this repository:
 - **Central access layer:** `RepositoryContext` in `packages/database/src/core/repository-context.ts`, which builds on `core/permissions/`.
 - **Domain rules:** `packages/contracts/src/<domain>/access.ts`, composed by `packages/contracts/src/access/entity-rules.ts`.
 - **Shared helpers:** `packages/contracts/src/access/` for capabilities and `packages/contracts/src/auth/roles.ts` for role policy.
-- **Separate models:** messaging visibility and agent caller policy are not entity grants. They keep their own pure policy modules, but they use the same active-actor and admin conditions.
+- **Cleanup:** `features/resources/repository.ts` lists only root identity, type, name and archived state. Writes use `RepositoryContext.requireResourceManagement(id, type)` in the transaction; project and CRM actions reuse domain lifecycle functions. This claim advances the container version, but returns no content permission. Contacts are workspace-wide and retain admin management; calendars, people, DMs and agent DMs are not cleanup resources.
+- **Separate models:** messaging reads use public visibility or live approved membership; task discussions inherit project access. `canManage` means resource ownership; `canCleanUp` permits host-admin deletion without reading. Cross-organization approval remains separate from individual membership. Agents use their owner's resource grants and never organization cleanup.
+- **Join UI:** use `canJoin` from messaging contracts. Only unjoined public channels offer self-join. Mentions are references, not invitations.
 
 Judge permission frames against the P rules in
 [references/antipatterns.md](references/antipatterns.md).

@@ -11,13 +11,12 @@ import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { ConversationHeader } from "@/components/messaging/conversations/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
-import { Button } from "@/components/ui/button";
 import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
-import { ArrowLeft, PanelLeft } from "lucide-react";
 
 export function MessagingWorkspace({
   conversations,
+  viewerId,
   selectedId,
   sidebarOpen,
   onSidebarOpenChange,
@@ -32,6 +31,7 @@ export function MessagingWorkspace({
   renderContent,
 }: {
   conversations: Conversation[];
+  viewerId: string;
   selectedId?: string;
   sidebarOpen: boolean;
   onSidebarOpenChange: (open: boolean) => void;
@@ -59,27 +59,17 @@ export function MessagingWorkspace({
   } = useStateDialog<Conversation["kind"]>(focusConversationSidebar);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="shrink-0 border-b px-2 py-1 md:hidden">
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-controls="conversation-sidebar"
-          aria-expanded={sidebarOpen}
-          onClick={() => onSidebarOpenChange(!sidebarOpen)}
-        >
-          {sidebarOpen ? <ArrowLeft /> : <PanelLeft />}
-          {sidebarOpen ? "Back to messages" : "Show conversations"}
-        </Button>
-      </div>
       <PageLayout
         id="messages"
         aria-label="Messages"
         mobileView={sidebarOpen ? "sidebar" : "content"}
+        onMobileBack={() => onSidebarOpenChange(true)}
       >
         <ConversationSidebar
           state={state}
           loading={loading}
           conversations={conversations}
+          viewerId={viewerId}
           selectedId={selectedId}
           onSelect={onSelect}
           conversationLink={conversationLink}

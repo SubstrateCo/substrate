@@ -79,7 +79,6 @@ const project: ProposalProject = {
 
 const lookups: ProposalLookups = {
   organizationId: "org",
-  crmEnabled: true,
   label: (entry) => labels.get(entry) ?? null,
   project: (projectId) => (projectId === ids.launch ? project : null),
 };
@@ -332,7 +331,7 @@ describe("CRM calls", () => {
       lookups,
     );
     const contact = proposalTarget(
-      call("archive_crm_record", { kind: "contact", entityId: ids.ada, archived: false }),
+      call("archive_contact", { entityId: ids.ada, archived: false }),
       lookups,
     );
     expect(deal).toMatchObject({
@@ -341,14 +340,6 @@ describe("CRM calls", () => {
     expect(contact).toMatchObject({
       record: { access: "visible", label: "Ada Park", link: { to: "/contacts" } },
     });
-  });
-
-  test("a contact opens in Interactions when CRM is off", () => {
-    const contact = proposalTarget(
-      call("archive_crm_record", { kind: "contact", entityId: ids.ada, archived: true }),
-      { ...lookups, crmEnabled: false },
-    );
-    expect(contact).toMatchObject({ record: { link: { to: "/interactions" } } });
   });
 
   test("a record of another kind than the call names is hidden", () => {
@@ -361,7 +352,7 @@ describe("CRM calls", () => {
   });
 
   test("deleting an interaction names it", () => {
-    const target = proposalTarget(call("delete_crm_interaction", { entityId: ids.intro }), lookups);
+    const target = proposalTarget(call("delete_interaction", { entityId: ids.intro }), lookups);
     expect(target).toMatchObject({
       interaction: {
         access: "visible",

@@ -21,7 +21,7 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
       sessionOptions: false,
       additionalDirectories: false,
       systemPrompt: { append: false, override: false },
-      mcp: { http: false, stdio: false, acp: false },
+      mcp: { http: false, sse: false, stdio: false, acp: false },
       steering: "none",
       logout: options.logout ?? false,
       authStatus: false,

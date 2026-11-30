@@ -11,14 +11,9 @@ const textOf = (node: TextNode | undefined): string =>
 const renderers = {
   a: ({ children, href }) => <MarkdownLink href={href}>{children}</MarkdownLink>,
   table: ({ children }) => (
-    <div
-      className="typeset-scroll sm:overflow-visible"
-      role="region"
-      aria-label="Message table"
-      tabIndex={0}
-    >
+    <div className="typeset-scroll" role="region" aria-label="Message table" tabIndex={0}>
       {/* oxlint-disable-next-line design/no-native-element -- Markdown tables are authored content, not application data for AppTable. */}
-      <table className="sm:w-auto sm:max-w-full">{children}</table>
+      <table className="w-auto [&_:is(td,th)]:wrap-break-word [&_td]:min-w-32">{children}</table>
     </div>
   ),
   pre: ({ node }) => (

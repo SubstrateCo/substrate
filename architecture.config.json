@@ -258,6 +258,14 @@
       "fix": "Use RepositoryContext (requireAccess(id, minimum, { type }), readable(id, minimum, type), accessLevel, actorsWithAccess, requireOrganizationAdmin, deny) or entityReaders for fan-out; register type rules in packages/contracts/src/<domain>/access.ts"
     },
     {
+      "id": "P5",
+      "tag": "bypass",
+      "layer": "database",
+      "forbidCalls": ["*.requireResourceManagement"],
+      "message": "feature uses organization cleanup authority (`{match}()`)",
+      "fix": "Normal operations need requireAccess or readable. Only features/resources may claim organization cleanup; it grants no content access"
+    },
+    {
       "id": "C1",
       "tag": "upward",
       "layer": "contracts",
@@ -315,6 +323,11 @@
     }
   ],
   "exceptions": [
+    {
+      "rule": "P5",
+      "files": ["packages/database/src/features/resources/repository.ts"],
+      "reason": "The dedicated human-admin cleanup boundary claims only supported roots and invokes lifecycle writes without content grants."
+    },
     {
       "rule": "R4",
       "files": ["apps/server/src/desktop/routes.ts"],

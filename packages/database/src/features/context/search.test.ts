@@ -1,6 +1,7 @@
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
+import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { setupDatabase } from "../../testing/database";
@@ -423,10 +424,8 @@ test("person search filters conversation access before paging and keeps organiza
     await otherContext.search({ query: "", kind: "person", conversationId: channel.id }),
   ).toEqual([]);
   await chat.addMembers(channel.id, [excluded!.email]);
-  await createAcceptedMessagingService(f.db, {
-    userId: "alice",
-    organizationId: f.orgA,
-  }).addMembers(channel.id, ["outside@example.com"]);
+  await f.db.update(member).set({ role: "admin" }).where(eq(member.userId, caller!.userId));
+  await chat.addMembers(channel.id, ["outside@example.com"]);
   const first = await search();
   const second = await search(first[0]!.id);
   expect(first.map((row) => row.id)).toEqual([excluded!.id]);

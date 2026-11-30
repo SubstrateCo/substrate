@@ -21,10 +21,10 @@ test("an organization without settings has only the required apps", async () => 
   await f.db.delete(organizationApps);
   expect(await repository().get()).toEqual({
     organizationId: f.orgA,
-    enabledApps: ["messages", "agents"],
+    enabledApps: ["messages", "contacts", "interactions", "agents"],
   });
   await f.db.insert(organizationApps).values({ organizationId: f.orgA, appId: "tasks" });
-  expect(await enabledApps(context())).toEqual(["messages", "agents"]);
+  expect(await enabledApps(context())).toEqual(["messages", "contacts", "interactions", "agents"]);
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(requireAppEnabled(context(), "crm"))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
@@ -43,7 +43,7 @@ test("app rows reject missing organizations", async () => {
 });
 
 test("owners and admins update their organization, members read but cannot update", async () => {
-  const apps = ["messages", "agents", "crm"] as const;
+  const apps = ["messages", "contacts", "interactions", "agents", "crm"] as const;
   await f.db.transaction((tx) => repository(context(tx)).update([...apps]));
   expect(await repository(context(), "bob").get()).toEqual({
     organizationId: f.orgA,
@@ -51,14 +51,25 @@ test("owners and admins update their organization, members read but cannot updat
   });
   expect(
     await rejection(
-      f.db.transaction((tx) => repository(context(tx), "bob").update(["messages", "agents"])),
+      f.db.transaction((tx) =>
+        repository(context(tx), "bob").update(["messages", "contacts", "interactions", "agents"]),
+      ),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(await enabledApps(context())).toEqual([...apps]);
-  expect(await enabledApps(context(f.db, f.orgB))).toEqual(["messages", "agents", "tasks", "crm"]);
+  expect(await enabledApps(context(f.db, f.orgB))).toEqual([
+    "messages",
+    "contacts",
+    "interactions",
+    "agents",
+    "tasks",
+    "crm",
+  ]);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
-  await f.db.transaction((tx) => repository(context(tx), "bob").update(["messages", "agents"]));
-  expect(await enabledApps(context())).toEqual(["messages", "agents"]);
+  await f.db.transaction((tx) =>
+    repository(context(tx), "bob").update(["messages", "contacts", "interactions", "agents"]),
+  );
+  expect(await enabledApps(context())).toEqual(["messages", "contacts", "interactions", "agents"]);
   expect(await rejection(repository(context(), "outsider").get())).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -69,24 +80,33 @@ test("invalid settings and rolled-back updates leave apps unchanged", async () =
     await rejection(f.db.transaction((tx) => repository(context(tx)).update(["tasks"]))),
   ).toBeInstanceOf(ValidationError);
   // SAFETY: Deliberately bypass the input type to verify runtime rejection of an unknown app.
-  const unknown = ["messages", "agents", "email"] as never;
+  const unknown = ["messages", "contacts", "interactions", "agents", "email"] as never;
   expect(
     await rejection(f.db.transaction((tx) => repository(context(tx)).update(unknown))),
   ).toBeInstanceOf(ValidationError);
   expect(
     await rejection(
       f.db.transaction(async (tx) => {
-        await repository(context(tx)).update(["messages", "agents"]);
+        await repository(context(tx)).update(["messages", "contacts", "interactions", "agents"]);
         throw new Error("rollback");
       }),
     ),
   ).toMatchObject({ message: "rollback" });
-  expect(await enabledApps(context())).toEqual(["messages", "agents", "tasks", "crm"]);
+  expect(await enabledApps(context())).toEqual([
+    "messages",
+    "contacts",
+    "interactions",
+    "agents",
+    "tasks",
+    "crm",
+  ]);
 });
 
 test("app checks observe later changes", async () => {
   await requireAppEnabled(context(), "tasks");
-  await f.db.transaction((tx) => repository(context(tx)).update(["messages", "agents"]));
+  await f.db.transaction((tx) =>
+    repository(context(tx)).update(["messages", "contacts", "interactions", "agents"]),
+  );
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
 });
 
@@ -115,7 +135,7 @@ test("batched app checks use one settings read, or no queries for no apps", asyn
 test("checks observe settings changes in their transaction", async () => {
   await f.db.transaction(async (tx) => {
     await requireAppEnabled(context(tx), "tasks");
-    await repository(context(tx)).update(["messages", "agents"]);
+    await repository(context(tx)).update(["messages", "contacts", "interactions", "agents"]);
     expect(await rejection(requireAppEnabled(context(tx), "tasks"))).toBeInstanceOf(
       AppDisabledError,
     );
@@ -126,14 +146,26 @@ test("concurrent updates leave the settings of one whole update", async () => {
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   for (let round = 0; round < 5; round++) {
     const results = await Promise.allSettled([
-      repository(context(), "alice").update(["messages", "agents", "tasks"]),
-      repository(context(), "bob").update(["messages", "agents", "crm"]),
+      repository(context(), "alice").update([
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "tasks",
+      ]),
+      repository(context(), "bob").update([
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "crm",
+      ]),
     ]);
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
     const enabled = await enabledApps(context());
     expect([
-      ["messages", "agents", "tasks"],
-      ["messages", "agents", "crm"],
+      ["messages", "contacts", "interactions", "agents", "tasks"],
+      ["messages", "contacts", "interactions", "agents", "crm"],
     ]).toContainEqual(enabled);
   }
 });

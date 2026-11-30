@@ -17,6 +17,16 @@ type MemberFacts = {
   agentId?: string | null;
 };
 
+/** Public channels can be joined; private conversations need an invitation, discussions inherit access. */
+export function canJoin(conversation: ConversationFacts & { private?: boolean }) {
+  return (
+    conversation.kind === "channel" &&
+    conversation.private === false &&
+    !conversation.joined &&
+    !conversation.task
+  );
+}
+
 /** A member leaves anywhere but a DM or a task discussion. */
 export function canLeave(conversation: ConversationFacts) {
   return !!conversation.joined && !isDirectConversation(conversation.kind) && !conversation.task;

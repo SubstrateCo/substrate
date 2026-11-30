@@ -1,14 +1,14 @@
 import { openLocalDatabase, serialTransactions, type RunTransaction } from "../database.ts";
 import { eventRepository } from "./events.ts";
 import { handoffRepository } from "./handoffs.ts";
-import { mcpServerRepository } from "./mcp-servers.ts";
+import { mcpConnectionRepository } from "./mcp-connections.ts";
 import { nativeSessionRepository } from "./native-sessions.ts";
 import { turnRunRepository } from "./turn-runs.ts";
 import { workspaceRepository } from "./workspaces.ts";
 
 /**
  * What the agent host keeps for one account: native sessions, turn attempts, transcripts,
- * handoffs, MCP servers and working folders. The server owns sessions, work items and turns.
+ * handoffs, MCP connections and their encrypted secrets, and working folders. The server owns sessions, work items and turns.
  * Every operation runs in its own transaction, one at a time.
  */
 export class AgentWorkStore {
@@ -16,7 +16,7 @@ export class AgentWorkStore {
   readonly turnRuns: ReturnType<typeof turnRunRepository>;
   readonly events: ReturnType<typeof eventRepository>;
   readonly handoffs: ReturnType<typeof handoffRepository>;
-  readonly mcpServers: ReturnType<typeof mcpServerRepository>;
+  readonly mcpConnections: ReturnType<typeof mcpConnectionRepository>;
   readonly workspaces: ReturnType<typeof workspaceRepository>;
   readonly close: () => void;
 
@@ -25,7 +25,7 @@ export class AgentWorkStore {
     this.turnRuns = turnRunRepository(run);
     this.events = eventRepository(run);
     this.handoffs = handoffRepository(run);
-    this.mcpServers = mcpServerRepository(run);
+    this.mcpConnections = mcpConnectionRepository(run);
     this.workspaces = workspaceRepository(run);
     this.close = close;
   }

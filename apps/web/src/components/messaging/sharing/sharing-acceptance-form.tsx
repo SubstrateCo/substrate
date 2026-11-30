@@ -2,16 +2,10 @@ import type { SharingInvitation } from "@/api/messaging/sharing";
 import { AuthLink } from "@/components/auth/auth-link";
 import { FormMessage } from "@/components/feedback/form-message";
 import { PendingButton } from "@/components/feedback/pending-button";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Globe } from "lucide-react";
 
 export function SharingAcceptanceForm({
@@ -72,24 +66,16 @@ export function SharingAcceptanceForm({
             </AuthLink>
           )}
         </div>
-        <Select
+        <OptionSelect
           value={organizationId}
-          onValueChange={onOrganization}
+          onChange={onOrganization}
           disabled={busy || !!invitation.targetOrganizationId}
-        >
-          <SelectTrigger id="sharing-organization" className="w-full">
-            <SelectValue placeholder="Choose your workspace" />
-          </SelectTrigger>
-          <SelectContent>
-            {organizations
-              .filter((org) => org.id !== invitation.hostOrganizationId)
-              .map((org) => (
-                <SelectItem key={org.id} value={org.id}>
-                  {org.name}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
+          options={organizations
+            .filter((org) => org.id !== invitation.hostOrganizationId)
+            .map((org) => ({ value: org.id, label: org.name }))}
+          trigger={{ id: "sharing-organization", className: "w-full" }}
+          placeholder="Choose your workspace"
+        />
       </Field>
       <Field orientation="horizontal" className="items-start">
         <Checkbox

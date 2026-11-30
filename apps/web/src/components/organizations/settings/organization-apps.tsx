@@ -14,7 +14,7 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsSection } from "@/components/layout/settings-section";
-import { workspaceApps } from "@/components/workspace/workspace-apps";
+import { contactsApp, workspaceApps } from "@/components/workspace/workspace-apps";
 import { resourceState, type ResourceState } from "@/lib/resource-state";
 import { organizationAppsOptions, useUpdateOrganizationApps } from "@/queries/organizations/apps";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
@@ -38,6 +38,19 @@ const catalog = [
     description: "Keep conversations, channels, and shared context together.",
     required: true,
     agentSupport: { mcp: true, skill: "substrate-messaging" },
+  },
+  {
+    id: "contacts",
+    description: "Keep the people you work with outside the workspace, with their details.",
+    required: true,
+    agentSupport: { mcp: true, skill: "substrate-contacts" },
+  },
+  {
+    id: "interactions",
+    description:
+      "Record calls, meetings, emails and notes with contacts, and review them over time.",
+    required: true,
+    agentSupport: { mcp: true, skill: "substrate-contacts" },
   },
   {
     id: "agents",
@@ -92,7 +105,7 @@ const disableCopy = {
   crm: {
     label: "CRM",
     description:
-      "Accounts and deals will be unavailable to everyone in this organization. Existing CRM data is preserved. Contacts and Tasks stay available. Enable CRM again to restore access.",
+      "Accounts and deals will be unavailable to everyone in this organization. Existing CRM data is preserved. Contacts, interactions and Tasks stay available. Enable CRM again to restore access.",
   },
   calendar: {
     label: "Calendar",
@@ -157,7 +170,10 @@ export function OrganizationApps({
             >
               <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
                 {catalog.map((entry) => {
-                  const app = workspaceApps.find((item) => item.id === entry.id)!;
+                  const app =
+                    entry.id === "contacts"
+                      ? contactsApp
+                      : workspaceApps.find((item) => item.id === entry.id)!;
                   return (
                     <AppCard
                       key={entry.id}

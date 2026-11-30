@@ -9,6 +9,7 @@ import type { ProjectTab } from "../projects/project-tabs";
 import { useProjectRestore } from "../projects/use-project-restore";
 import { TasksWorkspace as TasksWorkspaceView } from "@/components/tasks/workspace/tasks-workspace-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import { workLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -26,7 +27,8 @@ export function TasksWorkspace({
   taskId?: string;
   tab?: ProjectTab;
 }) {
-  const { organizationId } = useWorkspaceScope();
+  const { organizationId, userId } = useWorkspaceScope();
+  const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
   const projects = useQuery(projectsQueryOptions(organizationId));
   const archived = useQuery(archivedProjectsQueryOptions(organizationId));
   const restore = useProjectRestore(organizationId);
@@ -41,7 +43,8 @@ export function TasksWorkspace({
     projectId?: string;
   }>({ organizationId });
   const resource = resourceState(projects);
-  const defaultProjectId = resource.data?.[0]?.entityId;
+  const projectIds = resource.data?.map((project) => project.entityId) ?? [];
+  const defaultProjectId = lastViewed(lastProjectId, projectIds);
   const selectedProjectId =
     projectId ??
     (projects.isPending && lastSelection.organizationId === organizationId
@@ -62,6 +65,11 @@ export function TasksWorkspace({
         resetScroll: false,
       });
   }, [navigate, projectId, projects.isSuccess, selectedProjectId, taskId]);
+  // Only an active project the person can see is reopened, so only that kind is remembered.
+  const visibleProject = projectId && projectIds.includes(projectId) ? projectId : undefined;
+  useEffect(() => {
+    if (visibleProject) preferences.lastProject({ userId, organizationId }).write(visibleProject);
+  }, [organizationId, userId, visibleProject]);
   return (
     <>
       {relocatedProjectId && (

@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { parseInput } from "../../../core/contacts/inputs";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { recordCrmActivity } from "../activity/activity";
+import { recordActivity } from "../../activity/record-activity";
 import { crmAccounts, crmDeals } from "../schema";
 import { archivedRecordMessage } from "./record-access";
 import { and, eq } from "drizzle-orm";
@@ -69,7 +69,7 @@ export async function assignOwner(context: RepositoryContext, id: string, input:
           ),
         );
     await ctx.touch(id);
-    await recordCrmActivity(
+    await recordActivity(
       ctx,
       { entityId: id, action: "owner_changed", changedFields: ["owner"] },
       access,

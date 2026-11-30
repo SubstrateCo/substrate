@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { SettingsRow, SettingsSection } from "@/components/layout/settings-section";
-import { Switch } from "@/components/ui/switch";
+import { SettingsSection, SettingsToggle } from "@/components/layout/settings-section";
 import type { PushState } from "@/lib/push/support";
 import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
 import { toast } from "sonner";
@@ -26,18 +25,13 @@ function PushSettingsSection({
   return (
     <SettingsSection title="This device">
       <div className="min-w-0 divide-y">
-        <SettingsRow
+        <SettingsToggle
           label="Push notifications"
-          htmlFor="notification-push"
+          id="notification-push"
           description={descriptions[state]}
-          control={
-            <Switch
-              id="notification-push"
-              checked={state === "on"}
-              disabled={pending || state === "needs-install" || state === "blocked"}
-              onCheckedChange={onChange}
-            />
-          }
+          checked={state === "on"}
+          disabled={pending || state === "needs-install" || state === "blocked"}
+          onCheckedChange={onChange}
         />
       </div>
     </SettingsSection>

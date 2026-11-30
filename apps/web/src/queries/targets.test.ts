@@ -73,17 +73,23 @@ test("work label refreshes match a named entity, not its project unless the page
 test("a task change refreshes notification groups only in its workspace", async () => {
   const client = new QueryClient();
   const groups = queryKeys.notificationGroups("org", "all");
+  const readAssignments = queryKeys.notificationGroups("org", "read", "assignment");
   const other = queryKeys.notificationGroups("other", "all");
   client.setQueryData(groups, {
     pages: [{ items: [], nextCursor: null }],
     pageParams: [undefined],
   });
   client.setQueryData(other, { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] });
+  client.setQueryData(readAssignments, {
+    pages: [{ items: [], nextCursor: null }],
+    pageParams: [undefined],
+  });
   await invalidateTargets(
     client,
     domainTargets("tasks", "org", undefined, undefined, { projectId: "project", taskIds: ["t"] }),
   );
   expect(client.getQueryState(groups)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(readAssignments)?.isInvalidated).toBe(true);
   expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   client.clear();
 });

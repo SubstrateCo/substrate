@@ -1,4 +1,4 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import {
   formatDateTime,
   formatFullTimestamp,
@@ -33,16 +33,13 @@ export function Timestamp({
   const date = toDate(value);
   if (!date) return null;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <time
-          dateTime={date.toISOString()}
-          className={cn("whitespace-nowrap tabular-nums", className)}
-        >
-          {formats[format](date)}
-        </time>
-      </TooltipTrigger>
-      <TooltipContent>{formatFullTimestamp(date)}</TooltipContent>
-    </Tooltip>
+    <ActionTooltip label={formatFullTimestamp(date)}>
+      <time
+        dateTime={date.toISOString()}
+        className={cn("whitespace-nowrap tabular-nums", className)}
+      >
+        {formats[format](date)}
+      </time>
+    </ActionTooltip>
   );
 }

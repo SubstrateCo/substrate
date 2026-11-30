@@ -26,9 +26,13 @@ export const interactionWrite = z.discriminatedUnion("action", [
     messageId: z.uuid(),
     consentToContactAudience: z.literal(true),
   }),
+  /** Changes only the supplied fields. Kind and times change only on manual interactions. */
   interactionRecord.extend({
     action: z.literal("updateInteraction"),
-    summary: z.string().trim().min(1).max(10000),
+    summary: interactionFields.shape.summary.optional(),
+    kind: interactionFields.shape.kind.optional(),
+    occurredAt: utcTimestamp.optional(),
+    endedAt: utcTimestamp.nullable().optional(),
   }),
   interactionRecord.extend({ action: z.literal("deleteInteraction") }),
 ]);

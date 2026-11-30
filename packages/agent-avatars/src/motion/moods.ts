@@ -1,4 +1,4 @@
-import type { Mood } from "../config/presets.ts";
+import type { AmbientLevel, Mood } from "../config/presets.ts";
 import type { Noise } from "./noise.ts";
 import type { MoodPose } from "./pose.ts";
 
@@ -9,33 +9,30 @@ const sway = (t: number, period: number, sharpness = 3) =>
   Math.tanh(sharpness * Math.sin((t * TAU) / period));
 const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
-type MoodTarget = (t: number, noise: Noise) => Partial<MoodPose>;
+type MoodTarget = (t: number, noise: Noise, ambient?: AmbientLevel) => Partial<MoodPose>;
 
 export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
   waiting(t, noise) {
     const gazeX = deadzone(noise.step(1, t, 2.6), 0.35) * 0.75;
     const gazeY = deadzone(noise.step(2, t, 3.3), 0.5) * 0.45;
-    const breath = Math.sin((t * TAU) / 3.4);
     return {
       gazeX,
       gazeY,
       yaw: gazeX * 0.3 + noise.smooth(3, t * 0.3) * 0.05,
       pitch: gazeY * 0.2,
       roll: noise.smooth(4, t * 0.25) * 0.05,
-      squashY: 1 + breath * 0.015,
-      squashX: 1 - breath * 0.01,
       attentive: true,
     };
   },
   listening(t, noise) {
-    const nod = Math.max(0, Math.sin(t * 2.2)) ** 6;
     return {
       gazeX: noise.smooth(1, t * 0.4) * 0.2,
       gazeY: 0.5,
-      pitch: 0.2 + nod * 0.12,
+      pitch: 0.2,
       yaw: noise.smooth(2, t * 0.3) * 0.08,
       eyeScale: 1.08,
       scale: 1.02,
+      attentive: true,
     };
   },
   thinking(t) {
@@ -50,7 +47,17 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       particles: "dots",
     };
   },
-  working(t) {
+  working(t, noise, ambient = "lively") {
+    if (ambient !== "lively") {
+      const gazeX = 0.1 + noise.step(20, t, 3.8) * 0.12;
+      return {
+        gazeX,
+        gazeY: 0.25 + noise.step(21, t, 4.7) * 0.05,
+        yaw: gazeX * 0.1,
+        pitch: 0.08,
+        eyeOpen: 0.9,
+      };
+    }
     const a = t * 4.2;
     return {
       gazeX: Math.cos(a) * 0.55,
@@ -59,7 +66,7 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       pitch: Math.sin(a) * 0.08,
       hop: Math.abs(Math.sin((t * TAU) / 1.6)) * 1.2,
       eyeOpen: 0.9,
-      blinks: false,
+      blinks: true,
     };
   },
   searching(t, noise) {
@@ -106,30 +113,44 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       pitch: 0.08,
     };
   },
-  happy(t) {
+  happy(t, _noise, ambient = "lively") {
     const phase = (t % 0.95) / 0.95;
-    const hop = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) * 6 : 0;
-    const land = phase >= 0.55 && phase < 0.75 ? Math.sin(((phase - 0.55) / 0.2) * Math.PI) : 0;
+    let hop = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) * 6 : 0;
+    let land = phase >= 0.55 && phase < 0.75 ? Math.sin(((phase - 0.55) / 0.2) * Math.PI) : 0;
+    let roll = Math.sin((t * TAU) / 1.9) * 0.08;
+    if (ambient !== "lively") {
+      hop = t < 0.8 ? Math.sin((t / 0.8) * Math.PI) * 2 : 0;
+      land = 0;
+      roll = Math.sin(t * 3) * Math.exp(-t * 2) * 0.04;
+    }
     const squashY = 1 + hop * 0.006 - land * 0.08;
     return {
       eyeKind: "happy",
       hop,
       squashY,
       squashX: 2 - squashY,
-      roll: Math.sin((t * TAU) / 1.9) * 0.08,
+      roll,
       blush: 0.7,
       blinks: false,
       attentive: true,
     };
   },
-  love(t) {
+  love(t, _noise, ambient = "lively") {
     const p = (t % 1.1) / 1.1;
     const beat = bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06);
+    let eyeScale = 1.1 + beat * 0.2;
+    let roll = Math.sin(t * 1.6) * 0.1;
+    let hop = 2 + Math.sin(t * 2.2) * 1.5;
+    if (ambient !== "lively") {
+      hop = t < 0.8 ? Math.sin((t / 0.8) * Math.PI) * 2 : 0;
+      eyeScale = 1.1 + hop * 0.025;
+      roll = Math.sin(t * 2) * Math.exp(-t * 2) * 0.025;
+    }
     return {
       eyeKind: "heart",
-      eyeScale: 1.1 + beat * 0.2,
-      roll: Math.sin(t * 1.6) * 0.1,
-      hop: 2 + Math.sin(t * 2.2) * 1.5,
+      eyeScale,
+      roll,
+      hop,
       gazeY: -0.1,
       blush: 1,
       blinks: false,
@@ -172,7 +193,7 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       gazeY: 0.6,
       pitch: 0.26,
       hop: -2.5,
-      squashY: 0.95 + Math.sin((t * TAU) / 4) * 0.01,
+      squashY: 0.95,
       squashX: 1.04,
       eyeOpen: 0.85,
       particles: "sweat",
@@ -199,20 +220,16 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       pitch: 0.05 + droop * 0.22,
       gazeY: 0.25,
       roll: droop * 0.06,
-      squashY: 1 + Math.sin((t * TAU) / 4.2) * 0.02,
       blinks: false,
     };
   },
-  asleep(t) {
-    const breath = Math.sin((t * TAU) / 4.6);
+  asleep() {
     return {
       eyeKind: "closed",
       gazeY: 0.3,
       pitch: 0.14,
       roll: 0.07,
       hop: -1.5,
-      squashY: 1 + breath * 0.035,
-      squashX: 1 - breath * 0.02,
       blinks: false,
       particles: "z",
     };

@@ -218,18 +218,12 @@ export function createAgentWorkService(options: {
   }
 
   const mcpServers: LocalMcpServers = {
-    list: async (organizationId, agentId) =>
-      (await organizationStore(organizationId)).mcpServers.list(organizationId, agentId),
-    save: async (organizationId, agentId, server) =>
-      (await organizationStore(organizationId)).mcpServers.save(
-        organizationId,
-        agentId,
-        server,
-        Date.now(),
-      ),
-    delete: async (organizationId, agentId, id) =>
-      (await organizationStore(organizationId)).mcpServers.delete(organizationId, agentId, id),
+    forAgent: async (organizationId, agentId) =>
+      (await organizationStore(organizationId)).mcpConnections.forAgent(organizationId, agentId),
   };
+  /** The active organization's MCP connections. Fails for any other organization. */
+  const mcpConnections = async (organizationId: string) =>
+    (await organizationStore(organizationId)).mcpConnections;
 
   const workspaces: LocalWorkspaces = {
     get: async (organizationId, agentId) =>
@@ -244,6 +238,7 @@ export function createAgentWorkService(options: {
 
   return {
     mcpServers,
+    mcpConnections,
     workspaces,
     start() {
       if (transition("start")) void ensure();

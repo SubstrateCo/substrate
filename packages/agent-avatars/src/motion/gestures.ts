@@ -74,11 +74,15 @@ function jump(p: number): PoseDelta {
     return { squashY: -0.18 * s, squashX: 0.12 * s };
   }
   if (p < 0.7) {
-    const air = Math.sin(((p - 0.18) / 0.52) * Math.PI);
+    const phase = (p - 0.18) / 0.52;
+    const air = Math.sin(phase * Math.PI);
+    const release = smoothstep(0, 0.18, phase);
+    const arrive = 1 - smoothstep(0.82, 1, phase);
+    const squash = -0.18 * (1 - release) + 0.1 * (1 - air) * release * arrive;
     return {
       hop: air * 16,
-      squashY: 0.1 * (1 - air),
-      squashX: -0.06 * (1 - air),
+      squashY: squash,
+      squashX: -squash * (2 / 3),
       gazeY: -0.3 * air,
     };
   }

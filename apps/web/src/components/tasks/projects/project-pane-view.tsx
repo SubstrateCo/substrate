@@ -12,20 +12,23 @@ import { ProjectHeaderLayout, ProjectTabLayout } from "./project-layout";
 import { isProjectTab, projectTabs, type ProjectTab } from "./project-tabs";
 import { ErrorState } from "@/components/feedback/error-state";
 import { FormDialog, type FormDialogEditor } from "@/components/feedback/form-dialog";
+import { IconAction } from "@/components/feedback/icon-action";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved-drafts";
 import { SegmentedControl } from "@/components/forms/segmented-control";
+import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageContent } from "@/components/layout/page-layout";
+import { PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
 import { SettingsContent } from "@/components/layout/settings-page";
 import { ProjectLoading } from "@/components/tasks/projects/project-loading";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { Columns3, ListTodo, Plus } from "lucide-react";
+import { toast } from "sonner";
 
 const viewOptions = [
   { value: "list", label: "List", icon: ListTodo },
@@ -199,7 +202,13 @@ function ProjectPaneContent({
           creating={panel.creating}
           renderTaskForm={renderTaskForm}
           onSaved={(id) => {
-            panel.saved(id);
+            // The task sheet covers a phone's list, so a new top-level task stays in the list.
+            if (!mobile || panel.creating?.parentTaskEntityId) return panel.saved(id);
+            panel.added();
+            restoreFocus();
+            toast.success("Task created", {
+              action: { label: "Open", onClick: () => panel.select(id) },
+            });
           }}
           onCancel={panel.cancel}
           onRestoreFocus={restoreFocus}
@@ -296,6 +305,33 @@ function ProjectPaneHeader({
   onCreateTask?: () => void;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
+  const inSectionBar = useMobileSectionActions();
+  const tools = (
+    <div role="group" aria-label="Project actions" className="flex items-center gap-2">
+      <div className="flex items-center gap-0.5">{actions}</div>
+      {onCreateTask &&
+        (mobile ? (
+          <IconAction label="New task" ref={newTaskButton} onClick={() => onCreateTask()}>
+            <Plus aria-hidden="true" />
+          </IconAction>
+        ) : (
+          <Button ref={newTaskButton} size="sm" onClick={() => onCreateTask()}>
+            <Plus aria-hidden="true" />
+            New task
+          </Button>
+        ))}
+    </div>
+  );
+  // On phones the project switcher already names the project, so its tools join that bar.
+  if (mobile && inSectionBar)
+    return (
+      <>
+        <Heading level={1} variant="page" className="sr-only">
+          {project.name}
+        </Heading>
+        <MobileSectionActions>{tools}</MobileSectionActions>
+      </>
+    );
   return (
     <PageHeader
       variant={mobile ? "pane" : "page"}
@@ -312,33 +348,7 @@ function ProjectPaneHeader({
           </span>
         )
       }
-      actions={
-        <div role="group" aria-label="Project actions" className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5">{actions}</div>
-          {onCreateTask &&
-            (mobile ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    ref={newTaskButton}
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="New task"
-                    onClick={() => onCreateTask()}
-                  >
-                    <Plus aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>New task</TooltipContent>
-              </Tooltip>
-            ) : (
-              <Button ref={newTaskButton} size="sm" onClick={() => onCreateTask()}>
-                <Plus aria-hidden="true" />
-                New task
-              </Button>
-            ))}
-        </div>
-      }
+      actions={tools}
     />
   );
 }

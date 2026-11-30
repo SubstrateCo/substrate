@@ -1,6 +1,6 @@
 import type { LinkProps } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
 import {
@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
+import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { ChevronRight } from "lucide-react";
 
@@ -20,6 +21,7 @@ export type ConversationSectionActions = (section: "channel" | "dm") => ReactNod
 
 export function ConversationSection({
   section,
+  viewerId,
   conversations,
   selectedId,
   loading,
@@ -28,6 +30,7 @@ export function ConversationSection({
   renderSectionActions,
 }: {
   section: keyof typeof sectionLabels;
+  viewerId: string;
   conversations: Conversation[];
   selectedId?: string;
   loading: boolean;
@@ -40,7 +43,10 @@ export function ConversationSection({
       ? conversation.kind !== "channel"
       : conversation.kind === "channel" && !!conversation.partner === (section === "partner"),
   );
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsedSections = usePreference(preferences.conversationSections);
+  const collapsed = collapsedSections[section] ?? false;
+  const setCollapsed = (next: boolean) =>
+    preferences.conversationSections.write({ ...collapsedSections, [section]: next });
   const pinned = collapsed
     ? items.find((conversation) => conversation.id === selectedId)
     : undefined;
@@ -59,6 +65,7 @@ export function ConversationSection({
           <div className="mt-0.5">
             <ConversationSidebarItem
               conversation={pinned}
+              viewerId={viewerId}
               selected
               onSelect={() => onSelect(pinned.id)}
               link={conversationLink(pinned.id)}
@@ -81,6 +88,7 @@ export function ConversationSection({
                 <ConversationSidebarItem
                   key={conversation.id}
                   conversation={conversation}
+                  viewerId={viewerId}
                   selected={selectedId === conversation.id}
                   onSelect={() => onSelect(conversation.id)}
                   link={conversationLink(conversation.id)}

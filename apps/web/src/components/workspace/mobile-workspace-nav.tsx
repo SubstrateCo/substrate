@@ -2,7 +2,12 @@ import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode } from "react";
 
-import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
+import {
+  contactsApp,
+  notificationsApp,
+  workspaceApps,
+  type WorkspaceAppId,
+} from "./workspace-apps";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,7 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "cn";
-import { Contact, LayoutGrid, Search, Settings } from "lucide-react";
+import { LayoutGrid, Search, Settings } from "lucide-react";
 
 type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
@@ -100,8 +105,12 @@ export function MobileWorkspaceNav({
       [`${previousWorkspace}:${previousAppPath}`]: previousLocation.search,
     }));
   }
-  const searchFor = (to: string) =>
-    to === appPath ? location.search : destinations[`${workspaceId}:${to}`];
+  // Tapping the app you are in returns to its start, as phone tab bars do. Other apps reopen
+  // where you left them.
+  const searchFor = (to: string) => {
+    if (to !== appPath) return destinations[`${workspaceId}:${to}`];
+    return workspaceId ? { workspaceId } : {};
+  };
   const primary = apps.filter(({ id }) => ["messages", "tasks", "agents"].includes(id));
   const secondaryActive =
     !primary.some((app) => pathname.startsWith(app.to)) &&
@@ -163,7 +172,8 @@ export function MobileWorkspaceNav({
           <DialogHeader>
             <DialogTitle>Apps</DialogTitle>
           </DialogHeader>
-          <DialogBody className="@container">
+          {/* One shrinkable column keeps a long workspace or account name from widening the sheet. */}
+          <DialogBody className="@container grid-cols-1">
             <div className="flex items-center justify-between gap-3 border-b pb-4">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 {switcher}
@@ -182,8 +192,8 @@ export function MobileWorkspaceNav({
                 />
               ))}
               <Destination
-                app={{ label: "Contacts", to: "/contacts", icon: Contact }}
-                search={searchFor("/contacts")}
+                app={contactsApp}
+                search={searchFor(contactsApp.to)}
                 onSelect={() => setOpen(false)}
               />
               <Destination

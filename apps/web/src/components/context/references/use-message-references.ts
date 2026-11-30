@@ -29,7 +29,7 @@ export function useMessageReferences(context: MessageContextState): WorkspaceRef
           link.status && link.statusName
             ? { value: link.status, label: link.statusName }
             : undefined,
-        link: linkedWorkLink(organizationId, link, apps.enabled("crm")),
+        link: linkedWorkLink(organizationId, link),
       })),
     ...(context.data?.people ?? []).map((person) => ({
       id: person.id,

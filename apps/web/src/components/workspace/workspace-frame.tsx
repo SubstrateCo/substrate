@@ -41,7 +41,7 @@ export function WorkspaceFrame({
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   useAgentWorkBridgeSync(userId, organizationId);
   useAppShortcuts();
-  useDesktopAttention(userId);
+  const attention = useDesktopAttention(userId);
   const showSearch = !!organizationId && !!organization.data && !organization.error;
   return (
     <WorkspaceSearchProvider>
@@ -56,7 +56,10 @@ export function WorkspaceFrame({
         searchable={showSearch && !desktopPlatform()}
         switcher={
           organizationId ? (
-            <OrganizationSwitcher organizationId={organizationId} />
+            <OrganizationSwitcher
+              organizationId={organizationId}
+              attention={attention?.organizations ?? []}
+            />
           ) : (
             <Link to="/organizations" aria-label="Workspaces">
               OS
@@ -77,7 +80,9 @@ export function WorkspaceFrame({
         loading={!!organizationId && organization.isPending}
         onRetry={() => void organization.refetch()}
       >
-        {showSearch && <WorkspaceTools key={organizationId} organizationId={organizationId} />}
+        {showSearch && (
+          <WorkspaceTools key={organizationId} organizationId={organizationId} userId={userId} />
+        )}
         {children}
       </WorkspaceShell>
     </WorkspaceSearchProvider>

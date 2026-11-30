@@ -18,7 +18,7 @@ test("a background turn runs writes, but not live-turn tools", () => {
 });
 
 test("only deletions wait for the owner", () => {
-  for (const tool of ["delete_task", "delete_project", "delete_crm_interaction"] as const)
+  for (const tool of ["delete_task", "delete_project", "delete_interaction"] as const)
     expect(approvalNeeded(tool)).toBe(true);
   for (const tool of ["create_task", "reply", "archive_project", "revoke_crm_access"] as const)
     expect(approvalNeeded(tool)).toBe(false);

@@ -3,14 +3,12 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { Link } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
-
 import { entityKinds } from "@/components/context/entity-kinds";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { PersonCardTarget } from "@/components/messaging/people/person-card-slot";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { AtSign, LockKeyhole } from "lucide-react";
@@ -34,6 +32,8 @@ const referenceIcons = {
 
 const referenceClass =
   "inline-flex max-w-full items-baseline gap-1 rounded-md bg-accent px-1 align-baseline text-sm font-medium text-accent-foreground no-underline ring-1 ring-border ring-inset";
+// Table cells size columns from their content, so a truncated label would claim its full width.
+const labelClass = "truncate in-[td]:whitespace-normal";
 
 export function EntityReference({
   reference,
@@ -73,7 +73,7 @@ function ResolvedReference({ reference }: { reference: WorkspaceReference }) {
   const tooltip = status ? `${label} · ${status.label}` : label;
   if (link)
     return (
-      <ReferenceTooltip label={tooltip}>
+      <ActionTooltip label={tooltip}>
         <Link
           {...link}
           data-slot="entity-reference"
@@ -81,7 +81,7 @@ function ResolvedReference({ reference }: { reference: WorkspaceReference }) {
         >
           {content}
         </Link>
-      </ReferenceTooltip>
+      </ActionTooltip>
     );
   if ((reference.kind === "person" || reference.kind === "agent") && hasPersonCard)
     return (
@@ -90,9 +90,9 @@ function ResolvedReference({ reference }: { reference: WorkspaceReference }) {
       </PersonCardTarget>
     );
   return (
-    <ReferenceTooltip label={tooltip}>
+    <ActionTooltip label={tooltip}>
       <span className={referenceClass}>{content}</span>
-    </ReferenceTooltip>
+    </ActionTooltip>
   );
 }
 
@@ -104,7 +104,7 @@ function ReferenceContent({ reference, label }: { reference: WorkspaceReference;
         <span className="flex shrink-0 self-center [&>svg]:size-3.5">
           <TaskStatusIcon status={status.value} />
         </span>
-        <span className="truncate">{label}</span>
+        <span className={labelClass}>{label}</span>
         <span className="sr-only">, {status.label}</span>
       </>
     );
@@ -112,16 +112,7 @@ function ReferenceContent({ reference, label }: { reference: WorkspaceReference;
   return (
     <>
       <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />
-      <span className="truncate">{label}</span>
+      <span className={labelClass}>{label}</span>
     </>
-  );
-}
-
-function ReferenceTooltip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   );
 }

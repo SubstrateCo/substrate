@@ -1,43 +1,21 @@
-import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
-
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
 import { ErrorState } from "../../feedback/error-state";
 import { PendingButton } from "../../feedback/pending-button";
+import { notificationFilterFields, type NotificationFilters } from "./notification-filters";
 import { NotificationItem, NotificationRowsLoading, type Notification } from "./notification-item";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/stale-notice";
-import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDayLabel } from "@/lib/format/date";
 import { listPhase, type ListPhase, type ResourceStatus } from "@/lib/resource-state";
-import { Bell, CheckCheck, Eye, X } from "lucide-react";
-
-type NotificationFilterFieldId = "read";
-
-const filterFields: FilterField<NotificationFilterFieldId>[] = [
-  {
-    id: "read",
-    label: "Read",
-    icon: Eye,
-    kind: "option",
-    options: [{ value: "unread", label: "Unread" }],
-  },
-];
-
-function notificationFilterValue(
-  filter: NotificationFilter,
-): FilterValue<NotificationFilterFieldId> {
-  return filter === "unread" ? { read: { operator: "is", values: ["unread"] } } : {};
-}
-
-function notificationFilterFrom(value: FilterValue<NotificationFilterFieldId>): NotificationFilter {
-  return value.read?.values.includes("unread") ? "unread" : "all";
-}
+import { Bell, CheckCheck, X } from "lucide-react";
 
 function dayLabeled(items: Notification[]) {
   let previous = "";
@@ -67,8 +45,9 @@ export function NotificationList({
   state,
   loading,
   error,
-  filter,
-  onFilter,
+  filters,
+  onFilters,
+  hasUnread,
   paging,
   readingAll,
   onRetry,
@@ -82,8 +61,9 @@ export function NotificationList({
   state: ResourceStatus;
   loading: boolean;
   error?: Error | null;
-  filter: NotificationFilter;
-  onFilter: (filter: NotificationFilter) => void;
+  filters: NotificationFilters;
+  onFilters: (filters: NotificationFilters) => void;
+  hasUnread: boolean;
   paging: { hasMore: boolean; loading: boolean; onMore: () => void };
   readingAll: boolean;
   onRetry: () => void;
@@ -94,7 +74,6 @@ export function NotificationList({
   renderEvents: (item: Notification) => ReactNode;
 }) {
   const phase = listPhase({ items, loading, error });
-  const unread = items.some((item) => !item.read);
   return (
     <PageLayout id="notifications" aria-label="Notifications">
       <PageContent>
@@ -102,57 +81,56 @@ export function NotificationList({
           role="region"
           aria-label="Notification feed"
           aria-busy={loading}
-          className="min-h-0 flex-1 overflow-y-auto p-6"
+          className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-6">
-            <PageHeader
-              title="Notifications"
-              description="Mentions, replies, and tasks assigned to you."
-              actions={
-                <>
-                  <PendingButton
-                    size="sm"
-                    variant="ghost"
-                    pending={readingAll}
-                    disabled={loading || !!error || !unread}
-                    onClick={onReadAll}
-                  >
-                    <CheckCheck aria-hidden="true" /> Mark all as read
-                  </PendingButton>
-                  {onClose && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
+          <div className="shrink-0 border-b px-6 pt-6 pb-4">
+            <div className="flex w-full flex-col gap-6">
+              <PageHeader
+                title="Notifications"
+                actions={
+                  <>
+                    <ActionTooltip label="Mark all your notifications in this workspace as read, including those not shown.">
+                      <span className="inline-flex">
+                        <PendingButton
+                          size="sm"
                           variant="ghost"
-                          size="icon-sm"
-                          aria-label="Close notifications"
-                          onClick={onClose}
+                          pending={readingAll}
+                          disabled={!hasUnread || state === "unavailable"}
+                          onClick={onReadAll}
                         >
-                          <X aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Close notifications</TooltipContent>
-                    </Tooltip>
-                  )}
-                </>
-              }
-            />
-            <FilterBar
-              aria-label="Notification filters"
-              fields={filterFields}
-              value={notificationFilterValue(filter)}
-              onValueChange={(value) => onFilter(notificationFilterFrom(value))}
-              clearable={phase.status !== "empty"}
-            />
-            <div className="flex flex-1 flex-col gap-4">
+                          <CheckCheck aria-hidden="true" /> Mark all as read
+                        </PendingButton>
+                      </span>
+                    </ActionTooltip>
+                    {onClose && (
+                      <IconAction label="Close notifications" onClick={onClose}>
+                        <X aria-hidden="true" />
+                      </IconAction>
+                    )}
+                  </>
+                }
+              />
+              <FilterBar
+                aria-label="Notification filters"
+                fields={notificationFilterFields}
+                value={filters}
+                onValueChange={onFilters}
+              />
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            <div className="flex min-h-full w-full flex-col gap-4">
               <NotificationFeedBody
                 phase={phase}
                 unavailable={state === "unavailable"}
                 onRetry={onRetry}
                 empty={
                   <EmptyNotificationFeed
-                    unreadOnly={filter === "unread"}
-                    onShowAll={() => onFilter("all")}
+                    unreadOnly={
+                      filters.status?.values[0] === "unread" && !filters.type?.values.length
+                    }
+                    filtered={!!filters.status || !!filters.type}
+                    onShowAll={() => onFilters({})}
                   />
                 }
               >
@@ -168,7 +146,7 @@ export function NotificationList({
                           {label && (
                             <li
                               role="presentation"
-                              className="px-3 pt-4 pb-1 text-xs font-medium text-muted-foreground first:pt-0"
+                              className="px-3 pt-6 pb-2 text-xs font-medium text-muted-foreground first:pt-0"
                             >
                               {label}
                             </li>
@@ -245,24 +223,31 @@ function NotificationFeedBody({
 
 function EmptyNotificationFeed({
   unreadOnly,
+  filtered,
   onShowAll,
 }: {
   unreadOnly: boolean;
+  filtered: boolean;
   onShowAll: () => void;
 }) {
+  let title = "No notifications yet";
+  let description = "Mentions, replies, and tasks assigned to you will show up here.";
+  if (unreadOnly) {
+    title = "You’re all caught up";
+    description = "Nothing new since you last looked.";
+  } else if (filtered) {
+    title = "No matching notifications";
+    description = "Try changing or clearing your filters.";
+  }
   return (
     <ContentNotice
       icon={Bell}
-      title={unreadOnly ? "You’re all caught up" : "No notifications yet"}
-      description={
-        unreadOnly
-          ? "Nothing new since you last looked."
-          : "Mentions, replies, and tasks assigned to you will show up here."
-      }
+      title={title}
+      description={description}
       action={
-        unreadOnly && (
+        filtered && (
           <Button variant="outline" size="sm" onClick={onShowAll}>
-            Show all
+            {unreadOnly ? "Show all" : "Clear filters"}
           </Button>
         )
       }

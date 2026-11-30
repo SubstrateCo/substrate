@@ -1,16 +1,21 @@
-import { seededRandom } from "../config/generate.ts";
+import { hashSeed, seededRandom } from "../config/generate.ts";
 import type { AmbientLevel, AvatarBody, EyeStyle, Mood, World } from "../config/presets.ts";
 import { PROFILE_SAMPLES, bodyGeometry, bodyRadii } from "../geometry/bodies.ts";
+import { bodyDetails } from "../geometry/details.ts";
 import { radialPath } from "../geometry/path.ts";
+import { Attention } from "./attention.ts";
+import { Blinking } from "./blinking.ts";
+import { Breathing } from "./breathing.ts";
 import {
-  addFloat,
   ambientDelay,
+  isSubtle,
   pickAmbient,
   transitionMotion,
   type Kick,
 } from "./choreography.ts";
 import { BODY_RADIUS, buildFrame, type Frame } from "./frame.ts";
 import { MOTIONS, type Motion, type MotionParams } from "./gestures.ts";
+import { LumenMotion } from "./lumen.ts";
 import { MOOD_TARGETS } from "./moods.ts";
 import { createNoise, type Noise } from "./noise.ts";
 import {
@@ -20,7 +25,9 @@ import {
   type EyeKind,
   type MoodPose,
   type Pose,
+  type PoseDelta,
 } from "./pose.ts";
+import { SpaceMotion } from "./space-motion.ts";
 import { Spring, type SpringConfig } from "./spring.ts";
 
 export interface ControllerInput {
@@ -63,18 +70,42 @@ const SPRINGS: Record<keyof Pose, SpringConfig> = {
   blush: { stiffness: 40, damping: 12 },
 };
 
-const BLINK_MS = 150;
 const POKES_FOR_DIZZY = 4;
 const POKE_WINDOW_MS = 2500;
 const STROKE_FLIPS = 4;
 const STROKE_WINDOW_MS = 1200;
 const MORPH_DELAY_MS = 330;
+const MOTION_BLEND_MS = 400;
+const MOTION_ENTRY_MS = 80;
+const MOTION_KEYS = [...POSE_KEYS, "openL", "openR"] as const;
+const motionRest = (key: (typeof MOTION_KEYS)[number]) =>
+  key === "openL" || key === "openR" ? 1 : 0;
+const angular = (key: (typeof MOTION_KEYS)[number]) =>
+  key === "yaw" || key === "pitch" || key === "roll";
+const shortAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+const motionVelocity = (key: (typeof MOTION_KEYS)[number], difference: number, elapsed: number) => {
+  let limit = 6;
+  if (key === "squashX" || key === "squashY" || key === "scale") limit = 3;
+  else if (key === "hop" || key === "x") limit = 160;
+  else if (key === "yaw") limit = 50;
+  else if (angular(key) || key === "openL" || key === "openR") limit = 20;
+  else if (key === "gazeX" || key === "gazeY") limit = 10;
+  // Piecewise curve jumps are not momentum. Do not amplify them with a long residual.
+  const velocity = difference / elapsed;
+  return Math.abs(velocity) <= limit ? velocity : 0;
+};
+
+const turnsAway = (name: Motion) =>
+  name === "lookAround" || name === "spinDizzy" || !isSubtle({ motion: name });
 
 interface ActiveMotion {
   name: Motion;
   start: number;
   params: MotionParams;
   requested: boolean;
+  residual: PoseDelta;
+  velocity: PoseDelta;
+  blendMs: number;
 }
 
 interface Reaction {
@@ -87,14 +118,18 @@ interface EyeSwap {
   current: EyeKind;
   next: EyeKind | null;
   start: number;
-  closeMs: number;
-  openedAt: number;
+  duration: number;
+  from: number;
+  value: number;
 }
 
 export class AvatarController {
   private input: ControllerInput;
   private readonly noise: Noise;
   private readonly random: () => number;
+  private readonly attention: Attention;
+  private readonly breathing: Breathing;
+  private readonly breathStrength = new Spring(1, { stiffness: 30, damping: 12 });
   private readonly springs: Record<keyof Pose, Spring>;
   private mood: Mood;
   private moodStart: number;
@@ -102,32 +137,60 @@ export class AvatarController {
   private particleStart = 0;
   private sleep: SleepPhase = "awake";
   private motion: ActiveMotion | null = null;
+  private displayedDelta: PoseDelta = {};
+  private displayedVelocity: PoseDelta = {};
+  private displayedAt: number | null = null;
   private reaction: Reaction | null = null;
   private pokes: number[] = [];
   private hover: { x: number; y: number } | null = null;
   private stroke = { lastX: 0, direction: 0, flips: new Array<number>() };
-  private nextBlink: number;
-  private blinkStart = -Infinity;
+  private readonly blinking: Blinking;
   private eyeSwap: EyeSwap;
   private morph: { from: readonly number[]; to: AvatarBody; progress: Spring; startAt: number };
   private nextAmbient: number;
-  private readonly floatPhase: number;
+  private readonly space: SpaceMotion;
+  private readonly spaceStrength = new Spring(1, { stiffness: 60, damping: 18 });
   private lastFrame: number | null = null;
   private cachedBody: string | null = null;
   private readonly blobOffset: number;
+  private timeOffset = 0;
+  private pausedAt: number | null = null;
+  private rendered: Frame | null = null;
+  private semanticDirty = false;
+  private readonly lumen: LumenMotion;
 
-  constructor(seed: number, input: ControllerInput, now: number) {
+  constructor(
+    seed: number,
+    input: ControllerInput,
+    now: number,
+    lumenRandom: () => number = Math.random,
+  ) {
     this.input = input;
     this.noise = createNoise(seed % 997);
+    this.lumen = new LumenMotion(
+      seededRandom(hashSeed(`${seed}:lumen`))() * Math.PI * 2,
+      lumenRandom,
+    );
     this.random = seededRandom(seed);
+    this.attention = new Attention(seededRandom(hashSeed(`${seed}:attention`)));
+    this.breathing = new Breathing(seededRandom(hashSeed(`${seed}:breathing`)), now);
     this.springs = poseRecord((key) => new Spring(NEUTRAL_POSE[key], SPRINGS[key]));
     this.mood = input.mood;
     this.moodStart = now;
-    this.nextBlink = now + 800 + this.random() * 2500;
+    this.blinking = new Blinking(
+      seededRandom(hashSeed(`${seed}:blinking`)),
+      now,
+      800 + this.random() * 2500,
+    );
     this.blobOffset = this.random() * 100;
-    this.floatPhase = this.random() * Math.PI * 2;
+    this.space = new SpaceMotion(
+      seededRandom(hashSeed(`${seed}:space`)),
+      now,
+      this.random() * Math.PI * 2,
+      input.ambient,
+    );
     this.nextAmbient = now + ambientDelay(input.mood, this.random) * 1000;
-    this.eyeSwap = { current: "open", next: null, start: 0, closeMs: 0, openedAt: -Infinity };
+    this.eyeSwap = { current: "open", next: null, start: now, duration: 110, from: 1, value: 1 };
     const progress = new Spring(1, { stiffness: 300, damping: 35 });
     this.morph = { from: bodyRadii(input.body, 0), to: input.body, progress, startAt: now };
   }
@@ -136,54 +199,157 @@ export class AvatarController {
     return this.mood;
   }
 
-  update(input: ControllerInput, now: number): void {
+  private animationTime(wallNow: number): number {
+    return this.pausedAt ?? wallNow - this.timeOffset;
+  }
+
+  update(input: ControllerInput, wallNow: number): void {
+    const now = this.animationTime(wallNow);
+    const appearanceChanged =
+      input.body !== this.input.body ||
+      input.eyes !== this.input.eyes ||
+      input.world !== this.input.world;
+    const behaviorChanged = input.mood !== this.input.mood || input.ambient !== this.input.ambient;
+    this.semanticDirty ||= appearanceChanged || behaviorChanged;
+    if (this.pausedAt !== null && input.mood !== this.input.mood) this.reaction = null;
     if (input.body !== this.morph.to) {
+      this.lumen.enter();
       this.morph.from = this.currentRadii(now / 1000);
       this.morph.to = input.body;
       this.morph.progress.settle(0);
       this.morph.startAt = now + MORPH_DELAY_MS;
-      this.playAuto("turnAround", now);
+      if (this.pausedAt === null) this.playAuto("turnAround", now);
     }
-    if (input.mood !== this.input.mood) {
-      const transition = transitionMotion(this.mood, input.mood);
+    if (input.mood !== this.input.mood && this.pausedAt === null) {
+      const transition = transitionMotion(this.mood, input.mood, input.ambient);
       if (transition) this.playAuto(transition, now);
     }
     this.input = input;
   }
 
-  play(name: Motion, now: number, params: MotionParams = { x: 0, y: 0 }): void {
-    this.motion = { name, start: now, params, requested: true };
+  play(name: Motion, wallNow: number, params: MotionParams = { x: 0, y: 0 }): void {
+    // Motion-disabled commands are not queued for a later resume.
+    if (this.pausedAt !== null) return;
+    this.playRequested(name, this.animationTime(wallNow), params);
+  }
+
+  private playRequested(name: Motion, now: number, params: MotionParams): void {
+    this.attention.interact(now);
+    if (this.input.body === "lumen" && (name === "orbit" || name === "peek")) {
+      this.lumen.play(now);
+      return;
+    }
+    this.startMotion(name, now, params, true);
   }
 
   private playAuto(name: Motion, now: number): void {
     if (this.motion?.requested) return;
-    this.motion = { name, start: now, params: { x: 0, y: 0 }, requested: false };
+    if ((this.attention.active || this.input.world === "space") && turnsAway(name)) return;
+    this.startMotion(name, now, { x: 0, y: 0 }, false);
+  }
+
+  private startMotion(name: Motion, now: number, params: MotionParams, requested: boolean): void {
+    const spec = MOTIONS[name];
+    const incoming = this.motionDelta(name, 0, params, requested);
+    const next = this.motionDelta(name, 0.001 / spec.duration, params, requested);
+    const age = this.displayedAt === null ? Infinity : Math.max(0, now - this.displayedAt);
+    const fresh = MOTION_KEYS.every(
+      (key) =>
+        Math.abs((this.displayedDelta[key] ?? motionRest(key)) - motionRest(key)) < 1e-6 &&
+        (age > 50 || Math.abs(this.displayedVelocity[key] ?? 0) < 1e-6),
+    );
+    const residual: PoseDelta = {};
+    const velocity: PoseDelta = {};
+    for (const key of MOTION_KEYS) {
+      const rest = motionRest(key);
+      const outgoingVelocity = age <= 50 ? (this.displayedVelocity[key] ?? 0) : 0;
+      const outgoing =
+        (this.displayedDelta[key] ?? rest) + (outgoingVelocity * Math.min(age, 50)) / 1000;
+      let difference = outgoing - (incoming[key] ?? rest);
+      let incomingStep = (next[key] ?? rest) - (incoming[key] ?? rest);
+      if (angular(key)) {
+        difference = shortAngle(difference);
+        incomingStep = shortAngle(incomingStep);
+      }
+      residual[key] = difference;
+      velocity[key] = outgoingVelocity - incomingStep / 0.001;
+      // Zero-start channels retain their authored anticipation on a fresh request.
+      if (fresh && Math.abs(difference) < 1e-6) velocity[key] = 0;
+    }
+    this.motion = {
+      name,
+      start: now,
+      params,
+      requested,
+      residual,
+      velocity,
+      blendMs: fresh ? MOTION_ENTRY_MS : MOTION_BLEND_MS,
+    };
+  }
+
+  private motionDelta(
+    name: Motion,
+    p: number,
+    params: MotionParams,
+    requested: boolean,
+  ): PoseDelta {
+    const delta = MOTIONS[name].delta(p, params);
+    if (!requested && name === "nod") {
+      // Ambient acknowledgements stay small; requested nods keep their authored range.
+      delta.pitch = (delta.pitch ?? 0) * 0.75;
+      delta.gazeY = (delta.gazeY ?? 0) * 0.75;
+    }
+    return delta;
+  }
+
+  private recordMotion(delta: PoseDelta, now: number): void {
+    if (this.displayedAt !== null && now > this.displayedAt) {
+      const elapsed = (now - this.displayedAt) / 1000;
+      for (const key of MOTION_KEYS) {
+        const rest = motionRest(key);
+        let difference = (delta[key] ?? rest) - (this.displayedDelta[key] ?? rest);
+        if (angular(key)) difference = shortAngle(difference);
+        this.displayedVelocity[key] =
+          elapsed <= 0.05 ? motionVelocity(key, difference, elapsed) : 0;
+      }
+    }
+    this.displayedDelta = delta;
+    this.displayedAt = now;
   }
 
   private kick({ channel, velocity }: Kick): void {
     this.springs[channel].velocity += velocity;
   }
 
-  poke(x: number, y: number, now: number): void {
-    this.pokes = this.pokes.filter((time) => now - time < POKE_WINDOW_MS);
-    this.pokes.push(now);
+  poke(x: number, y: number, wallNow: number): void {
+    if (this.pausedAt !== null) return;
+    const now = this.animationTime(wallNow);
+    this.pokes = this.pokes.filter((time) => wallNow - time < POKE_WINDOW_MS);
+    this.pokes.push(wallNow);
     if (this.pokes.length >= POKES_FOR_DIZZY) {
       this.pokes = [];
       this.reaction = { mood: "dizzy", start: now, until: now + 2600 };
       return;
     }
-    this.play("poke", now, { x, y });
+    this.playRequested("poke", now, { x, y });
     this.kick({ channel: "z", velocity: -1.4 });
     this.kick({ channel: "roll", velocity: x * 2 });
     this.reaction = { mood: "happy", start: now + 450, until: now + 1700 };
   }
 
-  setHover(point: { x: number; y: number } | null, now: number): void {
-    if (point && this.hover) this.trackStroke(point.x - this.hover.x, now);
+  setHover(point: { x: number; y: number } | null, wallNow: number): void {
+    if (this.pausedAt !== null) {
+      // Keep only current hover intent, not a paused stroke gesture.
+      this.hover = point;
+      this.stroke = { lastX: 0, direction: 0, flips: [] };
+      return;
+    }
+    if (point && this.hover)
+      this.trackStroke(point.x - this.hover.x, this.animationTime(wallNow), wallNow);
     this.hover = point;
   }
 
-  private trackStroke(dx: number, now: number): void {
+  private trackStroke(dx: number, now: number, wallNow: number): void {
     const stroke = this.stroke;
     stroke.lastX += dx;
     if (Math.abs(stroke.lastX) < 0.12) return;
@@ -191,8 +357,8 @@ export class AvatarController {
     stroke.lastX = 0;
     if (direction === stroke.direction) return;
     stroke.direction = direction;
-    stroke.flips = stroke.flips.filter((time) => now - time < STROKE_WINDOW_MS);
-    stroke.flips.push(now);
+    stroke.flips = stroke.flips.filter((time) => wallNow - time < STROKE_WINDOW_MS);
+    stroke.flips.push(wallNow);
     if (stroke.flips.length < STROKE_FLIPS) return;
     stroke.flips = [];
     const petted = this.reaction && now < this.reaction.until && this.reaction.mood !== "dizzy";
@@ -224,11 +390,11 @@ export class AvatarController {
     return this.cachedBody;
   }
 
-  private updateMood(now: number, env: Environment): void {
+  private updateMood(now: number, env: Environment, wallNow: number): void {
     const { mood, sleepAfter, drowsyFor } = this.input;
     let phase: SleepPhase = "awake";
     if (mood === "waiting" && sleepAfter > 0) {
-      const idle = now - env.lastActivity;
+      const idle = wallNow - env.lastActivity;
       if (idle >= sleepAfter + drowsyFor) phase = "asleep";
       else if (idle >= sleepAfter) phase = "drowsy";
     }
@@ -247,54 +413,76 @@ export class AvatarController {
     }
   }
 
-  private targetPose(now: number, env: Environment): MoodPose {
+  private targetPose(now: number, env: Environment, still = false, dt = 0): MoodPose {
     const target: MoodPose = {
       ...NEUTRAL_POSE,
-      ...MOOD_TARGETS[this.mood]((now - this.moodStart) / 1000, this.noise),
+      ...MOOD_TARGETS[this.mood]((now - this.moodStart) / 1000, this.noise, this.input.ambient),
     };
     const look = this.hover ?? (target.attentive ? env.look : null);
-    if (look) {
+    const attention = this.attention.update({
+      point: look,
+      now,
+      hover: this.hover !== null,
+      lastActivity: env.lastActivity,
+      still,
+    });
+    const autoTurn = this.motion && !this.motion.requested && turnsAway(this.motion.name);
+    if ((attention || this.input.world === "space") && autoTurn) {
+      this.startMotion("settle", now, { x: 0, y: 0 }, false);
+    }
+    if (attention) {
       const strength = this.hover ? 0.9 : 0.75;
-      target.gazeX = look.x * strength;
-      target.gazeY = look.y * strength;
-      target.yaw += look.x * 0.32;
-      target.pitch += look.y * 0.22;
+      target.gazeX = attention.eyes.x * strength;
+      target.gazeY = attention.eyes.y * strength;
+      target.yaw += attention.head.x * 0.32;
+      target.pitch += attention.head.y * 0.22;
     }
     if (this.hover) target.eyeScale *= 1.08;
-    if (this.input.world === "space") addFloat(target, now / 1000, this.floatPhase);
+    if (!still) this.breathing.apply(target, now, this.breathStrength.value);
+    if (this.input.world === "space") {
+      let strength = 1;
+      if (attention || this.motion?.requested) strength = 0;
+      else if (this.sleep !== "awake") strength = 0.1;
+      else if (["happy", "love", "surprised", "dizzy"].includes(this.mood)) strength = 0.45;
+      if (still) this.spaceStrength.settle(strength);
+      else this.spaceStrength.step(strength, dt);
+      const space = this.space.sample(now, this.input.ambient);
+      for (const key of ["x", "hop", "z", "yaw", "pitch", "roll"] as const) {
+        target[key] += space[key] * this.spaceStrength.value;
+      }
+    }
     return target;
-  }
-
-  private blinkFactor(now: number, enabled: boolean): number {
-    if (!enabled) {
-      this.nextBlink = Math.max(this.nextBlink, now + 600);
-      return 1;
-    }
-    if (now >= this.nextBlink) {
-      this.blinkStart = now;
-      const double = this.random() < 0.18;
-      this.nextBlink = now + (double ? BLINK_MS + 90 : 2200 + this.random() * 3800);
-    }
-    const e = (now - this.blinkStart) / BLINK_MS;
-    return e < 1 ? 1 - Math.sin(e * Math.PI) * 0.95 : 1;
   }
 
   private eyeFactor(kind: EyeKind, now: number): number {
     const swap = this.eyeSwap;
-    if (kind !== swap.current && kind !== swap.next) {
-      swap.next = kind;
+    if (kind !== (swap.next ?? swap.current)) {
+      swap.next = kind === swap.current ? null : kind;
       swap.start = now;
-      swap.closeMs = kind === "closed" ? 700 : 90;
+      swap.from = swap.value;
+      if (!swap.next) {
+        swap.duration = 110;
+      } else if (kind === "closed") {
+        swap.duration = 700;
+      } else {
+        swap.duration = 90;
+      }
     }
-    if (swap.next && kind === swap.current) swap.next = null;
+    const p = Math.min(1, Math.max(0, (now - swap.start) / swap.duration));
+    const eased = p * p * (3 - 2 * p);
     if (swap.next) {
-      const e = (now - swap.start) / swap.closeMs;
-      if (e < 1) return 1 - e * e;
-      swap.current = swap.next;
-      swap.next = null;
-      swap.openedAt = now;
+      swap.value = swap.from * (1 - eased);
+      if (p === 1) {
+        swap.current = swap.next;
+        swap.next = null;
+        swap.start = now;
+        swap.duration = 110;
+        swap.from = 0;
+      }
+    } else {
+      swap.value = swap.from + (1 - swap.from) * eased;
     }
-    return Math.min(1, 0.05 + (now - swap.openedAt) / 110);
+    return swap.value;
   }
 
   private speech(t: number): number {
@@ -305,16 +493,36 @@ export class AvatarController {
     return syllables * words;
   }
 
-  frame(now: number, env: Environment): Frame {
+  frame(wallNow: number, env: Environment): Frame {
+    let frozen: Frame | null = null;
+    if (this.pausedAt !== null) {
+      frozen = this.rendered;
+      this.timeOffset = wallNow - this.pausedAt;
+      this.lastFrame = this.pausedAt;
+      this.pausedAt = null;
+      this.displayedVelocity = {};
+      this.displayedAt = null;
+    }
+    const now = this.animationTime(wallNow);
     const dt =
       this.lastFrame === null ? 0 : Math.min(0.05, Math.max(0, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
-    this.updateMood(now, env);
-    const target = this.targetPose(now, env);
+    this.updateMood(now, env, wallNow);
+    let breathStrength = 1;
+    if (this.mood === "asleep") {
+      breathStrength = 2.5;
+    } else if (this.mood === "drowsy") {
+      breathStrength = 1.5;
+    }
+    this.breathStrength.step(breathStrength, dt);
+    const target = this.targetPose(now, env, false, dt);
     const pose = poseRecord((key) => this.springs[key].step(target[key], dt));
     if (now >= this.morph.startAt) this.morph.progress.step(1, dt);
     this.runAmbient(now);
-    return this.compose(now, pose, target, true);
+    const frame = this.compose(now, pose, target, true);
+    this.rendered = frozen ?? frame;
+    this.semanticDirty = false;
+    return this.rendered;
   }
 
   private runAmbient(now: number): void {
@@ -323,27 +531,52 @@ export class AvatarController {
     if (this.motion || this.sleep !== "awake") return;
     const pick = pickAmbient(this.mood, this.input.world, this.input.ambient, this.random);
     if (!pick) return;
+    if (
+      (this.attention.active || this.input.world === "space") &&
+      ("kick" in pick || (pick.motion !== "nod" && pick.motion !== "wink"))
+    )
+      return;
     if ("motion" in pick) this.playAuto(pick.motion, now);
     else this.kick(pick.kick);
   }
 
-  still(now: number, env: Environment): Frame {
-    this.updateMood(now, env);
+  still(wallNow: number, env: Environment): Frame {
+    if (this.pausedAt === null) {
+      this.pausedAt = this.lastFrame ?? this.animationTime(wallNow);
+      this.displayedVelocity = {};
+      this.displayedAt = null;
+      if (this.rendered && !this.semanticDirty) return this.rendered;
+    }
+    const now = this.pausedAt;
+    const previousMood = this.mood;
+    this.updateMood(now, env, wallNow);
+    if (this.rendered && !this.semanticDirty && this.mood === previousMood) return this.rendered;
     this.moodStart = now - 600;
-    const target = this.targetPose(now, env);
+    const target = this.targetPose(now, env, true);
     for (const key of POSE_KEYS) this.springs[key].settle(target[key]);
     this.morph.progress.settle(1);
     this.cachedBody = null;
     this.motion = null;
+    this.displayedDelta = {};
+    this.displayedVelocity = {};
+    this.displayedAt = null;
+    this.blinking.reset(now);
     this.eyeSwap = {
       current: target.eyeKind,
       next: null,
       start: 0,
-      closeMs: 0,
-      openedAt: -Infinity,
+      duration: 110,
+      from: 1,
+      value: 1,
     };
     const pose = poseRecord((key) => target[key]);
-    return this.compose(now, pose, target, false);
+    this.particleKey = target.particles && `${this.mood}:${target.particles}`;
+    this.particleStart = now - 1000;
+    this.nextAmbient = now + ambientDelay(this.mood, this.random) * 1000;
+    this.lastFrame = now;
+    this.rendered = this.compose(now, pose, target, false);
+    this.semanticDirty = false;
+    return this.rendered;
   }
 
   private compose(now: number, pose: Pose, target: MoodPose, live: boolean): Frame {
@@ -351,20 +584,42 @@ export class AvatarController {
     let openL = 1;
     let openR = 1;
     let kind = target.eyeKind;
+    let displayed: PoseDelta = {};
     if (this.motion) {
       const spec = MOTIONS[this.motion.name];
       const p = (now - this.motion.start) / 1000 / spec.duration;
       if (p >= 1) {
         this.motion = null;
       } else {
-        const delta = spec.delta(Math.max(0, p), this.motion.params);
+        const delta = this.motionDelta(
+          this.motion.name,
+          Math.max(0, p),
+          this.motion.params,
+          this.motion.requested,
+        );
+        const blend = Math.min(1, Math.max(0, (now - this.motion.start) / this.motion.blendMs));
+        // The Hermite residual preserves entry position/velocity, then decays to zero.
+        const position = 2 * blend ** 3 - 3 * blend ** 2 + 1;
+        const velocity = ((blend ** 3 - 2 * blend ** 2 + blend) * this.motion.blendMs) / 1000;
+        for (const key of MOTION_KEYS) {
+          delta[key] =
+            (delta[key] ?? motionRest(key)) +
+            (this.motion.residual[key] ?? 0) * position +
+            (this.motion.velocity[key] ?? 0) * velocity;
+        }
+        delta.openL = Math.min(1, Math.max(0, delta.openL ?? 1));
+        delta.openR = Math.min(1, Math.max(0, delta.openR ?? 1));
+        displayed = delta;
         for (const key of POSE_KEYS) pose[key] += delta[key] ?? 0;
         openL *= delta.openL ?? 1;
         openR *= delta.openR ?? 1;
         kind = delta.eyeKind ?? kind;
       }
     }
-    const blink = live ? this.blinkFactor(now, target.blinks && kind === "open") : 1;
+    this.recordMotion(displayed, now);
+    const blink = live
+      ? this.blinking.sample(now, target.blinks && kind === "open" && this.motion?.name !== "wink")
+      : 1;
     const swap = live ? this.eyeFactor(kind, now) : 1;
     const voice = live ? this.speech(t) : 0;
     pose.squashY += voice * 0.06;
@@ -380,11 +635,18 @@ export class AvatarController {
     const geometry = bodyGeometry(this.morph.to);
     return buildFrame({
       body: this.bodyPath(t),
+      fragments:
+        this.morph.to === "lumen"
+          ? this.lumen.sample(now, this.input.ambient, live, this.morph.progress.value === 1)
+          : [],
+      details: bodyDetails(this.morph.to),
+      detailVisibility: Math.max(0, Math.min(1, (this.morph.progress.value - 0.65) / 0.35)),
       geometry,
       eyes: this.input.eyes,
       world: this.input.world,
       pose,
       eyeKind: live ? this.eyeSwap.current : kind,
+      eyeVisibility: swap,
       eyeSpin: target.eyeSpin,
       openL: openL * blink * swap,
       openR: openR * blink * swap,

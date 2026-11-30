@@ -128,7 +128,8 @@ for (const kind of ["accounts", "deals", "contacts"] as const) {
             name: kind === "contacts" ? "Contact" : "Deal",
             exact: true,
           });
-    await expect(detail.getByText("Couldn’t load CRM", { exact: true })).toBeVisible();
+    const failure = kind === "contacts" ? "Couldn’t load contact" : "Couldn’t load CRM";
+    await expect(detail.getByText(failure, { exact: true })).toBeVisible();
     await expect(detail.getByText(saved.name, { exact: true })).toHaveCount(0);
     setStatus(200);
     await detail.getByRole("button", { name: "Try again", exact: true }).click();
@@ -143,7 +144,7 @@ for (const kind of ["accounts", "deals", "contacts"] as const) {
     await expect(heading).toBeVisible();
     await expect(detail.getByText(saved.summary, { exact: true })).toBeVisible();
     await expect(detail.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
-    await expect(detail.getByText("Couldn’t load CRM", { exact: true })).toHaveCount(0);
+    await expect(detail.getByText(failure, { exact: true })).toHaveCount(0);
     await expect(page.getByText("Unreviewed private server message")).toHaveCount(0);
     setStatus(200);
     await stale.getByRole("button", { name: "Try again", exact: true }).click();
@@ -175,7 +176,8 @@ for (const kind of ["accounts", "deals"] as const) {
     const since = user.events.length;
     await page.goto(`/crm?${search}`);
     await expect(page.getByText(`Couldn’t load ${kind}`, { exact: true })).toBeVisible();
-    const name = page.getByText(saved.name, { exact: true });
+    // The phone card list stays in the page beside the table, so count only what is shown.
+    const name = page.getByText(saved.name, { exact: true }).filter({ visible: true });
     await expect(name).toHaveCount(0);
     setStatus(200);
     await page.getByRole("button", { name: "Try again", exact: true }).click();

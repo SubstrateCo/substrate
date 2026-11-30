@@ -79,3 +79,15 @@ export const contactWrite = z.discriminatedUnion("action", [
   contactsRecord.extend({ action: z.literal("archive"), archived: z.boolean() }),
 ]);
 export type ContactWrite = z.output<typeof contactWrite>;
+
+/** A record created from a message keeps the message as its source. */
+export const messageRecordSource = contactsWorkspace.extend({
+  messageId: z.uuid(),
+  requestId: z.uuid(),
+  consentToRecordAudience: z.literal(true),
+  associate: z.boolean().default(false),
+});
+export const contactFromMessage = messageRecordSource
+  .extend({ fields: contactFields.strict() })
+  .strict();
+export type ContactFromMessageInput = z.input<typeof contactFromMessage>;

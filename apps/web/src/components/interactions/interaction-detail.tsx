@@ -11,6 +11,7 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { CopyLink } from "@/components/context/links/copy-link";
 import { FollowUps } from "@/components/crm/follow-ups";
 import { ErrorState } from "@/components/feedback/error-state";
+import { IconAction } from "@/components/feedback/icon-action";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { Tag } from "@/components/feedback/tag";
 import {
@@ -22,10 +23,8 @@ import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { usePageSheet } from "@/components/layout/page-sheet-context";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { interactionLink } from "@/lib/navigation/record-links";
@@ -73,7 +72,15 @@ export function InteractionDetail({
   const { interaction } = data;
   const { canEdit } = entityCapabilities({ level: data.level, archived: data.archived });
   const open = (action: InteractionChange["action"]) =>
-    setChange({ entityId, summary: interaction.summary, action });
+    setChange({
+      entityId,
+      summary: interaction.summary,
+      action,
+      origin: interaction.origin,
+      kind: interaction.kind,
+      occurredAt: interaction.occurredAt,
+      endedAt: interaction.endedAt,
+    });
   const kind = interactionTypes[interaction.kind].label;
   return (
     <InteractionFrame>
@@ -82,19 +89,9 @@ export function InteractionDetail({
         actions={
           <>
             {canEdit && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Edit"
-                    onClick={() => open("edit")}
-                  >
-                    <Pencil aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Edit</TooltipContent>
-              </Tooltip>
+              <IconAction label="Edit" onClick={() => open("edit")}>
+                <Pencil aria-hidden="true" />
+              </IconAction>
             )}
             <CopyLink link={interactionLink(organizationId, entityId)} grouped />
             {interaction.canDelete && (

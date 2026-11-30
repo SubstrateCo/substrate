@@ -1,10 +1,10 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { panelId, usePageLayout } from "./page-layout-context";
-import { readPaneWidth } from "./pane-width";
 import { PageHeader } from "@/components/layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { preferences } from "@/lib/device-preferences";
 import { cn } from "cn";
 
 const width = { default: 240, min: 180, max: 360 };
@@ -21,7 +21,9 @@ export function PageSidebar({
   mobileNavigation?: ReactNode;
 }) {
   const layout = usePageLayout("PageSidebar");
-  const [saved] = useState(() => readPaneWidth(layout.id, "sidebar"));
+  const [saved] = useState(() =>
+    preferences.paneWidth({ layoutId: layout.id, pane: "sidebar" }).read(),
+  );
   const desktop = useMediaQuery("(min-width: 768px)");
   const covered = layout.hasAside && layout.asideCovers;
   if (!desktop && mobileNavigation) return covered ? null : mobileNavigation;

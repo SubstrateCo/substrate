@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 
 import { CalendarEventDetail } from "./calendar-event-detail";
 import { CopyLink } from "@/components/context/links/copy-link";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { eventDate } from "@/lib/calendar/days";
 import { providerLabels } from "@/lib/calendar/labels";
@@ -64,21 +64,18 @@ function CalendarEventSheetContent({ eventId, now }: { eventId: string; now: num
               />
             )}
             {event?.htmlLink && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" asChild>
-                    <a
-                      href={event.htmlLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Open in ${providerLabels[event.provider]} Calendar`}
-                    >
-                      <ArrowUpRight aria-hidden="true" />
-                    </a>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{`Open in ${providerLabels[event.provider]} Calendar`}</TooltipContent>
-              </Tooltip>
+              <ActionTooltip label={`Open in ${providerLabels[event.provider]} Calendar`}>
+                <Button variant="ghost" size="icon-sm" asChild>
+                  <a
+                    href={event.htmlLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open in ${providerLabels[event.provider]} Calendar`}
+                  >
+                    <ArrowUpRight aria-hidden="true" />
+                  </a>
+                </Button>
+              </ActionTooltip>
             )}
           </>
         }

@@ -62,7 +62,7 @@ export function ToolsSummaryView({
         <ToolRow icon={Sparkles} title="Skills" summary={skills} onOpen={() => onOpen("skills")} />
         <ToolRow
           icon={Blocks}
-          title="MCP servers"
+          title="MCP connections"
           summary={servers}
           onOpen={() => onOpen("mcps")}
         />

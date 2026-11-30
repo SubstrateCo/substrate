@@ -1,47 +1,18 @@
-import { contactDetailActions, mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
-import { contactWrite, type ContactWrite } from "@substrate/contracts/contacts/input";
 import { crmFromMessage } from "@substrate/contracts/crm/from-message";
 import type { CrmFromMessageResult } from "@substrate/contracts/crm/from-message";
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
-import { ValidationError } from "../../errors";
 import { contactApplicationRepository } from "../contacts/repository";
-import { contextContactInteractionRepository } from "../context/interactions/contact-interactions";
 import { requireDealRelations } from "../crm/deals/deal-relations";
 import { createCrmFromMessageInContext } from "../crm/from-message";
 import { crmRepository } from "../crm/repository";
 import { requireCrmAdmin } from "../crm/settings";
+import { form } from "./contacts";
 import { linkSummary } from "./links";
 import { mcpTaskQueries } from "./tasks";
-import { z } from "zod";
-
-function requireDialable(value: string, countryCode: string | undefined) {
-  if (!countryCode && !value.trim().startsWith("+"))
-    throw new ValidationError(
-      "This phone number has no country. Set the two-letter country code, such as US, or write the number with its + country prefix.",
-    );
-}
-
-const contactExtras = z.object(
-  mcpTools.create_crm_contact.input.pick({
-    email: true,
-    phone: true,
-    phoneCountryCode: true,
-    accountEntityId: true,
-    title: true,
-  }).shape,
-);
-
-type DetailChange = Parameters<
-  ReturnType<typeof contactApplicationRepository>["mutateContactDetail"]
->[0];
-
-function isDetailChange(change: ContactWrite): change is ContactWrite & DetailChange {
-  return contactDetailActions.some((action) => action === change.action);
-}
 
 function supplied<T extends { [field: string]: JsonValue | undefined }>(changes: T) {
   // SAFETY: removing undefined values leaves a subset of the same fields.
@@ -50,27 +21,12 @@ function supplied<T extends { [field: string]: JsonValue | undefined }>(changes:
   };
 }
 
-function form<T>(schema: z.ZodType<T>, value: { [field: string]: JsonValue | undefined }): T {
-  const given = Object.fromEntries(
-    Object.entries(value).filter(([, field]) => field !== undefined),
-  );
-  const parsed = schema.safeParse(given);
-  if (parsed.success) return parsed.data;
-  throw new ValidationError(
-    parsed.error.issues
-      .map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`)
-      .join("; ")
-      .slice(0, 1000),
-  );
-}
-
 export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentity) {
   const crm = crmRepository(context);
-  const interactions = contextContactInteractionRepository(context);
   const contacts = contactApplicationRepository(context);
   const stageNames = async () =>
     new Map((await crm.pipeline()).map((stage) => [stage.id, stage.name]));
-  const read = async (input: McpInput<"get_crm_record">) => {
+  const read = async (input: { kind: "account" | "contact" | "deal"; entityId: string }) => {
     switch (input.kind) {
       case "account":
         return crm.getAccount(input.entityId);
@@ -83,36 +39,6 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
       }
     }
   };
-  const addContactDetails = async (
-    contactEntityId: string,
-    { email, phone, phoneCountryCode, accountEntityId, title }: z.output<typeof contactExtras>,
-  ) => {
-    const detail = { organizationId: context.scope.organizationId, isPrimary: true };
-    if (email)
-      await contacts.mutateContactDetail({
-        ...detail,
-        action: "addIdentifier",
-        contactEntityId,
-        type: "email",
-        value: email,
-      });
-    if (phone)
-      await contacts.mutateContactDetail({
-        ...detail,
-        action: "addIdentifier",
-        contactEntityId,
-        type: "phone",
-        value: phone,
-        countryCode: phoneCountryCode,
-      });
-    if (accountEntityId)
-      await crm.setAffiliation({
-        contactEntityId,
-        accountEntityId,
-        title: title ?? "",
-        isPrimary: true,
-      });
-  };
   const fromMessageView = async (result: CrmFromMessageResult) => ({
     entityId: result.entityId,
     entityType: result.entityType,
@@ -121,25 +47,12 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
   return {
     fromMessageView,
     async createFromMessage(input: McpInput<"create_crm_from_message">) {
-      const extras = input.kind === "contact" ? contactExtras.parse(input.fields) : {};
-      const fields = Object.fromEntries(
-        Object.entries(input.fields).filter(([field]) => !(field in contactExtras.shape)),
-      );
-      if (extras.phone) requireDialable(extras.phone, extras.phoneCountryCode);
       const result = await createCrmFromMessageInContext(
         context,
         identity,
-        form(crmFromMessage, {
-          ...input,
-          fields: input.kind === "contact" ? fields : input.fields,
-          organizationId: context.scope.organizationId,
-        }),
+        form(crmFromMessage, { ...input, organizationId: context.scope.organizationId }),
       );
-      if (input.kind === "contact") await addContactDetails(result.entityId, extras);
       return fromMessageView(result);
-    },
-    async activity(input: McpInput<"list_crm_activity">) {
-      return crm.activity(input.entityId, { limit: input.limit, before: input.before });
     },
     async settings() {
       return { settings: await crm.settings() };
@@ -231,25 +144,6 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
         }),
       };
     },
-    async createContact(input: McpInput<"create_crm_contact">) {
-      const { email, phone, phoneCountryCode, accountEntityId, title, ...fields } = input;
-      if (phone) requireDialable(phone, phoneCountryCode);
-      const created = await contacts.createContact(fields);
-      const contactEntityId = created.entityId;
-      await addContactDetails(contactEntityId, {
-        email,
-        phone,
-        phoneCountryCode,
-        accountEntityId,
-        title,
-      });
-      if (!email && !phone && !accountEntityId) return { record: created };
-      const { identifiers, affiliations } = await contacts.getContact(contactEntityId);
-      return { record: { ...created, identifiers, affiliations } };
-    },
-    async updateContact(input: McpInput<"update_crm_contact">) {
-      return { record: await contacts.updateContact(input.entityId, input) };
-    },
     async createDeal(input: McpInput<"create_crm_deal">) {
       return { record: await crm.createDeal(input) };
     },
@@ -276,70 +170,6 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
       const stageId = change.stageId ?? (await crm.getDeal(entityId)).deal.stageId;
       return { record: await crm.transitionDeal(entityId, { ...change, stageId }) };
     },
-    async listInteractions(input: McpInput<"list_crm_interactions">) {
-      const page = (limit: number, before?: { occurredAt: string; entityId: string }) =>
-        crm.timeline(input.entityId, {
-          limit,
-          beforeOccurredAt: before?.occurredAt,
-          beforeEntityId: before?.entityId,
-          mode: input.linkedOnly ? "linked" : "participants",
-        });
-      const items = await page(input.limit, input.before);
-      const last = items.at(-1);
-      const cursor = last && {
-        occurredAt: new Date(last.occurredAt).toISOString(),
-        entityId: last.entityId,
-      };
-      const more = items.length === input.limit && cursor && (await page(1, cursor)).length > 0;
-      return { items, nextBefore: more ? cursor : null };
-    },
-    async searchInteractions(input: McpInput<"search_crm_interactions">) {
-      const until = input.until ?? new Date().toISOString();
-      const from = input.from ?? new Date(Date.parse(until) - 86_400_000).toISOString();
-      const page = await interactions.workspaceTimeline({
-        organizationId: context.scope.organizationId,
-        from,
-        until,
-        timeZone: "UTC",
-        allTime: input.from ? undefined : "true",
-        contactEntityId: input.contactEntityId,
-        accountEntityId: input.accountEntityId,
-        kind: input.kind,
-        origin: input.origin,
-        search: input.search,
-        beforeOccurredAt: input.before?.occurredAt,
-        beforeEntityId: input.before?.entityId,
-      });
-      return {
-        items: page.items,
-        nextBefore: page.nextCursor && {
-          occurredAt: page.nextCursor.beforeOccurredAt,
-          entityId: page.nextCursor.beforeEntityId,
-        },
-      };
-    },
-    getInteraction: (entityId: string) => interactions.workspaceRecord(entityId),
-    async updateInteraction(input: McpInput<"update_crm_interaction">) {
-      return { record: await interactions.updateInteraction(input.entityId, input) };
-    },
-    async findContacts(input: McpInput<"find_crm_contacts">) {
-      const rows = await contacts.findByIdentifier(input);
-      return { items: rows.map(({ entityId, displayName }) => ({ entityId, displayName })) };
-    },
-    async changeContactDetail(input: McpInput<"change_crm_contact_detail">) {
-      const change = form(contactWrite, {
-        ...input,
-        organizationId: context.scope.organizationId,
-      });
-      if (
-        (change.action === "addIdentifier" || change.action === "updateIdentifier") &&
-        change.type === "phone"
-      )
-        requireDialable(change.value, change.countryCode);
-      if (!isDetailChange(change)) throw new ValidationError("Use a contact detail action.");
-      await contacts.mutateContactDetail(change);
-      return { record: await contacts.getContact(input.contactEntityId) };
-    },
     async setAffiliation(input: McpInput<"set_crm_affiliation">) {
       await crm.setAffiliation(input);
       return { record: await contacts.getContact(input.contactEntityId) };
@@ -350,16 +180,9 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
     },
     followUps: (entityId: string) => crm.followUps(entityId),
     async archiveRecord(input: McpInput<"archive_crm_record">) {
-      if (input.kind === "contact") await contacts.archive(input.entityId, input.archived);
-      else {
-        await read({ kind: input.kind, entityId: input.entityId });
-        await crm.archive(input.entityId, input.archived);
-      }
+      await read({ kind: input.kind, entityId: input.entityId });
+      await crm.archive(input.entityId, input.archived);
       return { record: await read(input) };
-    },
-    async deleteInteraction(input: McpInput<"delete_crm_interaction">) {
-      await interactions.deleteInteraction(input.entityId);
-      return { deleted: true as const, entityId: input.entityId };
     },
     assignOwner: (input: McpInput<"assign_crm_owner">) => crm.assignOwner(input.entityId, input),
     async share(input: McpInput<"share_crm_record">) {
@@ -370,21 +193,6 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
     },
     async requireContact(entityId: string) {
       await contacts.getContact(entityId);
-    },
-    async createInteraction(input: McpInput<"create_crm_interaction">) {
-      return {
-        record: await interactions.createInteraction({
-          ...input,
-          occurredAt: new Date(input.occurredAt),
-          endedAt: input.endedAt == null ? input.endedAt : new Date(input.endedAt),
-        }),
-      };
-    },
-    async requireInteraction(entityId: string) {
-      await interactions.get(entityId);
-    },
-    async publishInteraction(input: McpInput<"publish_crm_interaction">) {
-      return { record: await interactions.publishInteraction(input) };
     },
   };
 }

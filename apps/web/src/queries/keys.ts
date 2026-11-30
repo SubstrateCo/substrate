@@ -3,6 +3,8 @@ import type { NotificationFilter } from "@substrate/contracts/context/notificati
 import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 
 export const queryKeys = {
+  managedResources: (organizationId: string) =>
+    [...queryKeys.organization(organizationId), "managed-resources"] as const,
   tables: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "tables"] as const,
   interfaces: (organizationId: string) =>
@@ -66,6 +68,13 @@ export const queryKeys = {
     agentId: string,
     harness: string,
   ) => [...queryKeys.localAgentConfigurations(userId), organizationId, agentId, harness] as const,
+  allMcpConnections: (userId: string) => [...queryKeys.user(userId), "mcp-connections"] as const,
+  mcpConnections: (userId: string, organizationId: string) =>
+    [...queryKeys.allMcpConnections(userId), organizationId] as const,
+  allMcpConnectionTests: (userId: string) =>
+    [...queryKeys.user(userId), "mcp-connection-test"] as const,
+  mcpConnectionTest: (userId: string, organizationId: string, connectionId: string) =>
+    [...queryKeys.allMcpConnectionTests(userId), organizationId, connectionId] as const,
   agentWork: (userId: string, organizationId?: string) =>
     [...queryKeys.user(userId), "agent-work", ...(organizationId ? [organizationId] : [])] as const,
   agentWorkStatus: (userId: string, organizationId: string) =>
@@ -127,13 +136,20 @@ export const queryKeys = {
     [...queryKeys.context(organizationId), "notifications"] as const,
   notificationUnread: (organizationId: string) =>
     [...queryKeys.notifications(organizationId), "unread-status"] as const,
-  notificationGroups: (organizationId: string, filter: NotificationFilter) =>
-    [...queryKeys.notifications(organizationId), "groups", filter] as const,
-  notificationEvents: (organizationId: string, groupKey?: string) =>
+  notificationGroupLists: (organizationId: string) =>
+    [...queryKeys.notifications(organizationId), "groups"] as const,
+  notificationGroups: (organizationId: string, filter: NotificationFilter, kinds?: string) =>
+    [
+      ...queryKeys.notificationGroupLists(organizationId),
+      filter,
+      ...(kinds ? [kinds] : []),
+    ] as const,
+  notificationEvents: (organizationId: string, groupKey?: string, kinds?: string) =>
     [
       ...queryKeys.notifications(organizationId),
       "events",
       ...(groupKey ? [groupKey] : []),
+      ...(kinds ? [kinds] : []),
     ] as const,
   search: (organizationId: string) => [...queryKeys.context(organizationId), "search"] as const,
   searchPages: (organizationId: string) =>
@@ -184,7 +200,7 @@ export const queryKeys = {
   crmRecord: (organizationId: string, kind: string, entityId: string) =>
     [...queryKeys.crm(organizationId), kind, entityId] as const,
   crmPipeline: (organizationId: string) => [...queryKeys.crm(organizationId), "pipeline"] as const,
-  crmActivity: (organizationId: string, entityId: string) =>
+  recordActivity: (organizationId: string, entityId: string) =>
     [...queryKeys.crm(organizationId), "activity", entityId] as const,
   projects: (organizationId: string) => [...queryKeys.tasks(organizationId), "projects"] as const,
   archivedProjects: (organizationId: string) =>
@@ -251,6 +267,8 @@ export function isHarnessKey(queryKey: QueryKey, userId: string) {
     queryKeys.allHarnessStatus(userId),
     queryKeys.allHarnessModels(userId),
     queryKeys.localAgentConfigurations(userId),
+    queryKeys.allMcpConnections(userId),
+    queryKeys.allMcpConnectionTests(userId),
     queryKeys.allHarnessSignIns(userId),
   ].some((prefix) => partialMatchKey(queryKey, prefix));
 }

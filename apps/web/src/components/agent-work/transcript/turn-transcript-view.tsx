@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { TechnicalDetails } from "../technical-details";
 import { TurnTimelineLoading } from "./turn-timeline";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { IconAction } from "@/components/feedback/icon-action";
 import { PaneState } from "@/components/feedback/pane-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
@@ -10,8 +11,6 @@ import { toneText } from "@/components/feedback/tag-styles";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside, useAsideCovers } from "@/components/layout/page-layout";
 import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { WorkTone } from "@/lib/agent-work/status";
 import type { TranscriptBodyState } from "@/lib/agent-work/transcript";
 import { cn } from "cn";
@@ -197,21 +196,9 @@ export function TurnTranscriptView({
                 Stop
               </PendingButton>
             )}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  ref={close}
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Close transcript"
-                  onClick={onClose}
-                >
-                  <X />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Close transcript</TooltipContent>
-            </Tooltip>
+            <IconAction label="Close transcript" ref={close} type="button" onClick={onClose}>
+              <X />
+            </IconAction>
           </>
         }
       />

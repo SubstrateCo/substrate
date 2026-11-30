@@ -51,7 +51,7 @@ A replace-all update loses data. An agent sent `contactEntityIds: []` to change 
 Count the calls for the most common request. Each extra call costs time and is a chance to fail.
 
 - A filter instead of a loop: `list_tasks` without `projectId` reads all projects; `list_crm_records` without `kind` searches all kinds.
-- Create with its parts: `create_crm_contact` takes email, phone, account and title.
+- Create with its parts: `create_contact` takes email, phone, account and title.
 - A default instead of a lookup: `transition_crm_deal` keeps the stage when `stageId` is left out; `move_task` defaults to top level.
 - An alias instead of an ID: an assignee is `"owner"`, `"me"` or an actor ID.
 

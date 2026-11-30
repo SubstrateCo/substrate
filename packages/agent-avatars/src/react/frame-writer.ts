@@ -1,6 +1,6 @@
 import type { Palette } from "../config/resolve.ts";
 import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame.ts";
-import { LAYERS, PARTICLES } from "../render/paint.ts";
+import { detailPaint, LAYERS, PARTICLES } from "../render/paint.ts";
 
 interface EyeNodes {
   shadow: SVGPathElement;
@@ -9,6 +9,7 @@ interface EyeNodes {
 }
 
 interface AvatarNodes {
+  fragments: { group: SVGGElement; paths: SVGPathElement[]; front: boolean }[];
   group: SVGGElement;
   body: SVGPathElement;
   clip: SVGPathElement;
@@ -20,6 +21,7 @@ interface AvatarNodes {
   eyes: EyeNodes[];
   cheeks: SVGEllipseElement[];
   particles: SVGPathElement[];
+  details: SVGPathElement[];
 }
 
 type ElementType<T extends Element> = abstract new () => T;
@@ -40,6 +42,13 @@ export function collectNodes(svg: SVGSVGElement): AvatarNodes {
   const eyeShadows = all(svg, "eye-shadow", SVGPathElement);
   const glints = all(svg, "glint", SVGCircleElement);
   return {
+    fragments: ["back", "front"].flatMap((layer) =>
+      all(svg, `fragment-${layer}`, SVGGElement).map((group) => ({
+        group,
+        paths: Array.from(group.querySelectorAll("path")),
+        front: layer === "front",
+      })),
+    ),
     group: one(svg, "group", SVGGElement),
     body: one(svg, "body", SVGPathElement),
     clip: one(svg, "clip", SVGPathElement),
@@ -55,6 +64,7 @@ export function collectNodes(svg: SVGSVGElement): AvatarNodes {
     }),
     cheeks: all(svg, "cheek", SVGEllipseElement),
     particles: all(svg, "particle", SVGPathElement),
+    details: all(svg, "detail", SVGPathElement),
   };
 }
 
@@ -85,6 +95,27 @@ export class FrameWriter {
 
   write(frame: Frame, palette: Palette, outline: string | null): void {
     const n = this.nodes;
+    for (const front of [false, true]) {
+      const fragments = frame.fragments.filter((fragment) => fragment.depth > 0 === front);
+      n.fragments
+        .filter((slot) => slot.front === front)
+        .forEach((slot, i) => {
+          const fragment = fragments.at(i);
+          this.set(slot.group, { opacity: fragment ? 1 : 0 });
+          if (!fragment) return;
+          const body = slot.paths.at(0);
+          const facet = slot.paths.at(1);
+          const shade = slot.paths.at(2);
+          const edge = slot.paths.at(3);
+          const highlight = slot.paths.at(4);
+          const fill = this.eyeFill.replace(/-eye\)$/, `-fragment-${fragment.id})`);
+          if (body) this.set(body, { d: fragment.body, fill });
+          if (shade) this.set(shade, { d: fragment.body, opacity: fragment.shade });
+          if (facet) this.set(facet, { d: fragment.facet, fill });
+          if (edge) this.set(edge, { d: fragment.edge, opacity: fragment.shine * 0.3 });
+          if (highlight) this.set(highlight, { d: fragment.highlight, opacity: fragment.shine });
+        });
+    }
     this.set(n.group, { transform: frame.transform });
     this.set(n.body, { d: frame.body });
     this.set(n.clip, { d: frame.body });
@@ -95,6 +126,21 @@ export class FrameWriter {
       transform: `translate(${frame.spec.x} ${frame.spec.y}) rotate(${LAYERS.spec.rotate})`,
     });
     this.set(n.bounce, { cx: frame.bounce.x, cy: frame.bounce.y });
+    n.details.forEach((node, i) => {
+      const detail = frame.details.at(i);
+      if (!detail) {
+        this.set(node, { d: "", opacity: 0 });
+        return;
+      }
+      const paint = detailPaint(palette);
+      this.set(node, {
+        d: detail.d,
+        fill: paint.fill,
+        stroke: paint.stroke,
+        "stroke-width": paint.strokeWidth,
+        opacity: paint.opacity * frame.detailOpacity,
+      });
+    });
     const s = frame.shadow;
     this.set(n.shadow, { cx: s.cx, cy: s.cy, rx: s.rx, ry: s.ry, opacity: s.opacity });
 

@@ -1,8 +1,8 @@
 import { RepositoryContext } from "../../core/repository-context";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
-import { crmActivityEvents } from "../crm/activity.schema";
-import { listCrmActivity } from "../crm/activity/activity";
+import { listRecordActivity } from "../activity/record-activity";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -11,11 +11,11 @@ const discussionActions = ["discussion_linked", "discussion_unlinked"] as const;
 const discussionEvents = (entityId: string) =>
   f.db
     .select()
-    .from(crmActivityEvents)
+    .from(recordActivityEvents)
     .where(
       and(
-        eq(crmActivityEvents.entityId, entityId),
-        inArray(crmActivityEvents.action, [...discussionActions]),
+        eq(recordActivityEvents.entityId, entityId),
+        inArray(recordActivityEvents.action, [...discussionActions]),
       ),
     );
 
@@ -43,7 +43,7 @@ test("association retries record one generic link and unlink event without expos
     expect(event.changedFields).toEqual([]);
   }
   const reader = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
-  const page = await listCrmActivity(reader, contact.entityId);
+  const page = await listRecordActivity(reader, contact.entityId);
   const visible = page.items.filter((event) =>
     discussionActions.some((action) => action === event.action),
   );
@@ -104,7 +104,7 @@ test("task and interaction associations do not add CRM discussion activity to th
   expect(
     await f.db
       .select()
-      .from(crmActivityEvents)
-      .where(inArray(crmActivityEvents.action, [...discussionActions])),
+      .from(recordActivityEvents)
+      .where(inArray(recordActivityEvents.action, [...discussionActions])),
   ).toEqual([]);
 });

@@ -6,7 +6,6 @@ import { Link } from "@tanstack/react-router";
 
 import { useState, type ComponentProps } from "react";
 
-import { CrmActivity } from "../crm-activity";
 import { crmResource } from "../crm-resource";
 import { dealAmount, outcomeLabel } from "../crm-types";
 import { FollowUps } from "../follow-ups";
@@ -20,6 +19,7 @@ import { ContactLink } from "@/components/contacts/contact-link";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
 import { Tag } from "@/components/feedback/tag";
 import { NotSet, Property } from "@/components/layout/record-section";
+import { RecordActivity } from "@/components/records/record-activity";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDueDate } from "@/lib/format/date";
@@ -83,7 +83,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
         <FollowUps entityId={entityId} canCreate={capabilities.canEdit} />
         <InteractionRollup entityId={entityId} kind="deal" />
         <WorkDiscussions entityId={entityId} sourceType="deal" />
-        <CrmActivity entityId={entityId} />
+        <RecordActivity entityId={entityId} />
       </RecordDetailView>
       <DealDialogs
         dialog={dialog}

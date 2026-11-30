@@ -8,12 +8,11 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { TablePane } from "@/components/tables/table-pane";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
+  contactLink,
   crmLink,
   interfaceLink,
-  personLink,
   tableLink,
   taskLink,
   workLink,
@@ -23,7 +22,6 @@ import { tableQueryOptions } from "@/queries/tables/options";
 function recordTarget(
   organizationId: string,
   { entityType, entityId }: InterfaceComponentProps<"RecordLink">,
-  crmEnabled: boolean,
 ) {
   switch (entityType) {
     case "task":
@@ -41,16 +39,15 @@ function recordTarget(
     case "deal":
       return crmLink(organizationId, "deals", entityId);
     case "contact":
-      return personLink(organizationId, entityId, crmEnabled);
+      return contactLink(organizationId, entityId);
   }
 }
 
 export function RecordLinkView({ element }: CatalogProps<"RecordLink">) {
   const { organizationId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
   return (
     <Link
-      {...recordTarget(organizationId, element.props, apps.enabled("crm"))}
+      {...recordTarget(organizationId, element.props)}
       className="truncate text-sm text-primary underline-offset-4 hover:underline"
     >
       {element.props.label}

@@ -12,7 +12,7 @@ test("phone calendar settings fit the screen and keep every control reachable", 
   const enabled = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "calendar"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "calendar"],
     },
   });
   expect(enabled.ok()).toBe(true);
@@ -64,7 +64,7 @@ test("phone calendars expose every weekday and readable events without sideways 
   const enabled = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "agents", "tasks", "crm", "calendar"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "calendar"],
     },
   });
   expect(enabled.ok()).toBe(true);

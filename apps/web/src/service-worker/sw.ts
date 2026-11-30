@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { pushPayload } from "@substrate/contracts/notifications/push";
 
+import { applyAppBadge, badgeCount } from "../lib/push/app-badge";
 import { applicationServerKey } from "../lib/push/support";
 import { clientsClaim } from "workbox-core";
 import {
@@ -42,15 +43,28 @@ self.addEventListener("push", (event) => {
     ? parsed.data
     : { title: "Substrate", body: "Open Substrate to see it.", url: "/notifications", tag: "feed" };
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      tag,
-      icon: "/pwa-192x192.png",
-      badge: "/notification-badge.png",
-      data: { url: appURL(url) },
-    }),
+    Promise.all([
+      self.registration.showNotification(title, {
+        body,
+        tag,
+        icon: "/pwa-192x192.png",
+        badge: "/notification-badge.png",
+        data: { url: appURL(url) },
+      }),
+      refreshAppBadge(),
+    ]),
   );
 });
+
+/** Reads the account's attention count so the closed app's icon badge stays current. */
+async function refreshAppBadge() {
+  const response = await fetch("/api/v1/attention", { credentials: "same-origin" }).catch(
+    () => null,
+  );
+  if (!response) return;
+  const count = await badgeCount(response);
+  if (count !== null) await applyAppBadge(count);
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

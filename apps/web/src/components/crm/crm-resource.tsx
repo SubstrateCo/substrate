@@ -6,7 +6,11 @@ import { CrmResourceFallback } from "./crm-resource-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { resourceState } from "@/lib/resource-state";
 
-export function crmResource<T>(query: UseQueryResult<T>, loading?: ReactNode) {
+export function crmResource<T>(
+  query: UseQueryResult<T>,
+  loading?: ReactNode,
+  recordLabel?: string,
+) {
   const state = resourceState(query);
   if (!state.data)
     return {
@@ -14,6 +18,7 @@ export function crmResource<T>(query: UseQueryResult<T>, loading?: ReactNode) {
       fallback: (
         <CrmResourceFallback
           record
+          recordLabel={recordLabel}
           pending={query.isPending}
           error={query.error}
           loading={loading}

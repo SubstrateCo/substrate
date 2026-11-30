@@ -38,13 +38,14 @@ function requestsOf({ page }: Client) {
 const shell = [
   "GET /api/auth/get-session",
   "GET /api/v1/agent-work/needs-you",
+  "GET /api/v1/attention",
   "GET /api/v1/context/notifications/unread",
   "GET /api/v1/messaging/unread",
   "GET /api/v1/organizations/apps",
   "GET /api/v1/organizations/current",
 ];
 
-test("messaging sends each request once, and nothing for what is already loaded", async ({
+test("messaging stays within its request budget and reuses loaded data", async ({
   actors,
   client,
 }) => {
@@ -65,12 +66,13 @@ test("messaging sends each request once, and nothing for what is already loaded"
   const window = await client(sender);
   const requests = requestsOf(window);
 
-  await test.step("a cold load reads everything once", async () => {
+  await test.step("a cold load reads the shell and conversation, then refreshes unread state", async () => {
     await visit(window, open.id);
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
     expect(await requests.take()).toEqual(
       [
         ...shell,
+        "GET /api/v1/attention",
         "GET /api/v1/messaging/unread",
         "GET /api/v1/agent-work/conversations/:id/work",
         "GET /api/v1/agent-work/status",
@@ -90,6 +92,7 @@ test("messaging sends each request once, and nothing for what is already loaded"
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
     expect(await requests.take()).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
+      "GET /api/v1/attention",
       "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",
@@ -117,6 +120,7 @@ test("messaging sends each request once, and nothing for what is already loaded"
     await post(member, "messaging/messages", { conversationId: open.id, body });
     await expect(window.page.getByText(body, { exact: true })).toBeVisible();
     expect(await requests.take()).toEqual([
+      "GET /api/v1/attention",
       "GET /api/v1/messaging/messages?afterMessageId",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",

@@ -1,24 +1,12 @@
 import type { Emoji } from "@substrate/contracts/messaging/emoji";
 
-import { useSyncExternalStore } from "react";
-
 import { findEmoji } from "./emoji-data";
-import { z } from "zod";
-
-const storageKey = "substrate:quick-reactions";
+import { preferences, usePreference } from "@/lib/device-preferences";
 
 const quickReactionCount = 3;
 export const defaultQuickReactions = ["😂", "👍", "🙌"] as const;
 
-const stored = z.array(z.string()).catch([]);
-
-export function parseQuickReactions(raw: string | null): string[] {
-  let values: string[] = [];
-  try {
-    values = stored.parse(JSON.parse(raw ?? "[]"));
-  } catch {
-    values = [];
-  }
+export function normalizeQuickReactions(values: string[]): string[] {
   const picked: string[] = [];
   for (let slot = 0; slot < quickReactionCount; slot++) {
     const value = values[slot];
@@ -37,45 +25,13 @@ export function replaceQuickReaction(current: string[], slot: number, emoji: str
   return next;
 }
 
-function read() {
-  try {
-    return parseQuickReactions(localStorage.getItem(storageKey));
-  } catch {
-    return [...defaultQuickReactions];
-  }
-}
-
-let snapshot = read();
-const listeners = new Set<() => void>();
-
-function publish(next: string[]) {
-  if (next.join() === snapshot.join()) return;
-  snapshot = next;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === storageKey || event.key === null) publish(read());
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
 export function setQuickReactions(next: string[]) {
-  const valid = parseQuickReactions(JSON.stringify(next));
-  try {
-    if (valid.join() === defaultQuickReactions.join()) localStorage.removeItem(storageKey);
-    else localStorage.setItem(storageKey, JSON.stringify(valid));
-  } catch {}
-  publish(valid);
+  const valid = normalizeQuickReactions(next);
+  // The defaults are stored as no value, so a later change to the defaults reaches everyone.
+  preferences.quickReactions.write(valid.join() === defaultQuickReactions.join() ? [] : valid);
 }
 
 export function useQuickReactions(): Emoji[] {
-  const emojis = useSyncExternalStore(subscribe, () => snapshot);
-  return emojis.map((emoji) => findEmoji(emoji)!);
+  const stored = usePreference(preferences.quickReactions);
+  return normalizeQuickReactions(stored).map((emoji) => findEmoji(emoji)!);
 }

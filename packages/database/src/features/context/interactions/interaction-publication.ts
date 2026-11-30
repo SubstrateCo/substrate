@@ -1,14 +1,14 @@
 import { interactionFields } from "@substrate/contracts/context/interactions";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { contactArchivedAt } from "../../../core/contacts/archive";
 import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { recordCrmActivity } from "../../crm/activity/activity";
+import { recordActivity } from "../../activity/record-activity";
 import { presentInteraction } from "../../crm/activity/actor-views";
-import { crmContactProfiles } from "../../crm/schema";
 import { requireMessage } from "../../messaging/access";
 import { messageEntityReferences } from "../schema";
 import { and, eq } from "drizzle-orm";
@@ -31,16 +31,8 @@ export async function publishInteraction(
     if (conversation.organizationId !== scope.organizationId || message.deletedAt)
       throw new AccessDeniedError();
     const parent = await ctx.requireAccess(value.contactEntityId, "edit", { type: "contact" });
-    const [profile] = await ctx.db
-      .select()
-      .from(crmContactProfiles)
-      .where(
-        and(
-          eq(crmContactProfiles.organizationId, scope.organizationId),
-          eq(crmContactProfiles.contactEntityId, value.contactEntityId),
-        ),
-      );
-    if (profile?.archivedAt) throw new ValidationError("Restore the contact first.");
+    if (await contactArchivedAt(ctx, value.contactEntityId))
+      throw new ValidationError("Restore the contact first.");
     const occurredAt = new Date(value.occurredAt);
     const endedAt = value.endedAt ? new Date(value.endedAt) : null;
     if (endedAt && endedAt < occurredAt)
@@ -95,7 +87,7 @@ export async function publishInteraction(
       createdByActorEntityId: scope.actorEntityId,
     });
     await ctx.touch(value.contactEntityId);
-    await recordCrmActivity(ctx, {
+    await recordActivity(ctx, {
       entityId: value.contactEntityId,
       action: "interaction_created",
       relatedEntityId: entity.entityId,

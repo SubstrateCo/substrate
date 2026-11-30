@@ -1,0 +1,243 @@
+import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
+import type { AgentCatalog } from "@substrate/contracts/agents";
+import { oauthClientSecretKey } from "@substrate/contracts/harness-runtime";
+
+import type { ProbeTarget } from "./connection-probe.ts";
+import { connectionId, createMcpConnectionService } from "./connection-service.ts";
+import type { SecretCipher } from "./vault.ts";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** Reversible, and never equal to the plaintext. */
+const cipher: SecretCipher = {
+  encrypt: (plaintext) => `sealed:${Buffer.from(plaintext).toString("base64")}`,
+  decrypt: (ciphertext) => Buffer.from(ciphertext.slice("sealed:".length), "base64").toString(),
+};
+
+let root: string;
+let store: AgentWorkStore;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "mcp-service-"));
+  store = await AgentWorkStore.open(join(root, "agent-work.sqlite"));
+});
+afterEach(async () => {
+  store.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+const agent = (id: string): AgentCatalog["agents"][number] => ({
+  id,
+  name: id,
+  instructions: "",
+  harness: "opencode",
+  enabled: true,
+  disabledApps: [],
+  substrateGuide: true,
+  avatar: "100000",
+});
+const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][number] => ({
+  agentId,
+  homeDevice: { id: "device-1", name: "Desktop", online: true, current },
+  triggers: [],
+});
+/** agent-1 runs on this desktop; agent-2 runs on another one. */
+const catalog: AgentCatalog = {
+  agents: [agent("agent-1"), agent("agent-2")],
+  runSettings: [home("agent-1", true), home("agent-2", false)],
+};
+
+const pngIcon = `data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}`;
+
+function service(probes: ProbeTarget[] = []) {
+  return createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async (organizationId) => {
+      if (organizationId !== "org-1") throw new Error("Agent work is unavailable.");
+      return store.mcpConnections;
+    },
+    cipher,
+    openBrowser: () => {},
+    now: () => 5_000,
+    probe: async (target) => {
+      probes.push(target);
+      return {
+        test: { status: "connected", tools: [{ name: "search" }] },
+        icons: [
+          { src: "https://cdn.example/dark.png", theme: "dark" },
+          { src: pngIcon, mimeType: "image/png", sizes: ["64x64"] },
+        ],
+      };
+    },
+  });
+}
+
+test("secret values are stored sealed, listed by name only, and given only to the worker", async () => {
+  const mcp = service();
+  const { id } = await mcp.save({
+    connection: {
+      name: "GitHub",
+      transport: "http",
+      url: "https://api.githubcopilot.com/mcp/",
+      headers: { "X-MCP-Toolsets": "repos" },
+      secretHeaders: ["Authorization"],
+    },
+    secrets: { Authorization: "Bearer ghp_example" },
+    agentId: "agent-1",
+  });
+  expect(id).toBe("github");
+  const sealed = await store.mcpConnections.secrets("org-1", "github");
+  expect(JSON.stringify(sealed)).not.toContain("ghp_example");
+  const [listed] = await mcp.list();
+  expect(listed).toMatchObject({
+    storedSecrets: ["Authorization"],
+    signIn: "not-required",
+    agentIds: ["agent-1"],
+  });
+  expect(JSON.stringify(listed)).not.toContain("ghp_example");
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "github" })).toEqual({
+    status: "ready",
+    headers: { Authorization: "Bearer ghp_example" },
+    environment: {},
+  });
+  await rejects(mcp.credentials({ organizationId: "org-2", connectionId: "github" }));
+});
+
+test("a new connection gets a free ID from its name, and only home agents can use it", async () => {
+  expect(connectionId("Linear", new Set(["linear", "linear-2"]))).toBe("linear-3");
+  expect(connectionId("Substrate", new Set())).toBe("substrate-2");
+  const mcp = service();
+  const stdio = { name: "Files", transport: "stdio", command: "files-mcp" } as const;
+  await mcp.save({ connection: stdio });
+  expect((await mcp.save({ connection: stdio })).id).toBe("files-2");
+  await rejects(mcp.save({ connection: stdio, agentId: "agent-2" }), { name: "AgentNotHomedHere" });
+  await rejects(mcp.setAgent({ agentId: "agent-2", connectionId: "files", enabled: true }));
+  await mcp.setAgent({ agentId: "agent-1", connectionId: "files", enabled: true });
+  expect((await store.mcpConnections.forAgent("org-1", "agent-1")).map((s) => s.id)).toEqual([
+    "files",
+  ]);
+});
+
+test("a secret left out of a save is kept, and null deletes it", async () => {
+  const mcp = service();
+  const connection = {
+    id: "tools",
+    name: "Tools",
+    transport: "stdio",
+    command: "tools",
+    secretEnvironment: ["TOOLS_KEY"],
+  } as const;
+  await mcp.save({ connection, secrets: { TOOLS_KEY: "first" } });
+  await mcp.save({ connection: { ...connection, name: "Renamed" } });
+  const environment = async () => {
+    const result = await mcp.credentials({ organizationId: "org-1", connectionId: "tools" });
+    return result.status === "ready" ? result.environment : undefined;
+  };
+  expect(await environment()).toEqual({ TOOLS_KEY: "first" });
+  await mcp.save({ connection, secrets: { TOOLS_KEY: null } });
+  expect(await environment()).toEqual({});
+});
+
+test("changing an OAuth connection's server or client ends its sign-in", async () => {
+  const mcp = service();
+  const connection = {
+    id: "linear",
+    name: "Linear",
+    transport: "http",
+    url: "https://mcp.linear.app/mcp",
+    auth: { type: "oauth", clientId: "app" },
+  } as const;
+  await mcp.save({ connection, secrets: { [oauthClientSecretKey]: "client-secret" } });
+  const signedIn = { tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 } };
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "linear",
+    cipher.encrypt(JSON.stringify(signedIn)),
+    1,
+  );
+  expect((await mcp.list())[0]?.signIn).toBe("signed-in");
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toMatchObject({
+    headers: { Authorization: "Bearer token" },
+  });
+  // Renaming keeps the sign-in; a new URL does not.
+  await mcp.save({ connection: { ...connection, name: "Linear (work)" } });
+  expect((await mcp.list())[0]?.signIn).toBe("signed-in");
+  await mcp.save({ connection: { ...connection, url: "https://mcp.linear.app/mcp/readonly" } });
+  expect((await mcp.list())[0]?.signIn).toBe("signed-out");
+  expect(Object.keys(await store.mcpConnections.secrets("org-1", "linear"))).toEqual([
+    oauthClientSecretKey,
+  ]);
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toEqual({
+    status: "sign-in-required",
+  });
+  expect(await mcp.test({ id: "linear" })).toMatchObject({ status: "sign-in-required" });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "linear",
+    cipher.encrypt(JSON.stringify(signedIn)),
+    2,
+  );
+  await mcp.signOut({ id: "linear" });
+  expect((await mcp.list())[0]?.signIn).toBe("signed-out");
+  expect(Object.keys(await store.mcpConnections.secrets("org-1", "linear"))).toContain(
+    oauthStateKey,
+  );
+});
+
+test("a connection test sends the plain and secret settings together", async () => {
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes);
+  await mcp.save({
+    connection: {
+      id: "tools",
+      name: "Tools",
+      transport: "stdio",
+      command: "tools",
+      args: ["--stdio"],
+      environment: { LOG: "1" },
+      secretEnvironment: ["TOOLS_KEY"],
+    },
+    secrets: { TOOLS_KEY: "key" },
+  });
+  expect(await mcp.test({ id: "tools" })).toEqual({
+    status: "connected",
+    tools: [{ name: "search" }],
+  });
+  expect(probes).toEqual([
+    {
+      transport: "stdio",
+      command: "tools",
+      args: ["--stdio"],
+      environment: { LOG: "1", TOOLS_KEY: "key" },
+    },
+  ]);
+});
+
+test("a server's own light icon is kept after a test, and a local command is not run on save", async () => {
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes);
+  await mcp.save({
+    connection: { id: "files", name: "Files", transport: "stdio", command: "files" },
+  });
+  expect(probes).toEqual([]);
+  expect((await mcp.list())[0]?.icon).toBeNull();
+  await mcp.test({ id: "files" });
+  expect((await mcp.list())[0]?.icon).toBe(pngIcon);
+  // A new command is another server: its icon is unknown until it answers.
+  await mcp.save({
+    connection: { id: "files", name: "Files", transport: "stdio", command: "other" },
+  });
+  expect((await mcp.list())[0]?.icon).toBeNull();
+});
+
+test("a remote server is asked for its icon when it is saved", async () => {
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes);
+  await mcp.save({
+    connection: { name: "Docs", transport: "http", url: "https://docs.example/mcp" },
+  });
+  expect(probes).toHaveLength(1);
+  expect((await mcp.list())[0]?.icon).toBe(pngIcon);
+});

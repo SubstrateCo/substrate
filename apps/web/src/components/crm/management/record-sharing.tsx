@@ -49,7 +49,7 @@ export function RecordSharing({
     <>
       <FormDialog
         title={`Share ${name}`}
-        description="Manage direct access to this record. Organization owners and admins also have access. Linked customer records and discussions keep their own access."
+        description="Manage access to this record. Organization roles do not grant content access. Linked customer records and discussions keep their own access."
         saveLabel={`Share ${noun}`}
         pending={mutation.isPending}
         disabled={!canSubmit}
@@ -119,7 +119,7 @@ export function RecordSharing({
       {removing && (
         <ConfirmDialog
           title={`Remove ${removing.name}’s direct access?`}
-          description={`Remove their direct grant to “${name}”. Organization owners and admins may still have access. This does not change responsibility or access to linked records.`}
+          description={`Remove their access to “${name}”. This does not change responsibility or access to linked records.`}
           destructive
           confirmLabel="Remove access"
           pending={mutation.isPending}

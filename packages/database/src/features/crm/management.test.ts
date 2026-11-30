@@ -1,6 +1,7 @@
 import { actors } from "../../core/actors/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
+import { AccessDeniedError } from "../../errors";
 import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
@@ -109,15 +110,20 @@ test("a view grant on a deal gives read access until it is revoked; contacts can
 test("grant lists omit inactive members and do not fabricate implicit administrator grants", async () => {
   const a = f.forActor(f.alice);
   const account = await f.forActor(f.bob).crm.createAccount({ name: "Business" });
-  expect(await a.crm.grants(account.entityId)).toEqual([{ actorEntityId: f.bob, level: "owner" }]);
+  expect(await rejection(a.crm.grants(account.entityId))).toBeInstanceOf(AccessDeniedError);
+  await f.forActor(f.bob).crm.share(account.entityId, f.alice, "owner");
+  const ownGrant = { actorEntityId: f.alice, level: "owner" as const };
+  expect(await a.crm.grants(account.entityId)).toEqual(
+    expect.arrayContaining([ownGrant, { actorEntityId: f.bob, level: "owner" }]),
+  );
   await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
-  expect(await a.crm.grants(account.entityId)).toEqual([]);
+  expect(await a.crm.grants(account.entityId)).toEqual([ownGrant]);
   await f.db.update(actors).set({ disabledAt: null }).where(eq(actors.entityId, f.bob));
   await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, f.bob));
-  expect(await a.crm.grants(account.entityId)).toEqual([]);
+  expect(await a.crm.grants(account.entityId)).toEqual([ownGrant]);
   await f.db.update(entities).set({ deletedAt: null }).where(eq(entities.entityId, f.bob));
   await f.db.delete(member).where(eq(member.id, "bob-a"));
-  expect(await a.crm.grants(account.entityId)).toEqual([]);
+  expect(await a.crm.grants(account.entityId)).toEqual([ownGrant]);
 });
 
 test("an archived account or deal cannot be shared or unshared until it is restored", async () => {

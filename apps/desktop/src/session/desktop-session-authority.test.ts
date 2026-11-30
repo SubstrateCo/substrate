@@ -91,4 +91,8 @@ test("app settings come from the server and refresh after a workspace hint", asy
   enabledApps = ["messages", "agents"];
   authority.invalidate();
   expect((await authority.appSettings()).enabledApps).not.toContain("tasks");
+  // A newer server can add apps; this build keeps the ones it knows.
+  enabledApps = ["messages", "agents", "future-app", "tasks"];
+  authority.invalidate();
+  expect((await authority.appSettings()).enabledApps).toEqual(["messages", "agents", "tasks"]);
 });

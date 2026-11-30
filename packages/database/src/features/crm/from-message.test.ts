@@ -6,9 +6,9 @@ import { ownedAgent } from "../../testing/agents";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { messageEntityReferences } from "../context/schema";
 import { messagingParticipants } from "../messaging/schema";
-import { crmActivityEvents } from "./activity.schema";
 import { createCrmFromMessage, createCrmFromMessageInContext } from "./from-message";
 import { crmAccounts } from "./schema";
 import { expect, test } from "bun:test";
@@ -57,7 +57,7 @@ test("concurrent replay creates one independent root, source, request, and activ
     },
   ]);
   expect(await f.db.select().from(idempotentRequests)).toHaveLength(1);
-  expect(await f.db.select().from(crmActivityEvents)).toHaveLength(1);
+  expect(await f.db.select().from(recordActivityEvents)).toHaveLength(1);
   expect(await f.db.select().from(crmAccounts)).toHaveLength(1);
   expect(await f.accessLevel(f.alice, a.result.entityId)).toBe("owner");
   expect(await rejection(f.forActor(f.bob).crm.getAccount(a.result.entityId))).toBeInstanceOf(
@@ -196,7 +196,7 @@ test("caller rollback removes root, grants, source, activity, and retry identity
   expect(await f.db.select().from(entities)).toEqual(beforeEntities);
   expect(await f.db.select().from(entityGrants)).toEqual(beforeGrants);
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
-  expect(await f.db.select().from(crmActivityEvents)).toEqual([]);
+  expect(await f.db.select().from(recordActivityEvents)).toEqual([]);
   expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
@@ -287,7 +287,7 @@ test("trusted agent context is retained in source, activity, and request attribu
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     { entityId: created.result.entityId, createdByActorEntityId: agent.actorId, purpose: "source" },
   ]);
-  expect(await f.db.select().from(crmActivityEvents)).toMatchObject([
+  expect(await f.db.select().from(recordActivityEvents)).toMatchObject([
     { entityId: created.result.entityId, actorEntityId: agent.actorId, action: "created" },
   ]);
   expect(await f.db.select().from(idempotentRequests)).toMatchObject([

@@ -113,10 +113,24 @@ for (const state of ["disabled", "deleted", "departed", "foreign"] as const) {
   });
 }
 
-test("assignee access follows the candidate's current admin role", async () => {
+test("admin assignees need a project grant and lose assignability when it is revoked", async () => {
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Private" });
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
+  expect(
+    await rejection(
+      alice.tasks.create({
+        projectEntityId: project.entityId,
+        title: "Denied",
+        assigneeActorEntityId: f.bob,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
   const task = await alice.tasks.create({
     projectEntityId: project.entityId,
     title: "Admin",
@@ -124,6 +138,13 @@ test("assignee access follows the candidate's current admin role", async () => {
   });
   expect(task.assigneeActorEntityId).toBe(f.bob);
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "bob-a"));
+  expect(
+    (await alice.tasks.update(task.entityId, { assigneeActorEntityId: f.bob }))
+      .assigneeActorEntityId,
+  ).toBe(f.bob);
+  await f.db
+    .delete(entityGrants)
+    .where(and(eq(entityGrants.entityId, project.entityId), eq(entityGrants.actorEntityId, f.bob)));
   expect(
     await rejection(alice.tasks.update(task.entityId, { assigneeActorEntityId: f.bob })),
   ).toBeInstanceOf(AccessDeniedError);

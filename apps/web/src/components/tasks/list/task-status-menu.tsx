@@ -2,6 +2,7 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { taskStatusOptions } from "../task-cues/task-options";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,7 +11,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function TaskStatusMenu({
   status,
@@ -31,22 +31,19 @@ export function TaskStatusMenu({
     );
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              disabled={disabled}
-              aria-label={`Change status of ${title}: ${taskStatusLabels[status]}`}
-            >
-              <TaskStatusIcon status={status} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Change status</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="Change status">
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            disabled={disabled}
+            aria-label={`Change status of ${title}: ${taskStatusLabels[status]}`}
+          >
+            <TaskStatusIcon status={status} />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
       <DropdownMenuContent align="start">
         <DropdownMenuRadioGroup
           value={status}

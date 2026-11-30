@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { CrmActivity } from "./crm-activity";
 import { crmResource } from "./crm-resource";
 import { FollowUps } from "./follow-ups";
 import { InteractionRollup } from "./interaction-rollup";
@@ -17,6 +16,7 @@ import { ContactLink } from "@/components/contacts/contact-link";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { NotSet, Property, RecordSection, recordRows } from "@/components/layout/record-section";
+import { RecordActivity } from "@/components/records/record-activity";
 import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -102,7 +102,7 @@ export function AccountDetail({ entityId }: { entityId: string }) {
         <FollowUps entityId={entityId} canCreate={capabilities.canEdit} />
         <InteractionRollup entityId={entityId} kind="account" />
         <WorkDiscussions entityId={entityId} sourceType="account" />
-        <CrmActivity entityId={entityId} />
+        <RecordActivity entityId={entityId} />
       </RecordDetailView>
       {dialog && (
         <RecordChangeDialogs

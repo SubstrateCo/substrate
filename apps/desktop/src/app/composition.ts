@@ -9,6 +9,8 @@ import { createAgentWorkService } from "../agents/service.ts";
 import { sessionTokenCookie } from "../auth/auth-client.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
 import { createHarnessProcess } from "../harness/worker/harness-process.ts";
+import { createMcpConnectionService } from "../mcp/connection-service.ts";
+import { safeStorageCipher } from "../mcp/vault.ts";
 import {
   createMeetingReminders,
   type CalendarEventTarget,
@@ -23,7 +25,7 @@ import {
 import { readAlertPreferences, readNotificationFeed } from "../transport/notification-feed.ts";
 import { createRealtimeController } from "../transport/realtime-controller.ts";
 import { createLifecycle } from "./lifecycle.ts";
-import { utilityProcess } from "electron";
+import { safeStorage, utilityProcess } from "electron";
 
 export function composeDesktop(options: {
   backend: string;
@@ -54,6 +56,15 @@ export function composeDesktop(options: {
     notify: (change) => options.emit(agentWorkChangeChannel, change),
     log: (message) => console.warn(message),
   });
+  const mcp = createMcpConnectionService({
+    organization: async () => {
+      const auth = await authority.verify();
+      return { organizationId: auth.organizationId, catalog: () => authority.catalog() };
+    },
+    store: (organizationId) => agentWork.mcpConnections(organizationId),
+    cipher: safeStorageCipher(safeStorage),
+    openBrowser: options.openExternal ?? (() => {}),
+  });
   const harness = createHarnessController({
     ...options,
     authority,
@@ -74,6 +85,8 @@ export function composeDesktop(options: {
         (event) => agentWork.onHarnessEvent(event),
         proxy,
         localTools,
+        {},
+        (request) => mcp.credentials(request),
       ),
   });
   let notificationOrganization: string | null = null;
@@ -141,5 +154,5 @@ export function composeDesktop(options: {
       screen?.deactivate();
     },
   });
-  return { harness, agentWork, realtime, authority, meetingReminders, ...lifecycle };
+  return { harness, agentWork, mcp, realtime, authority, meetingReminders, ...lifecycle };
 }

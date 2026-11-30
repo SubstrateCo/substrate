@@ -1,12 +1,15 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
+import { PageLayoutContext } from "@/components/layout/page-layout/page-layout-context";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
@@ -22,14 +25,21 @@ export type MobileSectionItem = {
 export function MobileSectionNav({
   label,
   current,
+  icon,
   items,
   actions,
+  menuFooter,
 }: {
   label: string;
   current: string;
+  /** Shown before the current section's name, such as the selected project's icon. */
+  icon?: ReactNode;
   items: readonly MobileSectionItem[];
   actions?: ReactNode;
+  /** Menu items after the sections, such as "New project". */
+  menuFooter?: ReactNode;
 }) {
+  const layout = useContext(PageLayoutContext);
   return (
     <nav aria-label={label} className="flex shrink-0 items-center gap-2 border-b bg-surface px-3">
       <DropdownMenu>
@@ -40,7 +50,10 @@ export function MobileSectionNav({
             className="min-w-0 flex-1 justify-between"
             aria-label={`${label}: ${current}`}
           >
-            <span className="truncate">{current}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              {icon}
+              <span className="truncate">{current}</span>
+            </span>
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
@@ -54,9 +67,29 @@ export function MobileSectionNav({
               </Link>
             </DropdownMenuItem>
           ))}
+          {menuFooter && (
+            <>
+              {items.length > 0 && <DropdownMenuSeparator />}
+              {menuFooter}
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {actions}
+      <div
+        ref={layout?.setMobileActions}
+        data-slot="mobile-section-actions"
+        className="flex items-center gap-0.5 empty:hidden"
+      />
     </nav>
   );
+}
+
+/**
+ * Places the content's tools in the phone section bar, so the content needs no header row of its
+ * own. Renders nothing when the page has no section bar, such as on wider screens.
+ */
+export function MobileSectionActions({ children }: { children: ReactNode }) {
+  const target = useContext(PageLayoutContext)?.mobileActions;
+  return target ? createPortal(children, target) : null;
 }

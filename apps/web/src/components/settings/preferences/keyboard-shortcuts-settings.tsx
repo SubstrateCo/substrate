@@ -9,11 +9,11 @@ import {
 
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { hotkeySteps, useShortcutLabel } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { desktopSettingsBridge } from "@/lib/desktop/bridges";
 import { RotateCcw } from "lucide-react";
 
@@ -152,20 +152,17 @@ function ShortcutControl({
         Change
       </Button>
       {custom && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Reset ${name} shortcut`}
-              onClick={onReset}
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Reset to default</TooltipContent>
-        </Tooltip>
+        <ActionTooltip label="Reset to default">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Reset ${name} shortcut`}
+            onClick={onReset}
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        </ActionTooltip>
       )}
     </div>
   );

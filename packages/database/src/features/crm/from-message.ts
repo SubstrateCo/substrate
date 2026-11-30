@@ -13,11 +13,11 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../core/r
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { contactApplicationRepository } from "../contacts/repository";
 import { messageEntityReferences } from "../context/schema";
 import { requireMessage } from "../messaging/access";
 import { referenceChangeHints } from "../realtime/routing";
-import { recordCrmActivity } from "./activity/activity";
 import { crmRepository } from "./repository";
 
 export async function createCrmFromMessageInContext(
@@ -32,7 +32,7 @@ export async function createCrmFromMessageInContext(
   )
     throw new AccessDeniedError();
   return context.transaction(async (ctx) => {
-    await requireAppEnabled(ctx, "crm");
+    if (value.kind !== "contact") await requireAppEnabled(ctx, "crm");
     const resolved = await workspaceContext(ctx.db, identity);
     if (resolved.context.scope.actorEntityId !== ctx.scope.actorEntityId)
       throw new AccessDeniedError();
@@ -81,7 +81,7 @@ export async function createCrmFromMessageInContext(
           }),
         ),
       );
-      if (value.associate) await recordCrmActivity(ctx, { entityId, action: "discussion_linked" });
+      if (value.associate) await recordActivity(ctx, { entityId, action: "discussion_linked" });
       await recordRequest(ctx, "crm_from_message", value.requestId, entityId);
     }
     for (const hint of referenceChangeHints(

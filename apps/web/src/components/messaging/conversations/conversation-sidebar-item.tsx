@@ -2,8 +2,10 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationKindIcon } from "./conversation-kind-icon";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { badgeCount } from "@/components/feedback/badge-count";
 import { CountBadge } from "@/components/feedback/count-badge";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
@@ -11,7 +13,6 @@ import { emphasisVariants } from "@/components/layout/emphasis";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { conversationName, type Conversation } from "@/lib/messaging/conversations";
 import { cn } from "cn";
 import { Globe } from "lucide-react";
@@ -54,11 +55,13 @@ export function ConversationSidebarLoadingRow() {
 
 export function ConversationSidebarItem({
   conversation,
+  viewerId,
   selected,
   onSelect,
   link,
 }: {
   conversation: Conversation;
+  viewerId: string;
   selected: boolean;
   onSelect: () => void;
   link: LinkProps;
@@ -72,24 +75,21 @@ export function ConversationSidebarItem({
         onClick={onSelect}
       >
         <SidebarItemContent
-          icon={<ConversationSidebarIcon conversation={conversation} />}
+          icon={<ConversationSidebarIcon conversation={conversation} viewerId={viewerId} />}
           title={conversationName(conversation)}
           unread={!!conversation.unreadCount}
         >
           {conversation.partner && conversation.kind !== "channel" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  role="img"
-                  aria-label="Includes people from another organization"
-                  tabIndex={0}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  <Globe aria-hidden="true" className="size-3.5" />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>Includes people from another organization</TooltipContent>
-            </Tooltip>
+            <ActionTooltip label="Includes people from another organization">
+              <span
+                role="img"
+                aria-label="Includes people from another organization"
+                tabIndex={0}
+                className="shrink-0 text-muted-foreground"
+              >
+                <Globe aria-hidden="true" className="size-3.5" />
+              </span>
+            </ActionTooltip>
           )}
           <ConversationUnreadBadge conversation={conversation} />
         </SidebarItemContent>
@@ -98,23 +98,34 @@ export function ConversationSidebarItem({
   );
 }
 
-function ConversationSidebarIcon({ conversation }: { conversation: Conversation }) {
+function ConversationSidebarIcon({
+  conversation,
+  viewerId,
+}: {
+  conversation: Conversation;
+  viewerId: string;
+}) {
   const agent =
     conversation.kind === "agent_dm"
       ? conversation.members.find((member) => member.type === "agent")
       : undefined;
   if (agent)
     return <AgentAvatarView avatar={agent.avatar} size="xs" ambient="off" className="-mx-0.5" />;
+  if (conversation.kind === "dm" || conversation.kind === "group")
+    return (
+      <ConversationAvatar
+        kind={conversation.kind}
+        members={conversation.members}
+        viewerId={viewerId}
+      />
+    );
   if (conversation.kind === "channel" && conversation.private)
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span role="img" aria-label="Private channel" tabIndex={0} className="shrink-0">
-            <ConversationKindIcon kind="channel" private className="size-4" />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>Private channel</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="Private channel">
+        <span role="img" aria-label="Private channel" tabIndex={0} className="shrink-0">
+          <ConversationKindIcon kind="channel" private className="size-4" />
+        </span>
+      </ActionTooltip>
     );
   return (
     <ConversationKindIcon

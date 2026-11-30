@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 
 import { WorkIndicator } from "./work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Tag } from "@/components/feedback/tag";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
 import { cn } from "cn";
 import { LockKeyhole } from "lucide-react";
@@ -45,18 +45,15 @@ export function PendingReply({
                 {name}
               </span>
               <Tag>Agent</Tag>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    tabIndex={0}
-                    aria-label="Only visible to you"
-                    className="self-center text-muted-foreground"
-                  >
-                    <LockKeyhole aria-hidden="true" className="size-3" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>Only visible to you</TooltipContent>
-              </Tooltip>
+              <ActionTooltip label="Only visible to you">
+                <span
+                  tabIndex={0}
+                  aria-label="Only visible to you"
+                  className="self-center text-muted-foreground"
+                >
+                  <LockKeyhole aria-hidden="true" className="size-3" />
+                </span>
+              </ActionTooltip>
               <span className="flex min-w-0 flex-1 self-center">{status}</span>
             </>
           ),

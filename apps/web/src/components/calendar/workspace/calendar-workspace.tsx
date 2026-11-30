@@ -32,7 +32,7 @@ import {
 import { groupCalendarsByAccount } from "@/lib/calendar/groups";
 import { calendarHealth } from "@/lib/calendar/health";
 import { collapseSharedMeetings } from "@/lib/calendar/shared-meetings";
-import { readCalendarView, saveCalendarView } from "@/lib/calendar/view-preference";
+import { preferences } from "@/lib/device-preferences";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
 
@@ -82,7 +82,7 @@ function CalendarEvents({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
-  const [preferredView] = useState(readCalendarView);
+  const [preferredView] = useState(preferences.calendarView.read);
   const view = requestedView ?? preferredView;
   useWritePreferredViewToUrl(requestedView, preferredView);
   const now = useNow(true, 60_000);
@@ -175,7 +175,7 @@ function CalendarEvents({
           onToday: () => search({ date: undefined }),
           onStep: (direction) => search({ date: shiftAnchor(view, anchor, direction) }),
           onViewChange: (next) => {
-            saveCalendarView(next);
+            preferences.calendarView.write(next);
             search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
           },
         }}

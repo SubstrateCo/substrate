@@ -1,3 +1,9 @@
+import {
+  recordActivityActions,
+  recordActivityCursor,
+  recordActivityFields,
+  recordActivityOptions,
+} from "../../activity/record-activity.ts";
 import { conversationKind } from "../../messaging/input.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { messageRecord } from "./links.ts";
@@ -46,7 +52,87 @@ const projectHit = z.object({
   updatedAt: timestamp,
 });
 
+const notificationKind = z.enum(["mention", "reply", "message", "assignment"]);
+
 export const contextTools = {
+  list_notifications: {
+    agentOnly: true,
+    title: "List your owner's notifications",
+    description:
+      "Read your owner's notifications, newest first, one item per thread or task: mentions, replies, new messages and task assignments. By default only what your owner has not seen yet. Use it when your owner asks what they missed or what needs them. Reading never marks anything as read. These are your owner's notifications, so some come from conversations you cannot open: agentCanOpen false. Use those only to inform your owner, and never quote them in a message other people can read. Open an item with agentCanOpen true with read_thread, or the read tool of its app for a task or project. Pass nextCursor as after to continue.",
+    readOnly: true,
+    input: z
+      .object({
+        unreadOnly: z
+          .boolean()
+          .default(true)
+          .describe("true: only what your owner has not seen. false: read ones too."),
+        kinds: z
+          .array(notificationKind)
+          .min(1)
+          .max(4)
+          .optional()
+          .describe("Return only these kinds. Omit for all."),
+        limit: z.number().int().min(1).max(20).default(20).describe("Items per page, 1 to 20."),
+        after: z
+          .string()
+          .max(200)
+          .optional()
+          .describe("nextCursor from the previous page. Keep the other inputs the same."),
+      })
+      .strict(),
+    output: z.object({
+      items: z.array(
+        z.object({
+          kind: notificationKind,
+          title: z.string(),
+          createdAt: timestamp,
+          read: z.boolean().describe("Whether your owner has seen the newest event."),
+          count: z.number().int().describe("Events in this thread or task."),
+          unreadCount: z.number().int(),
+          actorName: z.string().nullable().describe("Who acted, for the newest event."),
+          excerpt: z.string().nullable().describe("The newest message, shortened."),
+          source: z.object({
+            kind: z.string().describe("project, or the conversation kind."),
+            name: z.string(),
+            private: z.boolean().optional(),
+          }),
+          conversationId: id.nullable(),
+          messageId: id.nullable(),
+          threadId: id.nullable().describe("Root message of a thread reply."),
+          entityId: id.nullable().describe("The task or project of a work notification."),
+          projectId: id.nullable().describe("The project of that task or project."),
+          agentCanOpen: z
+            .boolean()
+            .describe("false: you cannot open the source. Do not quote it to others."),
+        }),
+      ),
+      nextCursor: z.string().nullable(),
+    }),
+  },
+  list_activity: {
+    title: "Read a record's change history",
+    description:
+      "Read who created, changed, linked, shared or archived a contact or another record that keeps a change history, newest first. These are internal changes by people and agents, not customer-contact history: for calls, meetings, emails and notes with a contact use list_interactions. An agent appears under a safe label, not its private name or ID. Pass nextCursor as before to continue.",
+    readOnly: true,
+    input: recordActivityOptions.extend({ entityId: id }).strict(),
+    output: z.object({
+      items: z.array(
+        z
+          .object({
+            id,
+            entityId: id,
+            action: z.enum(recordActivityActions),
+            changedFields: z.array(z.enum(recordActivityFields)),
+            createdAt: timestamp,
+            actor: z.object({ type: z.enum(["human", "agent"]), displayName: z.string() }).strict(),
+            relatedEntityId: id.optional(),
+          })
+          .strict(),
+      ),
+      nextCursor: recordActivityCursor.nullable(),
+    }),
+  },
   get_me: {
     agentOnly: true,
     title: "Get my identity",

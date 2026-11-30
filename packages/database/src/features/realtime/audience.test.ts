@@ -227,7 +227,7 @@ test("a conversation audience resolves in one statement for every receiver, and 
   ).toBe(false);
 });
 
-test("a project audience reaches its grantees and admins in one statement, never other members", async () => {
+test("a project audience reaches only grantees in one statement, not uninvited admins", async () => {
   const project = await fixture.forActor(fixture.alice).projects.create({ name: "Private" });
   const task = await fixture
     .forActor(fixture.alice)
@@ -254,7 +254,7 @@ test("a project audience reaches its grantees and admins in one statement, never
     queries.length = 0;
     const receives = await audienceRecipients(db, audience);
     expect(queries).toHaveLength(1);
-    expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, false, true, false]);
+    expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, false, false, false]);
   }
   await fixture.forActor(fixture.alice).permissions.grant({
     entityId: project.entityId,
@@ -303,14 +303,14 @@ test("a task discussion reaches the people who can view the task, once for every
   const { db, queries } = recordQueries();
   const receives = await audienceRecipients(db, audience);
   expect(queries).toHaveLength(2);
-  expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, false, true, false]);
+  expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, false, false, false]);
   await fixture.forActor(fixture.alice).permissions.grant({
     entityId: project.entityId,
     actorEntityId: fixture.bob,
     level: "view",
   });
   const granted = await audienceRecipients(fixture.db, audience);
-  expect(receivers.map((receiver) => granted(receiver!))).toEqual([true, true, true, false]);
+  expect(receivers.map((receiver) => granted(receiver!))).toEqual([true, true, false, false]);
   await fixture.db
     .update(schema.organizationApps)
     .set({ enabled: false })

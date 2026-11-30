@@ -20,8 +20,6 @@ export function desktopLocalConfiguration(
     },
     saveSkill: (skill) => bridge.saveSkill({ ...skill, harness, agentId }),
     deleteSkill: (id) => bridge.deleteSkill({ id, harness, agentId }),
-    saveMcpServer: (server) => bridge.saveMcpServer({ ...server, agentId }),
-    deleteMcpServer: (id) => bridge.deleteMcpServer({ id, agentId }),
     chooseWorkspace: () => bridge.chooseWorkspace({ agentId }),
     clearWorkspace: () => bridge.clearWorkspace({ agentId }),
     async resetDefaults() {

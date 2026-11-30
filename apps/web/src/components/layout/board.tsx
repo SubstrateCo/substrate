@@ -2,9 +2,8 @@ import { useId, type ComponentProps, type ReactNode, type Ref } from "react";
 
 import { ContentNotice } from "../feedback/content-notice";
 import { rowStateVariants } from "./row-state";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Heading } from "@/components/ui/heading";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
 
@@ -60,14 +59,9 @@ export function BoardColumn({
         </Heading>
         <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
         {onAdd && addLabel && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-xs" aria-label={addLabel} onClick={onAdd}>
-                <Plus aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{addLabel}</TooltipContent>
-          </Tooltip>
+          <IconAction label={addLabel} size="icon-xs" onClick={onAdd}>
+            <Plus aria-hidden="true" />
+          </IconAction>
         )}
       </header>
       <ul

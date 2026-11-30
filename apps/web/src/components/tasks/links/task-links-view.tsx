@@ -12,9 +12,11 @@ import type { ReactNode } from "react";
 import { TaskBlockedCue } from "../list/task-list-item";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { TaskRelation } from "./task-relations";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/stale-notice";
+import { OptionSelect } from "@/components/forms/option-select";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,15 +29,8 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
 import { hiddenTask, isClosedTask } from "@/lib/tasks/task-status";
@@ -99,21 +94,18 @@ export function TaskLinks({
                       linkFor={linkFor}
                     />
                     {onRemove && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={pending}
-                            aria-label={`Remove link: ${label} ${name}`}
-                            onClick={() => onRemove(id)}
-                          >
-                            <X aria-hidden="true" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Remove link</TooltipContent>
-                      </Tooltip>
+                      <ActionTooltip label="Remove link">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          disabled={pending}
+                          aria-label={`Remove link: ${label} ${name}`}
+                          onClick={() => onRemove(id)}
+                        >
+                          <X aria-hidden="true" />
+                        </Button>
+                      </ActionTooltip>
                     )}
                   </li>
                 );
@@ -219,16 +211,13 @@ export function TaskLinkPicker({
   );
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Link a task">
-              <Plus aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Link a task</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="Link a task">
+        <PopoverTrigger asChild>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Link a task">
+            <Plus aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+      </ActionTooltip>
       <PopoverContent
         variant="menu"
         align="end"
@@ -236,27 +225,25 @@ export function TaskLinkPicker({
         className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto overscroll-contain"
       >
         <div className="grid min-w-0 gap-2 p-1">
-          <Select
+          <OptionSelect
             value={relation}
-            onValueChange={(next) => {
-              const value = taskLinkRelations.find((candidate) => candidate === next);
-              if (value) onRelationChange(value);
+            onChange={onRelationChange}
+            options={taskLinkRelations.map((value) => ({
+              value,
+              label: taskLinkRelationLabels[value].toLowerCase(),
+            }))}
+            trigger={{
+              "aria-label": "How this task relates",
+              className: "w-full",
+              children: (
+                <span className="min-w-0 truncate">
+                  <span className="text-muted-foreground">This task </span>
+                  <SelectValue />
+                </span>
+              ),
             }}
-          >
-            <SelectTrigger aria-label="How this task relates" className="w-full">
-              <span className="min-w-0 truncate">
-                <span className="text-muted-foreground">This task </span>
-                <SelectValue />
-              </span>
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              {taskLinkRelations.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {taskLinkRelationLabels[value].toLowerCase()}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            content={{ position: "popper", align: "start" }}
+          />
           <Command shouldFilter={false} label="Search tasks to link">
             <CommandInput placeholder="Search tasks" value={query} onValueChange={onQueryChange} />
             <CommandList className="mt-1">

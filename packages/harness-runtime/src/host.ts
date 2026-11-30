@@ -18,9 +18,20 @@ import {
 import { detectAgent, requireAgent } from "./acp/detect.ts";
 import { openAcpPeer } from "./acp/index.ts";
 import type { HostTools } from "./adapters/tool-label.ts";
-import type { AdapterContext, EventScope, NativeAdapter } from "./adapters/types.ts";
+import type {
+  AdapterContext,
+  EventScope,
+  NativeAdapter,
+  ResolvedMcpServer,
+} from "./adapters/types.ts";
 import { materialize, writeAgentFiles } from "./config.ts";
 import { HarnessError } from "./errors.ts";
+import {
+  createMcpProxy,
+  type McpCredentialSource,
+  type McpProxy,
+  type McpProxyLease,
+} from "./mcp-proxy.ts";
 import { createStartupMcp, type McpLease } from "./mcp.ts";
 import { discoverModels } from "./models/discover.ts";
 import { deleteNativeSkill, saveNativeSkill, scanNativeSkills } from "./native-config.ts";
@@ -75,6 +86,11 @@ export interface HarnessHostOptions<Binding = unknown> {
   interruptGraceMs?: number;
   /** Test seam. Defaults to the registry's native adapters and executable resolution. */
   connect?: ConnectNative;
+  /**
+   * The secret headers and environment of the agent's MCP connections. Without it, connections
+   * that need credentials are left out of sessions.
+   */
+  credentials?: McpCredentialSource;
   /** Test seam. Defaults to the system clock. */
   clock?: HostClock;
   /** Test seam. Defaults to ACP peers of detected agents. */
@@ -109,7 +125,15 @@ interface SessionLifecycle {
   state: NativeSessionState;
   reason?: CloseReason;
   lease?: McpLease;
+  /** Proxy routes to the session's credentialed MCP connections. */
+  routes?: McpProxyLease[];
   closed?: Promise<void>;
+}
+
+/** Ends the session's access to Substrate's tools and to its proxied MCP connections. */
+function release(lifecycle: SessionLifecycle) {
+  lifecycle.lease?.revoke();
+  for (const route of lifecycle.routes ?? []) route.revoke();
 }
 
 interface OpeningSession {
@@ -168,6 +192,8 @@ export async function createHarnessHost<Binding = unknown>(
   const clock = options.clock ?? systemClock;
   const provider = options.tools;
   const mcp = provider ? await createStartupMcp(provider) : undefined;
+  const credentials = options.credentials;
+  let proxy: Promise<McpProxy> | undefined;
   const hostTools: HostTools | undefined = provider && {
     server: provider.server.name,
     title: (tool) => provider.describe(tool)?.title,
@@ -278,7 +304,7 @@ export async function createHarnessHost<Binding = unknown>(
     if (live.state !== "closing") transitionSession(live, "close");
     live.reason ??= reason;
     live.closed = (async () => {
-      live.lease?.revoke();
+      release(live);
       try {
         await live.adapter.disconnect();
       } finally {
@@ -293,6 +319,79 @@ export async function createHarnessHost<Binding = unknown>(
       }
     })();
     return live.closed;
+  }
+
+  /**
+   * Adds the vault's secrets to the agent's connections. A credentialed remote connection goes
+   * through the loopback proxy, which adds its credentials per request; the harness gets only a
+   * route and a session token. A connection whose secrets are unavailable is left out.
+   */
+  async function resolveMcpServers(
+    command: Extract<HarnessCommand, { type: "open" }>,
+    routes: McpProxyLease[],
+    notice: (body: HarnessEventBody) => void,
+  ): Promise<ResolvedMcpServer[]> {
+    const resolved: ResolvedMcpServer[] = [];
+    const leftOut = (name: string, reason: string) =>
+      notice({
+        type: "error",
+        code: "mcp-unavailable",
+        message: `${name} was left out: ${reason}`,
+      });
+    for (const server of command.mcpServers) {
+      if (server.credentials && !credentials) {
+        leftOut(server.name, "its credentials are not available here.");
+        continue;
+      }
+      if (server.transport === "stdio") {
+        const environment = { ...server.environment };
+        if (server.credentials) {
+          const secrets = await credentials!({
+            organizationId: command.organizationId,
+            connectionId: server.id,
+          }).catch(() => undefined);
+          if (secrets?.status !== "ready") {
+            leftOut(server.name, "its saved secrets could not be read.");
+            continue;
+          }
+          Object.assign(environment, secrets.environment);
+        }
+        resolved.push({
+          name: server.name,
+          transport: "stdio",
+          command: server.command,
+          args: server.args ?? [],
+          environment,
+        });
+        continue;
+      }
+      if (!server.credentials) {
+        resolved.push({
+          name: server.name,
+          transport: server.transport,
+          url: server.url,
+          headers: server.headers ?? {},
+        });
+        continue;
+      }
+      proxy ??= createMcpProxy(credentials!);
+      const route = (await proxy).issue({
+        organizationId: command.organizationId,
+        connectionId: server.id,
+        name: server.name,
+        transport: server.transport,
+        url: server.url,
+        headers: server.headers ?? {},
+      });
+      routes.push(route);
+      resolved.push({
+        name: server.name,
+        transport: server.transport,
+        url: route.url,
+        headers: { Authorization: `Bearer ${route.token}` },
+      });
+    }
+    return resolved;
   }
 
   async function open(
@@ -344,17 +443,21 @@ export async function createHarnessHost<Binding = unknown>(
           })
         : undefined;
     lifecycle.lease = lease;
-    if (lifecycle.state === "closing") lease?.revoke();
+    lifecycle.routes = [];
     const holder: SessionHolder = {};
     const scope = { sessionId: command.sessionId, organizationId: command.organizationId };
     try {
+      const mcpServers = await resolveMcpServers(command, lifecycle.routes, (body) =>
+        emit(scope, body),
+      );
+      if (lifecycle.state === "closing") release(lifecycle);
       const context: AdapterContext = {
         model: agent.model,
         directory: workspace ?? folder,
         managedDirectory: workspace && folder,
         lease,
         hostTools,
-        mcpServers: command.mcpServers,
+        mcpServers,
         emit: (body: HarnessEventBody, eventScope: EventScope = "turn") =>
           emit(scope, body, eventScope === "turn" ? holder.live?.turn : undefined),
       };
@@ -404,7 +507,7 @@ export async function createHarnessHost<Binding = unknown>(
       transitionSession(live, "connected");
       return structuredClone(ref);
     } catch (error) {
-      lease?.revoke();
+      release(lifecycle);
       throw error;
     }
   }
@@ -577,7 +680,7 @@ export async function createHarnessHost<Binding = unknown>(
     if (nativeSessionMachine.canFire(lifecycle.state, "close"))
       transitionSession(lifecycle, "close");
     lifecycle.reason ??= "closed";
-    lifecycle.lease?.revoke();
+    release(lifecycle);
   }
 
   async function waitForOpeningClose(pending: OpeningSession) {
@@ -808,6 +911,7 @@ export async function createHarnessHost<Binding = unknown>(
         sessions.clear();
         listeners.clear();
         await mcp?.close();
+        await (await proxy?.catch(() => undefined))?.close();
         const failure = results.find((entry) => entry.status === "rejected");
         if (failure?.status === "rejected") throw failure.reason;
       })();

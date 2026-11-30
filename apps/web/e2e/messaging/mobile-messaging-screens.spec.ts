@@ -68,7 +68,7 @@ test("phone messaging navigation, thread, people, and creation screens", async (
     await capture(page, "conversation-actions");
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: "Show conversations", exact: true }).tap();
+    await page.getByRole("button", { name: "Back to conversations", exact: true }).tap();
     const sidebar = page.getByRole("complementary", { name: "Conversations", exact: true });
     await expect(sidebar).toBeVisible();
     await capture(page, "conversations");
@@ -93,7 +93,7 @@ test("phone messaging navigation, thread, people, and creation screens", async (
   }
 });
 
-test("phone attachments and image viewer fit a short screen without keyboard hints", async ({
+test("phone attachments, image viewer, and composer fit a short screen", async ({
   actors,
   browser,
 }) => {
@@ -132,11 +132,11 @@ test("phone attachments and image viewer fit a short screen without keyboard hin
     ).toBeInViewport();
     await capture(page, "image-viewer-320");
     await viewer.getByRole("button", { name: "Close image viewer", exact: true }).tap();
-    await zone.getByRole("button", { name: "Bold", exact: true }).hover();
-    const tooltip = page.getByRole("tooltip", { name: /Bold/ });
-    await expect(tooltip).toBeVisible();
-    await expect(tooltip.locator('[data-slot="kbd-group"]')).toBeHidden();
-    await capture(page, "composer-tooltip-without-shortcuts");
+    // Phones drop the format buttons and keep emoji, files, and Send on the composer row.
+    for (const format of ["Bold", "Italic", "Code"])
+      await expect(zone.getByRole("button", { name: format, exact: true })).toBeHidden();
+    await expect(zone.getByRole("button", { name: "Send", exact: true })).toBeInViewport();
+    await capture(page, "composer-without-format-buttons");
   } finally {
     await context.close();
   }

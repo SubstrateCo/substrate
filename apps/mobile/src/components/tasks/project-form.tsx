@@ -22,11 +22,7 @@ export function ProjectForm({
   return (
     <FormSheet
       title={project ? "Edit project" : "New project"}
-      description={
-        project
-          ? undefined
-          : "Only you and workspace admins can read a new project until you share it."
-      }
+      description={project ? undefined : "Only you can read a new project until you share it."}
       saveLabel={project ? "Save" : "Create"}
       dirty={dirty}
       pending={pending}

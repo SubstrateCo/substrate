@@ -20,7 +20,7 @@ export function ShareTableDialog({
       idPrefix="share"
       description="Share the whole table, not individual rows or views. Assignment alone never grants access."
       effect={(person, level) =>
-        `${person} will ${level ? `have ${level} access` : "lose their direct grant"} to ${detail.table.name} and all its rows. Organization owners and admins retain access. Agents use their owner's access.`
+        `${person} will ${level ? `have ${level} access` : "lose access"} to ${detail.table.name} and all its rows. Agents use their owner's access.`
       }
       people={detail.actors.filter((actor) => actor.type === "human")}
       members={detail.table.members}

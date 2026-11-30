@@ -1,5 +1,6 @@
 import { appsWorkspace, updateApps } from "@substrate/contracts/apps";
 import { invitationParams, organizationWorkspace } from "@substrate/contracts/organizations/input";
+import { manageResource } from "@substrate/contracts/organizations/resources";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope";
@@ -14,6 +15,12 @@ export function createOrganizationRoutes(service: OrganizationService, scopes: S
     async (c) => respond(c, await service.settingsAccess(c.var.scope)),
   );
   const workspace = new Hono<ScopeEnv>()
+    .get("/resources", v("query", organizationWorkspace), scopes.workspace("query"), async (c) =>
+      respond(c, await service.resources(c.var.scope)),
+    )
+    .post("/resources", v("json", manageResource), scopes.workspace("json"), async (c) =>
+      respond(c, await service.manageResource(c.var.scope, c.req.valid("json"))),
+    )
     .get("/apps", v("query", appsWorkspace), scopes.workspace("query"), async (c) =>
       respond(c, await service.apps(c.var.scope)),
     )

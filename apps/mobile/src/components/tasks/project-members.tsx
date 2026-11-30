@@ -65,7 +65,7 @@ export function ProjectMembers({
         </DialogHeader>
         <ScrollView className="shrink">
           <Text className="px-4 pt-3 text-xs text-muted-foreground">
-            Members can read every task in this project. Workspace admins can also open it.
+            Members can read every task in this project. Workspace admins need project access too.
             {manage ? "" : " Only project owners can change access."}
           </Text>
           <View className="px-4 pt-2">

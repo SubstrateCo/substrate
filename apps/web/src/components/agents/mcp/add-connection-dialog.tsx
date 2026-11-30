@@ -1,0 +1,192 @@
+import type { McpCatalogEntry } from "@substrate/contracts/harness-runtime";
+
+import { useId, useState } from "react";
+
+import { CatalogBrowser, type CatalogCategory } from "./catalog-browser";
+import { CatalogSetup } from "./catalog-setup";
+import { mcpErrorMessage } from "./connection-labels";
+import { SignInBody, SignInFooter, type SignInState } from "./sign-in-dialog";
+import { FormMessage } from "@/components/feedback/form-message";
+import { modalDialogProps } from "@/components/feedback/modal-dialog";
+import { PendingButton } from "@/components/feedback/pending-button";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { FieldSet } from "@/components/ui/field";
+import {
+  catalogSetup,
+  emptyCatalogSetup,
+  type CatalogSetupValues,
+} from "@/lib/agents/mcp-catalog-setup";
+import type { McpConnectionSave } from "@/lib/desktop/agents/mcp-connections";
+import { ArrowLeft } from "lucide-react";
+
+type Step =
+  | { kind: "browse" }
+  | { kind: "setup"; entry: McpCatalogEntry }
+  | { kind: "signIn"; entry: McpCatalogEntry };
+
+function stepCopy(step: Step) {
+  switch (step.kind) {
+    case "browse":
+      return {
+        title: "Add a connection",
+        description:
+          "Give this agent tools from a service you use. The connection stays on this desktop, and other agents here can use it too.",
+      };
+    case "setup":
+      return {
+        title: `Add ${step.entry.name}`,
+        description: "Choose how to connect. Keys and sign-ins stay on this desktop.",
+      };
+    case "signIn":
+      return {
+        title: `Sign in to ${step.entry.name}`,
+        description: `${step.entry.name} is added. Sign in so the agent can use it.`,
+      };
+  }
+}
+
+/** Pick a catalog entry, set it up and sign in, all in one dialog. */
+export function AddConnectionDialog({
+  addedCatalogIds,
+  saving,
+  saveError,
+  signIn,
+  onSave,
+  onResetSave,
+  onSignIn,
+  onAdded,
+  onCustom,
+  onClose,
+  onRestoreFocus,
+}: {
+  addedCatalogIds: ReadonlySet<string>;
+  saving: boolean;
+  saveError: Error | null;
+  signIn: SignInState;
+  /** Saves the connection for this agent and calls back with its ID. */
+  onSave: (input: Omit<McpConnectionSave, "agentId">, onSaved: (id: string) => void) => void;
+  /** Clears the last save error. */
+  onResetSave: () => void;
+  onSignIn: (id: string, name: string) => void;
+  /** A connection that needs no sign-in was added. */
+  onAdded: (name: string) => void;
+  onCustom: () => void;
+  onClose: () => void;
+  onRestoreFocus?: () => void;
+}) {
+  const id = useId();
+  const [step, setStep] = useState<Step>({ kind: "browse" });
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<CatalogCategory>("all");
+  const [values, setValues] = useState<CatalogSetupValues>(emptyCatalogSetup);
+  const [submitted, setSubmitted] = useState(false);
+  const entry = step.kind === "browse" ? undefined : step.entry;
+  const result = entry && submitted ? catalogSetup(entry, values) : undefined;
+  const copy = stepCopy(step);
+  const close = () => (step.kind === "signIn" && signIn.pending ? signIn.onCancel() : onClose());
+  const modal = modalDialogProps({ pending: saving, onClose: close, onRestoreFocus });
+  const submit = () => {
+    if (!entry) return;
+    setSubmitted(true);
+    const setup = catalogSetup(entry, values);
+    if (!setup.connection) return;
+    const { signIn: needsSignIn, ...input } = setup;
+    onSave(input, (connectionId) => {
+      if (!needsSignIn) return onAdded(entry.name);
+      setStep({ kind: "signIn", entry });
+      onSignIn(connectionId, entry.name);
+    });
+  };
+  const signsIn = entry && (entry.auth[values.method] ?? entry.auth[0]).type !== "token";
+  return (
+    <Dialog {...modal.root}>
+      <DialogContent size="lg" {...modal.content}>
+        <DialogHeader>
+          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogDescription>{copy.description}</DialogDescription>
+        </DialogHeader>
+        {step.kind === "browse" && (
+          <DialogBody>
+            <CatalogBrowser
+              query={query}
+              onQuery={setQuery}
+              category={category}
+              onCategory={setCategory}
+              addedIds={addedCatalogIds}
+              onCustom={onCustom}
+              onSelect={(next) => {
+                setValues(emptyCatalogSetup());
+                setSubmitted(false);
+                onResetSave();
+                setStep({ kind: "setup", entry: next });
+              }}
+            />
+          </DialogBody>
+        )}
+        {step.kind === "setup" && (
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!saving) submit();
+            }}
+          >
+            <DialogBody>
+              <FieldSet disabled={saving} className="min-w-0">
+                <CatalogSetup
+                  id={id}
+                  entry={step.entry}
+                  values={values}
+                  errors={result?.errors}
+                  onChange={(change) => setValues((current) => ({ ...current, ...change }))}
+                />
+              </FieldSet>
+              {saveError && (
+                <FormMessage
+                  error={mcpErrorMessage(
+                    saveError,
+                    `We couldn't add ${step.entry.name}. Try again.`,
+                  )}
+                />
+              )}
+            </DialogBody>
+            <DialogFooter className="sm:justify-between">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  onResetSave();
+                  setStep({ kind: "browse" });
+                }}
+              >
+                <ArrowLeft />
+                Back
+              </Button>
+              <PendingButton type="submit" pending={saving}>
+                {signsIn ? "Add and sign in" : "Add"}
+              </PendingButton>
+            </DialogFooter>
+          </form>
+        )}
+        {step.kind === "signIn" && (
+          <>
+            <DialogBody>
+              <SignInBody name={step.entry.name} {...signIn} />
+            </DialogBody>
+            <SignInFooter {...signIn} onClose={onClose} />
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

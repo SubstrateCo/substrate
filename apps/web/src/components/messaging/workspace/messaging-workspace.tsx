@@ -17,17 +17,17 @@ import {
   MessagingWorkspace as MessagingWorkspaceView,
   WorkspaceLoading,
 } from "@/components/messaging/workspace/messaging-workspace-view";
+import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
 import { AppAvailability } from "@/components/workspace/app-availability";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/read-state";
-import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 import { Unlink } from "lucide-react";
 import { toast } from "sonner";
 
@@ -56,9 +56,22 @@ export function MessagingWorkspace({
     conversationId,
   );
   const unread = useQuery(unreadCountsOptions(organizationId));
+  const lastConversationId = usePreference(
+    preferences.lastConversation({ userId, organizationId }),
+  );
   const { people, agents } = useDirectMessageTargets(organizationId, userId);
   const navigate = useNavigate({ from: "/messages" });
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // A phone opened on Messages without a conversation starts at the list, like other chat apps.
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
+  );
+  // Tapping Chat again inside a conversation leaves it, so the phone returns to the list.
+  const [shownConversationId, setShownConversationId] = useState(conversationId);
+  if (shownConversationId !== conversationId) {
+    setShownConversationId(conversationId);
+    if (shownConversationId && !conversationId && window.matchMedia("(max-width: 767px)").matches)
+      setSidebarOpen(true);
+  }
   const open = (id: string) => {
     void navigate({
       to: "/messages",
@@ -92,11 +105,13 @@ export function MessagingWorkspace({
         mentionCount: row?.mentionCount ?? 0,
       };
     });
+  const sidebarIds = sidebarConversations.map((conversation) => conversation.id);
+  const restoredId = lastViewed(lastConversationId, sidebarIds);
   const selected = conversationId
     ? (listed ? visibleConversations : (selection.data ?? [])).find(
         (conversation) => conversation.id === conversationId,
       )
-    : sidebarConversations[0];
+    : sidebarConversations.find((conversation) => conversation.id === restoredId);
   const selectedId = selected?.id;
   useEffect(() => {
     if (!conversationId && selectedId)
@@ -107,9 +122,17 @@ export function MessagingWorkspace({
         resetScroll: false,
       });
   }, [conversationId, navigate, selectedId]);
+  // Only a sidebar conversation is reopened, so a linked task discussion is not remembered.
+  const sidebarSelectedId =
+    conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
+  useEffect(() => {
+    if (sidebarSelectedId)
+      preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
+  }, [organizationId, sidebarSelectedId, userId]);
   const loading = conversations.isPending || selecting;
   return (
     <MessagingWorkspaceView
+      viewerId={userId}
       state={resource.status}
       conversations={sidebarConversations}
       selectedId={selected?.id}
@@ -218,14 +241,4 @@ function useUnlistedSelection(
   });
   const selecting = !listed && (conversations.isPending || selection.isPending);
   return { listed, selection, selecting };
-}
-
-function useDirectMessageTargets(organizationId: string, userId: string) {
-  const workspacePeople = useQuery(workspacePeopleQueryOptions(organizationId));
-  const people = (workspacePeople.data ?? []).filter((person) => person.id !== userId);
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const agents = (catalog.data?.agents ?? [])
-    .filter((agent) => agent.enabled)
-    .map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }));
-  return { people, agents };
 }

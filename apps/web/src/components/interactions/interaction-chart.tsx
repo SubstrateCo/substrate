@@ -9,10 +9,9 @@ import { portal } from "@tanstack/charts/tooltip/portal";
 import { useMemo, useState } from "react";
 
 import { interactionKinds, interactionTypes, type InteractionActivity } from "./interaction-types";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDayLabel, formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -133,20 +132,13 @@ export function InteractionChart({
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Previous day"
-                  disabled={selectedIndex <= 0}
-                  onClick={() => onSelectDay(dates[selectedIndex - 1]!)}
-                >
-                  <ChevronLeft aria-hidden />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Previous day</TooltipContent>
-            </Tooltip>
+            <IconAction
+              label="Previous day"
+              disabled={selectedIndex <= 0}
+              onClick={() => onSelectDay(dates[selectedIndex - 1]!)}
+            >
+              <ChevronLeft aria-hidden />
+            </IconAction>
             <time
               dateTime={selectedDay}
               className="w-14 shrink-0 text-center tabular-nums"
@@ -155,20 +147,13 @@ export function InteractionChart({
             >
               {formatShortDate(selectedDate, selectedDate)}
             </time>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Next day"
-                  disabled={selectedIndex >= dates.length - 1}
-                  onClick={() => onSelectDay(dates[selectedIndex + 1]!)}
-                >
-                  <ChevronRight aria-hidden />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Next day</TooltipContent>
-            </Tooltip>
+            <IconAction
+              label="Next day"
+              disabled={selectedIndex >= dates.length - 1}
+              onClick={() => onSelectDay(dates[selectedIndex + 1]!)}
+            >
+              <ChevronRight aria-hidden />
+            </IconAction>
           </div>
         </div>
       </CardHeader>

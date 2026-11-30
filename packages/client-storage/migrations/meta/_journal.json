@@ -22,6 +22,27 @@
       "when": 1795881032473,
       "tag": "0002_sparkling_yellow_claw",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795978879768,
+      "tag": "0003_mcp_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795978885660,
+      "tag": "0004_drop_agent_mcp_servers",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795980250394,
+      "tag": "0005_mcp_connection_icons",
+      "breakpoints": true
     }
   ]
 }

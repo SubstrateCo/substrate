@@ -14,7 +14,10 @@ export function proposalResultLink(organizationId: string, request: AgentRequest
     };
   if (receipt.kind === "project")
     return { link: workLink(organizationId, receipt.id), label: "Open the project" };
+  if (receipt.kind === "contact")
+    return { link: contactLink(organizationId, receipt.id), label: "Open the contact" };
   if (receipt.kind === "crm")
+    // A receipt stored before contacts became core names a contact as a CRM record.
     return receipt.entityType === "contact"
       ? { link: contactLink(organizationId, receipt.id), label: "Open the contact" }
       : {

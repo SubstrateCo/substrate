@@ -18,7 +18,7 @@ const labelBatch = 50;
 export function useProposalTarget(
   organizationId: string,
   request: AgentRequestView,
-  { enabled = true, crmEnabled }: { enabled?: boolean; crmEnabled: boolean },
+  { enabled = true }: { enabled?: boolean } = {},
 ): ProposalTarget | null {
   const action = enabled ? request.proposal?.action : undefined;
   const ids = action ? proposalRecordIds(action) : [];
@@ -42,7 +42,6 @@ export function useProposalTarget(
 
   const lookups: ProposalLookups = {
     organizationId,
-    crmEnabled,
     label: (id) => {
       const label = labels.get(id);
       if (label) return label;

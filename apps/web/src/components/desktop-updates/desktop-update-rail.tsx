@@ -3,8 +3,8 @@ import type { DesktopUpdatesAPI } from "@substrate/contracts/desktop/updates-ipc
 import { Link } from "@tanstack/react-router";
 
 import { updateRailLabel } from "./update-rail-label";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDesktopUpdates } from "@/hooks/use-desktop-updates";
 import { updatesBridge } from "@/lib/desktop/bridges";
 import { CircleArrowUp } from "lucide-react";
@@ -20,19 +20,16 @@ function ConnectedUpdateRail({ bridge }: { bridge: DesktopUpdatesAPI }) {
   const label = status && updateRailLabel(status);
   if (!label) return null;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="rail" size="icon-lg" className="relative" asChild>
-          <Link to="/settings/user/preferences" hash="updates" aria-label={label}>
-            <CircleArrowUp aria-hidden="true" className="size-5" />
-            <span
-              aria-hidden="true"
-              className="absolute top-2 right-2 size-2 rounded-full bg-warning ring-2 ring-rail"
-            />
-          </Link>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
-    </Tooltip>
+    <ActionTooltip label={label} side="right">
+      <Button variant="rail" size="icon-lg" className="relative" asChild>
+        <Link to="/settings/user/preferences" hash="updates" aria-label={label}>
+          <CircleArrowUp aria-hidden="true" className="size-5" />
+          <span
+            aria-hidden="true"
+            className="absolute top-2 right-2 size-2 rounded-full bg-warning ring-2 ring-rail"
+          />
+        </Link>
+      </Button>
+    </ActionTooltip>
   );
 }

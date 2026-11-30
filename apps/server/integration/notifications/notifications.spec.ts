@@ -58,6 +58,21 @@ test("grouped notifications enforce recipient, workspace, current access, authen
     body: "Second reply",
   });
   const query = { organizationId: recipient.organizationId };
+  for (const [key, value] of [
+    ["kinds", "mention,unknown"],
+    ["kinds", ""],
+    ["filter", "archived"],
+  ] as const) {
+    const invalid = await recipient.request.get("/api/v1/context/notifications/groups", {
+      params: { ...query, [key]: value },
+    });
+    expect(invalid.status()).toBe(400);
+  }
+  const replies = await recipient.request.get("/api/v1/context/notifications/groups", {
+    params: { ...query, kinds: "reply", filter: "unread" },
+  });
+  expect(replies.ok()).toBe(true);
+  expect((await replies.json()).data.items).toHaveLength(1);
   const page = await recipient.request.get("/api/v1/context/notifications/groups", {
     params: query,
   });

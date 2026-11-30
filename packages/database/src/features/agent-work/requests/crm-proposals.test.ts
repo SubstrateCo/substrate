@@ -3,7 +3,7 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError } from "../../../errors";
-import { crmAccounts, crmContactProfiles, entities, entityGrants, member } from "../../../schema";
+import { contacts, crmAccounts, entities, entityGrants, member } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { rejection } from "../../../testing/rejection";
@@ -43,15 +43,14 @@ test("records are archived and restored through approvals, and the receipt names
   await archive("account", northwind.entityId, false);
   expect((await account(northwind.entityId)).archivedAt).toBeNull();
 
-  expect(await archive("contact", ada.entityId, true)).toMatchObject({
+  expect(
+    await approve("archive_contact", { entityId: ada.entityId, archived: true }),
+  ).toMatchObject({
     status: "executed",
-    receipt: { kind: "crm", entityType: "contact", id: ada.entityId },
+    receipt: { kind: "contact", id: ada.entityId },
   });
-  const [profile] = await f.db
-    .select()
-    .from(crmContactProfiles)
-    .where(eq(crmContactProfiles.contactEntityId, ada.entityId));
-  expect(profile?.archivedAt).not.toBeNull();
+  const [contact] = await f.db.select().from(contacts).where(eq(contacts.entityId, ada.entityId));
+  expect(contact?.archivedAt).not.toBeNull();
 });
 
 test("an interaction is deleted only when the owner could delete it", async () => {
@@ -66,7 +65,7 @@ test("an interaction is deleted only when the owner could delete it", async () =
     });
   const own = await interaction(f.alice, "Mine");
   const bobs = await interaction(f.bob, "Bob's");
-  expect(await approve("delete_crm_interaction", { entityId: own.entityId })).toMatchObject({
+  expect(await approve("delete_interaction", { entityId: own.entityId })).toMatchObject({
     status: "executed",
     receipt: { kind: "deleted", entityType: "contact_interaction", id: own.entityId },
   });
@@ -77,7 +76,7 @@ test("an interaction is deleted only when the owner could delete it", async () =
   expect(deleted?.deletedAt).not.toBeNull();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   expect(
-    await rejection(propose("delete_crm_interaction", { entityId: bobs.entityId })),
+    await rejection(propose("delete_interaction", { entityId: bobs.entityId })),
   ).toBeInstanceOf(AccessDeniedError);
 });
 

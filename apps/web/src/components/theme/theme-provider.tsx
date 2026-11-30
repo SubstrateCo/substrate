@@ -4,7 +4,7 @@ import { ThemeContext } from "./theme-context";
 import { applyTheme, createThemeStore } from "./theme-store";
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(() => createThemeStore("substrate-theme"));
+  const [store] = useState(() => createThemeStore());
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const resolvedTheme = snapshot.theme === "system" ? snapshot.systemTheme : snapshot.theme;
   useLayoutEffect(() => applyTheme(resolvedTheme), [resolvedTheme]);

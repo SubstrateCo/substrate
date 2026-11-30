@@ -1,4 +1,4 @@
-import type { CrmActivity } from "@substrate/contracts/crm/activity";
+import type { RecordActivity } from "@substrate/contracts/activity";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -24,9 +24,9 @@ export function joinCrmActorPerson<T extends PgSelectQueryBuilder>(query: T) {
 }
 
 export function crmActorView(
-  type: CrmActivity["actor"]["type"],
+  type: RecordActivity["actor"]["type"],
   personName: string | null,
-): CrmActivity["actor"] {
+): RecordActivity["actor"] {
   return {
     type,
     displayName:
@@ -37,7 +37,7 @@ export function crmActorView(
 }
 
 async function crmActorViews(context: RepositoryContext, ids: string[]) {
-  const views = new Map<string, CrmActivity["actor"]>();
+  const views = new Map<string, RecordActivity["actor"]>();
   const deletable = new Set<string>();
   if (!ids.length) return { views, deletable };
   const rows = await joinCrmActorPerson(

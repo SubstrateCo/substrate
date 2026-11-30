@@ -1,7 +1,6 @@
 import type { UpdateNoticeContent } from "./update-notice-content";
+import { IconAction } from "@/components/feedback/icon-action";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CircleAlert, X } from "lucide-react";
 
 export function UpdateToast({
@@ -37,21 +36,15 @@ export function UpdateToast({
           </div>
         )}
       </div>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="absolute top-2 right-2"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Close</TooltipContent>
-      </Tooltip>
+      <IconAction
+        label="Close"
+        type="button"
+        size="icon-xs"
+        className="absolute top-2 right-2"
+        onClick={onClose}
+      >
+        <X aria-hidden="true" />
+      </IconAction>
     </div>
   );
 }

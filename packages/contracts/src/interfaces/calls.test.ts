@@ -49,12 +49,7 @@ test("interface tools cannot need an agent turn, owner approval or agent publish
 });
 
 test("workspace reads and ordinary writes work without interface opt-in", () => {
-  for (const tool of [
-    "list_calendars",
-    "get_table",
-    "create_table",
-    "create_crm_contact",
-  ] as const) {
+  for (const tool of ["list_calendars", "get_table", "create_table", "create_contact"] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("allow");
     expect(toolCallPolicy(tool, "interface")).toBe("allow");
   }

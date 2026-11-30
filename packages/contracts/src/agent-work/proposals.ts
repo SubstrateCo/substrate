@@ -51,8 +51,10 @@ export const proposalOutcome = z.discriminatedUnion("status", [
       }),
       z.strictObject({ kind: z.literal("task"), id, projectId: id }),
       z.strictObject({ kind: z.literal("project"), id }),
+      z.strictObject({ kind: z.literal("contact"), id }),
       z.strictObject({
         kind: z.literal("crm"),
+        // Receipts stored before contacts became core name a contact as a CRM record.
         entityType: z.enum(["account", "contact", "deal"]),
         id,
       }),

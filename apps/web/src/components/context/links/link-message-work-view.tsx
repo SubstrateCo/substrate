@@ -114,8 +114,8 @@ export function LinkMessageWork({
         <DialogHeader>
           <DialogTitle>Link existing records</DialogTitle>
           <DialogDescription>
-            Choose work or CRM records to attach to this message. Linking does not share either side
-            or publish the message to record readers.
+            Choose records to attach to this message. Linking does not share either side or publish
+            the message to record readers.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>

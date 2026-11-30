@@ -99,7 +99,10 @@ describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
     const response = await createApp().request(`${prefix}/organizations/apps`, {
       method: "PATCH",
       headers,
-      body: JSON.stringify({ organizationId: "org", enabledApps: ["messages", "agents"] }),
+      body: JSON.stringify({
+        organizationId: "org",
+        enabledApps: ["messages", "contacts", "interactions", "agents"],
+      }),
     });
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({

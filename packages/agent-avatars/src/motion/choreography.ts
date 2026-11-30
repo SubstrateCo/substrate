@@ -1,6 +1,6 @@
 import type { AmbientLevel, Mood, World } from "../config/presets.ts";
 import type { Motion } from "./gestures.ts";
-import type { MoodPose, Pose } from "./pose.ts";
+import type { Pose } from "./pose.ts";
 
 const INTO: Record<Mood, Motion | null> = {
   waiting: "settle",
@@ -21,8 +21,10 @@ const INTO: Record<Mood, Motion | null> = {
   asleep: null,
 };
 
-export function transitionMotion(from: Mood, to: Mood): Motion | null {
-  return from === "drowsy" || from === "asleep" ? null : INTO[to];
+export function transitionMotion(from: Mood, to: Mood, ambient: AmbientLevel): Motion | null {
+  if (from === "drowsy" || from === "asleep") return null;
+  if (ambient !== "lively" && (to === "happy" || to === "love")) return "settle";
+  return INTO[to];
 }
 
 export interface Kick {
@@ -86,18 +88,4 @@ export function pickAmbient(
   const all = world === "space" ? [...ambient.picks, ...(ambient.space ?? [])] : ambient.picks;
   const picks = level === "subtle" ? all.filter(isSubtle) : all;
   return picks[Math.floor(random() * picks.length)] ?? null;
-}
-
-export function addFloat(target: MoodPose, t: number, phase: number): void {
-  const a = t * 0.53 + phase;
-  const b = t * 0.71 + phase * 1.7;
-  const c = t * 0.37 + phase * 2.3;
-  target.x += 3.5 * Math.sin(a);
-  target.hop += 3 * Math.sin(b);
-  target.z += 0.07 * Math.sin(c);
-  const vx = 3.5 * 0.53 * Math.cos(a);
-  const vy = 3 * 0.71 * Math.cos(b);
-  target.roll += vx * 0.035;
-  target.yaw += vx * 0.06;
-  target.pitch -= vy * 0.035;
 }

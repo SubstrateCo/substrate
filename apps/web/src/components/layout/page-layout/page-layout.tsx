@@ -6,9 +6,9 @@ import {
   type PageLayoutContextValue,
   type PagePane,
 } from "./page-layout-context";
-import { writePaneWidth } from "./pane-width";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { preferences } from "@/lib/device-preferences";
 import { cn } from "cn";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
@@ -18,17 +18,20 @@ export function PageLayout({
   id,
   "aria-label": label,
   mobileView,
+  onMobileBack,
   className,
   children,
 }: {
   id: string;
   "aria-label": string;
   mobileView?: "sidebar" | "content";
+  onMobileBack?: () => void;
   className?: string;
   children: ReactNode;
 }) {
   const parent = useContext(PageLayoutContext);
   const [hasAside, setHasAside] = useState(false);
+  const [mobileActions, setMobileActions] = useState<HTMLElement | null>(null);
   const wide = useMediaQuery("(min-width: 1024px)");
   const panes = useRef(new Map<PagePane, HTMLDivElement>());
   const registerPane = (pane: PagePane, element: HTMLDivElement | null) => {
@@ -39,10 +42,14 @@ export function PageLayout({
     id,
     depth: parent ? parent.depth + 1 : 0,
     mobileView,
+    // A nested layout, such as a pane with a thread aside, still returns to the outer list.
+    onMobileBack: onMobileBack ?? parent?.onMobileBack,
     hasAside,
     asideCovers: !wide,
     setHasAside,
     registerPane,
+    mobileActions,
+    setMobileActions,
   };
   const saveWidths = (layout: Layout, meta: LayoutChangedMeta) => {
     if (!meta.isUserInteraction) return;
@@ -52,7 +59,10 @@ export function PageLayout({
     if (!available) return;
     for (const pane of savedPanes) {
       const key = panelId(id, pane);
-      if (key in layout) writePaneWidth(id, pane, (layout[key] / 100) * available);
+      if (key in layout)
+        preferences
+          .paneWidth({ layoutId: id, pane })
+          .write(Math.round((layout[key] / 100) * available));
     }
   };
   return (

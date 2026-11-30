@@ -90,3 +90,23 @@ test("an older read cutoff does not clear a group that has received a newer even
   expect(client.getQueryData(notificationUnreadOptions("org").queryKey)).toEqual({ unread: false });
   client.clear();
 });
+
+test("bulk reads clear all type-filtered pages without changing another workspace", () => {
+  const client = new QueryClient();
+  const all = notificationGroupsOptions("org", "all", "reply").queryKey;
+  const unread = notificationGroupsOptions("org", "unread", "mention,reply").queryKey;
+  const other = notificationGroupsOptions("other", "unread", "reply").queryKey;
+  const data = {
+    pages: [
+      { items: [group("thread:first")], nextCursor: "older" },
+      { items: [group("thread:second")], nextCursor: null },
+    ],
+    pageParams: [undefined, "older"],
+  };
+  for (const key of [all, unread, other]) client.setQueryData(key, data);
+  markNotificationGroupsRead(client, "org", null);
+  expect(client.getQueryData(all)!.pages.map((page) => page.items[0]!.unreadCount)).toEqual([0, 0]);
+  expect(client.getQueryData(unread)!.pages.flatMap((page) => page.items)).toEqual([]);
+  expect(client.getQueryData(other)).toEqual(data);
+  client.clear();
+});

@@ -129,6 +129,17 @@ test("catalog settings show native package state and save an update frequency", 
           packages.updates.lastAttemptAt = Date.now();
           packages.updates.lastSuccessAt = Date.now();
         },
+        // This desktop has no MCP connections. The skills page does not change them.
+        mcp: {
+          list: async () => [],
+          save: async () => ({ id: "unused" }),
+          delete: async () => {},
+          setAgent: async () => {},
+          test: async () => ({ status: "failed" as const, message: "Not connected." }),
+          signIn: async () => {},
+          cancelSignIn: async () => {},
+          signOut: async () => {},
+        },
       } satisfies Partial<HarnessAPI>;
       Object.defineProperty(window, "substrateHarness", { value: bridge });
     },

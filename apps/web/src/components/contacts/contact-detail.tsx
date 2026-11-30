@@ -9,7 +9,6 @@ import { ContactMethods } from "./contact-methods";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
 import { AffiliationEditor } from "@/components/crm/affiliation-editor";
-import { CrmActivity } from "@/components/crm/crm-activity";
 import { crmResource } from "@/components/crm/crm-resource";
 import { FollowUps } from "@/components/crm/follow-ups";
 import type { RecordChangeDialog } from "@/components/crm/record-change-dialog";
@@ -26,9 +25,9 @@ import {
   RecordSectionAction,
   recordRows,
 } from "@/components/layout/record-section";
+import { RecordActivity } from "@/components/records/record-activity";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
-import { AppAvailability } from "@/components/workspace/app-availability";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink } from "@/lib/navigation/record-links";
@@ -40,12 +39,14 @@ type ContactDialog = RecordChangeDialog | "interaction" | "affiliation";
 
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
+  const apps = useOrganizationApps();
   const query = useQuery(contactOptions(organizationId, entityId));
   const mutation = useRecordMutation(organizationId, "contacts");
   const [dialog, setDialog] = useState<ContactDialog | null>(null);
   const { data, fallback, staleNotice } = crmResource(
     query,
     <RecordDetailLoading kind="contacts" />,
+    "contact",
   );
   if (!data) return fallback;
   const { profile, affiliations, level } = data;
@@ -79,7 +80,8 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           ))
         }
       >
-        <AppAvailability app="crm" variant="compact">
+        {/* Accounts belong to the CRM app; without it a contact simply has no Accounts section. */}
+        {apps.enabled("crm") && (
           <RecordSection
             aria-label="Contact accounts"
             title="Accounts"
@@ -120,7 +122,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
               <ContentNotice variant="inline" title="No linked accounts you can read" />
             )}
           </RecordSection>
-        </AppAvailability>
+        )}
         <ContactMethods
           contactEntityId={entityId}
           identifiers={data.identifiers}
@@ -136,7 +138,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <WorkDiscussions entityId={entityId} sourceType="contact">
           {canChange && <PublishInteraction contactEntityId={entityId} />}
         </WorkDiscussions>
-        <CrmActivity entityId={entityId} />
+        <RecordActivity entityId={entityId} contact />
       </RecordDetailView>
       <ContactDialogs
         dialog={dialog}

@@ -12,7 +12,7 @@ export function useInstallOffer() {
   );
   return installOffer({
     desktop: isDesktop(),
-    standalone: matchMedia("(display-mode: standalone)").matches,
+    standalone: matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches,
     appleMobile: isAppleMobile(navigator),
     promptAvailable,
   });

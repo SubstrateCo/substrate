@@ -1,12 +1,186 @@
 import { decodeAvatarCode, withAvatarChoices } from "@substrate/agent-avatars/config";
+import { proposalActionHash } from "@substrate/contracts/agent-work";
+import { createInterface } from "@substrate/contracts/interfaces/definition";
 
-import { userAgents } from "./schema";
+import {
+  agentRequests,
+  agentToolRequests,
+  interfaces,
+  interfaceVersions,
+  organizationApps,
+  userAgents,
+} from "./schema";
+import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work";
 import { setupDatabase } from "./testing/database";
+import { dmTurn } from "./testing/turns";
 import { expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 
 const f = setupDatabase();
+
+test("renamed contact and interaction tools keep their receipts, proposals and interface calls", async () => {
+  const statements = readFileSync(
+    new URL("../migrations/0009_core_contacts.sql", import.meta.url),
+    "utf8",
+  ).split("--> statement-breakpoint");
+  // The archive copy reads a table this schema no longer has; run the tool renames.
+  const renames = statements.slice(
+    statements.findIndex((statement) =>
+      statement.includes('CREATE TEMPORARY TABLE "renamed_tools"'),
+    ),
+  );
+  expect(renames.length).toBeGreaterThan(4);
+
+  const fixture = await agentWorkFixture(f);
+  const alice = f.forActor(f.alice);
+  const ada = await alice.contacts.create({ displayName: "Ada Park" });
+  const interaction = await alice.contactInteractions.createManual({
+    contactEntityId: ada.entityId,
+    kind: "call",
+    occurredAt: new Date("2026-11-12T10:00:00Z"),
+    summary: "Intro call",
+  });
+  const proposalId = await fixture.propose(
+    "delete_interaction",
+    { requestId: crypto.randomUUID(), entityId: interaction.entityId },
+    dmTurn(fixture.dm.id),
+  );
+  const oldAction = { tool: "delete_crm_interaction", input: { entityId: interaction.entityId } };
+  await f.db
+    .update(agentRequests)
+    .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })
+    .where(eq(agentRequests.id, proposalId));
+  const requestId = crypto.randomUUID();
+  await f.db.insert(agentToolRequests).values({
+    organizationId: f.orgA,
+    actorEntityId: fixture.agent.actorId,
+    tool: "create_crm_interaction",
+    requestId,
+    fingerprint: "{}",
+  });
+  const load = "return await substrate.list_crm_interactions({ entityId: input.contactId })";
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "interfaces", enabled: true })
+    .onConflictDoUpdate({
+      target: [organizationApps.organizationId, organizationApps.appId],
+      set: { enabled: true },
+    });
+  const page = await alice.interfaces.create(
+    createInterface.parse({
+      requestId: crypto.randomUUID(),
+      name: "Ada history",
+      definition: {
+        spec: {
+          root: "heading",
+          elements: { heading: { type: "Heading", props: { text: "Ada" } } },
+        },
+        scripts: { load: load.replace("list_crm_interactions", "list_interactions") },
+      },
+    }),
+  );
+  // An interface saved before the rename calls the old name; saving now would refuse it.
+  const [saved] = await f.db
+    .select({ definition: interfaceVersions.definition })
+    .from(interfaceVersions)
+    .where(eq(interfaceVersions.interfaceEntityId, page.entityId));
+  await f.db
+    .update(interfaceVersions)
+    .set({ definition: { ...saved!.definition, scripts: { ...saved!.definition.scripts, load } } })
+    .where(eq(interfaceVersions.interfaceEntityId, page.entityId));
+
+  for (const statement of renames) await f.db.execute(sql.raw(statement));
+
+  expect(
+    await f.db
+      .select({ tool: agentToolRequests.tool })
+      .from(agentToolRequests)
+      .where(eq(agentToolRequests.requestId, requestId)),
+  ).toEqual([{ tool: "create_interaction" }]);
+  const work = await ownerAgentWork(f.db, fixture.owner);
+  expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
+    status: "executed",
+    receipt: { kind: "deleted", entityType: "contact_interaction", id: interaction.entityId },
+  });
+  const [current] = await f.db
+    .select({ version: interfaces.currentVersion })
+    .from(interfaces)
+    .where(eq(interfaces.entityId, page.entityId));
+  expect(current?.version).toBe(2);
+  const versions = await f.db
+    .select({ version: interfaceVersions.version, definition: interfaceVersions.definition })
+    .from(interfaceVersions)
+    .where(eq(interfaceVersions.interfaceEntityId, page.entityId))
+    .orderBy(interfaceVersions.version);
+  expect(versions.map((row) => row.definition.scripts.load)).toEqual([
+    load,
+    "return await substrate.list_interactions({ entityId: input.contactId })",
+  ]);
+});
+
+test("interfaces that read CRM activity call the core activity tool after the rename", async () => {
+  const statements = readFileSync(
+    new URL("../migrations/0010_record_activity.sql", import.meta.url),
+    "utf8",
+  ).split("--> statement-breakpoint");
+  // The preload already renamed the table; run the interface rewrite.
+  const rewrite = statements.find((statement) => statement.includes("list_crm_activity"))!;
+  const alice = f.forActor(f.alice);
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "interfaces", enabled: true })
+    .onConflictDoUpdate({
+      target: [organizationApps.organizationId, organizationApps.appId],
+      set: { enabled: true },
+    });
+  const load = "return await substrate.list_crm_activity({ entityId: input.accountId })";
+  const definition = (script: string) => ({
+    spec: { root: "heading", elements: { heading: { type: "Heading", props: { text: "Log" } } } },
+    scripts: { load: script },
+  });
+  const reads = await alice.interfaces.create(
+    createInterface.parse({
+      requestId: crypto.randomUUID(),
+      name: "Account log",
+      definition: definition(load.replace("list_crm_activity", "list_activity")),
+    }),
+  );
+  const other = await alice.interfaces.create(
+    createInterface.parse({
+      requestId: crypto.randomUUID(),
+      name: "Unrelated",
+      definition: definition("return await substrate.list_contacts({})"),
+    }),
+  );
+  // An interface saved before the rename calls the old name; saving now would refuse it.
+  const [saved] = await f.db
+    .select({ definition: interfaceVersions.definition })
+    .from(interfaceVersions)
+    .where(eq(interfaceVersions.interfaceEntityId, reads.entityId));
+  await f.db
+    .update(interfaceVersions)
+    .set({ definition: { ...saved!.definition, scripts: { ...saved!.definition.scripts, load } } })
+    .where(eq(interfaceVersions.interfaceEntityId, reads.entityId));
+
+  await f.db.execute(sql.raw(rewrite));
+
+  const versions = await f.db
+    .select({ version: interfaceVersions.version, definition: interfaceVersions.definition })
+    .from(interfaceVersions)
+    .where(eq(interfaceVersions.interfaceEntityId, reads.entityId))
+    .orderBy(interfaceVersions.version);
+  expect(versions.map((row) => row.definition.scripts.load)).toEqual([
+    load,
+    "return await substrate.list_activity({ entityId: input.accountId })",
+  ]);
+  const current = await f.db
+    .select({ entityId: interfaces.entityId, version: interfaces.currentVersion })
+    .from(interfaces)
+    .where(eq(interfaces.organizationId, f.orgA));
+  expect(current).toContainEqual({ entityId: reads.entityId, version: 2 });
+  expect(current).toContainEqual({ entityId: other.entityId, version: 1 });
+});
 
 test("Inbox removal preserves agents and their remaining app preferences", async () => {
   const migration = readFileSync(

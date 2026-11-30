@@ -28,7 +28,7 @@ export function MessageRecordEditor({
     return (
       <ConfirmDialog
         title={`Create ${singular} from this message?`}
-        description="The fields you entered become visible to this CRM record’s readers and workspace admins. They can remain visible after the message is restricted or deleted. The private message stays separately restricted. Creating the record saves a source reference; removing a discussion association does not remove that provenance."
+        description="The fields you entered become visible to this record’s readers. They can remain visible after the message is restricted or deleted. The private message stays separately restricted. Creating the record saves a source reference; removing a discussion association does not remove that provenance."
         confirmLabel={`Create ${singular} and save source`}
         pending={pending}
         error={error}

@@ -60,7 +60,7 @@ export function useMessageActions({
         onSelect: () => copy(message.body, "Text copied", "Couldn't copy text"),
       },
     !!message.reactions.length && { label: "View reactions", icon: Smile, onSelect: onReactions },
-    canPost && live && { label: "Link work or CRM", icon: Link2, onSelect: onLink },
+    canPost && live && { label: "Link records", icon: Link2, onSelect: onLink },
     {
       label: "Copy message link",
       icon: Copy,

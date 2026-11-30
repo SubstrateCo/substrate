@@ -32,7 +32,7 @@ const viewer = (overrides: Partial<Viewer> = {}): Viewer => ({
 const connected = { connected: true, visible: true };
 
 describe("canShare", () => {
-  test("host channels need an admin, groups their owner or an admin, and DMs their owner", () => {
+  test("only host resource owners share; channels also require admin authority", () => {
     const cases = (["channel", "group", "dm"] as const).map((kind) => ({
       kind,
       owner: canShare(conversation(kind), viewer(), connected),
@@ -40,8 +40,8 @@ describe("canShare", () => {
       member: canShare(conversation(kind), viewer({ userId: "other" }), connected),
     }));
     expect(cases).toEqual([
-      { kind: "channel", owner: false, admin: true, member: false },
-      { kind: "group", owner: true, admin: true, member: false },
+      { kind: "channel", owner: false, admin: false, member: false },
+      { kind: "group", owner: true, admin: false, member: false },
       { kind: "dm", owner: true, admin: false, member: false },
     ]);
   });
@@ -74,9 +74,9 @@ describe("canShare", () => {
   });
 });
 
-test("canManage allows the host owner and host admins, never DMs, partners or agents", () => {
+test("canManage allows only the host resource owner, never uninvited admins, DMs, partners or agents", () => {
   expect(canManage(conversation("group"), viewer())).toBe(true);
-  expect(canManage(conversation("channel"), viewer({ userId: "other", admin: true }))).toBe(true);
+  expect(canManage(conversation("channel"), viewer({ userId: "other", admin: true }))).toBe(false);
   expect(canManage(conversation("channel"), viewer({ userId: "other" }))).toBe(false);
   expect(canManage(conversation("dm"), viewer({ admin: true }))).toBe(false);
   expect(canManage(conversation("agent_dm"), viewer({ admin: true }))).toBe(false);

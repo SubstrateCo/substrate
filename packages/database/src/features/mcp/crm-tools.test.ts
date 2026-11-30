@@ -1,13 +1,13 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { crmActivityEvents } from "../../features/crm/activity.schema";
 import { member } from "../../schema";
 import { ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
@@ -23,7 +23,7 @@ async function tools() {
   ) => fixture.call(tool, input, turn);
   const contact = async (displayName: string) =>
     String(
-      (await call("create_crm_contact", { requestId: crypto.randomUUID(), displayName })).record
+      (await call("create_contact", { requestId: crypto.randomUUID(), displayName })).record
         .entityId,
     );
   const account = async (name: string) =>
@@ -33,7 +33,7 @@ async function tools() {
   const interaction = async (contactEntityId: string, summary: string, occurredAt: string) =>
     String(
       (
-        await call("create_crm_interaction", {
+        await call("create_interaction", {
           requestId: crypto.randomUUID(),
           contactEntityId,
           kind: "call",
@@ -57,7 +57,7 @@ test("contact details are added, updated and removed, and contacts are found by 
   const change = async (input: WorkspaceApiRequest["input"]) =>
     contactDetails.parse(
       (
-        await call("change_crm_contact_detail", {
+        await call("change_contact_detail", {
           requestId: crypto.randomUUID(),
           contactEntityId: ada,
           ...input,
@@ -72,9 +72,9 @@ test("contact details are added, updated and removed, and contacts are found by 
   expect(withAddress.addresses.map((row) => row.city)).toEqual(["Lisbon"]);
 
   expect(
-    (await call("find_crm_contacts", { type: "email", value: "ada@northwind.test" })).items,
+    (await call("find_contacts", { type: "email", value: "ada@northwind.test" })).items,
   ).toEqual([{ entityId: ada, displayName: "Ada Park" }]);
-  expect((await call("find_crm_contacts", { type: "email", value: "x@y.test" })).items).toEqual([]);
+  expect((await call("find_contacts", { type: "email", value: "x@y.test" })).items).toEqual([]);
 
   const [email] = withAddress.identifiers;
   const updated = await change({
@@ -88,7 +88,7 @@ test("contact details are added, updated and removed, and contacts are found by 
   expect(removed.identifiers).toEqual([]);
   expect(
     await rejection(
-      call("change_crm_contact_detail", {
+      call("change_contact_detail", {
         contactEntityId: ada,
         action: "addUrl",
         url: "https://x.test",
@@ -149,36 +149,36 @@ test("interactions are read by account, searched by period and words, read and c
   const other = await interaction(ben, "Pricing question", "2026-11-03T10:00:00Z");
   await interaction(ada, "Kickoff", "2026-09-01T10:00:00Z");
 
-  const accountHistory = await call("list_crm_interactions", { entityId: northwind });
+  const accountHistory = await call("list_interactions", { entityId: northwind });
   expect(accountHistory.items.map((row) => row.summary)).toEqual([
     "Intro call about renewal",
     "Kickoff",
   ]);
   expect(
-    (await call("list_crm_interactions", { entityId: northwind, linkedOnly: true })).items,
+    (await call("list_interactions", { entityId: northwind, linkedOnly: true })).items,
   ).toEqual([]);
 
   const ids = async (input: WorkspaceApiRequest["input"]) =>
-    (await call("search_crm_interactions", input)).items.map((row) => row.entityId);
+    (await call("search_interactions", input)).items.map((row) => row.entityId);
   const november = { from: "2026-11-01T00:00:00Z", until: "2026-12-01T00:00:00Z" };
   expect(await ids(november)).toEqual([other, intro]);
   expect(await ids({ ...november, search: "renewal" })).toEqual([intro]);
   expect(await ids({ ...november, accountEntityId: northwind })).toEqual([intro]);
   expect((await ids({ search: "Kickoff" })).length).toBe(1);
-  expect(await rejection(call("search_crm_interactions", { from: november.from }))).toBeInstanceOf(
+  expect(await rejection(call("search_interactions", { from: november.from }))).toBeInstanceOf(
     ZodError,
   );
   expect(
     await rejection(
-      call("search_crm_interactions", { from: "2026-09-01T00:00:00Z", until: november.until }),
+      call("search_interactions", { from: "2026-09-01T00:00:00Z", until: november.until }),
     ),
   ).toBeInstanceOf(ZodError);
 
-  expect(await call("get_crm_interaction", { entityId: intro })).toMatchObject({
+  expect(await call("get_interaction", { entityId: intro })).toMatchObject({
     interaction: { entityId: intro, contactName: "Ada Park", summary: "Intro call about renewal" },
     archived: false,
   });
-  const corrected = await call("update_crm_interaction", {
+  const corrected = await call("update_interaction", {
     requestId: crypto.randomUUID(),
     entityId: intro,
     summary: "Intro call about the renewal date",
@@ -243,10 +243,17 @@ test("records are archived and restored, and the archive names the record's kind
   expect((await archive("account", northwind, false)).record).toMatchObject({
     account: { archivedAt: null },
   });
-  expect((await archive("contact", ada, true)).record).toMatchObject({
-    archivedAt: expect.any(String),
-  });
+  expect(
+    (
+      await call("archive_contact", {
+        requestId: crypto.randomUUID(),
+        entityId: ada,
+        archived: true,
+      })
+    ).record,
+  ).toMatchObject({ archivedAt: expect.any(String) });
   expect(await rejection(archive("deal", northwind, true))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(archive("contact", ada, false))).toBeInstanceOf(ZodError);
 });
 
 test("an interaction is deleted on approval, only when the owner could delete it", async () => {
@@ -260,9 +267,9 @@ test("an interaction is deleted on approval, only when the owner could delete it
     summary: "Bob's",
   });
   const remove = (entityId: string) =>
-    pending("delete_crm_interaction", { requestId: crypto.randomUUID(), entityId }, dmTurn(dm.id));
+    pending("delete_interaction", { requestId: crypto.randomUUID(), entityId }, dmTurn(dm.id));
   const proposalId = await remove(own);
-  expect(await call("get_crm_interaction", { entityId: own })).toMatchObject({
+  expect(await call("get_interaction", { entityId: own })).toMatchObject({
     interaction: { entityId: own },
   });
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
@@ -272,7 +279,7 @@ test("an interaction is deleted on approval, only when the owner could delete it
     receipt: { kind: "deleted", entityType: "contact_interaction", id: own },
     result: { deleted: true, entityId: own },
   });
-  expect(await rejection(call("get_crm_interaction", { entityId: own }))).toBeInstanceOf(
+  expect(await rejection(call("get_interaction", { entityId: own }))).toBeInstanceOf(
     AccessDeniedError,
   );
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
@@ -337,9 +344,9 @@ test("an approved stored CRM write runs as the agent", async () => {
     result: { record: { entityId: created!.entityId } },
   });
   const [activity] = await f.db
-    .select({ actor: crmActivityEvents.actorEntityId })
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.entityId, created!.entityId));
+    .select({ actor: recordActivityEvents.actorEntityId })
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.entityId, created!.entityId));
   expect(activity).toEqual({ actor: agent.actorId });
 });
 
@@ -347,7 +354,7 @@ test("a contact phone number without a country is refused, and one with a countr
   const { call, contact } = await tools();
   const contactEntityId = await contact("Elena");
   const add = (fields: { value: string; countryCode?: string }) =>
-    call("change_crm_contact_detail", {
+    call("change_contact_detail", {
       requestId: crypto.randomUUID(),
       action: "addIdentifier",
       contactEntityId,
@@ -364,7 +371,7 @@ test("a contact phone number without a country is refused, and one with a countr
 test("a contact detail change that misses a field of its action names that field", async () => {
   const { call, contact } = await tools();
   const error = await rejection(
-    call("change_crm_contact_detail", {
+    call("change_contact_detail", {
       requestId: crypto.randomUUID(),
       action: "addIdentifier",
       contactEntityId: await contact("Elena"),
@@ -383,17 +390,14 @@ test("a contact created from a message takes its email and account in the same c
     "New lead: Jordan Ames, jordan@pinecrest.example",
   );
   const accountEntityId = await account("Pinecrest Clinics");
-  const created = await call("create_crm_from_message", {
-    kind: "contact",
+  const created = await call("create_contact_from_message", {
     messageId: lead.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
-    fields: {
-      displayName: "Jordan Ames",
-      email: "jordan@pinecrest.example",
-      accountEntityId,
-      title: "Director of Operations",
-    },
+    consentToContactAudience: true,
+    displayName: "Jordan Ames",
+    email: "jordan@pinecrest.example",
+    accountEntityId,
+    title: "Director of Operations",
   });
   expect(created.record).toMatchObject({
     identifiers: [{ type: "email", value: "jordan@pinecrest.example" }],

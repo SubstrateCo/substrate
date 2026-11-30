@@ -1,13 +1,7 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
 import type { MemberRowData } from "./member-row";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { OptionSelect } from "@/components/forms/option-select";
 import { organizationRoles, primaryRole, roleLabel } from "@/lib/organizations/member-policy";
 
 export function MemberRole({
@@ -23,29 +17,19 @@ export function MemberRole({
   if (!member.canChangeRole)
     return <span className="px-2.5 text-muted-foreground">{roleLabel(member.role)}</span>;
   return (
-    <Select
+    <OptionSelect
       value={role}
       disabled={disabled}
-      onValueChange={(value) => {
-        const option = organizationRoles.find((candidate) => candidate.value === value);
-        if (option && option.value !== role) onRoleChange(member, option.value);
+      options={organizationRoles}
+      onChange={(value) => {
+        if (value !== role) onRoleChange(member, value);
       }}
-    >
-      <SelectTrigger
-        variant="ghost"
-        size="sm"
-        className="w-28"
-        aria-label={`Role for ${member.name}`}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {organizationRoles.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      trigger={{
+        variant: "ghost",
+        size: "sm",
+        className: "w-28",
+        "aria-label": `Role for ${member.name}`,
+      }}
+    />
   );
 }

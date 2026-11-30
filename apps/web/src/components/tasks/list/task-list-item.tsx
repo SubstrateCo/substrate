@@ -12,10 +12,10 @@ import {
   taskRowDueDateClassName,
 } from "./task-list-layout";
 import { TaskStatusMenu } from "./task-status-menu";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { rowStateVariants, rowTitleVariants } from "@/components/layout/row-state";
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { hiddenTaskInline, isClosedTask } from "@/lib/tasks/task-status";
 import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
@@ -140,15 +140,12 @@ export function TaskListItem({
             </span>
           )}
         </span>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="flex size-5 shrink-0 items-center justify-center">
-              <TaskPriorityIcon priority={task.priority} />
-              <span className="sr-only">, {taskPriorityLabels[task.priority]}</span>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{taskPriorityLabels[task.priority]}</TooltipContent>
-        </Tooltip>
+        <ActionTooltip label={taskPriorityLabels[task.priority]}>
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <TaskPriorityIcon priority={task.priority} />
+            <span className="sr-only">, {taskPriorityLabels[task.priority]}</span>
+          </span>
+        </ActionTooltip>
         <span className={taskRowDueDateClassName}>
           {task.dueDate && (
             <>

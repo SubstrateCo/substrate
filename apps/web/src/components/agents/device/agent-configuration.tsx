@@ -1,25 +1,19 @@
 import { startupSkillIds, startupSkills } from "@substrate/contracts/agent-tools";
-import {
-  type HarnessKind,
-  type HarnessMcpServer,
-  type HarnessSkill,
-} from "@substrate/contracts/harness-runtime";
+import { type HarnessKind, type HarnessSkill } from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
 import type { AgentSection } from "../editors/agent-form";
-import { McpServerEditor } from "../editors/mcp-server-editor";
 import { SkillEditor } from "../editors/skill-editor";
+import { McpConnections } from "../mcp/mcp-connections";
 import { CatalogSkills } from "./catalog-skills";
 import { ConfigurationStatus } from "./configuration-status";
-import { McpServersSection } from "./mcp-servers-section";
 import { SkillsSection } from "./skills-section";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { IconAction } from "@/components/feedback/icon-action";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {
@@ -49,29 +43,20 @@ function RefreshConfiguration({
   onRefresh: () => void;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Read the agent’s files again"
-          disabled={disabled}
-          onClick={onRefresh}
-        >
-          <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Read the agent’s files again</TooltipContent>
-    </Tooltip>
+    <IconAction
+      label="Read the agent’s files again"
+      type="button"
+      disabled={disabled}
+      onClick={onRefresh}
+    >
+      <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
+    </IconAction>
   );
 }
 
 type ConfigurationDialog =
   | { kind: "editSkill"; id?: string }
   | { kind: "deleteSkill"; skill: { id: string; name: string } }
-  | { kind: "editServer"; server?: HarnessMcpServer }
-  | { kind: "deleteServer"; server: HarnessMcpServer }
   | { kind: "reset" };
 
 export function AgentConfiguration({
@@ -111,9 +96,8 @@ export function AgentConfiguration({
       skillPackageController(agentId, harness, available),
     ),
   );
-  const { save, remove, reset, saveServer, removeServer } = useAgentConfigurationMutations(local);
+  const { save, remove, reset } = useAgentConfigurationMutations(local);
   const { skills, managedSkills } = skillLists(configuration.data?.skills, !available);
-  const servers = configuration.data?.mcpServers ?? [];
   const skill =
     dialog?.kind === "editSkill" ? skills.find((item) => item.id === dialog.id) : undefined;
   const refresh = (
@@ -166,17 +150,7 @@ export function AgentConfiguration({
         onDelete={(skill) => open({ kind: "deleteSkill", skill })}
       />
     ) : (
-      <McpServersSection
-        servers={servers}
-        scanned={!!configuration.data}
-        available={available}
-        refresh={refresh}
-        status={status}
-        busy={saveServer.isPending || removeServer.isPending}
-        onCreate={() => open({ kind: "editServer" })}
-        onEdit={(server) => open({ kind: "editServer", server })}
-        onDelete={(server) => open({ kind: "deleteServer", server })}
-      />
+      <McpConnections agentId={agentId} homeDevice={homeDevice} />
     );
   return (
     <div ref={container} tabIndex={-1}>
@@ -184,8 +158,7 @@ export function AgentConfiguration({
       <ConfigurationDialogs
         dialog={dialog}
         skill={skill}
-        servers={servers}
-        mutations={{ save, remove, reset, saveServer, removeServer }}
+        mutations={{ save, remove, reset }}
         close={close}
         restoreFocus={restoreFocus}
       />
@@ -196,18 +169,13 @@ export function AgentConfiguration({
 function ConfigurationDialogs({
   dialog,
   skill,
-  servers,
-  mutations: { save, remove, reset, saveServer, removeServer },
+  mutations: { save, remove, reset },
   close,
   restoreFocus,
 }: {
   dialog: ConfigurationDialog | undefined;
   skill: HarnessSkill | undefined;
-  servers: HarnessMcpServer[];
-  mutations: Pick<
-    ReturnType<typeof useAgentConfigurationMutations>,
-    "save" | "remove" | "reset" | "saveServer" | "removeServer"
-  >;
+  mutations: Pick<ReturnType<typeof useAgentConfigurationMutations>, "save" | "remove" | "reset">;
   close: () => void;
   restoreFocus: () => void;
 }) {
@@ -233,58 +201,11 @@ function ConfigurationDialogs({
           }
         />
       );
-    case "editServer":
-      return (
-        <McpServerEditor
-          server={dialog.server}
-          servers={servers}
-          pending={saveServer.isPending}
-          error={saveServer.error}
-          onRestoreFocus={restoreFocus}
-          onClose={() => {
-            close();
-            saveServer.reset();
-          }}
-          onSave={(server) =>
-            saveServer.mutate(server, {
-              onSuccess: () => {
-                toast.success(dialog.server ? "Server saved." : "Server added.");
-                close();
-              },
-            })
-          }
-        />
-      );
-    case "deleteServer":
-      return (
-        <ConfirmDialog
-          title={`Delete ${dialog.server.name}?`}
-          description="This removes the server from this agent on this desktop. New sessions won’t use it. You can’t undo this."
-          confirmLabel="Delete server"
-          errorDescription="We couldn’t delete this server. Try again."
-          destructive
-          pending={removeServer.isPending}
-          error={removeServer.error}
-          onRestoreFocus={restoreFocus}
-          onConfirm={() =>
-            removeServer.mutate(dialog.server.id, {
-              onSuccess: () => {
-                toast.success("Server deleted.");
-                close();
-              },
-            })
-          }
-          onClose={() => {
-            close();
-            removeServer.reset();
-          }}
-        />
-      );
     case "reset":
       return (
         <ConfirmDialog
           title="Reset Substrate defaults?"
-          description="This replaces the Substrate part of the agent’s instructions file and its Substrate skills on this device with the saved agent settings. Local edits to Substrate skills are lost. The rest of the instructions file, your other skills and MCP servers are not changed."
+          description="This replaces the Substrate part of the agent’s instructions file and its Substrate skills on this device with the saved agent settings. Local edits to Substrate skills are lost. The rest of the instructions file, your other skills and MCP connections are not changed."
           confirmLabel="Reset defaults"
           errorDescription="We couldn’t reset the defaults. Try again."
           destructive

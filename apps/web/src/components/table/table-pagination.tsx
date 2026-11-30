@@ -1,6 +1,8 @@
 import { Fragment } from "react";
 
 import { paginationPages } from "./pagination-pages";
+import { IconAction } from "@/components/feedback/icon-action";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import {
   Pagination,
@@ -8,14 +10,6 @@ import {
   PaginationEllipsis,
   PaginationItem,
 } from "@/components/ui/pagination";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export type PagerProps = {
@@ -57,34 +51,27 @@ export function Pager({
       {pageSize !== undefined && pageSizeOptions && onPageSizeChange && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>Rows per page</span>
-          <Select
+          <OptionSelect
             value={String(pageSize)}
-            onValueChange={(value) => onPageSizeChange(+value)}
+            onChange={(value) => onPageSizeChange(+value)}
             disabled={disabled}
-          >
-            <SelectTrigger aria-label="Rows per page" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {pageSizeOptions.map((option) => (
-                <SelectItem key={option} value={String(option)}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={pageSizeOptions.map((option) => ({ value: String(option), label: option }))}
+            trigger={{ "aria-label": "Rows per page", size: "sm" }}
+          />
         </div>
       )}
       <Pagination aria-label={`${name} pagination`} className="mx-0 w-auto">
         <PaginationContent>
           <PaginationItem>
-            <PagerStep
+            <IconAction
+              type="button"
+              size="icon"
               label="Previous page"
               disabled={disabled || !canPrevious}
               onClick={() => onPageChange(pageIndex - 1)}
             >
               <ChevronLeft aria-hidden="true" />
-            </PagerStep>
+            </IconAction>
           </PaginationItem>
           <PaginationItem className={known ? "@min-[28rem]:hidden" : undefined}>
             <span className="px-2 text-xs text-muted-foreground tabular-nums">
@@ -115,46 +102,18 @@ export function Pager({
             </Fragment>
           ))}
           <PaginationItem>
-            <PagerStep
+            <IconAction
+              type="button"
+              size="icon"
               label="Next page"
               disabled={disabled || !canNext}
               onClick={() => onPageChange(pageIndex + 1)}
             >
               <ChevronRight aria-hidden="true" />
-            </PagerStep>
+            </IconAction>
           </PaginationItem>
         </PaginationContent>
       </Pagination>
     </div>
-  );
-}
-
-function PagerStep({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   );
 }

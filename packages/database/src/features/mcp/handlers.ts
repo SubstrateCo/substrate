@@ -3,18 +3,21 @@ import type { McpInput, ServerToolName } from "@substrate/contracts/agent-tools/
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
+import { listRecordActivity } from "../activity/record-activity";
 import { agentActions } from "../agent-work/actions";
 import { attachReference, detachReference } from "../context/service";
 import { createAttachmentRepository } from "../files/repository";
 import { taskRepository } from "../tasks/repository";
 import { mcpAgentWorkTools } from "./agent-work";
 import { mcpCalendarTools } from "./calendar";
+import { mcpContactTools } from "./contacts";
 import { mcpContextQueries } from "./context";
 import { mcpCrmTools } from "./crm";
 import { mcpFileQueries, type FileContentReader } from "./files";
 import { mcpInterfaceTools } from "./interfaces";
 import { listLinkedMessages } from "./links";
 import { mcpMessagingQueries } from "./messaging";
+import { mcpNotificationTools } from "./notifications";
 import { publishingTools } from "./publishing";
 import { mcpSearchQueries } from "./search";
 import { mcpTableTools } from "./tables";
@@ -53,6 +56,7 @@ export function serverToolHandlers(
   const messaging = mcpMessagingQueries(ctx, identity);
   const search = mcpSearchQueries(ctx, identity);
   const crm = () => mcpCrmTools(ctx, identity);
+  const contacts = () => mcpContactTools(ctx, identity);
   const tables = mcpTableTools(ctx, identity);
   const interfaces = mcpInterfaceTools(ctx);
   const calendar = mcpCalendarTools(ctx);
@@ -106,7 +110,8 @@ export function serverToolHandlers(
     list_calendar_events: (value) => calendar.events(value),
     get_calendar_event: (value) => calendar.event(value),
     create_crm_from_message: async (value) => crm().createFromMessage(value),
-    list_crm_activity: async (value) => crm().activity(value),
+    list_activity: async ({ entityId, limit, before }) =>
+      listRecordActivity(ctx, entityId, { limit, before }),
     get_crm_settings: async () => crm().settings(),
     update_crm_settings: async (value) => crm().updateSettings(value),
     create_crm_follow_up: async (value) => crm().createFollowUp(value),
@@ -115,19 +120,25 @@ export function serverToolHandlers(
     get_crm_pipeline: async () => crm().pipeline(),
     create_crm_account: async (value) => crm().createAccount(value),
     update_crm_account: async (value) => crm().updateAccount(value),
-    create_crm_contact: async (value) => crm().createContact(value),
-    update_crm_contact: async (value) => crm().updateContact(value),
     create_crm_deal: async (value) => crm().createDeal(value),
     update_crm_deal: async (value) => crm().updateDeal(value),
     transition_crm_deal: async (value) => crm().transition(value),
-    list_crm_interactions: async (value) => crm().listInteractions(value),
-    create_crm_interaction: async (value) => crm().createInteraction(value),
-    publish_crm_interaction: async (value) => crm().publishInteraction(value),
-    search_crm_interactions: async (value) => crm().searchInteractions(value),
-    get_crm_interaction: async (value) => crm().getInteraction(value.entityId),
-    update_crm_interaction: async (value) => crm().updateInteraction(value),
-    find_crm_contacts: async (value) => crm().findContacts(value),
-    change_crm_contact_detail: async (value) => crm().changeContactDetail(value),
+    list_contacts: async (value) => contacts().list(value),
+    get_contact: async (value) => contacts().get(value),
+    find_contacts: async (value) => contacts().find(value),
+    create_contact: async (value) => contacts().create(value),
+    create_contact_from_message: async (value) => contacts().createFromMessage(value),
+    update_contact: async (value) => contacts().update(value),
+    change_contact_detail: async (value) => contacts().changeDetail(value),
+    archive_contact: async (value) => contacts().archive(value),
+    list_interactions: async (value) => contacts().listInteractions(value),
+    search_interactions: async (value) => contacts().searchInteractions(value),
+    get_interaction: async (value) => contacts().getInteraction(value.entityId),
+    create_interaction: async (value) => contacts().createInteraction(value),
+    update_interaction: async (value) => contacts().updateInteraction(value),
+    publish_interaction: async (value) => contacts().publishInteraction(value),
+    delete_interaction: async (value) => contacts().deleteInteraction(value),
+    list_notifications: (value) => mcpNotificationTools(ctx, identity).list(value),
     set_crm_affiliation: async (value) => crm().setAffiliation(value),
     remove_crm_affiliation: async (value) => crm().removeAffiliation(value),
     list_crm_follow_ups: async (value) => crm().followUps(value.entityId),
@@ -169,7 +180,6 @@ export function serverToolHandlers(
     share_project: (value) => writes.shareProject(value),
     revoke_project_access: (value) => writes.revokeProjectAccess(value),
     archive_crm_record: async (value) => crm().archiveRecord(value),
-    delete_crm_interaction: async (value) => crm().deleteInteraction(value),
     assign_crm_owner: async (value) => crm().assignOwner(value),
     share_crm_record: async (value) => crm().share(value),
     revoke_crm_access: async (value) => crm().revoke(value),

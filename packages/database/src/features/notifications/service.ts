@@ -284,18 +284,17 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       );
     },
     async markAllRead() {
-      const changed = await db
-        .update(notifications)
-        .set({ readAt: sql`now()` })
-        .where(
-          and(
-            eq(notifications.organizationId, scope.organizationId),
-            eq(notifications.recipientActorEntityId, ctx.scope.actorEntityId),
-            isNull(notifications.readAt),
-          ),
+      const [result] = await db.execute<{ changed: boolean }>(sql`
+        WITH updated AS (
+          UPDATE ${notifications} SET read_at = now()
+          WHERE ${notifications.organizationId} = ${scope.organizationId}
+            AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
+            AND ${notifications.readAt} IS NULL
+          RETURNING id
         )
-        .returning({ id: notifications.id });
-      if (changed.length)
+        SELECT EXISTS (SELECT 1 FROM updated) AS changed
+      `);
+      if (result?.changed)
         effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
     },
     async markRead(id: string) {

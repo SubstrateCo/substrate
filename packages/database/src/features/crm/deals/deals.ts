@@ -1,4 +1,4 @@
-import type { CrmActivityInput } from "@substrate/contracts/crm/activity";
+import type { RecordActivityInput } from "@substrate/contracts/activity";
 import { dealFields, crmWrite } from "@substrate/contracts/crm/input";
 
 import { requireAppEnabled } from "../../../core/apps/access";
@@ -7,8 +7,8 @@ import { contacts } from "../../../core/contacts/schema";
 import { RepositoryContext, pageSize } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { recordActivity } from "../../activity/record-activity";
 import { crmRecordAccess, type ListOptions } from "../access/record-access";
-import { recordCrmActivity } from "../activity/activity";
 import { createOnce } from "../creation";
 import { crmAccounts, crmStages, crmDeals, crmDealContacts } from "../schema";
 import { requireDealRelations } from "./deal-relations";
@@ -126,7 +126,7 @@ export function crmDealsRepository(context: RepositoryContext) {
             .returning();
           await participants(ctx, entity.entityId, value, [], true);
           changed(ctx, entity.entityId);
-          await recordCrmActivity(ctx, { entityId: entity.entityId, action: "created" });
+          await recordActivity(ctx, { entityId: entity.entityId, action: "created" });
           return row!;
         },
         async (ctx, id) => (await crmDealsRepository(ctx).getDeal(id)).deal,
@@ -186,7 +186,7 @@ export function crmDealsRepository(context: RepositoryContext) {
             isPrimary: value.primaryContactEntityId ? false : row.isPrimary,
           })),
         ];
-        const changedFields: NonNullable<CrmActivityInput["changedFields"]> = (
+        const changedFields: NonNullable<RecordActivityInput["changedFields"]> = (
           ["title", "currency", "expectedCloseDate", "summary"] as const
         ).filter((key) => previous[key] !== value[key]);
         if (previous.accountEntityId !== (retainedAccountId ?? fields.accountEntityId))
@@ -208,7 +208,7 @@ export function crmDealsRepository(context: RepositoryContext) {
         await participants(ctx, id, value, retained);
         changed(ctx, id);
         if (changedFields.length)
-          await recordCrmActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
+          await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
         return presentDeal(ctx, row);
       });
     },
@@ -251,12 +251,12 @@ export function crmDealsRepository(context: RepositoryContext) {
         if (!row) throw dealChanged();
         await recordRequest(ctx, "deal_transition", input.requestId, id);
         changed(ctx, id);
-        const changedFields: NonNullable<CrmActivityInput["changedFields"]> = [];
+        const changedFields: NonNullable<RecordActivityInput["changedFields"]> = [];
         if (previous.stageId !== input.stageId) changedFields.push("stage");
         if (previous.outcome !== input.outcome) changedFields.push("outcome");
         if (previous.lostReason !== row.lostReason) changedFields.push("lostReason");
         if (changedFields.length)
-          await recordCrmActivity(
+          await recordActivity(
             ctx,
             { entityId: id, action: "stage_changed", changedFields },
             access,

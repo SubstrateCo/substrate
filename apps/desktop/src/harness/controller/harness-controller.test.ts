@@ -6,7 +6,7 @@ import { catalogAgent, fixture } from "./test-support.ts";
 import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
-const noMcpServers = { list: async () => [], save: async () => {}, delete: async () => {} };
+const noMcpServers = { forAgent: async () => [] };
 const noWorkspaces = { get: async () => null, set: async () => {} };
 
 const open = {

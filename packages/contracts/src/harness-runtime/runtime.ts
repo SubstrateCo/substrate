@@ -1,7 +1,8 @@
 import type { HarnessConfiguration } from "./configuration.ts";
+import { harnessIdSchema } from "./ids.ts";
 import { harnessKinds, type HarnessKind } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
-import { harnessIdSchema, harnessMcpServerSchema, maxHarnessMcpServers } from "./local.ts";
+import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp-connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
 import type { SkillPackages, SkillSourcePreview, SkillUpdateFrequency } from "./skill-packages.ts";
 import { z } from "zod";
@@ -97,7 +98,7 @@ export const commandSchema = z.discriminatedUnion("type", [
      * still holds its instructions and skills and joins the session as an extra root.
      */
     workspace: z.string().min(1).max(4096).optional(),
-    /** The agent's user-added MCP servers, passed to the harness at session setup. */
+    /** The MCP connections the agent uses, passed to the harness at session setup. */
     mcpServers: z.array(harnessMcpServerSchema).max(maxHarnessMcpServers),
   }),
   z.strictObject({

@@ -1,10 +1,5 @@
 import type { Conversation, ConversationMember } from "../types";
-import {
-  leaveOwnerCandidates,
-  managedMemberChoices,
-  managedOwnerCandidates,
-  ownerCandidates,
-} from "./conversation-access";
+import { leaveOwnerCandidates, ownerCandidates } from "./conversation-access";
 import { describe, expect, test } from "bun:test";
 
 const member = (userId: string, organizationId = "org"): ConversationMember => ({
@@ -51,39 +46,5 @@ describe("conversation access", () => {
     });
     expect(leaveOwnerCandidates(channel, "me")).toEqual([{ userId: "alex", name: "alex" }]);
     expect(ownerCandidates(channel)).toEqual([{ userId: "alex", name: "alex" }]);
-  });
-
-  test("managed ownership requires both human conversation membership and live host membership", () => {
-    const people = ["owner", "alex", "not-in-channel", "agent-user"].map((userId) => ({
-      userId,
-      name: userId,
-      email: `${userId}@example.test`,
-      image: null,
-    }));
-    const candidates = managedOwnerCandidates(
-      {
-        ownerUserId: "owner",
-        members: [
-          member("owner"),
-          member("alex"),
-          member("pat", "partner"),
-          { ...member("agent-user"), type: "agent" },
-        ],
-      },
-      people,
-    );
-    expect(candidates.map((person) => person.userId)).toEqual(["alex"]);
-  });
-
-  test("managed add-member choices exclude the acting admin even when they cannot read the conversation", () => {
-    const people = ["admin", "owner", "sam"].map((userId) => ({
-      userId,
-      name: userId,
-      email: `${userId}@example.test`,
-      image: null,
-    }));
-    expect(managedMemberChoices(people, [member("owner")], "admin")).toEqual([
-      { id: "sam", name: "sam", email: "sam@example.test", image: null },
-    ]);
   });
 });

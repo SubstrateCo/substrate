@@ -1,0 +1,71 @@
+import type { Theme } from "@substrate/contracts/desktop/window-ipc";
+import { taskStatusValues } from "@substrate/contracts/tasks";
+
+import { defineScopedPreference, definePreference } from "./preference";
+import type { CalendarViewMode } from "@/lib/calendar/days";
+import { z } from "zod";
+
+/** A record the person last opened belongs to one user in one organization. */
+const workspaceKey =
+  (name: string) =>
+  ({ userId, organizationId }: { userId: string; organizationId: string }) =>
+    `substrate:${userId}:${organizationId}:${name}`;
+
+/**
+ * Every value this device remembers. Layout choices apply to the whole device. Pointers to
+ * records are scoped to the user and organization, so another account never reopens them.
+ * Some keys predate this registry and keep their original names and formats.
+ */
+export const preferences = {
+  theme: definePreference<Theme>("substrate-theme", {
+    schema: z.enum(["light", "dark", "system"]),
+    fallback: "system",
+    format: "text",
+  }),
+  paneWidth: defineScopedPreference(
+    ({ layoutId, pane }: { layoutId: string; pane: string }) =>
+      `substrate:page-layout:${layoutId}:${pane}`,
+    {
+      schema: z.coerce.number().positive().optional(),
+      fallback: undefined,
+      format: "text",
+    },
+  ),
+  quickReactions: definePreference("substrate:quick-reactions", {
+    schema: z.array(z.string()),
+    fallback: [],
+  }),
+  recentEmojis: definePreference("substrate:recent-emojis", {
+    schema: z.array(z.string()),
+    fallback: [],
+  }),
+  calendarView: definePreference<CalendarViewMode>("substrate:calendar:view", {
+    schema: z.enum(["agenda", "week", "month"]),
+    fallback: "agenda",
+    format: "text",
+  }),
+  taskSections: defineScopedPreference(
+    (projectEntityId: string) => `substrate:tasks:${projectEntityId}:collapsed-sections`,
+    { schema: z.partialRecord(z.enum(taskStatusValues), z.boolean()), fallback: {} },
+  ),
+  archivedProjectsOpen: definePreference("substrate:tasks:archived-projects-open", {
+    schema: z.boolean(),
+    fallback: false,
+  }),
+  lastProject: defineScopedPreference(workspaceKey("tasks:last-project"), {
+    schema: z.uuid().optional(),
+    fallback: undefined,
+  }),
+  conversationSections: definePreference("substrate:messaging:collapsed-sections", {
+    schema: z.partialRecord(z.enum(["channel", "partner", "dm"]), z.boolean()),
+    fallback: {},
+  }),
+  lastConversation: defineScopedPreference(workspaceKey("messaging:last-conversation"), {
+    schema: z.uuid().optional(),
+    fallback: undefined,
+  }),
+  crmSection: definePreference<"deals" | "accounts">("substrate:crm:section", {
+    schema: z.enum(["deals", "accounts"]),
+    fallback: "deals",
+  }),
+};

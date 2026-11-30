@@ -28,7 +28,7 @@ export async function readPushState(userId: string, publicKey: string | null): P
     pushManager: manager !== null,
     permission: permission(),
     appleMobile: isAppleMobile(navigator),
-    standalone: matchMedia("(display-mode: standalone)").matches,
+    standalone: matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches,
     subscribed: Boolean(subscription) && localStorage.getItem(ownerKey) === userId,
   });
 }

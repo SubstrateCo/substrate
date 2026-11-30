@@ -9,6 +9,7 @@ import {
   type TaskSort,
 } from "./task-filters";
 import { TaskFilterLayout } from "./task-list-layout";
+import { IconAction } from "@/components/feedback/icon-action";
 import {
   FilterBar,
   SortControl,
@@ -17,9 +18,7 @@ import {
   type SortOption,
 } from "@/components/filters";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import { ListTodo, Search, UserRound } from "lucide-react";
@@ -94,19 +93,9 @@ export function TaskListToolbar({
   return (
     <TaskFilterLayout toolbar>
       {mobile && !searchOpen && !filters.query ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search tasks"
-              onClick={() => setSearchOpen(true)}
-            >
-              <Search aria-hidden="true" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Search tasks</TooltipContent>
-        </Tooltip>
+        <IconAction label="Search tasks" onClick={() => setSearchOpen(true)}>
+          <Search aria-hidden="true" />
+        </IconAction>
       ) : (
         <Input
           className="w-full max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"

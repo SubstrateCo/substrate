@@ -12,11 +12,6 @@ import { organizationApps } from "../../core/apps/schema";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
 import { AccessDeniedError, AppDisabledError, ConflictError } from "../../errors";
-import { crmActivityEvents } from "../../features/crm/activity.schema";
-import { crmStages } from "../../features/crm/schema";
-import { crmSettings } from "../../features/crm/settings.schema";
-import { agentToolRequests } from "../../features/mcp/schema";
-import { createMessagingService } from "../../features/messaging/service";
 import {
   actors,
   entities,
@@ -39,7 +34,12 @@ import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { insertTurn, type TurnSpec } from "../../testing/turns";
+import { recordActivityEvents } from "../activity/record-activity.schema";
+import { crmStages } from "../crm/schema";
+import { crmSettings } from "../crm/settings.schema";
+import { createMessagingService } from "../messaging/service";
 import { executeAgentTool as executeRawTool } from "./execution";
+import { agentToolRequests } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -327,17 +327,16 @@ test("CRM message creation preserves agent-authored provenance and replays the c
   expect((await call("list_crm_records", { kind: "account" })).items).toHaveLength(1);
 });
 
-test("CRM message creation replay requires current source access", async () => {
+test("contact message creation replay requires current source access", async () => {
   const { call } = await fixture();
   const { reply, conversation } = await contextConversation(f);
   const input = {
-    kind: "contact",
-    fields: { displayName: "Buyer" },
+    displayName: "Buyer",
     messageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
+    consentToContactAudience: true,
   };
-  await call("create_crm_from_message", input);
+  await call("create_contact_from_message", input);
   await f.db
     .update(messagingParticipants)
     .set({ leftAt: new Date() })
@@ -347,7 +346,9 @@ test("CRM message creation replay requires current source access", async () => {
         eq(messagingParticipants.actorEntityId, f.alice),
       ),
     );
-  expect(await rejection(call("create_crm_from_message", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_contact_from_message", input))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
 });
 
@@ -432,11 +433,11 @@ test("CRM MCP keeps the validated agent actor separate from human responsibility
     name: "Customer",
   });
   expect(account.record.ownerActorEntityId).toBe(f.alice);
-  const contact = await call("create_crm_contact", {
+  const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
   });
-  const interaction = await call("create_crm_interaction", {
+  const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
     contactEntityId: contact.record.entityId,
     kind: "call",
@@ -461,11 +462,11 @@ test("CRM MCP interaction responses redact private agent identity for coworkers"
     .update(userAgents)
     .set({ name: "Private customer research agent" })
     .where(eq(userAgents.id, agentId));
-  const contact = await call("create_crm_contact", {
+  const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
   });
-  const interaction = await call("create_crm_interaction", {
+  const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
     contactEntityId: contact.record.entityId,
     kind: "call",
@@ -492,7 +493,7 @@ test("CRM MCP interaction responses redact private agent identity for coworkers"
     await executeAgentTool(
       f.db,
       { organizationId: f.orgA, userId: "bob", actorEntityId: coworker.entityId },
-      "list_crm_interactions",
+      "list_interactions",
       { entityId: contact.record.entityId },
       turn,
     )
@@ -525,8 +526,8 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
   expect(account.record.ownerActorEntityId).toBe(f.alice);
   const events = await f.db
     .select()
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.entityId, account.record.entityId));
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.entityId, account.record.entityId));
   expect(events).toMatchObject([{ action: "created", actorEntityId: actor.entityId }]);
   await f
     .forActor(f.alice)
@@ -551,7 +552,7 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
     await executeAgentTool(
       f.db,
       { organizationId: f.orgA, userId: "bob", actorEntityId: coworkerActor.entityId },
-      "list_crm_activity",
+      "list_activity",
       { entityId: account.record.entityId },
       turn,
     )
@@ -568,23 +569,23 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
 test("CRM MCP contact wrappers record agent activity once per actual edit", async () => {
   const { call, actor } = await fixture();
   const create = { requestId: crypto.randomUUID(), displayName: "Buyer" };
-  const contact = await call("create_crm_contact", create);
-  expect(await call("create_crm_contact", create)).toEqual(contact);
+  const contact = await call("create_contact", create);
+  expect(await call("create_contact", create)).toEqual(contact);
   const update = {
     requestId: crypto.randomUUID(),
     entityId: contact.record.entityId,
     displayName: "Updated buyer",
   };
-  await call("update_crm_contact", update);
-  await call("update_crm_contact", update);
+  await call("update_contact", update);
+  await call("update_contact", update);
   const rows = await f.db
     .select()
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.entityId, contact.record.entityId));
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.entityId, contact.record.entityId));
   expect(rows).toHaveLength(2);
   expect(rows.every((row) => row.actorEntityId === actor.entityId)).toBe(true);
   expect(rows.find((row) => row.action === "updated")?.changedFields).toEqual(["displayName"]);
-  const activity = await call("list_crm_activity", { entityId: contact.record.entityId });
+  const activity = await call("list_activity", { entityId: contact.record.entityId });
   expect(activity.items.map((row) => row.action).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "created",
     "updated",
@@ -596,11 +597,11 @@ test("CRM MCP contact writes retain committed context invalidation hints", async
   const created = await executeCommittedTool(
     f.db,
     identity,
-    "create_crm_contact",
+    "create_contact",
     { requestId: crypto.randomUUID(), displayName: "Buyer" },
     turn,
   );
-  const contact = mcpTools.create_crm_contact.output.parse(created.result.output);
+  const contact = mcpTools.create_contact.output.parse(created.result.output);
   const expected: RealtimeHint = {
     audience: realtimeKeys.entity(f.orgA, contact.record.entityId),
     domain: "context",
@@ -609,7 +610,7 @@ test("CRM MCP contact writes retain committed context invalidation hints", async
   const updated = await executeCommittedTool(
     f.db,
     identity,
-    "update_crm_contact",
+    "update_contact",
     {
       requestId: crypto.randomUUID(),
       entityId: contact.record.entityId,
@@ -645,7 +646,7 @@ test("CRM MCP runs unattended writes at once and blocks writes from another desk
 
 test("CRM interaction retries preserve a single manual interaction", async () => {
   const { call } = await fixture();
-  const contact = await call("create_crm_contact", {
+  const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
   });
@@ -656,9 +657,9 @@ test("CRM interaction retries preserve a single manual interaction", async () =>
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Discussed the proposal.",
   };
-  const interaction = await call("create_crm_interaction", input);
-  expect(await call("create_crm_interaction", input)).toEqual(interaction);
-  const timeline = await call("list_crm_interactions", { entityId: input.contactEntityId });
+  const interaction = await call("create_interaction", input);
+  expect(await call("create_interaction", input)).toEqual(interaction);
+  const timeline = await call("list_interactions", { entityId: input.contactEntityId });
   expect(timeline.items.map((row) => row.entityId)).toEqual([interaction.record.entityId]);
   expect(timeline.items[0]?.origin).toBe("manual");
   expect(timeline.items[0]?.occurredAt).toBe("2026-11-12T10:00:00.000Z");
@@ -713,10 +714,10 @@ test("CRM interaction pagination reaches the 51st entry with stable occurrence-t
         summary: `Call ${index}`,
       }),
     );
-  const first = await call("list_crm_interactions", { entityId: contact.entityId });
+  const first = await call("list_interactions", { entityId: contact.entityId });
   expect(first.items).toHaveLength(50);
   expect(first.nextBefore).not.toBeNull();
-  const second = await call("list_crm_interactions", {
+  const second = await call("list_interactions", {
     entityId: contact.entityId,
     before: first.nextBefore,
   });
@@ -740,8 +741,8 @@ test("CRM lists give no cursor when the last page is exactly full", async () => 
       summary,
     });
   const interactions = { entityId: contact.entityId, limit: 2 };
-  expect((await call("list_crm_interactions", interactions)).nextBefore).toBeNull();
-  const first = await call("list_crm_interactions", { ...interactions, limit: 1 });
+  expect((await call("list_interactions", interactions)).nextBefore).toBeNull();
+  const first = await call("list_interactions", { ...interactions, limit: 1 });
   expect(first.nextBefore).not.toBeNull();
 
   await repos.contacts.create({ displayName: "Second buyer" });
@@ -809,10 +810,10 @@ test("CRM MCP message publication retains provenance and returns later edits on 
     summary: "Approved summary.",
     consentToContactAudience: true,
   };
-  const first = await call("publish_crm_interaction", input);
+  const first = await call("publish_interaction", input);
   expect(first.record.origin).toBe("message_publication");
   await repos.contactInteractions.update(first.record.entityId, { summary: "Later correction." });
-  const retry = await call("publish_crm_interaction", input);
+  const retry = await call("publish_interaction", input);
   expect(retry.record.entityId).toBe(first.record.entityId);
   expect(retry.record.summary).toBe("Later correction.");
   expect(
@@ -821,7 +822,7 @@ test("CRM MCP message publication retains provenance and returns later edits on 
     ),
   ).toMatchObject([{ messageId: reply.id, purpose: "source" }]);
   await repos.contactInteractions.softDelete(first.record.entityId);
-  expect(await rejection(call("publish_crm_interaction", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("publish_interaction", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("CRM MCP message associations link only the chosen record without publishing or waking", async () => {
@@ -968,7 +969,7 @@ test("CRM message and entity links resolve all supported customer record types",
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
-  const contact = await call("create_crm_contact", {
+  const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
   });
@@ -979,7 +980,7 @@ test("CRM message and entity links resolve all supported customer record types",
     accountEntityId: account.record.entityId,
     stageId: stage!.id,
   });
-  const interaction = await call("create_crm_interaction", {
+  const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
     contactEntityId: contact.record.entityId,
     kind: "call",
@@ -1655,7 +1656,7 @@ test("list_crm_records without a kind searches accounts, contacts and deals, and
     requestId: crypto.randomUUID(),
     name: "Acme Freight",
   });
-  const contact = await call("create_crm_contact", {
+  const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Ann Acme",
     email: "ann@acme.example",
@@ -1734,7 +1735,7 @@ test("update_crm_deal changes only the supplied fields and keeps the deal's cont
     name: "Brightline",
     summary: "Freight broker.",
   });
-  const contact = await call("create_crm_contact", {
+  const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Elena",
   });

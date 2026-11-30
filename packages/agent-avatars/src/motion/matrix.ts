@@ -1,6 +1,6 @@
-import { fmt } from "../geometry/path.ts";
-
 export type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number];
+
+export const transformValue = (value: number) => Math.round(value * 10000) / 10000;
 
 function multiply(l: Matrix, r: Matrix): Matrix {
   const [a, b, c, d, e, f] = l;
@@ -26,5 +26,12 @@ export function rotation(degrees: number): Matrix {
 
 export function compose(...matrices: Matrix[]): Matrix {
   const out = matrices.reduce(multiply, [1, 0, 0, 1, 0, 0]);
-  return [fmt(out[0]), fmt(out[1]), fmt(out[2]), fmt(out[3]), fmt(out[4]), fmt(out[5])];
+  return [
+    transformValue(out[0]),
+    transformValue(out[1]),
+    transformValue(out[2]),
+    transformValue(out[3]),
+    transformValue(out[4]),
+    transformValue(out[5]),
+  ];
 }

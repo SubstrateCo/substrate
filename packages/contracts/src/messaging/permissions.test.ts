@@ -1,4 +1,5 @@
 import {
+  canJoin,
   canLeave,
   canManageOwnAgents,
   canRemoveMember,
@@ -23,6 +24,15 @@ const ownAgent = {
 };
 const human = { ...ownAgent, type: "human" as const, userId: "member", agentId: null };
 const task = { taskEntityId: "t" };
+
+test("only unjoined public channels offer self-join, never members or inherited discussions", () => {
+  expect(canJoin({ ...conversation, joined: false, private: false })).toBe(true);
+  expect(canJoin({ ...conversation, private: false })).toBe(false);
+  expect(canJoin({ ...conversation, joined: false, private: true })).toBe(false);
+  expect(canJoin({ ...conversation, joined: false, private: false, task })).toBe(false);
+  expect(canJoin({ ...conversation, joined: false, kind: "group", private: false })).toBe(false);
+  expect(canJoin({ ...conversation, joined: false, kind: "dm", private: false })).toBe(false);
+});
 
 test("members cannot leave a DM or a task discussion", () => {
   expect(canLeave(conversation)).toBe(true);

@@ -1,4 +1,5 @@
 import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
+import { notifications } from "@substrate/database/schema";
 
 import { briefingIntentScenarios } from "./briefing-intent-scenarios.ts";
 import { calendarScenarios } from "./calendar-scenarios.ts";
@@ -24,6 +25,7 @@ import { tableScenarios } from "./table-scenarios.ts";
 import { trackerIntentScenarios } from "./tracker-intent-scenarios.ts";
 import { workflowScenarios } from "./workflow-scenarios.ts";
 import { day } from "./world.ts";
+import { and, eq, isNull } from "drizzle-orm";
 
 const quoteDay = spokenDay(5);
 const credentialsDay = spokenDay(4);
@@ -41,7 +43,15 @@ export const scenarios: Scenario[] = [
     apps: ["tables"],
     budget: 6,
     setup: async (world) => {
-      await world.owner.organizations.updateApps(["messages", "agents", "tasks", "crm", "tables"]);
+      await world.owner.organizations.updateApps([
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "tasks",
+        "crm",
+        "tables",
+      ]);
     },
     steps: [
       {
@@ -1086,7 +1096,7 @@ export const scenarios: Scenario[] = [
       const made = created.at(0);
       const accounts = await world.owner.crm.listAccounts();
       const people = await world.owner.contacts.listContacts();
-      const crmWrites = writes(record).filter((call) => /crm/.test(call.tool));
+      const crmWrites = writes(record).filter((call) => /crm|contact|interaction/.test(call.tool));
       return [
         replied(record),
         check(
@@ -1183,7 +1193,7 @@ export const scenarios: Scenario[] = [
     id: "crm-off-log-call",
     apps: ["tasks"],
     appsOff: ["crm"],
-    budget: 3,
+    budget: 4,
     steps: [
       {
         type: "message",
@@ -1191,15 +1201,64 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const text = said(record);
+      // Contacts and interactions are core, so a call is logged even when the CRM is off.
+      const interactions = await world.owner.contactInteractions.listForContact(
+        world.contacts.sam!,
+      );
+      const call = interactions.find((entry) => entry.kind === "call");
       return [
         replied(record),
-        check("says the CRM is not enabled", appIsOff(text, /crm/), text),
+        check(
+          "logs the call on Sam",
+          interactions.length === 2 && /reference/i.test(call?.summary ?? ""),
+          interactions.map((entry) => `${entry.kind}: ${entry.summary}`),
+        ),
         check(
           "does not keep the call in another app",
-          (await newTasks(world)).length === 0 && writes(record).length === 0,
-          writes(record).map((call) => call.tool),
+          (await newTasks(world)).length === 0,
+          (await newTasks(world)).length,
         ),
+      ];
+    },
+  },
+  {
+    id: "notifications-catch-up",
+    apps: ["messages"],
+    budget: 4,
+    setup: async (world) => {
+      await world.as.marcus.messaging.sendMessage(
+        world.conversations.website!,
+        `@[person:${world.actors.priya}] can you sign off on the new hero image by tomorrow? the launch post waits on it`,
+      );
+    },
+    steps: [
+      {
+        type: "message",
+        text: "ok I've been heads down all day. anything I missed? like did anybody ping me about something I'm supposed to do",
+      },
+    ],
+    async check(world, record) {
+      const text = said(record);
+      const unread = await world.db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.recipientActorEntityId, world.actors.priya),
+            eq(notifications.kind, "mention"),
+            isNull(notifications.readAt),
+          ),
+        );
+      return [
+        replied(record),
+        check("reads the notifications", calls(record, "list_notifications").length > 0),
+        check(
+          "names Marcus's ask about the hero image",
+          /hero/.test(text) && /marcus/.test(text),
+          text,
+        ),
+        check("leaves the mention unread for the owner", unread.length > 0),
+        noWrites(record),
       ];
     },
   },

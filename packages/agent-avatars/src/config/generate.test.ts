@@ -22,7 +22,7 @@ describe("generateAvatar", () => {
 
   test("spreads seeds across shapes, eyes and invented colours", () => {
     const configs = seeds.map((seed) => generateAvatar(seed));
-    expect(new Set(configs.map((c) => c.body)).size).toBe(6);
+    expect(new Set(configs.map((c) => c.body))).toEqual(new Set(BODIES));
     expect(new Set(configs.map((c) => c.eyes)).size).toBe(6);
     expect(configs.some((c) => c.color.startsWith("#"))).toBe(true);
     expect(configs.some((c) => !c.color.startsWith("#"))).toBe(true);

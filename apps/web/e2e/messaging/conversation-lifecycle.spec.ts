@@ -92,6 +92,36 @@ test("members browse public channels in search and join from the list or the cha
   await expect(page.getByRole("link", { name: opened.name, exact: true })).toBeVisible();
 });
 
+test("adding a person who is viewing a public channel removes the join notice without a reload", async ({
+  actors,
+  client,
+}) => {
+  const channel = await post<{ id: string; name: string }>(
+    actors.sender,
+    "messaging/conversations",
+    {
+      kind: "channel",
+      name: `membership-${crypto.randomUUID()}`,
+      private: false,
+    },
+  );
+  const member = await client(actors.member);
+  await visit(member, channel.id);
+  const notice = member.page.getByText(
+    "You’re not in this channel. Join it, or post a message, to add it to your sidebar.",
+  );
+  await expect(notice).toBeVisible();
+  const added = await actors.sender.request.post("/api/v1/messaging/members", {
+    data: {
+      organizationId: actors.sender.organizationId,
+      conversationId: channel.id,
+      emails: [actors.member.email],
+    },
+  });
+  expect(added.ok()).toBe(true);
+  await expect(notice).toHaveCount(0);
+  await expect(member.page.getByRole("link", { name: channel.name, exact: true })).toBeVisible();
+});
 test("a member leaves a private channel and loses access to it", async ({ actors, client }) => {
   const channel = await conversation(actors.sender, [actors.member.email]);
   const member = await client(actors.member);

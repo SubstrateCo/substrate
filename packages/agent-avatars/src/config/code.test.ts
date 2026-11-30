@@ -11,6 +11,27 @@ const readable = (config: AvatarConfig) => {
 };
 
 describe("avatar codes", () => {
+  test("original body digits and the two appended bodies retain their identities", () => {
+    const bodies = [
+      "circle",
+      "squircle",
+      "pill",
+      "blob",
+      "drop",
+      "hexagon",
+      "prism",
+      "lumen",
+    ] as const;
+    bodies.forEach((body, index) => {
+      expect(decodeAvatarCode(`1${index}0000`)).toEqual({
+        body,
+        color: "slate",
+        fill: "gradient",
+        eyes: "round",
+        eyeColor: "white",
+      });
+    });
+  });
   test("stored codes keep their meaning: preset lists only ever grow at the end", () => {
     expect(BODIES.slice(0, 6)).toEqual(["circle", "squircle", "pill", "blob", "drop", "hexagon"]);
     expect(BODY_COLOR_NAMES.slice(0, 11)).toEqual([

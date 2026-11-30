@@ -10,13 +10,12 @@ import { rendererLocalSchemas, type LocalHarnessMethod } from "@substrate/contra
 
 import type { z } from "zod";
 
-type MainLocalMethod = "saveMcpServer" | "deleteMcpServer" | "chooseWorkspace" | "clearWorkspace";
+type MainLocalMethod = "chooseWorkspace" | "clearWorkspace";
 export type NativeLocalMethod = Exclude<LocalHarnessMethod, MainLocalMethod>;
 
+/** The MCP connections an agent uses, as its sessions receive them. */
 export interface LocalMcpServers {
-  list(organizationId: string, agentId: string): Promise<HarnessMcpServer[]>;
-  save(organizationId: string, agentId: string, server: HarnessMcpServer): Promise<void>;
-  delete(organizationId: string, agentId: string, id: string): Promise<void>;
+  forAgent(organizationId: string, agentId: string): Promise<HarnessMcpServer[]>;
 }
 
 export interface LocalWorkspaces {
@@ -26,7 +25,7 @@ export interface LocalWorkspaces {
 
 export class AgentNotHomedHere extends Error {
   constructor() {
-    super("Edit this agent's skills and MCP servers on its home desktop.");
+    super("Edit this agent's skills and MCP connections on its home desktop.");
     this.name = "AgentNotHomedHere";
   }
 }
@@ -67,10 +66,4 @@ export function prepareLocalInput(
     };
   }
   return { ...rendererLocalSchemas[method].parse(value), organizationId };
-}
-
-export function prepareMcpServerSave(value: IpcValue) {
-  const { agentId, ...server } = rendererLocalSchemas.saveMcpServer.parse(value);
-  const id = harnessIdSchema.parse(server.id ?? server.name);
-  return { agentId, server: { ...server, id } satisfies HarnessMcpServer };
 }

@@ -8,5 +8,5 @@ export const agentSettingsPageLabels: Record<AgentSettingsPage, string> = {
   overview: "Settings",
   routines: "Routines",
   skills: "Skills",
-  mcps: "MCP servers",
+  mcps: "MCP connections",
 };

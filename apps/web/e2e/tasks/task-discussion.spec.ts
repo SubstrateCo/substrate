@@ -99,7 +99,7 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   );
   await message.getByRole("button", { name: "More message actions", exact: true }).click();
   await expect(
-    member.page.getByRole("menuitem", { name: "Link work or CRM", exact: true }),
+    member.page.getByRole("menuitem", { name: "Link records", exact: true }),
   ).toHaveCount(0);
   await expect(
     member.page.getByRole("menuitem", { name: "Copy message link", exact: true }),

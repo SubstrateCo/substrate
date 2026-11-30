@@ -6,9 +6,8 @@ import { entityLinks } from "../../core/links/schema";
 import { enableCalendar, insertCalendar, insertMeeting } from "../../testing/calendar-completion";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { crmActivityEvents } from "../crm/activity.schema";
+import { recordActivityEvents } from "../activity/record-activity.schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";
-import { endedMeetingsQuery } from "./completion-queries";
 import { calendarEvents, calendars } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -102,9 +101,9 @@ test("an ended meeting creates interactions for an existing and a new contact", 
   }
 
   const activity = await f.db
-    .select({ entityId: crmActivityEvents.entityId, action: crmActivityEvents.action })
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.actorEntityId, f.alice));
+    .select({ entityId: recordActivityEvents.entityId, action: recordActivityEvents.action })
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.actorEntityId, f.alice));
   expect(activity).toEqual(
     expect.arrayContaining([
       { entityId: created, action: "created" },
@@ -165,9 +164,9 @@ test("an auto-named contact takes the display name, or the derived name, as the 
   expect(await contactName(derived)).toBe("Wren Halvorsen");
   expect(await contactName(role)).toBe("team@client.com");
   const updates = await f.db
-    .select({ entityId: crmActivityEvents.entityId, actor: crmActivityEvents.actorEntityId })
-    .from(crmActivityEvents)
-    .where(eq(crmActivityEvents.action, "updated"));
+    .select({ entityId: recordActivityEvents.entityId, actor: recordActivityEvents.actorEntityId })
+    .from(recordActivityEvents)
+    .where(eq(recordActivityEvents.action, "updated"));
   expect(updates.sort((a, b) => a.entityId.localeCompare(b.entityId))).toEqual(
     [byEmail, derived].sort().map((entityId) => ({ entityId, actor: f.alice })),
   );
@@ -369,14 +368,25 @@ test("colleagues read the interaction but not the meeting or its link", async ()
   expect(await f.forActor(f.alice).links.list(interaction)).toHaveLength(1);
 });
 
-test("the claim can use the completion index", async () => {
-  const plan = await f.db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL enable_seqscan = off`);
-    return tx.execute<{ "QUERY PLAN": string }>(sql`EXPLAIN ${endedMeetingsQuery(tx, 10, now)}`);
+test("the claim returns the oldest ended meetings first and respects its limit", async () => {
+  await enableCalendar(f);
+  const calendar = await insertCalendar(f);
+  const newest = await insertMeeting(f, calendar, {
+    endsAt: new Date("2026-11-19T10:00:00Z"),
   });
-  expect(plan.map((row) => row["QUERY PLAN"]).join("\n")).toContain(
-    "calendar_events_completion_idx",
-  );
+  const oldest = await insertMeeting(f, calendar, {
+    endsAt: new Date("2026-11-17T10:00:00Z"),
+  });
+  const middle = await insertMeeting(f, calendar, {
+    endsAt: new Date("2026-11-18T10:00:00Z"),
+  });
+  expect(
+    (await claimEndedMeetings(f.db, { limit: 2, now })).map((row) => row.eventEntityId),
+  ).toEqual([oldest, middle]);
+  await record(oldest);
+  expect(
+    (await claimEndedMeetings(f.db, { limit: 2, now })).map((row) => row.eventEntityId),
+  ).toEqual([middle, newest]);
 });
 
 test("a deleted event is not claimed", async () => {

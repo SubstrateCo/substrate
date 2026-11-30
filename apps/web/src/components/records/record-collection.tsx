@@ -30,7 +30,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { contactLink, crmLink } from "@/lib/navigation/record-links";
-import { resourceState, type ResourceState } from "@/lib/resource-state";
+import { resourceState } from "@/lib/resource-state";
 import { contactsOptions } from "@/queries/contacts/options";
 import {
   accountsOptions,
@@ -220,18 +220,18 @@ export function RecordCollection({
       };
   const needed = kind === "deals" ? [queries.pipeline, queries.settings] : [];
   const neededError = needed.find((query) => query.error)?.error ?? null;
+  const actions = (
+    <RecordCollectionActions
+      kind={kind}
+      archived={archived}
+      search={debounced.query}
+      canCreate={records.canCreate}
+      onCreate={startCreating}
+    />
+  );
   return (
     <>
-      {mobile &&
-        renderMobileHeader?.(
-          <RecordCollectionActions
-            kind={kind}
-            archived={archived}
-            search={debounced.query}
-            canCreate={records.canCreate}
-            onCreate={startCreating}
-          />,
-        )}
+      {mobile && renderMobileHeader?.(actions)}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-6 sm:p-6",
@@ -243,13 +243,7 @@ export function RecordCollection({
             {sectionLabels[kind]}
           </Heading>
         ) : (
-          <RecordCollectionHeader
-            kind={kind}
-            archived={archived}
-            search={debounced.query}
-            canCreate={records.canCreate}
-            onCreate={startCreating}
-          />
+          <RecordCollectionHeader kind={kind} actions={actions} />
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +251,7 @@ export function RecordCollection({
               type="search"
               aria-label={`Search ${kind}`}
               placeholder={`Search ${kind}`}
-              className="w-full min-w-0 sm:w-72"
+              className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -288,8 +282,8 @@ export function RecordCollection({
               </div>
             )}
           </div>
-          <RecordCollectionResults
-            kind={kind}
+          <CrmResourceBoundary
+            noun={kind}
             state={resourceState({
               data: shown.state.data,
               error: shown.state.error ?? neededError,
@@ -300,8 +294,8 @@ export function RecordCollection({
             }}
             loading={shown.loading}
           >
-            {shown.results}
-          </RecordCollectionResults>
+            {() => shown.results}
+          </CrmResourceBoundary>
         </div>
         {creating && (
           <RecordEditor
@@ -330,19 +324,7 @@ export function RecordCollection({
   );
 }
 
-function RecordCollectionHeader({
-  kind,
-  archived,
-  search,
-  canCreate,
-  onCreate,
-}: {
-  kind: CrmKind;
-  archived: boolean;
-  search: string;
-  canCreate: boolean;
-  onCreate: () => void;
-}) {
+function RecordCollectionHeader({ kind, actions }: { kind: CrmKind; actions: ReactNode }) {
   const mobile = useMediaQuery("(max-width: 639px)");
   return (
     <PageHeader
@@ -355,15 +337,7 @@ function RecordCollectionHeader({
           deals: "Track each pursuit. Keep stages and closed outcomes separate.",
         }[kind]
       }
-      actions={
-        <RecordCollectionActions
-          kind={kind}
-          archived={archived}
-          search={search}
-          canCreate={canCreate}
-          onCreate={onCreate}
-        />
-      }
+      actions={actions}
     />
   );
 }
@@ -389,26 +363,6 @@ function RecordCollectionActions({
         New {singularLabels[kind]}
       </Button>
     </>
-  );
-}
-
-function RecordCollectionResults({
-  kind,
-  state,
-  onRetry,
-  loading,
-  children,
-}: {
-  kind: CrmKind;
-  state: ResourceState<unknown>;
-  onRetry: () => void;
-  loading: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <CrmResourceBoundary noun={kind} state={state} onRetry={onRetry} loading={loading}>
-      {() => children}
-    </CrmResourceBoundary>
   );
 }
 

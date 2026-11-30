@@ -25,7 +25,7 @@ interface InputOptions {
 
 export function controllerInput(options: InputOptions): ControllerInput {
   return {
-    mood: !options.reducedMotion && MOODS.includes(options.mood) ? options.mood : "waiting",
+    mood: MOODS.includes(options.mood) ? options.mood : "waiting",
     body: options.body,
     eyes: options.eyes,
     world: WORLDS.includes(options.world) ? options.world : "floor",

@@ -1,6 +1,6 @@
 import {
   notificationPosition,
-  type NotificationFilter,
+  type NotificationGroupFilters,
 } from "@substrate/contracts/context/notification-groups";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -61,6 +61,15 @@ function boundary(after?: string) {
   return sql`(created_at, id) < (${at}::timestamptz, ${id}::uuid)`;
 }
 
+function matchingKinds(kinds?: string) {
+  return kinds
+    ? sql`kind IN (${sql.join(
+        kinds.split(",").map((kind) => sql`${kind}`),
+        sql`, `,
+      )})`
+    : sql`true`;
+}
+
 export function createNotificationGroups(
   ctx: RepositoryContext,
   scope: SessionIdentity,
@@ -75,7 +84,12 @@ export function createNotificationGroups(
       `);
       return rows.map((row) => row.key);
     },
-    async groups({ after, limit, filter }: Page & { filter: NotificationFilter }) {
+    async groups({ after, limit, filter, kinds }: Page & NotificationGroupFilters) {
+      const readCondition = {
+        all: sql`true`,
+        unread: sql`unread_count > 0`,
+        read: sql`unread_count = 0`,
+      }[filter];
       const rows = await db.execute<{
         id: string;
         at: string;
@@ -95,6 +109,7 @@ export function createNotificationGroups(
             AND ${taskActivity.organizationId} = ${scope.organizationId}
             AND ${taskActivity.taskEntityId} = eligible.entity_id
             AND ${taskActivity.id}::text = eligible.event_key
+          WHERE ${matchingKinds(kinds)}
         ),
         totals AS (
           SELECT group_key, count(*)::int AS count,
@@ -112,7 +127,7 @@ export function createNotificationGroups(
           greatest(0, actor_count - CASE WHEN actor_id IS NULL THEN 0 ELSE 1 END)::int AS "otherActorCount",
           mixed_kinds AS "mixedKinds"
         FROM newest JOIN totals USING (group_key)
-        WHERE ${boundary(after)} AND ${filter === "unread" ? sql`unread_count > 0` : sql`true`}
+        WHERE ${boundary(after)} AND ${readCondition}
         ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}
       `);
       const page = rows.slice(0, limit);
@@ -138,11 +153,16 @@ export function createNotificationGroups(
         nextCursor: rows.length > limit ? encode(page.at(-1)!) : null,
       };
     },
-    async groupEvents({ groupKey, after, limit }: Page & { groupKey: string }) {
+    async groupEvents({
+      groupKey,
+      after,
+      limit,
+      kinds,
+    }: Page & { groupKey: string; kinds?: string }) {
       const rows = await db.execute<{ id: string; at: string }>(sql`
         WITH eligible AS (${eligible(db, ctx, scope)})
         SELECT id, ${positionText} AS at FROM eligible
-        WHERE group_key = ${groupKey} AND ${boundary(after)}
+        WHERE group_key = ${groupKey} AND ${boundary(after)} AND ${matchingKinds(kinds)}
         ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}
       `);
       const page = rows.slice(0, limit);

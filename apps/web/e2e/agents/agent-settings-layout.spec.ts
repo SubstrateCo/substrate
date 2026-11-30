@@ -44,7 +44,7 @@ test("agent settings keep their controls within the sheet at desktop and narrow 
       sheet.getByRole("switch", { name: "Enabled", exact: true }),
       sheet.getByRole("switch", { name: "Run Morning brief on schedule", exact: true }),
       sheet.getByRole("button", { name: /Skills/ }),
-      sheet.getByRole("button", { name: /MCP servers/ }),
+      sheet.getByRole("button", { name: /MCP connections/ }),
     ]) {
       await control.scrollIntoViewIfNeeded();
       await expect(control).toBeVisible();

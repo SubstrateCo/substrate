@@ -85,13 +85,18 @@ test("phone projects keep tasks near the top and support project tabs and task e
   await expect(page.getByRole("status").filter({ hasText: "read-only" })).toBeVisible();
   await capturePhone(page, "mobile-project-archived");
   await chooseSection(page, "Projects", "Customer support");
-  await expect(page.getByRole("heading", { name: "Customer support", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Customer support", exact: true })).toBeAttached();
   await chooseSection(page, "Projects", "Customer launch");
-  await expect(page.getByRole("heading", { name: "Customer launch", exact: true })).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Projects", exact: true })
-    .getByRole("button", { name: "New project", exact: true })
-    .click();
+  await expect(page.getByRole("heading", { name: "Customer launch", exact: true })).toBeAttached();
+  // One bar names the project, switches projects, and holds the project's tools.
+  const bar = page.getByRole("navigation", { name: "Projects", exact: true });
+  await expect(bar.getByRole("button", { name: "Projects: Customer launch" })).toBeVisible();
+  await expect(
+    bar
+      .getByRole("group", { name: "Project actions", exact: true })
+      .getByRole("button", { name: "New task", exact: true }),
+  ).toBeVisible();
+  await chooseSection(page, "Projects", "New project");
   await expect(page.getByRole("dialog", { name: "New project", exact: true })).toBeVisible();
   await capturePhone(page, "mobile-project-create");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();

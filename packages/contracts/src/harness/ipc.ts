@@ -1,8 +1,14 @@
 import { bridgeOutput, type BridgeAPI } from "../desktop/ipc.ts";
+import { harnessIdSchema } from "../harness-runtime/ids.ts";
 import { harnessKinds } from "../harness-runtime/kinds.ts";
-import { harnessIdSchema } from "../harness-runtime/local.ts";
-import { harnessMcpServerSchema, harnessSkillSchema } from "../harness-runtime/local.ts";
+import { harnessSkillSchema } from "../harness-runtime/local.ts";
 import type { HarnessInspection, HarnessLocalConfiguration } from "../harness-runtime/local.ts";
+import {
+  mcpConnectionIdSchema,
+  mcpConnectionTestSchema,
+  mcpConnectionViewSchema,
+  mcpSecretValuesSchema,
+} from "../harness-runtime/mcp-connections.ts";
 import type { HarnessModelCatalog, HarnessSignInState } from "../harness-runtime/models.ts";
 import {
   skillRepositorySchema,
@@ -41,12 +47,6 @@ export const rendererLocalSchemas = {
   saveSkill: harnessSkillSchema.extend({ harness, agentId: id, id: id.optional() }),
   deleteSkill: z.strictObject({ harness, agentId: id, id }),
   resetDefaults: z.strictObject({ harness, agentId: id }),
-  saveMcpServer: z.union(
-    harnessMcpServerSchema.options.map((schema) =>
-      schema.extend({ agentId: id, id: id.optional() }),
-    ),
-  ),
-  deleteMcpServer: z.strictObject({ agentId: id, id }),
   /** Main asks the owner for a folder in a native dialog. The renderer never sends a path. */
   chooseWorkspace: z.strictObject({ agentId: id }),
   clearWorkspace: z.strictObject({ agentId: id }),
@@ -71,6 +71,28 @@ export const rendererSignInSchemas = {
   }),
   cancelSignIn: z.strictObject({ loginId }),
   signOut: z.strictObject({ harness }),
+};
+const connectionId = mcpConnectionIdSchema;
+/**
+ * MCP connections on this desktop. Main checks every field again; a new connection without an ID
+ * gets one from its name. Secret values travel only from the renderer to main, once, and are
+ * never sent back.
+ */
+export const rendererMcpSchemas = {
+  list: z.strictObject({}),
+  save: z.strictObject({
+    connection: z.looseObject({ id: connectionId.optional(), name: z.string() }),
+    secrets: mcpSecretValuesSchema.optional(),
+    /** Also give the new connection to this agent. */
+    agentId: id.optional(),
+  }),
+  delete: z.strictObject({ id: connectionId }),
+  setAgent: z.strictObject({ agentId: id, connectionId, enabled: z.boolean() }),
+  test: z.strictObject({ id: connectionId }),
+  /** Opens the provider's sign-in page in the browser and waits until it returns. */
+  signIn: z.strictObject({ id: connectionId }),
+  cancelSignIn: z.strictObject({ id: connectionId }),
+  signOut: z.strictObject({ id: connectionId }),
 };
 export const methods = {
   status: {
@@ -106,8 +128,14 @@ export const methods = {
   saveSkill: { input: rendererLocalSchemas.saveSkill },
   deleteSkill: { input: rendererLocalSchemas.deleteSkill },
   resetDefaults: { input: rendererLocalSchemas.resetDefaults },
-  saveMcpServer: { input: rendererLocalSchemas.saveMcpServer },
-  deleteMcpServer: { input: rendererLocalSchemas.deleteMcpServer },
+  "mcp.list": { input: rendererMcpSchemas.list, output: z.array(mcpConnectionViewSchema) },
+  "mcp.save": { input: rendererMcpSchemas.save, output: z.object({ id: connectionId }) },
+  "mcp.delete": { input: rendererMcpSchemas.delete },
+  "mcp.setAgent": { input: rendererMcpSchemas.setAgent },
+  "mcp.test": { input: rendererMcpSchemas.test, output: mcpConnectionTestSchema },
+  "mcp.signIn": { input: rendererMcpSchemas.signIn },
+  "mcp.cancelSignIn": { input: rendererMcpSchemas.cancelSignIn },
+  "mcp.signOut": { input: rendererMcpSchemas.signOut },
   chooseWorkspace: { input: rendererLocalSchemas.chooseWorkspace },
   clearWorkspace: { input: rendererLocalSchemas.clearWorkspace },
   signIn: { input: rendererSignInSchemas.signIn, output: bridgeOutput<HarnessSignInState>() },

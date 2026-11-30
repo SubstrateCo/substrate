@@ -107,6 +107,30 @@ export function RecordList({
           </Button>
         ),
       }}
+      renderMobileRow={(row) => {
+        const detail = kind === "deals" ? dealStatus(row) : row.description;
+        const amount =
+          kind === "deals" && row.amount != null
+            ? dealAmount(row.amount, row.currency ?? null)
+            : "";
+        return (
+          <div className="min-w-0 space-y-1">
+            <Link
+              {...recordLink(organizationId, kind, row.entityId)}
+              resetScroll={kind === "accounts"}
+              className="block font-medium wrap-anywhere underline-offset-4 hover:underline"
+            >
+              {row.name}
+            </Link>
+            {(detail || amount) && (
+              <p className="flex justify-between gap-3 text-sm text-muted-foreground">
+                <span className="min-w-0 wrap-anywhere">{detail}</span>
+                {amount && <span className="shrink-0 tabular-nums">{amount}</span>}
+              </p>
+            )}
+          </div>
+        );
+      }}
     />
   );
 }

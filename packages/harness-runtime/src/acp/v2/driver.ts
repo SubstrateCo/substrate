@@ -81,6 +81,8 @@ function setupV2(setup: AcpSessionSetup): NewSessionRequest {
       switch (server.type) {
         case "http":
           return { type: "http", name: server.name, url: server.url, headers: server.headers };
+        case "sse":
+          throw new Error("ACP v2 has no SSE MCP transport.");
         case "acp":
           return { type: "acp", name: server.name, serverId: server.serverId };
         case "stdio":

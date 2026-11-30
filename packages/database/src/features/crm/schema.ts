@@ -49,20 +49,6 @@ export const crmAccounts = pgTable(
     check("crm_account_name", sql`length(trim(${t.name})) between 1 and 300`),
   ],
 );
-export const crmContactProfiles = pgTable(
-  "crm_contact_profiles",
-  {
-    organizationId: text("organization_id").notNull(),
-    contactEntityId: uuid("contact_entity_id").primaryKey(),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-  },
-  (t) => [
-    foreignKey({
-      columns: [t.organizationId, t.contactEntityId],
-      foreignColumns: [contacts.organizationId, contacts.entityId],
-    }).onDelete("cascade"),
-  ],
-);
 export const crmAffiliations = pgTable(
   "crm_affiliations",
   {

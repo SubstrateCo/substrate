@@ -198,7 +198,7 @@ test("create customer records, record a call, and advance a linked deal", async 
     .getByRole("article")
     .filter({ hasText: "Review the Northstar rollout before kickoff." });
   await article.getByRole("button", { name: "More message actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Link work or CRM", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link records", exact: true }).click();
   const linkDialog = page.getByRole("dialog", { name: "Link existing records", exact: true });
   await linkDialog.getByRole("tab", { name: "Deals", exact: true }).click();
   await linkDialog

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState, type ComponentProps } from "react";
 
 import { panelId, usePageLayout } from "./page-layout-context";
-import { readPaneWidth } from "./pane-width";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
+import { preferences } from "@/lib/device-preferences";
 import { cn } from "cn";
 
 const width = { default: "40%", min: 300, max: "65%" };
@@ -15,7 +15,9 @@ export function PageAside({
   ...props
 }: ComponentProps<"aside"> & { "aria-label": string; overlay?: boolean; animate?: boolean }) {
   const layout = usePageLayout("PageAside");
-  const [saved] = useState(() => readPaneWidth(layout.id, "aside"));
+  const [saved] = useState(() =>
+    preferences.paneWidth({ layoutId: layout.id, pane: "aside" }).read(),
+  );
   const { setHasAside } = layout;
   useLayoutEffect(() => {
     setHasAside(true);

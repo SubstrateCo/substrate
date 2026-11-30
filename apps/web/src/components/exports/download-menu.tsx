@@ -1,3 +1,4 @@
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -7,7 +8,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Download, FileJson, FileSpreadsheet } from "lucide-react";
 
 export function DownloadMenu({
@@ -21,16 +21,13 @@ export function DownloadMenu({
 }) {
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={label}>
-              <Download aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label={label}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={label}>
+            <Download aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{scope}</DropdownMenuLabel>
         <DropdownMenuSeparator />

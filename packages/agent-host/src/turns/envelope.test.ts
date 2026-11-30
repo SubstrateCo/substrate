@@ -165,6 +165,14 @@ test("an approval result says what the owner decided and what happened, as the s
       outcome: { status: "executed", receipt: { kind: "done", tool: "share_project" } },
     })?.body,
   ).toEndWith("Outcome: approved and done. share_project ran.");
+  // A contact is core, also in a receipt stored when it still counted as a CRM record.
+  for (const receipt of [
+    { kind: "contact", id: "c9" },
+    { kind: "crm", entityType: "contact", id: "c9" },
+  ] as const)
+    expect(body({ ...proposal, outcome: { status: "executed", receipt } })?.body).toEndWith(
+      "Outcome: approved and done. Contact c9.",
+    );
 });
 
 test("an answer without the request detail still says which request it answers", () => {

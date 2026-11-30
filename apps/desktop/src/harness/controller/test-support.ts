@@ -129,19 +129,8 @@ export function fixture(
     pickWorkspace: async () => options.pickedWorkspace ?? null,
     localToolHandler: options.localToolHandler,
     mcpServers: {
-      list: async (organizationId, agentId) => mcpServers.get(`${organizationId}/${agentId}`) ?? [],
-      save: async (organizationId, agentId, server) => {
-        const key = `${organizationId}/${agentId}`;
-        const servers = (mcpServers.get(key) ?? []).filter((entry) => entry.id !== server.id);
-        mcpServers.set(key, [...servers, server]);
-      },
-      delete: async (organizationId, agentId, id) => {
-        const key = `${organizationId}/${agentId}`;
-        mcpServers.set(
-          key,
-          (mcpServers.get(key) ?? []).filter((entry) => entry.id !== id),
-        );
-      },
+      forAgent: async (organizationId, agentId) =>
+        mcpServers.get(`${organizationId}/${agentId}`) ?? [],
     },
     createWorker: (directory, _proxy, local) => {
       directories.push(directory);

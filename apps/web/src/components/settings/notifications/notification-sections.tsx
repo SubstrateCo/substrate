@@ -10,8 +10,7 @@ import { notificationLevels } from "@substrate/contracts/notifications/preferenc
 
 import { NotificationScheduleRows } from "./notification-schedule-rows";
 import { MuteSelect, SettingSelect } from "./setting-select";
-import { SettingsRow, SettingsSection } from "@/components/layout/settings-section";
-import { Switch } from "@/components/ui/switch";
+import { SettingsRow, SettingsSection, SettingsToggle } from "@/components/layout/settings-section";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionBridge } from "@/lib/desktop/bridges";
 import { formatDateTime } from "@/lib/format/date";
@@ -87,18 +86,13 @@ export function AlertSettings({
       }
     >
       <div className="min-w-0 divide-y">
-        <SettingsRow
+        <SettingsToggle
           label="Show alerts"
-          htmlFor="notification-alerts"
+          id="notification-alerts"
           description="Turn off to stop alerts on every workspace."
-          control={
-            <Switch
-              id="notification-alerts"
-              checked={preferences.alertsEnabled}
-              disabled={pending}
-              onCheckedChange={(alertsEnabled) => onChange({ alertsEnabled })}
-            />
-          }
+          checked={preferences.alertsEnabled}
+          disabled={pending}
+          onCheckedChange={(alertsEnabled) => onChange({ alertsEnabled })}
         />
         <SettingsRow
           label="Pause alerts"
@@ -153,18 +147,13 @@ export function AlertAppearanceSettings({
             />
           }
         />
-        <SettingsRow
+        <SettingsToggle
           label="Sound"
-          htmlFor="notification-sound"
+          id="notification-sound"
           description="Play your system’s notification sound."
-          control={
-            <Switch
-              id="notification-sound"
-              checked={preferences.sound}
-              disabled={pending}
-              onCheckedChange={(sound) => onChange({ sound })}
-            />
-          }
+          checked={preferences.sound}
+          disabled={pending}
+          onCheckedChange={(sound) => onChange({ sound })}
         />
         {(!mobile || attentionBridge()) && (
           <SettingsRow
@@ -223,18 +212,13 @@ export function WorkspaceAlertSettings({
             />
           }
         />
-        <SettingsRow
+        <SettingsToggle
           label="Task assignments"
-          htmlFor="notification-assignments"
+          id="notification-assignments"
           description="Alert when someone assigns a task to you."
-          control={
-            <Switch
-              id="notification-assignments"
-              checked={preferences.assignments}
-              disabled={pending}
-              onCheckedChange={(assignments) => onChange({ assignments })}
-            />
-          }
+          checked={preferences.assignments}
+          disabled={pending}
+          onCheckedChange={(assignments) => onChange({ assignments })}
         />
         <SettingsRow
           label="Mute workspace"

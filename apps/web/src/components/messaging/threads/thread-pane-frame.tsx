@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { IconAction } from "@/components/feedback/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside, useAsideCovers } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { X } from "lucide-react";
 
 export function ThreadPaneFrame({
@@ -41,20 +41,9 @@ export function ThreadPaneFrame({
           </span>
         }
         actions={
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={close}
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Close thread"
-                onClick={onClose}
-              >
-                <X />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Close thread</TooltipContent>
-          </Tooltip>
+          <IconAction label="Close thread" ref={close} onClick={onClose}>
+            <X />
+          </IconAction>
         }
       />
       {children}

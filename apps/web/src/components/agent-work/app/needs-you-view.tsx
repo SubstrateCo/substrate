@@ -3,14 +3,8 @@ import type { ReactNode } from "react";
 import { WorkConsoleLayout } from "./work-console-layout";
 import { WorkList, type WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { CheckCheck, Hand } from "lucide-react";
 
 export function NeedsYouView({
@@ -51,19 +45,15 @@ export function NeedsYouView({
               {count} pending {count === 1 ? "decision" : "decisions"} · Oldest first
             </p>
             {agents.length > 1 && (
-              <Select value={agentId} onValueChange={onAgentChange}>
-                <SelectTrigger aria-label="Filter by agent" size="sm" className="max-w-56">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All agents</SelectItem>
-                  {agents.map((agent) => (
-                    <SelectItem key={agent.id} value={agent.id}>
-                      {agent.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <OptionSelect
+                value={agentId}
+                onChange={onAgentChange}
+                options={[
+                  { value: "all", label: "All agents" },
+                  ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+                ]}
+                trigger={{ "aria-label": "Filter by agent", size: "sm", className: "max-w-56" }}
+              />
             )}
           </div>
         </>

@@ -1,6 +1,6 @@
 import { emojiCategories, type Emoji } from "@substrate/contracts/messaging/emoji";
 
-import { z } from "zod";
+import { preferences } from "@/lib/device-preferences";
 
 const emojiByCharacter = new Map(
   emojiCategories.flatMap((category) => category.emojis).map((item) => [item.emoji, item]),
@@ -10,31 +10,18 @@ export function findEmoji(emoji: string): Emoji | undefined {
   return emojiByCharacter.get(emoji);
 }
 
-const recentKey = "substrate:recent-emojis";
 const recentLimit = 8;
 
-const storedRecents = z.array(z.string()).catch([]);
-
 export function recentEmojis(): Emoji[] {
-  try {
-    const stored = storedRecents.parse(JSON.parse(localStorage.getItem(recentKey) ?? "[]"));
-    const known = new Map(
-      emojiCategories.flatMap((category) => category.emojis).map((item) => [item.emoji, item]),
-    );
-    return stored.flatMap((emoji) => {
-      const item = known.get(emoji);
-      return item ? [item] : [];
-    });
-  } catch {
-    return [];
-  }
+  return preferences.recentEmojis.read().flatMap((emoji) => {
+    const item = findEmoji(emoji);
+    return item ? [item] : [];
+  });
 }
 
 export function rememberEmoji(emoji: string) {
-  try {
-    const next = [emoji, ...recentEmojis().map((item) => item.emoji)].filter(
-      (item, index, all) => all.indexOf(item) === index,
-    );
-    localStorage.setItem(recentKey, JSON.stringify(next.slice(0, recentLimit)));
-  } catch {}
+  const next = [emoji, ...recentEmojis().map((item) => item.emoji)].filter(
+    (item, index, all) => all.indexOf(item) === index,
+  );
+  preferences.recentEmojis.write(next.slice(0, recentLimit));
 }

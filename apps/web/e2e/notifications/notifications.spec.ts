@@ -7,7 +7,182 @@ import {
   test,
   visit,
 } from "../test-support/fixtures";
+import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
+
+test("mark all stays available when only an unloaded older group is unread", async ({
+  actors,
+  account,
+  client,
+}) => {
+  test.setTimeout(60_000);
+  const channel = await conversation(actors.sender, [account.email], [account]);
+  for (let index = 0; index < 21; index++) {
+    const root = await post<{ id: string }>(account, "messaging/messages", {
+      conversationId: channel.id,
+      body: `Review ${index + 1}`,
+    });
+    await post(actors.sender, "messaging/messages", {
+      conversationId: channel.id,
+      threadId: root.id,
+      body: `Update ${index + 1}`,
+    });
+  }
+  const response = await account.request.get("/api/v1/context/notifications/groups", {
+    params: { organizationId: account.organizationId },
+  });
+  const groups = (await response.json()).data.items;
+  for (const group of groups) {
+    const read = await account.request.post("/api/v1/context/notifications/read-group", {
+      data: {
+        organizationId: account.organizationId,
+        groupKey: group.groupKey,
+        through: group.newestCursor,
+      },
+    });
+    expect(read.ok()).toBe(true);
+  }
+  const recipient = await client(account);
+  await visit(recipient, undefined, "/notifications");
+  const feed = recipient.page.getByRole("region", { name: "Notifications", exact: true });
+  await expect(feed.getByRole("button", { name: "Mark as read", exact: true })).toHaveCount(0);
+  await expect(feed.getByRole("button", { name: "Show older", exact: true })).toBeVisible();
+  await feed.getByRole("button", { name: "Mark all as read", exact: true }).click();
+  await expect(feed.getByRole("button", { name: "Mark all as read", exact: true })).toBeDisabled();
+  const unread = await account.request.get("/api/v1/context/notifications/unread", {
+    params: { organizationId: account.organizationId },
+  });
+  expect((await unread.json()).data).toEqual({ unread: false });
+  await feed.getByRole("button", { name: "Show older", exact: true }).click();
+  await expect(feed.getByRole("button", { name: "Mark as read", exact: true })).toHaveCount(0);
+});
+
+test("dark notification inbox filters real records and clears everything beyond the selected type", async ({
+  actors,
+  account: author,
+  client,
+}) => {
+  test.setTimeout(60_000);
+  const account = actors.partner;
+  await author.request.post("/api/auth/update-user", { data: { name: "Maya Chen" } });
+  const channel = await post<{ id: string }>(author, "messaging/conversations", {
+    kind: "channel",
+    name: "Design review",
+    private: false,
+    shareHistory: true,
+    emails: [account.email],
+  });
+  await acceptCollaboration(account, channel.id);
+  const direct = await post<{ id: string }>(author, "messaging/conversations", {
+    kind: "dm",
+    emails: [account.email],
+    shareHistory: true,
+  });
+  await acceptCollaboration(account, direct.id);
+  await post(author, "messaging/messages", {
+    conversationId: direct.id,
+    body: "Could you take a look at the launch plan when you have a moment?",
+  });
+  for (const [title, body] of [
+    [
+      "Navigation refresh",
+      "The updated sidebar is ready. Can you review the spacing and hierarchy?",
+    ],
+    [
+      "Launch checklist",
+      "Everything is ready for Thursday. The final checklist is attached to the task.",
+    ],
+    [
+      "Notification inbox",
+      "Grouped updates should make it easier to see what needs your attention.",
+    ],
+    ["Desktop polish", "The dark theme now uses quieter dividers and consistent row spacing."],
+  ]) {
+    const root = await post<{ id: string }>(account, "messaging/messages", {
+      conversationId: channel.id,
+      body: title,
+    });
+    await post(author, "messaging/messages", {
+      conversationId: channel.id,
+      threadId: root.id,
+      body,
+    });
+    if (title === "Navigation refresh")
+      await post(author, "messaging/messages", {
+        conversationId: channel.id,
+        threadId: root.id,
+        body: "I also checked the compact layout. The timestamps line up nicely.",
+      });
+  }
+  const user = await client(account);
+  await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
+  await visit(user, undefined, "/notifications");
+  await expect(user.page.locator("html")).toHaveClass(/dark/);
+  const feed = user.page.getByRole("region", { name: "Notifications", exact: true });
+  await expect(feed.getByRole("button", { name: "Show 2 events", exact: true })).toBeVisible();
+  const summary = feed
+    .getByRole("list", { name: "Notification activity" })
+    .getByRole("link")
+    .first();
+  const preview = feed.getByText(
+    "The dark theme now uses quieter dividers and consistent row spacing.",
+    { exact: true },
+  );
+  const wideSummary = await summary.boundingBox();
+  const widePreview = await preview.boundingBox();
+  expect(widePreview!.x).toBeGreaterThan(wideSummary!.x + wideSummary!.width);
+  await captureScreenshot(user.page, "notifications-dark-inbox");
+  await feed.getByRole("button", { name: "Filter", exact: true }).click();
+  await captureScreenshot(user.page, "notifications-dark-filter-picker");
+  await user.page.getByRole("option", { name: "Status", exact: true }).click();
+  await user.page.getByRole("option", { name: "Unread", exact: true }).click();
+  await feed.getByRole("button", { name: "Filter", exact: true }).click();
+  await user.page.getByRole("option", { name: "Type", exact: true }).click();
+  await user.page.getByRole("option", { name: "Mention", exact: true }).click();
+  await user.page.keyboard.press("Escape");
+  await expect(feed.getByRole("heading", { name: "No matching notifications" })).toBeVisible();
+  await captureScreenshot(user.page, "notifications-dark-filtered-empty");
+  await expect(feed.getByRole("button", { name: "Mark all as read", exact: true })).toBeEnabled();
+  await feed.getByRole("button", { name: "Clear filters", exact: true }).first().click();
+  await feed.getByRole("button", { name: "Filter", exact: true }).click();
+  await user.page.getByRole("option", { name: "Status", exact: true }).click();
+  await user.page.getByRole("option", { name: "Unread", exact: true }).click();
+  await feed.getByRole("button", { name: "Filter", exact: true }).click();
+  await user.page.getByRole("option", { name: "Type", exact: true }).click();
+  await user.page.getByRole("option", { name: "Reply", exact: true }).click();
+  await user.page.keyboard.press("Escape");
+  await expect(feed.getByRole("group", { name: "Type is Reply", exact: true })).toBeVisible();
+  await feed.getByRole("button", { name: "Show 2 events", exact: true }).click();
+  await expect(feed.getByRole("list", { name: "Group events" }).getByRole("link")).toHaveCount(2);
+  await captureScreenshot(user.page, "notifications-dark-filtered");
+  await user.page.setViewportSize({ width: 820, height: 900 });
+  const compactSummary = await summary.boundingBox();
+  const compactPreview = await preview.boundingBox();
+  expect(compactPreview!.y).toBeGreaterThan(compactSummary!.y);
+  await captureScreenshot(user.page, "notifications-dark-compact");
+  expect(await user.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+    true,
+  );
+  await user.page.setViewportSize({ width: 390, height: 844 });
+  await captureScreenshot(user.page, "notifications-dark-narrow");
+  expect(await user.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+    true,
+  );
+  await feed.getByRole("button", { name: "Mark all as read", exact: true }).click();
+  await expect(feed.getByRole("button", { name: "Mark all as read", exact: true })).toBeDisabled();
+  await expect(feed.getByRole("button", { name: "Mark all as read", exact: true })).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const unread = await account.request.get("/api/v1/context/notifications/unread", {
+    params: { organizationId: account.organizationId },
+  });
+  expect((await unread.json()).data).toEqual({ unread: false });
+  await user.page.setViewportSize({ width: 1440, height: 900 });
+  await feed.getByRole("button", { name: "Clear filters", exact: true }).first().click();
+  await expect(feed.getByRole("button", { name: "Mark as read", exact: true })).toHaveCount(0);
+  await captureScreenshot(user.page, "notifications-dark-read");
+});
 
 test("single and grouped notifications expand to the correct events without marking them read", async ({
   actors,
@@ -129,17 +304,46 @@ test("notifications page complete groups, filter unread, and mark groups and all
   await expect(rows).toHaveCount(21);
   await expect(feed.getByRole("button", { name: "Show older", exact: true })).toHaveCount(0);
   await feed.getByRole("button", { name: "Filter", exact: true }).click();
-  await recipient.page.getByRole("option", { name: "Read", exact: true }).click();
+  await recipient.page.getByRole("option", { name: "Status", exact: true }).click();
   await recipient.page.getByRole("option", { name: "Unread", exact: true }).click();
-  await expect(feed.getByRole("group", { name: "Read is Unread", exact: true })).toBeVisible();
+  await expect(feed.getByRole("group", { name: "Status is Unread", exact: true })).toBeVisible();
   await expect(rows).toHaveCount(20);
   const readHref = await rows.first().getByRole("link").getAttribute("href");
   await rows.first().getByRole("button", { name: "Mark as read", exact: true }).click();
   await expect(rows.locator(`a[href="${readHref}"]`)).toHaveCount(0);
   await feed.getByRole("button", { name: "Mark all as read", exact: true }).click();
   await expect(feed.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
-  await feed.getByRole("button", { name: "Show all", exact: true }).click();
-  await expect(feed.getByRole("group", { name: "Read is Unread", exact: true })).toHaveCount(0);
+  const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  let refreshing = false;
+  const groups = (url: URL) =>
+    url.pathname === "/api/v1/context/notifications/groups" &&
+    url.searchParams.get("filter") === "all";
+  await recipient.page.route(
+    groups,
+    async (route) => {
+      refreshing = true;
+      await release.promise;
+      try {
+        await route.continue();
+      } finally {
+        delivered.resolve();
+      }
+    },
+    { times: 1 },
+  );
+  try {
+    await feed.getByRole("button", { name: "Show all", exact: true }).click();
+    await expect.poll(() => refreshing).toBe(true);
+    await expect(feed.getByRole("button", { name: "Show older", exact: true })).toBeDisabled();
+  } finally {
+    release.resolve();
+    await delivered.promise;
+    await recipient.page.unroute(groups);
+  }
+  await expect(feed.getByRole("group", { name: "Status is Unread", exact: true })).toHaveCount(0);
+  await expect(rows).toHaveCount(20);
+  await feed.getByRole("button", { name: "Show older", exact: true }).click();
   await expect(rows).toHaveCount(21);
   await expect(rows.getByRole("button", { name: "Mark as read", exact: true })).toHaveCount(0);
 });

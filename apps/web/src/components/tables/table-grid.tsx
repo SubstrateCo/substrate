@@ -6,8 +6,7 @@ import { EditableCell, type SaveCell } from "./editable-cell";
 import type { DataRow, TableActor } from "./types";
 import { RowAction } from "@/components/layout/row-actions";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/table";
-import { Button } from "@/components/ui/button";
-import { Table2, Trash2 } from "lucide-react";
+import { PanelRightOpen, Table2, Trash2 } from "lucide-react";
 
 const helper = createAppColumnHelper<DataRow>();
 type GridEditing = {
@@ -16,21 +15,12 @@ type GridEditing = {
   schemaVersion: number;
   editable: boolean;
   onSave: SaveCell;
-  onOpen: (row: DataRow) => void;
 };
 const GridContext = createContext<GridEditing | null>(null);
 function useGrid() {
   const grid = useContext(GridContext);
   if (!grid) throw new Error("Table cells require a table grid.");
   return grid;
-}
-function RowReferenceCell({ row }: { row: { original: DataRow } }) {
-  const grid = useGrid();
-  return (
-    <Button type="button" variant="link" size="sm" onClick={() => grid.onOpen(row.original)}>
-      Row · {row.original.entityId.slice(-8)}
-    </Button>
-  );
 }
 function TypedValueCell({ row, column }: { row: { original: DataRow }; column: { id: string } }) {
   const grid = useGrid();
@@ -48,14 +38,8 @@ function TypedValueCell({ row, column }: { row: { original: DataRow }; column: {
   );
 }
 function gridColumns(columns: TableColumn[]) {
-  return helper.columns([
-    helper.accessor("entityId", {
-      header: "Row",
-      enableSorting: false,
-      meta: { width: "w-36" },
-      cell: RowReferenceCell,
-    }),
-    ...columns.map((column) =>
+  return helper.columns(
+    columns.map((column) =>
       helper.accessor((row) => row.values[column.id], {
         id: column.id,
         header: column.name,
@@ -63,7 +47,7 @@ function gridColumns(columns: TableColumn[]) {
         cell: TypedValueCell,
       }),
     ),
-  ]);
+  );
 }
 
 export function TableGrid({
@@ -97,7 +81,7 @@ export function TableGrid({
 }) {
   const definitions = useMemo(() => gridColumns(columns), [columns]);
   return (
-    <GridContext value={{ columns, actors, schemaVersion, editable, onSave, onOpen }}>
+    <GridContext value={{ columns, actors, schemaVersion, editable, onSave }}>
       <AppTable
         name="table rows"
         columns={definitions}
@@ -113,18 +97,22 @@ export function TableGrid({
           title: "No rows to show",
           description: "Add a row or change the filters. Rows do not require a title.",
         }}
-        rowActions={
-          editable
-            ? {
-                label: (row) => `Actions for row ${row.entityId}`,
-                render: (row) => (
-                  <RowAction label="Delete row" destructive onClick={() => onDelete(row)}>
-                    <Trash2 aria-hidden="true" />
-                  </RowAction>
-                ),
-              }
-            : undefined
-        }
+        rowActions={{
+          label: (row) => `Actions for row ${row.entityId}`,
+          width: editable ? "w-24" : "w-20",
+          render: (row) => (
+            <>
+              <RowAction label="Open row" onClick={() => onOpen(row)}>
+                <PanelRightOpen aria-hidden="true" />
+              </RowAction>
+              {editable && (
+                <RowAction label="Delete row" destructive onClick={() => onDelete(row)}>
+                  <Trash2 aria-hidden="true" />
+                </RowAction>
+              )}
+            </>
+          ),
+        }}
       />
     </GridContext>
   );

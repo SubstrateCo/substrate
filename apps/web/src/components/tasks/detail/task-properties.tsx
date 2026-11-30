@@ -11,17 +11,11 @@ import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { TaskDueDatePicker } from "./task-due-date-picker";
+import { OptionSelect } from "@/components/forms/option-select";
 import { NotSet, Property, PropertyList } from "@/components/layout/record-section";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
 import { formatDueDate } from "@/lib/format/date";
 import { CalendarDays, ChevronDown } from "lucide-react";
@@ -46,25 +40,15 @@ function PropertySelect<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <Select
+    <OptionSelect
       value={value}
-      onValueChange={(next) => {
-        const option = options.find((candidate) => candidate.value === next);
-        if (option && option.value !== value) onChange(option.value);
+      options={options}
+      onChange={(next) => {
+        if (next !== value) onChange(next);
       }}
-    >
-      <SelectTrigger variant="ghost" size="sm" aria-label={label} className={trigger}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper" align="start" className="min-w-44">
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.icon}
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      trigger={{ variant: "ghost", size: "sm", "aria-label": label, className: trigger }}
+      content={{ position: "popper", align: "start", className: "min-w-44" }}
+    />
   );
 }
 

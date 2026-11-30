@@ -8,8 +8,10 @@ import {
   storedFiles,
   tasks,
 } from "../../schema";
+import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
+import { createCrmFromMessage } from "../crm/from-message";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -148,7 +150,7 @@ test("CRM is independent of Tasks, but follow-ups need both apps and retain reco
   expect(await rejection(a.crm.createAccount({ name: "Denied" }))).toBeInstanceOf(AppDisabledError);
 });
 
-test("shared contacts stay available while CRM profile metadata and account backlinks are hidden", async () => {
+test("shared contacts keep their archive state while account backlinks are hidden", async () => {
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
   const account = await a.crm.createAccount({ name: "Private company" });
@@ -163,11 +165,14 @@ test("shared contacts stay available while CRM profile metadata and account back
   expect(await a.contacts.getContact(contact.entityId)).toMatchObject({
     profile: { displayName: "Buyer" },
     affiliations: [],
-    archivedAt: null,
+    archivedAt: expect.any(Date),
   });
-  expect(await a.contacts.listContacts()).toMatchObject([
-    { contact: { entityId: contact.entityId }, archivedAt: null },
+  expect(await a.contacts.listContacts({ archived: "archived" })).toMatchObject([
+    { contact: { entityId: contact.entityId } },
   ]);
+  expect(await a.contacts.listContacts()).toEqual([]);
+  await a.contacts.archive(contact.entityId, false);
+  expect((await a.contacts.getContact(contact.entityId)).archivedAt).toBeNull();
   expect((await a.contacts.createContact({ displayName: "New buyer" })).displayName).toBe(
     "New buyer",
   );
@@ -175,10 +180,52 @@ test("shared contacts stay available while CRM profile metadata and account back
     (await a.contacts.updateContact(contact.entityId, { displayName: "Updated buyer" }))
       .displayName,
   ).toBe("Updated buyer");
-  expect(await rejection(a.crm.activity(contact.entityId))).toBeInstanceOf(AppDisabledError);
-  expect(await rejection(a.contacts.archive(contact.entityId, false))).toBeInstanceOf(
-    AppDisabledError,
+  expect(await rejection(a.crm.activity(account.entityId))).toBeInstanceOf(AppDisabledError);
+});
+
+test("contact activity, timeline and creation from a message work while CRM is off", async () => {
+  const { reply } = await contextConversation(f);
+  const a = f.forActor(f.alice);
+  const contact = await a.contacts.createContact({ displayName: "Buyer" });
+  await a.contacts.updateContact(contact.entityId, { notes: "Prefers email" });
+  await a.contactInteractions.createManual({
+    contactEntityId: contact.entityId,
+    kind: "call",
+    summary: "Intro call",
+    occurredAt: new Date("2026-01-02T10:00:00.000Z"),
+  });
+  await setApp("crm", false);
+  const identity = { userId: "alice", organizationId: f.orgA };
+
+  expect((await a.contacts.activity(contact.entityId)).items.map((item) => item.action)).toEqual([
+    "updated",
+    "created",
+  ]);
+  expect(await a.crm.timeline(contact.entityId)).toMatchObject([{ summary: "Intro call" }]);
+  const source = {
+    organizationId: f.orgA,
+    messageId: reply.id,
+    consentToRecordAudience: true as const,
+  };
+  const created = await createCrmFromMessage(f.db, identity, {
+    ...source,
+    requestId: crypto.randomUUID(),
+    kind: "contact",
+    fields: { displayName: "Lead from chat" },
+  });
+  expect((await a.contacts.getContact(created.result.entityId)).profile.displayName).toBe(
+    "Lead from chat",
   );
+  expect(
+    await rejection(
+      createCrmFromMessage(f.db, identity, {
+        ...source,
+        requestId: crypto.randomUUID(),
+        kind: "account",
+        fields: { name: "Company" },
+      }),
+    ),
+  ).toBeInstanceOf(AppDisabledError);
 });
 
 test("disabled CRM associations lose metadata in generic message context while ordinary messages and edges remain", async () => {

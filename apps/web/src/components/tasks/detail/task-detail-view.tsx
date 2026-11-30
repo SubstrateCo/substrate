@@ -6,6 +6,7 @@ import { ProjectIcon } from "../projects/project-icon";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { TaskProperties } from "./task-properties";
 import { TaskSubtasks } from "./task-subtasks";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { CopyButton } from "@/components/feedback/copy-button";
 import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
@@ -14,7 +15,6 @@ import { MessageMarkdown } from "@/components/messaging/markdown/message-markdow
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { hiddenTask } from "@/lib/tasks/task-status";
 import { cn } from "cn";
 import { ChevronRight, Pencil } from "lucide-react";
@@ -75,17 +75,14 @@ export function TaskDetail({
               <>
                 <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
                 {parent ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Pressable
-                        className="min-w-0 truncate hover:text-foreground"
-                        onClick={() => onSelectTask(parent.entityId)}
-                      >
-                        {parent.title}
-                      </Pressable>
-                    </TooltipTrigger>
-                    <TooltipContent>{parent.title}</TooltipContent>
-                  </Tooltip>
+                  <ActionTooltip label={parent.title}>
+                    <Pressable
+                      className="min-w-0 truncate hover:text-foreground"
+                      onClick={() => onSelectTask(parent.entityId)}
+                    >
+                      {parent.title}
+                    </Pressable>
+                  </ActionTooltip>
                 ) : (
                   <span className="truncate">{hiddenTask}</span>
                 )}
@@ -96,20 +93,17 @@ export function TaskDetail({
         actions={
           <>
             {startEditing && !editing && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    id={editButtonId}
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Edit task"
-                    onClick={startEditing}
-                  >
-                    <Pencil aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Edit title and description</TooltipContent>
-              </Tooltip>
+              <ActionTooltip label="Edit title and description">
+                <Button
+                  id={editButtonId}
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Edit task"
+                  onClick={startEditing}
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+              </ActionTooltip>
             )}
             {actions}
           </>

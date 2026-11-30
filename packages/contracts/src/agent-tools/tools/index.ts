@@ -12,7 +12,7 @@ export {
   type ServerToolName,
   type ToolScope,
 } from "./registry.ts";
-export { contactDetailActions } from "./crm.ts";
+export { contactDetailActions } from "./contacts.ts";
 export { fileTextPage } from "./files.ts";
 export { linkKinds, linkPreview } from "./links.ts";
 export { replyResult } from "./messaging.ts";

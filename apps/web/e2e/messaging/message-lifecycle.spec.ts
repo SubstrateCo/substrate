@@ -1,7 +1,7 @@
 import { conversation, conversationButton, post, test, visit } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("canceling, saving, and deleting a thread root preserves its replies and permalink", async ({
+test("canceling and saving preserve a thread, and deleting its root removes reply content", async ({
   actors,
   client,
 }) => {
@@ -13,7 +13,7 @@ test("canceling, saving, and deleting a thread root preserves its replies and pe
   await post(actors.member, "messaging/messages", {
     conversationId: channel.id,
     threadId: root.id,
-    body: "Keep this reply after the root is deleted",
+    body: "Remove this reply when the root is deleted",
   });
   const sender = await client(actors.sender);
   const { page } = sender;
@@ -37,6 +37,12 @@ test("canceling, saving, and deleting a thread root preserves its replies and pe
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const updated = page.getByRole("article").filter({ hasText: "Corrected thread announcement" });
   await expect(updated).toContainText("Edited");
+  await updated.getByRole("button", { name: /^1 reply(?:, \d+ new)?$/ }).click();
+  const thread = page.getByRole("complementary", { name: "Thread", exact: true });
+  await expect(
+    thread.getByText("Remove this reply when the root is deleted", { exact: true }),
+  ).toBeVisible();
+  await thread.getByRole("button", { name: "Close thread", exact: true }).click();
   await updated.getByRole("button", { name: "More message actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete message", exact: true }).click();
   await page
@@ -46,14 +52,15 @@ test("canceling, saving, and deleting a thread root preserves its replies and pe
   const deleted = page.getByRole("article").filter({ hasText: "Message deleted" });
   await expect(deleted).toBeVisible();
   await deleted.getByRole("button", { name: /^1 reply(?:, \d+ new)?$/ }).click();
-  const thread = page.getByRole("complementary", { name: "Thread", exact: true });
   await expect(
-    thread.getByText("Keep this reply after the root is deleted", { exact: true }),
-  ).toBeVisible();
+    thread.getByText("Remove this reply when the root is deleted", { exact: true }),
+  ).toHaveCount(0);
+  await expect(thread.getByText("Message deleted", { exact: true })).toHaveCount(2);
   await page.reload();
   await expect(
-    thread.getByText("Keep this reply after the root is deleted", { exact: true }),
-  ).toBeVisible();
+    thread.getByText("Remove this reply when the root is deleted", { exact: true }),
+  ).toHaveCount(0);
+  await expect(thread.getByText("Message deleted", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Corrected thread announcement", { exact: true })).toHaveCount(0);
 });
 

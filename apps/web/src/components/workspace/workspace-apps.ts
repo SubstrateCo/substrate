@@ -7,6 +7,7 @@ import {
   Bell,
   Bot,
   CalendarDays,
+  Contact,
   Handshake,
   LayoutDashboard,
   ListTodo,
@@ -69,6 +70,13 @@ export const workspaceApps = [
     shortcut: "app.agents",
   },
 ] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;
+
+/** Contacts are a core app without a rail entry; links, search and Interactions open them. */
+export const contactsApp = {
+  label: "Contacts",
+  icon: Contact,
+  to: "/contacts",
+} as const satisfies Omit<WorkspaceApp, "shortcut">;
 
 export const notificationsApp = {
   label: "Notifications",

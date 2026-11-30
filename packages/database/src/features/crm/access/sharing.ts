@@ -1,6 +1,6 @@
 import { changePermission } from "../../../core/permissions/repository";
 import type { RepositoryContext, PermissionLevel } from "../../../core/repository-context";
-import { recordCrmActivity } from "../activity/activity";
+import { recordActivity } from "../../activity/record-activity";
 import { requireUnarchivedRecord } from "./record-access";
 
 export function crmSharing(context: RepositoryContext) {
@@ -16,7 +16,7 @@ export function crmSharing(context: RepositoryContext) {
         { actorEntityId, level },
         {
           beforeChange: async () => {
-            await recordCrmActivity(
+            await recordActivity(
               ctx,
               { entityId, action: level ? "shared" : "unshared", changedFields: ["sharing"] },
               access,

@@ -1,4 +1,4 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { formatDueDate } from "@/lib/format/date";
 import { cn } from "cn";
 
@@ -16,21 +16,18 @@ export function DueDate({
     return <span className={cn("text-muted-foreground", className)}>{empty}</span>;
   const overdue = due.state === "overdue";
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <time
-          dateTime={value}
-          className={cn(
-            "whitespace-nowrap tabular-nums",
-            overdue && "font-medium text-destructive",
-            className,
-          )}
-        >
-          {due.label}
-          {overdue && <span className="sr-only">, overdue</span>}
-        </time>
-      </TooltipTrigger>
-      <TooltipContent>{overdue ? `Overdue · ${due.full}` : `Due ${due.full}`}</TooltipContent>
-    </Tooltip>
+    <ActionTooltip label={overdue ? `Overdue · ${due.full}` : `Due ${due.full}`}>
+      <time
+        dateTime={value}
+        className={cn(
+          "whitespace-nowrap tabular-nums",
+          overdue && "font-medium text-destructive",
+          className,
+        )}
+      >
+        {due.label}
+        {overdue && <span className="sr-only">, overdue</span>}
+      </time>
+    </ActionTooltip>
   );
 }

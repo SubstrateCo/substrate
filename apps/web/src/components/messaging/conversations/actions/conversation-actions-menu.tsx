@@ -3,6 +3,7 @@ import {
   type NotificationLevel,
 } from "@substrate/contracts/notifications/preferences";
 
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,7 +18,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDateTime } from "@/lib/format/date";
 import { levelLabels, muteLabels, type MuteChoice, type MuteState } from "@/lib/notifications/mute";
 import { Bell, BellOff, Crown, Ellipsis, Globe, LogOut, Trash2 } from "lucide-react";
@@ -57,21 +57,18 @@ export function ConversationActionsMenu({
   if (!hasActions) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Conversation actions"
-              onPointerEnter={onIntent}
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Conversation actions</TooltipContent>
-      </Tooltip>
+      <ActionTooltip label="Conversation actions">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Conversation actions"
+            onPointerEnter={onIntent}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
       <DropdownMenuContent align="end">
         {notifications && (
           <>

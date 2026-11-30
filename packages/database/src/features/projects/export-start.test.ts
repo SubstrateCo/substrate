@@ -117,7 +117,9 @@ test("export startup distinguishes authorized empty projects from denied project
   await alice.projects.revoke(project.entityId, f.bob);
   for (const role of ["admin", "owner"]) {
     await f.db.update(member).set({ role }).where(eq(member.id, "bob-a"));
-    expect((await bob.projects.exportStart(project.entityId)).firstPage).toEqual([]);
+    expect(await rejection(bob.projects.exportStart(project.entityId))).toBeInstanceOf(
+      AccessDeniedError,
+    );
   }
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "bob-a"));
   expect(await rejection(bob.projects.exportStart(project.entityId))).toBeInstanceOf(

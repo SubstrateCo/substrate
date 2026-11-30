@@ -1,4 +1,4 @@
-import { canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
+import { canJoin, canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
 
 import type { ReactNode } from "react";
 
@@ -129,7 +129,7 @@ function OpenConversationPane({
       }
       composer={
         <>
-          {!conversation.joined && leftNotice}
+          {canJoin(conversation) && leftNotice}
           {props.composer}
         </>
       }

@@ -7,15 +7,14 @@ import {
   type ReactNode,
 } from "react";
 
+import { IconAction } from "@/components/feedback/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageSheetContext,
   PageSheetSuspendedContext,
   usePageSheet,
 } from "@/components/layout/page-sheet-context";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
 import { X } from "lucide-react";
@@ -142,19 +141,12 @@ export function PageSheetHeader({ title, actions }: { title: ReactNode; actions?
           className="flex items-center gap-0.5 max-sm:[&_button]:size-11"
         >
           {actions}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Close ${sheet?.label.toLowerCase() ?? "record"}`}
-                onClick={sheet?.onClose}
-              >
-                <X aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Close {sheet?.label.toLowerCase() ?? "record"}</TooltipContent>
-          </Tooltip>
+          <IconAction
+            label={`Close ${sheet?.label.toLowerCase() ?? "record"}`}
+            onClick={sheet?.onClose}
+          >
+            <X aria-hidden />
+          </IconAction>
         </div>
       }
     />

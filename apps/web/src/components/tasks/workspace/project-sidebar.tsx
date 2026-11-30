@@ -8,6 +8,7 @@ import { SkeletonText } from "../../feedback/skeleton-text";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { IconAction } from "@/components/feedback/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
@@ -20,9 +21,10 @@ import { actionRow, RowAction, RowActions } from "@/components/layout/row-action
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { preferences } from "@/lib/device-preferences";
 import { listPhase } from "@/lib/resource-state";
 import { cn } from "cn";
 import { ChevronRight, Plus, RotateCcw } from "lucide-react";
@@ -55,13 +57,18 @@ export function ProjectSidebar({
   createButtonRef?: Ref<HTMLButtonElement>;
 }) {
   const phase = listPhase({ items: projects, loading, error });
+  const selected = [...projects, ...archivedProjects].find(
+    (project) => project.entityId === selectedId,
+  );
   return (
     <PageSidebar
       aria-label="Projects"
       mobileNavigation={
+        // The selected project names the bar, so the project needs no header row of its own.
         <MobileSectionNav
           label="Projects"
-          current="Projects"
+          current={selected?.name ?? "Projects"}
+          icon={selected && <ProjectIcon image={selected.image} />}
           items={[
             ...projects.map((project) => ({
               key: project.entityId,
@@ -78,21 +85,18 @@ export function ProjectSidebar({
               link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
             })),
           ]}
+          menuFooter={
+            <DropdownMenuItem onSelect={onCreate}>
+              <Plus aria-hidden="true" />
+              New project
+            </DropdownMenuItem>
+          }
           actions={
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  ref={createButtonRef}
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="New project"
-                  onClick={onCreate}
-                >
-                  <Plus aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>New project</TooltipContent>
-            </Tooltip>
+            !selected && (
+              <IconAction label="New project" ref={createButtonRef} onClick={onCreate}>
+                <Plus aria-hidden="true" />
+              </IconAction>
+            )
           }
         />
       }
@@ -100,20 +104,9 @@ export function ProjectSidebar({
       <PageSidebarHeader
         title="Projects"
         actions={
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={createButtonRef}
-                size="icon-sm"
-                variant="ghost"
-                aria-label="New project"
-                onClick={onCreate}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>New project</TooltipContent>
-          </Tooltip>
+          <IconAction label="New project" ref={createButtonRef} onClick={onCreate}>
+            <Plus aria-hidden="true" />
+          </IconAction>
         }
       />
       {phase.status === "error" ? null : (
@@ -190,14 +183,23 @@ function ArchivedProjects({
   projectLink: (id: string) => LinkProps;
 }) {
   const containsSelected = projects.some((project) => project.entityId === selectedId);
-  const [open, setOpen] = useState(containsSelected);
+  const [open, setOpen] = useState(
+    () => containsSelected || preferences.archivedProjectsOpen.read(),
+  );
   const [openedFor, setOpenedFor] = useState(containsSelected ? selectedId : undefined);
   if (containsSelected && openedFor !== selectedId) {
     setOpenedFor(selectedId);
     setOpen(true);
   } else if (!containsSelected && openedFor) setOpenedFor(undefined);
   return (
-    <Collapsible asChild open={open} onOpenChange={setOpen}>
+    <Collapsible
+      asChild
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        preferences.archivedProjectsOpen.write(next);
+      }}
+    >
       <section aria-label="Archived projects" className="group/archived flex flex-col gap-0.5">
         <Heading level={3} variant="inherit" className="flex h-7 items-center px-2">
           <CollapsibleTrigger asChild>

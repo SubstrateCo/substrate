@@ -4,6 +4,7 @@ import { layerSyntax } from "./layer-syntax.ts";
 
 const config: ArchitectureConfig = {
   ...fixtureConfig,
+  exceptions: [{ rule: "P5", files: ["db/resources.ts"], reason: "Dedicated cleanup boundary." }],
   rules: [
     {
       id: "R3",
@@ -38,6 +39,14 @@ const config: ArchitectureConfig = {
       message: "database parses input (`{match}`)",
       fix: "Accept typed values",
     },
+    {
+      id: "P5",
+      tag: "bypass",
+      layer: "database",
+      forbidCalls: ["*.requireResourceManagement"],
+      message: "feature uses organization cleanup (`{match}`)",
+      fix: "Use content access outside resource management",
+    },
   ],
 };
 const model = fixtureModel(config);
@@ -50,8 +59,23 @@ ruleTester.run("layer-syntax", layerSyntax(config, model), {
     { code: 'const note = "c.req.json()"; // await c.req.json()', filename: route },
     { code: "const body = await c.req.json();", filename: at("src/v1/tasks/service.ts") },
     { code: "const row = taskRow.parse(value);", filename: database },
+    { code: "await ctx.requireAccess(id, 'view');", filename: database },
+    {
+      code: "await ctx.requireResourceManagement(id, 'project');",
+      filename: at("db/resources.ts"),
+    },
   ],
   invalid: [
+    {
+      code: "await ctx.requireResourceManagement(id, 'project');",
+      filename: database,
+      errors: [
+        {
+          message:
+            "[P5] feature uses organization cleanup (`ctx.requireResourceManagement`). Use content access outside resource management.",
+        },
+      ],
+    },
     {
       code: "const body = await c.req.json();",
       filename: route,

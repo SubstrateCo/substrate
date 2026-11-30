@@ -1,7 +1,6 @@
 import {
   containerSharing,
   rootTypesWithSharing,
-  type ContainerSharing,
   type EntityType,
 } from "@substrate/contracts/access/entity-rules";
 
@@ -21,7 +20,6 @@ type ScopeExpression = Parameters<typeof permissionActorEntityId>[0];
 function typeList(types: readonly EntityType[]) {
   return sql.raw(types.length ? types.map((type) => `'${type}'`).join(", ") : "NULL");
 }
-const adminOwnedTypes = typeList(rootTypesWithSharing("admins", "members"));
 const memberEditedTypes = typeList(rootTypesWithSharing("members"));
 
 export function isMemberEdited(type: EntityType) {
@@ -71,19 +69,18 @@ export function withVisibility(scope: ActorScope, query: SQL) {
   return sql`${visibilityCte(scope)} ${query}`;
 }
 
-function roleReachesCondition(
+function memberReachesCondition(
   scope: ScopeExpression,
   entityId: SQLWrapper,
-  admin: boolean,
-  containerTypes: SQL,
+  minimum: PermissionLevel,
   type?: EntityType,
 ) {
-  return sql`(${organizationMemberCondition(scope, { admin })} AND EXISTS (
+  return sql`(${organizationMemberCondition(scope, { admin: minimum === "owner" })} AND EXISTS (
     SELECT 1 FROM ${entities} re
     JOIN ${entities} rc ON rc.organization_id = re.organization_id AND rc.entity_id = re.access_entity_id
       AND rc.deleted_at IS NULL
     WHERE re.organization_id = ${scope.organizationId} AND re.entity_id = ${entityId}
-      AND re.deleted_at IS NULL AND rc.entity_type IN (${containerTypes})
+      AND re.deleted_at IS NULL AND rc.entity_type IN (${memberEditedTypes})
       ${type ? sql`AND re.entity_type = ${type}` : sql``}
       AND ${entityAppsEnabled(scope.organizationId, sql`re.entity_type`)}
   ))`;
@@ -96,18 +93,11 @@ function readableFrom(
   minimum: PermissionLevel,
   type?: EntityType,
 ) {
-  const sharing: ContainerSharing[] = type
-    ? [containerSharing(type)]
-    : ["grants", "admins", "members"];
-  const branches: SQL[] = [];
-  if (sharing.includes("grants") || sharing.includes("admins"))
-    branches.push(
-      sql`${entityId} IN (SELECT entity_id FROM ${visible} WHERE level >= ${minimum}::permission_level)`,
-    );
-  if (sharing.includes("admins") || (sharing.includes("members") && minimum === "owner"))
-    branches.push(roleReachesCondition(scope, entityId, true, adminOwnedTypes, type));
-  if (sharing.includes("members") && minimum !== "owner")
-    branches.push(roleReachesCondition(scope, entityId, false, memberEditedTypes, type));
+  const branches: SQL[] = [
+    sql`${entityId} IN (SELECT entity_id FROM ${visible} WHERE level >= ${minimum}::permission_level)`,
+  ];
+  if (!type || isMemberEdited(type))
+    branches.push(memberReachesCondition(scope, entityId, minimum, type));
   return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
 }
 
@@ -142,8 +132,7 @@ export function entityReaders(organizationId: string | SQLWrapper, entityId: SQL
     JOIN ${entities} rc ON rc.organization_id = re.organization_id AND rc.entity_id = re.access_entity_id
       AND rc.deleted_at IS NULL
     WHERE ra.organization_id = ${organizationId} AND ra.type = 'human' AND ra.disabled_at IS NULL
-      AND ((rc.entity_type IN (${adminOwnedTypes}) AND ${adminRoleCondition(sql`rm.role`)})
-        OR rc.entity_type IN (${memberEditedTypes})
+      AND (rc.entity_type IN (${memberEditedTypes})
         OR EXISTS (SELECT 1 FROM ${entityGrants} rg WHERE rg.organization_id = rc.organization_id
           AND rg.entity_id = rc.entity_id AND rg.actor_entity_id = ra.entity_id))`;
 }
@@ -153,10 +142,9 @@ export function entityAccessLevel(
   entityId: SQLWrapper | string,
   { apps = true }: { apps?: boolean } = {},
 ) {
-  return sql`(SELECT CASE WHEN c.entity_type IN (${adminOwnedTypes})
-      AND ${organizationAdminCondition(scope)} THEN 'owner'::permission_level
-    WHEN c.entity_type IN (${memberEditedTypes})
-      THEN CASE WHEN ${organizationMemberCondition(scope, { admin: false })} THEN 'edit'::permission_level END
+  return sql`(SELECT CASE WHEN c.entity_type IN (${memberEditedTypes})
+      THEN CASE WHEN ${organizationAdminCondition(scope)} THEN 'owner'::permission_level
+        WHEN ${organizationMemberCondition(scope, { admin: false })} THEN 'edit'::permission_level END
     ELSE g.level END
     FROM ${entities} e
     JOIN ${entities} c ON c.organization_id = e.organization_id AND c.entity_id = e.access_entity_id

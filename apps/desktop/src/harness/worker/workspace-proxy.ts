@@ -5,10 +5,14 @@ import type {
   WorkspaceApiResult,
   WorkspaceApiProxy,
 } from "@substrate/contracts/agent-tools/mcp";
+import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
+import { mcpCredentialsSchema } from "@substrate/contracts/harness-runtime";
 
 import { workspaceRequestTimeoutMs } from "../mcp/request-limits.ts";
 
 const localToolTimeoutMs = 30_000;
+/** A token refresh can take a few round trips to the authorization server. */
+const credentialTimeoutMs = 60_000;
 
 export type WorkspaceApiResponse = { apiResponse: number } & (
   | { result: WorkspaceApiResult; error?: undefined }
@@ -18,19 +22,26 @@ export type LocalToolResponse = { localResponse: number } & (
   | { result: WorkspaceApiResult; error?: undefined }
   | { error: string }
 );
+export type CredentialResponse = { credentialResponse: number } & (
+  | { result: McpCredentials; error?: undefined }
+  | { error: string }
+);
 
-function outbound<Request>(post: (id: number, request: Request) => void, timeoutMs: number) {
+function outbound<Request, Result = WorkspaceApiResult>(
+  post: (id: number, request: Request) => void,
+  timeoutMs: number,
+) {
   let nextID = 0;
   const pending = new Map<
     number,
     {
-      resolve: (value: WorkspaceApiResult) => void;
+      resolve: (value: Result) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
     }
   >();
   const request = (value: Request) =>
-    new Promise<WorkspaceApiResult>((resolve, reject) => {
+    new Promise<Result>((resolve, reject) => {
       const id = ++nextID;
       const timer = setTimeout(() => {
         pending.delete(id);
@@ -41,7 +52,7 @@ function outbound<Request>(post: (id: number, request: Request) => void, timeout
     });
   return {
     request,
-    receive: (id: number, data: { result?: WorkspaceApiResult; error?: string }) => {
+    receive: (id: number, data: { result?: Result; error?: string }) => {
       const entry = pending.get(id);
       if (!entry) return;
       pending.delete(id);
@@ -85,6 +96,22 @@ export function createLocalToolProxy(
   return {
     request,
     receive: (data: LocalToolResponse) => proxy.receive(data.localResponse, data),
+    dispose: proxy.dispose,
+  };
+}
+
+/** Asks main for a connection's credentials from the vault. */
+export function createCredentialProxy(
+  postMessage: (message: { id: number; credential: McpCredentialRequest }) => void,
+) {
+  const proxy = outbound<McpCredentialRequest, McpCredentials>(
+    (id, credential) => postMessage({ id, credential }),
+    credentialTimeoutMs,
+  );
+  return {
+    request: async (request: McpCredentialRequest) =>
+      mcpCredentialsSchema.parse(await proxy.request(request)),
+    receive: (data: CredentialResponse) => proxy.receive(data.credentialResponse, data),
     dispose: proxy.dispose,
   };
 }

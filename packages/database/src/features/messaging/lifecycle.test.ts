@@ -25,6 +25,24 @@ const listed = async (userId: string, organizationId = f.orgA) =>
 
 const verified = f.verifyEmails;
 
+test("a public mention does not join the person, but adding them makes them a live member", async () => {
+  await verified();
+  const channel = await chat("alice").createConversation({
+    kind: "channel",
+    name: "agent-behavior",
+  });
+  await chat("alice").sendMessage(channel.id, `@[person:${f.bob}] add here`);
+  expect(await listed("bob")).toEqual([{ id: channel.id, joined: false }]);
+  expect(await chat("alice").addMembers(channel.id, ["bob@example.com"])).toEqual({ added: 1 });
+  expect(await listed("bob")).toEqual([{ id: channel.id, joined: true }]);
+  const [joined] = await chat("bob").listConversations();
+  expect(joined!.members.some((person) => person.userId === "bob")).toBe(true);
+  const sent = await chat("bob").sendMessage(channel.id, "I can participate");
+  expect(
+    (await chat("alice").listMessages(channel.id)).some((message) => message.id === sent.id),
+  ).toBe(true);
+});
+
 test("leaving a private conversation removes access until the owner adds the member back", async () => {
   await verified();
   const channel = await chat("alice").createConversation({
@@ -119,7 +137,9 @@ test("owners and admins of the owning organization manage conversations without 
     name: "secret",
     private: true,
   });
-  await chat("alice").addMembers(secret.id, ["outside@example.com"]);
+  expect(
+    await rejection(chat("alice").addMembers(secret.id, ["outside@example.com"])),
+  ).toBeInstanceOf(AccessDeniedError);
   await chat("bob").sendMessage(secret.id, "private words");
   expect(await listed("alice")).toEqual([]);
   expect(await rejection(chat("alice").listMessages(secret.id))).toBeInstanceOf(AccessDeniedError);
@@ -127,16 +147,18 @@ test("owners and admins of the owning organization manage conversations without 
     { id: secret.id, name: "secret", private: true, ownerName: "Bob" },
   ]);
   expect(await rejection(chat("bob").listManagedConversations())).toBeInstanceOf(AccessDeniedError);
-  expect(await chat("alice").addMembers(secret.id, ["alice@example.com"])).toEqual({ added: 0 });
+  expect(
+    await rejection(chat("alice").addMembers(secret.id, ["alice@example.com"])),
+  ).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(chat("alice").transferOwnership(secret.id, "alice"))).toBeInstanceOf(
-    ValidationError,
+    AccessDeniedError,
   );
   expect(await rejection(chat("alice").listMessages(secret.id))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(chat("outsider", f.orgB).deleteConversation(secret.id))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect(await rejection(chat("alice").transferOwnership(secret.id, "outsider"))).toBeInstanceOf(
-    ValidationError,
+    AccessDeniedError,
   );
   const [owned] = await f.db
     .select()
@@ -279,7 +301,7 @@ test("delete impact reads a managed conversation once and needs no second sessio
     });
   const { db, queries } = recordQueries();
   const admin = createMessagingService(db, { userId: "alice", organizationId: f.orgA });
-  expect(await admin.deleteImpact(secret.id)).toEqual({ linkedWork: 2 });
+  expect(await admin.deleteImpact(secret.id)).toEqual({ linkedWork: 0 });
   expect(queries.filter((query) => query.includes('from "messaging_conversations"'))).toHaveLength(
     1,
   );

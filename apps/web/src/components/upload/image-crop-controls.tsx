@@ -1,11 +1,9 @@
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 
-import type { ReactNode } from "react";
-
 import { SegmentedControl } from "../forms/segmented-control";
+import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 
 const sizingOptions = [
@@ -16,36 +14,6 @@ const sizingOptions = [
 const minZoom = 1;
 const maxZoom = 3;
 const zoomStep = 0.25;
-
-function ToolButton({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 export function ImageCropControls({
   kind,
@@ -66,13 +34,14 @@ export function ImageCropControls({
 }) {
   const zoomControl = (
     <div className="flex min-w-0 flex-1 basis-full items-center sm:basis-auto">
-      <ToolButton
+      <IconAction
+        type="button"
         label="Zoom out"
         disabled={zoom <= minZoom}
         onClick={() => onZoomChange(Math.max(minZoom, zoom - zoomStep))}
       >
         <ZoomOut aria-hidden="true" />
-      </ToolButton>
+      </IconAction>
       <Slider
         aria-label="Zoom"
         className="mx-2 min-w-0 flex-1"
@@ -82,13 +51,14 @@ export function ImageCropControls({
         value={[zoom]}
         onValueChange={(values) => onZoomChange(values[0]!)}
       />
-      <ToolButton
+      <IconAction
+        type="button"
         label="Zoom in"
         disabled={zoom >= maxZoom}
         onClick={() => onZoomChange(Math.min(maxZoom, zoom + zoomStep))}
       >
         <ZoomIn aria-hidden="true" />
-      </ToolButton>
+      </IconAction>
     </div>
   );
   return (
@@ -107,12 +77,12 @@ export function ImageCropControls({
           zoomControl
         )}
         <div className="ml-auto flex items-center gap-0.5 pl-2">
-          <ToolButton label="Rotate left" onClick={() => onRotate(-90)}>
+          <IconAction type="button" label="Rotate left" onClick={() => onRotate(-90)}>
             <RotateCcw aria-hidden="true" />
-          </ToolButton>
-          <ToolButton label="Rotate right" onClick={() => onRotate(90)}>
+          </IconAction>
+          <IconAction type="button" label="Rotate right" onClick={() => onRotate(90)}>
             <RotateCw aria-hidden="true" />
-          </ToolButton>
+          </IconAction>
           <Button type="button" variant="ghost" size="sm" onClick={onReset}>
             Reset
           </Button>

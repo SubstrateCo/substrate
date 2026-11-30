@@ -15,10 +15,12 @@ async function archivedState(projectEntityId: string) {
   return row!;
 }
 
-test("project owners and organization admins archive and restore; editors and outsiders cannot", async () => {
+test("project owners archive and restore; uninvited admins, editors and outsiders cannot", async () => {
   const alice = f.forActor(f.alice);
   const bob = f.forActor(f.bob);
   const owned = await bob.projects.create({ name: "Bob's" });
+  expect(await rejection(alice.projects.archive(owned.entityId))).toBeInstanceOf(AccessDeniedError);
+  await bob.projects.share(owned.entityId, f.alice, "owner");
   await alice.projects.archive(owned.entityId);
   expect(await archivedState(owned.entityId)).toMatchObject({ by: f.alice });
   expect((await archivedState(owned.entityId)).at).toBeInstanceOf(Date);

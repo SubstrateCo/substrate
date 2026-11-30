@@ -2,16 +2,17 @@ import type { CrmWrite } from "@substrate/contracts/crm/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireAppsEnabled } from "../../core/apps/access";
+import { contactArchivedAt } from "../../core/contacts/archive";
 import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { relatedPair } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { recordActivity } from "../activity/record-activity";
 import { taskRepository } from "../tasks/repository";
 import { tasks } from "../tasks/tasks.schema";
-import { recordCrmActivity } from "./activity/activity";
-import { crmAccounts, crmContactProfiles, crmDeals } from "./schema";
+import { crmAccounts, crmDeals } from "./schema";
 import { and, asc, eq, notInArray, or } from "drizzle-orm";
 
 type Input = Extract<CrmWrite, { action: "createFollowUp" }>;
@@ -80,16 +81,7 @@ export async function createFollowUp(
         if (!interaction) throw new AccessDeniedError();
         contactId = interaction.contactEntityId;
       }
-      const [row] = await ctx.db
-        .select({ archivedAt: crmContactProfiles.archivedAt })
-        .from(crmContactProfiles)
-        .where(
-          and(
-            eq(crmContactProfiles.organizationId, scope.organizationId),
-            eq(crmContactProfiles.contactEntityId, contactId),
-          ),
-        );
-      archived = !!row?.archivedAt;
+      archived = !!(await contactArchivedAt(ctx, contactId));
       activityEntityId = contactId;
     }
     if (archived) throw new ValidationError("Restore the CRM record first.");
@@ -105,7 +97,7 @@ export async function createFollowUp(
       audience: realtimeKeys.entity(scope.organizationId, input.entityId),
       domain: "context",
     });
-    await recordCrmActivity(ctx, {
+    await recordActivity(ctx, {
       entityId: activityEntityId,
       action: "follow_up_created",
       relatedEntityId: task.entityId,

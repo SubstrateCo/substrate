@@ -18,13 +18,15 @@ import { useFirstPageOnLeave } from "@/queries/first-page";
 
 export function NotificationGroupEvents({
   groupKey,
+  kinds,
   onOpen,
 }: {
   groupKey: string;
+  kinds?: string;
   onOpen: (item: Notification, event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const options = notificationGroupEventsOptions(organizationId, groupKey);
+  const options = notificationGroupEventsOptions(organizationId, groupKey, kinds);
   const events = useInfiniteQuery(options);
   useFirstPageOnLeave(options.queryKey);
   const apps = useOrganizationApps();

@@ -58,9 +58,10 @@ export default defineConfig(({ mode }) => {
           description: "Messages, tasks, agents and CRM in one workspace.",
           start_url: "/messages",
           scope: "/",
-          display: "standalone",
-          theme_color: "#195daa",
-          background_color: "#ffffff",
+          display: "fullscreen",
+          // The light page background. The page sets theme-color to the active theme once it loads.
+          theme_color: "#f6f7f8",
+          background_color: "#f6f7f8",
           icons: [
             { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
             { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },

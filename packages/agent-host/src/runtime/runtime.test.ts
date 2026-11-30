@@ -122,13 +122,15 @@ test("a message the owner can no longer see is dropped at start and runs no turn
   expect(f.turns()).toEqual([]);
 });
 
-test("the agent's stored MCP servers are sent with the open command", async () => {
+test("only the agent's MCP connections are sent with the open command", async () => {
   const f = await started();
   const server = { id: "files", name: "Files", transport: "stdio" as const, command: "files-mcp" };
-  await f.store.mcpServers.save(organizationId, agentId, server, 0);
+  await f.store.mcpConnections.save(organizationId, server, 5);
+  await f.store.mcpConnections.save(organizationId, { ...server, id: "unused", name: "Unused" }, 6);
+  await f.store.mcpConnections.setAgent(organizationId, agentId, "files", true, 7);
   await f.message();
   expect(f.commands.find((command) => command.type === "open")).toMatchObject({
-    mcpServers: [{ id: "files", command: "files-mcp" }],
+    mcpServers: [{ id: "files", command: "files-mcp", revision: 5 }],
   });
 });
 

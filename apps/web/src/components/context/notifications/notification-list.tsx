@@ -1,9 +1,8 @@
-import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
-
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useState, type MouseEvent } from "react";
 
+import { notificationFilterInput, type NotificationFilters } from "./notification-filters";
 import { NotificationGroupEvents } from "./notification-group-events";
 import { notificationPresentation, showsNotification } from "./notification-presentation";
 import { NotificationList as NotificationListView } from "@/components/context/notifications/notification-list-view";
@@ -13,6 +12,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { resourceState } from "@/lib/resource-state";
 import {
   notificationGroupsOptions,
+  notificationUnreadOptions,
   type GroupRead,
   type NotificationGroup,
 } from "@/queries/context/notification-groups";
@@ -34,11 +34,13 @@ function firstOccurrenceOfEachGroup(
 
 export function NotificationList({ onClose }: { onClose?: () => void }) {
   const { organizationId } = useWorkspaceScope();
-  const [filter, setFilter] = useState<NotificationFilter>("all");
+  const [filters, setFilters] = useState<NotificationFilters>({});
+  const { filter, kinds } = notificationFilterInput(filters);
   const apps = useOrganizationApps();
-  const feed = useInfiniteQuery(notificationGroupsOptions(organizationId, filter));
-  useFirstPageOnLeave(notificationGroupsOptions(organizationId, "all").queryKey);
-  useFirstPageOnLeave(notificationGroupsOptions(organizationId, "unread").queryKey);
+  const options = notificationGroupsOptions(organizationId, filter, kinds);
+  const feed = useInfiniteQuery(options);
+  const unread = useQuery(notificationUnreadOptions(organizationId));
+  useFirstPageOnLeave(options.queryKey);
   const resource = resourceState(feed);
   const read = useReadNotifications(organizationId);
   const markRead = (target: GroupRead) =>
@@ -67,11 +69,12 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       items={items}
       loading={feed.isPending}
       error={feed.error}
-      filter={filter}
-      onFilter={setFilter}
+      filters={filters}
+      onFilters={setFilters}
+      hasUnread={unread.data?.unread === true}
       paging={{
         hasMore: feed.hasNextPage,
-        loading: feed.isFetchingNextPage,
+        loading: feed.isFetching,
         onMore: () => {
           if (!feed.isFetching) void feed.fetchNextPage();
         },
@@ -84,6 +87,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       renderEvents={(item) => (
         <NotificationGroupEvents
           groupKey={item.id}
+          kinds={kinds}
           onOpen={(_eventItem, event) => open(item.id, event)}
         />
       )}

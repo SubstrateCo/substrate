@@ -7,7 +7,7 @@ import { linkRepository } from "../../../core/links/repository";
 import type { EntityAccess, RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { presentInteraction } from "../../crm/activity/actor-views";
-import { crmAccounts, crmAffiliations, crmContactProfiles } from "../../crm/schema";
+import { crmAccounts, crmAffiliations } from "../../crm/schema";
 import { visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { messageEntityReferences } from "../schema";
@@ -90,7 +90,7 @@ async function readableSource(context: RepositoryContext, entityId: string) {
 export async function interactionRecordDetail(context: RepositoryContext, entityId: string) {
   const { interaction: record, contact: access } = await requireInteraction(context, entityId);
   const [contact] = await context.db
-    .select({ name: contacts.displayName })
+    .select({ name: contacts.displayName, archivedAt: contacts.archivedAt })
     .from(contacts)
     .where(
       and(
@@ -99,19 +99,10 @@ export async function interactionRecordDetail(context: RepositoryContext, entity
       ),
     );
   if (!contact) throw new AccessDeniedError();
-  const [profile] = await context.db
-    .select({ archivedAt: crmContactProfiles.archivedAt })
-    .from(crmContactProfiles)
-    .where(
-      and(
-        eq(crmContactProfiles.organizationId, context.scope.organizationId),
-        eq(crmContactProfiles.contactEntityId, record.contactEntityId),
-      ),
-    );
   return {
     interaction: await presentInteraction(context, { ...record, contactName: contact.name }),
     level: access.level,
-    archived: !!profile?.archivedAt,
+    archived: !!contact.archivedAt,
     links: await linkedRecords(context, entityId),
     source: await readableSource(context, entityId),
   };

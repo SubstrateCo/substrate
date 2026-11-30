@@ -4,6 +4,7 @@ import { useId } from "react";
 
 import { ProviderIcon } from "../provider-icon";
 import { CalendarColumnHeader, CalendarRow, type CalendarRowActions } from "./calendar-row";
+import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PendingButton } from "@/components/feedback/pending-button";
@@ -15,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
 import { Ellipsis, Plus, RefreshCw, RotateCcw, TriangleAlert, Unlink } from "lucide-react";
 
@@ -90,16 +90,13 @@ export function CalendarAccountCard({
             Add calendars
           </Button>
           <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${name}`}>
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent>More actions</TooltipContent>
-            </Tooltip>
+            <ActionTooltip label="More actions">
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${name}`}>
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+            </ActionTooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuItem
                 variant="destructive"
