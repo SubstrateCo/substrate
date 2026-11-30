@@ -1,6 +1,11 @@
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  partialMatchKey,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { invalidateWorkLabels, staleSearches } from "../context/mutations";
 import { queryKeys } from "../keys";
@@ -86,13 +91,48 @@ export function useTaskUpdate(organizationId: string, projectEntityId: string) {
 
 export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id: string) {
   const organizationId = input.organizationId;
+  if (input.action === "deleteTask")
+    client.setQueryData<ProjectData>(
+      queryKeys.project(organizationId, input.projectEntityId),
+      (detail) => {
+        if (!detail) return detail;
+        const removed = new Set([input.taskEntityId]);
+        let size: number;
+        do {
+          size = removed.size;
+          for (const task of detail.tasks)
+            if (task.parentTaskEntityId && removed.has(task.parentTaskEntityId))
+              removed.add(task.entityId);
+        } while (removed.size !== size);
+        return {
+          ...detail,
+          tasks: detail.tasks.filter((task) => !removed.has(task.entityId)),
+          links: detail.links.filter(
+            (link) =>
+              !(link.source && removed.has(link.source.entityId)) &&
+              !(link.target && removed.has(link.target.entityId)),
+          ),
+        };
+      },
+    );
   if (
     input.action === "deleteProject" ||
     input.action === "deleteTask" ||
     input.action === "moveTask"
   )
     return Promise.all([
-      client.resetQueries({ queryKey: queryKeys.tasks(organizationId) }),
+      ...(input.action === "deleteTask"
+        ? [
+            client.invalidateQueries({ queryKey: queryKeys.projects(organizationId) }),
+            client.invalidateQueries({ queryKey: queryKeys.projectDetails(organizationId) }),
+            client.resetQueries({
+              queryKey: queryKeys.tasks(organizationId),
+              predicate: (query) =>
+                !partialMatchKey(query.queryKey, queryKeys.projects(organizationId)) &&
+                !partialMatchKey(query.queryKey, queryKeys.projectDetails(organizationId)),
+            }),
+          ]
+        : [client.resetQueries({ queryKey: queryKeys.tasks(organizationId) })]),
       client.resetQueries({ queryKey: queryKeys.messaging(organizationId) }),
       client.resetQueries({ queryKey: queryKeys.related(organizationId) }),
       client.resetQueries({ queryKey: queryKeys.activity(organizationId) }),

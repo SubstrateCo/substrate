@@ -50,8 +50,8 @@ test("archive and restore refresh project lists, details, discussions, backlinks
   }
 });
 
-test("task deletion and moves clear cached work and references without touching another organization", async () => {
-  for (const action of ["deleteProject", "deleteTask", "moveTask"] as const) {
+test("project deletion and task moves clear cached work and references without touching another organization", async () => {
+  for (const action of ["deleteProject", "moveTask"] as const) {
     const client = new QueryClient();
     const keys = [
       queryKeys.project("org", "source"),
@@ -88,6 +88,85 @@ test("task deletion and moves clear cached work and references without touching 
     } finally {
       client.clear();
     }
+  }
+});
+
+test("task deletion preserves projects while removing its subtree and clearing private references", async () => {
+  const client = new QueryClient();
+  const projectKey = queryKeys.project("org", "source");
+  const projectsKey = queryKeys.projects("org");
+  const otherKey = queryKeys.project("org", "other");
+  const foreignKey = queryKeys.project("foreign", "source");
+  const task = (entityId: string, parentTaskEntityId: string | null) => ({
+    entityId,
+    parentTaskEntityId,
+  });
+  const detail = {
+    project: { entityId: "source", name: "Keep visible" },
+    tasks: [
+      task("grandchild", "child"),
+      task("child", taskId),
+      task(taskId, null),
+      task("keep", null),
+    ],
+    links: [
+      { id: "deleted", source: { entityId: "child" }, target: { entityId: "keep" } },
+      { id: "kept", source: { entityId: "keep" }, target: null },
+    ],
+  };
+  const projects = [{ entityId: "source", name: "Keep visible" }];
+  client.setQueryData(projectKey, detail);
+  client.setQueryData(projectsKey, projects);
+  client.setQueryData(otherKey, { title: "Other project" });
+  client.setQueryData(foreignKey, { title: "Other organization" });
+  const references = [
+    queryKeys.taskAttachments("org", "source", taskId),
+    queryKeys.taskLocation("org", taskId),
+    queryKeys.messages("org", "discussion"),
+    queryKeys.related("org", taskId),
+    queryKeys.activity("org", taskId),
+    queryKeys.notifications("org"),
+    ...queryKeys.searches("org").map((key) => [...key, "deleted task"]),
+  ];
+  for (const key of references) client.setQueryData(key, { title: "Deleted task" });
+  const refetch = Promise.withResolvers<typeof detail>();
+  const read = () => refetch.promise;
+  const states: string[] = [];
+  const unsubscribe = new QueryObserver(client, {
+    queryKey: projectKey,
+    queryFn: () => read(),
+    staleTime: Infinity,
+  }).subscribe((result) => states.push(result.status));
+  try {
+    const refresh = invalidateTasksWrite(
+      client,
+      {
+        action: "deleteTask",
+        organizationId: "org",
+        projectEntityId: "source",
+        taskEntityId: taskId,
+      },
+      taskId,
+    );
+    expect(client.getQueryData(projectKey)).toEqual({
+      ...detail,
+      tasks: [task("keep", null)],
+      links: detail.links.slice(1),
+    });
+    expect(client.getQueryData(projectsKey)).toEqual(projects);
+    expect(client.getQueryData(otherKey)).toEqual({ title: "Other project" });
+    expect(client.getQueryState(projectKey)?.fetchStatus).toBe("fetching");
+    expect(client.getQueryState(projectKey)?.isInvalidated).toBe(true);
+    refetch.resolve({ ...detail, tasks: [task("keep", null)], links: detail.links.slice(1) });
+    await refresh;
+    for (const key of references) expect(client.getQueryData(key)).toBeUndefined();
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.every((status) => status === "success")).toBe(true);
+    expect(client.getQueryData(foreignKey)).toEqual({ title: "Other organization" });
+    expect(client.getQueryState(foreignKey)?.isInvalidated).toBe(false);
+  } finally {
+    unsubscribe();
+    client.clear();
   }
 });
 

@@ -41,21 +41,23 @@ export function TaskActions({ task }: { task: Task }) {
           onClose={close}
           onRestoreFocus={restoreFocus}
           onConfirm={() =>
-            remove.mutate(
-              {
+            void remove
+              .mutateAsync({
                 action: "deleteTask",
                 organizationId,
                 projectEntityId: task.projectEntityId,
                 taskEntityId: task.entityId,
-              },
-              {
-                onSuccess: () =>
-                  void navigate({
-                    to: "/tasks",
-                    search: { workspaceId: organizationId, projectId: task.projectEntityId },
-                  }),
-              },
-            )
+              })
+              .then(() =>
+                navigate({
+                  to: "/tasks",
+                  search: { workspaceId: organizationId, projectId: task.projectEntityId },
+                  resetScroll: false,
+                }),
+              )
+              .catch(() => {
+                // The confirmation dialog shows the mutation error.
+              })
           }
         />
       )}

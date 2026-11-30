@@ -61,7 +61,12 @@ test("move a task with its subtasks, follow its old link, change parent, and del
   await user.page.getByRole("button", { name: "Delete task", exact: true }).click();
   expect((await deleted).ok()).toBe(true);
   await expect(inspector).toHaveCount(0);
+  await expect.poll(() => new URL(user.page.url()).searchParams.get("taskId")).toBeNull();
+  await expect(
+    user.page.getByRole("button", { name: /^Not started: Destination parent/ }),
+  ).toBeVisible();
   await expect(user.page.getByRole("button", { name: /^Not started: Move parent/ })).toHaveCount(0);
+  await expect(user.page.getByRole("button", { name: /^Not started: Move child/ })).toHaveCount(0);
 });
 
 test("moving work to a private project removes it from another viewer’s open inspector", async ({
