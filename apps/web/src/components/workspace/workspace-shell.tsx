@@ -56,8 +56,6 @@ export function WorkspaceShell({
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
   };
   const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
-  const topApps = visibleApps.filter(({ id }) => id !== "agents");
-  const bottomApps = visibleApps.filter(({ id }) => id === "agents");
   return (
     <main
       data-workspace-shell
@@ -70,14 +68,11 @@ export function WorkspaceShell({
         >
           {switcher}
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
-            {topApps.map(({ id, ...app }) => (
+            {visibleApps.map(({ id, ...app }) => (
               <WorkspaceAppButton key={id} {...app} {...badges[id]} />
             ))}
             <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
               {updateIndicator}
-              {bottomApps.map(({ id, ...app }) => (
-                <WorkspaceAppButton key={id} {...app} {...badges[id]} />
-              ))}
               <WorkspaceAppButton {...notificationsApp} unread={hasUnreadNotifications} />
             </div>
           </div>

@@ -32,6 +32,13 @@ export const workspaceApps = [
     shortcut: "app.messages",
   },
   {
+    id: "agents",
+    label: "Agents",
+    icon: Bot,
+    to: "/agents",
+    shortcut: "app.agents",
+  },
+  {
     id: "tasks",
     label: "Tasks",
     icon: ListTodo,
@@ -61,13 +68,6 @@ export const workspaceApps = [
     icon: CalendarDays,
     to: "/calendar",
     shortcut: "app.calendar",
-  },
-  {
-    id: "agents",
-    label: "Agents",
-    icon: Bot,
-    to: "/agents",
-    shortcut: "app.agents",
   },
 ] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;
 
