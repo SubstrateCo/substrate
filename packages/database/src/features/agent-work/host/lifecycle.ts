@@ -7,6 +7,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
+import { reserveRoutineRun } from "../routines/limits";
 import { setSessionStatus } from "../sessions";
 import { recordTurnSources } from "../turn-sources";
 import { agentTurns } from "../turns.schema";
@@ -85,11 +86,44 @@ export async function startTurn(
       return { status: await statusOf(db, turn.id) };
     }
   }
-  if (turn.status === "assigned")
-    await fire(db, turn, "run", {
+  if (turn.status === "assigned") {
+    const started = await fire(db, turn, "run", {
       startedAt: turn.startedAt ?? now,
       leaseExpiresAt: leaseUntil(now),
     });
+    if (started && !turn.startedAt) {
+      const items = await db
+        .select({ id: agentWorkItems.id, sourceRef: agentWorkItems.sourceRef })
+        .from(agentWorkItems)
+        .where(
+          and(
+            eq(agentWorkItems.turnId, turn.id),
+            eq(agentWorkItems.status, "submitted"),
+            eq(agentWorkItems.source, "routine"),
+          ),
+        );
+      const ref = items[0]?.sourceRef;
+      if (ref?.source === "routine") {
+        const reserved = await reserveRoutineRun(
+          db,
+          ref.routineId,
+          turn.userAgentId,
+          ref.revision,
+          now,
+        );
+        if (!reserved) {
+          await fire(db, turn, "cancel", { startedAt: null, finishedAt: now, ...noLease });
+          await setItemStatus(
+            db,
+            items.map((item) => item.id),
+            "drop",
+            { reason: "routine_ended" },
+          );
+          await setSessionStatus(db, turn.sessionId, "rest", now);
+        }
+      }
+    }
+  }
   changed(db, turn);
   return { status: await statusOf(db, turn.id) };
 }

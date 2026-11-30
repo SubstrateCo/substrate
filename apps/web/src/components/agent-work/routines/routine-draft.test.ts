@@ -1,4 +1,4 @@
-import { routineErrors, type RoutineDraft } from "./routine-draft";
+import { routineErrors, routineWriteDraft, type RoutineDraft } from "./routine-draft";
 import { describe, expect, test } from "bun:test";
 
 const valid: RoutineDraft = {
@@ -37,5 +37,25 @@ describe("routine draft errors", () => {
     expect(routineErrors({ ...valid, timezone: "Mars/Olympus" })).toEqual({
       timezone: "Choose a time zone.",
     });
+  });
+});
+
+test("a duration resolves at save time while an existing deadline stays fixed", () => {
+  const now = Date.parse("2026-11-30T09:00:00Z");
+  expect(routineWriteDraft({ ...valid, expiresInDays: 37 }, now).expiresAt).toBe(
+    "2027-01-06T09:00:00.000Z",
+  );
+  const expiresAt = "2026-12-31T18:30:00.000Z";
+  expect(routineWriteDraft({ ...valid, expiresAt, maxRuns: 5 }, now)).toMatchObject({
+    expiresAt,
+    maxRuns: 5,
+  });
+});
+
+test("invalid duration, deadline, and run counts have field errors", () => {
+  expect(routineErrors({ ...valid, expiresInDays: 0, maxRuns: 1.5, expiresAt: "" })).toEqual({
+    expiresAt: "Choose an end date.",
+    maxRuns: "Enter a whole run count from 1 to 2,147,483,647.",
+    expiresInDays: "Enter a whole number of days from 1 to 365,000.",
   });
 });

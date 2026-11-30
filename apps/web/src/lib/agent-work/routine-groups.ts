@@ -1,14 +1,22 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-export type RoutineGroup = "needsYou" | "soon" | "later" | "paused";
-export type RoutineFilter = "all" | "needsYou" | "active" | "paused";
+export type RoutineGroup = "needsYou" | "soon" | "later" | "paused" | "ended";
+export type RoutineFilter = "all" | "needsYou" | "active" | "paused" | "ended";
 
 const day = 24 * 60 * 60 * 1000;
 
 export const needsApproval = (routine: Pick<AgentRoutineView, "revision" | "approvedRevision">) =>
   routine.approvedRevision !== routine.revision;
 
+export const routineEnded = (
+  routine: Pick<AgentRoutineView, "expiresAt" | "maxRuns" | "runsStarted">,
+  now: number,
+) =>
+  (routine.expiresAt !== null && Date.parse(routine.expiresAt) <= now) ||
+  (routine.maxRuns !== null && routine.runsStarted >= routine.maxRuns);
+
 function routineGroup(routine: AgentRoutineView, now: number): RoutineGroup {
+  if (routineEnded(routine, now)) return "ended";
   if (needsApproval(routine)) return "needsYou";
   if (!routine.enabled) return "paused";
   const next = routine.nextFireAt ? Date.parse(routine.nextFireAt) : Number.NaN;
@@ -16,10 +24,11 @@ function routineGroup(routine: AgentRoutineView, now: number): RoutineGroup {
 }
 
 const filterGroups: Record<RoutineFilter, readonly RoutineGroup[]> = {
-  all: ["needsYou", "soon", "later", "paused"],
+  all: ["needsYou", "soon", "later", "paused", "ended"],
   needsYou: ["needsYou"],
   active: ["soon", "later"],
   paused: ["paused"],
+  ended: ["ended"],
 };
 
 function byNextRun(a: AgentRoutineView, b: AgentRoutineView) {

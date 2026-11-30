@@ -17,7 +17,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { needsApproval } from "@/lib/agent-work/routine-groups";
+import { needsApproval, routineEnded } from "@/lib/agent-work/routine-groups";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { CalendarClock, Hand, Pencil, Trash2 } from "lucide-react";
 
@@ -40,14 +40,16 @@ export type RoutineRowActions = {
 
 export function RoutineRow({
   routine,
+  now,
   detail,
   onApprove,
   onEnabledChange,
   approvingId,
   togglingId,
   ...actions
-}: { routine: AgentRoutineView; detail?: ReactNode } & RoutineRowActions) {
-  if (needsApproval(routine))
+}: { routine: AgentRoutineView; now: number; detail?: ReactNode } & RoutineRowActions) {
+  const ended = routineEnded(routine, now);
+  if (!ended && needsApproval(routine))
     return (
       <RoutineRowLayout
         routine={routine}
@@ -70,20 +72,24 @@ export function RoutineRow({
         {...actions}
       />
     );
-  const next = nextRun(routine);
+  const next = ended ? undefined : nextRun(routine);
   return (
     <RoutineRowLayout
       routine={routine}
+      ended={ended}
       icon={<CalendarClock aria-hidden="true" className="text-muted-foreground" />}
+      tag={ended ? <Tag>Ended</Tag> : undefined}
       next={next && <ItemDescription title={next.title}>{next.text}</ItemDescription>}
       detail={detail}
       control={
-        <Switch
-          aria-label={`Run ${routine.name} on schedule`}
-          checked={routine.enabled}
-          disabled={togglingId === routine.id}
-          onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
-        />
+        ended ? null : (
+          <Switch
+            aria-label={`Run ${routine.name} on schedule`}
+            checked={routine.enabled}
+            disabled={togglingId === routine.id}
+            onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
+          />
+        )
       }
       {...actions}
     />
@@ -92,6 +98,7 @@ export function RoutineRow({
 
 function RoutineRowLayout({
   routine,
+  ended = false,
   icon,
   tag,
   next,
@@ -101,6 +108,7 @@ function RoutineRowLayout({
   onDelete,
 }: {
   routine: AgentRoutineView;
+  ended?: boolean;
   icon: ReactNode;
   tag?: ReactNode;
   next?: ReactNode;
@@ -123,6 +131,17 @@ function RoutineRowLayout({
               <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
             </ActionTooltip>
             {next}
+            {routine.expiresAt && (
+              <ItemDescription title={formatZonedDateTime(routine.expiresAt, routine.timezone)}>
+                {ended ? "Deadline" : "Ends"}{" "}
+                {formatZonedDateTime(routine.expiresAt, routine.timezone)}
+              </ItemDescription>
+            )}
+            {routine.maxRuns !== null && (
+              <ItemDescription>
+                {routine.runsStarted} of {routine.maxRuns} runs started
+              </ItemDescription>
+            )}
           </div>
           {detail}
         </ItemContent>

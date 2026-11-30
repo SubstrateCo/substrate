@@ -17,6 +17,7 @@ import { requirePlace } from "../place";
 import { agentRoutines } from "../routines.schema";
 import { agentSessions } from "../sessions.schema";
 import { agentWorkItems } from "../work-items.schema";
+import { limitedNextFire } from "./limits";
 import { nextOccurrence, validCron } from "./schedule";
 import { and, desc, eq } from "drizzle-orm";
 
@@ -31,6 +32,7 @@ const revisedFields = [
   "prompt",
   "cron",
   "timezone",
+  "maxRuns",
   "destinationConversationId",
   "destinationThreadId",
 ] as const;
@@ -53,6 +55,9 @@ export function routineView(row: RoutineRow): AgentRoutineView {
     },
     catchUp: row.catchUp,
     enabled: row.enabled,
+    expiresAt: iso(row.expiresAt),
+    maxRuns: row.maxRuns,
+    runsStarted: row.runsStarted,
     nextFireAt: iso(row.nextFireAt),
     lastFiredAt: iso(row.lastFiredAt),
     createdAt: row.createdAt.toISOString(),
@@ -129,6 +134,21 @@ export interface NewRoutine {
   timezone: string;
   enabled: boolean;
   destination: TurnPlace | null;
+  expiresAt?: string | null;
+  maxRuns?: number | null;
+}
+
+function checkLimits(input: { expiresAt?: string | null; maxRuns?: number | null }, now: Date) {
+  if (input.expiresAt != null) {
+    const cutoff = new Date(input.expiresAt);
+    if (!Number.isFinite(cutoff.getTime()) || cutoff <= now)
+      throw new ValidationError("Choose an expiration time in the future.");
+  }
+  if (
+    input.maxRuns != null &&
+    (!Number.isInteger(input.maxRuns) || input.maxRuns <= 0 || input.maxRuns > 2_147_483_647)
+  )
+    throw new ValidationError("Enter a run limit from 1 to 2,147,483,647.");
 }
 
 export async function createRoutine(
@@ -140,6 +160,12 @@ export async function createRoutine(
   now = new Date(),
 ) {
   checkSchedule(input.cron, input.timezone);
+  checkLimits(input, now);
+  const limits = {
+    expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+    maxRuns: input.maxRuns ?? null,
+    runsStarted: 0,
+  };
   const actor = await ensureUserAgentActor(db, { ...owner, userAgentId });
   const destination = await destinationOf(db, owner, userAgentId, input.destination);
   const [row] = await db
@@ -154,10 +180,11 @@ export async function createRoutine(
       cron: input.cron,
       timezone: input.timezone,
       enabled: input.enabled,
+      ...limits,
       approvedRevision: author === "owner" ? 1 : null,
       destinationConversationId: destination.conversationId,
       destinationThreadId: destination.threadId,
-      nextFireAt: nextOccurrence(input.cron, input.timezone, now),
+      nextFireAt: limitedNextFire(nextOccurrence(input.cron, input.timezone, now), limits, now),
       createdAt: now,
       updatedAt: now,
     })
@@ -173,8 +200,16 @@ export async function updateRoutine(
   author: RoutineAuthor,
   now = new Date(),
 ) {
-  const { destination: place, ...rest } = changes;
+  const { destination: place, expiresAt, ...rest } = changes;
+  checkLimits(
+    {
+      ...rest,
+      expiresAt: expiresAt === iso(routine.expiresAt) ? undefined : expiresAt,
+    },
+    now,
+  );
   const values: Partial<typeof agentRoutines.$inferInsert> = { ...rest };
+  if (expiresAt !== undefined) values.expiresAt = expiresAt === null ? null : new Date(expiresAt);
   if (place !== undefined) {
     const owner = { organizationId: routine.organizationId, userId: routine.ownerUserId };
     const target = await destinationOf(db, owner, routine.userAgentId, place);
@@ -184,9 +219,9 @@ export async function updateRoutine(
   const cron = values.cron ?? routine.cron;
   const timezone = values.timezone ?? routine.timezone;
   checkSchedule(cron, timezone);
-  const revised = revisedFields.some(
-    (field) => values[field] !== undefined && values[field] !== routine[field],
-  );
+  const revised =
+    (expiresAt !== undefined && iso(values.expiresAt ?? null) !== iso(routine.expiresAt)) ||
+    revisedFields.some((field) => values[field] !== undefined && values[field] !== routine[field]);
   const revision = revised ? routine.revision + 1 : routine.revision;
   const [row] = await db
     .update(agentRoutines)
@@ -194,7 +229,11 @@ export async function updateRoutine(
       ...values,
       revision,
       approvedRevision: author === "owner" ? revision : routine.approvedRevision,
-      nextFireAt: nextOccurrence(cron, timezone, now),
+      nextFireAt: limitedNextFire(
+        nextOccurrence(cron, timezone, now),
+        { ...routine, ...values },
+        now,
+      ),
       updatedAt: now,
     })
     .where(and(eq(agentRoutines.id, routine.id), eq(agentRoutines.revision, routine.revision)))
@@ -249,7 +288,11 @@ export async function approveRoutine(
     .update(agentRoutines)
     .set({
       approvedRevision: revision,
-      nextFireAt: nextOccurrence(routine.cron, routine.timezone, now),
+      nextFireAt: limitedNextFire(
+        nextOccurrence(routine.cron, routine.timezone, now),
+        routine,
+        now,
+      ),
       updatedAt: now,
     })
     .where(and(eq(agentRoutines.id, routine.id), eq(agentRoutines.revision, revision)))

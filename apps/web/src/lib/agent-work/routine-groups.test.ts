@@ -18,6 +18,9 @@ function routine(name: string, fields: Partial<AgentRoutineView> = {}): AgentRou
     destination: { conversationId: "dm", threadId: null },
     catchUp: "latest",
     enabled: true,
+    expiresAt: null,
+    maxRuns: null,
+    runsStarted: 0,
     nextFireAt: "2026-11-26T09:00:00Z",
     lastFiredAt: null,
     createdAt: "2026-11-01T00:00:00Z",
@@ -54,4 +57,16 @@ test("an unapproved routine needs the owner even while it is turned off", () => 
 test("the active filter keeps only routines that will run, and the search matches the prompt", () => {
   const groups = groupRoutines(all, { now, filter: "active", query: "DIGEST" });
   expect(groups).toEqual([{ group: "soon", routines: [soonLater] }]);
+});
+
+test("ended routines are separate from active, paused, and approval groups", () => {
+  const ended = [
+    routine("Expired", { expiresAt: new Date(now).toISOString(), approvedRevision: null }),
+    routine("All runs started", { maxRuns: 5, runsStarted: 5, enabled: false }),
+  ];
+  expect(groupRoutines(ended, { now })).toEqual([
+    { group: "ended", routines: [...ended].reverse() },
+  ]);
+  for (const filter of ["active", "paused", "needsYou"] as const)
+    expect(groupRoutines(ended, { now, filter })).toEqual([]);
 });

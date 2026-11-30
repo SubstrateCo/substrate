@@ -36,6 +36,9 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
     cron: row.cron,
     timezone: row.timezone,
     enabled: row.enabled,
+    expiresAt: iso(row.expiresAt),
+    maxRuns: row.maxRuns,
+    runsStarted: row.runsStarted,
     destination: {
       conversationId: row.destinationConversationId,
       threadId: row.destinationThreadId,

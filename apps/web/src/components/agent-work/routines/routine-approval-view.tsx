@@ -7,15 +7,25 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PaneState } from "@/components/feedback/pane-state";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { Tag } from "@/components/feedback/tag";
+import { Tag, type TagTone } from "@/components/feedback/tag";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RowAction } from "@/components/layout/row-actions";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
-import { needsApproval } from "@/lib/agent-work/routine-groups";
+import { useNow } from "@/hooks/use-now";
+import { needsApproval, routineEnded } from "@/lib/agent-work/routine-groups";
 import { formatZonedDateTime } from "@/lib/format/date";
-import { ArrowLeft, Check, Hand, Pencil, Trash2, TriangleAlert, Unlink } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarClock,
+  Check,
+  Hand,
+  Pencil,
+  Trash2,
+  TriangleAlert,
+  Unlink,
+} from "lucide-react";
 
 function nextRunLabel(routine: AgentRoutineView, pending: boolean) {
   if (pending) return "Waiting for approval";
@@ -41,6 +51,7 @@ export function RoutineApprovalView({
   onRetry: () => void;
   onShowAll?: () => void;
 } & RoutineRowActions) {
+  const now = useNow(true, 60_000);
   const back = onShowAll && (
     <Button type="button" variant="ghost" size="sm" onClick={onShowAll}>
       <ArrowLeft aria-hidden="true" />
@@ -62,22 +73,27 @@ export function RoutineApprovalView({
         action={back}
       />
     );
-  const pending = needsApproval(routine);
+  const ended = routineEnded(routine, now);
+  const pending = !ended && needsApproval(routine);
+  let statusLabel = "Approved";
+  let statusTone: TagTone = "success";
+  let StatusIcon = Check;
+  if (pending) {
+    statusLabel = "Needs your approval";
+    statusTone = "warning";
+    StatusIcon = Hand;
+  }
+  if (ended) {
+    statusLabel = "Ended";
+    statusTone = "default";
+    StatusIcon = CalendarClock;
+  }
   return (
     <section aria-label="Routine approval" className="grid min-w-0 gap-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
-          <Tag
-            tone={pending ? "warning" : "success"}
-            icon={
-              pending ? (
-                <Hand aria-hidden="true" className="size-3" />
-              ) : (
-                <Check aria-hidden="true" className="size-3" />
-              )
-            }
-          >
-            {pending ? "Needs your approval" : "Approved"}
+          <Tag tone={statusTone} icon={<StatusIcon aria-hidden="true" className="size-3" />}>
+            {statusLabel}
           </Tag>
           <Heading level={2} variant="record">
             {routine.name}
@@ -111,7 +127,7 @@ export function RoutineApprovalView({
           approving.
         </InlineNotice>
       )}
-      {!pending && (
+      {!pending && !ended && (
         <InlineNotice icon={Check}>This routine version is already approved.</InlineNotice>
       )}
       <RecordSection title="Instructions">
@@ -121,9 +137,19 @@ export function RoutineApprovalView({
         <PropertyList>
           <Property label="Frequency">{describeSchedule(routine.cron)}</Property>
           <Property label="Time zone">{routine.timezone}</Property>
-          <Property label="Next run">{nextRunLabel(routine, pending)}</Property>
+          <Property label="Next run">{ended ? "Ended" : nextRunLabel(routine, pending)}</Property>
+          <Property label="Ends">
+            {routine.expiresAt
+              ? formatZonedDateTime(routine.expiresAt, routine.timezone)
+              : "No deadline"}
+          </Property>
+          <Property label="Runs">
+            {routine.maxRuns !== null
+              ? `${routine.runsStarted} of ${routine.maxRuns} started`
+              : `${routine.runsStarted} started · No run limit`}
+          </Property>
           <Property label="Version">Revision {routine.revision}</Property>
-          {!pending && (
+          {!pending && !ended && (
             <Property label="Run on schedule">
               <Switch
                 aria-label={`Run ${routine.name} on schedule`}

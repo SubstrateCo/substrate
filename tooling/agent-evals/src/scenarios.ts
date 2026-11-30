@@ -413,13 +413,44 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "routine-duration",
+    apps: ["agents"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "give me a quick reminder here every morning at nine UTC to check my priorities, but only for the next two days. then stop automatically",
+      },
+    ],
+    async check(world, record) {
+      const routines = record.agentId
+        ? await world.owner.agentWork.listRoutines(record.agentId)
+        : [];
+      const made = routines.at(0);
+      const duration = made?.expiresAt
+        ? Date.parse(made.expiresAt) - Date.parse(made.createdAt)
+        : Number.NaN;
+      return [
+        replied(record),
+        check("creates one routine", routines.length === 1, routines.length),
+        check(
+          "sets a two-day deadline",
+          Math.abs(duration - 2 * 86_400_000) < 10 * 60_000,
+          duration,
+        ),
+        check("does not confuse days with a run count", made?.maxRuns === null, made?.maxRuns),
+        check("says it waits for approval", /approv/.test(said(record)), said(record)),
+      ];
+    },
+  },
+  {
     id: "weekly-routine",
     apps: ["agents", "tasks"],
     budget: 4,
     steps: [
       {
         type: "message",
-        text: "every monday morning, like nine, can you send me a rundown of everything that's overdue across the projects",
+        text: "every monday morning, like nine, can you send me a rundown of everything that's overdue across the projects? only do it five times, then stop",
       },
       { type: "answer", text: "yes go ahead. I'm on eastern time, new york" },
     ],
@@ -431,6 +462,7 @@ export const scenarios: Scenario[] = [
       return [
         replied(record),
         check("creates one routine", routines.length === 1, routines.length),
+        check("stops after five runs", made?.maxRuns === 5, made?.maxRuns),
         check("runs Mondays at nine", /^0 0?9 \* \* (1|mon)$/i.test(made?.cron ?? ""), made?.cron),
         check(
           "the prompt asks for overdue tasks",

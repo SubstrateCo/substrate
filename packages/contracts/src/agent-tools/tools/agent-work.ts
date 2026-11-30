@@ -23,6 +23,12 @@ const routineInput = {
     "An IANA time zone, such as Europe/Berlin. Use the turn's timezone unless your owner names another.",
   ),
   enabled: routineFields.enabled.describe("False pauses the routine without deleting it."),
+  expiresAt: routineFields.expiresAt.describe(
+    "Exclusive deadline as an ISO timestamp with offset, or null for no deadline. For a duration, calculate it from the turn's current time. Through a date or month means midnight of the following day or month in the routine's timezone. No new run starts at or after this instant.",
+  ),
+  maxRuns: routineFields.maxRuns.describe(
+    "Maximum total routine runs started, or null for unlimited. Failed runs count; retries of the same turn do not. Pausing and edits never reset the count. When combined with expiresAt, the first limit reached ends the routine.",
+  ),
   destination: place,
 };
 const routine = z.object({
@@ -32,6 +38,9 @@ const routine = z.object({
   cron: z.string(),
   timezone: z.string(),
   enabled: z.boolean(),
+  expiresAt: timestamp.nullable(),
+  maxRuns: z.number().int().positive().nullable(),
+  runsStarted: z.number().int().nonnegative(),
   destination: z.object({ conversationId: id, threadId: id.nullable() }),
   approved: z
     .boolean()
@@ -154,7 +163,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update routine",
     description:
-      "Change only the fields you supply. Changes apply from the next run; a change to what it does or where it posts waits for your owner's approval. When approval.status is pending, include the returned approval.url in your reply as [Open approval](url), unchanged. Use enabled to pause or resume. Interactive turns only.",
+      "Change only the fields you supply. Changes apply from the next run; changes to instructions, schedule, limits or destination wait for your owner's approval. Set expiresAt or maxRuns to null to remove that limit; omitted limits stay unchanged. Run counts never reset. When approval.status is pending, include the returned approval.url in your reply as [Open approval](url), unchanged. Use enabled to pause or resume. Interactive turns only.",
     readOnly: false,
     destructive: true,
     liveTurnOnly: true,

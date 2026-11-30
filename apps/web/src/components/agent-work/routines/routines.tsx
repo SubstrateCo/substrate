@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import { RoutineApprovalView } from "./routine-approval-view";
-import type { RoutineDraft } from "./routine-draft";
+import { routineWriteDraft, type RoutineDraft } from "./routine-draft";
 import { RoutineEditor } from "./routine-editor";
 import { RoutineListView } from "./routine-list-view";
 import type { RoutineRowActions } from "./routine-row";
@@ -64,14 +64,15 @@ export function Routines({
     close();
   };
   const save = (draft: RoutineDraft) => {
+    const fields = routineWriteDraft(draft);
     if (editing)
       actions.update.mutate(
-        { routineId: editing.id, changes: draft },
+        { routineId: editing.id, changes: fields },
         { onSuccess: onSaved("saved") },
       );
     else
       actions.create.mutate(
-        { agentId, destination: null, ...draft },
+        { agentId, destination: null, ...fields },
         { onSuccess: onSaved("created") },
       );
   };
@@ -143,6 +144,8 @@ export function Routines({
                   cron: editing.cron,
                   timezone: editing.timezone,
                   enabled: editing.enabled,
+                  expiresAt: editing.expiresAt,
+                  maxRuns: editing.maxRuns,
                 }
               : blank()
           }

@@ -1,4 +1,4 @@
-import { knownTimeZone } from "../timestamps.ts";
+import { knownTimeZone, utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
@@ -27,6 +27,8 @@ export const routineFields = {
   /** Null posts to the owner's direct conversation with the agent. */
   destination: z.strictObject({ conversationId: id, threadId: id.nullable() }).nullable(),
   enabled: z.boolean(),
+  expiresAt: utcTimestamp.nullable().optional(),
+  maxRuns: z.number().int().positive().max(2_147_483_647).nullable().optional(),
 };
 
 export const createRoutineInput = z.strictObject({ agentId: id, ...routineFields });
@@ -78,6 +80,9 @@ export interface AgentRoutineView {
   /** Missed ticks collapse to the latest one. */
   catchUp: "latest";
   enabled: boolean;
+  expiresAt: string | null;
+  maxRuns: number | null;
+  runsStarted: number;
   nextFireAt: string | null;
   lastFiredAt: string | null;
   createdAt: string;

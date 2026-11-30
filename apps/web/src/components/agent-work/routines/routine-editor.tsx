@@ -10,6 +10,7 @@ import {
   type RoutineDraft,
   type RoutineField,
 } from "./routine-draft";
+import { RoutineEndingFields } from "./routine-ending-fields";
 import {
   describeSchedule,
   parseSchedule,
@@ -36,7 +37,15 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
-const fieldOrder: readonly RoutineField[] = ["name", "prompt", "cron", "timezone"];
+const fieldOrder: readonly RoutineField[] = [
+  "name",
+  "prompt",
+  "cron",
+  "timezone",
+  "expiresAt",
+  "expiresInDays",
+  "maxRuns",
+];
 
 const frequencies = [
   { value: "daily", label: "Every day" },
@@ -185,6 +194,19 @@ export function RoutineEditor({
                 {fieldError("timezone")}
               </Field>
             }
+          />
+          <RoutineEndingFields
+            draft={draft}
+            errors={errors}
+            pending={pending}
+            fieldId={fieldId}
+            onChange={(changes) => {
+              if (changes.expiresAt !== undefined)
+                form.setFieldValue("expiresAt", changes.expiresAt);
+              if (changes.expiresInDays !== undefined)
+                form.setFieldValue("expiresInDays", changes.expiresInDays);
+              if (changes.maxRuns !== undefined) form.setFieldValue("maxRuns", changes.maxRuns);
+            }}
           />
         </FieldSet>
         <Field orientation="horizontal" className="items-center">

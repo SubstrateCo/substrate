@@ -185,3 +185,40 @@ test("a background turn manages helpers without waiting for approval", async () 
     status: "stopped",
   });
 });
+
+test("MCP routines create, preserve and clear ending limits without resetting runs", async () => {
+  const x = await liveAgent();
+  const expiresAt = new Date(Date.now() + 37 * 86_400_000).toISOString();
+  const created = await x.call(
+    "create_routine",
+    {
+      name: "Five digests",
+      prompt: "Summarize.",
+      cron: "0 9 * * *",
+      timezone: "UTC",
+      expiresAt,
+      maxRuns: 5,
+    },
+    x.main.context,
+  );
+  expect(created).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 0, approved: false });
+  const renamed = await x.call(
+    "update_routine",
+    {
+      routineId: created.routineId,
+      changes: { name: "Renamed" },
+    },
+    x.main.context,
+  );
+  expect(renamed).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 0 });
+  const cleared = await x.call(
+    "update_routine",
+    {
+      routineId: created.routineId,
+      changes: { expiresAt: null, maxRuns: null },
+    },
+    x.main.context,
+  );
+  expect(cleared).toMatchObject({ expiresAt: null, maxRuns: null, runsStarted: 0 });
+  expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([cleared]);
+});

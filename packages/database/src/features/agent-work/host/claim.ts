@@ -9,6 +9,8 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { claimableStatuses, setItemStatus, startingSources, type ItemRow } from "../items";
+import { agentRoutines } from "../routines.schema";
+import { runnableRoutine } from "../routines/limits";
 import { folderKey, setSessionStatus, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { agentTurns } from "../turns.schema";
@@ -183,6 +185,32 @@ export async function claimTurns(
       !rotation &&
       batch.some((item) => triggerRegistry[item.source].turnMode === "interactive");
     const recovery = batch.find((item) => item.sourceRef.source === "recovery");
+    const routineItem = batch.find((item) => item.sourceRef.source === "routine");
+    const ref = routineItem?.sourceRef;
+    const [runnable] =
+      ref?.source === "routine"
+        ? await db
+            .select({ id: agentRoutines.id })
+            .from(agentRoutines)
+            .where(
+              and(
+                eq(agentRoutines.id, ref.routineId),
+                eq(agentRoutines.userAgentId, group.session.userAgentId),
+                eq(agentRoutines.revision, ref.revision),
+                runnableRoutine(now),
+              ),
+            )
+        : [];
+    if (ref?.source === "routine" && !runnable) {
+      await setItemStatus(
+        db,
+        batch.filter((item) => item.source === "routine").map((item) => item.id),
+        "drop",
+        { reason: "routine_ended" },
+      );
+      effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+      continue;
+    }
     const [turn] = await db
       .insert(agentTurns)
       .values({

@@ -7,6 +7,7 @@ import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { ChevronDown } from "lucide-react";
 
 export function DateField({
+  id: providedId,
   label,
   name,
   value,
@@ -15,6 +16,7 @@ export function DateField({
   errors = [],
   onBlur,
 }: {
+  id?: string;
   label: string;
   name?: string;
   value: string;
@@ -23,7 +25,8 @@ export function DateField({
   errors?: ({ message?: string } | undefined)[];
   onBlur?: () => void;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = providedId ?? generatedId;
   const invalid = errors.length > 0;
   const hint = invalid ? undefined : description;
   let describedBy: string | undefined;

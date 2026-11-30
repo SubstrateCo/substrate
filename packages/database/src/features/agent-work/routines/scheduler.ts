@@ -3,8 +3,9 @@ import { commit, effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { admit } from "../admission/admission";
 import { agentRoutines } from "../routines.schema";
+import { limitedNextFire, runnableRoutine } from "./limits";
 import { dueOccurrence } from "./schedule";
-import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
 const routineFireLimit = 100;
 
@@ -19,10 +20,9 @@ export async function fireDueRoutines(
     .innerJoin(userAgents, eq(userAgents.id, agentRoutines.userAgentId))
     .where(
       and(
-        eq(agentRoutines.enabled, true),
+        runnableRoutine(now),
         isNotNull(agentRoutines.nextFireAt),
         lte(agentRoutines.nextFireAt, now),
-        sql`${agentRoutines.approvedRevision} = ${agentRoutines.revision}`,
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
       ),
@@ -66,7 +66,7 @@ export async function fireDueRoutines(
     for (const hint of hints) effectsFor(db).hint(hint);
     await db
       .update(agentRoutines)
-      .set({ lastFiredAt: occurrence, nextFireAt })
+      .set({ lastFiredAt: occurrence, nextFireAt: limitedNextFire(nextFireAt, routine, now) })
       .where(and(eq(agentRoutines.id, routine.id), eq(agentRoutines.revision, routine.revision)));
     fired += items.length;
   }

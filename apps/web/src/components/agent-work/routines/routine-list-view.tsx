@@ -26,6 +26,7 @@ const groupTitles: Record<RoutineGroup, string> = {
   soon: "Next 24 hours",
   later: "Later",
   paused: "Paused",
+  ended: "Ended",
 };
 
 const filterOptions = [
@@ -33,6 +34,7 @@ const filterOptions = [
   { value: "needsYou", label: "Needs you" },
   { value: "active", label: "Active" },
   { value: "paused", label: "Paused" },
+  { value: "ended", label: "Ended" },
 ] as const satisfies readonly { value: RoutineFilter; label: string }[];
 
 function NewRoutineButton({ onAdd }: { onAdd: () => void }) {
@@ -118,6 +120,7 @@ export function RoutineListView({
                         <RoutineRow
                           key={routine.id}
                           routine={routine}
+                          now={now}
                           detail={<ItemDescription>{routine.prompt}</ItemDescription>}
                           {...actions}
                         />

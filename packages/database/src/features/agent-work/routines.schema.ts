@@ -33,12 +33,19 @@ export const agentRoutines = pgTable(
     destinationThreadId: uuid("destination_thread_id"),
     catchUp: text("catch_up").$type<"latest">().notNull().default("latest"),
     enabled: boolean("enabled").notNull().default(true),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    maxRuns: integer("max_runs"),
+    runsStarted: integer("runs_started").notNull().default(0),
     nextFireAt: timestamp("next_fire_at", { withTimezone: true }),
     lastFiredAt: timestamp("last_fired_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    check(
+      "agent_routines_limits_check",
+      sql`${table.runsStarted} >= 0 AND (${table.maxRuns} IS NULL OR ${table.maxRuns} > 0)`,
+    ),
     ...agentWorkForeignKeys(table, "agent_routines"),
     foreignKey({
       name: "agent_routines_destination_conversation_fk",

@@ -10,7 +10,7 @@ import type { DatabaseExecutor } from "../core/executor";
 import type { ResolvedDeviceIdentity } from "../core/session/device";
 import { claimTurns, type ClaimOptions } from "../features/agent-work/host/claim";
 import { ensureSession, type EnsureSessionInput } from "../features/agent-work/sessions";
-import { agentTurns, agentWorkItems, userAgents } from "../schema";
+import { agentRoutines, agentTurns, agentWorkItems, userAgents } from "../schema";
 import { agentWorkFixture } from "./agent-work";
 import { ownedAgent } from "./agents";
 import type { setupDatabase } from "./database";
@@ -58,6 +58,24 @@ export async function hostFixture(f: Fixture) {
   ) => {
     const source: InboxSource = sourceRef.source;
     const availableAt = options.availableAt ?? new Date();
+    if (sourceRef.source === "routine")
+      await f.db
+        .insert(agentRoutines)
+        .values({
+          id: sourceRef.routineId,
+          organizationId: target.organizationId,
+          userAgentId: target.userAgentId,
+          agentActorEntityId: target.agentActorEntityId,
+          ownerUserId: target.ownerUserId,
+          name: "Test routine",
+          prompt: "Run",
+          cron: "* * * * *",
+          timezone: "UTC",
+          revision: sourceRef.revision,
+          approvedRevision: sourceRef.revision,
+          destinationConversationId: target.destinationConversationId ?? x.dm.id,
+        })
+        .onConflictDoNothing();
     const [row] = await f.db
       .insert(agentWorkItems)
       .values({
