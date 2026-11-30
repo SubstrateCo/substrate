@@ -13,6 +13,7 @@ import {
 } from "../../../core/contacts/interactions/participants";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
+import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { recordParticipantActivity } from "./interaction-activity";
 import { presentInteraction } from "./present";
 import { z } from "zod";
@@ -98,6 +99,7 @@ export function contextInteractionActions(context: RepositoryContext) {
     deleteInteraction(entityId: string) {
       return context.transaction(async (ctx) => {
         const previous = await contactInteractionRepository(ctx).softDelete(entityId);
+        await releaseDeletedRecords(ctx, [entityId]);
         await recordParticipantActivity(
           ctx,
           entityId,

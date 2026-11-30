@@ -1,21 +1,18 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
-import { messageEntityReferences } from "../../context/schema";
 import { messageAttachmentMetadata } from "../../files/metadata";
-import { messageAttachments } from "../../files/schema";
-import { notifications } from "../../notifications/schema";
 import { referenceChangeHints } from "../../realtime/routing";
 import { loadConversation } from "../access";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody } from "../policy";
-import { messagingMessages, messagingReactions } from "../schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { messagingMessages } from "../schema";
+import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
+import { and, eq, isNull } from "drizzle-orm";
 
 export function messageMutationOperations(
   db: DatabaseExecutor,
@@ -69,49 +66,9 @@ export function messageMutationOperations(
         changed.push(...replies);
       }
       const messageIds = changed.map(({ id }) => id);
-      const references = await tx
-        .select({
-          entityId: messageEntityReferences.entityId,
-          accessEntityId: entities.accessEntityId,
-          entityType: entities.entityType,
-        })
-        .from(messageEntityReferences)
-        .innerJoin(
-          entities,
-          and(
-            eq(entities.organizationId, messageEntityReferences.organizationId),
-            eq(entities.entityId, messageEntityReferences.entityId),
-          ),
-        )
-        .where(inArray(messageEntityReferences.messageId, messageIds));
-      const referenced = [...references];
-      await tx
-        .delete(messageEntityReferences)
-        .where(
-          and(
-            inArray(messageEntityReferences.messageId, messageIds),
-            eq(messageEntityReferences.purpose, "mention"),
-          ),
-        );
+      const referenced = await clearMessageMentions(tx, messageIds);
       if (deleting) {
-        await tx
-          .delete(messageAttachments)
-          .where(inArray(messageAttachments.messageId, messageIds));
-        await tx
-          .delete(messagingReactions)
-          .where(inArray(messagingReactions.messageId, messageIds));
-        const removed = await tx
-          .delete(notifications)
-          .where(inArray(notifications.messageId, messageIds))
-          .returning();
-        for (const notification of removed)
-          context.effects.hint({
-            audience: realtimeKeys.actor(
-              notification.organizationId,
-              notification.recipientActorEntityId,
-            ),
-            domain: "notifications",
-          });
+        await releaseDeletedMessages(tx, messageIds);
       } else {
         const { work } = await applyMessageEffects(context, scope, updated, conversation, {
           delivery: false,

@@ -22,6 +22,11 @@ export const projectIcon = z
   )
   .nullable();
 
+/** Where object storage keeps a picture. Each owner has one picture of each kind. */
+export function pictureObjectKey(purpose: PictureKind, owner: string) {
+  return `pictures/${purpose}/${encodeURIComponent(owner)}.webp`;
+}
+
 export function profilePicturePath(purpose: PictureKind, owner: string) {
   return `/api/v1/files/pictures/${purpose}/${encodeURIComponent(owner)}`;
 }

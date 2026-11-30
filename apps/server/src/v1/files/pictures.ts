@@ -1,5 +1,9 @@
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
-import { profilePicturePath, type PictureKind } from "@substrate/contracts/files/pictures";
+import {
+  pictureObjectKey,
+  profilePicturePath,
+  type PictureKind,
+} from "@substrate/contracts/files/pictures";
 import type { StorageScope } from "@substrate/database/storage";
 
 import { ServiceError, serviceResult } from "../../shared/service-result";
@@ -27,9 +31,6 @@ interface PictureDependencies {
   storage: Pick<ObjectStorage, "put" | "signDownload" | "read">;
   images: ImageCodec;
 }
-
-const objectKey = (purpose: PictureKind, owner: string) =>
-  `pictures/${purpose}/${encodeURIComponent(owner)}.webp`;
 
 export function createPictureService(deps: PictureDependencies) {
   function requireAccess(scope: StorageScope, purpose: PictureKind, ownerId?: string) {
@@ -62,7 +63,7 @@ export function createPictureService(deps: PictureDependencies) {
         let owner = scope.userId;
         if (purpose === "project-icon") owner = projectEntityId!;
         if (purpose === "organization-logo") owner = scope.organizationId!;
-        await deps.storage.put(objectKey(purpose, owner), bytes, "image/webp");
+        await deps.storage.put(pictureObjectKey(purpose, owner), bytes, "image/webp");
         return { url: `${profilePicturePath(purpose, owner)}?v=${crypto.randomUUID()}` };
       });
     },
@@ -71,7 +72,9 @@ export function createPictureService(deps: PictureDependencies) {
         if (!(await canRead(scope, purpose, owner)))
           throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");
         return {
-          url: await deps.storage.signDownload(objectKey(purpose, owner), { kind: "inline" }),
+          url: await deps.storage.signDownload(pictureObjectKey(purpose, owner), {
+            kind: "inline",
+          }),
         };
       });
     },
@@ -80,7 +83,9 @@ export function createPictureService(deps: PictureDependencies) {
         if (!(await canRead(scope, purpose, owner)))
           throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");
         try {
-          return { bytes: await deps.storage.read(objectKey(purpose, owner), MAX_FILE_BYTES) };
+          return {
+            bytes: await deps.storage.read(pictureObjectKey(purpose, owner), MAX_FILE_BYTES),
+          };
         } catch (error) {
           if (error instanceof ObjectNotFoundError)
             throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");

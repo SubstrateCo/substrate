@@ -32,6 +32,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSource } from "../context/source";
+import { releaseDeletedRecords } from "../resources/deleted-records";
 import { compileQuery, textArray } from "./query";
 import { readReferences, storedValues, writeReferences } from "./references";
 import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
@@ -664,6 +665,7 @@ function tableOperations(ctx: RepositoryContext) {
                 eq(entities.entityId, mutation.rowId),
               ),
             );
+          await releaseDeletedRecords(tx, [mutation.rowId]);
           await repo.audit(
             input.tableId,
             input.requestId,

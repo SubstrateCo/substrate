@@ -6,10 +6,11 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { requireUnarchived } from "../projects/archive";
 import { workHint } from "../realtime/routing";
+import { releaseDeletedRecords } from "../resources/deleted-records";
 import { liveTask } from "./access";
 import { taskHeader, taskHeaderOn } from "./record";
 import { tasks } from "./tasks.schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 async function taskSubtree(ctx: RepositoryContext, projectId: string, taskId: string) {
   return ctx.db.execute<{ entityId: string }>(sql`
@@ -55,7 +56,7 @@ export function taskLifecycle(context: RepositoryContext) {
           domain: "access",
         });
         ctx.effects.hint(workHint(scope.organizationId, projectId));
-        await tx
+        const deleted = await tx
           .update(entities)
           .set({ deletedAt: new Date(), updatedAt: new Date() })
           .where(
@@ -65,8 +66,14 @@ export function taskLifecycle(context: RepositoryContext) {
                 entities.entityId,
                 subtree.map((task) => task.entityId),
               ),
+              isNull(entities.deletedAt),
             ),
-          );
+          )
+          .returning({ entityId: entities.entityId });
+        await releaseDeletedRecords(
+          ctx,
+          deleted.map((row) => row.entityId),
+        );
       });
     },
     async move(

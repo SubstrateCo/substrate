@@ -10,6 +10,7 @@ import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { archiveDeal } from "../crm/lifecycle";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
+import { releaseDeletedRecords } from "./deleted-records";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -54,10 +55,10 @@ export function resourceRepository(context: RepositoryContext) {
             await archiveDeal(ctx, entity, input.action === "archive");
             break;
           case "table":
-          case "interface":
+          case "interface": {
             if (input.action !== "delete")
               throw new ValidationError("This resource does not support archiving.");
-            await ctx.db
+            const deleted = await ctx.db
               .update(entities)
               .set({ deletedAt: new Date(), updatedAt: new Date() })
               .where(
@@ -66,8 +67,14 @@ export function resourceRepository(context: RepositoryContext) {
                   eq(entities.accessEntityId, input.entityId),
                   isNull(entities.deletedAt),
                 ),
-              );
+              )
+              .returning({ entityId: entities.entityId });
+            await releaseDeletedRecords(
+              ctx,
+              deleted.map((row) => row.entityId),
+            );
             break;
+          }
         }
         ctx.effects.hint({
           audience: realtimeKeys.organization(ctx.scope.organizationId),
