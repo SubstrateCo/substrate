@@ -97,6 +97,44 @@ export const messagingTools = {
     input: z.object({ requestId, recordId: id }).strict(),
     output: z.object({ conversationId: id }),
   },
+  move_messages: {
+    agentOnly: true,
+    approval: "owner",
+    targets: [
+      { field: "messageIds[]", access: "message" },
+      { field: "threadId", access: "message" },
+    ],
+    title: "Move messages",
+    description:
+      'Move messages inside one conversation: into an existing thread (to "thread" with threadId), out of a thread to the top level (to "top_level"), or into a new thread that starts at the earliest message (to "new_thread"). Messages keep their author, time, reactions and files. Get message IDs from read_conversation and read_thread. All messages must be in the same place: the top level or one thread. A message that has replies cannot move into a thread; move its replies first. Messages never move to another conversation. Your owner approves each move before it runs.',
+    readOnly: false,
+    idempotent: true,
+    input: z
+      .object({
+        requestId,
+        messageIds: z
+          .array(id)
+          .min(1)
+          .max(100)
+          .describe("The messages to move, all from the top level or all from one thread."),
+        to: z.enum(["thread", "top_level", "new_thread"]),
+        threadId: id
+          .optional()
+          .describe(
+            'The root message ID of the thread to move into. Required when to is "thread"; leave it out otherwise.',
+          ),
+      })
+      .strict(),
+    output: z.object({
+      conversationId: id,
+      threadId: id
+        .nullable()
+        .describe(
+          "The root message ID of the thread the messages are in now; null at the top level.",
+        ),
+      messageIds: z.array(id),
+    }),
+  },
   reply: {
     agentOnly: true,
     publishes: [

@@ -101,6 +101,35 @@ function expectOverlayRecord(record: ProposalRecord | null, entityId: string) {
   });
 }
 
+describe("message moves", () => {
+  test("name each message and the thread, and hide what the owner cannot open", () => {
+    const target = proposalTarget(
+      call("move_messages", {
+        messageIds: [ids.question, ids.secretTask],
+        to: "thread",
+        threadId: ids.otherQuestion,
+      }),
+      lookups,
+    );
+    expect(target).toMatchObject({
+      type: "move_messages",
+      input: { to: "thread" },
+      messages: [{ access: "visible", label: "Can we ship Friday?" }, hidden],
+      thread: { access: "visible", label: "Elsewhere" },
+    });
+    expect(proposalTargetHidden(target)).toBe(true);
+  });
+
+  test("a move out of a thread names no thread", () => {
+    const target = proposalTarget(
+      call("move_messages", { messageIds: [ids.question], to: "top_level" }),
+      lookups,
+    );
+    expect(target).toMatchObject({ type: "move_messages", thread: null });
+    expect(proposalTargetHidden(target)).toBe(false);
+  });
+});
+
 describe("replies to another conversation", () => {
   test("name the conversation and thread with links", () => {
     const target = proposalTarget(

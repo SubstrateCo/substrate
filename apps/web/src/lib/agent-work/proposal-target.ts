@@ -37,6 +37,7 @@ export interface ProposalLookups {
 
 const typedInputs = {
   reply: mcpTools.reply.input.omit({ requestId: true }),
+  move_messages: mcpTools.move_messages.input.omit({ requestId: true }),
   create_task: mcpTools.create_task.input.omit({ requestId: true }),
   update_task: mcpTools.update_task.input.omit({ requestId: true }),
   delete_task: mcpTools.delete_task.input.omit({ requestId: true }),
@@ -79,6 +80,12 @@ export type ProposalTarget =
       type: "reply";
       input: Input<"reply">;
       conversation: ProposalRecord;
+      thread: ProposalRecord | null;
+    }
+  | {
+      type: "move_messages";
+      input: Input<"move_messages">;
+      messages: ProposalRecord[];
       thread: ProposalRecord | null;
     }
   | {
@@ -266,6 +273,8 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
   switch (target.type) {
     case "reply":
       return [target.conversation, target.thread];
+    case "move_messages":
+      return [...target.messages, target.thread];
     case "create_task":
       return [target.project, target.parentTask, target.sourceMessage, target.assignee];
     case "update_task":
@@ -332,6 +341,16 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         input: action.input,
         conversation,
         thread: threadId ? thread(threadId) : null,
+      };
+    }
+    case "move_messages": {
+      const { messageIds, threadId } = action.input;
+      const message = (id: string) => labelRecord(lookups, id, ["message"]);
+      return {
+        type: "move_messages",
+        input: action.input,
+        messages: messageIds.map(message),
+        thread: threadId ? message(threadId) : null,
       };
     }
     case "create_task": {

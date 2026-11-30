@@ -29,11 +29,12 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireProposalTargets } from "../../mcp/targets";
 import { requireMessage } from "../../messaging/access";
+import { messagePlaces, planMessageMove } from "../../messaging/messages/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
 import { requirePlace } from "../place";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 type Agent = Parameters<typeof serverToolHandlers>[2];
@@ -154,6 +155,12 @@ async function precheck(
     const { interaction } = await requireInteraction(ctx, entityId);
     const author = interaction.createdByActorEntityId;
     if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+  } else if (tool === "move_messages") {
+    await planMessageMove(
+      ctx,
+      identity,
+      mcpTools.move_messages.input.parse({ ...input, requestId }),
+    );
   } else if (tool === "delete_table_rows") {
     // Each row must belong to the named table.
     const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
@@ -171,7 +178,16 @@ export async function checkProposalAccess(
   if (Object.hasOwn(action.input, "requestId")) throw new ValidationError("Invalid proposal.");
   await requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp));
   await precheck(ctx, identity, tool, action.input);
-  return namedTargets(ctx, identity, namedUuids(action.input));
+  const basis = await namedTargets(ctx, identity, namedUuids(action.input));
+  // A move runs only while each message is still where the agent saw it.
+  if (tool === "move_messages") {
+    const { messageIds } = mcpTools.move_messages.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    basis.messages = await messagePlaces(ctx.db, messageIds);
+  }
+  return basis;
 }
 
 async function bindTarget(write: Promise<unknown[]>) {
@@ -215,10 +231,29 @@ function bindConversation(
   );
 }
 
+function bindMessage(ctx: RepositoryContext, id: string, threadId: string | null) {
+  return bindTarget(
+    ctx.db
+      .update(messagingMessages)
+      .set({ threadId: sql`${messagingMessages.threadId}` })
+      .where(
+        and(
+          eq(messagingMessages.id, id),
+          threadId === null
+            ? isNull(messagingMessages.threadId)
+            : eq(messagingMessages.threadId, threadId),
+        ),
+      )
+      .returning({ id: messagingMessages.id }),
+  );
+}
+
 async function bindTargets(ctx: RepositoryContext, basis: ProposalTargetBasis) {
   for (const [id, version] of Object.entries(basis.entities)) await bindWork(ctx, id, version);
   for (const [id, audience] of Object.entries(basis.conversations))
     await bindConversation(ctx, id, audience);
+  for (const [id, threadId] of Object.entries(basis.messages ?? {}))
+    await bindMessage(ctx, id, threadId);
 }
 
 const deletedResult = z.object({ deleted: z.literal(true) });
@@ -271,6 +306,15 @@ async function receiptFor(
         conversationId: posted.data[message.conversationId]!,
         threadId: posted.data[message.threadId] ?? null,
       };
+  }
+  if (tool === "move_messages") {
+    const moved = mcpTools.move_messages.output.parse(output);
+    return {
+      kind: "message",
+      id: moved.messageIds[0]!,
+      conversationId: moved.conversationId,
+      threadId: moved.threadId,
+    };
   }
   const { creates } = definition;
   const created = creates && fieldValues(output, creates.field)[0];

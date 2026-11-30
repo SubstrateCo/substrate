@@ -134,6 +134,20 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           </blockquote>
         </div>
       );
+    case "move_messages":
+      return (
+        <PreviewFields>
+          <Field label="Action">{moveActionLabels[target.input.to]}</Field>
+          {target.thread && <RecordField label="Thread" record={target.thread} kind="thread" />}
+          <Field label="Messages">
+            <div className="grid gap-1">
+              {target.messages.map((message, index) => (
+                <RecordName key={index} record={message} kind="message" />
+              ))}
+            </div>
+          </Field>
+        </PreviewFields>
+      );
     case "create_task":
       return (
         <PreviewFields>
@@ -296,6 +310,12 @@ function crmAccess(action: Extract<ProposalTarget, { action: unknown }>["action"
       : "Only if they can already open it";
   return undefined;
 }
+
+const moveActionLabels = {
+  thread: "Move messages into a thread",
+  top_level: "Move messages out of their thread",
+  new_thread: "Start a new thread with these messages; the earliest one starts it",
+};
 
 const projectActionLabels = {
   archive_project: "Archive a project and make its tasks read-only",

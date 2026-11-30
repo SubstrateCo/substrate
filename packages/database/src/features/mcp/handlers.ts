@@ -10,6 +10,7 @@ import { responsibleRecords } from "../context/records/responsible";
 import { attachReference, detachReference } from "../context/service";
 import { createAttachmentRepository } from "../files/repository";
 import { ensureDiscussion } from "../messaging/discussions";
+import { moveMessages } from "../messaging/messages/message-moves";
 import { taskRepository } from "../tasks/repository";
 import { mcpAgentWorkTools } from "./agent-work";
 import { mcpCalendarTools } from "./calendar";
@@ -172,6 +173,7 @@ export function serverToolHandlers(
     list_conversations: (value) => messaging.listConversations(value),
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
+    move_messages: (value) => moveMessages(ctx, identity, value),
     list_linked_messages: (value) => listLinkedMessages(ctx, identity, value),
     list_files: (value) => files.list(value),
     read_file: (value) => files.read(value),
