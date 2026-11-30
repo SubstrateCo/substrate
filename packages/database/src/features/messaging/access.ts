@@ -318,8 +318,8 @@ export function visibleConversationIds(
 }
 
 /**
- * An active person of the organization who can see the outer `messaging_conversations` row, as
- * mentions and the mention picker require. `entity` is the actor's entity row.
+ * An active person who can see the outer `messaging_conversations` row, in the viewer's
+ * organization or a live, approved conversation participant. `entity` is the actor's entity row.
  */
 export function mentionablePerson(
   db: DatabaseExecutor,
@@ -327,11 +327,25 @@ export function mentionablePerson(
   { actor = actors, entity = entities }: { actor?: typeof actors; entity?: typeof entities } = {},
 ) {
   return and(
-    eq(actor.organizationId, organizationId),
+    or(
+      eq(actor.organizationId, organizationId),
+      exists(
+        db
+          .select({ id: messagingParticipants.actorEntityId })
+          .from(messagingParticipants)
+          .where(
+            and(
+              eq(messagingParticipants.conversationId, messagingConversations.id),
+              eq(messagingParticipants.actorEntityId, actor.entityId),
+              liveApprovedParticipant(db),
+            ),
+          ),
+      ),
+    ),
     isNotNull(actor.userId),
     activeActorCondition(actor),
     isNull(entity.deletedAt),
-    visibleConversations(db, { userId: actor.userId, organizationId }),
+    visibleConversations(db, { userId: actor.userId, organizationId: actor.organizationId }),
   );
 }
 

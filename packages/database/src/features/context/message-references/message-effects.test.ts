@@ -248,7 +248,7 @@ for (const invalid of ["disabled", "deleted", "unverified", "removed", "hidden"]
 
 test("message, references and batched notifications all roll back with the caller transaction", async () => {
   const { chat, conversation, project } = await setup();
-  await chat.addMembers(conversation.id, ["bob@example.com", "outside@example.com"]);
+  await chat.addMembers(conversation.id, ["bob@example.com"]);
   const before = await chat.listMessages(conversation.id);
   expect(
     await rejection(

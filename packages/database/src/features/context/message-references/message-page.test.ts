@@ -223,7 +223,7 @@ test("page people resolve parsed tokens in sets and clear inactive, deleted and 
   expect(queries.filter((query) => /^(select|with)/i.test(query))).toHaveLength(6);
   expect(
     (await context("outsider", f.orgB).messagePage(rows.map((row) => row.id))).every(
-      (row) => row.people.length === 0 && row.links.length === 0,
+      (row) => row.people.length === 1 && row.people[0]?.id === f.bob && row.links.length === 0,
     ),
   ).toBe(true);
   expect(
@@ -233,13 +233,22 @@ test("page people resolve parsed tokens in sets and clear inactive, deleted and 
         "outsider",
         f.orgB,
       )
-    ).every((row) => row.people.length === 0 && row.links.length === 0),
+    ).every(
+      (row) => row.people.length === 1 && row.people[0]?.id === f.bob && row.links.length === 0,
+    ),
   ).toBe(true);
   await f.db
     .update(messagingMessages)
     .set({ body: `@[person:${f.bob}] @[person:${f.outsider}]` })
     .where(eq(messagingMessages.id, rows[0]!.id));
-  expect((await checkedPage([rows[0]!.id]))[0]!.people).toEqual([{ id: f.bob, name: "Bob" }]);
+  expect((await checkedPage([rows[0]!.id]))[0]!.people).toEqual([
+    { id: f.bob, name: "Bob" },
+    { id: f.outsider, name: "Outsider" },
+  ]);
+  await f.db
+    .update(messagingMessages)
+    .set({ body: `@[person:${f.bob}]` })
+    .where(eq(messagingMessages.id, rows[0]!.id));
   await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
   expect((await checkedPage([rows[0]!.id]))[0]!.people).toEqual([]);
   await f.db.update(actors).set({ disabledAt: null }).where(eq(actors.entityId, f.bob));

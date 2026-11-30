@@ -394,7 +394,7 @@ test("identifiers, versions and addresses are found by the same text or by any o
   expect(await ids("0f8a1b2c-3457")).toEqual([]);
 });
 
-test("person search filters conversation access before paging and keeps organization boundaries", async () => {
+test("person search filters conversation access before paging and includes only approved external members", async () => {
   await f.db.update(user).set({ emailVerified: true });
   const [excluded, caller] = [
     { id: f.alice, userId: "alice", email: "alice@example.com" },
@@ -419,9 +419,11 @@ test("person search filters conversation access before paging and keeps organiza
   await chat.addMembers(channel.id, ["outside@example.com"]);
   const first = await search();
   const second = await search(first[0]!.id);
-  expect(first.map((row) => row.id)).toEqual([excluded!.id]);
-  expect(second.map((row) => row.id)).toEqual([caller!.id]);
-  expect(await search(second[0]!.id)).toEqual([]);
+  const third = await search(second[0]!.id);
+  expect([...first, ...second, ...third].map((row) => row.id)).toEqual(
+    [excluded!.id, caller!.id, f.outsider].sort(),
+  );
+  expect(await search(third[0]!.id)).toEqual([]);
   const publicChannel = await chat.createConversation({ kind: "channel", name: "Everyone" });
   expect(
     (await context.search({ query: "", kind: "person", conversationId: publicChannel.id })).map(
