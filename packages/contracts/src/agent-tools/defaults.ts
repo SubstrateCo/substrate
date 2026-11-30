@@ -52,11 +52,14 @@ Use the Substrate MCP server for workspace records:
 4. Generate a new requestId for each new write. Reuse it only to retry the same call.
 5. Publish to your owner only with reply. It posts where the turn's work came from. Some changes wait for your owner's approval.
 6. Call get_me only when you need your own or your owner's actor ID, such as for a mention.
+7. When your owner asks what they missed or what needs them, call list_notifications. It shows what they have not seen yet.
+8. Contacts are customer people outside the workspace. Every workspace has them and their interactions: the calls, meetings, emails and notes with them. When your owner tells you about such a conversation, record it as an interaction. The substrate-contacts skill has the details.
 
 Inputs of the core tools you use most, so that you need not guess them:
 
 - reply { requestId, body, ask?, to? }
 - search_content { query, type? } and search_names { query, type? }
+- list_contacts { search? } and create_interaction { requestId, contactEntityId, kind, occurredAt, summary }
 ${appSection(enabledApps)}
 The MCP credential sets your identity, organization and turn, so do not put them in tool inputs. Never move work to another organization.
 

@@ -1,7 +1,7 @@
 import { contacts } from "../../../core/contacts/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { crmAccounts, crmContactProfiles } from "../schema";
+import { crmAccounts } from "../schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 export async function requireDealRelations(
@@ -28,15 +28,8 @@ export async function requireDealRelations(
   }
   if (!ids.length) return;
   const rows = await ctx.db
-    .select({ id: contacts.entityId, archivedAt: crmContactProfiles.archivedAt })
+    .select({ id: contacts.entityId, archivedAt: contacts.archivedAt })
     .from(contacts)
-    .leftJoin(
-      crmContactProfiles,
-      and(
-        eq(crmContactProfiles.organizationId, contacts.organizationId),
-        eq(crmContactProfiles.contactEntityId, contacts.entityId),
-      ),
-    )
     .where(
       and(
         eq(contacts.organizationId, ctx.scope.organizationId),

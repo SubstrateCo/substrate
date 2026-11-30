@@ -27,6 +27,12 @@ const interactionInput = z
     "The end must not precede the start.",
   );
 type InteractionInput = z.input<typeof interactionInput>;
+const interactionChanges = z.object({
+  summary: z.string().trim().min(1).max(10000).optional(),
+  kind: z.enum(["email", "meeting", "call", "message", "note", "other"]).optional(),
+  occurredAt: z.date().optional(),
+  endedAt: z.date().nullable().optional(),
+});
 const timelineCursor = z.object({ occurredAt: z.date(), entityId: z.uuid() });
 type TimelineOptions = { limit?: number; before?: z.input<typeof timelineCursor> };
 type CheckedInteraction = Awaited<ReturnType<typeof requireInteraction>>;
@@ -102,8 +108,13 @@ export function contactInteractionRepository(context: RepositoryContext) {
         .limit(pageSize(options.limit));
       return rows;
     },
-    async update(entityId: string, input: { summary: string }, checked?: CheckedInteraction) {
-      const value = parseInput(z.object({ summary: z.string().trim().min(1).max(10000) }), input);
+    /** Writes only the supplied fields. Callers check origin rules and the merged times. */
+    async update(
+      entityId: string,
+      input: z.input<typeof interactionChanges>,
+      checked?: CheckedInteraction,
+    ) {
+      const value = parseInput(interactionChanges, input);
       return context.transaction(async (ctx) => {
         const { interaction: existing } =
           checked?.interaction.entityId === entityId

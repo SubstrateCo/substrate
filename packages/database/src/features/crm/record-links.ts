@@ -1,12 +1,13 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { contacts } from "../../core/contacts/schema";
 import { linkRepository } from "../../core/links/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { contextTargetsOf } from "../context/target-page";
 import { archivedRecordMessage } from "./access/record-access";
 import { recordCrmActivity } from "./activity/activity";
-import { crmAccounts, crmContactProfiles, crmDeals } from "./schema";
+import { crmAccounts, crmDeals } from "./schema";
 import { and, eq } from "drizzle-orm";
 
 async function sourceAccess(ctx: RepositoryContext, entityId: string, edit: boolean) {
@@ -17,17 +18,15 @@ async function sourceAccess(ctx: RepositoryContext, entityId: string, edit: bool
   const type = access.entity.entityType;
   if (!(await contextTargetsOf(ctx, [entityId])).has(entityId)) throw new AccessDeniedError();
   if (edit) {
-    let table: typeof crmAccounts | typeof crmDeals | typeof crmContactProfiles =
-      crmContactProfiles;
+    let table: typeof crmAccounts | typeof crmDeals | typeof contacts = contacts;
     if (type === "account") table = crmAccounts;
     if (type === "deal") table = crmDeals;
-    const contact = type === "contact_interaction" ? access.entity.accessEntityId : entityId;
-    const column = "contactEntityId" in table ? table.contactEntityId : table.entityId;
-    const [record] = await ctx.db
+    const record = type === "contact_interaction" ? access.entity.accessEntityId : entityId;
+    const [row] = await ctx.db
       .select({ archivedAt: table.archivedAt })
       .from(table)
-      .where(and(eq(table.organizationId, ctx.scope.organizationId), eq(column, contact)));
-    if (record?.archivedAt) throw new ValidationError(archivedRecordMessage);
+      .where(and(eq(table.organizationId, ctx.scope.organizationId), eq(table.entityId, record)));
+    if (row?.archivedAt) throw new ValidationError(archivedRecordMessage);
   }
   return access;
 }

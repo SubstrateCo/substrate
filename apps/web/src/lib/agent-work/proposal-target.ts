@@ -48,7 +48,8 @@ const typedInputs = {
   share_project: mcpTools.share_project.input.omit({ requestId: true }),
   revoke_project_access: mcpTools.revoke_project_access.input.omit({ requestId: true }),
   archive_crm_record: mcpTools.archive_crm_record.input.omit({ requestId: true }),
-  delete_crm_interaction: mcpTools.delete_crm_interaction.input.omit({ requestId: true }),
+  archive_contact: mcpTools.archive_contact.input.omit({ requestId: true }),
+  delete_interaction: mcpTools.delete_interaction.input.omit({ requestId: true }),
   assign_crm_owner: mcpTools.assign_crm_owner.input.omit({ requestId: true }),
   share_crm_record: mcpTools.share_crm_record.input.omit({ requestId: true }),
   revoke_crm_access: mcpTools.revoke_crm_access.input.omit({ requestId: true }),
@@ -108,7 +109,8 @@ export type ProposalTarget =
     }
   | { type: "revoke_project_access"; project: ProposalRecord; person: ProposalRecord }
   | { type: "archive_crm_record"; input: Input<"archive_crm_record">; record: ProposalRecord }
-  | { type: "delete_crm_interaction"; interaction: ProposalRecord }
+  | { type: "archive_contact"; input: Input<"archive_contact">; record: ProposalRecord }
+  | { type: "delete_interaction"; interaction: ProposalRecord }
   | {
       type: CrmPersonTool;
       action: Extract<TypedAction, { tool: CrmPersonTool }>;
@@ -297,8 +299,9 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
     case "delete_project":
       return [target.project];
     case "archive_crm_record":
+    case "archive_contact":
       return [target.record];
-    case "delete_crm_interaction":
+    case "delete_interaction":
       return [target.interaction];
     case "assign_crm_owner":
     case "share_crm_record":
@@ -407,9 +410,15 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         input: action.input,
         record: labelRecord(lookups, action.input.entityId, [action.input.kind]),
       };
-    case "delete_crm_interaction":
+    case "archive_contact":
       return {
-        type: "delete_crm_interaction",
+        type: "archive_contact",
+        input: action.input,
+        record: labelRecord(lookups, action.input.entityId, ["contact"]),
+      };
+    case "delete_interaction":
+      return {
+        type: "delete_interaction",
         interaction: labelRecord(lookups, action.input.entityId, ["contact_interaction"]),
       };
     case "assign_crm_owner":

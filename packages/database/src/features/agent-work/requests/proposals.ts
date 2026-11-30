@@ -145,8 +145,8 @@ async function precheck(
     await ctx.requireAccess(projectId, "owner", { type: "project" });
     if (!(await projectRepository(ctx).get(projectId)).archivedAt)
       throw new ValidationError("Archive the project first.");
-  } else if (tool === "delete_crm_interaction") {
-    const { entityId } = mcpTools.delete_crm_interaction.input.parse({ ...input, requestId });
+  } else if (tool === "delete_interaction") {
+    const { entityId } = mcpTools.delete_interaction.input.parse({ ...input, requestId });
     const { interaction } = await requireInteraction(ctx, entityId);
     const author = interaction.createdByActorEntityId;
     if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
@@ -229,7 +229,7 @@ const deletions = new Map<
 >([
   ["delete_task", ["task", "taskId"]],
   ["delete_project", ["project", "projectId"]],
-  ["delete_crm_interaction", ["contact_interaction", "entityId"]],
+  ["delete_interaction", ["contact_interaction", "entityId"]],
 ]);
 
 const optionalId = z.uuid().optional().catch(undefined);

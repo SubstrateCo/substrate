@@ -16,7 +16,6 @@ import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { contactApplicationRepository } from "../contacts/repository";
 import { recordCrmActivity } from "../crm/activity/activity";
-import { crmContactProfiles } from "../crm/schema";
 import { completionGates, endedMeetingsQuery } from "./completion-queries";
 import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
 import { belongsToAnotherMember, eventAttendees } from "./ownership";
@@ -182,7 +181,7 @@ async function resolveContacts(ctx: RepositoryContext, people: Person[]) {
       email: contactIdentifiers.value,
       contactEntityId: contacts.entityId,
       contactName: contacts.displayName,
-      archivedAt: crmContactProfiles.archivedAt,
+      archivedAt: contacts.archivedAt,
     })
     .from(contactIdentifiers)
     .innerJoin(
@@ -198,13 +197,6 @@ async function resolveContacts(ctx: RepositoryContext, people: Person[]) {
         eq(entities.organizationId, contacts.organizationId),
         eq(entities.entityId, contacts.entityId),
         isNull(entities.deletedAt),
-      ),
-    )
-    .leftJoin(
-      crmContactProfiles,
-      and(
-        eq(crmContactProfiles.organizationId, contacts.organizationId),
-        eq(crmContactProfiles.contactEntityId, contacts.entityId),
       ),
     )
     .where(

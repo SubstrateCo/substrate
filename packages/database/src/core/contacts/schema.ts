@@ -28,6 +28,8 @@ export const contacts = pgTable(
     nameSuffix: text("name_suffix"),
     nickname: text("nickname"),
     notes: text("notes"),
+    /** An archived contact keeps its history but takes no new links or interactions. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({

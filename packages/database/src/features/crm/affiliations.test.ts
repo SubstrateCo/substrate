@@ -6,7 +6,7 @@ import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { crmActivityEvents } from "./activity.schema";
-import { crmAccounts, crmAffiliations, crmContactProfiles } from "./schema";
+import { crmAccounts, crmAffiliations } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -119,11 +119,8 @@ for (const archived of ["contact", "account"] as const) {
   });
 }
 
-test("missing contact profile remains unarchived; missing account retains its FK failure", async () => {
+test("a missing account retains its FK failure", async () => {
   const { a, input } = await records();
-  await f.db
-    .delete(crmContactProfiles)
-    .where(eq(crmContactProfiles.contactEntityId, input.contactEntityId));
   expect(await a.crm.setAffiliation(input)).toMatchObject(input);
   await a.crm.removeAffiliation(input.contactEntityId, input.accountEntityId);
   await f.db.delete(crmAccounts).where(eq(crmAccounts.entityId, input.accountEntityId));

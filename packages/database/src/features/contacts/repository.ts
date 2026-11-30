@@ -1,7 +1,6 @@
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { requireAppEnabled } from "../../core/apps/access";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
 import { contactDetailRows } from "../../core/contacts/profile";
 import { contactRepository } from "../../core/contacts/repository";
@@ -15,18 +14,13 @@ import {
 } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { recordCrmActivity } from "../crm/activity/activity";
-import { crmAccounts, crmAffiliations, crmContactProfiles } from "../crm/schema";
+import { crmAccounts, crmAffiliations } from "../crm/schema";
 import { mutateContactDetail } from "./contact-detail-actions";
 import { and, asc, eq, gt, ilike, isNotNull, isNull, sql } from "drizzle-orm";
 
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
-  const crmProfileJoin = and(
-    eq(crmContactProfiles.organizationId, contacts.organizationId),
-    eq(crmContactProfiles.contactEntityId, contacts.entityId),
-    appEnabledCondition(org, "crm"),
-  );
   function changed(ctx: RepositoryContext, id: string) {
     ctx.effects.hint({ audience: realtimeKeys.entity(org, id), domain: "context" });
   }
@@ -77,12 +71,11 @@ export function contactApplicationRepository(context: RepositoryContext) {
       if (options.archived !== "all")
         archiveFilter =
           options.archived === "archived"
-            ? isNotNull(crmContactProfiles.archivedAt)
-            : isNull(crmContactProfiles.archivedAt);
+            ? isNotNull(contacts.archivedAt)
+            : isNull(contacts.archivedAt);
       return db
-        .select({ contact: contacts, archivedAt: crmContactProfiles.archivedAt })
+        .select({ contact: contacts, archivedAt: contacts.archivedAt })
         .from(contacts)
-        .leftJoin(crmContactProfiles, crmProfileJoin)
         .where(
           and(
             eq(contacts.organizationId, org),
@@ -102,10 +95,9 @@ export function contactApplicationRepository(context: RepositoryContext) {
         .select({
           profile: contacts,
           level: sql<PermissionLevel>`${context.accessLevel(contacts.entityId)}`,
-          archivedAt: crmContactProfiles.archivedAt,
+          archivedAt: contacts.archivedAt,
         })
         .from(contacts)
-        .leftJoin(crmContactProfiles, crmProfileJoin)
         .where(
           and(
             eq(contacts.organizationId, org),
@@ -136,6 +128,8 @@ export function contactApplicationRepository(context: RepositoryContext) {
             eq(crmAffiliations.organizationId, org),
             eq(crmAffiliations.contactEntityId, id),
             context.readable(crmAccounts.entityId),
+            // Accounts belong to the CRM app; without it a contact shows no employer.
+            appEnabledCondition(org, "crm"),
           ),
         );
       return {
@@ -147,30 +141,21 @@ export function contactApplicationRepository(context: RepositoryContext) {
     },
     archive(id: string, archived: boolean) {
       return context.transaction(async (ctx) => {
-        await requireAppEnabled(ctx, "crm");
         await ctx.requireAccess(id, "edit", { type: "contact" });
-        const [previous] = await ctx.db
-          .select()
-          .from(crmContactProfiles)
+        const written = await ctx.db
+          .update(contacts)
+          .set({ archivedAt: archived ? new Date() : null })
           .where(
             and(
-              eq(crmContactProfiles.organizationId, org),
-              eq(crmContactProfiles.contactEntityId, id),
+              eq(contacts.organizationId, org),
+              eq(contacts.entityId, id),
+              archived ? isNull(contacts.archivedAt) : isNotNull(contacts.archivedAt),
             ),
-          );
-        const archivedAt = archived ? new Date() : null;
-        const written = await ctx.db
-          .insert(crmContactProfiles)
-          .values({ organizationId: org, contactEntityId: id, archivedAt })
-          .onConflictDoUpdate({
-            target: crmContactProfiles.contactEntityId,
-            set: { archivedAt },
-            setWhere: sql`(${crmContactProfiles.archivedAt} IS NOT NULL) <> ${archived}`,
-          })
-          .returning({ contactEntityId: crmContactProfiles.contactEntityId });
+          )
+          .returning({ entityId: contacts.entityId });
         await ctx.touch(id);
         changed(ctx, id);
-        if (written.length && !!previous?.archivedAt !== archived)
+        if (written.length)
           await recordCrmActivity(ctx, {
             entityId: id,
             action: archived ? "archived" : "restored",

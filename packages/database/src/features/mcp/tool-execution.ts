@@ -19,6 +19,7 @@ import { proposalInput } from "../agent-work/requests/proposals";
 import { requireMessage } from "../messaging/access";
 import { messageChangeHints } from "../realtime/routing";
 import { taskRepository } from "../tasks/repository";
+import { mcpContactTools } from "./contacts";
 import { mcpCrmTools } from "./crm";
 import type { FileContentReader } from "./files";
 import { serverToolHandlers } from "./handlers";
@@ -82,6 +83,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const tasks = taskRepository(ctx);
   const queries = mcpTaskQueries(ctx, identity);
   const crm = () => mcpCrmTools(ctx, identity);
+  const contacts = () => mcpContactTools(ctx, identity);
   const handlers = serverToolHandlers(
     ctx,
     identity,
@@ -142,11 +144,14 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     async update_crm_account(value) {
       await crm().get({ kind: "account", entityId: value.entityId });
     },
-    async create_crm_contact(_, previous) {
-      await crm().get({ kind: "contact", entityId: previous.record.entityId });
+    async create_contact(_, previous) {
+      await contacts().requireContact(previous.record.entityId);
     },
-    async update_crm_contact(value) {
-      await crm().get({ kind: "contact", entityId: value.entityId });
+    async update_contact(value) {
+      await contacts().requireContact(value.entityId);
+    },
+    async archive_contact(value) {
+      await contacts().requireContact(value.entityId);
     },
     async create_crm_deal(value, previous) {
       const tools = crm();
@@ -169,14 +174,14 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
           }),
         );
     },
-    async create_crm_interaction(_, previous) {
-      await crm().requireInteraction(previous.record.entityId);
+    async create_interaction(_, previous) {
+      await contacts().requireInteraction(previous.record.entityId);
     },
-    async update_crm_interaction(value) {
-      await crm().requireInteraction(value.entityId);
+    async update_interaction(value) {
+      await contacts().requireInteraction(value.entityId);
     },
-    async change_crm_contact_detail(value) {
-      await crm().requireContact(value.contactEntityId);
+    async change_contact_detail(value) {
+      await contacts().requireContact(value.contactEntityId);
     },
     async set_crm_affiliation(value) {
       await crm().requireContact(value.contactEntityId);
@@ -204,7 +209,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     },
     async delete_task() {},
     async delete_project() {},
-    async delete_crm_interaction() {},
+    async delete_interaction() {},
     async archive_project(value) {
       await ctx.requireAccess(value.projectId, "view");
     },

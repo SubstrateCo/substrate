@@ -72,7 +72,15 @@ export function InteractionDetail({
   const { interaction } = data;
   const { canEdit } = entityCapabilities({ level: data.level, archived: data.archived });
   const open = (action: InteractionChange["action"]) =>
-    setChange({ entityId, summary: interaction.summary, action });
+    setChange({
+      entityId,
+      summary: interaction.summary,
+      action,
+      origin: interaction.origin,
+      kind: interaction.kind,
+      occurredAt: interaction.occurredAt,
+      endedAt: interaction.endedAt,
+    });
   const kind = interactionTypes[interaction.kind].label;
   return (
     <InteractionFrame>

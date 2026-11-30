@@ -1,15 +1,14 @@
 import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { contacts } from "../../core/contacts/schema";
-import { appEnabledCondition } from "../../core/permissions/app-visibility";
-import { crmAccounts, crmContactProfiles, crmDeals } from "../crm/schema";
+import { crmAccounts, crmDeals } from "../crm/schema";
 import { isNull, sql, type SQLWrapper } from "drizzle-orm";
 
 function activeContact(organizationId: SQLWrapper, contactEntityId: SQLWrapper) {
-  return sql`not exists (select 1 from ${crmContactProfiles}
-    where ${crmContactProfiles.organizationId} = ${organizationId}
-      and ${crmContactProfiles.contactEntityId} = ${contactEntityId}
-      and ${appEnabledCondition(organizationId, "crm")}
-      and ${crmContactProfiles.archivedAt} is not null)`;
+  // A named copy of contacts, so the check also works inside a query on contacts.
+  return sql`not exists (select 1 from ${contacts} as "archived_contact"
+    where "archived_contact"."organization_id" = ${organizationId}
+      and "archived_contact"."entity_id" = ${contactEntityId}
+      and "archived_contact"."archived_at" is not null)`;
 }
 
 export const crmContextTargets = {

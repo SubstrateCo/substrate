@@ -2,6 +2,7 @@ import { appEnabled, type AppId } from "../../apps/index.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
 import { calendarTools } from "./calendar.ts";
+import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
 import { fileTools } from "./files.ts";
@@ -21,6 +22,7 @@ const crmTaskTools: ReadonlySet<string> = new Set(["create_crm_follow_up", "list
 
 const serverTools = {
   ...required(crmTools, ["crm"]),
+  ...contactTools,
   ...contextTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),

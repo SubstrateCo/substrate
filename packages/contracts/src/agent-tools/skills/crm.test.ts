@@ -7,7 +7,7 @@ test("the built-in CRM workflow ships once and refers only to registered tools",
   expect(startupSkills.filter((skill) => skill.id === "substrate-crm")).toEqual([crmSkill]);
   const references = [...crmSkill.content.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((match) => match[1]);
   expect(references).toContain("transition_crm_deal");
-  expect(references).toContain("list_crm_interactions");
+  expect(references).toContain("list_interactions");
   for (const name of references) expect(name! in mcpTools).toBe(true);
 });
 

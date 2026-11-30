@@ -203,7 +203,14 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           <RecordField label="Record" record={target.record} kind="record" />
         </PreviewFields>
       );
-    case "delete_crm_interaction":
+    case "archive_contact":
+      return (
+        <PreviewFields>
+          <Field label="Action">{target.input.archived ? "Archive" : "Restore"} contact</Field>
+          <RecordField label="Contact" record={target.record} kind="record" />
+        </PreviewFields>
+      );
+    case "delete_interaction":
       return (
         <PreviewFields>
           <Field label="Action">Delete an interaction</Field>
