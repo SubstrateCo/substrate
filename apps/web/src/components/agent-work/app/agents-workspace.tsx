@@ -10,6 +10,7 @@ import { AgentPage } from "./agent-page";
 import { AgentsWorkspaceView } from "./agents-workspace-view";
 import { FirstAgentView } from "./first-agent-view";
 import { NeedsYou } from "./needs-you";
+import { RoutinesOverview } from "./routines-overview";
 import { useWorkspaceAgents } from "./use-workspace-agents";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
@@ -84,6 +85,7 @@ export function AgentsWorkspace({
   messageId,
   view,
   settings,
+  section,
 }: {
   agentId?: string;
   routineId?: string;
@@ -94,6 +96,7 @@ export function AgentsWorkspace({
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
+  section?: "routines";
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
@@ -122,7 +125,15 @@ export function AgentsWorkspace({
     go({});
     focusAfterRender(() => newAgentButton.current);
   };
-  const content = (
+  const routinesSelected = section === "routines" && !agentId;
+  const content = routinesSelected ? (
+    <RoutinesOverview
+      agents={agents}
+      catalog={catalogState}
+      onRetryCatalog={retryCatalog}
+      onSelect={(id, target) => go({ agentId: id, view: "work", ...target })}
+    />
+  ) : (
     <AgentsContent
       agentId={agentId}
       firstAgent={firstAgent}
@@ -208,6 +219,8 @@ export function AgentsWorkspace({
       onRetryCatalog={retryCatalog}
       needsYouCount={needsYouCount(needsYou.data)}
       selectedAgentId={agentId}
+      routinesSelected={routinesSelected}
+      routinesLink={agentLink(organizationId, undefined, { section: "routines" })}
       agentLink={(id) => agentLink(organizationId, id)}
       onCreate={() => setCreating(true)}
       createButtonRef={newAgentButton}

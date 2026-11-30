@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import type { WorkStatus } from "@/lib/agent-work/status";
 import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
-import { Hand, Plus } from "lucide-react";
+import { Hand, Plus, Repeat } from "lucide-react";
 
 export type AgentListItem = {
   id: string;
@@ -41,6 +41,8 @@ export function AgentsWorkspaceView({
   onRetryCatalog,
   needsYouCount,
   selectedAgentId,
+  routinesSelected,
+  routinesLink,
   agentLink,
   onCreate,
   createButtonRef,
@@ -53,6 +55,8 @@ export function AgentsWorkspaceView({
   onRetryCatalog: () => void;
   needsYouCount: number;
   selectedAgentId?: string;
+  routinesSelected: boolean;
+  routinesLink: LinkProps;
   agentLink: (agentId?: string) => LinkProps;
   onCreate: () => void;
   createButtonRef?: Ref<HTMLButtonElement>;
@@ -65,21 +69,32 @@ export function AgentsWorkspaceView({
       <PageLayout
         id="agents"
         aria-label="Agents"
-        mobileView={selectedAgentId ? "content" : undefined}
+        mobileView={selectedAgentId || routinesSelected ? "content" : undefined}
       >
         <PageSidebar
           aria-label="Agents"
           mobileNavigation={
             <MobileSectionNav
               label="Agents"
-              current={agents.find((agent) => agent.id === selectedAgentId)?.name ?? "Needs you"}
+              current={
+                routinesSelected
+                  ? "Routines"
+                  : (agents.find((agent) => agent.id === selectedAgentId)?.name ?? "Needs you")
+              }
               items={[
                 {
                   key: "needs-you",
                   label: needsYouCount ? `Needs you (${needsYouCount})` : "Needs you",
                   link: agentLink(),
                   icon: <Hand aria-hidden="true" />,
-                  current: !selectedAgentId,
+                  current: !selectedAgentId && !routinesSelected,
+                },
+                {
+                  key: "routines",
+                  label: "Routines",
+                  link: routinesLink,
+                  icon: <Repeat aria-hidden="true" />,
+                  current: routinesSelected,
                 },
                 ...agents.map((agent) => ({
                   key: agent.id,
@@ -128,7 +143,7 @@ export function AgentsWorkspaceView({
               <Button
                 asChild
                 variant="sidebar"
-                aria-current={!selectedAgentId ? "page" : undefined}
+                aria-current={!selectedAgentId && !routinesSelected ? "page" : undefined}
                 className="w-full justify-start"
               >
                 <Link {...agentLink()} activeOptions={{ explicitUndefined: true }}>
@@ -145,6 +160,17 @@ export function AgentsWorkspaceView({
                       {needsYouCount}
                     </span>
                   )}
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="sidebar"
+                aria-current={routinesSelected ? "page" : undefined}
+                className="w-full justify-start"
+              >
+                <Link {...routinesLink} activeOptions={{ explicitUndefined: true }}>
+                  <Repeat aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-left">Routines</span>
                 </Link>
               </Button>
             </nav>

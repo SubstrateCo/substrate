@@ -67,15 +67,17 @@ export function agentLink(
     itemId?: string;
     attentionId?: string;
     messageId?: string;
+    section?: "routines";
   },
 ) {
-  const { view, ...rest } = target ?? {};
+  const { view, section, ...rest } = target ?? {};
   return linkOptions({
     to: "/agents",
     search: {
       workspaceId: organizationId,
       agentId,
       view: view === "messages" ? undefined : view,
+      section,
       ...rest,
     },
   });

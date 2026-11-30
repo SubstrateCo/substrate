@@ -79,3 +79,40 @@ export const routinesOptions = (userId: string, organizationId: string, agentId:
       : skipToken,
     retry: false,
   });
+
+export const routineOverviewOptions = (
+  userId: string,
+  organizationId: string,
+  agentIds: string[],
+) =>
+  infiniteQueryOptions({
+    queryKey: queryKeys.routineOverview(userId, organizationId, agentIds),
+    queryFn: ({
+      pageParam,
+      signal,
+    }: {
+      pageParam: { agentId: string; cursor: string | undefined }[] | undefined;
+      signal: AbortSignal;
+    }) =>
+      Promise.all(
+        (pageParam ?? agentIds.map((agentId) => ({ agentId, cursor: undefined }))).map(
+          async ({ agentId, cursor }) => ({
+            agentId,
+            activity: await getAgentActivity({
+              data: { organizationId, agentId, cursor },
+              signal,
+            }),
+          }),
+        ),
+      ),
+    initialPageParam: undefined,
+    getNextPageParam: (page) => {
+      const next = page.flatMap(({ agentId, activity }) =>
+        activity.nextCursor ? [{ agentId, cursor: activity.nextCursor }] : [],
+      );
+      return next.length ? next : undefined;
+    },
+    enabled: !!userId && agentIds.length > 0,
+    retry: false,
+    refetchInterval: 30_000,
+  });

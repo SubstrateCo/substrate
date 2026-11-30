@@ -19,6 +19,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
+    section: z.literal("routines").optional(),
   }),
 });
 
@@ -33,6 +34,7 @@ function AgentsRoute() {
     messageId,
     view,
     settings,
+    section,
   } = Route.useSearch();
   return (
     <AgentsWorkspace
@@ -45,6 +47,7 @@ function AgentsRoute() {
       messageId={messageId}
       view={view ?? "messages"}
       settings={settings}
+      section={section}
     />
   );
 }
