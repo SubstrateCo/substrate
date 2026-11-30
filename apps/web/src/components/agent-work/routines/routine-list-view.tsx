@@ -67,12 +67,12 @@ export function RoutineListView({
     <div className="grid min-w-0 gap-4">
       {routines.length > 0 && (
         <div className="grid min-w-0 gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
             <Input
               type="search"
               aria-label="Search routines"
               placeholder={`Search ${routines.length} routines`}
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />

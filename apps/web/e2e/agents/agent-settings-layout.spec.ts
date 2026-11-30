@@ -48,15 +48,24 @@ test("agent settings fill the agent pane beside their sections at desktop and na
     }
   };
   for (const width of [1440, 390]) {
+    const phone = width === 390;
+    // A phone lists the sections in a menu; wider screens show them as links.
+    const menu = sections.getByRole("button", { name: /^Settings: / });
+    const openSection = async (label: string) => {
+      if (!phone) return sections.getByRole("link", { name: label, exact: true }).click();
+      await menu.click();
+      await user.page.getByRole("menuitem", { name: label, exact: true }).click();
+    };
     await user.page.setViewportSize({ width, height: 900 });
     await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
     const name = settings.getByLabel("Agent name", { exact: true });
     await expect(name).toHaveValue(agent.name);
-    const general = sections.getByRole("link", { name: "General", exact: true });
-    await expect(general).toHaveAttribute("aria-current", "page");
-    const nav = await box(general);
+    const current = phone ? menu : sections.getByRole("link", { name: "General", exact: true });
+    if (phone) await expect(menu).toHaveText("Settings: General");
+    else await expect(current).toHaveAttribute("aria-current", "page");
+    const nav = await box(current);
     const field = await box(name);
-    if (width === 1440) {
+    if (!phone) {
       // The sections sit beside the page, so settings use the agent pane's width.
       expect(nav.x + nav.width).toBeLessThan(field.x);
       expect((await box(settings)).width).toBeGreaterThan(900);
@@ -70,7 +79,7 @@ test("agent settings fill the agent pane beside their sections at desktop and na
       settings.getByRole("button", { name: `Delete ${agent.name}`, exact: true }),
     ]);
 
-    await sections.getByRole("link", { name: "When it runs", exact: true }).click();
+    await openSection("When it runs");
     const enabled = settings.getByRole("switch", { name: "Enabled", exact: true });
     const mention = settings.getByRole("switch", { name: "Mention", exact: true });
     await withinSettings([enabled, mention]);
@@ -83,7 +92,7 @@ test("agent settings fill the agent pane beside their sections at desktop and na
       settings.getByRole("heading", { name: "Working folder", exact: true }),
     ).toBeVisible();
 
-    await sections.getByRole("link", { name: "Routines", exact: true }).click();
+    await openSection("Routines");
     const routineToggle = settings.getByRole("switch", {
       name: "Run Morning brief on schedule",
       exact: true,

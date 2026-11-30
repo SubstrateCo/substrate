@@ -133,7 +133,7 @@ function AgentSettingsPageBody({
       return <AgentAppearance agent={agent} />;
     case "running":
       return (
-        <div className="grid min-w-0 gap-8">
+        <div className="grid min-w-0 gap-6">
           {runSettings && <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />}
           <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
         </div>
@@ -150,7 +150,7 @@ function AgentSettingsPageBody({
       );
     case "skills":
       return (
-        <div className="grid min-w-0 gap-8">
+        <div className="grid min-w-0 gap-6">
           <AgentApps agent={agent} />
           <AgentConfiguration
             key={`${agent.harness}/skills`}

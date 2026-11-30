@@ -11,7 +11,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import type { FormDialogEditor } from "@/components/feedback/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { SettingsFooter, SettingsSection } from "@/components/layout/settings-section";
+import { SettingsFooter } from "@/components/layout/settings-section";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { z } from "zod";
@@ -252,7 +252,8 @@ export function AgentForm({
                 !(next.search.agentId === agent.id && next.search.settings === "overview")
               }
             />
-            <SettingsSection title="Agent details">
+            {/* The settings page heading names this form, so it has no heading of its own. */}
+            <div className="grid min-w-0 gap-6">
               <fieldset disabled={busy} className="grid min-w-0 gap-4">
                 {nameField}
                 <Field>
@@ -263,7 +264,7 @@ export function AgentForm({
                 {guideField}
               </fieldset>
               <div className="border-t pt-4">{footer}</div>
-            </SettingsSection>
+            </div>
           </div>
         );
       }}

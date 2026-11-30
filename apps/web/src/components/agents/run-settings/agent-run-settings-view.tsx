@@ -65,7 +65,7 @@ export function AgentRunSettingsView({
   onTriggerChange: (kind: AgentTriggerSetting["kind"], enabled: boolean) => void;
 }) {
   return (
-    <div className="grid min-w-0 gap-8">
+    <div className="grid min-w-0 gap-6">
       <RunSettingsGroup title="Agent">
         <SettingsToggle
           label="Enabled"

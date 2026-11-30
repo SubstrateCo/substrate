@@ -14,7 +14,7 @@ export function ConfigurationPage({
   children: ReactNode;
 }) {
   return (
-    <div className="grid min-w-0 gap-8">
+    <div className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-center gap-2">{toolbar}</div>
       {children}
     </div>
@@ -37,7 +37,7 @@ export function ConfigurationSearch({
       type="search"
       aria-label={`Search ${label}`}
       placeholder={`Search ${count} ${label}`}
-      className="min-w-0 flex-1 basis-40"
+      className="min-w-0 flex-1 sm:w-72 sm:flex-none"
       value={value}
       onChange={(event) => onChange(event.target.value)}
     />
