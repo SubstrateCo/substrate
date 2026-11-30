@@ -3,6 +3,7 @@ import { messagingLimits, type ConversationKind } from "@substrate/contracts/mes
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import {
   canManage,
+  canRenameChannel,
   canShare,
   invitationTarget,
   leaveBlocked,
@@ -82,6 +83,24 @@ test("canManage allows only the host resource owner, never uninvited admins, DMs
   expect(canManage(conversation("agent_dm"), viewer({ admin: true }))).toBe(false);
   expect(canManage(conversation("group"), viewer({ agent: true }))).toBe(false);
   expect(canManage(conversation("group"), viewer({ organizationId: "partner", admin: true }))).toBe(
+    false,
+  );
+});
+
+test("channel rename authority follows the owner for people and agents, without management powers", () => {
+  for (const agent of [false, true]) {
+    expect(canRenameChannel(conversation("channel"), viewer({ agent }))).toBe(true);
+    expect(
+      canRenameChannel(conversation("channel"), viewer({ agent, userId: "other", admin: true })),
+    ).toBe(false);
+    expect(
+      canRenameChannel(conversation("channel"), viewer({ agent, organizationId: "partner" })),
+    ).toBe(false);
+    for (const kind of ["group", "dm", "agent_dm", "discussion"] as const)
+      expect(canRenameChannel(conversation(kind), viewer({ agent }))).toBe(false);
+  }
+  expect(canManage(conversation("channel"), viewer({ agent: true }))).toBe(false);
+  expect(canShare(conversation("channel"), viewer({ agent: true, admin: true }), connected)).toBe(
     false,
   );
 });

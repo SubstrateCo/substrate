@@ -47,6 +47,10 @@ export const canManage = (conversation: ConversationFacts, viewer: Viewer) =>
   !isDirectConversation(conversation.kind) &&
   owns(conversation, viewer);
 
+/** Renaming delegates only the resource owner's authority, not membership or sharing powers. */
+export const canRenameChannel = (conversation: ConversationFacts, viewer: Viewer) =>
+  conversation.kind === "channel" && canManage(conversation, { ...viewer, agent: false });
+
 /** Organization cleanup never grants membership management or private message access. */
 export const canCleanUp = (conversation: ConversationFacts, viewer: Viewer) =>
   conversation.kind !== "discussion" &&

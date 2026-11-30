@@ -12,6 +12,7 @@ import type { PermissionLevel, RepositoryContext } from "../../core/repository-c
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { requireMessage } from "../messaging/access";
+import { requireChannelRename } from "../messaging/conversations/channel-names";
 
 async function requireRecords(
   ctx: RepositoryContext,
@@ -40,6 +41,8 @@ async function requireTarget(
 ) {
   const ids = fieldValues(input, target.field);
   if (target.access === "message") await requireMessages(ctx, identity, ids);
+  else if (target.access === "channel_owner")
+    for (const id of ids) await requireChannelRename(ctx, identity, id);
   else await requireRecords(ctx, ids, level ?? target.access, target.type);
 }
 
@@ -60,7 +63,7 @@ export async function requireProposalTargets(
 /**
  * Checks that the agent can still read what a stored call named before the call returns its
  * stored output again: the input's targets, the record the call created, and the records the
- * output shows.
+ * output shows. Channel rename targets also require current ownership.
  */
 export async function requireReplayTargets(
   ctx: RepositoryContext,

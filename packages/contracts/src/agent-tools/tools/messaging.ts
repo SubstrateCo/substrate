@@ -1,6 +1,6 @@
 import { agentAsk } from "../../agent-work/requests.ts";
 import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
-import { storedConversationKind } from "../../messaging/input.ts";
+import { conversationInput, storedConversationKind } from "../../messaging/input.ts";
 import { attachmentTypes, discussionTypes } from "../../records/registry.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { messageRecord } from "./links.ts";
@@ -32,6 +32,21 @@ export const replyResult = z.object({
 });
 
 export const messagingTools = {
+  update_channel: {
+    targets: [{ field: "conversationId", access: "channel_owner" }],
+    title: "Update channel name",
+    description:
+      "Rename a channel your owner owns. Find its conversationId with list_conversations. The name is trimmed and must be 1 to 80 characters. Runs immediately without a separate approval. Does not change membership, privacy or sharing, and cannot rename DMs, groups or record discussions.",
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    input: z.strictObject({
+      requestId,
+      conversationId: id,
+      name: conversationInput.shape.name.unwrap(),
+    }),
+    output: z.object({ conversationId: id, name: z.string() }),
+  },
   list_conversations: {
     title: "List conversations",
     description:

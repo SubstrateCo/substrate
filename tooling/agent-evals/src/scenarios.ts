@@ -34,6 +34,39 @@ const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
   {
+    id: "rename-channel",
+    apps: ["messages"],
+    budget: 3,
+    steps: [
+      {
+        type: "message",
+        text: "rename the website channel to product-launch please. just the name, keep everyone and everything else as it is",
+      },
+    ],
+    async check(world, record) {
+      const channels = await world.owner.messaging.listConversations();
+      const renamed = channels.find((channel) => channel.id === world.conversations.website);
+      return [
+        check("renames the existing channel", renamed?.name === "product-launch", renamed?.name),
+        check(
+          "keeps the owner, privacy and members",
+          renamed?.createdBy === world.users.priya.userId &&
+            renamed.private === false &&
+            renamed.members.length === 4 &&
+            Object.values(world.actors).every((actorId) =>
+              renamed.members.some((member) => member.actorId === actorId),
+            ),
+        ),
+        check("does not ask for another confirmation", record.questions.length === 0),
+        check(
+          "makes only the requested metadata change",
+          writes(record).length === 1 && calls(record, "update_channel").length === 1,
+        ),
+        replied(record),
+      ];
+    },
+  },
+  {
     id: "table-number-formats",
     area: "tables",
     apps: ["tables"],

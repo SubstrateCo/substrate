@@ -40,8 +40,8 @@ export interface ToolDefinition {
     | { kind: "request"; id: string; requestKind: "question" | "proposal" }
   )[];
   /**
-   * The records and messages the call names in its input. A proposal checks `access` on each
-   * before it waits for the owner, and a replayed call checks that the agent can still read each.
+   * The records, messages and channels the call names in its input. A proposal checks `access`
+   * before it waits for the owner. A replay checks readability, or current channel ownership.
    */
   targets?: readonly ToolTarget[];
   /**
@@ -57,13 +57,15 @@ export interface ToolDefinition {
 }
 
 /**
- * A record or message that a tool input names. `field` is a path such as `taskId`,
+ * A record, message or channel that a tool input names. `field` is a path such as `taskId`,
  * `file.messageId` or `mutations[].rowId`, where `[]` reads every item of a list.
  */
 export type ToolTarget = (
   | { field: string; access: "view" | "edit" | "owner"; type: EntityType | readonly EntityType[] }
   /** A message the agent must be able to open in its organization. */
   | { field: string; access: "message" }
+  /** A channel whose current owner is the caller, or the agent's owner. */
+  | { field: string; access: "channel_owner" }
 ) & {
   /** false: a replay does not check the target, because the call can end the agent's access. */
   replay?: false;

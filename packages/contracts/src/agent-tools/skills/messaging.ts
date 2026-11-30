@@ -50,6 +50,12 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - A thread reply notifies the people already in the thread.
 - Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
 
+## Channel names
+
+- Use \`list_conversations\` with kind channel to find the channel, then \`update_channel\` with requestId, conversationId and name to rename it.
+- Your owner must own the channel. Renaming runs immediately and does not change membership, privacy or sharing.
+- Names must be 1 to 80 characters. DMs, groups and record discussions cannot be renamed with this tool.
+
 ## Replying well
 
 - Your owner sees only what you publish with \`reply\`. Text you write outside tools is not posted.

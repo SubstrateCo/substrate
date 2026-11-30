@@ -5,6 +5,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
+import { renameChannel } from "../messaging/conversations/channel-names";
 import { moveMessages } from "../messaging/messages/message-moves";
 import { mcpAgentWorkTools } from "./agent-work";
 import { mcpCalendarTools } from "./calendar";
@@ -140,6 +141,7 @@ export function serverToolHandlers(
     list_projects: (value) => queries.listProjects(value),
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
+    update_channel: (value) => renameChannel(ctx, identity, value),
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
     move_messages: (value) => moveMessages(ctx, identity, value),

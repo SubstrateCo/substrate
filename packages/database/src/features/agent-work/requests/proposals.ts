@@ -338,7 +338,7 @@ async function receiptFor(
   const created = creates && fieldValues(output, creates.field)[0];
   if (creates && created)
     return (await recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
-  const target = definition.targets?.find((entry) => entry.access !== "message");
+  const target = definition.targets?.find((entry) => "type" in entry);
   const named = target && fieldValues(input, target.field)[0];
   if (!target || !named) return { kind: "done", tool };
   const deleted = deletedResult.safeParse(output).success;
@@ -350,7 +350,7 @@ async function receiptFor(
 /** The type of the first record a call's input names, while it still exists. */
 async function namedRecordType(ctx: RepositoryContext, tool: ServerToolName, input: ActionInput) {
   const definition: ToolDefinition = mcpTools[tool];
-  const target = definition.targets?.find((entry) => entry.access !== "message");
+  const target = definition.targets?.find((entry) => "type" in entry);
   const named = target && fieldValues(input, target.field)[0];
   if (!named) return undefined;
   const [record] = await ctx.db
