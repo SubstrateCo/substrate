@@ -54,6 +54,14 @@ export const entityActivity = pgTable(
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
     }).onDelete("set null"),
     index("entity_activity_page_idx").on(t.organizationId, t.entityId, t.createdAt, t.id),
+    // Deleting a conversation clears these references to its messages, one message at a time.
+    index("entity_activity_message_idx")
+      .on(t.conversationId, t.messageId)
+      .where(sql`${t.messageId} IS NOT NULL`),
+    // Deleting an entity checks this reference to it.
+    index("entity_activity_related_idx")
+      .on(t.organizationId, t.relatedEntityId)
+      .where(sql`${t.relatedEntityId} IS NOT NULL`),
     // A table write's retry reads the rows its request changed.
     index("entity_activity_request_idx")
       .on(t.organizationId, t.entityId, t.requestId)

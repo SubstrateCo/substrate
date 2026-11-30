@@ -151,6 +151,8 @@ export const messagingMessages = pgTable(
       .on(table.originTurnId)
       .where(sql`${table.originTurnId} IS NOT NULL`),
     index("messaging_message_conversation_created_idx").on(table.conversationId, table.createdAt),
+    // Deleting a conversation removes its participants; each removal checks their messages.
+    index("messaging_message_author_idx").on(table.conversationId, table.authorActorEntityId),
     index("messaging_message_unread_idx")
       .on(table.conversationId, table.createdAt, table.id, table.authorActorEntityId)
       .where(sql`${table.deletedAt} IS NULL`),

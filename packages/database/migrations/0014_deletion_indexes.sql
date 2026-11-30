@@ -1,0 +1,3 @@
+CREATE INDEX "messaging_message_author_idx" ON "messaging_messages" USING btree ("conversation_id","author_actor_entity_id");--> statement-breakpoint
+CREATE INDEX "entity_activity_message_idx" ON "entity_activity" USING btree ("conversation_id","message_id") WHERE "entity_activity"."message_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "entity_activity_related_idx" ON "entity_activity" USING btree ("organization_id","related_entity_id") WHERE "entity_activity"."related_entity_id" IS NOT NULL;
