@@ -1,5 +1,3 @@
-import type { InterfaceComponentProps } from "@substrate/contracts/interfaces/catalog";
-
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
@@ -9,45 +7,14 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { TablePane } from "@/components/tables/table-pane";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  contactLink,
-  crmLink,
-  interfaceLink,
-  tableLink,
-  taskLink,
-  workLink,
-} from "@/lib/navigation/record-links";
+import { recordLink, tableLink } from "@/lib/navigation/record-links";
 import { tableQueryOptions } from "@/queries/tables/options";
-
-function recordTarget(
-  organizationId: string,
-  { entityType, entityId }: InterfaceComponentProps<"RecordLink">,
-) {
-  switch (entityType) {
-    case "task":
-      return taskLink(organizationId, entityId);
-    case "project":
-      return workLink(organizationId, entityId);
-    case "table":
-      return tableLink(organizationId, entityId);
-    case "table_row":
-      return tableLink(organizationId, undefined, entityId);
-    case "interface":
-      return interfaceLink(organizationId, entityId);
-    case "account":
-      return crmLink(organizationId, "accounts", entityId);
-    case "deal":
-      return crmLink(organizationId, "deals", entityId);
-    case "contact":
-      return contactLink(organizationId, entityId);
-  }
-}
 
 export function RecordLinkView({ element }: CatalogProps<"RecordLink">) {
   const { organizationId } = useWorkspaceScope();
   return (
     <Link
-      {...recordTarget(organizationId, element.props)}
+      {...recordLink(organizationId, element.props)}
       className="truncate text-sm text-primary underline-offset-4 hover:underline"
     >
       {element.props.label}

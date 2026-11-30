@@ -7,17 +7,6 @@ export type LinkableRecord = {
   detail?: string;
 };
 
-export const linkableKindLabels: Record<ContextEntityType, string> = {
-  table: "Tables",
-  table_row: "Table rows",
-  task: "Tasks",
-  project: "Projects",
-  contact: "Contacts",
-  account: "Accounts",
-  deal: "Deals",
-  contact_interaction: "Interactions",
-};
-
 export function settleLinks<T>(
   items: readonly T[],
   settled: readonly PromiseSettledResult<unknown>[],

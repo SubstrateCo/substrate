@@ -1,0 +1,19 @@
+import { contactRequestOperations } from "./contacts/requests.ts";
+import { crmRequestOperations } from "./crm/requests.ts";
+import { interfaceRequestOperations } from "./interfaces/requests.ts";
+import { tableRequestOperations } from "./tables/requests.ts";
+import { taskRequestOperations } from "./tasks/requests.ts";
+
+/**
+ * The domain writes that record their request in the request ledger, so that a retry with the
+ * same request ID runs once. Each domain declares its own. An agent tool call records under its
+ * tool name instead.
+ */
+export const requestOperations = [
+  ...contactRequestOperations,
+  ...crmRequestOperations,
+  ...taskRequestOperations,
+  ...tableRequestOperations,
+  ...interfaceRequestOperations,
+] as const;
+export type RequestOperation = (typeof requestOperations)[number];

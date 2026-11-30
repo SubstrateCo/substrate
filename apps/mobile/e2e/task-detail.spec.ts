@@ -8,10 +8,10 @@ test("Expo web preview: task detail, subtasks, links, and persisted status", asy
   workspace,
 }, info) => {
   for (const otherEntityId of [workspace.projectId, workspace.taskId]) {
-    const linked = await workspace.request.post("/api/v1/crm/links", {
+    const linked = await workspace.request.post("/api/v1/context/record-links", {
       data: {
         organizationId: workspace.organizationId,
-        entityId: workspace.accountId,
+        entityId: workspace.companyId,
         otherEntityId,
       },
     });

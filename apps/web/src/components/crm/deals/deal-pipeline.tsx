@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 
-import { dealAmount } from "../crm-types";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Board, BoardCard, BoardColumn, boardCardTarget } from "@/components/layout/board";
+import { dealAmount } from "@/components/records/record-kinds";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink } from "@/lib/navigation/record-links";

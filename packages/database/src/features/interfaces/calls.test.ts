@@ -9,8 +9,8 @@ import { AccessDeniedError, AppDisabledError, ValidationError } from "../../erro
 import { connectCalendar, providerEvent, syncCalendarEvents } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
+import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "../tables/repository";
-import { tableActivity } from "../tables/schema";
 import { executeInterfaceCall } from "./calls";
 import { interfacesRepository } from "./repository";
 import { beforeEach, expect, test } from "bun:test";
@@ -118,9 +118,9 @@ test("a write from a viewer without edit access is refused and changes nothing",
   expect(stored).toMatchObject({ version: 1, values: { [column.id]: "Lead" } });
   const audit = await f.db
     .select()
-    .from(tableActivity)
+    .from(entityActivity)
     .where(
-      and(eq(tableActivity.tableEntityId, table.entityId), eq(tableActivity.actorEntityId, f.bob)),
+      and(eq(entityActivity.entityId, table.entityId), eq(entityActivity.actorEntityId, f.bob)),
     );
   expect(audit).toEqual([]);
 });
@@ -138,10 +138,10 @@ test("an allowed write runs as the viewer and is recorded as theirs", async () =
     await tablesRepository(context(f.alice)).getRow(table.entityId, row.entityId),
   ).toMatchObject({ version: 2, values: { [column.id]: "Won" } });
   const [audit] = await f.db
-    .select({ actor: tableActivity.actorEntityId })
-    .from(tableActivity)
+    .select({ actor: entityActivity.actorEntityId })
+    .from(entityActivity)
     .where(
-      and(eq(tableActivity.tableEntityId, table.entityId), eq(tableActivity.action, "update_row")),
+      and(eq(entityActivity.entityId, table.entityId), eq(entityActivity.action, "row_updated")),
     );
   expect(audit?.actor).toBe(f.bob);
 });
@@ -165,10 +165,11 @@ test("a shared interface reads each viewer's own calendars and can save an event
   );
   expect(events.items.map((event) => event.title)).toEqual(["Alice meeting"]);
   const eventId = events.items[0]!.entityId;
-  expect((await run("alice", call("get_calendar_event", { eventId }))).result).toMatchObject({
+  expect((await run("alice", call("get_record", { recordId: eventId }))).result).toMatchObject({
+    type: "calendar_event",
     title: "Alice meeting",
   });
-  expect(await rejection(run("bob", call("get_calendar_event", { eventId })))).toBeInstanceOf(
+  expect(await rejection(run("bob", call("get_record", { recordId: eventId })))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect((await run("bob", call("list_calendar_events", week))).result).toMatchObject({
@@ -230,15 +231,18 @@ test("workspace tools need no separate interface registration and run with viewe
       )
     ).result,
   );
-  expect((await run("bob", call("get_table", { tableId: created.entityId }))).result).toMatchObject(
-    {
+  expect(
+    (await run("bob", call("get_record", { recordId: created.entityId }))).result,
+  ).toMatchObject({
+    type: "table",
+    detail: {
       table: {
         name: "Bob's notes",
         level: "owner",
         members: [{ actorEntityId: f.bob, level: "owner" }],
       },
     },
-  );
+  });
 });
 
 test("agent-only tools and approval-required tools are denied rather than executed", async () => {

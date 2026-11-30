@@ -1,0 +1,29 @@
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+
+import { createCommittedPublisher } from "../../shared/committed";
+import { scopeFixture } from "../../test-support";
+import { createContextService } from "./service";
+import { expect, mock, test } from "bun:test";
+
+test("opening a record discussion publishes its hints and returns the conversation ID", async () => {
+  const scope = scopeFixture();
+  const entityId = crypto.randomUUID();
+  const conversationId = crypto.randomUUID();
+  const hints: RealtimeHint[] = [
+    { audience: realtimeKeys.conversation(conversationId), domain: "messaging" },
+  ];
+  const discussion = mock(async () => ({ result: conversationId, hints }));
+  const publish = mock(async (_hints: RealtimeHint[]) => {});
+  scope.repositories = {
+    ...scope.repositories,
+    context: { ...scope.repositories.context, discussion },
+  };
+  const service = createContextService({
+    publish: createCommittedPublisher({ publish, sharingMail: { trigger: () => {} } }),
+  });
+  expect(
+    await service.openDiscussion(scope, { organizationId: scope.organizationId, entityId }),
+  ).toEqual({ success: true, data: { conversationId } });
+  expect(discussion).toHaveBeenCalledWith(entityId);
+  expect(publish).toHaveBeenCalledWith(hints, undefined);
+});

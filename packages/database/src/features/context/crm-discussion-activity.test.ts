@@ -1,8 +1,8 @@
 import { RepositoryContext } from "../../core/repository-context";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
-import { listRecordActivity } from "../activity/record-activity";
-import { recordActivityEvents } from "../activity/record-activity.schema";
+import { activityPage, listActivity } from "../activity/activity";
+import { entityActivity } from "../activity/schema";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -11,15 +11,15 @@ const discussionActions = ["discussion_linked", "discussion_unlinked"] as const;
 const discussionEvents = (entityId: string) =>
   f.db
     .select()
-    .from(recordActivityEvents)
+    .from(entityActivity)
     .where(
       and(
-        eq(recordActivityEvents.entityId, entityId),
-        inArray(recordActivityEvents.action, [...discussionActions]),
+        eq(entityActivity.entityId, entityId),
+        inArray(entityActivity.action, [...discussionActions]),
       ),
     );
 
-test("association retries record one generic link and unlink event without exposing a private source", async () => {
+test("association retries record one link and unlink event that shows its message only to its readers", async () => {
   const { repos, reply } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Customer" });
   const attached = await f.context().attach(reply.id, contact.entityId);
@@ -29,7 +29,7 @@ test("association retries record one generic link and unlink event without expos
   expect((await discussionEvents(contact.entityId)).map((event) => event.action)).toEqual([
     "discussion_linked",
   ]);
-  expect(await f.context("bob").related(contact.entityId)).toEqual([]);
+  expect((await f.context("bob").related(contact.entityId)).messages!.items).toEqual([]);
   const detached = await f.context().detach(reply.id, contact.entityId);
   const detachedAgain = await f.context().detach(reply.id, contact.entityId);
   expect(detached).toBe(true);
@@ -41,27 +41,38 @@ test("association retries record one generic link and unlink event without expos
     expect(event.actorEntityId).toBe(f.alice);
     expect(event.relatedEntityId).toBeNull();
     expect(event.changedFields).toEqual([]);
+    expect(event.messageId).toBe(reply.id);
   }
-  const reader = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
-  const page = await listRecordActivity(reader, contact.entityId);
-  const visible = page.items.filter((event) =>
-    discussionActions.some((action) => action === event.action),
-  );
+  const page = async (actorEntityId: string, userId: string) =>
+    activityPage(
+      await listActivity(
+        new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId, userId }),
+        contact.entityId,
+      ),
+    ).items.filter((event) => discussionActions.some((action) => action === event.action));
+  // Bob cannot read the private conversation, so its events stay hidden from him.
+  expect(await page(f.bob, "bob")).toEqual([]);
+  const visible = await page(f.alice, "alice");
   expect(visible).toHaveLength(2);
   for (const event of visible)
-    expect(event).toEqual({
-      id: expect.any(String),
+    expect(event).toMatchObject({
       entityId: contact.entityId,
-      action: expect.stringMatching(/^discussion_(linked|unlinked)$/),
       changedFields: [],
-      createdAt: expect.any(String),
       actor: { type: "human", displayName: "Alice" },
+      source: { messageId: reply.id },
     });
 });
 
 test("an association creator can still unlink after their target access is reduced to view", async () => {
   const { chat, conversation, reply, repos } = await contextConversation(f);
-  const account = await repos.crm.createAccount({ name: "Customer" });
+  // Deals are shared through grants, so their access can be reduced.
+  const buyer = await repos.contacts.create({ displayName: "Buyer" });
+  const [stage] = await repos.crm.ensurePipeline();
+  const account = await repos.crm.createDeal({
+    title: "Customer",
+    contactEntityIds: [buyer.entityId],
+    stageId: stage!.id,
+  });
   await chat.addMembers(conversation.id, ["bob@example.com"]);
   await repos.permissions.grant({
     entityId: account.entityId,
@@ -80,11 +91,11 @@ test("an association creator can still unlink after their target access is reduc
   expect(events.every((event) => event.actorEntityId === f.bob)).toBe(true);
 });
 
-test("task and interaction associations do not add CRM discussion activity to their parents", async () => {
+test("task and interaction associations record activity on themselves, not on their parents", async () => {
   const { repos, project, reply, chat, conversation } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Customer" });
-  const interaction = await repos.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const interaction = await repos.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date(),
     summary: "Call summary",
@@ -102,9 +113,15 @@ test("task and interaction associations do not add CRM discussion activity to th
   });
   await chat.sendMessage(conversation.id, `Please review @[task:${task.entityId}]`);
   expect(
-    await f.db
-      .select()
-      .from(recordActivityEvents)
-      .where(inArray(recordActivityEvents.action, [...discussionActions])),
-  ).toEqual([]);
+    (
+      await f.db
+        .select()
+        .from(entityActivity)
+        .where(inArray(entityActivity.action, [...discussionActions]))
+    )
+      .map((event) => event.entityId)
+      .sort(),
+  ).toEqual([task.entityId, task.entityId, interaction.entityId, interaction.entityId].sort());
+  expect(await discussionEvents(contact.entityId)).toEqual([]);
+  expect(await discussionEvents(project.entityId)).toEqual([]);
 });

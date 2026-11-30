@@ -21,15 +21,6 @@ export type WorkspaceReference = {
   status?: { value: TaskStatus; label: string };
 };
 
-const referenceIcons = {
-  person: AtSign,
-  agent: entityKinds.agent.icon,
-  task: entityKinds.task.icon,
-  project: entityKinds.project.icon,
-  channel: entityKinds.channel.icon,
-  thread: entityKinds.thread.icon,
-};
-
 const referenceClass =
   "inline-flex max-w-full items-baseline gap-1 rounded-md bg-accent px-1 align-baseline text-sm font-medium text-accent-foreground no-underline ring-1 ring-border ring-inset";
 // Table cells size columns from their content, so a truncated label would claim its full width.
@@ -108,7 +99,8 @@ function ReferenceContent({ reference, label }: { reference: WorkspaceReference;
         <span className="sr-only">, {status.label}</span>
       </>
     );
-  const Icon = referenceIcons[reference.kind];
+  // A person shows as an @-mention; every other kind uses its kind's icon.
+  const Icon = reference.kind === "person" ? AtSign : entityKinds[reference.kind].icon;
   return (
     <>
       <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />

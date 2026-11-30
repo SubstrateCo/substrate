@@ -1,4 +1,4 @@
-import type { ContactWrite } from "@substrate/contracts/contacts/input";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import type { InteractionWrite } from "@substrate/contracts/context/interactions";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
@@ -113,19 +113,19 @@ export const recordQueries = {
         recordRequests.contact({ organizationId: scope.organizationId, entityId }, { signal }),
       retry: false,
     }),
-  accounts: (scope: QueryScope, search: string, archived: Archive = "active") =>
+  companies: (scope: QueryScope, search: string, archived: Archive = "active") =>
     searchPages(
       scope,
-      queryKeys.list(scope, "crm", { accounts: archived, search }),
+      queryKeys.list(scope, "contacts", { companies: archived, search }),
       { search, archived },
-      recordRequests.accounts,
+      recordRequests.companies,
       (row) => row.entityId,
     ),
-  account: (scope: QueryScope, entityId: string) =>
+  company: (scope: QueryScope, entityId: string) =>
     queryOptions({
-      queryKey: queryKeys.detail(scope, "crm", entityId),
+      queryKey: queryKeys.detail(scope, "contacts", entityId),
       queryFn: ({ signal }) =>
-        recordRequests.account({ organizationId: scope.organizationId, entityId }, { signal }),
+        recordRequests.company({ organizationId: scope.organizationId, entityId }, { signal }),
       retry: false,
     }),
   deals: (scope: QueryScope, search: string, archived: Archive = "active") =>
@@ -188,11 +188,11 @@ export const recordQueries = {
         recordRequests.followUps({ organizationId: scope.organizationId, entityId }, { signal }),
       retry: false,
     }),
-  crmActivity: (scope: QueryScope, entityId: string) =>
+  activity: (scope: QueryScope, entityId: string) =>
     infiniteQueryOptions({
       queryKey: [...queryKeys.detail(scope, "crm", entityId), "activity"],
       queryFn: ({ signal, pageParam }) =>
-        recordRequests.crmActivity(
+        recordRequests.activity(
           { organizationId: scope.organizationId, entityId, before: pageParam },
           { signal },
         ),
@@ -215,7 +215,7 @@ export const recordQueries = {
     filters: {
       search: string;
       kind?: "email" | "meeting" | "call" | "message" | "note" | "other";
-      accountEntityId?: string;
+      companyEntityId?: string;
       contactEntityId?: string;
       days?: InteractionDays;
       origin?: InteractionOrigin;
@@ -231,7 +231,7 @@ export const recordQueries = {
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             search: filters.search || undefined,
             kind: filters.kind,
-            accountEntityId: filters.accountEntityId,
+            companyEntityId: filters.companyEntityId,
             contactEntityId: filters.contactEntityId,
             origin: filters.origin,
             ...pageParam,
@@ -292,6 +292,19 @@ export function useContactWrite(scope: QueryScope) {
   });
 }
 
+export function useCompanyWrite(scope: QueryScope) {
+  const client = useQueryClient();
+  return useMutation({
+    // SAFETY: adding organizationId back to one member of the union rebuilds that member.
+    mutationFn: (data: DistributiveOmit<CompanyWrite, "organizationId">) =>
+      recordRequests.mutateCompany({
+        ...data,
+        organizationId: scope.organizationId,
+      } as CompanyWrite),
+    onSuccess: () => refreshRecords(client, scope),
+  });
+}
+
 export function useInteractionWrite(scope: QueryScope) {
   const client = useQueryClient();
   return useMutation({
@@ -319,7 +332,7 @@ function useCreate<Data>(
   });
 }
 export const useCreateContact = (scope: QueryScope) => useCreate(scope, createRecord.contact);
-export const useCreateAccount = (scope: QueryScope) => useCreate(scope, createRecord.account);
+export const useCreateCompany = (scope: QueryScope) => useCreate(scope, createRecord.company);
 export const useCreateDeal = (scope: QueryScope) => useCreate(scope, createRecord.deal);
 export const useCreateInteraction = (scope: QueryScope) =>
   useCreate(scope, createRecord.interaction);

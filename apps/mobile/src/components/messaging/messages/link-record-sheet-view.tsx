@@ -1,4 +1,5 @@
 import type { ContextEntityType } from "@substrate/contracts/context/input";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, ScrollView, View } from "react-native";
@@ -16,10 +17,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import {
-  linkableKindLabels,
-  type LinkableRecord,
-} from "@/features/messaging/references/linkable-records";
+import type { LinkableRecord } from "@/features/messaging/references/linkable-records";
 import { ErrorState } from "@/features/records/ui/states";
 import { cn } from "@/lib/utils";
 import { Check, Link2, Search } from "lucide-react-native";
@@ -104,7 +102,7 @@ export function LinkRecordSheetView({
                     item === kind ? "font-medium text-foreground" : "text-muted-foreground",
                   )}
                 >
-                  {linkableKindLabels[item]}
+                  {recordTypes[item].plural}
                 </Text>
               </Button>
             ))}
@@ -231,7 +229,7 @@ export function LinkRecordSheetView({
 }
 
 function kindLabel(kind: ContextEntityType) {
-  return linkableKindLabels[kind].toLowerCase();
+  return recordTypes[kind].plural.toLowerCase();
 }
 
 function SearchStatus({

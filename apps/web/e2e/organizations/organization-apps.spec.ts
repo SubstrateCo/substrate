@@ -35,12 +35,12 @@ test("owner enables independent apps, confirms disable, and restores preserved p
     await expect(
       apps.getByRole("region", { name: core, exact: true }).getByText("Required", { exact: true }),
     ).toBeVisible();
-  // Contacts are core: they open, without a CRM notice, before CRM is ever enabled.
+  // Contacts and companies are core: they open, without a CRM notice, before CRM is ever enabled.
   const contact = await createCrm(account, { action: "createContact", displayName: "App contact" });
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });
   await expect(page.getByRole("heading", { name: "App contact", exact: true })).toBeVisible();
   await expect(page.getByText("CRM is disabled", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Contact accounts", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Structure", exact: true })).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("t");
   await expect(page).toHaveURL(/\/contacts/);
@@ -65,7 +65,7 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await visit(user, undefined, "/crm");
   await expect(page.getByRole("button", { name: "New deal", exact: true }).first()).toBeVisible();
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });
-  await expect(page.getByRole("region", { name: "Contact accounts", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Structure", exact: true })).toBeVisible();
 
   await visit(user, undefined, "/settings/organization/apps");
   await tasksSwitch.click();

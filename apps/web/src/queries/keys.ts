@@ -125,7 +125,11 @@ export const queryKeys = {
     [...queryKeys.context(organizationId), "record-labels", ...(ids ? [ids] : [])] as const,
   related: (organizationId: string, entityId?: string) =>
     [...queryKeys.context(organizationId), "related", ...(entityId ? [entityId] : [])] as const,
+  responsible: (organizationId: string) =>
+    [...queryKeys.context(organizationId), "responsible"] as const,
   relatedEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.related("").length],
+  recordDiscussion: (organizationId: string, entityId?: string) =>
+    [...queryKeys.context(organizationId), "discussion", ...(entityId ? [entityId] : [])] as const,
   activity: (organizationId: string, entityId?: string) =>
     [...queryKeys.context(organizationId), "activity", ...(entityId ? [entityId] : [])] as const,
   messagePages: (organizationId: string, conversationId?: string) =>
@@ -208,8 +212,6 @@ export const queryKeys = {
   crmRecord: (organizationId: string, kind: string, entityId: string) =>
     [...queryKeys.crm(organizationId), kind, entityId] as const,
   crmPipeline: (organizationId: string) => [...queryKeys.crm(organizationId), "pipeline"] as const,
-  recordActivity: (organizationId: string, entityId: string) =>
-    [...queryKeys.crm(organizationId), "activity", entityId] as const,
   projects: (organizationId: string) => [...queryKeys.tasks(organizationId), "projects"] as const,
   archivedProjects: (organizationId: string) =>
     [...queryKeys.projects(organizationId), "archived"] as const,
@@ -220,12 +222,17 @@ export const queryKeys = {
   projectEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.projectDetails("").length],
   taskLocation: (organizationId: string, taskEntityId: string) =>
     [...queryKeys.tasks(organizationId), "location", taskEntityId] as const,
-  taskAttachments: (organizationId: string, projectEntityId: string, taskEntityId: string) =>
-    [...queryKeys.tasks(organizationId), "attachments", projectEntityId, taskEntityId] as const,
+  recordAttachments: (organizationId: string, entityId?: string) =>
+    [
+      ...queryKeys.organization(organizationId),
+      "attachments",
+      ...(entityId ? [entityId] : []),
+    ] as const,
   taskSourceAttachments: (organizationId: string, projectEntityId: string, taskEntityId: string) =>
     [
-      ...queryKeys.taskAttachments(organizationId, projectEntityId, taskEntityId),
+      ...queryKeys.recordAttachments(organizationId, taskEntityId),
       "source",
+      projectEntityId,
     ] as const,
   messaging: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "messaging"] as const,

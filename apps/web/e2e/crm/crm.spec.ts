@@ -1,4 +1,4 @@
-import type { ContactWrite } from "@substrate/contracts/contacts/input";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import type { InteractionWrite } from "@substrate/contracts/context/interactions";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 import type { ServiceResult } from "@substrate/contracts/result";
@@ -16,7 +16,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 async function submitCrm(
   page: Page,
-  action: (CrmWrite | ContactWrite | InteractionWrite)["action"],
+  action: (CrmWrite | CompanyWrite | ContactWrite | InteractionWrite)["action"],
   button: Locator,
 ) {
   const response = page.waitForResponse(
@@ -41,9 +41,9 @@ test("create customer records, record a call, and advance a linked deal", async 
   const user = await client(account);
   const { page } = user;
   await page.emulateMedia({ colorScheme: "dark" });
-  await visit(user, undefined, "/crm", { section: "accounts" });
-  await page.getByRole("button", { name: "New account", exact: true }).first().click();
-  const accountDialog = page.getByRole("dialog", { name: "New account", exact: true });
+  await visit(user, undefined, "/contacts", { section: "companies" });
+  await page.getByRole("button", { name: "New company", exact: true }).first().click();
+  const accountDialog = page.getByRole("dialog", { name: "New company", exact: true });
   await accountDialog.getByLabel("Name", { exact: true }).fill("Northstar Labs");
   await accountDialog.getByLabel("Website", { exact: true }).fill("https://northstar.example");
   await accountDialog.getByLabel("Domain", { exact: true }).fill("northstar.example");
@@ -52,8 +52,8 @@ test("create customer records, record a call, and advance a linked deal", async 
     .fill("Customer workspace rollout for the operations team.");
   const customer = await submitCrm(
     page,
-    "createAccount",
-    accountDialog.getByRole("button", { name: "Create account", exact: true }),
+    "createCompany",
+    accountDialog.getByRole("button", { name: "Create company", exact: true }),
   );
   await expect(page.getByRole("heading", { name: "Northstar Labs", exact: true })).toBeVisible();
 
@@ -62,7 +62,7 @@ test("create customer records, record a call, and advance a linked deal", async 
     displayName: "Jordan Lee",
     notes: "Operations lead. Coordinates the rollout and customer training.",
   });
-  await visit(user, undefined, "/contacts", { recordId: contact.entityId });
+  await visit(user, undefined, "/contacts", { section: "people", recordId: contact.entityId });
   await expect(page.getByRole("heading", { name: "Jordan Lee", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New interaction", exact: true }).click();
   const interactionDialog = page.getByRole("dialog", { name: "New interaction", exact: true });
@@ -74,16 +74,17 @@ test("create customer records, record a call, and advance a linked deal", async 
     "createInteraction",
     interactionDialog.getByRole("button", { name: "Create interaction", exact: true }),
   );
-  await expect(page.getByText(summary, { exact: true })).toBeVisible();
+  const history = page.getByRole("region", { name: "Interaction history", exact: true });
+  await expect(history.getByText(summary, { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(summary, { exact: true })).toBeVisible();
+  await expect(history.getByText(summary, { exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
 
   await visit(user, undefined, "/crm", { section: "deals" });
   await page.getByRole("button", { name: "New deal", exact: true }).first().click();
   const dealDialog = page.getByRole("dialog", { name: "New deal", exact: true });
   await dealDialog.getByLabel("Title", { exact: true }).fill("Northstar workspace rollout");
-  await selectCrmOption(page, "Account", "Northstar Labs");
+  await selectCrmOption(page, "Company", "Northstar Labs");
   await selectCrmOption(page, "Primary contact", "Jordan Lee");
   await dealDialog.getByLabel("Amount", { exact: true }).fill("48000");
   await dealDialog.getByLabel("Currency", { exact: true }).fill("USD");
@@ -126,13 +127,13 @@ test("create customer records, record a call, and advance a linked deal", async 
       outcome: "open",
       currency: "USD",
     },
-    account: { entityId: customer.entityId, name: "Northstar Labs" },
+    company: { entityId: customer.entityId, name: "Northstar Labs" },
     contacts: [{ contact: { entityId: contact.entityId }, isPrimary: true }],
   });
   expect(Number(persisted.deal.amount)).toBe(48000);
   await expect(page.getByRole("link", { name: "Jordan Lee", exact: true })).toHaveAttribute(
     "href",
-    new RegExp(`/crm\\?.*recordId=${deal.entityId}.*contactId=${contact.entityId}`),
+    new RegExp(`/crm\\?.*recordId=${deal.entityId}.*record=${contact.entityId}`),
   );
   await page.getByRole("link", { name: "Jordan Lee", exact: true }).click();
   const contactSheet = page.getByRole("dialog", { name: "Contact", exact: true });
@@ -200,11 +201,10 @@ test("create customer records, record a call, and advance a linked deal", async 
   await article.getByRole("button", { name: "More message actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Link records", exact: true }).click();
   const linkDialog = page.getByRole("dialog", { name: "Link existing records", exact: true });
-  await linkDialog.getByRole("tab", { name: "Deals", exact: true }).click();
-  await linkDialog
-    .getByRole("combobox", { name: "Search work to link", exact: true })
-    .fill("Northstar");
+  await linkDialog.getByRole("combobox", { name: "Records", exact: true }).click();
+  await linkDialog.getByPlaceholder("Search records", { exact: true }).fill("Northstar");
   await linkDialog.getByRole("option", { name: /Northstar workspace rollout/ }).click();
+  await page.keyboard.press("Escape");
   await linkDialog.getByRole("button", { name: "Link item", exact: true }).click();
   await expect(linkDialog).toHaveCount(0);
   await visit(user, undefined, "/crm", { section: "deals", recordId: deal.entityId });
@@ -224,12 +224,12 @@ test("CRM default currency prefills new deal drafts and preserves an existing US
   account,
   client,
 }) => {
-  const customer = await createCrm(account, { action: "createAccount", name: "Existing customer" });
+  const customer = await createCrm(account, { action: "createCompany", name: "Existing customer" });
   const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
   const existing = await createCrm(account, {
     action: "createDeal",
     title: "Existing USD deal",
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     stageId: stages[0]!.id,
     amount: "12500",
     currency: "USD",

@@ -63,13 +63,13 @@ test("Expo web preview: create a task from a message after project-audience cons
   await captureScreenshot(page, info, "message-created-task-source-reference");
 });
 
-test("Expo web preview: create source-aware contact, account, and deal with audience confirmation", async ({
+test("Expo web preview: create source-aware contact, company, and deal with audience confirmation", async ({
   page,
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
   await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
-  for (const kind of ["contact", "account", "deal"] as const) {
+  for (const kind of ["contact", "company", "deal"] as const) {
     await openMessageActions(page, workspace.messageId);
     await page.getByRole("button", { name: "Create CRM record", exact: true }).click();
     const chooser = page.getByRole("dialog", { name: "Create CRM record", exact: true });
@@ -80,7 +80,7 @@ test("Expo web preview: create source-aware contact, account, and deal with audi
       .click();
     await expect(page.getByRole("heading", { name: `New ${kind}`, exact: true })).toBeVisible();
     const name = `Message-created ${kind} · synthetic`;
-    const nameLabel = { contact: "Display name", account: "Name", deal: "Title" }[kind];
+    const nameLabel = { contact: "Display name", company: "Name", deal: "Title" }[kind];
     const nameField = page.getByLabel(nameLabel, { exact: true });
     const summary = page.getByLabel(kind === "contact" ? "Notes" : "Summary", { exact: true });
     await expect(nameField).toHaveValue("");
@@ -88,7 +88,7 @@ test("Expo web preview: create source-aware contact, account, and deal with audi
     await captureScreenshot(page, info, `message-source-${kind}-form`);
     await nameField.fill(name);
     if (kind === "deal") {
-      await page.getByRole("button", { name: /^Account:/ }).click();
+      await page.getByRole("button", { name: /^Company:/ }).click();
       await page.getByRole("button", { name: "Northstar Studio · synthetic", exact: true }).click();
     }
     await page.getByRole("button", { name: "Create", exact: true }).click();
@@ -159,7 +159,7 @@ test("Expo web preview: publish an approved interaction from a message with expl
   expect(response.request().postDataJSON()).toMatchObject({
     action: "publishInteraction",
     messageId: workspace.messageId,
-    contactEntityId: workspace.contactId,
+    participants: [workspace.contactId],
     consentToContactAudience: true,
     summary,
   });

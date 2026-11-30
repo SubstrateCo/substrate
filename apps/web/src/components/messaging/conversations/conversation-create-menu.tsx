@@ -1,3 +1,4 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 
 import { useRef, useState, type ReactNode } from "react";
@@ -16,14 +17,13 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
-import type { Conversation } from "@/lib/messaging/conversations";
 import { Compass, MessageCircle, Plus, Users } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
 
 type Choice =
-  | { kind: "create"; conversation: Conversation["kind"] }
+  | { kind: "create"; conversation: StartableConversationKind }
   | { kind: "person"; person: PickerPerson }
   | { kind: "agent"; agent: PickerAgent };
 
@@ -46,7 +46,7 @@ function SectionAction({
 export function ChannelCreateActions({
   onCreate,
 }: {
-  onCreate: (kind: Conversation["kind"]) => void;
+  onCreate: (kind: StartableConversationKind) => void;
 }) {
   const { openSearch } = useWorkspaceSearch();
   return (
@@ -70,7 +70,7 @@ export function DirectMessageCreateMenu({
 }: {
   people?: PickerPerson[];
   agents?: PickerAgent[];
-  onCreate: (kind: Conversation["kind"]) => void;
+  onCreate: (kind: StartableConversationKind) => void;
   onMessagePerson?: (person: PickerPerson) => void;
   onMessageAgent?: (agent: PickerAgent) => void;
 }) {

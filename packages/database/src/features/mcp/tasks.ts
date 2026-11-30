@@ -1,16 +1,17 @@
-import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { McpInput, RecordDetail } from "@substrate/contracts/agent-tools/tools";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
+import { listActivity } from "../activity/activity";
 import { resolveActor } from "../agent-work/actor-alias";
 import { queryProjects } from "../projects/queries";
 import { projectRepository } from "../projects/repository";
 import { linksOfTask } from "../tasks/links";
-import { queryTasks, queryTaskActivity, queryTaskDetail } from "../tasks/queries";
+import { queryTasks, queryTaskDetail } from "../tasks/queries";
 import { taskRepository } from "../tasks/repository";
-import { messageFiles, taskFiles } from "./files";
+import { messageFiles, recordFiles } from "./files";
 import { iso, messageRef } from "./formatting";
 import { linkSummary } from "./links";
 import { newestFirstPagination, pagination } from "./pagination";
@@ -26,7 +27,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         rows.map((row) => ({ id: row.entityId, name: row.name, archived: !!row.archivedAt })),
       );
     },
-    async getProject(input: McpInput<"get_project">): Promise<McpOutput<"get_project">> {
+    async getProject(input: { projectId: string }): Promise<RecordDetail<"project">> {
       const {
         project,
         level,
@@ -82,11 +83,11 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         (task) => ({ id: task.id, ms: Date.parse(task.updatedAt) }),
       );
     },
-    async getTask(taskId: string): Promise<McpOutput<"get_task">> {
+    async getTask(taskId: string): Promise<RecordDetail<"task">> {
       const task = await taskRepository(ctx).get(taskId);
       const { detail, source } = await queryTaskDetail(ctx, identity, task);
       const [attachments, sourceFiles] = await Promise.all([
-        taskFiles(ctx.db, taskId),
+        recordFiles(ctx.db, ctx.scope.organizationId, taskId),
         source ? messageFiles(ctx.db, [source.id]) : undefined,
       ]);
       return {
@@ -126,23 +127,32 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
     },
     async listActivity(input: McpInput<"list_task_activity">) {
       const p = newestFirstPagination(scope, "list_task_activity", input);
-      const rows = await queryTaskActivity(ctx, identity, input.taskId, {
+      await taskRepository(ctx).get(input.taskId);
+      const page = await listActivity(ctx, input.taskId, {
         since: input.since ? new Date(input.since) : undefined,
         until: input.until ? new Date(input.until) : undefined,
-        before: p.before,
-        limit: p.take,
+        before: p.before && { createdAt: p.before.at, id: p.before.id },
+        limit: input.limit,
+        userId: identity.userId,
       });
-      return p.page(
-        rows.map(({ sourceMessageId, conversationId, threadId, ...event }) => ({
-          ...event,
-          createdAt: iso(event.createdAt),
-          source:
-            sourceMessageId && conversationId
-              ? messageRef({ id: sourceMessageId, conversationId, threadId })
-              : null,
-        })),
-        (event) => ({ id: event.id, ms: Date.parse(event.createdAt) }),
-      );
+      const items = page.items.map((event) => ({
+        id: event.id,
+        actor: { id: event.actorEntityId, name: event.actor.displayName, type: event.actor.type },
+        action: event.label,
+        createdAt: event.createdAt,
+        source: event.source
+          ? messageRef({
+              id: event.source.messageId,
+              conversationId: event.source.conversationId,
+              threadId: event.source.threadId,
+            })
+          : null,
+      }));
+      // One more row than the page tells the pagination that another page follows.
+      return p.page(page.nextCursor ? [...items, items.at(-1)!] : items, (event) => ({
+        id: event.id,
+        ms: Date.parse(event.createdAt),
+      }));
     },
   };
 }

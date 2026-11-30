@@ -7,6 +7,7 @@ import type {
   TurnKind,
   Usage,
 } from "@substrate/contracts/harness-runtime";
+import type { EntityType } from "@substrate/contracts/records";
 
 import type {
   AgentDirectory,
@@ -33,7 +34,7 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
 
 export type TurnOutput =
   | { kind: "message"; id: string; conversationId: string; threadId: string | null }
-  | { kind: "task"; id: string }
+  | { kind: "record"; entityType: EntityType; id: string }
   | { kind: "request"; id: string; requestKind: "question" | "proposal" };
 
 export interface LiveTurn {

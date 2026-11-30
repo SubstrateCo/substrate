@@ -4,14 +4,12 @@ import { activeActorCondition } from "../../../core/actors/access";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
-import { contacts } from "../../../core/contacts/schema";
+import { displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
-import { crmAccounts, crmDeals } from "../../crm/schema";
 import { liveAgentMember, mentionablePerson, visibleConversations } from "../../messaging/access";
 import {
   messagingConversations,
@@ -19,60 +17,48 @@ import {
   messagingParticipants,
   messagingReactions,
 } from "../../messaging/schema";
-import { projects } from "../../projects/schema";
-import { dataTables, tableRows } from "../../tables/schema";
-import { tasks } from "../../tasks/tasks.schema";
+import { recordStatus } from "../records/adapters";
 import { messageEntityReferences } from "../schema";
 import { referenceArchived } from "./reference-archive";
-import { and, asc, eq, exists, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 export async function messageWorkLinks(ctx: RepositoryContext, messageIds: string[]) {
-  const projectEntityId = sql`coalesce(${tasks.projectEntityId}, ${projects.entityId})`;
-  const rowTitle = sql`CASE WHEN ${tableRows.entityId} IS NOT NULL THEN 'Row · ' || right(${tableRows.entityId}::text, 8) END`;
-  const title = sql<string>`coalesce(${tasks.title}, ${projects.name}, ${contacts.displayName}, ${crmAccounts.name}, ${crmDeals.title}, ${contactInteractions.summary}, ${rowTitle}, ${dataTables.name})`;
-  const work = await ctx.db
+  const work = alias(entities, "work_entity");
+  // A child record's container, such as a task's project or a row's table.
+  const container = alias(entities, "work_container");
+  const child = sql`${work.accessEntityId} <> ${work.entityId}`;
+  const rows = await ctx.db
     .select({
       messageId: messageEntityReferences.messageId,
       entityId: messageEntityReferences.entityId,
       entityType: messageEntityReferences.entityType,
-      title,
-      projectEntityId: sql<string | null>`${projectEntityId}`,
-      contactEntityId: contactInteractions.contactEntityId,
-      tableEntityId: dataTables.entityId,
-      tableName: dataTables.name,
-      status: tasks.status,
+      title: displayTitle(work),
+      location: sql<string | null>`CASE WHEN ${child} THEN ${container.entityId} END`,
+      locationTitle: sql<string | null>`CASE WHEN ${child} THEN ${displayTitle(container)} END`,
+      status: recordStatus(work),
       purpose: messageEntityReferences.purpose,
-      canRemove: sql<boolean>`(${messagingConversations.taskEntityId} IS NULL OR
-        ${ctx.readable(messagingConversations.taskEntityId, "comment")})
-        AND NOT ${referenceArchived(messageEntityReferences.organizationId, messageEntityReferences.entityId, messagingConversations.taskEntityId)}
+      canRemove: sql<boolean>`(${messagingConversations.subjectEntityId} IS NULL OR
+        ${ctx.readable(messagingConversations.subjectEntityId, "comment")})
+        AND NOT ${referenceArchived(messageEntityReferences.organizationId, messageEntityReferences.entityId, messagingConversations.subjectEntityId)}
         AND ${messageEntityReferences.purpose} = 'association' AND (
         ${messageEntityReferences.createdByActorEntityId} = ${ctx.scope.actorEntityId} OR
         work_access.level = 'owner'
       )`,
     })
     .from(messageEntityReferences)
-    .leftJoin(
-      tableRows,
+    .innerJoin(
+      work,
       and(
-        eq(tableRows.organizationId, messageEntityReferences.organizationId),
-        eq(tableRows.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "table_row"),
+        eq(work.organizationId, messageEntityReferences.organizationId),
+        eq(work.entityId, messageEntityReferences.entityId),
       ),
     )
-    .leftJoin(
-      dataTables,
+    .innerJoin(
+      container,
       and(
-        eq(dataTables.organizationId, messageEntityReferences.organizationId),
-        or(
-          and(
-            eq(messageEntityReferences.entityType, "table"),
-            eq(dataTables.entityId, messageEntityReferences.entityId),
-          ),
-          and(
-            eq(messageEntityReferences.entityType, "table_row"),
-            eq(dataTables.entityId, tableRows.tableEntityId),
-          ),
-        ),
+        eq(container.organizationId, work.organizationId),
+        eq(container.entityId, work.accessEntityId),
       ),
     )
     .innerJoin(
@@ -86,48 +72,6 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       messagingConversations,
       eq(messagingConversations.id, messageEntityReferences.conversationId),
     )
-    .leftJoin(
-      tasks,
-      and(
-        eq(tasks.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "task"),
-      ),
-    )
-    .leftJoin(
-      projects,
-      and(
-        eq(projects.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "project"),
-      ),
-    )
-    .leftJoin(
-      contacts,
-      and(
-        eq(contacts.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "contact"),
-      ),
-    )
-    .leftJoin(
-      crmAccounts,
-      and(
-        eq(crmAccounts.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "account"),
-      ),
-    )
-    .leftJoin(
-      crmDeals,
-      and(
-        eq(crmDeals.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "deal"),
-      ),
-    )
-    .leftJoin(
-      contactInteractions,
-      and(
-        eq(contactInteractions.entityId, messageEntityReferences.entityId),
-        eq(messageEntityReferences.entityType, "contact_interaction"),
-      ),
-    )
     .innerJoin(
       sql`LATERAL (SELECT ${ctx.accessLevel(messageEntityReferences.entityId)} AS level) work_access`,
       sql`work_access.level IS NOT NULL`,
@@ -137,24 +81,14 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
         inArray(messageEntityReferences.messageId, messageIds),
         eq(messageEntityReferences.organizationId, ctx.scope.organizationId),
         eq(messagingConversations.organizationId, ctx.scope.organizationId),
-        isNotNull(title),
       ),
     )
     .orderBy(asc(messageEntityReferences.createdAt));
-  type Link = Omit<(typeof work)[number], "messageId" | "tableEntityId" | "tableName"> & {
-    statusName: string | null;
-    tableEntityId?: string;
-    tableName?: string;
-  };
+  type Link = Omit<(typeof rows)[number], "messageId"> & { statusName: string | null };
   const byMessage = new Map<string, Link[]>();
-  for (const { messageId, tableEntityId, tableName, ...link } of work) {
+  for (const { messageId, ...link } of rows) {
     const links = byMessage.get(messageId) ?? [];
-    const item: Link = { ...link, statusName: link.status ? taskStatusLabels[link.status] : null };
-    if (tableEntityId && tableName) {
-      item.tableEntityId = tableEntityId;
-      item.tableName = tableName;
-    }
-    links.push(item);
+    links.push({ ...link, statusName: link.status ? taskStatusLabels[link.status] : null });
     byMessage.set(messageId, links);
   }
   return byMessage;

@@ -3,49 +3,59 @@ import { createCrm, readCrm, writeCrm } from "../test-support/crm";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("CRM records enforce workspace, record access, and trusted mutation origins", async ({
+test("companies are shared with the workspace, deals keep record access, and mutations need a trusted origin", async ({
   actors: { owner: sharedOwner, member: sharedMember, outsider },
   workspace,
   request: anonymous,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const name = "Confidential acquisition account";
-  const account = await createCrm(owner, { action: "createAccount", name });
+  const name = "Confidential acquisition company";
+  const account = await createCrm(owner, { action: "createCompany", name });
   expect(
     (
-      await writeCrm(owner, { action: "createAccount", name }, "https://untrusted.example.test")
+      await writeCrm(owner, { action: "createCompany", name }, "https://untrusted.example.test")
     ).status(),
   ).toBe(403);
   expect(
     (
-      await anonymous.get("/api/v1/crm/account", {
+      await anonymous.get("/api/v1/contacts/company", {
         params: { organizationId: owner.organizationId, entityId: account.entityId },
       })
     ).status(),
   ).toBe(401);
-  for (const actor of [member, outsider]) {
-    await rejected(await readCrm(actor, "account", { entityId: account.entityId }), [name]);
-    expect(await result(await readCrm(actor, "accounts", { search: name }))).toEqual([]);
-    await rejected(
-      await writeCrm(actor, {
-        action: "updateAccount",
-        entityId: account.entityId,
-        name: "Changed",
-      }),
-      [name],
-    );
-  }
+  expect(
+    await result(await readCrm(member, "company", { entityId: account.entityId })),
+  ).toMatchObject({ company: { entityId: account.entityId, name } });
+  expect(await result(await readCrm(member, "companies", { search: name }))).toMatchObject([
+    { entityId: account.entityId },
+  ]);
+  await result(
+    await writeCrm(member, {
+      action: "updateCompany",
+      entityId: account.entityId,
+      name: "Renamed",
+    }),
+  );
+  await rejected(await readCrm(outsider, "company", { entityId: account.entityId }), [name]);
+  expect(await result(await readCrm(outsider, "companies", { search: "Renamed" }))).toEqual([]);
   await rejected(
-    await outsider.request.get("/api/v1/crm/account", {
+    await outsider.request.get("/api/v1/contacts/company", {
       params: { organizationId: owner.organizationId, entityId: account.entityId },
     }),
-    [name],
+    ["Renamed"],
   );
-  expect(
-    await result(await readCrm(owner, "account", { entityId: account.entityId })),
-  ).toMatchObject({
-    account: { entityId: account.entityId, name },
+  const stages = await result<{ id: string }[]>(await readCrm(owner, "pipeline"));
+  const dealTitle = "Confidential acquisition deal";
+  const deal = await createCrm(owner, {
+    action: "createDeal",
+    title: dealTitle,
+    companyEntityId: account.entityId,
+    stageId: stages[0]!.id,
   });
+  for (const actor of [member, outsider]) {
+    await rejected(await readCrm(actor, "deal", { entityId: deal.entityId }), [dealTitle]);
+    expect(await result(await readCrm(actor, "deals", { search: dealTitle }))).toEqual([]);
+  }
 });
 
 test("CRM rejects foreign customer links and stale deal transitions without changing the deal", async ({
@@ -54,16 +64,16 @@ test("CRM rejects foreign customer links and stale deal transitions without chan
 }) => {
   const [owner] = await workspace(sharedOwner);
   const [account, contact, foreignAccount, stages] = await Promise.all([
-    createCrm(owner, { action: "createAccount", name: "Northstar Labs" }),
+    createCrm(owner, { action: "createCompany", name: "Northstar Labs" }),
     createCrm(owner, { action: "createContact", displayName: "Jordan Lee" }),
-    createCrm(outsider, { action: "createAccount", name: "Private foreign customer" }),
+    createCrm(outsider, { action: "createCompany", name: "Private foreign customer" }),
     readCrm(owner, "pipeline").then(result<{ id: string; name: string }[]>),
   ]);
   expect(stages.length).toBeGreaterThanOrEqual(2);
   const dealInput = {
     action: "createDeal" as const,
     title: "Northstar rollout",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
     stageId: stages[0]!.id,
@@ -71,7 +81,7 @@ test("CRM rejects foreign customer links and stale deal transitions without chan
     currency: "USD",
   };
   await rejected(
-    await writeCrm(owner, { ...dealInput, accountEntityId: foreignAccount.entityId }),
+    await writeCrm(owner, { ...dealInput, companyEntityId: foreignAccount.entityId }),
     ["Private foreign customer"],
   );
   const deal = await createCrm(owner, dealInput);
@@ -89,7 +99,7 @@ test("CRM rejects foreign customer links and stale deal transitions without chan
   );
   expect(await result(await readCrm(owner, "deal", { entityId: deal.entityId }))).toMatchObject({
     deal: { entityId: deal.entityId, version: 2, stageId: stages[1]!.id, outcome: "open" },
-    account: { entityId: account.entityId },
+    company: { entityId: account.entityId },
     contacts: [{ contact: { entityId: contact.entityId }, isPrimary: true }],
   });
 });
@@ -101,14 +111,14 @@ test("CRM currency defaults require organization management and do not rewrite e
   const [owner, member] = await workspace(sharedOwner, sharedMember);
   expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: null });
   const account = await createCrm(owner, {
-    action: "createAccount",
+    action: "createCompany",
     name: "Existing USD customer",
   });
   const stages = await result<{ id: string }[]>(await readCrm(owner, "pipeline"));
   const deal = await createCrm(owner, {
     action: "createDeal",
     title: "Existing USD contract",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
     amount: "12500",
     currency: "USD",
@@ -135,22 +145,22 @@ test("CRM currency defaults require organization management and do not rewrite e
   expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: null });
 });
 
-test("CRM account and deal creation retries return one record and reject changed request input", async ({
+test("Company and deal creation retries return one record and reject changed request input", async ({
   actors: { owner: sharedOwner },
   workspace,
 }) => {
   const [owner] = await workspace(sharedOwner);
-  const accountInput = {
-    action: "createAccount" as const,
+  const companyInput = {
+    action: "createCompany" as const,
     requestId: crypto.randomUUID(),
     name: "Retry-safe customer",
   };
-  const account = await createCrm(owner, accountInput);
-  expect((await createCrm(owner, accountInput)).entityId).toBe(account.entityId);
-  expect((await writeCrm(owner, { ...accountInput, name: "Different customer" })).status()).toBe(
+  const account = await createCrm(owner, companyInput);
+  expect((await createCrm(owner, companyInput)).entityId).toBe(account.entityId);
+  expect((await writeCrm(owner, { ...companyInput, name: "Different customer" })).status()).toBe(
     409,
   );
-  expect(await result(await readCrm(owner, "accounts"))).toMatchObject([
+  expect(await result(await readCrm(owner, "companies"))).toMatchObject([
     { entityId: account.entityId },
   ]);
 
@@ -159,7 +169,7 @@ test("CRM account and deal creation retries return one record and reject changed
     action: "createDeal" as const,
     requestId: crypto.randomUUID(),
     title: "Retry-safe rollout",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   };
   const deal = await createCrm(owner, dealInput);

@@ -9,6 +9,7 @@ import { ownerBatchWindowMs, type ItemRow } from "../items";
 import { agentRoutines } from "../routines.schema";
 import type { SessionRow } from "../sessions";
 import { visibleAmong } from "../status";
+import { turnSourceMessages } from "../turn-sources";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 export function queueBlocker({
@@ -57,6 +58,10 @@ export async function activitySubjects(
   visible: (session: SessionRow) => boolean,
   helperTasks: Map<string, string>,
 ) {
+  const sources = await turnSourceMessages(
+    db,
+    turns.map((turn) => turn.id),
+  );
   const shown = items.filter((item) => {
     const session = sessions.get(item.sessionId);
     return session && visible(session);
@@ -68,7 +73,7 @@ export async function activitySubjects(
     ...turns.flatMap((turn) => {
       const session = sessions.get(turn.sessionId);
       return session && visible(session)
-        ? turn.sourceMessages.map((source) => source.messageId)
+        ? (sources.get(turn.id) ?? []).map((source) => source.messageId)
         : [];
     }),
   ];
@@ -132,7 +137,7 @@ export async function activitySubjects(
   for (const turn of turns) {
     const session = sessions.get(turn.sessionId);
     if (!session || !visible(session) || subjects[turn.id]) continue;
-    const source = turn.sourceMessages.at(-1);
+    const source = sources.get(turn.id)?.at(-1);
     const message =
       source &&
       messages.find(

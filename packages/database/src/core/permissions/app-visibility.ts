@@ -1,7 +1,7 @@
 import { coreAppIds, requiredAppsForEntityType, type AppId } from "@substrate/contracts/apps";
 
 import { organizationApps } from "../apps/schema";
-import { entityType } from "../entities/schema";
+import { entityType } from "../entities/type";
 import { sql, type SQLWrapper } from "drizzle-orm";
 
 export function appEnabledCondition(organizationId: string | SQLWrapper, app: AppId) {

@@ -1,4 +1,7 @@
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
+import {
+  contactInteractions,
+  interactionParticipants,
+} from "../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers } from "../../core/contacts/schema";
 import { isUniqueViolation } from "../../errors";
 import { enableCalendar, insertCalendar, insertMeeting } from "../../testing/calendar-completion";
@@ -33,8 +36,12 @@ const interactionsWith = async (email: string) =>
     })
     .from(contactInteractions)
     .innerJoin(
+      interactionParticipants,
+      eq(interactionParticipants.interactionEntityId, contactInteractions.entityId),
+    )
+    .innerJoin(
       contactIdentifiers,
-      eq(contactIdentifiers.contactEntityId, contactInteractions.contactEntityId),
+      eq(contactIdentifiers.contactEntityId, interactionParticipants.contactEntityId),
     )
     .where(eq(contactIdentifiers.normalizedValue, email));
 
@@ -138,5 +145,5 @@ test("the database refuses a second interaction for the same contact and meeting
   const error = await rejection(
     f.db.insert(contactInteractions).values({ ...row!, entityId: crypto.randomUUID() }),
   );
-  expect(isUniqueViolation(error, "contact_interactions_source_unique")).toBe(true);
+  expect(isUniqueViolation(error, "contact_interactions_org_source_unique")).toBe(true);
 });

@@ -1,8 +1,8 @@
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import {
   inverseTaskLinkRelation,
+  taskLinkKinds,
   taskLinkRelation,
-  taskLinkRelationLabels,
   type TaskLinkKind,
   type TaskLinkRelation,
   type TaskLinkView,
@@ -13,10 +13,9 @@ import { relatedPair } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import type { Authorized, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { recordTaskActivity } from "../activity/events";
-import { projects } from "../projects/schema";
+import { recordActivities } from "../activity/activity";
 import { tasks } from "./tasks.schema";
-import { and, eq, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 
 type Task = typeof tasks.$inferSelect;
 
@@ -63,22 +62,27 @@ export type TaskLinkRow = {
 function linkRows(ctx: RepositoryContext, where: SQL) {
   return sql`
     SELECT link.id, link.relation_type AS kind, link.created_at AS "createdAt",
-      src.entity_id AS "sourceId", src.title AS "sourceTitle", src.status AS "sourceStatus",
-      src.project_entity_id AS "sourceProjectId", src_project.name AS "sourceProjectName",
+      src.entity_id AS "sourceId", src_header.title AS "sourceTitle", src.status AS "sourceStatus",
+      src.project_entity_id AS "sourceProjectId", src_project.title AS "sourceProjectName",
       ${ctx.readable(sql`src.entity_id`)} AS "sourceReadable",
-      tgt.entity_id AS "targetId", tgt.title AS "targetTitle", tgt.status AS "targetStatus",
-      tgt.project_entity_id AS "targetProjectId", tgt_project.name AS "targetProjectName",
+      tgt.entity_id AS "targetId", tgt_header.title AS "targetTitle", tgt.status AS "targetStatus",
+      tgt.project_entity_id AS "targetProjectId", tgt_project.title AS "targetProjectName",
       ${ctx.readable(sql`tgt.entity_id`)} AS "targetReadable"
     FROM ${entityLinks} link
     JOIN ${tasks} src ON src.organization_id = link.organization_id
       AND src.entity_id = link.source_entity_id
     JOIN ${tasks} tgt ON tgt.organization_id = link.organization_id
       AND tgt.entity_id = link.target_entity_id
-    JOIN ${projects} src_project ON src_project.organization_id = src.organization_id
+    JOIN ${entities} src_header ON src_header.organization_id = src.organization_id
+      AND src_header.entity_id = src.entity_id
+    JOIN ${entities} tgt_header ON tgt_header.organization_id = tgt.organization_id
+      AND tgt_header.entity_id = tgt.entity_id
+    JOIN ${entities} src_project ON src_project.organization_id = src.organization_id
       AND src_project.entity_id = src.project_entity_id
-    JOIN ${projects} tgt_project ON tgt_project.organization_id = tgt.organization_id
+    JOIN ${entities} tgt_project ON tgt_project.organization_id = tgt.organization_id
       AND tgt_project.entity_id = tgt.project_entity_id
     WHERE link.organization_id = ${ctx.scope.organizationId} AND ${where}
+      AND ${inArray(sql`link.relation_type`, taskLinkKinds)}
       AND NOT EXISTS (
         SELECT 1 FROM ${entities} gone
         WHERE gone.organization_id = link.organization_id AND gone.deleted_at IS NOT NULL
@@ -201,7 +205,7 @@ export async function addTaskLink(
     await requireNewPair();
     throw new ValidationError("This link would make the tasks block each other.");
   }
-  await recordLinkActivity(ctx, "Link added", task, other, relation);
+  await recordLinkActivity(ctx, "link_added", task, other, relation);
   await ctx.touch(task.entityId);
   return created;
 }
@@ -217,6 +221,7 @@ export async function removeTaskLink(
       and(
         eq(entityLinks.organizationId, ctx.scope.organizationId),
         eq(entityLinks.id, linkId),
+        inArray(entityLinks.relationType, taskLinkKinds),
         or(
           eq(entityLinks.sourceEntityId, task.entityId),
           eq(entityLinks.targetEntityId, task.entityId),
@@ -227,12 +232,13 @@ export async function removeTaskLink(
       ),
     )
     .returning();
-  if (!removed) throw new AccessDeniedError();
+  const kind = taskLinkKinds.find((value) => value === removed?.relationType);
+  if (!removed || !kind) throw new AccessDeniedError();
   const source = removed.sourceEntityId === task.entityId;
-  const relation = taskLinkRelation(removed.relationType, source ? "source" : "target");
+  const relation = taskLinkRelation(kind, source ? "source" : "target");
   await recordLinkActivity(
     ctx,
-    "Link removed",
+    "link_removed",
     task,
     { entityId: source ? removed.targetEntityId : removed.sourceEntityId },
     relation,
@@ -241,15 +247,27 @@ export async function removeTaskLink(
   return removed;
 }
 
+/**
+ * Records the link on both tasks, each with the relation it has. The event does not name the other
+ * task, so a reader of one task learns nothing about a task they cannot open. Both are known tasks.
+ */
 async function recordLinkActivity(
   ctx: RepositoryContext,
-  verb: "Link added" | "Link removed",
+  action: "link_added" | "link_removed",
   task: Task,
-  other: Task | { entityId: string },
+  other: { entityId: string; projectEntityId?: string },
   relation: TaskLinkRelation,
 ) {
-  await recordTaskActivity(ctx, task, [`${verb}: ${taskLinkRelationLabels[relation]}`]);
-  await recordTaskActivity(ctx, other, [
-    `${verb}: ${taskLinkRelationLabels[inverseTaskLinkRelation[relation]]}`,
-  ]);
+  await recordActivities(
+    ctx,
+    [
+      { entityId: task.entityId, action, changedFields: [relation] },
+      { entityId: other.entityId, action, changedFields: [inverseTaskLinkRelation[relation]] },
+    ],
+    [task, other].map((end) => ({
+      entityId: end.entityId,
+      entityType: "task" as const,
+      accessEntityId: end.projectEntityId,
+    })),
+  );
 }

@@ -1,5 +1,5 @@
 import { crmAccessLabels } from "@substrate/contracts/access/levels";
-import { permissionLevels, type PermissionLevel } from "@substrate/contracts/tasks";
+import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useQuery } from "@tanstack/react-query";
 

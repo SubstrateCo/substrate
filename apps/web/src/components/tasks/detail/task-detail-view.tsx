@@ -7,16 +7,13 @@ import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { TaskProperties } from "./task-properties";
 import { TaskSubtasks } from "./task-subtasks";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { CopyButton } from "@/components/feedback/copy-button";
 import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
-import { PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
-import { actionRow, RowActions } from "@/components/layout/row-actions";
-import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
+import { RecordDescription } from "@/components/records/record-description";
+import { RecordDetailLayout, RecordTitle } from "@/components/records/record-detail-layout";
+import { RelatedPanel } from "@/components/records/related-panel";
 import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { hiddenTask } from "@/lib/tasks/task-status";
-import { cn } from "cn";
 import { ChevronRight, Pencil } from "lucide-react";
 
 export function TaskDetail({
@@ -61,8 +58,10 @@ export function TaskDetail({
   );
   return (
     <section aria-label="Task details" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageSheetHeader
-        title={
+      <RecordDetailLayout
+        name={task.title}
+        archived={false}
+        headerTitle={
           <nav
             aria-label="Task location"
             className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground"
@@ -90,32 +89,34 @@ export function TaskDetail({
             )}
           </nav>
         }
-        actions={
-          <>
-            {startEditing && !editing && (
-              <ActionTooltip label="Edit title and description">
-                <Button
-                  id={editButtonId}
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Edit task"
-                  onClick={startEditing}
-                >
-                  <Pencil aria-hidden="true" />
-                </Button>
-              </ActionTooltip>
-            )}
-            {actions}
-          </>
-        }
-      />
-      <PageSheetBody>
-        <div className="grid min-w-0 gap-6 wrap-anywhere">
+        tools={{
+          menu: (
+            <>
+              {startEditing && !editing && (
+                <ActionTooltip label="Edit title and description">
+                  <Button
+                    id={editButtonId}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Edit task"
+                    onClick={startEditing}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </Button>
+                </ActionTooltip>
+              )}
+              {actions}
+            </>
+          ),
+        }}
+        title={
           <TaskTitleBlock
             task={task}
             editor={editing && startEditing ? renderEditor(stopEditing) : undefined}
             onEdit={startEditing}
           />
+        }
+        properties={
           <TaskProperties
             detail={detail}
             task={task}
@@ -123,15 +124,22 @@ export function TaskDetail({
             onChange={onUpdate}
             assignToMeAction={assignToMeAction}
           />
-          <TaskSubtasks
-            subtasks={subtasks}
-            onSelect={onSelectTask}
-            onCreate={canEdit ? onSubtask : undefined}
-          />
-          {links}
-          {children}
-        </div>
-      </PageSheetBody>
+        }
+      >
+        <TaskSubtasks
+          subtasks={subtasks}
+          onSelect={onSelectTask}
+          onCreate={canEdit ? onSubtask : undefined}
+        />
+        {links}
+        <RelatedPanel
+          entityId={task.entityId}
+          canEdit={canEdit}
+          structure={false}
+          excludeRelations={["blocks", "duplicates"]}
+        />
+        {children}
+      </RecordDetailLayout>
     </section>
   );
 }
@@ -147,42 +155,8 @@ function TaskTitleBlock({
 }) {
   if (editor) return editor;
   return (
-    <div className="grid gap-2">
-      <Heading level={2} variant="record">
-        {task.title}
-      </Heading>
-      <TaskDescription description={task.description} onAdd={onEdit} />
-    </div>
-  );
-}
-
-function TaskDescription({ description, onAdd }: { description: string; onAdd?: () => void }) {
-  if (description)
-    return (
-      <div className={cn(actionRow, "relative")}>
-        <MessageMarkdown body={description} />
-        <RowActions
-          label="Description actions"
-          className="absolute top-0 right-0 rounded-md bg-background"
-        >
-          <CopyButton
-            size="icon-sm"
-            grouped
-            label="Copy description"
-            onCopy={() => navigator.clipboard.writeText(description)}
-            successMessage="Description copied"
-            errorMessage="Couldn’t copy description"
-          />
-        </RowActions>
-      </div>
-    );
-  if (!onAdd) return null;
-  return (
-    <Pressable
-      className="-mx-1 w-fit px-1 text-left text-sm text-muted-foreground hover:text-foreground"
-      onClick={onAdd}
-    >
-      Add a description
-    </Pressable>
+    <RecordTitle name={task.title} archived={false}>
+      <RecordDescription description={task.description} onAdd={onEdit} />
+    </RecordTitle>
   );
 }

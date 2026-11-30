@@ -7,9 +7,9 @@ const f = setupDatabase();
 
 async function openDeal() {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const account = await a.companies.createCompany({ name: "Customer" });
   const [stage] = await a.crm.ensurePipeline();
-  const input = { title: "Sale", accountEntityId: account.entityId, stageId: stage!.id };
+  const input = { title: "Sale", companyEntityId: account.entityId, stageId: stage!.id };
   return { a, input, stage: stage!, deal: await a.crm.createDeal(input) };
 }
 
@@ -33,7 +33,7 @@ test("concurrent deal edits reject the stale version without overwriting the win
     version: deal.version + 1,
   });
   expect(
-    (await a.crm.activity(deal.entityId)).items.filter((row) => row.action === "updated"),
+    (await a.activity.list(deal.entityId)).items.filter((row) => row.action === "updated"),
   ).toHaveLength(1);
 });
 
@@ -73,7 +73,7 @@ test("a concurrent deal edit, transition, and reassignment at one version apply 
     ].filter(Boolean),
   ).toHaveLength(1);
   expect(
-    (await a.crm.activity(deal.entityId)).items.filter((row) => row.action !== "created"),
+    (await a.activity.list(deal.entityId)).items.filter((row) => row.action !== "created"),
   ).toHaveLength(1);
 });
 
@@ -82,29 +82,36 @@ test("concurrent archive calls record one archive", async () => {
   await Promise.all([a.crm.archive(deal.entityId, true), a.crm.archive(deal.entityId, true)]);
   expect((await a.crm.getDeal(deal.entityId)).deal.archivedAt).not.toBeNull();
   expect(
-    (await a.crm.activity(deal.entityId)).items.filter((row) => row.action === "archived"),
+    (await a.activity.list(deal.entityId)).items.filter((row) => row.action === "archived"),
   ).toHaveLength(1);
 });
 
 test("concurrent reassignments reject a stale owner without recording a second change", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const [stage] = await a.crm.ensurePipeline();
+  const company = await a.companies.createCompany({ name: "Customer" });
+  const deal = await a.crm.createDeal({
+    title: "Sale",
+    companyEntityId: company.entityId,
+    stageId: stage!.id,
+  });
   const input = {
     expectedOwnerActorEntityId: f.alice,
     ownerActorEntityId: f.bob,
+    expectedVersion: 1,
     accessDecision: "keep_restricted" as const,
   };
   const results = await Promise.allSettled([
-    a.crm.assignOwner(account.entityId, input),
-    a.crm.assignOwner(account.entityId, input),
+    a.crm.assignOwner(deal.entityId, input),
+    a.crm.assignOwner(deal.entityId, input),
   ]);
   expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
   expect(results.filter((result) => result.status === "rejected")).toMatchObject([
     { reason: { name: "ConflictError" } },
   ]);
-  expect((await a.crm.getAccount(account.entityId)).account.ownerActorEntityId).toBe(f.bob);
+  expect((await a.crm.getDeal(deal.entityId)).deal.ownerActorEntityId).toBe(f.bob);
   expect(
-    (await a.crm.activity(account.entityId)).items.filter((row) => row.action === "owner_changed"),
+    (await a.activity.list(deal.entityId)).items.filter((row) => row.action === "owner_changed"),
   ).toHaveLength(1);
 });
 

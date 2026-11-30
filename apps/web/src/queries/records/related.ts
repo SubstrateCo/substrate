@@ -1,0 +1,24 @@
+import { infiniteQueryOptions } from "@tanstack/react-query";
+
+import { queryKeys } from "../keys";
+import { getRelatedContext } from "@/api/context/links";
+
+export const relatedRecordsOptions = (
+  organizationId: string,
+  entityId: string,
+  group: "structure" | "links",
+) =>
+  infiniteQueryOptions({
+    queryKey: [...queryKeys.related(organizationId, entityId), group],
+    // SAFETY: The first page has no cursor; later pages use the server's opaque cursor.
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ signal, pageParam }) => {
+      const result = await getRelatedContext({
+        data: { organizationId, entityId, group, cursor: pageParam, limit: 20 },
+        signal,
+      });
+      return result[group] ?? { items: [], nextCursor: null };
+    },
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    retry: false,
+  });

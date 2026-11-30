@@ -9,9 +9,9 @@ import {
 } from "../../core/repository-context";
 import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { notifyAssignment, recordTaskActivity } from "../activity/events";
+import { recordActivities, recordActivity } from "../activity/activity";
+import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
-import { taskAttachments } from "../files/schema";
 import { archivedProjectMessage, inArchivedProject, requireUnarchived } from "../projects/archive";
 import { claimProjectChange } from "./access";
 import { requireAssignee } from "./assignment";
@@ -21,10 +21,9 @@ import { ensureTaskDiscussion } from "./discussion";
 import { taskLifecycle } from "./lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
 import { queryTasks } from "./queries";
+import { taskHeader, taskHeaderOn, taskRecord, type TaskRow } from "./record";
 import { tasks } from "./tasks.schema";
 import { and, eq, sql } from "drizzle-orm";
-
-type Task = typeof tasks.$inferSelect;
 
 async function validate(
   ctx: RepositoryContext,
@@ -71,38 +70,40 @@ export async function createTaskInProject(
     if (parent.projectEntityId !== input.projectEntityId)
       throw new ValidationError("Subtasks must belong to their parent's project.");
   }
-  const entity = await ctx.createChildEntity("task", project);
-  const [task] = await ctx.db
+  const title = requiredText(input.title, 300);
+  const assigneeActorEntityId = input.assigneeActorEntityId ?? null;
+  const entity = await ctx.createChildEntity("task", project, {
+    title,
+    responsibleActorEntityId: assigneeActorEntityId,
+  });
+  const [row] = await ctx.db
     .insert(tasks)
     .values({
       organizationId: ctx.scope.organizationId,
       entityId: entity.entityId,
       projectEntityId: input.projectEntityId,
       parentTaskEntityId: input.parentTaskEntityId,
-      title: requiredText(input.title, 300),
       description: input.description ?? "",
       status: input.status ?? "not_started",
       priority: input.priority ?? "none",
-      assigneeActorEntityId: input.assigneeActorEntityId,
       dueDate: input.dueDate,
     })
     .returning();
-  const [event] = await recordTaskActivity(ctx, task!, ["Task created"]);
+  const task: TaskRow | undefined = row && { ...row, title, assigneeActorEntityId };
+  await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
   const fileIds = input.attachmentFileIds ?? [];
   if (fileIds.length) {
     await publishFiles(ctx, project, fileIds);
-    await ctx.db.insert(taskAttachments).values(
-      fileIds.map((fileId, position) => ({
+    await insertRecordAttachments(
+      ctx.db,
+      {
         organizationId: ctx.scope.organizationId,
-        taskEntityId: task!.entityId,
-        fileOrganizationId: ctx.scope.organizationId,
-        fileId,
+        entityId: task!.entityId,
         addedByActorEntityId: ctx.scope.actorEntityId,
-        position,
-      })),
+      },
+      fileIds,
     );
   }
-  await notifyAssignment(ctx, task!.entityId, task!.assigneeActorEntityId, event!.id);
   return task!;
 }
 
@@ -115,18 +116,19 @@ export function taskRepository(context: RepositoryContext) {
     entityId: string,
     // SAFETY: Level defaults to "view", so the omitted argument is "view".
     level: Level = "view" as Level,
-  ): Promise<Authorized<Task, Level>> {
+  ): Promise<Authorized<TaskRow, Level>> {
     const [row] = await db
       .select({
-        task: tasks,
+        task: taskRecord,
         archived: sql<boolean>`${inArchivedProject(scope.organizationId, tasks.entityId)}`,
       })
       .from(tasks)
+      .innerJoin(taskHeader, taskHeaderOn)
       .where(and(taskWhere(entityId), context.readable(tasks.entityId, level, "task")));
     if (!row) return context.deny(entityId, level, { type: "task" });
     if (level !== "view" && row.archived) throw new ValidationError(archivedProjectMessage);
     // SAFETY: the task is readable at `level`, which is what Authorized records.
-    return row.task as Authorized<Task, Level>;
+    return row.task as Authorized<TaskRow, Level>;
   }
 
   return {
@@ -155,24 +157,37 @@ export function taskRepository(context: RepositoryContext) {
         await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
         const changes = taskChanges(task, input);
         if (!changes.length) return task;
-        const [updated] = await tx
+        const title = input.title === undefined ? undefined : requiredText(input.title, 300);
+        const [row] = await tx
           .update(tasks)
           .set({
-            title: input.title === undefined ? undefined : requiredText(input.title, 300),
             description: input.description,
             status: input.status,
             priority: input.priority,
-            assigneeActorEntityId: input.assigneeActorEntityId,
             dueDate: input.dueDate,
+            // Keeps the update valid when only header fields change.
+            projectEntityId: task.projectEntityId,
           })
           .where(and(taskWhere(entityId), eq(tasks.projectEntityId, task.projectEntityId)))
           .returning();
-        if (!updated) throw new ConflictError("This record changed. Try again.");
-        await ctx.touch(entityId);
-        const events = await recordTaskActivity(ctx, task, changes);
-        const assignment = events.find((event) => event.action === "Assignee changed");
-        if (assignment)
-          await notifyAssignment(ctx, entityId, input.assigneeActorEntityId, assignment.id);
+        if (!row) throw new ConflictError("This record changed. Try again.");
+        await ctx.updateHeader(entityId, {
+          title,
+          responsibleActorEntityId: input.assigneeActorEntityId,
+        });
+        const updated: TaskRow = {
+          ...row,
+          title: title ?? task.title,
+          assigneeActorEntityId:
+            input.assigneeActorEntityId === undefined
+              ? task.assigneeActorEntityId
+              : input.assigneeActorEntityId,
+        };
+        await recordActivities(
+          ctx,
+          changes.map((action) => ({ entityId, action })),
+          [{ entityId, entityType: "task", accessEntityId: task.projectEntityId }],
+        );
         return updated;
       });
     },

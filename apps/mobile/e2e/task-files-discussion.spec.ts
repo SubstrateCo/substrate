@@ -55,16 +55,13 @@ test("Expo web preview: real project picture, task attachment, and new discussio
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
   const opening = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname.endsWith("/tasks/discussion") &&
+      new URL(response.url()).pathname.endsWith("/context/discussion") &&
       response.request().method() === "POST",
   );
   await page.getByRole("button", { name: "Open discussion", exact: true }).click();
   const response = await opening;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toMatchObject({
-    projectEntityId: workspace.projectId,
-    taskEntityId: workspace.taskId,
-  });
+  expect(response.request().postDataJSON()).toMatchObject({ entityId: workspace.taskId });
   await expect(page.getByTestId("conversation-header")).toContainText("Task discussion");
   await captureScreenshot(page, info, "task-new-discussion-fullscreen");
   const comment = "Jordan's handoff checklist is attached · synthetic discussion";

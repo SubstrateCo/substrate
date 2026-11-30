@@ -178,7 +178,7 @@ test("project, task, CRM and interaction panes retain the web surface role and u
     .click();
   await expect(page.getByTestId("task-detail")).toHaveCSS("background-color", surface);
   for (const [kind, id] of [
-    ["account", workspace.accountId],
+    ["company", workspace.companyId],
     ["deal", workspace.dealId],
     ["contact", workspace.contactId],
   ]) {

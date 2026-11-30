@@ -3,7 +3,7 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
-import { entities, entityGrants, member, projects } from "../../../schema";
+import { entities, entityGrants, member } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { rejection } from "../../../testing/rejection";
@@ -35,9 +35,9 @@ const deletedAt = async (entityId: string) =>
 const archivedAt = async (entityId: string) =>
   (
     await f.db
-      .select({ archivedAt: projects.archivedAt })
-      .from(projects)
-      .where(eq(projects.entityId, entityId))
+      .select({ archivedAt: entities.archivedAt })
+      .from(entities)
+      .where(eq(entities.entityId, entityId))
   )[0]!.archivedAt;
 
 const grant = async (entityId: string, actorEntityId: string) =>
@@ -62,7 +62,7 @@ test("an approved task deletion removes the task with its subtasks and names wha
   });
   expect(await approve("delete_task", { taskId: task.entityId })).toMatchObject({
     status: "executed",
-    receipt: { kind: "deleted", entityType: "task", id: task.entityId },
+    receipt: { kind: "record", entityType: "task", entityId: task.entityId, deleted: true },
   });
   expect(await deletedAt(task.entityId)).not.toBeNull();
   expect(await deletedAt(subtask.entityId)).not.toBeNull();
@@ -74,7 +74,7 @@ test("a project is archived, restored, archived again and deleted through approv
   const input = { projectId: project.entityId };
   const receipt = {
     status: "executed",
-    receipt: { kind: "project", id: project.entityId },
+    receipt: { kind: "record", entityType: "project", entityId: project.entityId },
   } as const;
   expect(await rejection(propose("delete_project", input))).toBeInstanceOf(ValidationError);
   expect(await approve("archive_project", input)).toMatchObject(receipt);
@@ -84,7 +84,7 @@ test("a project is archived, restored, archived again and deleted through approv
   await approve("archive_project", input);
   expect(await approve("delete_project", input)).toMatchObject({
     status: "executed",
-    receipt: { kind: "deleted", entityType: "project", id: project.entityId },
+    receipt: { kind: "record", entityType: "project", entityId: project.entityId, deleted: true },
   });
   expect(await deletedAt(project.entityId)).not.toBeNull();
 });
@@ -95,7 +95,7 @@ test("sharing grants and revokes a person's access, and an agent share fails on 
   const share = { projectId: project.entityId, actorId: f.bob, level: "edit" };
   expect(await approve("share_project", share)).toMatchObject({
     status: "executed",
-    receipt: { kind: "project", id: project.entityId },
+    receipt: { kind: "record", entityType: "project", entityId: project.entityId },
   });
   expect(await grant(project.entityId, f.bob)).toBe("edit");
   await approve("revoke_project_access", { projectId: project.entityId, actorId: f.bob });

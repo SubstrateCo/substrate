@@ -46,7 +46,7 @@ export function InteractionDirectory({
   onOpenRecord,
 }: {
   scope: QueryScope;
-  type: "people" | "accounts";
+  type: "people" | "companies";
   onOpenRecord: OnOpenRecord;
 }) {
   const [search, setSearch] = useState("");
@@ -131,7 +131,7 @@ export function InteractionDirectory({
             subtitle={`${row.count} interactions · ${row.contacts} contacts · ${formatDateTime(row.last)}`}
             chevron
             onPress={() =>
-              onOpenRecord({ kind: type === "people" ? "contact" : "account", id: row.entityId })
+              onOpenRecord({ kind: type === "people" ? "contact" : "company", id: row.entityId })
             }
           />
         )}

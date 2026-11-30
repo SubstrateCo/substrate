@@ -14,15 +14,23 @@ export interface Attachment {
   contentType: string;
   position: number;
 }
+/** A record that takes attachments, as clients name it. */
+export type RecordAttachmentTarget = { organizationId: string; entityId: string };
+/** The record in /files/attachments/records/:entityId. */
+export const recordAttachmentParam = z.object({ entityId: z.uuid() });
+export const recordAttachmentWorkspace = z.object({ organizationId });
+export const addRecordAttachments = recordAttachmentWorkspace.extend({
+  attachmentFileIds: attachmentFileIds.min(1),
+});
+export const recordAttachmentRequest = recordAttachmentWorkspace.extend({
+  attachmentId: z.uuid(),
+});
+/** A task, for the files of the message it was created from. */
 export const taskAttachmentTarget = z.object({
   organizationId,
   projectEntityId: z.uuid(),
   taskEntityId: z.uuid(),
 });
-export const addTaskAttachments = taskAttachmentTarget.extend({
-  attachmentFileIds: attachmentFileIds.min(1),
-});
-export const taskAttachmentRequest = taskAttachmentTarget.extend({ attachmentId: z.uuid() });
 export const messageAttachmentRequest = z.object({
   organizationId,
   conversationId: z.uuid(),

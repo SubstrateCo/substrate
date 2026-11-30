@@ -6,17 +6,15 @@ import {
 
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
+import { containsText } from "../../core/search/matching";
 import type { SessionIdentity } from "../../core/session/identity";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { containsText } from "../context/search";
-import { messageAttachmentMetadata, taskAttachmentMetadata } from "../files/metadata";
-import { messageAttachments, taskAttachments } from "../files/schema";
+import { messageAttachmentMetadata, recordAttachmentMetadata } from "../files/metadata";
+import { createAttachmentRepository } from "../files/repository";
+import { entityAttachments, messageAttachments } from "../files/schema";
 import { requireMessage, visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { liveTask } from "../tasks/access";
-import { taskRepository } from "../tasks/repository";
-import { tasks } from "../tasks/tasks.schema";
 import { iso } from "./formatting";
 import { newest, newestFirstPagination, olderThan } from "./pagination";
 import { newestPage } from "./search";
@@ -79,9 +77,10 @@ export async function messageFiles(db: DatabaseExecutor, messageIds: string[]) {
   return files;
 }
 
-export async function taskFiles(db: DatabaseExecutor, taskId: string) {
-  return (await taskAttachmentMetadata(db, taskId)).map((row) =>
-    describe(row, { type: "task_attachment", taskId, attachmentId: row.id }),
+/** A record's files. The caller authorizes the record. */
+export async function recordFiles(db: DatabaseExecutor, organizationId: string, recordId: string) {
+  return (await recordAttachmentMetadata(db, organizationId, recordId)).map((row) =>
+    describe(row, { type: "record_attachment", recordId, attachmentId: row.id }),
   );
 }
 
@@ -116,20 +115,11 @@ export function mcpFileQueries(
       if (!row) throw new AccessDeniedError();
       return { file: row.file, ref: describe(row.file, locator), message };
     }
-    const task = await taskRepository(ctx).get(locator.taskId);
-    const [row] = await db
-      .select({ file: storedFiles })
-      .from(taskAttachments)
-      .innerJoin(storedFiles, eq(storedFiles.id, taskAttachments.fileId))
-      .where(
-        and(
-          eq(taskAttachments.organizationId, scope.organizationId),
-          eq(taskAttachments.taskEntityId, task.entityId),
-          eq(taskAttachments.id, locator.attachmentId),
-        ),
-      );
-    if (!row) throw new AccessDeniedError();
-    return { file: row.file, ref: describe(row.file, locator), message: null };
+    const file = await createAttachmentRepository(ctx).content(
+      locator.recordId,
+      locator.attachmentId,
+    );
+    return { file, ref: describe(file, locator), message: null };
   }
 
   function requireReader() {
@@ -155,7 +145,7 @@ export function mcpFileQueries(
         size: storedFiles.size,
       };
       const branches: Promise<(FileRef & { id: string; at: Date | string })[]>[] = [];
-      if (input.attachedTo !== "task") {
+      if (input.attachedTo !== "record") {
         const at = newest(messageAttachments.createdAt);
         branches.push(
           db
@@ -201,40 +191,32 @@ export function mcpFileQueries(
         );
       }
       if (input.attachedTo !== "message") {
-        const at = newest(taskAttachments.createdAt);
+        const at = newest(entityAttachments.createdAt);
         branches.push(
           db
             .select({
-              id: taskAttachments.id,
-              taskId: taskAttachments.taskEntityId,
+              id: entityAttachments.id,
+              recordId: entityAttachments.entityId,
               at,
               ...fileColumns,
             })
-            .from(taskAttachments)
-            .innerJoin(
-              tasks,
-              and(
-                eq(tasks.organizationId, taskAttachments.organizationId),
-                eq(tasks.entityId, taskAttachments.taskEntityId),
-              ),
-            )
-            .innerJoin(storedFiles, eq(storedFiles.id, taskAttachments.fileId))
+            .from(entityAttachments)
+            .innerJoin(storedFiles, eq(storedFiles.id, entityAttachments.fileId))
             .where(
               and(
-                eq(taskAttachments.organizationId, scope.organizationId),
-                liveTask(tasks.entityId),
-                ctx.readable(tasks.entityId),
+                eq(entityAttachments.organizationId, scope.organizationId),
+                ctx.readable(entityAttachments.entityId),
                 filters(),
-                olderThan(p, at, taskAttachments.id),
+                olderThan(p, at, entityAttachments.id),
               ),
             )
-            .orderBy(desc(at), desc(taskAttachments.id))
+            .orderBy(desc(at), desc(entityAttachments.id))
             .limit(p.take)
             .then((rows) =>
               rows.map((row) => ({
                 ...describe(row, {
-                  type: "task_attachment",
-                  taskId: row.taskId,
+                  type: "record_attachment",
+                  recordId: row.recordId,
                   attachmentId: row.id,
                 }),
                 id: row.id,

@@ -1,11 +1,12 @@
 import type { InteractionPeriod } from "@substrate/contracts/context/interactions";
 
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { createdFromLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { calendarEvents } from "../../calendar/schema";
-import { and, eq, exists, inArray, not, or } from "drizzle-orm";
+import { and, eq, exists, inArray, not } from "drizzle-orm";
 
 type CalendarFilter = Pick<
   InteractionPeriod,
@@ -37,17 +38,7 @@ function recordedFrom(context: RepositoryContext, calendarEntityIds: string[]) {
           entityLinks,
           and(
             eq(entityLinks.organizationId, calendarEvents.organizationId),
-            eq(entityLinks.relationType, "related_to"),
-            or(
-              and(
-                eq(entityLinks.sourceEntityId, contactInteractions.entityId),
-                eq(entityLinks.targetEntityId, calendarEvents.entityId),
-              ),
-              and(
-                eq(entityLinks.targetEntityId, contactInteractions.entityId),
-                eq(entityLinks.sourceEntityId, calendarEvents.entityId),
-              ),
-            ),
+            createdFromLink(contactInteractions.entityId, calendarEvents.entityId),
           ),
         )
         .where(

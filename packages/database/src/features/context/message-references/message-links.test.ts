@@ -1,11 +1,11 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import {
   entityGrants,
   idempotentRequests,
   tasks,
-  taskActivity,
+  entityActivity,
   notifications,
 } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
@@ -32,11 +32,13 @@ test("reference hints name the message to its conversation and the work to its r
     domain: "context" as const,
     messageId: reply.id,
   };
-  const related = {
-    audience: realtimeKeys.entity(f.orgA, project.entityId),
-    domain: "context" as const,
-    projectId: project.entityId,
-    taskIds: [task.entityId],
+  const related: RealtimeHint = {
+    audience: realtimeKeys.entity(f.orgA, task.entityId),
+    domain: "records" as const,
+    entityType: "task",
+    entityId: task.entityId,
+    location: project.entityId,
+    aspects: ["related", "activity"],
   };
   for (const change of [
     await alice.context.attach(reply.id, task.entityId),
@@ -65,7 +67,7 @@ test("source creation is atomic, concurrent-idempotent, and preserves the exact 
   expect(a.entityId).toBe(b.entityId);
   expect(a.description).toBe("");
   expect(a.status).toBe("in_review");
-  expect(await context().related(a.entityId)).toMatchObject([
+  expect((await context().related(a.entityId)).messages!.items).toMatchObject([
     { messageId: reply.id, threadId: root.id, purpose: "source" },
   ]);
   expect(await context().messageLinks(reply.id)).toMatchObject([
@@ -99,16 +101,16 @@ test("both endpoints are required, membership revocation hides context, and link
     actorEntityId: f.bob,
     level: "edit",
   });
-  expect(await context("bob").related(task.entityId)).toEqual([]);
+  expect((await context("bob").related(task.entityId)).messages!.items).toEqual([]);
   expect(await rejection(context("bob").messageLinks(reply.id))).toBeInstanceOf(AccessDeniedError);
   await chat.addMembers(conversation.id, ["bob@example.com", "outside@example.com"]);
-  expect(await context("bob").related(task.entityId)).toHaveLength(1);
+  expect((await context("bob").related(task.entityId)).messages!.items).toHaveLength(1);
   expect(await context("outsider", f.orgB).messageLinks(reply.id)).toEqual([]);
   expect(
     await rejection(context("outsider", f.orgB).attach(reply.id, task.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.delete(messagingParticipants).where(eq(messagingParticipants.actorEntityId, f.bob));
-  expect(await context("bob").related(task.entityId)).toEqual([]);
+  expect((await context("bob").related(task.entityId)).messages!.items).toEqual([]);
   await repos.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
   expect(await context("bob").search({ query: "Private", kind: "task" })).toEqual([]);
 });
@@ -169,7 +171,9 @@ test("source creation rejects task viewers and foreign or unsupported references
   expect(await rejection(context().attach(reply.id, person))).toBeInstanceOf(AccessDeniedError);
   const contact = await repos.contacts.create({ displayName: "Customer" });
   expect(await f.db.select().from(tasks)).toEqual([]);
-  expect(await f.db.select().from(taskActivity)).toEqual([]);
+  expect(
+    await f.db.select().from(entityActivity).where(eq(entityActivity.entityType, "task")),
+  ).toEqual([]);
   expect(await f.db.select().from(notifications)).toEqual([]);
   expect(
     await rejection(

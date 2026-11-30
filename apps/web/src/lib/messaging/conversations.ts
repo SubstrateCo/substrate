@@ -16,9 +16,9 @@ export type ConversationMember = Omit<
 };
 
 export function conversationName(
-  conversation: Pick<Conversation, "name" | "kind"> & Partial<Pick<Conversation, "task">>,
+  conversation: Pick<Conversation, "name" | "kind"> & Partial<Pick<Conversation, "subject">>,
 ): string {
-  if (conversation.task) return conversation.task.title;
+  if (conversation.subject) return conversation.subject.title;
   return conversation.name || (conversation.kind === "channel" ? "Untitled channel" : "Only you");
 }
 
@@ -37,7 +37,7 @@ export function conversationLabel({
 
 export function conversationTextLabel(
   conversation: Pick<Conversation, "name" | "kind" | "private"> &
-    Partial<Pick<Conversation, "task">>,
+    Partial<Pick<Conversation, "subject">>,
 ): string {
   return conversationLabel({ ...conversation, name: conversationName(conversation) });
 }

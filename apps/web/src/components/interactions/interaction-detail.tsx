@@ -4,15 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
-import { InteractionConnections } from "./interaction-connections";
 import { interactionOrigins, interactionTypes } from "./interaction-types";
+import { participantNames } from "./participant-names";
+import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
+import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { CopyLink } from "@/components/context/links/copy-link";
-import { FollowUps } from "@/components/crm/follow-ups";
 import { ErrorState } from "@/components/feedback/error-state";
-import { IconAction } from "@/components/feedback/icon-action";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
 import {
   InteractionChangeDialog,
@@ -21,16 +20,25 @@ import {
 import { MoreActionsTrigger } from "@/components/layout/more-actions-trigger";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { usePageSheet } from "@/components/layout/page-sheet-context";
-import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
+import { Property } from "@/components/layout/record-section";
+import { FollowUps } from "@/components/records/follow-ups";
+import { RecordActivity } from "@/components/records/record-activity";
+import { RecordDescription } from "@/components/records/record-description";
+import {
+  RecordDetailLayout,
+  RecordDetailLoading,
+  RecordProperties,
+} from "@/components/records/record-detail-layout";
+import { RelatedPanel } from "@/components/records/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Heading } from "@/components/ui/heading";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { interactionLink } from "@/lib/navigation/record-links";
+import { resourceState } from "@/lib/resource-state";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionRecordOptions } from "@/queries/context/interactions";
-import { Pencil, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 
 export function InteractionDetail({
   entityId,
@@ -42,7 +50,8 @@ export function InteractionDetail({
   const { organizationId } = useWorkspaceScope();
   const sheet = usePageSheet();
   const query = useQuery(interactionRecordOptions(organizationId, entityId));
-  const data = query.data;
+  const state = resourceState(query);
+  const data = state.data;
   const apps = useOrganizationApps();
   const sources = useInteractionSources(
     organizationId,
@@ -51,26 +60,26 @@ export function InteractionDetail({
   );
   const [change, setChange] = useState<InteractionChange | null>(null);
   const title = sheet?.label ?? "Interaction";
-  if (query.error)
+  if (!data && state.error)
     return (
       <InteractionFrame>
         <PageSheetHeader title={title} />
         <PageSheetBody>
-          <ErrorState title="Couldn’t open this interaction" onRetry={() => void query.refetch()} />
+          <ErrorState
+            title="Couldn’t open this interaction"
+            onRetry={state.status === "error" ? () => void query.refetch() : undefined}
+          />
         </PageSheetBody>
       </InteractionFrame>
     );
   if (!data)
     return (
       <InteractionFrame>
-        <PageSheetHeader title={title} />
-        <PageSheetBody>
-          <LoadingState label="Loading interaction" />
-        </PageSheetBody>
+        <RecordDetailLoading label="interaction" />
       </InteractionFrame>
     );
   const { interaction } = data;
-  const { canEdit } = entityCapabilities({ level: data.level, archived: data.archived });
+  const { canEdit } = entityCapabilities({ level: data.level, archived: false });
   const open = (action: InteractionChange["action"]) =>
     setChange({
       entityId,
@@ -80,82 +89,94 @@ export function InteractionDetail({
       kind: interaction.kind,
       occurredAt: interaction.occurredAt,
       endedAt: interaction.endedAt,
+      participants: interaction.participants,
     });
   const kind = interactionTypes[interaction.kind].label;
   return (
     <InteractionFrame>
-      <PageSheetHeader
-        title={title}
-        actions={
+      <RecordDetailLayout
+        headerTitle={title}
+        name={
           <>
-            {canEdit && (
-              <IconAction label="Edit" onClick={() => open("edit")}>
-                <Pencil aria-hidden="true" />
-              </IconAction>
-            )}
-            <CopyLink link={interactionLink(organizationId, entityId)} grouped />
-            {interaction.canDelete && (
-              <DropdownMenu>
-                <MoreActionsTrigger />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem variant="destructive" onSelect={() => open("delete")}>
-                    <Trash2 aria-hidden="true" />
-                    Delete interaction
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            {interaction.kind === "other" ? "Interaction" : kind} with{" "}
+            {participantNames(interaction.participants)}
           </>
         }
-      />
-      <PageSheetBody>
-        <div className="grid min-w-0 gap-6 wrap-anywhere">
+        archived={false}
+        tools={{
+          link: interactionLink(organizationId, entityId),
+          edit: canEdit ? { onEdit: () => open("edit"), disabled: false } : undefined,
+          menu: interaction.canDelete && (
+            <DropdownMenu>
+              <MoreActionsTrigger />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={() => open("delete")}>
+                  <Trash2 aria-hidden="true" />
+                  Delete interaction
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ),
+        }}
+        notice={
+          state.status === "stale" && (
+            <StaleNotice
+              className="px-4 pt-4"
+              title="Couldn’t refresh interaction"
+              onRetry={() => void query.refetch()}
+            />
+          )
+        }
+        summary={
           <div className="grid gap-2">
-            <Heading level={2} variant="record" className="min-w-0">
-              {interaction.kind === "other" ? "Interaction" : kind} with {interaction.contactName}
-            </Heading>
-            <p className="text-sm/relaxed wrap-break-word whitespace-pre-wrap">
-              {interaction.summary}
-            </p>
+            <RecordDescription description={interaction.summary} />
             <MeetingSourceLink source={sources[entityId]} />
           </div>
-          <aside aria-label="Interaction properties">
-            <PropertyList>
-              <Property label="Contact">
-                {renderContact({
-                  entityId: interaction.contactEntityId,
-                  name: interaction.contactName,
-                })}
-              </Property>
-              <Property label="Type">{kind}</Property>
-              <Property label="When">
-                <span className="flex flex-wrap items-center gap-1">
-                  <Timestamp value={interaction.occurredAt} format="datetime" />
-                  {interaction.endedAt && (
-                    <>
-                      <span>–</span>
-                      <Timestamp value={interaction.endedAt} format="time" />
-                    </>
-                  )}
-                </span>
-              </Property>
-              <Property label="Origin">
-                <Tag>{interactionOrigins[interaction.origin].tag}</Tag>
-              </Property>
-              <Property label="Logged by">{interaction.actor.displayName}</Property>
-            </PropertyList>
-          </aside>
-          <FollowUps entityId={entityId} canCreate={canEdit} />
-          <WorkDiscussions
-            entityId={entityId}
-            label="Source messages"
-            emptyTitle="No source messages"
-          />
-          <RecordSection aria-label="Linked records" title="Linked records">
-            <InteractionConnections connections={data.links} />
-          </RecordSection>
-        </div>
-      </PageSheetBody>
+        }
+        properties={
+          <RecordProperties>
+            <Property label={interaction.participants.length === 1 ? "Contact" : "Contacts"}>
+              <span className="flex flex-wrap gap-x-2 gap-y-1">
+                {interaction.participants.map((participant) => (
+                  <span key={participant.contactEntityId}>
+                    {renderContact({
+                      entityId: participant.contactEntityId,
+                      name: participant.name,
+                    })}
+                  </span>
+                ))}
+              </span>
+            </Property>
+            <Property label="Type">{kind}</Property>
+            <Property label="When">
+              <span className="flex flex-wrap items-center gap-1">
+                <Timestamp value={interaction.occurredAt} format="datetime" />
+                {interaction.endedAt && (
+                  <>
+                    <span>–</span>
+                    <Timestamp value={interaction.endedAt} format="time" />
+                  </>
+                )}
+              </span>
+            </Property>
+            <Property label="Origin">
+              <Tag>{interactionOrigins[interaction.origin].tag}</Tag>
+            </Property>
+            <Property label="Logged by">{interaction.actor.displayName}</Property>
+          </RecordProperties>
+        }
+      >
+        <FollowUps entityId={entityId} canCreate={canEdit} />
+        <RecordAttachments entityType="contact_interaction" entityId={entityId} canEdit={canEdit} />
+        <RecordDiscussion entityId={entityId} />
+        <WorkDiscussions
+          entityId={entityId}
+          label="Source messages"
+          emptyTitle="No source messages"
+        />
+        <RelatedPanel entityId={entityId} structure={false} canEdit={canEdit} />
+        <RecordActivity entityId={entityId} />
+      </RecordDetailLayout>
       {change && (
         <InteractionChangeDialog
           change={change}

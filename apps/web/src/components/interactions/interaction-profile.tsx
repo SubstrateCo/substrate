@@ -19,7 +19,7 @@ import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { crmLink } from "@/lib/navigation/record-links";
+import { companyLink } from "@/lib/navigation/record-links";
 import { interactionProfileOptions } from "@/queries/context/interactions";
 import { ArrowUpRight, List, Network } from "lucide-react";
 
@@ -33,19 +33,19 @@ const profileKinds = {
         <ArrowUpRight aria-hidden />
       </ContactLink>
     ),
-    subject: (entityId: string) => ({ contactEntityId: entityId, accountEntityId: undefined }),
+    subject: (entityId: string) => ({ contactEntityId: entityId, companyEntityId: undefined }),
     scoped: false,
   },
-  account: {
-    section: "accounts",
-    back: "Back to organizations",
+  company: {
+    section: "companies",
+    back: "Back to companies",
     renderOpen: (organizationId: string, entityId: string) => (
-      <Link {...crmLink(organizationId, "accounts", entityId)}>
-        Open in CRM
+      <Link {...companyLink(organizationId, entityId)}>
+        Open company
         <ArrowUpRight aria-hidden />
       </Link>
     ),
-    subject: (entityId: string) => ({ contactEntityId: undefined, accountEntityId: entityId }),
+    subject: (entityId: string) => ({ contactEntityId: undefined, companyEntityId: entityId }),
     scoped: true,
   },
 } as const;
@@ -61,7 +61,7 @@ export function InteractionProfile({
   onSourceCalendarChange,
 }: {
   entityId: string;
-  type: "person" | "account";
+  type: "person" | "company";
   period: TimelineInput;
   tab: "activity" | "map";
   days: InteractionDays;

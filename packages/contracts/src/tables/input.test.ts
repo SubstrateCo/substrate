@@ -1,4 +1,10 @@
-import { columnDefinition, validateCellValue, validateColumns } from "./input.ts";
+import {
+  cellReferences,
+  columnDefinition,
+  validateCellValue,
+  validateColumns,
+  writtenCellValue,
+} from "./input.ts";
 import { expect, test } from "bun:test";
 
 const id = crypto.randomUUID();
@@ -12,7 +18,8 @@ const column = (
     | "datetime"
     | "select"
     | "multi_select"
-    | "url",
+    | "url"
+    | "record",
   extra = {},
 ) => columnDefinition.parse({ id, name: "Field", type, ...extra });
 
@@ -72,4 +79,27 @@ test("select values must belong to the column and links use safe protocols", () 
 
 test("duplicate column identities are rejected", () => {
   expect(() => validateColumns([column("text"), column("number")])).toThrow();
+});
+
+test("record columns name linkable record types and hold record IDs with explicit cardinality", () => {
+  expect(() => column("record", { types: [] })).toThrow();
+  expect(() => column("record", { types: ["actor"] })).toThrow();
+  expect(() => column("record", { types: ["deal", "deal"] })).toThrow();
+  const first = crypto.randomUUID();
+  const second = crypto.randomUUID();
+  const single = column("record", { types: ["deal", "task"] });
+  expect(validateCellValue(single, [first])).toEqual([first]);
+  expect(() => validateCellValue(single, [first, second])).toThrow();
+  const several = column("record", { types: ["deal"], multiple: true });
+  expect(validateCellValue(several, [first, second])).toEqual([first, second]);
+});
+
+test("a record cell is read as references and written back as their IDs", () => {
+  const entityId = crypto.randomUUID();
+  const read = [{ entityType: "deal" as const, entityId, title: null }];
+  expect(cellReferences(read)).toEqual(read);
+  expect(writtenCellValue(read)).toEqual([entityId]);
+  expect(cellReferences(["a"])).toEqual([]);
+  expect(writtenCellValue("Plain text")).toBe("Plain text");
+  expect(writtenCellValue(undefined)).toBeUndefined();
 });

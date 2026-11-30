@@ -21,7 +21,6 @@ export const interfaces = pgTable(
   "interfaces",
   {
     ...entityIdentity("interface"),
-    name: text("name").notNull(),
     description: text("description").default("").notNull(),
     currentVersion: integer("current_version").default(1).notNull(),
   },
@@ -32,7 +31,6 @@ export const interfaces = pgTable(
       columns: [table.organizationId, table.entityId, table.entityType],
       foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
     }).onDelete("cascade"),
-    check("interfaces_name_check", sql`length(trim(${table.name})) BETWEEN 1 AND 200`),
     check("interfaces_description_check", sql`length(${table.description}) <= 1000`),
   ],
 );

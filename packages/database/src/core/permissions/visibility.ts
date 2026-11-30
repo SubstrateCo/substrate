@@ -2,7 +2,7 @@ import {
   containerSharing,
   rootTypesWithSharing,
   type EntityType,
-} from "@substrate/contracts/access/entity-rules";
+} from "@substrate/contracts/records";
 
 import { activeActorCondition, permissionActorEntityId } from "../actors/access";
 import { actors } from "../actors/schema";
@@ -152,6 +152,6 @@ export function entityAccessLevel(
     LEFT JOIN ${entityGrants} g ON g.organization_id = c.organization_id AND g.entity_id = c.entity_id
       AND g.actor_entity_id = ${permissionActorEntityId(scope)}
     WHERE e.organization_id = ${scope.organizationId} AND e.entity_id = ${entityId}
-      AND e.deleted_at IS NULL
+      AND e.deleted_at IS NULL AND ${activeScopeActorCondition(scope)}
       ${apps ? sql`AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}` : sql``})`;
 }

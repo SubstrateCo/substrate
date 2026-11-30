@@ -21,9 +21,9 @@ export async function exportRecords(scope: QueryScope, input: CrmExport) {
         load: async (signal) => {
           const options = { init: { signal } };
           const response =
-            input.kind === "contacts"
-              ? await api.contacts.export.$get({ query: { ...input, kind: "contacts" } }, options)
-              : await api.crm.export.$get({ query: { ...input, kind: input.kind } }, options);
+            input.kind === "deals"
+              ? await api.crm.export.$get({ query: { ...input, kind: "deals" } }, options)
+              : await api.contacts.export.$get({ query: { ...input, kind: input.kind } }, options);
           if (!response.ok) await readResult(Promise.resolve(response));
           return new Uint8Array(await response.arrayBuffer());
         },

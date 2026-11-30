@@ -1,3 +1,4 @@
+import type { ActivityAction } from "@substrate/contracts/activity";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
 import { Link } from "@tanstack/react-router";
@@ -14,7 +15,9 @@ import { CircleDot, Link2, MessageCircle, MessageSquare, Unlink } from "lucide-r
 
 export type ActivityEvent = {
   id: string;
-  action: string;
+  action: ActivityAction;
+  /** What the actor did, after their name, such as "linked". */
+  text: string;
   actor: ActorIdentity;
   createdAt: string;
   source: {
@@ -25,16 +28,14 @@ export type ActivityEvent = {
   } | null;
 };
 
-const phrasing = new Map([
-  ["Task created", { icon: CircleDot, verb: "created the task" }],
-  ["Created from a discussion", { icon: MessageSquare, verb: "created this from" }],
-  ["Discussion linked", { icon: Link2, verb: "linked" }],
-  ["Discussion unlinked", { icon: Unlink, verb: "unlinked" }],
-]);
+const icons: Partial<Record<ActivityAction, typeof CircleDot>> = {
+  created_from_message: MessageSquare,
+  discussion_linked: Link2,
+  discussion_unlinked: Unlink,
+};
 
 export function ActivityRow({ event }: { event: ActivityEvent }) {
-  const known = phrasing.get(event.action);
-  const Icon = known?.icon ?? CircleDot;
+  const Icon = icons[event.action] ?? CircleDot;
   return (
     <ActivityRowLayout
       icon={<Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
@@ -43,9 +44,7 @@ export function ActivityRow({ event }: { event: ActivityEvent }) {
           <ActorAvatar actor={event.actor} size="xs" />
           <span className="max-w-full truncate font-medium">{event.actor.name}</span>
           <ActorKindTag actor={event.actor} size="sm" className="shrink-0" />
-          <span className="max-w-full truncate text-muted-foreground">
-            {known?.verb ?? event.action}
-          </span>
+          <span className="max-w-full truncate text-muted-foreground">{event.text}</span>
           {event.source && (
             <Link
               {...event.source.link}

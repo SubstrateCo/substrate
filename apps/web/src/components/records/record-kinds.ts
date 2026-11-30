@@ -1,0 +1,29 @@
+import type { DealOutcome } from "@substrate/contracts/crm/input";
+
+export type CrmSection = "deals" | "settings";
+/** The record lists: people and companies in Contacts, deals in CRM. */
+export type CrmKind = "companies" | "contacts" | "deals";
+
+export const sectionLabels: Record<CrmSection | CrmKind, string> = {
+  companies: "Companies",
+  contacts: "Contacts",
+  deals: "Deals",
+  settings: "Settings",
+};
+
+export const singularLabels = { companies: "company", contacts: "contact", deals: "deal" } as const;
+const outcomeLabels = { open: "Open", won: "Won", lost: "Lost" } as const;
+export const outcomeOptions = (["open", "won", "lost"] as const).map((value) => ({
+  value,
+  label: outcomeLabels[value],
+}));
+export function outcomeLabel(outcome: DealOutcome) {
+  return outcomeLabels[outcome];
+}
+export function dealAmount(amount: string | null, currency: string | null) {
+  if (amount === null) return "Amount not set";
+  return new Intl.NumberFormat(
+    "en-US",
+    currency ? { style: "currency", currency } : { maximumFractionDigits: 4 },
+  ).format(Number(amount));
+}

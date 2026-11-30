@@ -1,8 +1,9 @@
+import { permissionLevels } from "../access/levels.ts";
 import { attachmentFileIds } from "../files/attachments.ts";
 import { projectIcon } from "../files/pictures.ts";
 import { organizationId, recordListFields } from "../workspace.ts";
 import { taskLinkRelations } from "./links.ts";
-import { permissionLevels, taskPriorityValues, taskStatusValues } from "./status.ts";
+import { taskPriorityValues, taskStatusValues } from "./status.ts";
 import { z } from "zod";
 
 export const tasksWorkspace = z.object({ organizationId });

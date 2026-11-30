@@ -5,11 +5,53 @@ import {
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
 
+import { headerOn } from "../../entities/header";
 import type { RepositoryContext } from "../../repository-context";
 import { parseInput } from "../inputs";
-import { contacts } from "../schema";
-import { contactInteractions } from "./interactions.schema";
-import { and, desc, eq, getTableColumns, gte, ilike, lt, or, sql, type SQL } from "drizzle-orm";
+import { contactHeader } from "../record";
+import { contactInteractions, interactionParticipants } from "./interactions.schema";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  gte,
+  ilike,
+  lt,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+
+/** Joins an interaction to its participants. */
+export const participantOf = (interaction: typeof contactInteractions) =>
+  and(
+    eq(interactionParticipants.organizationId, interaction.organizationId),
+    eq(interactionParticipants.interactionEntityId, interaction.entityId),
+  );
+
+/** The interaction has a participant that meets the condition, optionally by contact name. */
+export function hasParticipant(
+  context: RepositoryContext,
+  condition: SQL | undefined,
+  named = false,
+) {
+  const query = context.db
+    .select({ one: sql`1` })
+    .from(interactionParticipants)
+    .$dynamic();
+  const joined = named
+    ? query.innerJoin(
+        contactHeader,
+        headerOn(contactHeader, {
+          organizationId: interactionParticipants.organizationId,
+          entityId: interactionParticipants.contactEntityId,
+        }),
+      )
+    : query;
+  return exists(joined.where(and(participantOf(contactInteractions), condition)));
+}
 
 export const readableInteractionPeriod = (
   context: RepositoryContext,
@@ -31,12 +73,18 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
     async workspaceActivity(input: InteractionPeriod, extraCondition?: SQL) {
       const value = parseInput(interactionPeriod, input);
       const condition = and(readableInteractionPeriod(context, value), extraCondition);
+      const [contactCount] = await db
+        .select({
+          contacts: sql<number>`count(distinct ${interactionParticipants.contactEntityId})`.mapWith(
+            Number,
+          ),
+        })
+        .from(contactInteractions)
+        .innerJoin(interactionParticipants, participantOf(contactInteractions))
+        .where(condition);
       const [summary] = await db
         .select({
           total: sql<number>`count(*)`.mapWith(Number),
-          contacts: sql<number>`count(distinct ${contactInteractions.contactEntityId})`.mapWith(
-            Number,
-          ),
           meetingsAndCalls:
             sql<number>`count(*) filter (where ${contactInteractions.kind} in ('meeting', 'call'))`.mapWith(
               Number,
@@ -63,37 +111,30 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
         .where(condition)
         .groupBy(sql`"day"`, contactInteractions.kind)
         .orderBy(sql`"day"`);
-      return { summary: summary!, activity };
+      return { summary: { ...summary!, contacts: contactCount!.contacts }, activity };
     },
     async workspaceTimeline(input: InteractionTimeline, condition?: SQL) {
       const value = parseInput(interactionTimeline, input);
       const pattern = value.search ? `%${value.search.replace(/[\\%_]/g, "\\$&")}%` : undefined;
       const rows = await db
-        .select({
-          ...getTableColumns(contactInteractions),
-          contactName: contacts.displayName,
-        })
+        .select(getTableColumns(contactInteractions))
         .from(contactInteractions)
-        .innerJoin(
-          contacts,
-          and(
-            eq(contacts.organizationId, contactInteractions.organizationId),
-            eq(contacts.entityId, contactInteractions.contactEntityId),
-          ),
-        )
         .where(
           and(
             readableInteractionPeriod(context, value),
             condition,
             value.contactEntityId
-              ? eq(contactInteractions.contactEntityId, value.contactEntityId)
+              ? hasParticipant(
+                  context,
+                  eq(interactionParticipants.contactEntityId, value.contactEntityId),
+                )
               : undefined,
             value.kind ? eq(contactInteractions.kind, value.kind) : undefined,
             value.origin ? eq(contactInteractions.origin, value.origin) : undefined,
             pattern
               ? or(
-                  ilike(contacts.displayName, pattern),
                   ilike(contactInteractions.summary, pattern),
+                  hasParticipant(context, ilike(contactHeader.title, pattern), true),
                 )
               : undefined,
             value.beforeOccurredAt && value.beforeEntityId

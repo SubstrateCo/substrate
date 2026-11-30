@@ -1,45 +1,78 @@
 import { MAX_ATTACHMENTS, attachmentFileIds } from "@substrate/contracts/files/attachments";
+import { attachmentTypes, recordTypes, type EntityType } from "@substrate/contracts/records";
 
-import { RepositoryContext, type Authorized } from "../../core/repository-context";
+import { requireOpenRecord } from "../../core/entities/archive";
+import type { RepositoryContext } from "../../core/repository-context";
 import { messagingSession } from "../../core/session/messaging";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { loadConversation, requireMessage } from "../messaging/access";
 import { messagingMessages } from "../messaging/schema";
-import { workHint } from "../realtime/routing";
+import { recordChangeHints } from "../realtime/routing";
 import { queryTaskDetail } from "../tasks/queries";
 import { taskRepository } from "../tasks/repository";
-import type { tasks } from "../tasks/tasks.schema";
-import { messageAttachmentMetadata, taskAttachmentMetadata } from "./metadata";
+import {
+  insertRecordAttachments,
+  messageAttachmentMetadata,
+  recordAttachmentMetadata,
+} from "./metadata";
 import { publishFiles } from "./publication";
-import { messageAttachments, taskAttachments } from "./schema";
+import { entityAttachments, messageAttachments } from "./schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
-type Task = typeof tasks.$inferSelect;
-
-export const attachmentReferences = sql`(exists (select 1 from ${taskAttachments} where ${taskAttachments.fileId} = ${storedFiles.id})
+/** A stored file is still in use while a record or a message has it attached. */
+export const attachmentReferences = sql`(exists (select 1 from ${entityAttachments} where ${entityAttachments.fileId} = ${storedFiles.id})
   or exists (select 1 from ${messageAttachments} where ${messageAttachments.fileId} = ${storedFiles.id}))`;
+
+const tooManyFiles = (type: EntityType) =>
+  new ValidationError(
+    `This ${recordTypes[type].label.toLowerCase()} can have up to ${MAX_ATTACHMENTS} files.`,
+  );
 
 export function createAttachmentRepository(context: RepositoryContext) {
   const { db, scope } = context;
   if (!scope.userId) throw new AccessDeniedError();
   const identity = { userId: scope.userId, organizationId: scope.organizationId };
-  async function taskContext<T, Level extends "view" | "edit">(
-    input: { taskEntityId: string; projectEntityId: string },
-    level: Level,
-    run: (ctx: RepositoryContext, task: Authorized<Task, Level>) => Promise<T>,
-  ) {
-    return context.transaction(async (ctx) => {
-      const task = await taskRepository(ctx).get(input.taskEntityId, level);
-      if (task.projectEntityId !== input.projectEntityId) throw new AccessDeniedError();
-      return run(ctx, task);
-    });
+  const ofRecord = (entityId: string) =>
+    and(
+      eq(entityAttachments.organizationId, scope.organizationId),
+      eq(entityAttachments.entityId, entityId),
+    );
+
+  /** A record of a type with `attach` that the caller can edit and that is not archived. */
+  async function editableRecord(ctx: RepositoryContext, entityId: string) {
+    const access = await ctx.requireAccess(entityId, "edit", { type: attachmentTypes });
+    await requireOpenRecord(ctx, entityId);
+    const existing = await ctx.db
+      .select({
+        id: entityAttachments.id,
+        fileId: entityAttachments.fileId,
+        position: entityAttachments.position,
+      })
+      .from(entityAttachments)
+      .where(ofRecord(entityId));
+    const next = Math.max(-1, ...existing.map((item) => item.position)) + 1;
+    return { access, existing, next };
   }
+
+  function attach(ctx: RepositoryContext, entityId: string, fileIds: string[], position: number) {
+    return insertRecordAttachments(
+      ctx.db,
+      {
+        organizationId: scope.organizationId,
+        entityId,
+        addedByActorEntityId: ctx.scope.actorEntityId,
+      },
+      fileIds,
+      position,
+    );
+  }
+
   return {
-    async listTask(input: { taskEntityId: string; projectEntityId: string }) {
-      const task = await taskRepository(context).get(input.taskEntityId);
-      if (task.projectEntityId !== input.projectEntityId) throw new AccessDeniedError();
-      return taskAttachmentMetadata(db, task.entityId);
+    /** The files attached to a record its reader can open. */
+    async list(entityId: string) {
+      await context.requireAccess(entityId, "view", { type: attachmentTypes });
+      return recordAttachmentMetadata(db, scope.organizationId, entityId);
     },
     /**
      * The files of the message a task was created from. They keep the message's access: a
@@ -56,52 +89,32 @@ export function createAttachmentRepository(context: RepositoryContext) {
         attachments: attachments.map(({ messageId: _messageId, ...attachment }) => attachment),
       };
     },
-    addTask(input: { taskEntityId: string; projectEntityId: string; attachmentFileIds: string[] }) {
-      return taskContext(input, "edit", async (ctx, task) => {
-        if (
-          !input.attachmentFileIds.length ||
-          !attachmentFileIds.safeParse(input.attachmentFileIds).success
-        )
-          throw new ValidationError("Select up to 10 distinct files.");
-        const existing = await ctx.db
-          .select({ fileId: taskAttachments.fileId, position: taskAttachments.position })
-          .from(taskAttachments)
-          .where(eq(taskAttachments.taskEntityId, input.taskEntityId));
-        const existingIds = new Set(existing.map((item) => item.fileId));
-        const toAttach = input.attachmentFileIds.filter((id) => !existingIds.has(id));
+    /** Attaches the caller's newly uploaded files to a record. */
+    add(entityId: string, fileIds: string[]) {
+      return context.transaction(async (ctx) => {
+        if (!fileIds.length || !attachmentFileIds.safeParse(fileIds).success)
+          throw new ValidationError(`Select up to ${MAX_ATTACHMENTS} distinct files.`);
+        const { access, existing, next } = await editableRecord(ctx, entityId);
+        const attached = new Set(existing.map((item) => item.fileId));
+        const toAttach = fileIds.filter((id) => !attached.has(id));
         if (!toAttach.length) return;
         if (existing.length + toAttach.length > MAX_ATTACHMENTS)
-          throw new ValidationError("A task can have up to 10 files.");
-        await publishFiles(ctx, task, toAttach);
-        const position = Math.max(-1, ...existing.map((item) => item.position)) + 1;
-        await ctx.db
-          .insert(taskAttachments)
-          .values(
-            toAttach.map((fileId, index) => ({
-              organizationId: ctx.scope.organizationId,
-              taskEntityId: input.taskEntityId,
-              fileOrganizationId: ctx.scope.organizationId,
-              fileId,
-              addedByActorEntityId: ctx.scope.actorEntityId,
-              position: position + index,
-            })),
-          )
-          .onConflictDoNothing({ target: [taskAttachments.taskEntityId, taskAttachments.fileId] });
-        ctx.effects.hint(workHint(scope.organizationId, task.projectEntityId, [task.entityId]));
+          throw tooManyFiles(access.entity.entityType);
+        await publishFiles(ctx, access, toAttach);
+        await attach(ctx, entityId, toAttach, next);
+        for (const hint of recordChangeHints(scope.organizationId, access.entity))
+          ctx.effects.hint(hint);
       });
     },
     /**
-     * Shares a file that is already attached to a message with a task's readers. The caller
-     * must be able to edit the task and read the message. The task references the same stored
-     * file, so no bytes are copied, and removing it from the task leaves the message unchanged.
+     * Shares a file that is already attached to a message with a record's readers. The caller
+     * must be able to edit the record and read the message. The record references the same
+     * stored file, so no bytes are copied, and removing it from the record leaves the message
+     * unchanged.
      */
-    addTaskFromMessage(input: {
-      taskEntityId: string;
-      projectEntityId: string;
-      messageId: string;
-      attachmentId: string;
-    }) {
-      return taskContext(input, "edit", async (ctx) => {
+    addFromMessage(input: { entityId: string; messageId: string; attachmentId: string }) {
+      return context.transaction(async (ctx) => {
+        const { access, existing, next } = await editableRecord(ctx, input.entityId);
         const { message, conversation } = await requireMessage(ctx.db, identity, input.messageId);
         if (message.deletedAt) throw new AccessDeniedError();
         const [source] = await ctx.db
@@ -117,84 +130,44 @@ export function createAttachmentRepository(context: RepositoryContext) {
           );
         if (!source || source.organizationId !== ctx.scope.organizationId)
           throw new AccessDeniedError();
-        const existing = await ctx.db
-          .select({
-            id: taskAttachments.id,
-            fileId: taskAttachments.fileId,
-            position: taskAttachments.position,
-          })
-          .from(taskAttachments)
-          .where(eq(taskAttachments.taskEntityId, input.taskEntityId));
         const attached = existing.find((item) => item.fileId === source.fileId);
         if (attached) return { id: attached.id, changed: false };
-        if (existing.length >= MAX_ATTACHMENTS)
-          throw new ValidationError("A task can have up to 10 files.");
-        const [row] = await ctx.db
-          .insert(taskAttachments)
-          .values({
-            organizationId: ctx.scope.organizationId,
-            taskEntityId: input.taskEntityId,
-            fileOrganizationId: ctx.scope.organizationId,
-            fileId: source.fileId,
-            addedByActorEntityId: ctx.scope.actorEntityId,
-            position: Math.max(-1, ...existing.map((item) => item.position)) + 1,
-          })
-          .onConflictDoNothing({ target: [taskAttachments.taskEntityId, taskAttachments.fileId] })
-          .returning({ id: taskAttachments.id });
+        if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
+        const [row] = await attach(ctx, input.entityId, [source.fileId], next);
         if (!row) {
           const [winner] = await ctx.db
-            .select({ id: taskAttachments.id })
-            .from(taskAttachments)
-            .where(
-              and(
-                eq(taskAttachments.taskEntityId, input.taskEntityId),
-                eq(taskAttachments.fileId, source.fileId),
-              ),
-            );
+            .select({ id: entityAttachments.id })
+            .from(entityAttachments)
+            .where(and(ofRecord(input.entityId), eq(entityAttachments.fileId, source.fileId)));
           if (!winner) throw new AccessDeniedError();
           return { id: winner.id, changed: false };
         }
-        ctx.effects.hint(
-          workHint(scope.organizationId, input.projectEntityId, [input.taskEntityId]),
-        );
+        for (const hint of recordChangeHints(scope.organizationId, access.entity))
+          ctx.effects.hint(hint);
         return { id: row.id, changed: true };
       });
     },
-    removeTask(input: { taskEntityId: string; projectEntityId: string; attachmentId: string }) {
-      return taskContext(input, "edit", async (ctx) => {
+    remove(entityId: string, attachmentId: string) {
+      return context.transaction(async (ctx) => {
+        const { access } = await editableRecord(ctx, entityId);
         const removed = await ctx.db
-          .delete(taskAttachments)
-          .where(
-            and(
-              eq(taskAttachments.taskEntityId, input.taskEntityId),
-              eq(taskAttachments.id, input.attachmentId),
-            ),
-          )
+          .delete(entityAttachments)
+          .where(and(ofRecord(entityId), eq(entityAttachments.id, attachmentId)))
           .returning();
         if (!removed.length) throw new AccessDeniedError();
-        ctx.effects.hint(
-          workHint(scope.organizationId, input.projectEntityId, [input.taskEntityId]),
-        );
-        return { id: input.attachmentId };
+        for (const hint of recordChangeHints(scope.organizationId, access.entity))
+          ctx.effects.hint(hint);
+        return { id: attachmentId };
       });
     },
-    async taskContent(input: {
-      taskEntityId: string;
-      projectEntityId: string;
-      attachmentId: string;
-    }) {
-      const task = await taskRepository(context).get(input.taskEntityId);
-      if (task.projectEntityId !== input.projectEntityId) throw new AccessDeniedError();
+    /** The stored file of a record attachment its reader can open. */
+    async content(entityId: string, attachmentId: string) {
+      await context.requireAccess(entityId, "view", { type: attachmentTypes });
       const [row] = await db
         .select({ file: storedFiles })
-        .from(taskAttachments)
-        .innerJoin(storedFiles, eq(storedFiles.id, taskAttachments.fileId))
-        .where(
-          and(
-            eq(taskAttachments.taskEntityId, task.entityId),
-            eq(taskAttachments.id, input.attachmentId),
-          ),
-        );
+        .from(entityAttachments)
+        .innerJoin(storedFiles, eq(storedFiles.id, entityAttachments.fileId))
+        .where(and(ofRecord(entityId), eq(entityAttachments.id, attachmentId)));
       if (!row) throw new AccessDeniedError();
       return row.file;
     },

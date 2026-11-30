@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { RecordPickerField } from "@/components/crm/record-picker";
+import { ParticipantsField, type ParticipantChoice } from "./participants-field";
 import {
   interactionKindLabels,
   interactionKinds,
@@ -16,7 +16,7 @@ import { FormSheet } from "@/features/records/ui/sheet";
 import type { QueryScope } from "@/queries/keys";
 
 export type InteractionDraft = {
-  contactEntityId: string;
+  participants: string[];
   kind: InteractionKind;
   occurredAt: string;
   endedAt: string | null;
@@ -34,13 +34,14 @@ export function InteractionForm({
   onClose,
 }: {
   scope: QueryScope;
-  contact?: { entityId: string; name: string };
+  /** The contact the interaction starts with, such as the one whose page is open. */
+  contact?: ParticipantChoice;
   pending: boolean;
   error: Error | null;
   onSubmit: (draft: InteractionDraft) => void;
   onClose: () => void;
 }) {
-  const [contactId, setContactId] = useState<string | null>(contact?.entityId ?? null);
+  const [participants, setParticipants] = useState(contact ? [contact] : []);
   const [kind, setKind] = useState<InteractionKind>("note");
   const [date, setDate] = useState(todayDate);
   const [time, setTime] = useState(nowTime);
@@ -53,17 +54,17 @@ export function InteractionForm({
   return (
     <FormSheet
       title="Log interaction"
-      description="Everyone who can read this contact can read the interaction."
+      description="Everyone in the workspace can read the interaction."
       saveLabel="Log"
       dirty={summary.length > 0 || minutes.length > 0}
       pending={pending}
-      canSave={!!contactId && !!start && summary.trim().length > 0 && validDuration}
+      canSave={participants.length > 0 && !!start && summary.trim().length > 0 && validDuration}
       error={error}
       onClose={onClose}
       onSave={() => {
-        if (!contactId || !start) return;
+        if (!participants.length || !start) return;
         onSubmit({
-          contactEntityId: contactId,
+          participants: participants.map((participant) => participant.entityId),
           kind,
           occurredAt: start.toISOString(),
           endedAt:
@@ -72,16 +73,7 @@ export function InteractionForm({
         });
       }}
     >
-      {contact ? null : (
-        <RecordPickerField
-          scope={scope}
-          kind="contacts"
-          label="Contact"
-          value={contactId}
-          allowNone={false}
-          onChange={(value) => setContactId(value)}
-        />
-      )}
+      <ParticipantsField scope={scope} value={participants} onChange={setParticipants} />
       <SelectField label="Type" value={kind} onChange={setKind} choices={kinds} />
       <TextField
         label="Date"

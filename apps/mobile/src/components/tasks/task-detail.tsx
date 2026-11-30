@@ -28,8 +28,7 @@ import { RecordConnections } from "@/components/crm/record-connections";
 import { Text } from "@/components/ui/text";
 import { formatDate, taskPriorityLabels } from "@/features/records/format";
 import { recordQueries, useRecordScope, useTasksWrite } from "@/features/records/queries";
-import type { ProjectDetail, ProjectTask } from "@/features/records/requests";
-import { taskApi } from "@/features/records/tasks/task-api";
+import { recordRequests, type ProjectDetail, type ProjectTask } from "@/features/records/requests";
 import type { OnOpenRecord } from "@/features/records/types";
 import { dateFieldValid, DateField } from "@/features/records/ui/fields";
 import { DetailHeader } from "@/features/records/ui/layout";
@@ -110,11 +109,7 @@ function TaskInProject({
   const discussion = useMutation({
     retry: false,
     mutationFn: () =>
-      taskApi.discussion({
-        organizationId: scope.organizationId,
-        projectEntityId: projectId,
-        taskEntityId: taskId,
-      }),
+      recordRequests.discussion({ organizationId: scope.organizationId, entityId: taskId }),
     onSuccess: (result) => onOpenConversation?.(result.conversationId),
   });
 
@@ -265,11 +260,7 @@ function TaskInProject({
         />
         <TaskAttachments
           scope={scope}
-          target={{
-            organizationId: scope.organizationId,
-            projectEntityId: projectId,
-            taskEntityId: taskId,
-          }}
+          target={{ organizationId: scope.organizationId, entityId: taskId }}
           editable={editable}
         />
         <DetailSection

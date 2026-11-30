@@ -1,8 +1,9 @@
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 
-import { actors } from "../../core/actors/schema";
+import { companies } from "../../core/contacts/companies.schema";
 import { contacts } from "../../core/contacts/schema";
-import { entities, entityType } from "../../core/entities/schema";
+import { entities } from "../../core/entities/schema";
+import { entityType } from "../../core/entities/type";
 import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { sql } from "drizzle-orm";
@@ -17,64 +18,10 @@ import {
   boolean,
   foreignKey,
   unique,
-  uniqueIndex,
   check,
   index,
 } from "drizzle-orm/pg-core";
 
-export const crmAccounts = pgTable(
-  "crm_accounts",
-  {
-    entityId: uuid("entity_id").primaryKey(),
-    organizationId: text("organization_id").notNull(),
-    entityType: entityType("entity_type").notNull(),
-    name: text("name").notNull(),
-    website: text("website"),
-    domain: text("domain"),
-    summary: text("summary").notNull().default(""),
-    ownerActorEntityId: uuid("owner_actor_entity_id").notNull(),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-  },
-  (t) => [
-    foreignKey({
-      columns: [t.organizationId, t.entityId, t.entityType],
-      foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [t.organizationId, t.ownerActorEntityId],
-      foreignColumns: [actors.organizationId, actors.entityId],
-    }),
-    unique().on(t.organizationId, t.entityId),
-    check("crm_account_type", sql`${t.entityType}::text = 'account'`),
-    check("crm_account_name", sql`length(trim(${t.name})) between 1 and 300`),
-  ],
-);
-export const crmAffiliations = pgTable(
-  "crm_affiliations",
-  {
-    id: idColumn(),
-    organizationId: text("organization_id").notNull(),
-    contactEntityId: uuid("contact_entity_id").notNull(),
-    accountEntityId: uuid("account_entity_id").notNull(),
-    title: text("title").default("").notNull(),
-    isPrimary: boolean("is_primary").default(false).notNull(),
-  },
-  (t) => [
-    foreignKey({
-      columns: [t.organizationId, t.contactEntityId],
-      foreignColumns: [contacts.organizationId, contacts.entityId],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [t.organizationId, t.accountEntityId],
-      foreignColumns: [crmAccounts.organizationId, crmAccounts.entityId],
-    }).onDelete("cascade"),
-    unique().on(t.organizationId, t.contactEntityId, t.accountEntityId),
-    index("crm_affiliations_account_idx").on(t.organizationId, t.accountEntityId),
-    uniqueIndex("crm_affiliations_primary_unique")
-      .on(t.organizationId, t.contactEntityId)
-      .where(sql`${t.isPrimary}`),
-  ],
-);
 export const crmStages = pgTable(
   "crm_stages",
   {
@@ -94,9 +41,7 @@ export const crmDeals = pgTable(
     entityId: uuid("entity_id").primaryKey(),
     organizationId: text("organization_id").notNull(),
     entityType: entityType("entity_type").notNull(),
-    title: text("title").notNull(),
-    accountEntityId: uuid("account_entity_id"),
-    ownerActorEntityId: uuid("owner_actor_entity_id").notNull(),
+    companyEntityId: uuid("company_entity_id"),
     stageId: uuid("stage_id").notNull(),
     outcome: text("outcome").$type<DealOutcome>().default("open").notNull(),
     amount: numeric("amount", { precision: 19, scale: 4 }),
@@ -107,7 +52,6 @@ export const crmDeals = pgTable(
     summary: text("summary").default("").notNull(),
     lostReason: text("lost_reason"),
     version: integer("version").default(1).notNull(),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (t) => [
     foreignKey({
@@ -115,12 +59,8 @@ export const crmDeals = pgTable(
       foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [t.organizationId, t.accountEntityId],
-      foreignColumns: [crmAccounts.organizationId, crmAccounts.entityId],
-    }),
-    foreignKey({
-      columns: [t.organizationId, t.ownerActorEntityId],
-      foreignColumns: [actors.organizationId, actors.entityId],
+      columns: [t.organizationId, t.companyEntityId],
+      foreignColumns: [companies.organizationId, companies.entityId],
     }),
     foreignKey({
       columns: [t.organizationId, t.stageId],

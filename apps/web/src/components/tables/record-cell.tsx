@@ -1,0 +1,192 @@
+import { contextSearchKinds } from "@substrate/contracts/context/input";
+import { recordTypes } from "@substrate/contracts/records";
+import type {
+  RecordReference,
+  ReferenceableType,
+  TableColumn,
+} from "@substrate/contracts/tables/input";
+
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+
+import { useState } from "react";
+
+import { referenceLabel } from "./cell-value";
+import { entityKinds } from "@/components/context/entity-kinds";
+import { ErrorState } from "@/components/feedback/error-state";
+import { Tag } from "@/components/feedback/tag";
+import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useSearchDebounce } from "@/hooks/use-search-debounce";
+import { recordLink } from "@/lib/navigation/record-links";
+import { searchOptions } from "@/queries/context/search";
+import { Lock, X } from "lucide-react";
+
+type RecordColumn = Extract<TableColumn, { type: "record" }>;
+
+function ReferenceIcon({ reference }: { reference: RecordReference }) {
+  const Icon = reference.title === null ? Lock : entityKinds[reference.entityType].icon;
+  return <Icon aria-hidden="true" className="size-3.5 shrink-0" />;
+}
+
+/** A record cell's references as tags. With `linked`, each record the reader can open is a link. */
+export function RecordTags({
+  references,
+  linked = false,
+}: {
+  references: RecordReference[];
+  linked?: boolean;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  if (!references.length) return <span>Not set</span>;
+  return (
+    <span className="flex min-w-0 flex-wrap gap-1">
+      {references.map((reference) => (
+        <Tag key={reference.entityId} icon={<ReferenceIcon reference={reference} />}>
+          {linked && reference.title !== null ? (
+            <Link
+              {...recordLink(organizationId, reference)}
+              className="truncate underline-offset-4 hover:underline"
+            >
+              {reference.title}
+            </Link>
+          ) : (
+            <span className="truncate">{referenceLabel(reference)}</span>
+          )}
+        </Tag>
+      ))}
+    </span>
+  );
+}
+
+const searchable = (type: ReferenceableType) => contextSearchKinds.some((kind) => kind === type);
+
+/**
+ * Chooses the records of a record cell. Search covers the column's types whose apps are on.
+ * `current` holds the references the cell had, so chosen IDs keep their labels.
+ */
+export function RecordPicker({
+  column,
+  value,
+  current,
+  onChange,
+}: {
+  column: RecordColumn;
+  value: string[];
+  current: RecordReference[];
+  onChange: (value: string[]) => void;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const apps = useOrganizationApps();
+  const kinds = column.types.filter((type) => apps.entityEnabled(type) && searchable(type));
+  const [selectedKind, setKind] = useState(kinds.at(0));
+  const kind = kinds.find((item) => item === selectedKind) ?? kinds.at(0);
+  const [query, setQuery] = useState("");
+  const [known, setKnown] = useState(
+    () => new Map(current.map((reference) => [reference.entityId, reference])),
+  );
+  const search = useSearchDebounce(query, JSON.stringify([organizationId, kind]));
+  const results = useQuery({
+    ...searchOptions({ organizationId, query: search.query, kind, limit: 20 }),
+    enabled: apps.ready && !search.pending && kind !== undefined,
+  });
+  const chosen = value.flatMap((id) => {
+    const reference = known.get(id);
+    return reference ? [reference] : [];
+  });
+  const choose = (reference: RecordReference) => {
+    setKnown(new Map(known).set(reference.entityId, reference));
+    if (value.includes(reference.entityId)) return;
+    onChange(column.multiple ? [...value, reference.entityId] : [reference.entityId]);
+  };
+  return (
+    <div className="grid gap-3">
+      <Label>{column.name}</Label>
+      {chosen.length > 0 ? (
+        <ul aria-label={`Chosen ${column.name}`} className="flex flex-wrap gap-1">
+          {chosen.map((reference) => (
+            <li key={reference.entityId}>
+              <Tag icon={<ReferenceIcon reference={reference} />}>
+                <span className="truncate">{referenceLabel(reference)}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Remove ${referenceLabel(reference)}`}
+                  onClick={() => onChange(value.filter((id) => id !== reference.entityId))}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </Tag>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">No records chosen.</p>
+      )}
+      {kind === undefined ? (
+        <p className="text-sm text-muted-foreground">
+          The record types of this column cannot be searched while their apps are off.
+        </p>
+      ) : (
+        <Command shouldFilter={false}>
+          {kinds.length > 1 && (
+            <Tabs
+              value={kind}
+              onValueChange={(next) => setKind(kinds.find((item) => item === next))}
+            >
+              <TabsList aria-label="Record type">
+                {kinds.map((option) => (
+                  <TabsTrigger key={option} value={option}>
+                    {recordTypes[option].plural}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          )}
+          <CommandInput
+            aria-label={`Search ${recordTypes[kind].plural.toLowerCase()}`}
+            placeholder={`Search ${recordTypes[kind].plural.toLowerCase()}`}
+            value={query}
+            onValueChange={setQuery}
+          />
+          <CommandList>
+            {results.error ? (
+              <ErrorState
+                variant="inline"
+                title="Search failed"
+                description="Try again in a moment."
+              />
+            ) : (
+              <CommandEmpty>
+                {search.pending || results.isPending ? "Searching…" : "No records found."}
+              </CommandEmpty>
+            )}
+            {(search.pending ? [] : (results.data ?? [])).map((item) => (
+              <CommandItem
+                key={item.id}
+                value={item.id}
+                onSelect={() => choose({ entityType: kind, entityId: item.id, title: item.title })}
+              >
+                <ReferenceIcon
+                  reference={{ entityType: kind, entityId: item.id, title: item.title }}
+                />
+                <span className="truncate">{item.title}</span>
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      )}
+    </div>
+  );
+}

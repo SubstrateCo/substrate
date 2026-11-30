@@ -1,4 +1,4 @@
-import type { PermissionLevel } from "./status";
+import type { PermissionLevel } from "../access/levels";
 
 type ProjectActor = { entityId: string; type: "human" | "agent"; assignable: boolean };
 /** One actor's direct project access. */

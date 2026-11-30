@@ -1,13 +1,13 @@
 import { useId } from "react";
 
 import { assigneeLabel } from "../assignee/assignee-label";
-import { AssigneePicker } from "../assignee/assignee-picker";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail } from "../types";
 import type { TaskEditorForm } from "./task-form-view";
 import { DateField } from "@/components/forms/date-field";
 import { SelectField } from "@/components/forms/select-field";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorPicker } from "@/components/records/actor-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -68,9 +68,9 @@ export function TaskScheduleFields({
           return (
             <Field className="min-w-0" data-invalid={invalid}>
               <FieldLabel htmlFor={`${id}-assignee`}>Assignee</FieldLabel>
-              <AssigneePicker
+              <ActorPicker
                 value={value}
-                assignees={assignees}
+                actors={assignees}
                 onChange={(next) => {
                   field.handleChange(next ?? "unassigned");
                   void field.validate("blur");
@@ -94,7 +94,7 @@ export function TaskScheduleFields({
                     ? "Former member. Choose someone else."
                     : assigneeLabel(value, actors)}
                 </span>
-              </AssigneePicker>
+              </ActorPicker>
               <FieldError id={`${id}-assignee-error`} errors={field.state.meta.errors} />
             </Field>
           );

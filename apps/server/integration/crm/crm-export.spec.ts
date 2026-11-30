@@ -10,7 +10,7 @@ test("CRM CSV attachments exclude private bodies and enforce export and tenant b
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
   const account = await createCrm(owner, {
-    action: "createAccount",
+    action: "createCompany",
     name: 'CSV customer, "North"\nLabs',
     summary: "PRIVATE ACCOUNT BODY",
   });
@@ -23,27 +23,27 @@ test("CRM CSV attachments exclude private bodies and enforce export and tenant b
   const deal = await createCrm(owner, {
     action: "createDeal",
     title: "CSV deal",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
     summary: "PRIVATE DEAL BODY",
   });
-  const foreign = await createCrm(outsider, { action: "createAccount", name: "FOREIGN CUSTOMER" });
+  const foreign = await createCrm(outsider, { action: "createCompany", name: "FOREIGN CUSTOMER" });
   for (const [kind, id] of [
-    ["accounts", account.entityId],
+    ["companies", account.entityId],
     ["contacts", contact.entityId],
     ["deals", deal.entityId],
   ]) {
     const response = await owner.request.get(
-      kind === "contacts" ? "/api/v1/contacts/export" : "/api/v1/crm/export",
+      kind === "deals" ? "/api/v1/crm/export" : "/api/v1/contacts/export",
       {
         params: { organizationId: owner.organizationId, kind: kind! },
       },
     );
     expect(response.status()).toBe(200);
     expect(response.headers()["content-disposition"]).toBe(
-      kind === "contacts"
-        ? 'attachment; filename="contacts.csv"'
-        : `attachment; filename="crm-${kind}.csv"`,
+      kind === "deals"
+        ? 'attachment; filename="crm-deals.csv"'
+        : `attachment; filename="${kind}.csv"`,
     );
     expect(response.headers()["cache-control"]).toBe("no-store");
     const csv = await response.text();
@@ -60,23 +60,23 @@ test("CRM CSV attachments exclude private bodies and enforce export and tenant b
     [outsider.request, owner.organizationId, 403],
   ] as const) {
     const response = await client.get("/api/v1/crm/export", {
-      params: { organizationId, kind: "accounts" },
+      params: { organizationId, kind: "deals" },
     });
     expect(response.status()).toBe(status);
-    expect(await response.text()).not.toContain(account.entityId);
+    expect(await response.text()).not.toContain(deal.entityId);
   }
 });
 
-test("CRM exports apply the active search filter to accounts, contacts, and deals", async ({
+test("CRM and contacts exports apply the active search filter to companies, contacts, and deals", async ({
   actors: { owner: sharedOwner },
   workspace,
 }) => {
   const [owner] = await workspace(sharedOwner);
   const matchingAccount = await createCrm(owner, {
-    action: "createAccount",
+    action: "createCompany",
     name: "North export customer",
   });
-  const hiddenAccount = await createCrm(owner, { action: "createAccount", name: "South customer" });
+  const hiddenAccount = await createCrm(owner, { action: "createCompany", name: "South customer" });
   const matchingContact = await createCrm(owner, {
     action: "createContact",
     displayName: "North export person",
@@ -89,22 +89,22 @@ test("CRM exports apply the active search filter to accounts, contacts, and deal
   const matchingDeal = await createCrm(owner, {
     action: "createDeal",
     title: "North export deal",
-    accountEntityId: matchingAccount.entityId,
+    companyEntityId: matchingAccount.entityId,
     stageId: stages[0]!.id,
   });
   const hiddenDeal = await createCrm(owner, {
     action: "createDeal",
     title: "South deal",
-    accountEntityId: hiddenAccount.entityId,
+    companyEntityId: hiddenAccount.entityId,
     stageId: stages[0]!.id,
   });
   for (const [kind, matching, hidden] of [
-    ["accounts", matchingAccount, hiddenAccount],
+    ["companies", matchingAccount, hiddenAccount],
     ["contacts", matchingContact, hiddenContact],
     ["deals", matchingDeal, hiddenDeal],
   ] as const) {
     const response = await owner.request.get(
-      kind === "contacts" ? "/api/v1/contacts/export" : "/api/v1/crm/export",
+      kind === "deals" ? "/api/v1/crm/export" : "/api/v1/contacts/export",
       {
         params: { organizationId: owner.organizationId, kind, search: " north export " },
       },

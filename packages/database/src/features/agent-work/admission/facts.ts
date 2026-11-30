@@ -9,13 +9,20 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { messageReferences } from "../../../core/text/references";
 import { userAgentTriggers } from "../../agents/triggers.schema";
 import { liveAgentMember } from "../../messaging/access";
-import { messagingParticipants } from "../../messaging/schema";
+import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { agentSessions } from "../sessions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
-import type { AdmissionInput, MessageTrigger, RequestTrigger, ThreadTurnFacts } from "./admission";
+import type {
+  AdmissionInput,
+  MessageTrigger,
+  RecordTrigger,
+  RequestTrigger,
+  ThreadTurnFacts,
+} from "./admission";
 import { threadParticipation } from "./thread-participation";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
@@ -105,6 +112,59 @@ export async function messageInputs(
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
   }));
+}
+
+/** The responsible agent, and its owner's DM when its owner made the change. */
+export async function recordInputs(
+  db: DatabaseExecutor,
+  trigger: RecordTrigger,
+): Promise<Extract<AdmissionInput, { type: "record" }>[]> {
+  const { changedBy, responsible: agent } = trigger;
+  const byOwner = changedBy.kind === "human" && changedBy.userId === agent.ownerUserId;
+  const conversationId = byOwner ? await ownerDirectMessage(db, agent) : null;
+  const place = conversationId ? { conversationId, threadId: null } : null;
+  return [{ type: "record", trigger, facts: { agent, place } }];
+}
+
+/**
+ * The owner's existing DM with their agent. Admission only reads it: opening a conversation is not
+ * a side effect of someone's record write.
+ */
+async function ownerDirectMessage(db: DatabaseExecutor, agent: RecordTrigger["responsible"]) {
+  const owner = alias(messagingParticipants, "owner_participant");
+  const ownerActor = alias(actors, "owner_actor");
+  const [row] = await db
+    .select({ id: messagingConversations.id })
+    .from(messagingConversations)
+    .innerJoin(
+      messagingParticipants,
+      and(
+        eq(messagingParticipants.conversationId, messagingConversations.id),
+        eq(messagingParticipants.actorEntityId, agent.actorId),
+        isNull(messagingParticipants.leftAt),
+      ),
+    )
+    .innerJoin(
+      owner,
+      and(eq(owner.conversationId, messagingConversations.id), isNull(owner.leftAt)),
+    )
+    .innerJoin(
+      ownerActor,
+      and(
+        eq(ownerActor.organizationId, agent.organizationId),
+        eq(ownerActor.entityId, owner.actorEntityId),
+        eq(ownerActor.userId, agent.ownerUserId),
+      ),
+    )
+    .where(
+      and(
+        eq(messagingConversations.kind, "agent_dm"),
+        eq(messagingConversations.organizationId, agent.organizationId),
+      ),
+    )
+    .orderBy(asc(messagingConversations.createdAt))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 export function requestPlace(trigger: RequestTrigger): TurnPlace | null {

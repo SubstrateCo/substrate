@@ -1,0 +1,134 @@
+import { QueryClient } from "@tanstack/react-query";
+
+import { companiesOptions, companyOptions } from "../contacts/options";
+import { interactionsOptions, interactionProfileOptions } from "../context/interactions";
+import { queryKeys } from "../keys";
+import { realtimeQueryTargets } from "../realtime/cache";
+import { invalidateRecord } from "./invalidation";
+import { recordAspectKey, recordListKey } from "./keys";
+import { expect, test } from "bun:test";
+
+test("interaction changes refresh participant histories and rollups in the same workspace", async () => {
+  const client = new QueryClient();
+  const changed = [
+    interactionsOptions("org", "contact").queryKey,
+    interactionProfileOptions("org", "company", "company").queryKey,
+  ];
+  const other = interactionsOptions("other", "contact").queryKey;
+  for (const key of [...changed, other]) client.setQueryData(key, []);
+  try {
+    await invalidateRecord(client, "org", "contact_interaction", "interaction", ["detail"]);
+    for (const key of changed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
+test("record hints map only the named aspects of one record", () => {
+  const targets = realtimeQueryTargets(
+    {
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      domain: "records",
+      entityType: "deal",
+      entityId: "deal",
+      location: null,
+      aspects: ["activity", "related", "attachments", "discussion"],
+    },
+    "user",
+  );
+  expect(targets).toEqual([
+    { queryKey: queryKeys.activity("org", "deal") },
+    { queryKey: queryKeys.related("org", "deal") },
+    { queryKey: queryKeys.recordAttachments("org", "deal") },
+    { queryKey: queryKeys.recordDiscussion("org", "deal") },
+    { queryKey: [...queryKeys.crm("org"), "follow-ups", "deal"] },
+    { queryKey: [...queryKeys.crm("org"), "timeline", "deal"] },
+  ]);
+});
+
+test("record invalidation leaves other records, aspects and workspaces fresh", async () => {
+  const client = new QueryClient();
+  const changed = queryKeys.activity("org", "one");
+  const untouched = [
+    queryKeys.activity("org", "two"),
+    queryKeys.activity("other", "one"),
+    queryKeys.related("org", "one"),
+    queryKeys.crmRecord("org", "deals", "one"),
+  ];
+  for (const key of [changed, ...untouched]) client.setQueryData(key, []);
+  try {
+    await invalidateRecord(client, "org", "deal", "one", ["activity"]);
+    expect(client.getQueryState(changed)?.isInvalidated).toBe(true);
+    for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
+test("child details use their actual container and never treat a deal as a project", () => {
+  expect(recordAspectKey("org", "task", "task", "detail", "project")).toEqual(
+    queryKeys.project("org", "project"),
+  );
+  expect(recordAspectKey("org", "deal", "deal", "detail", "deal")).toEqual(
+    queryKeys.crmRecord("org", "deals", "deal"),
+  );
+  expect(recordAspectKey("org", "table_row", "row", "detail", "table")).toEqual([
+    ...queryKeys.tables("org"),
+    "row",
+    "row",
+  ]);
+});
+
+test("company hints reach the core company queries, not CRM account keys", () => {
+  expect(recordListKey("org", "company")).toEqual(companiesOptions("org").queryKey.slice(0, 4));
+  expect(recordAspectKey("org", "company", "company", "detail")).toEqual(
+    companyOptions("org", "company").queryKey,
+  );
+});
+
+test("responsibility changes refresh My work only in the affected workspace", async () => {
+  const client = new QueryClient();
+  const same = [...queryKeys.responsible("org"), "task"];
+  const other = [...queryKeys.responsible("other"), "task"];
+  client.setQueryData(same, []);
+  client.setQueryData(other, []);
+  try {
+    await invalidateRecord(client, "org", "task", "task", ["detail"], "project");
+    expect(client.getQueryState(same)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
+test("related hints refresh both paged record groups and the message context", async () => {
+  const client = new QueryClient();
+  const related = queryKeys.related("org", "row");
+  const keys = [related, [...related, "structure"], [...related, "links"]];
+  for (const key of keys) client.setQueryData(key, []);
+  try {
+    await invalidateRecord(client, "org", "table_row", "row", ["related"], "table");
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  } finally {
+    client.clear();
+  }
+});
+
+test("a related interaction refreshes its company's rollup without refreshing another company", async () => {
+  const client = new QueryClient();
+  const changed = [...queryKeys.crm("org"), "timeline", "company"];
+  const other = [...queryKeys.crm("org"), "timeline", "other"];
+  client.setQueryData(changed, []);
+  client.setQueryData(other, []);
+  try {
+    await invalidateRecord(client, "org", "company", "company", ["related"]);
+    expect(client.getQueryState(changed)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});

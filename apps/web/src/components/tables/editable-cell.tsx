@@ -1,12 +1,16 @@
 import {
+  cellReferences,
   validateCellValue,
+  writtenCellValue,
   type CellValue,
+  type RecordReference,
   type TableColumn,
 } from "@substrate/contracts/tables/input";
 
 import { useState } from "react";
 
 import { cellText } from "./cell-value";
+import { RecordPicker, RecordTags } from "./record-cell";
 import type { DataRow, TableActor } from "./types";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { DateField } from "@/components/forms/date-field";
@@ -62,17 +66,25 @@ export function EditableCell({
         className="max-w-full justify-start"
         aria-label={`Edit ${column.name}: ${text}`}
         onClick={() => {
-          setDraft({ value, version: row.version, schemaVersion });
+          setDraft({
+            value: writtenCellValue(value),
+            version: row.version,
+            schemaVersion,
+          });
           setError(null);
         }}
       >
         {column.type === "checkbox" && checkboxIcon}
-        <span className="truncate">{text}</span>
+        {column.type === "record" ? (
+          <RecordTags references={cellReferences(value)} />
+        ) : (
+          <span className="truncate">{text}</span>
+        )}
       </Button>
       {draft && (
         <FormDialog
           title={`Edit ${column.name}`}
-          description={`Row · ${row.entityId.slice(-8)}. Only this cell will change.`}
+          description={`${row.title}. Only this cell will change.`}
           saveLabel="Save value"
           pending={pending}
           disabled={!!stale}
@@ -121,6 +133,7 @@ export function EditableCell({
             <CellEditor
               column={column}
               value={draft.value}
+              references={cellReferences(value)}
               actors={actors}
               onChange={(value) => setDraft({ ...draft, value })}
             />
@@ -148,7 +161,11 @@ export function EditableCell({
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    setDraft({ value, version: row.version, schemaVersion });
+                    setDraft({
+                      value: writtenCellValue(value),
+                      version: row.version,
+                      schemaVersion,
+                    });
                     setError(null);
                   }}
                 >
@@ -166,15 +183,27 @@ export function EditableCell({
 function CellEditor({
   column,
   value,
+  references,
   actors,
   onChange,
 }: {
   column: TableColumn;
   value: CellValue | undefined;
+  /** A record cell's saved references, which label the IDs it already holds. */
+  references: RecordReference[];
   actors: TableActor[];
   onChange: (value: CellValue) => void;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
+  if (column.type === "record")
+    return (
+      <RecordPicker
+        column={column}
+        value={Array.isArray(value) ? value : []}
+        current={references}
+        onChange={onChange}
+      />
+    );
   if (column.type === "checkbox")
     return (
       <Label>

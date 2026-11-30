@@ -121,9 +121,9 @@ test("only archived projects are deleted, and archived work rejects writes", asy
     title: "Last task",
   });
   const discussion = await result<{ conversationId: string }>(
-    await owner.request.post("/api/v1/tasks/discussion", {
+    await owner.request.post("/api/v1/context/discussion", {
       headers: { origin },
-      data: { organizationId: owner.organizationId, projectEntityId, taskEntityId },
+      data: { organizationId: owner.organizationId, entityId: taskEntityId },
     }),
   );
   const notArchived = await write(owner, { action: "deleteProject", projectEntityId });

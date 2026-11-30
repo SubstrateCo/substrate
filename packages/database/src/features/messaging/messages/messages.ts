@@ -19,10 +19,10 @@ import { applyMessageEffects } from "../../context/message-references/message-ef
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
 import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
-import { requireUnarchived } from "../../projects/archive";
 import { messageChangeHints, reactionChangeHints } from "../../realtime/routing";
 import { loadConversation, requireThreadRoot, threadRoot, visibleConversations } from "../access";
 import { writeMembers } from "../conversations/members";
+import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
 import { messagingProfile } from "../profiles";
 import { readForViewers } from "../read-state/read-state";
@@ -178,10 +178,7 @@ export async function sendMessageAs(
   if (originTurnId && actor.type !== "agent")
     throw new ValidationError("Only agent replies record a turn.");
   const conversation = await loadConversation(tx, scope, conversationId);
-  if (conversation.taskEntityId) {
-    await ctx.requireAccess(conversation.taskEntityId, "comment");
-    await requireUnarchived(ctx, [conversation.taskEntityId]);
-  }
+  await requireDiscussionPost(ctx, conversation);
   validateBody(body, fileIds.length);
   const findRequest = async (id: string) => {
     const [existing] = await tx
@@ -271,9 +268,11 @@ export async function sendMessageAs(
   );
   const seenBy = await readForViewers(tx, created);
   const effects = await applyMessageEffects(ctx, scope, created, conversation, { seenBy });
-  const wakeHints = conversation.taskEntityId
-    ? []
-    : await routeMessage(tx, scope, created, conversation.kind);
+  await hintDiscussionChange(ctx, conversation);
+  const wakeHints =
+    conversation.kind === "discussion"
+      ? []
+      : await routeMessage(tx, scope, created, conversation.kind);
   for (const hint of [
     ...messageChangeHints(
       {
@@ -482,10 +481,7 @@ export function messageOperations(
           .where(eq(messagingMessages.id, messageId));
         if (!message || message.deletedAt) throw new AccessDeniedError();
         const conversation = await loadConversation(tx, scope, message.conversationId);
-        if (conversation.taskEntityId) {
-          await context.requireAccess(conversation.taskEntityId, "comment");
-          await requireUnarchived(context, [conversation.taskEntityId]);
-        }
+        await requireDiscussionPost(context, conversation);
         const joined =
           (
             await writeMembers(

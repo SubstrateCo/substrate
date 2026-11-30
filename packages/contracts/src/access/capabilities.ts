@@ -1,4 +1,4 @@
-import type { PermissionLevel } from "../tasks/status";
+import type { PermissionLevel } from "./levels";
 import { atLeast } from "./levels";
 
 export type RecordAccess = { level: PermissionLevel | null | undefined; archived: boolean };

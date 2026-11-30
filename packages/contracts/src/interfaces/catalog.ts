@@ -1,3 +1,4 @@
+import { recordTypesWith } from "../records/registry.ts";
 import { z } from "zod";
 
 /**
@@ -19,16 +20,7 @@ const text = z.string().max(2000);
 const label = z.string().trim().min(1).max(200);
 const httpsUrl = z.url({ protocol: /^https$/ }).max(2000);
 
-export const recordLinkTypes = [
-  "task",
-  "project",
-  "table",
-  "table_row",
-  "interface",
-  "account",
-  "contact",
-  "deal",
-] as const;
+export const recordLinkTypes = recordTypesWith("interfaceLink", true);
 
 export const dataColumnFormats = [
   "text",

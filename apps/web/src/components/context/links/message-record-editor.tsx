@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import type { MessageRecordDraft } from "@/api/context/crm-from-message-input";
-import { singularLabels, type CrmKind } from "@/components/crm/crm-types";
-import { RecordEditor } from "@/components/crm/record-editor";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { RecordEditor } from "@/components/records/record-editor";
+import { singularLabels, type CrmKind } from "@/components/records/record-kinds";
 
 export function MessageRecordEditor({
   kind,
@@ -47,7 +47,7 @@ export function MessageRecordEditor({
       onClose={onClose}
       onSubmit={(write) => {
         if (
-          write.action === "createAccount" ||
+          write.action === "createCompany" ||
           write.action === "createContact" ||
           write.action === "createDeal"
         )

@@ -2,22 +2,45 @@ import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools
 
 import { joinActorAccount } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
-import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { searchDocument } from "../../core/search/indexing";
+import { containsText, matchesWords, wordPrefixQuery } from "../../core/search/matching";
 import type { SessionIdentity } from "../../core/session/identity";
-import { containsText, matchesWords, wordPrefixQuery } from "../context/search";
+import { searchableTypes, searchRecords, type SearchableType } from "../context/records/search";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { projects } from "../projects/schema";
 import { tasks } from "../tasks/tasks.schema";
 import { authorSelection } from "./authors";
 import { excerpt, iso } from "./formatting";
 import { recordsOfMessages } from "./links";
 import { newest, newestFirstPagination } from "./pagination";
-import { and, desc, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 type Timestamp = Date | string;
+type Task = typeof tasks.$inferSelect;
+type WorkRow =
+  | {
+      type: Exclude<SearchableType, "task" | "project">;
+      id: string;
+      title: string;
+      archived: boolean;
+      location: string | null;
+      locationTitle: string | null;
+      at: Date;
+    }
+  | { type: "project"; id: string; title: string; archived: boolean; at: Date }
+  | {
+      type: "task";
+      id: string;
+      title: string;
+      projectId: string;
+      projectName: string;
+      status: Task["status"];
+      priority: Task["priority"];
+      dueDate: Task["dueDate"];
+      at: Date;
+    };
+type WorkType = Extract<SearchableType, NonNullable<McpInput<"search_names">["type"]>>;
 type Page = ReturnType<typeof newestFirstPagination>;
 
 function window(p: Page, time: SQL, id: SQLWrapper) {
@@ -48,68 +71,73 @@ export async function newestPage<T extends { id: string; at: Timestamp }>(
 
 export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { db, scope } = ctx;
-  const updatedAt = newest(entities.updatedAt);
-  const entityRow = (entityId: SQLWrapper) =>
-    and(eq(entities.organizationId, scope.organizationId), eq(entities.entityId, entityId));
 
-  const taskRows = (match: SQL, p: Page) => {
-    const { take, older } = window(p, updatedAt, tasks.entityId);
-    return db
-      .select({
-        id: tasks.entityId,
-        title: tasks.title,
-        projectId: tasks.projectEntityId,
-        projectName: projects.name,
-        status: tasks.status,
-        priority: tasks.priority,
-        dueDate: tasks.dueDate,
-        at: updatedAt,
-      })
-      .from(tasks)
-      .innerJoin(entities, entityRow(tasks.entityId))
-      .innerJoin(
-        projects,
-        and(
-          eq(projects.organizationId, tasks.organizationId),
-          eq(projects.entityId, tasks.projectEntityId),
-        ),
-      )
-      .where(
-        and(
-          eq(tasks.organizationId, scope.organizationId),
-          ctx.readable(tasks.entityId),
-          match,
-          older,
-        ),
-      )
-      .orderBy(desc(updatedAt), desc(tasks.entityId))
-      .limit(take)
-      .then((rows) => rows.map((row) => ({ ...row, type: "task" as const })));
+  /**
+   * Records from the shared search, newest update first, with extra task fields.
+   */
+  const workRows = async (
+    types: readonly WorkType[],
+    match: "name" | "content",
+    query: string,
+    p: Page,
+  ) => {
+    const rows = await searchRecords(ctx, {
+      types,
+      query,
+      words: wordPrefixQuery(query),
+      match,
+      order: { by: "updated", before: p.before },
+      limit: p.take,
+    });
+    const taskIds = rows.flatMap((row) => (row.kind === "task" ? [row.id] : []));
+    const details = new Map(
+      (taskIds.length
+        ? await db
+            .select({ id: tasks.entityId, priority: tasks.priority, dueDate: tasks.dueDate })
+            .from(tasks)
+            .where(
+              and(eq(tasks.organizationId, scope.organizationId), inArray(tasks.entityId, taskIds)),
+            )
+        : []
+      ).map((row) => [row.id, row]),
+    );
+    return rows.flatMap((row): WorkRow[] => {
+      const at = new Date(Number(row.updatedAt));
+      if (row.kind === "project")
+        return [
+          { id: row.id, title: row.title, archived: row.archived, at, type: "project" as const },
+        ];
+      if (row.kind !== "task")
+        return [
+          {
+            id: row.id,
+            title: row.title,
+            type: row.kind,
+            archived: row.archived,
+            location: row.location,
+            locationTitle: row.locationTitle,
+            at,
+          },
+        ];
+      const detail = details.get(row.id);
+      if (!detail || !row.location || !row.status) return [];
+      return [
+        {
+          id: row.id,
+          title: row.title,
+          projectId: row.location,
+          projectName: row.locationTitle ?? "",
+          status: row.status,
+          priority: detail.priority,
+          dueDate: detail.dueDate,
+          at,
+          type: "task" as const,
+        },
+      ];
+    });
   };
-
-  const projectRows = (match: SQL, p: Page) => {
-    const { take, older } = window(p, updatedAt, projects.entityId);
-    return db
-      .select({
-        id: projects.entityId,
-        title: projects.name,
-        archived: sql<boolean>`${projects.archivedAt} IS NOT NULL`,
-        at: updatedAt,
-      })
-      .from(projects)
-      .innerJoin(entities, entityRow(projects.entityId))
-      .where(
-        and(
-          eq(projects.organizationId, scope.organizationId),
-          ctx.readable(projects.entityId),
-          match,
-          older,
-        ),
-      )
-      .orderBy(desc(updatedAt), desc(projects.entityId))
-      .limit(take)
-      .then((rows) => rows.map((row) => ({ ...row, type: "project" as const })));
-  };
+  const wanted = (type: string | undefined) =>
+    searchableTypes.filter((kind): kind is WorkType => !type || type === kind);
 
   const conversationRows = (query: string, p: Page) => {
     const lastActivity = newest(
@@ -172,15 +200,14 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
   };
 
   type Rows<F extends (...args: never[]) => Promise<unknown[]>> = Awaited<ReturnType<F>>[number];
-  type WorkRow = Rows<typeof taskRows> | Rows<typeof projectRows>;
 
   return {
     async names(input: McpInput<"search_names">): Promise<McpOutput<"search_names">> {
       const p = newestFirstPagination(scope, "search_names", input);
       const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
       const branches: Promise<(WorkRow | Rows<typeof conversationRows>)[]>[] = [];
-      if (wants("task")) branches.push(taskRows(containsText(tasks.title, input.query), p));
-      if (wants("project")) branches.push(projectRows(containsText(projects.name, input.query), p));
+      const work = wanted(input.type);
+      if (work.length) branches.push(workRows(work, "name", input.query, p));
       if (wants("conversation")) branches.push(conversationRows(input.query, p));
       const page = await newestPage(p, branches);
       return {
@@ -197,14 +224,8 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
       const words = wordPrefixQuery(input.query);
       const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
       const branches: Promise<(WorkRow | Rows<typeof messageRows>)[]>[] = [];
-      if (wants("task"))
-        branches.push(
-          taskRows(matchesWords(searchDocument(tasks.title, tasks.description), words), p),
-        );
-      if (wants("project"))
-        branches.push(
-          projectRows(matchesWords(searchDocument(projects.name, projects.description), words), p),
-        );
+      const work = wanted(input.type);
+      if (work.length) branches.push(workRows(work, "content", input.query, p));
       if (wants("message")) branches.push(messageRows(words, p));
       const page = await newestPage(p, branches);
       const records = await recordsOfMessages(

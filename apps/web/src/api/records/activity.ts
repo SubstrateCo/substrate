@@ -1,18 +1,17 @@
-import type { RecordActivityCursor, RecordActivityPage } from "@substrate/contracts/activity";
+import type { ActivityCursor, ActivityPage } from "@substrate/contracts/activity";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
 
-/** A contact's activity is core; account and deal activity belongs to the CRM app. */
-export const getRecordActivity = ({
+/** Any record's activity. The server checks the record's access and apps. */
+export const getActivity = ({
   data,
   signal,
 }: ApiInput<{
   organizationId: string;
   entityId: string;
-  contact: boolean;
-  before?: RecordActivityCursor | null;
-}>): Promise<RecordActivityPage> => {
+  before?: ActivityCursor | null;
+}>): Promise<ActivityPage> => {
   const query = {
     organizationId: data.organizationId,
     entityId: data.entityId,
@@ -20,6 +19,5 @@ export const getRecordActivity = ({
     beforeCreatedAt: data.before?.createdAt,
     beforeId: data.before?.id,
   };
-  const route = data.contact ? api.contacts.activity : api.crm.activity;
-  return readResult(route.$get({ query }, { init: { signal } }));
+  return readResult(api.context.activity.$get({ query }, { init: { signal } }));
 };

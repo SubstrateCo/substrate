@@ -1,6 +1,7 @@
+import { permissionLevels } from "../../access/levels.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
-import { permissionLevels, taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
-import { fileLocator, fileRefsOmittedByOlderServers } from "./files.ts";
+import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
+import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
 import { actor, id, messageRef, page, pageInput, requestId, timed, timestamp } from "./shared.ts";
 import { z } from "zod";
@@ -52,7 +53,7 @@ const taskLink = z.object({
     .describe("The other task. Null when you cannot open it."),
   blocking: z.boolean().describe("True for a blocks link whose blocking task is still open."),
 });
-/** What get_task and the task write tools return. */
+/** Full task detail, also returned by task writes. */
 export const taskResult = z.object({
   id,
   title: z.string(),
@@ -88,7 +89,7 @@ const archived = z
   .describe("An archived project and its tasks are read-only until an owner restores it.");
 const projectName = z.string().trim().min(1).max(200);
 const projectDescription = z.string().max(20000).describe("Markdown.");
-const projectResult = z.object({
+export const projectResult = z.object({
   id,
   name: z.string(),
   description: z.string(),
@@ -122,15 +123,8 @@ export const taskTools = {
       .strict(),
     output: page(z.object({ id, name: z.string(), archived })),
   },
-  get_project: {
-    title: "Get project",
-    description:
-      "Read a project's name, description, archived state, your access level, its members, task counts by status, and its linked messages and records. Use list_tasks for the tasks themselves.",
-    readOnly: true,
-    input: z.object({ projectId: id }).strict(),
-    output: projectResult,
-  },
   create_project: {
+    creates: { field: "id", type: "project" },
     title: "Create project",
     description:
       "Create a project as yourself. Your owner becomes its owner and can share it. Before you create one, look for an existing project with search_names. Returns the new project.",
@@ -146,6 +140,7 @@ export const taskTools = {
     output: projectResult,
   },
   update_project: {
+    targets: [{ field: "projectId", access: "edit", type: "project" }],
     title: "Update project",
     description:
       "Change a project's name or description. Only the fields you supply change; a description replaces the whole text. Needs edit access on a project that is not archived. Returns the updated project.",
@@ -166,6 +161,7 @@ export const taskTools = {
     output: projectResult,
   },
   archive_project: {
+    targets: [{ field: "projectId", access: "owner", type: "project" }],
     title: "Archive project",
     description:
       "Archive a project. It and its tasks become read-only until restored. Needs owner access. Interactive turns only. Returns the project.",
@@ -176,6 +172,7 @@ export const taskTools = {
     output: projectResult,
   },
   restore_project: {
+    targets: [{ field: "projectId", access: "owner", type: "project" }],
     title: "Restore project",
     description:
       "Restore an archived project so it and its tasks can change again. Needs owner access. Interactive turns only. Returns the project.",
@@ -185,6 +182,7 @@ export const taskTools = {
     output: projectResult,
   },
   delete_project: {
+    targets: [{ field: "projectId", access: "owner", type: "project" }],
     title: "Delete project",
     description:
       "Delete an archived project with all its tasks. Archive it first with archive_project. Needs owner access. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it.",
@@ -195,6 +193,7 @@ export const taskTools = {
     output: z.object({ deleted: z.literal(true), projectId: id }),
   },
   share_project: {
+    targets: [{ field: "projectId", access: "owner", type: "project" }],
     title: "Share project",
     description:
       "Give a person view, comment, edit or owner access to a project, or change their level. Share only with people, never with agents. Find a person's actor ID with list_assignees: it also lists people who cannot open the project yet. Needs owner access. Interactive turns only. Returns the project.",
@@ -211,6 +210,7 @@ export const taskTools = {
     output: projectResult,
   },
   revoke_project_access: {
+    targets: [{ field: "projectId", access: "owner", type: "project" }],
     title: "Remove project access",
     description:
       "Remove a person's direct access to a project. Someone assigned to one of its tasks keeps access until reassigned. The last owner cannot be removed. Needs owner access. Interactive turns only. Returns the project.",
@@ -248,16 +248,14 @@ export const taskTools = {
       .strict(),
     output: page(taskSummary),
   },
-  get_task: {
-    title: "Get task",
-    description:
-      "Read a task in full, including its source message, shared discussion conversation ID, task links, and its newest linked messages and records. Use read_conversation for an existing discussion, get_task_discussion to open one, or list_task_activity for change history.",
-    readOnly: true,
-    input: z.object({ taskId: id }).strict(),
-    output: taskResult,
-  },
   create_task: {
-    publishes: [{ kind: "task", id: "id" }],
+    targets: [
+      // The task can move later; a replay checks the task itself.
+      { field: "projectId", access: "edit", type: "project", replay: false },
+      { field: "parentTaskId", access: "edit", type: "task", replay: false },
+      { field: "sourceMessageId", access: "message" },
+    ],
+    creates: { field: "id", type: "task" },
     title: "Create task",
     description:
       "Create a task as yourself. If the work comes from a message in a channel, group or thread, set sourceMessageId to that message so the task links back to it. Defaults: status not_started, priority none. Returns the new task.",
@@ -280,7 +278,7 @@ export const taskTools = {
     output: taskResult,
   },
   update_task: {
-    publishes: [{ kind: "task", id: "id" }],
+    targets: [{ field: "taskId", access: "edit", type: "task" }],
     title: "Update task",
     description:
       "Change only the fields you supply. Null clears the assignee or due date. Use move_task to change the project or parent. Returns the updated task.",
@@ -301,7 +299,12 @@ export const taskTools = {
     output: taskResult,
   },
   move_task: {
-    publishes: [{ kind: "task", id: "id" }],
+    targets: [
+      { field: "taskId", access: "edit", type: "task" },
+      // The task can move again; a replay checks the task itself.
+      { field: "projectId", access: "edit", type: "project", replay: false },
+      { field: "parentTaskId", access: "edit", type: "task", replay: false },
+    ],
     title: "Move task",
     description:
       "Move a task, with all its subtasks, to another project or under another parent. Set projectId to the task's own project to change only the parent. parentTaskId null makes it a top-level task; a parent must be in the destination project and cannot be the task or one of its subtasks. Needs edit access on both projects, and every assignee must be able to access the destination. Returns the moved task.",
@@ -321,6 +324,7 @@ export const taskTools = {
     output: taskResult,
   },
   delete_task: {
+    targets: [{ field: "taskId", access: "edit", type: "task" }],
     title: "Delete task",
     description:
       "Delete a task with all its subtasks. Needs edit access on a project that is not archived. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it.",
@@ -330,21 +334,11 @@ export const taskTools = {
     input: z.object({ requestId, taskId: id }).strict(),
     output: z.object({ deleted: z.literal(true), taskId: id }),
   },
-  get_task_discussion: {
-    title: "Get task discussion",
-    description:
-      "Open a task's shared messaging discussion, creating it if needed. Task view access permits reading; comment access is required to post. Use read_conversation to read it and reply to publish. This tool does not post a message or wake an agent.",
-    readOnly: false,
-    idempotent: true,
-    input: z
-      .object({
-        requestId,
-        taskId: id,
-      })
-      .strict(),
-    output: z.object({ conversationId: id }),
-  },
   add_task_link: {
+    targets: [
+      { field: "taskId", access: "edit", type: "task" },
+      { field: "otherTaskId", access: "view", type: "task" },
+    ],
     title: "Add task link",
     description:
       "Link a task to another task as yourself. The relation reads from taskId to otherTaskId: blocked_by means otherTaskId must finish first. A link never changes a status. Returns the task with its links.",
@@ -354,6 +348,7 @@ export const taskTools = {
     output: taskResult,
   },
   remove_task_link: {
+    targets: [{ field: "taskId", access: "edit", type: "task" }],
     title: "Remove task link",
     description:
       "Remove a link from a task. Use a link id from the task's links. Returns the task with its remaining links.",
@@ -361,23 +356,6 @@ export const taskTools = {
     idempotent: true,
     destructive: true,
     input: z.object({ requestId, taskId: id, linkId: id }).strict(),
-    output: taskResult,
-  },
-  attach_task_file: {
-    publishes: [{ kind: "task", id: "id" }],
-    title: "Attach file to task",
-    description:
-      "Attach a file from a message to a task. Everyone who can open the task can then open the file, also people who cannot open the message. Use it only when your owner asks you to share the file with the task: a task created from a message already shows that message's files in sourceAttachments to readers who can open the message. Needs edit access to the task and access to the message. Interactive turns only. Returns the task.",
-    readOnly: false,
-    idempotent: true,
-    liveTurnOnly: true,
-    input: z
-      .object({
-        requestId,
-        taskId: id,
-        file: fileLocator.options[0].describe("A message attachment."),
-      })
-      .strict(),
     output: taskResult,
   },
   list_task_activity: {

@@ -54,14 +54,14 @@ export function mobileRouteFromUrl(value: string, trustedWebOrigin?: string): st
         params.set("tab", "crm");
         params.set("crmSection", "interactions");
         const section = url.searchParams.get("section");
-        if (section === "activity" || section === "people" || section === "accounts")
+        if (section === "activity" || section === "people" || section === "companies")
           params.set("interactionView", section);
         const id = field(url, "recordId");
         const profileId = field(url, "profileId");
         if (id) record = { kind: "interaction", id };
         else if (profileId)
           record = {
-            kind: url.searchParams.get("section") === "account" ? "account" : "contact",
+            kind: url.searchParams.get("section") === "company" ? "company" : "contact",
             id: profileId,
           };
         break;
@@ -71,7 +71,7 @@ export function mobileRouteFromUrl(value: string, trustedWebOrigin?: string): st
         params.set("crmSection", crmSection(url.searchParams.get("section")));
         const id = field(url, "recordId");
         if (id) {
-          record = { kind: url.searchParams.get("section") === "deals" ? "deal" : "account", id };
+          record = { kind: url.searchParams.get("section") === "deals" ? "deal" : "company", id };
         }
         break;
       }

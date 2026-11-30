@@ -509,9 +509,9 @@ export async function seedDuplicateElena(world: World) {
     label: "Work",
     isPrimary: true,
   });
-  await world.owner.crm.setAffiliation({
+  await world.owner.contacts.setAffiliation({
     contactEntityId: created.entityId,
-    accountEntityId: world.accounts.brightline!,
+    companyEntityId: world.accounts.brightline!,
     title: "VP Ops",
     isPrimary: false,
   });

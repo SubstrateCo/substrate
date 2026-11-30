@@ -9,8 +9,8 @@ const f = setupDatabase();
 describe("links", () => {
   test("links do not grant access or reveal inaccessible targets", async () => {
     const repo = f.forActor(f.alice);
-    const shared = await repo.crm.createAccount({ name: "Shared" });
-    const privateAccount = await repo.crm.createAccount({ name: "Private" });
+    const shared = await repo.projects.create({ name: "Shared" });
+    const privateAccount = await repo.projects.create({ name: "Private" });
     await repo.links.create({ entityId: shared.entityId, otherEntityId: privateAccount.entityId });
     await repo.permissions.grant({
       entityId: shared.entityId,
@@ -81,8 +81,8 @@ describe("links", () => {
 
   test("only an editor of the entity can remove a link", async () => {
     const repo = f.forActor(f.alice);
-    const a = await repo.crm.createAccount({ name: "A" });
-    const b = await repo.crm.createAccount({ name: "B" });
+    const a = await repo.projects.create({ name: "A" });
+    const b = await repo.projects.create({ name: "B" });
     const link = { entityId: a.entityId, otherEntityId: b.entityId };
     await repo.links.create(link);
     for (const entityId of [a.entityId, b.entityId]) {

@@ -4,10 +4,7 @@ import type {
   CalendarView,
 } from "@substrate/contracts/calendar";
 
-import type { calendarEvents, calendars } from "./schema";
-
-type CalendarRow = typeof calendars.$inferSelect;
-type EventRow = typeof calendarEvents.$inferSelect;
+import type { CalendarRow, EventRow } from "./record";
 
 export function effectiveSyncStatus(row: Pick<CalendarRow, "credentialAccountId" | "syncStatus">) {
   return row.credentialAccountId ? row.syncStatus : "disconnected";

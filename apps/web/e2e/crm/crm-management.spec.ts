@@ -6,19 +6,19 @@ import { expect, type Page } from "@playwright/test";
 
 test.describe.configure({ timeout: 45_000 });
 
-async function managedRecord(actor: Actor, kind: "accounts" | "contacts" | "deals") {
+async function managedRecord(actor: Actor, kind: "companies" | "contacts" | "deals") {
   const name = `Managed ${kind} ${crypto.randomUUID()}`;
-  if (kind === "accounts")
-    return { ...(await createCrm(actor, { action: "createAccount", name })), name };
+  if (kind === "companies")
+    return { ...(await createCrm(actor, { action: "createCompany", name })), name };
   if (kind === "contacts")
     return { ...(await createCrm(actor, { action: "createContact", displayName: name })), name };
-  const account = await createCrm(actor, { action: "createAccount", name: "Private customer" });
+  const account = await createCrm(actor, { action: "createCompany", name: "Private customer" });
   const stages = await result<{ id: string }[]>(await readCrm(actor, "pipeline"));
   return {
     ...(await createCrm(actor, {
       action: "createDeal",
       title: name,
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       stageId: stages[0]!.id,
     })),
     name,
@@ -55,34 +55,41 @@ async function choosePerson(page: Page, name: string) {
   await page.getByRole("option").filter({ hasText: name }).click();
 }
 
-test("a member edits a contact without sharing, and contacts offer no management", async ({
+test("a member edits a contact or company without sharing, and neither offers management", async ({
   actors,
   client,
 }) => {
-  const record = await managedRecord(actors.sender, "contacts");
-  const search = { recordId: record.entityId };
-  for (const actor of [actors.sender, actors.member]) {
-    const user = await client(actor);
-    await visit(user, undefined, "/contacts", search);
-    await expect(user.page.getByRole("heading", { name: record.name, exact: true })).toBeVisible();
-    await expect(user.page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
-    await expectNoTools(user.page, ["Share", "Change owner"]);
+  for (const [kind, section] of [
+    ["contacts", "people"],
+    ["companies", "companies"],
+  ] as const) {
+    const record = await managedRecord(actors.sender, kind);
+    const search = { section, recordId: record.entityId };
+    for (const actor of [actors.sender, actors.member]) {
+      const user = await client(actor);
+      await visit(user, undefined, "/contacts", search);
+      await expect(
+        user.page.getByRole("heading", { name: record.name, exact: true }),
+      ).toBeVisible();
+      await expect(user.page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+      await expectNoTools(user.page, ["Share", "Change owner"]);
+    }
   }
 });
 
-test("an owner shares and revokes a private account through its detail", async ({
+test("an owner shares and revokes a private deal through its detail", async ({
   actors,
   client,
 }) => {
-  const record = await managedRecord(actors.sender, "accounts");
+  const record = await managedRecord(actors.sender, "deals");
   const owner = await client(actors.sender);
-  const search = { section: "accounts", recordId: record.entityId };
+  const search = { section: "deals", recordId: record.entityId };
   await visit(owner, undefined, "/crm", search);
   await openTool(owner.page, "Share");
   const sharing = owner.page.getByRole("dialog", { name: `Share ${record.name}`, exact: true });
   await choosePerson(owner.page, actors.member.name);
   const shared = managementWrite(owner.page, "share");
-  await sharing.getByRole("button", { name: "Share account", exact: true }).click();
+  await sharing.getByRole("button", { name: "Share deal", exact: true }).click();
   expect((await shared).status()).toBe(200);
   await expect(sharing).toHaveCount(0);
 
@@ -172,15 +179,15 @@ test("a creator who removes their own access closes management and sees only the
   actors,
   client,
 }) => {
-  const record = await managedRecord(actors.member, "accounts");
+  const record = await managedRecord(actors.member, "deals");
   const user = await client(actors.member);
-  await visit(user, undefined, "/crm", { section: "accounts", recordId: record.entityId });
+  await visit(user, undefined, "/crm", { section: "deals", recordId: record.entityId });
   await openTool(user.page, "Share");
   await choosePerson(user.page, actors.sender.name);
   await user.page.getByRole("combobox", { name: "Access", exact: true }).click();
   await user.page.getByRole("option", { name: "Can manage access", exact: true }).click();
   const shared = managementWrite(user.page, "share");
-  await user.page.getByRole("button", { name: "Share account", exact: true }).click();
+  await user.page.getByRole("button", { name: "Share deal", exact: true }).click();
   expect((await shared).status()).toBe(200);
   await openTool(user.page, "Share");
   const ownGrant = user.page
@@ -194,7 +201,8 @@ test("a creator who removes their own access closes management and sees only the
   const revoked = managementWrite(user.page, "revoke");
   await user.page.getByRole("button", { name: "Remove access", exact: true }).click();
   expect((await revoked).status()).toBe(200);
-  await expect(user.page.getByRole("dialog")).toHaveCount(0);
+  await expect(user.page.getByRole("dialog")).toHaveCount(1);
+  await expect(user.page.getByRole("dialog", { name: "Deal", exact: true })).toBeVisible();
   await expect(
     user.page.getByRole("heading", { name: "Record unavailable", exact: true }),
   ).toBeVisible();

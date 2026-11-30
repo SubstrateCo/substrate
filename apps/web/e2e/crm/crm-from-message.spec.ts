@@ -23,18 +23,13 @@ test("create CRM records from a private message only after audience consent and 
   const user = await client(account);
   const { page } = user;
 
-  async function openCreate(kind: "account" | "contact" | "deal") {
+  async function openCreate(kind: "company" | "contact" | "deal") {
     await visit(user, channel.id);
     const source = page.getByRole("article").filter({ hasText: privateBody });
     await source.getByRole("button", { name: "More message actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Link records", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Link existing records", exact: true });
-    await picker
-      .getByRole("tab", {
-        name: { account: "Accounts", contact: "Contacts", deal: "Deals" }[kind],
-        exact: true,
-      })
-      .click();
+    await picker.getByRole("combobox", { name: "Records", exact: true }).click();
     await picker
       .getByRole("button", { name: `Create ${kind} from this message`, exact: true })
       .click();
@@ -48,11 +43,11 @@ test("create CRM records from a private message only after audience consent and 
     return editor;
   }
 
-  const cancelled = await openCreate("account");
-  await cancelled.getByLabel("Name", { exact: true }).fill("Cancelled source account");
-  await cancelled.getByRole("button", { name: "Create account", exact: true }).click();
+  const cancelled = await openCreate("company");
+  await cancelled.getByLabel("Name", { exact: true }).fill("Cancelled source company");
+  await cancelled.getByRole("button", { name: "Create company", exact: true }).click();
   const consent = page.getByRole("dialog", {
-    name: "Create account from this message?",
+    name: "Create company from this message?",
     exact: true,
   });
   await expect(consent).toContainText("this record’s readers");
@@ -62,16 +57,16 @@ test("create CRM records from a private message only after audience consent and 
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
   expect(
-    await result(await readCrm(account, "accounts", { search: "Cancelled source account" })),
+    await result(await readCrm(account, "companies", { search: "Cancelled source company" })),
   ).toEqual([]);
 
   let createdAccountId = "";
-  for (const kind of ["account", "contact", "deal"] as const) {
+  for (const kind of ["company", "contact", "deal"] as const) {
     const editor = await openCreate(kind);
     const name = `Reviewed source ${kind}`;
     await editor.getByLabel(kind === "deal" ? "Title" : "Name", { exact: true }).fill(name);
     if (kind === "deal") {
-      await selectCrmOption(page, "Account", "Reviewed source account");
+      await selectCrmOption(page, "Company", "Reviewed source company");
       await expect(editor.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
       await expect(editor.getByRole("combobox", { name: "Stage", exact: true })).toContainText(
         "Qualification",
@@ -83,7 +78,7 @@ test("create CRM records from a private message only after audience consent and 
       exact: true,
     });
     await expect(confirmation).toContainText("private message stays separately restricted");
-    // A contact is core and has its own endpoint; accounts and deals belong to the CRM app.
+    // A contact has its own endpoint; companies and deals are made through the CRM one.
     const endpoint =
       kind === "contact" ? "/api/v1/contacts/from-message" : "/api/v1/crm/from-message";
     const saving = page.waitForResponse(
@@ -105,11 +100,15 @@ test("create CRM records from a private message only after audience consent and 
     if (!saved.success) throw new Error("Creating a CRM record from the message failed.");
     const created = saved.data;
     expect(created.entityType).toBe(kind);
-    if (kind === "account") createdAccountId = created.entityId;
+    if (kind === "company") createdAccountId = created.entityId;
     await expect(confirmation).toHaveCount(0);
-    if (kind === "contact")
-      await visit(user, undefined, "/contacts", { recordId: created.entityId });
-    else await visit(user, undefined, "/crm", { section: `${kind}s`, recordId: created.entityId });
+    if (kind === "deal")
+      await visit(user, undefined, "/crm", { section: "deals", recordId: created.entityId });
+    else
+      await visit(user, undefined, "/contacts", {
+        section: kind === "contact" ? "people" : "companies",
+        recordId: created.entityId,
+      });
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     const discussion = page
       .getByRole("region", { name: "Related discussions", exact: true })
@@ -125,7 +124,7 @@ test("create CRM records from a private message only after audience consent and 
       .getByRole("navigation", { name: "Opened from", exact: true })
       .getByRole("link", { name, exact: true })
       .click();
-    const label = { account: "Account", contact: "Contact", deal: "Deal" }[kind];
+    const label = { company: "Company", contact: "Contact", deal: "Deal" }[kind];
     await expect(
       page
         .getByRole("dialog", { name: label, exact: true })
@@ -133,10 +132,10 @@ test("create CRM records from a private message only after audience consent and 
     ).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/messages");
   }
-  const accountRecord = await result<{ account: { summary: string } }>(
-    await readCrm(account, "account", { entityId: createdAccountId }),
+  const accountRecord = await result<{ company: { summary: string } }>(
+    await readCrm(account, "company", { entityId: createdAccountId }),
   );
-  expect(accountRecord.account.summary).toBe("");
+  expect(accountRecord.company.summary).toBe("");
 });
 
 test("retrying after a lost creation response keeps the same request ID and one record", async ({
@@ -158,15 +157,15 @@ test("retrying after a lost creation response keeps the same request ID and one 
     .click();
   await page.getByRole("menuitem", { name: "Link records", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Link existing records", exact: true });
-  await picker.getByRole("tab", { name: "Accounts", exact: true }).click();
+  await picker.getByRole("combobox", { name: "Records", exact: true }).click();
   await picker
-    .getByRole("button", { name: "Create account from this message", exact: true })
+    .getByRole("button", { name: "Create company from this message", exact: true })
     .click();
-  const editor = page.getByRole("dialog", { name: "New account", exact: true });
+  const editor = page.getByRole("dialog", { name: "New company", exact: true });
   await editor.getByLabel("Name", { exact: true }).fill("Retry-safe source business");
-  await editor.getByRole("button", { name: "Create account", exact: true }).click();
+  await editor.getByRole("button", { name: "Create company", exact: true }).click();
   const confirmation = page.getByRole("dialog", {
-    name: "Create account from this message?",
+    name: "Create company from this message?",
     exact: true,
   });
   const requests: { requestId: string }[] = [];
@@ -179,10 +178,10 @@ test("retrying after a lost creation response keeps the same request ID and one 
     } else await route.continue();
   });
   await confirmation
-    .getByRole("button", { name: "Create account and save source", exact: true })
+    .getByRole("button", { name: "Create company and save source", exact: true })
     .click();
   await expect(
-    confirmation.getByRole("button", { name: "Create account and save source", exact: true }),
+    confirmation.getByRole("button", { name: "Create company and save source", exact: true }),
   ).toBeEnabled();
   await expect(
     confirmation.getByText("Couldn’t reach the server. Check your connection and try again.", {
@@ -190,13 +189,13 @@ test("retrying after a lost creation response keeps the same request ID and one 
     }),
   ).toBeVisible();
   await confirmation
-    .getByRole("button", { name: "Create account and save source", exact: true })
+    .getByRole("button", { name: "Create company and save source", exact: true })
     .click();
   await expect(confirmation).toHaveCount(0);
   expect(requests).toHaveLength(2);
   expect(requests[1]!.requestId).toBe(requests[0]!.requestId);
   const records = await result<{ entityId: string }[]>(
-    await readCrm(account, "accounts", { search: "Retry-safe source business" }),
+    await readCrm(account, "companies", { search: "Retry-safe source business" }),
   );
   expect(records).toHaveLength(1);
 });

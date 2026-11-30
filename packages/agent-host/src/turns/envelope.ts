@@ -10,6 +10,7 @@ import {
   type TriggerDefinition,
 } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
+import { recordTypes } from "@substrate/contracts/records";
 
 function fence(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -113,17 +114,12 @@ function outcomeLine(outcome: ProposalOutcome | null) {
       return `Outcome: approved, but it failed: ${outcome.error}`;
     case "executed": {
       const { receipt } = outcome;
-      if (receipt.kind === "task")
-        return `Outcome: approved and done. Task ${receipt.id} in project ${receipt.projectId}.`;
-      if (receipt.kind === "project") return `Outcome: approved and done. Project ${receipt.id}.`;
-      if (receipt.kind === "contact") return `Outcome: approved and done. Contact ${receipt.id}.`;
-      // A receipt stored before contacts became core names a contact as a CRM record.
-      if (receipt.kind === "crm" && receipt.entityType === "contact")
-        return `Outcome: approved and done. Contact ${receipt.id}.`;
-      if (receipt.kind === "crm")
-        return `Outcome: approved and done. CRM ${receipt.entityType} ${receipt.id}.`;
-      if (receipt.kind === "deleted")
-        return `Outcome: approved and done. Deleted ${receipt.entityType} ${receipt.id}.`;
+      if (receipt.kind === "record") {
+        const label = recordTypes[receipt.entityType].label;
+        return receipt.deleted
+          ? `Outcome: approved and done. Deleted ${label.toLowerCase()} ${receipt.entityId}.`
+          : `Outcome: approved and done. ${label} ${receipt.entityId}.`;
+      }
       if (receipt.kind === "done") return `Outcome: approved and done. ${receipt.tool} ran.`;
       const thread = receipt.threadId ? ` thread ${receipt.threadId}` : "";
       return `Outcome: approved and done. Posted message ${receipt.id} in conversation ${receipt.conversationId}${thread}.`;
@@ -283,6 +279,19 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       author: null,
       authorKind: "system",
       body: `Routine ${ref.routineId} (scheduled ${ref.scheduledAt}):\n${item.body ?? ""}`,
+    };
+  },
+  record: (item) => {
+    const ref = item.sourceRef;
+    if (ref.source !== "record_event") return null;
+    return {
+      ...itemBase(item),
+      author: null,
+      authorKind: "owner",
+      body: [
+        item.body ?? `Your owner made you responsible for record ${ref.entityId}.`,
+        "Read the record and its linked messages before you act. Tell your owner here what you will do.",
+      ].join("\n"),
     };
   },
   system: (item) => ({

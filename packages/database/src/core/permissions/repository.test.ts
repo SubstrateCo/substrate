@@ -12,11 +12,11 @@ const f = setupDatabase();
 
 describe("access controls", () => {
   test("organization admin cannot automatically read private entities", async () => {
-    const account = await f.forActor(f.alice).crm.createAccount({ name: "Private" });
-    expect(await rejection(f.forActor(f.bob).crm.getAccount(account.entityId))).toBeInstanceOf(
+    const project = await f.forActor(f.alice).projects.create({ name: "Private" });
+    expect(await rejection(f.forActor(f.bob).projects.get(project.entityId))).toBeInstanceOf(
       AccessDeniedError,
     );
-    expect(await f.forActor(f.bob).crm.listAccounts()).toEqual([]);
+    expect(await f.forActor(f.bob).projects.list()).toEqual([]);
   });
 
   test("rejects invalid permission levels from untyped callers", async () => {
@@ -37,15 +37,15 @@ describe("access controls", () => {
   test("enforces the view, comment, edit, owner hierarchy", async () => {
     const owner = f.forActor(f.alice);
     const other = f.forActor(f.bob);
-    const account = await owner.crm.createAccount({ name: "Original" });
+    const project = await owner.projects.create({ name: "Original" });
     for (const level of ["view", "comment", "edit"] as const) {
-      await owner.permissions.grant({ entityId: account.entityId, actorEntityId: f.bob, level });
-      expect((await other.crm.getAccount(account.entityId)).account.name).toBe("Original");
-      expect(await f.accessLevel(f.bob, account.entityId)).toBe(level);
+      await owner.permissions.grant({ entityId: project.entityId, actorEntityId: f.bob, level });
+      expect((await other.projects.get(project.entityId)).name).toBe("Original");
+      expect(await f.accessLevel(f.bob, project.entityId)).toBe(level);
       expect(
         await rejection(
           other.permissions.grant({
-            entityId: account.entityId,
+            entityId: project.entityId,
             actorEntityId: f.bob,
             level: "owner",
           }),
@@ -53,38 +53,38 @@ describe("access controls", () => {
       ).toBeInstanceOf(AccessDeniedError);
       if (level !== "edit") {
         expect(
-          await rejection(other.crm.updateAccount(account.entityId, { name: "Changed" })),
+          await rejection(
+            other.projects.update(project.entityId, { name: "Changed", description: "" }),
+          ),
         ).toBeInstanceOf(AccessDeniedError);
       }
     }
-    expect((await other.crm.updateAccount(account.entityId, { name: "Changed" })).name).toBe(
-      "Changed",
-    );
-    await owner.permissions.revoke({ entityId: account.entityId, actorEntityId: f.bob });
-    expect(await rejection(other.crm.getAccount(account.entityId))).toBeInstanceOf(
-      AccessDeniedError,
-    );
+    expect(
+      (await other.projects.update(project.entityId, { name: "Changed", description: "" })).name,
+    ).toBe("Changed");
+    await owner.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
+    expect(await rejection(other.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
   });
 
   test("cannot revoke or downgrade the last owner", async () => {
     const repo = f.forActor(f.alice);
-    const account = await repo.crm.createAccount({ name: "Owned" });
+    const project = await repo.projects.create({ name: "Owned" });
     expect(
       await rejection(
-        repo.permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice }),
+        repo.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice }),
       ),
     ).toMatchObject({ message: expect.stringContaining("last owner") });
     expect(
       await rejection(
         repo.permissions.grant({
-          entityId: account.entityId,
+          entityId: project.entityId,
           actorEntityId: f.alice,
           level: "view",
         }),
       ),
     ).toMatchObject({ message: expect.stringContaining("last owner") });
     await repo.permissions.grant({
-      entityId: account.entityId,
+      entityId: project.entityId,
       actorEntityId: f.bob,
       level: "owner",
     });
@@ -93,17 +93,17 @@ describe("access controls", () => {
     await new ActorRepositories(db, {
       organizationId: f.orgA,
       actorEntityId: f.alice,
-    }).permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice });
+    }).permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
     expect(queries).toHaveLength(5);
-    expect(await f.accessLevel(f.bob, account.entityId)).toBe("owner");
+    expect(await f.accessLevel(f.bob, project.entityId)).toBe("owner");
   });
 
   test("unchanged grants and missing revocations write nothing, but still validate the target", async () => {
     const alice = f.forActor(f.alice);
-    const account = await alice.crm.createAccount({ name: "Shared" });
-    const unshared = await alice.crm.createAccount({ name: "Unshared" });
+    const project = await alice.projects.create({ name: "Shared" });
+    const unshared = await alice.projects.create({ name: "Unshared" });
     await alice.permissions.grant({
-      entityId: account.entityId,
+      entityId: project.entityId,
       actorEntityId: f.bob,
       level: "view",
     });
@@ -113,13 +113,13 @@ describe("access controls", () => {
         .select({ version: sql<string>`xmin::text`, level: entityGrants.level })
         .from(entityGrants)
         .where(
-          and(eq(entityGrants.entityId, account.entityId), eq(entityGrants.actorEntityId, f.bob)),
+          and(eq(entityGrants.entityId, project.entityId), eq(entityGrants.actorEntityId, f.bob)),
         );
     const [before] = await grantRow();
     const { db, queries } = recordQueries();
     const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
     const granted = await repos.transaction((tx) =>
-      tx.permissions.grant({ entityId: account.entityId, actorEntityId: f.bob, level: "view" }),
+      tx.permissions.grant({ entityId: project.entityId, actorEntityId: f.bob, level: "view" }),
     );
     expect(queries).toHaveLength(4);
     expect(granted.hints).toEqual([]);
@@ -137,7 +137,7 @@ describe("access controls", () => {
     expect(
       await rejection(
         alice.permissions.grant({
-          entityId: account.entityId,
+          entityId: project.entityId,
           actorEntityId: f.bob,
           level: "view",
         }),
@@ -174,45 +174,47 @@ describe("access controls", () => {
   test("concurrent owners cannot revoke each other and leave an unowned entity", async () => {
     const alice = f.forActor(f.alice);
     const bob = f.forActor(f.bob);
-    const account = await alice.crm.createAccount({ name: "Owned" });
+    const project = await alice.projects.create({ name: "Owned" });
     await alice.permissions.grant({
-      entityId: account.entityId,
+      entityId: project.entityId,
       actorEntityId: f.bob,
       level: "owner",
     });
     const results = await Promise.allSettled([
-      alice.permissions.revoke({ entityId: account.entityId, actorEntityId: f.bob }),
-      bob.permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice }),
+      alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob }),
+      bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice }),
     ]);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     const grants = await f.db
       .select()
       .from(entityGrants)
-      .where(eq(entityGrants.entityId, account.entityId));
+      .where(eq(entityGrants.entityId, project.entityId));
     expect(grants).toHaveLength(1);
     expect(grants[0]!.level).toBe("owner");
   });
 
   test("rejects forged scope and cross-organization grants", async () => {
-    const account = await f.forActor(f.alice).crm.createAccount({ name: "Private" });
+    const project = await f.forActor(f.alice).projects.create({ name: "Private" });
     const otherOrganization = f.forActor(f.outsider, f.orgB);
-    expect(await rejection(otherOrganization.crm.getAccount(account.entityId))).toBeInstanceOf(
+    expect(await rejection(otherOrganization.projects.get(project.entityId))).toBeInstanceOf(
       AccessDeniedError,
     );
     expect(
-      await rejection(otherOrganization.crm.updateAccount(account.entityId, { name: "Changed" })),
+      await rejection(
+        otherOrganization.projects.update(project.entityId, { name: "Changed", description: "" }),
+      ),
     ).toBeInstanceOf(AccessDeniedError);
-    expect(await otherOrganization.crm.listAccounts()).toEqual([]);
-    expect(await rejection(f.forActor(f.outsider).crm.getAccount(account.entityId))).toBeInstanceOf(
+    expect(await otherOrganization.projects.list()).toEqual([]);
+    expect(await rejection(f.forActor(f.outsider).projects.get(project.entityId))).toBeInstanceOf(
       AccessDeniedError,
     );
     expect(
-      await rejection(f.forActor(f.alice, f.orgB).crm.createAccount({ name: "Wrong org" })),
+      await rejection(f.forActor(f.alice, f.orgB).projects.create({ name: "Wrong org" })),
     ).toBeInstanceOf(AccessDeniedError);
     expect(
       await rejection(
         f.forActor(f.alice).permissions.grant({
-          entityId: account.entityId,
+          entityId: project.entityId,
           actorEntityId: f.outsider,
           level: "view",
         }),
@@ -235,28 +237,28 @@ describe("access controls", () => {
       organizationId: f.orgA,
       type: "agent",
     });
-    const account = await f.forActor(f.alice).crm.createAccount({ name: "Customer" });
+    const project = await f.forActor(f.alice).projects.create({ name: "Customer" });
     expect(
-      await rejection(f.forActor(agent.entityId).crm.getAccount(account.entityId)),
+      await rejection(f.forActor(agent.entityId).projects.get(project.entityId)),
     ).toBeInstanceOf(AccessDeniedError);
     expect(
       await rejection(
         f.forActor(f.alice).permissions.grant({
-          entityId: account.entityId,
+          entityId: project.entityId,
           actorEntityId: agent.entityId,
           level: "edit",
         }),
       ),
     ).toBeInstanceOf(AccessDeniedError);
     expect(
-      await rejection(f.forActor(agent.entityId).crm.createAccount({ name: "Blocked" })),
+      await rejection(f.forActor(agent.entityId).projects.create({ name: "Blocked" })),
     ).toBeInstanceOf(AccessDeniedError);
     await f.db
       .update(actors)
       .set({ disabledAt: new Date() })
       .where(eq(actors.entityId, agent.entityId));
     expect(
-      await rejection(f.forActor(agent.entityId).crm.getAccount(account.entityId)),
+      await rejection(f.forActor(agent.entityId).projects.get(project.entityId)),
     ).toBeInstanceOf(AccessDeniedError);
   });
 

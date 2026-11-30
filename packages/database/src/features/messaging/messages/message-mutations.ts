@@ -10,9 +10,9 @@ import { messageEntityReferences } from "../../context/schema";
 import { messageAttachmentMetadata } from "../../files/metadata";
 import { messageAttachments } from "../../files/schema";
 import { notifications } from "../../notifications/schema";
-import { requireUnarchived } from "../../projects/archive";
 import { referenceChangeHints } from "../../realtime/routing";
 import { loadConversation } from "../access";
+import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody } from "../policy";
 import { messagingMessages, messagingReactions } from "../schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -32,10 +32,7 @@ export function messageMutationOperations(
         .where(eq(messagingMessages.id, messageId));
       if (!message) throw new AccessDeniedError();
       const conversation = await loadConversation(tx, scope, message.conversationId);
-      if (conversation.taskEntityId) {
-        await context.requireAccess(conversation.taskEntityId, "comment");
-        await requireUnarchived(context, [conversation.taskEntityId]);
-      }
+      await requireDiscussionPost(context, conversation);
       if (message.authorActorEntityId !== actor.entityId || message.deletedAt)
         throw new AccessDeniedError();
       const deleting = body === undefined;
@@ -75,7 +72,8 @@ export function messageMutationOperations(
       const references = await tx
         .select({
           entityId: messageEntityReferences.entityId,
-          containerId: entities.accessEntityId,
+          accessEntityId: entities.accessEntityId,
+          entityType: entities.entityType,
         })
         .from(messageEntityReferences)
         .innerJoin(
@@ -86,10 +84,7 @@ export function messageMutationOperations(
           ),
         )
         .where(inArray(messageEntityReferences.messageId, messageIds));
-      const referenced = references.map(({ entityId, containerId }) => ({
-        entityId,
-        projectEntityId: containerId,
-      }));
+      const referenced = [...references];
       await tx
         .delete(messageEntityReferences)
         .where(
@@ -132,6 +127,7 @@ export function messageMutationOperations(
         });
       for (const hint of referenceChangeHints(conversation.organizationId, referenced))
         context.effects.hint(hint);
+      await hintDiscussionChange(context, conversation);
       return { id: messageId };
     });
   }

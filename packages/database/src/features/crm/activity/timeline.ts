@@ -1,15 +1,20 @@
 import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
+import { contactAffiliations } from "../../../core/contacts/companies.schema";
+import { hasParticipant } from "../../../core/contacts/interactions/interaction-workspace.repository";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import {
+  contactInteractions,
+  interactionParticipants,
+} from "../../../core/contacts/interactions/interactions.schema";
 import { relatedLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { pageSize } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { crmAffiliations, crmDealContacts } from "../schema";
-import { presentInteractions } from "./actor-views";
-import { and, eq, exists, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import { presentInteractions } from "../../context/interactions/present";
+import { crmDealContacts } from "../schema";
+import { and, eq, exists, getTableColumns, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
 
 type Options = {
   limit?: number;
@@ -20,7 +25,7 @@ type Options = {
 
 export function interactionScope(
   context: RepositoryContext,
-  entityType: "account" | "deal",
+  entityType: "company" | "deal",
   entityId: string | SQLWrapper,
   linkedOnly = false,
 ) {
@@ -37,32 +42,36 @@ export function interactionScope(
       ),
   );
   if (linkedOnly) return linked;
-  const table = entityType === "account" ? crmAffiliations : crmDealContacts;
+  const table = entityType === "company" ? contactAffiliations : crmDealContacts;
+  // An interaction with any of the record's people belongs to it.
   return or(
     linked,
-    exists(
-      db
-        .select({ one: sql`1` })
-        .from(table)
-        .where(
-          and(
-            eq(table.organizationId, scope.organizationId),
-            eq(
-              entityType === "account"
-                ? crmAffiliations.accountEntityId
-                : crmDealContacts.dealEntityId,
-              entityId,
+    hasParticipant(
+      context,
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(table)
+          .where(
+            and(
+              eq(table.organizationId, scope.organizationId),
+              eq(
+                entityType === "company"
+                  ? contactAffiliations.companyEntityId
+                  : crmDealContacts.dealEntityId,
+                entityId,
+              ),
+              eq(table.contactEntityId, interactionParticipants.contactEntityId),
             ),
-            eq(table.contactEntityId, contactInteractions.contactEntityId),
           ),
-        ),
+      ),
     ),
   )!;
 }
 
 async function scopeMembers(
   context: RepositoryContext,
-  entityType: "account" | "deal",
+  entityType: "company" | "deal",
   entityId: string,
   linkedOnly: boolean,
 ) {
@@ -84,14 +93,14 @@ async function scopeMembers(
   const interactionIds = linked.map((row) => row.id);
   if (linkedOnly) return { contactIds: [], interactionIds };
   const contactRows =
-    entityType === "account"
+    entityType === "company"
       ? await db
-          .select({ id: crmAffiliations.contactEntityId })
-          .from(crmAffiliations)
+          .select({ id: contactAffiliations.contactEntityId })
+          .from(contactAffiliations)
           .where(
             and(
-              eq(crmAffiliations.organizationId, scope.organizationId),
-              eq(crmAffiliations.accountEntityId, entityId),
+              eq(contactAffiliations.organizationId, scope.organizationId),
+              eq(contactAffiliations.companyEntityId, entityId),
             ),
           )
       : await db
@@ -111,7 +120,7 @@ export async function timeline(
   entityId: string,
   options: Options = {},
 ) {
-  // Access checks the record's app: accounts and deals need CRM; contacts are core.
+  // Access checks the record's app: deals need CRM; contacts and companies are core.
   const access = await context.requireAccess(entityId, "view");
   const { entity } = access;
   if (Boolean(options.beforeOccurredAt) !== Boolean(options.beforeEntityId))
@@ -129,7 +138,7 @@ export async function timeline(
         access,
       ),
     );
-  if (entity.entityType !== "account" && entity.entityType !== "deal")
+  if (entity.entityType !== "company" && entity.entityType !== "deal")
     throw new AccessDeniedError();
   const { db, scope } = context;
   const { contactIds, interactionIds } = await scopeMembers(
@@ -139,23 +148,17 @@ export async function timeline(
     options.mode === "linked",
   );
   if (!contactIds.length && !interactionIds.length) return [];
-  return db
-    .select({
-      entityId: contactInteractions.entityId,
-      contactEntityId: contactInteractions.contactEntityId,
-      kind: contactInteractions.kind,
-      occurredAt: contactInteractions.occurredAt,
-      endedAt: contactInteractions.endedAt,
-      summary: contactInteractions.summary,
-      origin: contactInteractions.origin,
-    })
+  const rows = await db
+    .select(getTableColumns(contactInteractions))
     .from(contactInteractions)
     .where(
       and(
         eq(contactInteractions.organizationId, scope.organizationId),
         context.readable(contactInteractions.entityId, "view", "contact_interaction"),
         or(
-          contactIds.length ? inArray(contactInteractions.contactEntityId, contactIds) : undefined,
+          contactIds.length
+            ? hasParticipant(context, inArray(interactionParticipants.contactEntityId, contactIds))
+            : undefined,
           interactionIds.length ? inArray(contactInteractions.entityId, interactionIds) : undefined,
         ),
         before
@@ -168,4 +171,5 @@ export async function timeline(
       sql`${contactInteractions.entityId} desc nulls last`,
     )
     .limit(pageSize(options.limit));
+  return presentInteractions(context, rows);
 }

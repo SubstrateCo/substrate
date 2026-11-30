@@ -8,7 +8,7 @@ import { z } from "zod";
 
 /** The detail is parsed here: its definition is recursive JSON that the typed client cannot infer. */
 const interfaceResponse = z.object({
-  interface: mcpTools.get_interface.output,
+  interface: mcpTools.create_interface.output,
   people: z.array(z.object({ entityId: z.string(), name: z.string() })),
 });
 export type InterfaceResponse = z.output<typeof interfaceResponse>;

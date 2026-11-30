@@ -5,10 +5,13 @@ import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/contacts/")({
   component: ContactsRoute,
-  validateSearch: z.object({ recordId: z.uuid().optional() }),
+  validateSearch: z.object({
+    section: z.enum(["people", "companies"]).optional(),
+    recordId: z.uuid().optional(),
+  }),
 });
 
 function ContactsRoute() {
-  const { recordId } = Route.useSearch();
-  return <ContactsWorkspace recordId={recordId} />;
+  const { section, recordId } = Route.useSearch();
+  return <ContactsWorkspace section={section} recordId={recordId} />;
 }

@@ -1,6 +1,6 @@
 import { projectCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionLabels } from "@substrate/contracts/access/levels";
-import { permissionLevels, type PermissionLevel } from "@substrate/contracts/tasks";
+import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
 import { grantCandidates, isLastOwner } from "@substrate/contracts/tasks/project-access";
 
 import { useState } from "react";

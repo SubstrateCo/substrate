@@ -9,23 +9,19 @@ test("CRM sections use a sidebar and preserve section navigation", async ({ acco
   const sidebar = page.getByRole("complementary", { name: "CRM", exact: true });
   const navigation = sidebar.getByRole("navigation", { name: "CRM", exact: true });
   const deals = navigation.getByRole("link", { name: "Deals", exact: true });
-  const accounts = navigation.getByRole("link", { name: "Accounts", exact: true });
   const settings = navigation.getByRole("link", { name: "Settings", exact: true });
   await expect(deals).toHaveAttribute("aria-current", "page");
   const dealsBounds = await deals.boundingBox();
-  const accountsBounds = await accounts.boundingBox();
+  const settingsBounds = await settings.boundingBox();
   expect(dealsBounds).not.toBeNull();
-  expect(accountsBounds).not.toBeNull();
-  expect(accountsBounds!.x).toBe(dealsBounds!.x);
-  expect(accountsBounds!.y).toBeGreaterThan(dealsBounds!.y);
+  expect(settingsBounds).not.toBeNull();
+  expect(settingsBounds!.x).toBe(dealsBounds!.x);
+  expect(settingsBounds!.y).toBeGreaterThan(dealsBounds!.y);
 
-  await accounts.click();
-  await expect(page.getByRole("heading", { name: "Accounts", exact: true })).toBeVisible();
-  await expect(accounts).toHaveAttribute("aria-current", "page");
-  await expect(deals).not.toHaveAttribute("aria-current", "page");
   await settings.click();
   await expect(page.getByRole("heading", { name: "CRM settings", exact: true })).toBeVisible();
   await expect(settings).toHaveAttribute("aria-current", "page");
+  await expect(deals).not.toHaveAttribute("aria-current", "page");
   await page.reload();
   await expect(settings).toHaveAttribute("aria-current", "page");
   await page.setViewportSize({ width: 700, height: 900 });

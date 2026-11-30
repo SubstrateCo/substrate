@@ -1,6 +1,6 @@
 import type { ProjectCapabilities } from "@substrate/contracts/access/capabilities";
 import { atLeast } from "@substrate/contracts/access/levels";
-import type { PermissionLevel } from "@substrate/contracts/tasks";
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { grantCandidates, isLastOwner } from "@substrate/contracts/tasks/project-access";
 
 import { useRef, type ReactNode } from "react";

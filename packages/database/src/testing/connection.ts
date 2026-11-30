@@ -20,6 +20,22 @@ const connection = createDatabase({ connectionString: testDatabaseURL().href, ma
 export const testDatabase = discardEffects(connection.db);
 export const closeTestDatabase = () => connection.db.$client.end({ timeout: 5 });
 
+// Some foreign keys form cycles: an entity's header names actors, and actors are entities; a table
+// names its primary column, and columns belong to tables. Each such key ends in one nullable
+// column. Reset clears those columns first, so the delete order can ignore these keys.
+const cycleKeys = [
+  ...getTableConfig(schema.entities).foreignKeys.filter(
+    (key) => key.reference().foreignTable === schema.actors,
+  ),
+  ...getTableConfig(schema.dataTables).foreignKeys.filter(
+    (key) => key.reference().foreignTable === schema.tableColumns,
+  ),
+];
+const clearCycleKeys = cycleKeys.map(
+  (key) =>
+    `UPDATE "${getTableConfig(key.table).name}" SET "${key.reference().columns.at(-1)!.name}" = NULL;`,
+);
+const cycleKeyNames = new Set(cycleKeys.map((key) => key.getName()));
 // Deleting children before their parents satisfies every foreign key. On small tables this is much
 // faster than TRUNCATE, which replaces the files of every table and index.
 function childrenFirst(tables: PgTable[]) {
@@ -28,7 +44,8 @@ function childrenFirst(tables: PgTable[]) {
       table,
       new Set(
         getTableConfig(table)
-          .foreignKeys.map((key) => key.reference().foreignTable)
+          .foreignKeys.filter((key) => !cycleKeyNames.has(key.getName()))
+          .map((key) => key.reference().foreignTable)
           .filter((parent) => parent !== table),
       ),
     ]),
@@ -49,12 +66,13 @@ function childrenFirst(tables: PgTable[]) {
 }
 
 const tables = Object.values(schema).filter((value) => is(value, PgTable));
-const resetStatements = childrenFirst(tables)
-  .map((table) => {
+const resetStatements = [
+  ...clearCycleKeys,
+  ...childrenFirst(tables).map((table) => {
     const { name, schema: tableSchema } = getTableConfig(table);
     return `DELETE FROM ${tableSchema ? `"${tableSchema}".` : ""}"${name}";`;
-  })
-  .join("\n");
+  }),
+].join("\n");
 
 /** Removes all rows. The statements run as one simple query, which is one implicit transaction. */
 export const resetTestData = () => testDatabase.$client.unsafe(resetStatements).simple();

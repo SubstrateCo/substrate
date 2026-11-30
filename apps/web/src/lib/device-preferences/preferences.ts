@@ -64,8 +64,8 @@ export const preferences = {
     schema: z.uuid().optional(),
     fallback: undefined,
   }),
-  crmSection: definePreference<"deals" | "accounts">("substrate:crm:section", {
-    schema: z.enum(["deals", "accounts"]),
-    fallback: "deals",
+  contactsSection: definePreference<"people" | "companies">("substrate:contacts:section", {
+    schema: z.enum(["people", "companies"]),
+    fallback: "people",
   }),
 };

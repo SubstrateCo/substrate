@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 
-import { TaskDueDatePicker } from "@/components/tasks/detail/task-due-date-picker";
+import { RecordDatePicker } from "@/components/records/date-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
@@ -32,7 +32,7 @@ export function DateField({
   return (
     <Field className="min-w-0" data-invalid={invalid}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <TaskDueDatePicker
+      <RecordDatePicker
         value={value || null}
         onChange={(next) => {
           onChange(next ?? "");
@@ -54,7 +54,7 @@ export function DateField({
             className="text-muted-foreground"
           />
         </Button>
-      </TaskDueDatePicker>
+      </RecordDatePicker>
       {name && <input type="hidden" name={name} value={value} />}
       {invalid && <FieldError id={`${id}-error`} errors={errors} />}
       {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}

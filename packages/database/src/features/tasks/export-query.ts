@@ -3,13 +3,14 @@ import { actors } from "../../core/actors/schema";
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { liveProjectTasks } from "./access";
+import type { TaskRow } from "./record";
 import { tasks } from "./tasks.schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export interface TaskExportRow {
   task: Pick<
-    typeof tasks.$inferSelect,
+    TaskRow,
     | "entityId"
     | "projectEntityId"
     | "parentTaskEntityId"
@@ -35,11 +36,11 @@ export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: str
             'entityId', ${tasks.entityId},
             'projectEntityId', ${tasks.projectEntityId},
             'parentTaskEntityId', ${tasks.parentTaskEntityId},
-            'title', ${tasks.title},
+            'title', ${entities.title},
             'description', ${tasks.description},
             'status', ${tasks.status},
             'priority', ${tasks.priority},
-            'assigneeActorEntityId', ${tasks.assigneeActorEntityId},
+            'assigneeActorEntityId', ${entities.responsibleActorEntityId},
             'dueDate', ${tasks.dueDate}),
           'assignee', case when ${assignee.entityId} is null then null else
             json_build_object('id', ${assignee.entityId},
@@ -52,7 +53,7 @@ export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: str
       .leftJoin(
         assignee,
         and(
-          eq(assignee.entityId, tasks.assigneeActorEntityId),
+          eq(assignee.entityId, entities.responsibleActorEntityId),
           eq(assignee.organizationId, ctx.scope.organizationId),
         ),
       )

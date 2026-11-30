@@ -16,7 +16,7 @@ async function publishedInteraction() {
   const contact = await source.repos.contacts.create({ displayName: "Customer" });
   const alice = await f.forSession("alice");
   const published = await alice.contactInteractions.publishInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "message",
     summary: "Approved summary",
     occurredAt: "2026-11-12T12:00:00.000Z",
@@ -94,8 +94,8 @@ test("manual interactions have no source", async () => {
   await f.verifyEmails();
   const alice = await f.forSession("alice");
   const contact = await f.forActor(f.alice).contacts.create({ displayName: "Customer" });
-  const interaction = await alice.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const interaction = await alice.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "note",
     summary: "Manual note",
     occurredAt: new Date(),

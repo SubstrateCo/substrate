@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
@@ -37,23 +38,24 @@ import { PageSheet } from "@/components/layout/page-sheet";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { resourceState } from "@/lib/resource-state";
+import { contactOptions } from "@/queries/contacts/options";
 import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
 
 const sections = [
   { value: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { value: "people", label: "People", icon: Users },
-  { value: "accounts", label: "Organizations", icon: Building2 },
+  { value: "companies", label: "Companies", icon: Building2 },
 ] as const;
 const titles: Record<InteractionSection, string> = {
   dashboard: "Interaction dashboard",
   timeline: "Interaction timeline",
   people: "People",
-  accounts: "Organizations",
+  companies: "Companies",
   person: "Contact activity",
-  account: "Organization activity",
+  company: "Company activity",
 };
 
 function sectionDays(section: InteractionSection, days: InteractionDays) {
@@ -62,7 +64,7 @@ function sectionDays(section: InteractionSection, days: InteractionDays) {
 
 function directorySectionOf(section: InteractionSection): InteractionSection {
   if (section === "person") return "people";
-  if (section === "account") return "accounts";
+  if (section === "company") return "companies";
   return section;
 }
 
@@ -85,13 +87,10 @@ export function InteractionsWorkspace({
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/interactions/" });
-  const apps = useOrganizationApps();
   const [creating, setCreating] = useState(false);
   const mobile = useMediaQuery("(max-width: 767px)");
   const activeDays = sectionDays(section, days);
-  const crmUnavailable = (section === "accounts" || section === "account") && !apps.enabled("crm");
-  const showsProfile =
-    !crmUnavailable && !!profileId && (section === "person" || section === "account");
+  const showsProfile = !!profileId && (section === "person" || section === "company");
   const createButton = (
     <Button size="sm" onClick={() => setCreating(true)}>
       <Plus aria-hidden />
@@ -126,28 +125,22 @@ export function InteractionsWorkspace({
               "Timeline"
             }
             items={[
-              ...sections.flatMap<MobileSectionItem>(({ value, label, icon: Icon }) =>
-                value === "accounts" && !apps.enabled("crm")
-                  ? []
-                  : [
-                      {
-                        key: value,
-                        label,
-                        icon: <Icon aria-hidden="true" />,
-                        link: {
-                          to: "/interactions",
-                          search: {
-                            workspaceId: organizationId,
-                            section: value,
-                            days: sectionDays(value, days),
-                            loggedBy,
-                            ...sourceCalendars,
-                          },
-                        },
-                        current: directorySectionOf(section) === value,
-                      },
-                    ],
-              ),
+              ...sections.map<MobileSectionItem>(({ value, label, icon: Icon }) => ({
+                key: value,
+                label,
+                icon: <Icon aria-hidden="true" />,
+                link: {
+                  to: "/interactions",
+                  search: {
+                    workspaceId: organizationId,
+                    section: value,
+                    days: sectionDays(value, days),
+                    loggedBy,
+                    ...sourceCalendars,
+                  },
+                },
+                current: directorySectionOf(section) === value,
+              })),
               {
                 key: "timeline",
                 label: "Timeline",
@@ -171,26 +164,22 @@ export function InteractionsWorkspace({
         <PageSidebarContent>
           <SidebarNav
             label="Interactions views"
-            items={sections.flatMap(({ value, label, icon }) =>
-              value === "accounts" && !apps.enabled("crm")
-                ? []
-                : {
-                    key: value,
-                    label,
-                    icon,
-                    link: {
-                      to: "/interactions",
-                      search: {
-                        workspaceId: organizationId,
-                        section: value,
-                        days: sectionDays(value, days),
-                        loggedBy,
-                        ...sourceCalendars,
-                      },
-                    },
-                    current: directorySectionOf(section) === value,
-                  },
-            )}
+            items={sections.map(({ value, label, icon }) => ({
+              key: value,
+              label,
+              icon,
+              link: {
+                to: "/interactions",
+                search: {
+                  workspaceId: organizationId,
+                  section: value,
+                  days: sectionDays(value, days),
+                  loggedBy,
+                  ...sourceCalendars,
+                },
+              },
+              current: directorySectionOf(section) === value,
+            }))}
           />
         </PageSidebarContent>
       </PageSidebar>
@@ -204,36 +193,42 @@ export function InteractionsWorkspace({
             ) : (
               <PageHeader title={titles[section]} actions={createButton} />
             ))}
-          {crmUnavailable ? (
-            <ContentNotice
-              title="CRM is unavailable"
-              description="Enable CRM in workspace settings to view organization activity."
-              icon={Building2}
-            />
-          ) : (
-            <InteractionsContent
-              section={section}
-              activeDays={activeDays}
-              loggedBy={loggedBy}
-              sourceCalendars={sourceCalendars}
-              onSourceCalendarChange={setSourceCalendar}
-              profileId={profileId}
-              tab={tab}
-              onDaysChange={setDays}
-              onLoggedByChange={setLoggedBy}
-              createButton={createButton}
-            />
-          )}
+          <InteractionsContent
+            section={section}
+            activeDays={activeDays}
+            loggedBy={loggedBy}
+            sourceCalendars={sourceCalendars}
+            onSourceCalendarChange={setSourceCalendar}
+            profileId={profileId}
+            tab={tab}
+            onDaysChange={setDays}
+            onLoggedByChange={setLoggedBy}
+            createButton={createButton}
+          />
         </div>
       </PageContent>
-      {creating && (
-        <NewInteraction
-          contactId={section === "person" ? profileId : undefined}
-          onClose={() => setCreating(false)}
-        />
-      )}
+      {creating &&
+        (section === "person" && profileId ? (
+          <PersonInteraction contactId={profileId} onClose={() => setCreating(false)} />
+        ) : (
+          <NewInteraction onClose={() => setCreating(false)} />
+        ))}
       <InteractionRecordSheet recordId={recordId} />
     </PageLayout>
+  );
+}
+
+/** A new interaction that starts with the open person. */
+function PersonInteraction({ contactId, onClose }: { contactId: string; onClose: () => void }) {
+  const { organizationId } = useWorkspaceScope();
+  const contact = useQuery(contactOptions(organizationId, contactId));
+  if (contact.isPending) return null;
+  const name = resourceState(contact).data?.profile.displayName;
+  return (
+    <NewInteraction
+      contact={name === undefined ? undefined : { contactEntityId: contactId, name }}
+      onClose={onClose}
+    />
   );
 }
 
@@ -312,7 +307,7 @@ function InteractionsContent({
         onLoggedByChange={onLoggedByChange}
       />
     );
-  if (section === "people" || section === "accounts")
+  if (section === "people" || section === "companies")
     return (
       <InteractionDirectory
         key={`${section}:${activeDays}`}
@@ -334,7 +329,7 @@ function InteractionsContent({
     <InteractionProfile
       key={`${profileId}:${activeDays}`}
       entityId={profileId}
-      type={section === "person" ? "person" : "account"}
+      type={section === "person" ? "person" : "company"}
       period={filter}
       tab={tab ?? "activity"}
       days={activeDays}

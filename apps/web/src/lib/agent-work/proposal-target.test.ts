@@ -9,6 +9,7 @@ import {
   proposalTargetLoading,
   type ProposalLookups,
   type ProposalProject,
+  type ProposalRecord,
 } from "./proposal-target";
 import { describe, expect, test } from "bun:test";
 
@@ -40,12 +41,12 @@ const label = (
   entry: string,
   type: RecordLabelType,
   title: string,
-  place: { projectId?: string; conversationId?: string } = {},
+  place: { location?: string; conversationId?: string } = {},
 ): RecordLabel => ({
   id: entry,
   type,
   title,
-  projectId: place.projectId ?? null,
+  location: place.location ?? null,
   conversationId: place.conversationId ?? null,
 });
 
@@ -55,12 +56,12 @@ const labels = new Map(
     label(ids.question, "message", "Can we ship Friday?", { conversationId: ids.general }),
     label(ids.otherQuestion, "message", "Elsewhere", { conversationId: ids.secretConversation }),
     label(ids.launch, "project", "Launch"),
-    label(ids.copy, "task", "Write copy", { projectId: ids.launch }),
-    label(ids.headline, "task", "Headline", { projectId: ids.launch }),
-    label(ids.orphan, "task", "Orphan", { projectId: ids.launch }),
+    label(ids.copy, "task", "Write copy", { location: ids.launch }),
+    label(ids.headline, "task", "Headline", { location: ids.launch }),
+    label(ids.orphan, "task", "Orphan", { location: ids.launch }),
     label(ids.dana, "actor", "Dana"),
     label(ids.lee, "actor", "Lee"),
-    label(ids.northwind, "account", "Northwind"),
+    label(ids.northwind, "company", "Northwind"),
     label(ids.renewal, "deal", "Northwind renewal"),
     label(ids.ada, "contact", "Ada Park"),
     label(ids.intro, "contact_interaction", "Ada Park: Intro call"),
@@ -86,6 +87,19 @@ const lookups: ProposalLookups = {
 const hidden = { access: "hidden" } as const;
 const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
+
+function expectOverlayRecord(record: ProposalRecord | null, entityId: string) {
+  if (record?.access !== "visible") throw new Error("Expected a readable record");
+  expect(record.link).toMatchObject({ to: ".", resetScroll: false });
+  const search = record.link?.search;
+  // oxlint-disable-next-line deslop/no-runtime-typeof -- Resolve the router search union to verify the actual record destination.
+  if (typeof search !== "function") throw new Error("Expected overlay search");
+  expect(search({ workspaceId: "org", projectId: ids.launch, record: ids.ada })).toMatchObject({
+    workspaceId: "org",
+    projectId: ids.launch,
+    record: entityId,
+  });
+}
 
 describe("replies to another conversation", () => {
   test("name the conversation and thread with links", () => {
@@ -167,14 +181,12 @@ describe("create-task calls", () => {
       parentTask: {
         access: "visible",
         label: "Write copy",
-        link: {
-          to: "/tasks",
-          search: { workspaceId: "org", projectId: ids.launch, taskId: ids.copy },
-        },
       },
       sourceMessage: { access: "visible", label: "Can we ship Friday?" },
       assignee: { access: "visible", label: "Dana" },
     });
+    if (target.type !== "create_task") throw new Error("Expected a create-task preview");
+    expectOverlayRecord(target.parentTask, ids.copy);
   });
 
   test("a project the viewer can't open hides its parent task", () => {
@@ -256,8 +268,9 @@ describe("delete-task calls", () => {
         access: "visible",
         label: "Headline",
         link: {
-          to: "/tasks",
-          search: { workspaceId: "org", projectId: ids.launch, taskId: ids.headline },
+          to: ".",
+          search: expect.any(Function),
+          resetScroll: false,
         },
       },
       project: {
@@ -269,6 +282,8 @@ describe("delete-task calls", () => {
         },
       },
     });
+    if (target.type !== "delete_task") throw new Error("Expected a delete-task preview");
+    expectOverlayRecord(target.task, ids.headline);
   });
 
   test("a task the viewer can't open blocks approval", () => {
@@ -325,9 +340,9 @@ describe("project calls", () => {
 });
 
 describe("CRM calls", () => {
-  test("archiving names the record and links it in its own app", () => {
+  test("archiving names the record and links it in the workspace overlay", () => {
     const deal = proposalTarget(
-      call("archive_crm_record", { kind: "deal", entityId: ids.renewal, archived: true }),
+      call("archive_crm_record", { entityId: ids.renewal, archived: true }),
       lookups,
     );
     const contact = proposalTarget(
@@ -335,16 +350,16 @@ describe("CRM calls", () => {
       lookups,
     );
     expect(deal).toMatchObject({
-      record: { access: "visible", label: "Northwind renewal", link: { to: "/crm" } },
+      record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
     });
     expect(contact).toMatchObject({
-      record: { access: "visible", label: "Ada Park", link: { to: "/contacts" } },
+      record: { access: "visible", label: "Ada Park", link: { to: "." } },
     });
   });
 
   test("a record of another kind than the call names is hidden", () => {
     const target = proposalTarget(
-      call("archive_crm_record", { kind: "account", entityId: ids.renewal, archived: true }),
+      call("archive_crm_record", { entityId: ids.northwind, archived: true }),
       lookups,
     );
     expect(target).toMatchObject({ type: "archive_crm_record", record: hidden });
@@ -357,15 +372,15 @@ describe("CRM calls", () => {
       interaction: {
         access: "visible",
         label: "Ada Park: Intro call",
-        link: { to: "/interactions" },
+        link: { to: "." },
       },
     });
   });
 
-  test("ownership and sharing name the account or deal and the person", () => {
+  test("ownership and sharing name the deal and the person", () => {
     const assign = proposalTarget(
       call("assign_crm_owner", {
-        entityId: ids.northwind,
+        entityId: ids.renewal,
         ownerActorEntityId: ids.lee,
         expectedOwnerActorEntityId: ids.dana,
         accessDecision: "keep_restricted",
@@ -374,7 +389,7 @@ describe("CRM calls", () => {
     );
     expect(assign).toMatchObject({
       type: "assign_crm_owner",
-      record: { access: "visible", label: "Northwind" },
+      record: { access: "visible", label: "Northwind renewal" },
       person: { access: "visible", label: "Lee" },
     });
     const contact = proposalTarget(
@@ -408,8 +423,9 @@ describe("calls without a typed preview", () => {
             access: "visible",
             label: "Headline",
             link: {
-              to: "/tasks",
-              search: { workspaceId: "org", projectId: ids.launch, taskId: ids.headline },
+              to: ".",
+              search: expect.any(Function),
+              resetScroll: false,
             },
           },
         },
@@ -429,6 +445,14 @@ describe("calls without a typed preview", () => {
         { label: "Parent task", kind: "text", text: "None", markdown: false },
       ],
     });
+    if (target.type !== "generic") throw new Error("Expected generic fields");
+    const taskField = target.fields[0];
+    if (taskField.kind !== "record" || taskField.record.access !== "visible")
+      throw new Error("Expected a readable task");
+    const search = taskField.record.link?.search;
+    // oxlint-disable-next-line deslop/no-runtime-typeof -- The router union needs narrowing before the test can resolve the overlay target.
+    if (typeof search !== "function") throw new Error("Expected overlay search");
+    expect(search({})).toMatchObject({ workspaceId: "org", record: ids.headline });
     expect(proposalTargetHidden(target)).toBe(false);
     expect(proposalTargetLoading(target)).toBe(false);
   });
@@ -459,10 +483,14 @@ describe("calls without a typed preview", () => {
         },
         {
           label: "Target",
-          record: { access: "visible", label: "Northwind renewal", link: { to: "/crm" } },
+          record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
         },
       ],
     });
+    if (attach.type !== "generic") throw new Error("Expected generic fields");
+    const targetField = attach.fields.find((field) => field.label === "Target");
+    if (targetField?.kind !== "record") throw new Error("Expected a target record");
+    expectOverlayRecord(targetField.record, ids.renewal);
   });
 
   test("a record with no page is named without a link", () => {

@@ -9,12 +9,11 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
-import { taskActivity } from "../activity/schema";
+import { entityActivity } from "../activity/schema";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { projects } from "../projects/schema";
-import { tasks } from "../tasks/tasks.schema";
 import type { toFeedItem } from "./feed-item";
+import { visibleRecordTarget } from "./record-target";
 import { notifications } from "./schema";
 import { sql } from "drizzle-orm";
 
@@ -40,12 +39,7 @@ function eligible(db: DatabaseExecutor, ctx: RepositoryContext, scope: SessionId
     WHERE ${notifications.organizationId} = ${scope.organizationId}
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
       AND (
-        (${notifications.entityId} IS NOT NULL AND ${ctx.readable(notifications.entityId)}
-          -- The feed shows only work targets. Others would light the dot with nothing to clear.
-          AND (EXISTS (SELECT 1 FROM ${tasks} WHERE ${tasks.organizationId} = ${notifications.organizationId}
-              AND ${tasks.entityId} = ${notifications.entityId})
-            OR EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.organizationId} = ${notifications.organizationId}
-              AND ${projects.entityId} = ${notifications.entityId})))
+        (${notifications.entityId} IS NOT NULL AND ${visibleRecordTarget(ctx, notifications.entityId)})
          OR (${notifications.entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
            AND ${messagingMessages.deletedAt} IS NULL
           AND ${visibleConversations(db, scope)})
@@ -102,13 +96,13 @@ export function createNotificationGroups(
         WITH eligible AS (${eligible(db, ctx, scope)}),
         events AS (
           SELECT eligible.*, coalesce(
-            message_actor, ${taskActivity.actorEntityId}
+            message_actor, ${entityActivity.actorEntityId}
           ) AS actor_id
-          FROM eligible LEFT JOIN ${taskActivity}
+          FROM eligible LEFT JOIN ${entityActivity}
             ON eligible.kind = 'assignment'
-            AND ${taskActivity.organizationId} = ${scope.organizationId}
-            AND ${taskActivity.taskEntityId} = eligible.entity_id
-            AND ${taskActivity.id}::text = eligible.event_key
+            AND ${entityActivity.organizationId} = ${scope.organizationId}
+            AND ${entityActivity.entityId} = eligible.entity_id
+            AND ${entityActivity.id}::text = eligible.event_key
           WHERE ${matchingKinds(kinds)}
         ),
         totals AS (

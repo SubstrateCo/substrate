@@ -1,5 +1,5 @@
+import { permissionLevels } from "../access/levels.ts";
 import { createTaskFields } from "../tasks/input.ts";
-import { permissionLevels } from "../tasks/status.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId, recordListFields } from "../workspace.ts";
 import { crmReportFilters } from "./report-input.ts";
@@ -11,7 +11,6 @@ export const crmList = crmWorkspace.extend(recordListFields);
 export const crmDealList = crmList.extend({ outcome: z.enum(["open", "won", "lost"]).optional() });
 export type RecordArchiveFilter = z.output<typeof crmList>["archived"];
 export const crmRecord = crmWorkspace.extend({ entityId: z.uuid() });
-export const crmContact = crmWorkspace.extend({ contactEntityId: z.uuid() });
 export const crmTimeline = crmRecord
   .extend({
     limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -29,19 +28,9 @@ export const crmReport = crmWorkspace.extend({
   from: utcTimestamp,
   to: utcTimestamp,
 });
-export const accountFields = z.object({
-  name: z.string().trim().min(1).max(300),
-  website: z
-    .url({ protocol: /^https?$/ })
-    .max(4000)
-    .nullable()
-    .default(null),
-  domain: z.string().trim().max(253).nullable().default(null),
-  summary: z.string().max(20000).default(""),
-});
 export const dealFields = z.object({
   title: z.string().trim().min(1).max(300),
-  accountEntityId: z.uuid().nullable().default(null),
+  companyEntityId: z.uuid().nullable().default(null),
   contactEntityIds: z.array(z.uuid()).max(100).default([]),
   primaryContactEntityId: z.uuid().nullable().default(null),
   stageId: z.uuid(),
@@ -67,12 +56,6 @@ export const crmWrite = z.discriminatedUnion("action", [
       .regex(/^[A-Z]{3}$/)
       .nullable(),
   }),
-  crmWorkspace.extend({
-    action: z.literal("createAccount"),
-    requestId: z.uuid().optional(),
-    ...accountFields.shape,
-  }),
-  crmRecord.extend({ action: z.literal("updateAccount"), ...accountFields.shape }),
   crmWorkspace.extend({
     action: z.literal("createDeal"),
     requestId: z.uuid().optional(),
@@ -106,13 +89,6 @@ export const crmWrite = z.discriminatedUnion("action", [
     ...createTaskFields.shape,
     consentToTaskAudience: z.literal(true),
   }),
-  crmContact.extend({
-    action: z.literal("setAffiliation"),
-    accountEntityId: z.uuid(),
-    title: z.string().max(300).default(""),
-    isPrimary: z.boolean().default(false),
-  }),
-  crmContact.extend({ action: z.literal("removeAffiliation"), accountEntityId: z.uuid() }),
   crmWorkspace.extend({
     action: z.literal("configureStages"),
     stages: z

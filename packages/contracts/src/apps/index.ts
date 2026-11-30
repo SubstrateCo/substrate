@@ -1,15 +1,9 @@
-import { entityAccessRules, type EntityType } from "../access/entity-rules.ts";
+import { recordTypes, type EntityType } from "../records/registry.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const optionalAppIds = ["tasks", "crm", "calendar", "tables", "interfaces"] as const;
-export const organizationOptionalAppIds = [
-  "tasks",
-  "crm",
-  "calendar",
-  "tables",
-  "interfaces",
-] as const;
+export const organizationOptionalAppIds = optionalAppIds;
 export type OrganizationOptionalAppId = (typeof organizationOptionalAppIds)[number];
 export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>
@@ -32,7 +26,7 @@ export function appEnabled(enabledApps: readonly AppId[], app: AppId): boolean {
 
 export function requiredAppsForEntityType(type: string): readonly OptionalAppId[] {
   // SAFETY: The own-property check proves that type is one of the map's keys.
-  return Object.hasOwn(entityAccessRules, type) ? entityAccessRules[type as EntityType].apps : [];
+  return Object.hasOwn(recordTypes, type) ? recordTypes[type as EntityType].apps : [];
 }
 
 export const appsWorkspace = z.object({ organizationId });

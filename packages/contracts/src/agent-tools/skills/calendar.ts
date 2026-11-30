@@ -10,7 +10,7 @@ export const calendarGuide: AppGuide = {
   ],
   inputs: [
     "list_calendar_events { from, until, query?, calendarEntityIds?, cursor?, limit? }; each event has people (the others invited) and the result has outOfDateCalendars",
-    "get_calendar_event { eventId }",
+    "get_record { recordId } → detail",
   ],
   skill: {
     id: "substrate-calendar",
@@ -31,7 +31,7 @@ export const calendarGuide: AppGuide = {
 
 - Set \`query\` to a word of the title or part of an attendee's name or email: "meeting with Dana" is \`query: "dana"\`. One call is enough; do not read every event to find a person.
 - Each listed event has \`people\`: the others invited, with \`name\`, \`email\` and \`who\`. \`teammate\` is a member of the workspace, \`contact\` is a contact you can read, \`unknown\` is nobody the workspace knows. A meeting with only teammates is internal. Do not look each person up to learn this. Do not read every event to learn who is in it.
-- \`get_calendar_event { eventId }\` returns the description, the attendees' responses and their matched contacts. Use it only for one event, when the list lacks what your owner asked.
+- \`get_record { recordId }\` returns the description, the attendees' responses and their matched contacts in \`detail\`. Use it only for one event, when the list lacks what your owner asked.
 - If several events match, list them briefly and say which one is next.
 
 ## Availability

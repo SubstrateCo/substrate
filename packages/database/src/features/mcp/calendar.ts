@@ -1,14 +1,12 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 
-import { user } from "../../core/authentication/schema";
-import { contactIdentifiers, contacts } from "../../core/contacts/schema";
-import { member } from "../../core/organizations/schema";
+import { matchPeopleByEmail } from "../../core/contacts/email";
 import type { RepositoryContext } from "../../core/repository-context";
 import { isOwnerAttendee } from "../calendar/ownership";
 import { calendarRepository } from "../calendar/repository";
 import { calendarEventAttendees } from "../calendar/schema";
 import { earliestFirstPagination } from "./pagination";
-import { and, asc, eq, inArray, not, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, not } from "drizzle-orm";
 
 const listedPeople = 10;
 
@@ -37,44 +35,10 @@ export function mcpCalendarTools(ctx: RepositoryContext) {
         ),
       )
       .orderBy(asc(calendarEventAttendees.normalizedEmail));
-    const emails = [...new Set(rows.map((row) => row.normalizedEmail))];
-    const memberEmail = sql<string>`lower(${user.email})`;
-    const contactEmail = sql<string>`lower(${contactIdentifiers.normalizedValue})`;
-    const [teammates, known] = emails.length
-      ? await Promise.all([
-          ctx.db
-            .selectDistinct({ email: memberEmail })
-            .from(user)
-            .innerJoin(member, eq(member.userId, user.id))
-            .where(
-              and(
-                eq(member.organizationId, org),
-                eq(user.emailVerified, true),
-                inArray(memberEmail, emails),
-              ),
-            ),
-          ctx.db
-            .selectDistinct({ email: contactEmail })
-            .from(contactIdentifiers)
-            .innerJoin(
-              contacts,
-              and(
-                eq(contacts.organizationId, contactIdentifiers.organizationId),
-                eq(contacts.entityId, contactIdentifiers.contactEntityId),
-              ),
-            )
-            .where(
-              and(
-                eq(contactIdentifiers.organizationId, org),
-                eq(contactIdentifiers.type, "email"),
-                inArray(contactEmail, emails),
-                ctx.readable(contacts.entityId, "view", "contact"),
-              ),
-            ),
-        ])
-      : [[], []];
-    const teammate = new Set(teammates.map((row) => row.email));
-    const contact = new Set(known.map((row) => row.email));
+    const { members: teammate, contacts: contact } = await matchPeopleByEmail(
+      ctx,
+      rows.map((row) => row.normalizedEmail),
+    );
     const who = (email: string) => {
       if (teammate.has(email)) return "teammate" as const;
       return contact.has(email) ? ("contact" as const) : ("unknown" as const);
@@ -133,6 +97,6 @@ export function mcpCalendarTools(ctx: RepositoryContext) {
           .map((item) => ({ name: item.name, syncStatus: item.syncStatus })),
       };
     },
-    event: (input: McpInput<"get_calendar_event">) => calendar.event(input.eventId),
+    event: (input: { eventId: string }) => calendar.event(input.eventId),
   };
 }

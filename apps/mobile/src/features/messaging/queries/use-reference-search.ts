@@ -1,6 +1,13 @@
-import { appEnabled, type AppId } from "@substrate/contracts/apps";
+import { appEnabled, requiredAppsForEntityType, type AppId } from "@substrate/contracts/apps";
+import type { ContextSearchBatchKind } from "@substrate/contracts/context/input";
 import { readResult } from "@substrate/contracts/http-result";
-import type { ReferenceKind, ReferenceTab } from "@substrate/contracts/messaging/references";
+import {
+  isReferenceEntityKind,
+  referenceKinds,
+  type ReferenceKind,
+  type ReferenceTab,
+} from "@substrate/contracts/messaging/references";
+import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -43,12 +50,31 @@ export function useMessagingApps(organizationId: string) {
     error: apps.error,
     retry: () => void apps.refetch(),
     enabled: (app: AppId) => !!apps.data && appEnabled(apps.data.enabledApps, app),
+    entityEnabled: (type: EntityType) =>
+      !!apps.data &&
+      requiredAppsForEntityType(type).every((app) => appEnabled(apps.data.enabledApps, app)),
   };
 }
 
-export function referenceTabs(trigger: "@" | "#", tasks: boolean): ReferenceTab[] {
+/** Kinds the All tab mixes: people, agents and every record type that search finds. */
+type MixedKind = Extract<ReferenceKind, ContextSearchBatchKind>;
+const searchedKinds = referenceKinds.filter(
+  (kind): kind is MixedKind =>
+    kind === "person" ||
+    kind === "agent" ||
+    (isReferenceEntityKind(kind) && recordTypes[kind].search),
+);
+
+function mixedKinds(entityEnabled: (type: EntityType) => boolean) {
+  return searchedKinds.filter((kind) => !isReferenceEntityKind(kind) || entityEnabled(kind));
+}
+
+export function referenceTabs(
+  trigger: "@" | "#",
+  entityEnabled: (type: EntityType) => boolean,
+): ReferenceTab[] {
   if (trigger === "#") return ["channel", "thread"];
-  return tasks ? ["all", "person", "agent", "task", "project"] : ["all", "person", "agent"];
+  return ["all", ...mixedKinds(entityEnabled)];
 }
 
 export function useReferenceSearch({
@@ -56,21 +82,19 @@ export function useReferenceSearch({
   conversationId,
   query,
   tab,
-  tasks,
+  entityEnabled,
   enabled,
 }: {
   organizationId: string;
   conversationId: string;
   query: string;
   tab: ReferenceTab;
-  tasks: boolean;
+  entityEnabled: (type: EntityType) => boolean;
   enabled: boolean;
 }) {
   const scope = useMessagingScope(organizationId);
   const debounced = useDebounced(query);
-  const mixed: Extract<ReferenceKind, "person" | "agent" | "task" | "project">[] = tasks
-    ? ["person", "agent", "task", "project"]
-    : ["person", "agent"];
+  const mixed = mixedKinds(entityEnabled);
   const input: SearchInput = {
     organizationId,
     conversationId,

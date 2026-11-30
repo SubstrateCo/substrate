@@ -1,3 +1,5 @@
+import { permissionLevels } from "../access/levels.ts";
+import { recordTypesWith, type EntityType } from "../records/registry.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
@@ -21,7 +23,32 @@ export const columnTypes = [
   "select",
   "multi_select",
   "url",
+  "record",
 ] as const;
+/**
+ * Column types whose cell can title a row. Text and URLs name things; numbers and dates are
+ * common row keys, such as an invoice number or a day; a select titles a row by its option name.
+ * Checkboxes, date-times (their text depends on a time zone) and cells with several values or
+ * other records' names cannot.
+ */
+export const primaryColumnTypes = ["text", "number", "url", "select", "date"] as const;
+export type PrimaryColumnType = (typeof primaryColumnTypes)[number];
+export function canTitleRows(
+  column: TableColumn,
+): column is Extract<TableColumn, { type: PrimaryColumnType }> {
+  return primaryColumnTypes.some((type) => type === column.type);
+}
+/** Record types that a record column can reference: the types people link to messages. */
+export const referenceableTypes = recordTypesWith("context", "link");
+export type ReferenceableType = (typeof referenceableTypes)[number];
+export function isReferenceableType(type: EntityType): type is ReferenceableType {
+  return referenceableTypes.some((item) => item === type);
+}
+const referenceTypes = z
+  .array(z.enum(referenceableTypes))
+  .min(1)
+  .max(referenceableTypes.length)
+  .refine(unique, "Use each record type once.");
 const currencies = new Set(Intl.supportedValuesOf("currency"));
 export const columnDefinition = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.literal("text"), multiline: z.boolean().default(false) }),
@@ -47,6 +74,13 @@ export const columnDefinition = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.literal("select"), options }),
   z.strictObject({ ...base, type: z.literal("multi_select"), options }),
   z.strictObject({ ...base, type: z.literal("url") }),
+  z.strictObject({
+    ...base,
+    type: z.literal("record"),
+    /** The record types a cell may reference. */
+    types: referenceTypes,
+    multiple: z.boolean().default(false),
+  }),
 ]);
 export type TableColumn = z.output<typeof columnDefinition>;
 export const columnsSchema = z
@@ -63,6 +97,33 @@ export type RowValues = Record<string, CellValue>;
 export const rowValues = z
   .record(z.uuid(), cellValue)
   .refine((value) => Object.keys(value).length <= tableColumnLimit, "Too many cells.");
+/**
+ * A record that a record cell references, as a reader sees it. `title` is null when the reader
+ * cannot open the record: show a locked placeholder, never a name.
+ */
+export const recordReference = z.object({
+  entityType: z.enum(referenceableTypes),
+  entityId: z.uuid(),
+  title: z.string().nullable(),
+});
+export type RecordReference = z.output<typeof recordReference>;
+/** A cell as rows return it: a record cell lists its references; other cells hold their value. */
+export const readCellValue = z.union([cellValue, z.array(recordReference)]);
+export type ReadCellValue = z.output<typeof readCellValue>;
+export type RowCells = Record<string, ReadCellValue>;
+export const rowCells = z.record(z.uuid(), readCellValue);
+const references = z.array(recordReference).min(1);
+/** The references of a record cell as rows return it. Other cells have none. */
+export function cellReferences(value: ReadCellValue | undefined): RecordReference[] {
+  const parsed = references.safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+/** A cell as it is written and recorded in activity: a record cell holds record IDs. */
+export function writtenCellValue(value: ReadCellValue | undefined): CellValue | undefined {
+  if (value === undefined) return undefined;
+  const found = cellReferences(value);
+  return found.length ? found.map((reference) => reference.entityId) : cellValue.parse(value);
+}
 const dateOnly = z.iso
   .date()
   .refine(
@@ -90,6 +151,7 @@ export function validateCellValue(column: TableColumn, value: CellValue): CellVa
         .max(2000)
         .parse(value);
     case "actor":
+    case "record":
       return ids.max(column.multiple ? 100 : 1).parse(value);
     case "select":
       return z
@@ -153,6 +215,8 @@ export const createTable = z.strictObject({
   requestId: z.uuid(),
   name: z.string().trim().min(1).max(200),
   columns: columnsSchema.default([]),
+  /** The column whose cell titles each row. Omitted: the first text column. Null: no titles. */
+  primaryColumnId: z.uuid().nullable().optional(),
 });
 export type CreateTable = z.output<typeof createTable>;
 export const updateTable = z.strictObject({
@@ -162,6 +226,8 @@ export const updateTable = z.strictObject({
   name: z.string().trim().min(1).max(200).optional(),
   columns: columnsSchema.optional(),
   views: z.array(viewDefinition).max(20).optional(),
+  /** Omitted: unchanged. Null: rows have no titles. */
+  primaryColumnId: z.uuid().nullable().optional(),
 });
 export type UpdateTable = z.output<typeof updateTable>;
 export const rowMutation = z.discriminatedUnion("action", [
@@ -194,7 +260,7 @@ export const shareTable = z.strictObject({
   requestId: z.uuid(),
   tableId: z.uuid(),
   actorEntityId: z.uuid(),
-  level: z.enum(["view", "comment", "edit", "owner"]).nullable(),
+  level: z.enum(permissionLevels).nullable(),
 });
 export type ShareTable = z.output<typeof shareTable>;
 export const tablesWrite = z.discriminatedUnion("action", [

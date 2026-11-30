@@ -118,6 +118,8 @@ export interface CalendarEventDetail extends CalendarEventSummary {
   attendees: CalendarAttendeeView[];
   outcome: MeetingOutcome;
   interactions: { entityId: string; contactEntityId: string; contactName: string }[];
+  /** The reader may edit the event's own record parts, such as its attachments. */
+  canEdit: boolean;
 }
 
 /** The meeting an interaction came from, shown only to readers of the event. */

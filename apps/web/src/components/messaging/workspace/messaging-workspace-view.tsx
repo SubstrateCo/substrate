@@ -1,3 +1,5 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
+
 import type { LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -39,24 +41,24 @@ export function MessagingWorkspace({
   conversationLink: (id: string) => LinkProps;
   renderSectionActions: (
     section: "channel" | "dm",
-    onCreate: (kind: Conversation["kind"]) => void,
+    onCreate: (kind: StartableConversationKind) => void,
   ) => ReactNode;
   renderCreate: (
-    kind: Conversation["kind"],
+    kind: StartableConversationKind,
     handlers: { onClose: () => void; onRestoreFocus: () => void },
   ) => ReactNode;
   loading?: boolean;
   state: ResourceStatus;
   error?: Error | null;
   onRetry: () => void;
-  renderContent: (onCreate: (kind: Conversation["kind"]) => void) => ReactNode;
+  renderContent: (onCreate: (kind: StartableConversationKind) => void) => ReactNode;
 }) {
   const {
     value: creating,
     open: create,
     close,
     restoreFocus,
-  } = useStateDialog<Conversation["kind"]>(focusConversationSidebar);
+  } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageLayout
@@ -100,8 +102,8 @@ function WorkspaceContent({
   state: ResourceStatus;
   error?: Error | null;
   onRetry: () => void;
-  onCreate: (kind: Conversation["kind"]) => void;
-  renderContent: (onCreate: (kind: Conversation["kind"]) => void) => ReactNode;
+  onCreate: (kind: StartableConversationKind) => void;
+  renderContent: (onCreate: (kind: StartableConversationKind) => void) => ReactNode;
 }) {
   if (state === "error" || state === "unavailable")
     return (

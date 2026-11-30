@@ -1,5 +1,5 @@
-import { recordActivityList } from "@substrate/contracts/activity";
 import {
+  companyWrite,
   contactFromMessage,
   contactsList,
   contactsRecord,
@@ -23,13 +23,19 @@ export function createContactsRoutes(service: ContactsService, scopes: Scopes) {
     .get("/candidates", v("query", contactIdentifierSearch), scopes.workspace("query"), async (c) =>
       respond(c, await service.candidates(c.var.scope, c.req.valid("query"))),
     )
-    .get("/activity", v("query", recordActivityList), scopes.workspace("query"), async (c) =>
-      respond(c, await service.activity(c.var.scope, c.req.valid("query"))),
-    )
     .post("/from-message", v("json", contactFromMessage), scopes.workspace("json"), async (c) =>
       respond(c, await service.fromMessage(c.var.scope, c.req.valid("json"))),
     )
     .post("/mutations", v("json", contactWrite), scopes.workspace("json"), async (c) =>
       respond(c, await service.mutate(c.var.scope, c.req.valid("json"))),
+    )
+    .get("/companies", v("query", contactsList), scopes.workspace("query"), async (c) =>
+      respond(c, await service.listCompanies(c.var.scope, c.req.valid("query"))),
+    )
+    .get("/company", v("query", contactsRecord), scopes.workspace("query"), async (c) =>
+      respond(c, await service.getCompany(c.var.scope, c.req.valid("query").entityId)),
+    )
+    .post("/companies/mutations", v("json", companyWrite), scopes.workspace("json"), async (c) =>
+      respond(c, await service.mutateCompany(c.var.scope, c.req.valid("json"))),
     );
 }

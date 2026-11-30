@@ -1,6 +1,6 @@
-import { contactFields } from "@substrate/contracts/contacts/input";
+import { companyFields, contactFields } from "@substrate/contracts/contacts/input";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
-import { accountFields, dealFields, type CrmWrite } from "@substrate/contracts/crm/input";
+import { dealFields, type CrmWrite } from "@substrate/contracts/crm/input";
 import type { RecordActor } from "@substrate/contracts/crm/people";
 
 import type { z } from "zod";
@@ -26,9 +26,12 @@ export function personName(people: readonly RecordPerson[], actorEntityId: strin
 }
 
 type Assignment = Extract<CrmWrite, { action: "assignOwner" }>;
-export type ResponsibleRecord =
-  | { kind: "account"; entityId: string; ownerActorEntityId: string }
-  | { kind: "deal"; entityId: string; ownerActorEntityId: string; version: number };
+export type ResponsibleRecord = {
+  kind: "deal";
+  entityId: string;
+  ownerActorEntityId: string;
+  version: number;
+};
 
 export function ownerAssignment(
   organizationId: string,
@@ -43,8 +46,8 @@ export function ownerAssignment(
     ownerActorEntityId,
     expectedOwnerActorEntityId: record.ownerActorEntityId,
     accessDecision,
+    expectedVersion: record.version,
   };
-  if (record.kind === "deal") input.expectedVersion = record.version;
   return input;
 }
 
@@ -60,7 +63,7 @@ export function publicationSources<T extends { messageId: string; deletedAt: str
 }
 
 export type MessageRecordDraft =
-  | { kind: "account"; fields: z.input<typeof accountFields> }
+  | { kind: "company"; fields: z.input<typeof companyFields> }
   | { kind: "contact"; fields: z.input<typeof contactFields> }
   | { kind: "deal"; fields: z.input<typeof dealFields> };
 
@@ -79,8 +82,8 @@ export function messageRecordInput(
     associate: false,
   };
   switch (draft.kind) {
-    case "account":
-      return { ...source, kind: "account", fields: accountFields.parse(draft.fields) };
+    case "company":
+      return { ...source, kind: "company", fields: companyFields.parse(draft.fields) };
     case "contact":
       return { ...source, kind: "contact", fields: contactFields.parse(draft.fields) };
     case "deal":

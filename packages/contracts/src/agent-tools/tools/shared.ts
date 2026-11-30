@@ -1,5 +1,7 @@
 import type { AppId } from "../../apps/index.ts";
 import type { JsonObject, ToolOutputPolicy } from "../../harness-runtime/tools.ts";
+import type { JsonValue } from "../../json.ts";
+import type { EntityType } from "../../records/registry.ts";
 import { utcTimestamp } from "../../timestamps.ts";
 import { z } from "zod";
 
@@ -32,12 +34,66 @@ export interface ToolDefinition {
   /** Tool input is a JSON object; the MCP servers parse calls with it. */
   input: z.ZodType<JsonObject>;
   output: z.ZodType;
-  /** Records created or published by a successful call, named by fields in its output. */
+  /** Messages and requests published by a successful call, named by fields in its output. */
   publishes?: readonly (
     | { kind: "message"; id: string; conversationId: string; threadId: string }
-    | { kind: "task"; id: string }
     | { kind: "request"; id: string; requestKind: "question" | "proposal" }
   )[];
+  /**
+   * The records and messages the call names in its input. A proposal checks `access` on each
+   * before it waits for the owner, and a replayed call checks that the agent can still read each.
+   */
+  targets?: readonly ToolTarget[];
+  /**
+   * The record a successful call creates, named by a field path in its output. `type` is left out
+   * when the input chooses among several types.
+   */
+  creates?: { field: string; type?: EntityType };
+  /**
+   * Other records the output names. A replayed call returns the stored output only while the
+   * agent can still read each of them.
+   */
+  shows?: readonly { field: string; type: EntityType }[];
+}
+
+/**
+ * A record or message that a tool input names. `field` is a path such as `taskId`,
+ * `file.messageId` or `mutations[].rowId`, where `[]` reads every item of a list.
+ */
+export type ToolTarget = (
+  | { field: string; access: "view" | "edit" | "owner"; type: EntityType | readonly EntityType[] }
+  /** A message the agent must be able to open in its organization. */
+  | { field: string; access: "message" }
+) & {
+  /** false: a replay does not check the target, because the call can end the agent's access. */
+  replay?: false;
+};
+
+const fields = z.record(z.string(), z.unknown());
+const list = z.array(z.unknown());
+const text = z.string();
+
+/**
+ * The IDs at a field path in a parsed tool input or output. A missing or null value yields
+ * nothing.
+ */
+export function fieldValues(value: JsonValue, field: string): string[] {
+  let found: readonly unknown[] = [value];
+  for (const part of field.split(".")) {
+    const each = part.endsWith("[]");
+    const key = each ? part.slice(0, -2) : part;
+    found = found.flatMap((item) => {
+      const object = fields.safeParse(item);
+      if (!object.success) return [];
+      if (!each) return [object.data[key]];
+      const items = list.safeParse(object.data[key]);
+      return items.success ? items.data : [];
+    });
+  }
+  return found.flatMap((item) => {
+    const id = text.safeParse(item);
+    return id.success ? [id.data] : [];
+  });
 }
 
 export const id = z.uuid();
@@ -84,5 +140,5 @@ export const messageRef = z.object({
   conversationId: id,
   threadId: id.nullable(),
 });
-/** List views cut long text. read_thread and get_task return it in full. */
+/** List views cut long text. read_thread and get_record return it in full. */
 export const excerpt = { text: z.string(), truncated: z.boolean() };

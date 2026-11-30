@@ -1,0 +1,50 @@
+import { RecordDatePicker } from "./date-picker";
+import { NotSet } from "@/components/layout/record-section";
+import { DueDate } from "@/components/time/due-date";
+import { Button } from "@/components/ui/button";
+import { formatDueDate } from "@/lib/format/date";
+import { CalendarDays, ChevronDown } from "lucide-react";
+
+export function DateProperty({
+  label,
+  value,
+  onChange,
+  highlightOverdue = false,
+}: {
+  label: string;
+  value: string | null;
+  onChange?: (value: string | null) => void;
+  highlightOverdue?: boolean;
+}) {
+  const date = value ? formatDueDate(value) : undefined;
+  let text = date?.label ?? "Not set";
+  if (highlightOverdue && date?.state === "overdue") text += ", overdue";
+  let dateValue = <NotSet />;
+  if (value && date) {
+    dateValue = highlightOverdue ? <DueDate value={value} /> : <span>{date.label}</span>;
+  }
+  const content = (
+    <span className="flex items-center gap-2">
+      <CalendarDays aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      {dateValue}
+    </span>
+  );
+  if (!onChange) return content;
+  return (
+    <RecordDatePicker value={value} onChange={onChange}>
+      <Button
+        type="button"
+        variant="property"
+        size="sm"
+        aria-label={`${label}: ${text}`}
+        className="group/property -ml-2.5 max-w-full min-w-0"
+      >
+        {content}
+        <ChevronDown
+          aria-hidden="true"
+          className="text-muted-foreground opacity-0 group-hover/property:opacity-100 group-focus-visible/property:opacity-100"
+        />
+      </Button>
+    </RecordDatePicker>
+  );
+}

@@ -25,17 +25,16 @@ test.each([
   const agent = await ownedAgent(f);
   const actorId = state.startsWith("human") ? f.alice : agent.actorId;
   const a = f.forActor(actorId);
-  const accountInput = { name: "Customer", requestId: crypto.randomUUID() };
-  const account = await a.crm.createAccount(accountInput);
+  const companyInput = { name: "Customer", requestId: crypto.randomUUID() };
+  const account = await a.companies.createCompany(companyInput);
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   const dealInput = {
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stage!.id,
     requestId: crypto.randomUUID(),
   };
   const deal = await a.crm.createDeal(dealInput);
-  expect(account.ownerActorEntityId).toBe(f.alice);
   expect(deal.ownerActorEntityId).toBe(f.alice);
   expect(await rejection(a.crm.createDeal({ ...dealInput, title: "Changed" }))).toMatchObject({
     name: "ConflictError",
@@ -60,27 +59,27 @@ test.each([
         .where(eq(entities.entityId, target));
   }
   for (const attempt of [
-    () => a.crm.createAccount({ name: "New" }),
-    () => a.crm.createDeal({ title: "New", stageId: stage!.id, accountEntityId: account.entityId }),
+    () => a.companies.createCompany({ name: "New" }),
+    () => a.crm.createDeal({ title: "New", stageId: stage!.id, companyEntityId: account.entityId }),
   ])
     expect(await rejection(attempt())).toMatchObject({ name: "AccessDeniedError" });
 });
 
-test("account and deal creation requests dedupe concurrent delivery and reject changed content", async () => {
+test("company and deal creation requests dedupe concurrent delivery and reject changed content", async () => {
   const a = f.forActor(f.alice);
   const input = { name: "Customer", requestId: crypto.randomUUID() };
   const [first, second] = await Promise.all([
-    a.crm.createAccount(input),
-    a.crm.createAccount(input),
+    a.companies.createCompany(input),
+    a.companies.createCompany(input),
   ]);
   expect(first.entityId).toBe(second.entityId);
-  expect(await rejection(a.crm.createAccount({ ...input, name: "Changed" }))).toMatchObject({
+  expect(await rejection(a.companies.createCompany({ ...input, name: "Changed" }))).toMatchObject({
     name: "ConflictError",
   });
   const stages = await a.crm.ensurePipeline();
   const dealInput = {
     title: "Sale",
-    accountEntityId: first.entityId,
+    companyEntityId: first.entityId,
     stageId: stages[0]!.id,
     requestId: crypto.randomUUID(),
   };
@@ -91,7 +90,9 @@ test("account and deal creation requests dedupe concurrent delivery and reject c
   expect(deal.entityId).toBe(replay.entityId);
   expect(await a.crm.listDeals()).toHaveLength(1);
   await a.entities.softDelete(first.entityId);
-  expect(await rejection(a.crm.createAccount(input))).toMatchObject({ name: "AccessDeniedError" });
-  expect((await a.crm.createDeal(dealInput)).accountEntityId).toBeNull();
-  expect(await a.crm.listAccounts()).toEqual([]);
+  expect(await rejection(a.companies.createCompany(input))).toMatchObject({
+    name: "AccessDeniedError",
+  });
+  expect((await a.crm.createDeal(dealInput)).companyEntityId).toBeNull();
+  expect(await a.companies.listCompanies()).toEqual([]);
 });

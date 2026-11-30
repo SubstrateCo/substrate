@@ -11,6 +11,7 @@ import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { messageReferences } from "../../../core/text/references";
@@ -18,7 +19,7 @@ import { homeDeviceOf } from "../home";
 import { enqueue, setItemStatus, type ItemRow } from "../items";
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../sessions";
 import { agentWorkItems } from "../work-items.schema";
-import { messageInputs, requestPlace } from "./facts";
+import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";
 
@@ -82,14 +83,29 @@ export type HostTrigger = {
   | { source: "recovery"; turn: { id: string; attempt: number } }
 );
 
+/**
+ * A change that made an actor responsible for a record, such as an assignment. The activity event
+ * names the change; changedBy is who made it.
+ */
+export type RecordTrigger = {
+  type: "record";
+  organizationId: string;
+  entity: { id: string; type: EntityType };
+  activityId: string;
+  changedBy: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
+  /** The agent the record now names as responsible. */
+  responsible: AdmissionAgent;
+};
+
 export type AdmissionTrigger =
   | MessageTrigger
   | RequestTrigger
   | RoutineTrigger
   | HelperTrigger
-  | HostTrigger;
+  | HostTrigger
+  | RecordTrigger;
 
-type AdmissionAgent = {
+export type AdmissionAgent = {
   actorId: string;
   organizationId: string;
   userAgentId: string;
@@ -118,10 +134,17 @@ export type AdmissionInput =
   | { type: "request"; trigger: RequestTrigger; facts: { place: TurnPlace | null } }
   | { type: "routine"; trigger: RoutineTrigger }
   | { type: "helper"; trigger: HelperTrigger }
-  | { type: "host"; trigger: HostTrigger; facts: { homeDeviceId: string | null } };
+  | { type: "host"; trigger: HostTrigger; facts: { homeDeviceId: string | null } }
+  | {
+      type: "record";
+      trigger: RecordTrigger;
+      /** The agent now responsible for the record, and its DM with its owner. */
+      facts: { agent: AdmissionAgent; place: TurnPlace | null };
+    };
 
 type AdmissionDenial =
   | "own_message"
+  | "own_change"
   | "agent_author"
   | "not_owner"
   | "not_triggered"
@@ -230,6 +253,34 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
   };
 }
 
+/**
+ * Only the owner wakes their agent: a person makes it responsible for a record, and that person
+ * is its owner. The work runs in the owner's DM with the agent.
+ */
+function decideRecord(
+  trigger: RecordTrigger,
+  facts: Extract<AdmissionInput, { type: "record" }>["facts"],
+): AdmissionDecision {
+  const { changedBy, entity } = trigger;
+  if (changedBy.kind === "agent")
+    return {
+      type: "deny",
+      reason: changedBy.actorEntityId === facts.agent.actorId ? "own_change" : "agent_author",
+    };
+  if (changedBy.userId !== facts.agent.ownerUserId) return { type: "deny", reason: "not_owner" };
+  if (!facts.place) return { type: "deny", reason: "invalid_session" };
+  const record: RecordType = recordTypes[entity.type];
+  const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
+  return {
+    type: "admit",
+    source: "record_event",
+    sourceRef: { source: "record_event", entityId: entity.id, activityId: trigger.activityId },
+    session: { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
+    dedupeKey: wakeDedupeKeys.recordEvent(entity.id, trigger.activityId),
+    body: `Your owner made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
+  };
+}
+
 function decideRequest(trigger: RequestTrigger, place: TurnPlace | null): AdmissionDecision {
   const { request, source } = trigger;
   const key = parseSessionKey(request.sessionKey);
@@ -264,6 +315,8 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
       return decideMessage(input.trigger, input.facts);
     case "request":
       return decideRequest(input.trigger, input.facts.place);
+    case "record":
+      return decideRecord(input.trigger, input.facts);
     case "routine": {
       const { routine, scheduledAt } = input.trigger;
       return {
@@ -358,6 +411,11 @@ async function inputsFor(
       return [{ agent: trigger.agent, input: { type: "routine", trigger } }];
     case "helper":
       return [{ agent: agentOf(trigger.session), input: { type: "helper", trigger } }];
+    case "record":
+      return (await recordInputs(db, trigger)).map((input) => ({
+        agent: agentOf(input.facts.agent),
+        input,
+      }));
     case "host": {
       const homeDeviceId = await homeDeviceOf(db, trigger.session.userAgentId);
       return [

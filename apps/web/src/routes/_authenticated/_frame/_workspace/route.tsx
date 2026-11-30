@@ -11,6 +11,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
     workspaceId: z.string().min(1).max(200).optional(),
     contactId: z.uuid().optional(),
     interactionId: z.uuid().optional(),
+    record: z.uuid().optional(),
   }),
   beforeLoad: async ({ context }) => {
     const { organizationId } = await requireActiveOrganization(
@@ -23,10 +24,10 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
 
 function WorkspaceLayout() {
   const { organizationId } = Route.useRouteContext();
-  const { workspaceId, contactId, interactionId } = Route.useSearch();
+  const { workspaceId, contactId, interactionId, record } = Route.useSearch();
   return (
     <WorkspaceLinkBoundary organizationId={organizationId} workspaceId={workspaceId}>
-      <WorkspaceRecordSheet contactId={contactId} interactionId={interactionId}>
+      <WorkspaceRecordSheet contactId={contactId} interactionId={interactionId} recordId={record}>
         <Outlet />
       </WorkspaceRecordSheet>
     </WorkspaceLinkBoundary>

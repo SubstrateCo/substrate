@@ -15,7 +15,7 @@ import type { QueryScope } from "@/queries/keys";
 
 export type DealDraft = {
   title: string;
-  accountEntityId: string | null;
+  companyEntityId: string | null;
   contactEntityIds: string[];
   primaryContactEntityId: string | null;
   stageId: string;
@@ -28,7 +28,7 @@ export type DealDraft = {
 export function DealForm({
   scope,
   deal,
-  initialAccount,
+  initialCompany,
   pending,
   error,
   onSubmit,
@@ -36,7 +36,7 @@ export function DealForm({
 }: {
   scope: QueryScope;
   deal?: DealDetail;
-  initialAccount?: { entityId: string; name: string };
+  initialCompany?: { entityId: string; name: string };
   pending: boolean;
   error: Error | null;
   onSubmit: (draft: DealDraft) => void;
@@ -46,8 +46,8 @@ export function DealForm({
   const settings = useQuery({ ...recordQueries.crmSettings(scope), enabled: !deal });
   const primary = deal?.contacts.find((row) => row.isPrimary)?.contact;
   const [title, setTitle] = useState(deal?.deal.title ?? "");
-  const [accountId, setAccountId] = useState(
-    deal?.deal.accountEntityId ?? initialAccount?.entityId ?? null,
+  const [companyId, setCompanyId] = useState(
+    deal?.deal.companyEntityId ?? initialCompany?.entityId ?? null,
   );
   const [participants, setParticipants] = useState(() => ({
     ids: deal?.contacts.map((row) => row.contact.entityId) ?? [],
@@ -72,11 +72,11 @@ export function DealForm({
   const amountValue = amount.trim();
   const validAmount = amountValue === "" || /^\d{1,15}(\.\d{1,4})?$/.test(amountValue);
   const validCurrency = amountValue === "" || /^[A-Z]{3}$/.test(chosenCurrency);
-  const hasCustomer = !!deal || !!accountId || participants.ids.length > 0;
+  const hasCustomer = !!deal || !!companyId || participants.ids.length > 0;
   const initialCurrency = deal ? deal.deal.currency : settings.data?.defaultCurrency;
   const dirty =
     title !== (deal?.deal.title ?? "") ||
-    accountId !== (deal?.deal.accountEntityId ?? initialAccount?.entityId ?? null) ||
+    companyId !== (deal?.deal.companyEntityId ?? initialCompany?.entityId ?? null) ||
     contactId !== (primary?.entityId ?? null) ||
     JSON.stringify(participants.ids) !==
       JSON.stringify(deal?.contacts.map((row) => row.contact.entityId) ?? []) ||
@@ -91,7 +91,7 @@ export function DealForm({
       description={
         deal
           ? "Change the stage or outcome from the deal's Move action."
-          : "Link an account or a contact. Linking doesn't share either record."
+          : "Link a company or a contact. Linking doesn't share either record."
       }
       saveLabel={deal ? "Save" : "Create"}
       dirty={dirty}
@@ -110,7 +110,7 @@ export function DealForm({
         if (!chosenStage) return;
         onSubmit({
           title: title.trim(),
-          accountEntityId: accountId,
+          companyEntityId: companyId,
           contactEntityIds: participants.ids,
           primaryContactEntityId: contactId,
           stageId: chosenStage,
@@ -130,11 +130,11 @@ export function DealForm({
       />
       <RecordPickerField
         scope={scope}
-        kind="accounts"
-        label="Account"
-        value={accountId}
-        initialLabel={deal?.deal.accountEntityId ? deal.account.name : initialAccount?.name}
-        onChange={(value) => setAccountId(value)}
+        kind="companies"
+        label="Company"
+        value={companyId}
+        initialLabel={deal ? deal.company?.name : initialCompany?.name}
+        onChange={(value) => setCompanyId(value)}
       />
       <RecordPickerField
         scope={scope}
@@ -146,7 +146,7 @@ export function DealForm({
           setParticipants((current) => selectDealPrimary(current, value));
           if (value && name) setContactNames((current) => ({ ...current, [value]: name }));
         }}
-        description={hasCustomer ? undefined : "Choose an account or a contact."}
+        description={hasCustomer ? undefined : "Choose a company or a contact."}
       />
       <RecordPickerField
         scope={scope}

@@ -4,6 +4,7 @@ import type { AgentSettingsPage } from "@/lib/agent-work/agent-sections";
 import { panelReturnDelta } from "@/lib/navigation/panel-history";
 
 type PanelSearch = {
+  record?: string;
   recordId?: string;
   contactId?: string;
   interactionId?: string;

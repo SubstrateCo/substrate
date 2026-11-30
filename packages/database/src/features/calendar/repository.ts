@@ -1,3 +1,4 @@
+import { atLeast } from "@substrate/contracts/access/levels";
 import {
   backfillPastDays,
   calendarProviders,
@@ -21,22 +22,36 @@ import type {
 } from "@substrate/contracts/calendar/input";
 import { qualifyMeeting } from "@substrate/contracts/calendar/qualification";
 import { hasGoogleProduct } from "@substrate/contracts/integrations/google";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordHint } from "@substrate/contracts/realtime";
 
 import { requireAppEnabled } from "../../core/apps/access";
-import { account, user } from "../../core/authentication/schema";
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
-import { contactIdentifiers, contacts } from "../../core/contacts/schema";
+import { account } from "../../core/authentication/schema";
+import { matchPeopleByEmail, normalizeEmail } from "../../core/contacts/email";
+import {
+  contactInteractions,
+  interactionParticipants,
+} from "../../core/contacts/interactions/interactions.schema";
+import { contactHeader } from "../../core/contacts/record";
+import { contactIdentifiers } from "../../core/contacts/schema";
+import { headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
-import { relatedLink } from "../../core/links/repository";
+import { createdFromLink } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
-import { member } from "../../core/organizations/schema";
 import type { RepositoryContext } from "../../core/repository-context";
+import { containsText } from "../../core/search/matching";
 import { AccessDeniedError, ConflictError, mapPostgresError, ValidationError } from "../../errors";
-import { containsText } from "../context/search";
+import { recordActivity } from "../activity/activity";
 import { belongsToAnotherMember, eventAttendees, isOwnerAttendee } from "./ownership";
+import {
+  calendarHeader,
+  calendarHeaderOn,
+  calendarRecord,
+  eventHeader,
+  eventHeaderOn,
+  eventRecord,
+  type CalendarRow,
+} from "./record";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
-import { normalizeAttendeeEmail } from "./sync";
 import { effectiveSyncStatus, presentCalendar, presentEventSummary } from "./views";
 import {
   and,
@@ -62,8 +77,7 @@ import { z } from "zod";
 const counterparts = alias(calendarEvents, "counterpart_events");
 const counterpartCalendars = alias(calendars, "counterpart_calendars");
 
-type CalendarRow = typeof calendars.$inferSelect;
-type CalendarChange = Partial<typeof calendars.$inferInsert>;
+type CalendarChange = Partial<typeof calendars.$inferInsert> & { name?: string };
 
 const dayMs = 86_400_000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,7 +128,9 @@ export function calendarRepository(context: RepositoryContext) {
   const org = scope.organizationId;
 
   function changed(ctx: RepositoryContext, calendarEntityId: string) {
-    ctx.effects.hint({ audience: realtimeKeys.entity(org, calendarEntityId), domain: "context" });
+    ctx.effects.hint(
+      recordHint(org, { entityId: calendarEntityId, entityType: "calendar" }, ["detail"]),
+    );
   }
 
   async function requireOwner(ctx: RepositoryContext) {
@@ -129,8 +145,9 @@ export function calendarRepository(context: RepositoryContext) {
     await requireOwner(ctx);
     await ctx.requireAccess(calendarEntityId, "owner", { type: "calendar" });
     const [row] = await ctx.db
-      .select()
+      .select(calendarRecord)
       .from(calendars)
+      .innerJoin(calendarHeader, calendarHeaderOn)
       .where(and(eq(calendars.organizationId, org), eq(calendars.entityId, calendarEntityId)));
     if (!row) throw new AccessDeniedError();
     return row;
@@ -142,9 +159,11 @@ export function calendarRepository(context: RepositoryContext) {
     change: CalendarChange,
   ) {
     if (!Object.keys(change).length) return presentCalendar(calendar);
+    const { name, ...fields } = change;
     const [row] = await ctx.db
       .update(calendars)
-      .set(change)
+      // The status keeps the update valid when only the name changes.
+      .set({ ...fields, syncStatus: fields.syncStatus ?? calendar.syncStatus })
       .where(
         and(
           eq(calendars.organizationId, org),
@@ -154,8 +173,10 @@ export function calendarRepository(context: RepositoryContext) {
       )
       .returning();
     if (!row) throw new ConflictError("This calendar changed. Try again.");
+    if (name !== undefined && name !== calendar.name)
+      await ctx.updateHeader(row.entityId, { title: name });
     changed(ctx, row.entityId);
-    return presentCalendar(row);
+    return presentCalendar({ ...row, name: name ?? calendar.name });
   }
 
   function notGmailDuplicate() {
@@ -192,12 +213,13 @@ export function calendarRepository(context: RepositoryContext) {
   async function summaries(where: SQL | undefined, order: SQL[], limit?: number) {
     const query = db
       .select({
-        event: calendarEvents,
-        calendar: { name: calendars.name, color: calendars.color },
+        event: eventRecord,
+        calendar: { name: calendarHeader.title, color: calendars.color },
         attendeeCount: attendeeCount(),
         selfResponseStatus: selfResponseStatus(),
       })
       .from(calendarEvents)
+      .innerJoin(eventHeader, eventHeaderOn)
       .innerJoin(
         calendars,
         and(
@@ -205,6 +227,7 @@ export function calendarRepository(context: RepositoryContext) {
           eq(calendars.entityId, calendarEvents.calendarEntityId),
         ),
       )
+      .innerJoin(calendarHeader, calendarHeaderOn)
       .where(
         and(
           eq(calendarEvents.organizationId, org),
@@ -238,8 +261,9 @@ export function calendarRepository(context: RepositoryContext) {
         )
         .orderBy(asc(account.createdAt), asc(account.id));
       const owned = await db
-        .select({ calendar: calendars })
+        .select({ calendar: calendarRecord })
         .from(calendars)
+        .innerJoin(calendarHeader, calendarHeaderOn)
         .innerJoin(
           entities,
           and(
@@ -254,7 +278,7 @@ export function calendarRepository(context: RepositoryContext) {
             eq(calendars.ownerActorEntityId, owner.actorEntityId),
           ),
         )
-        .orderBy(desc(calendars.isPrimary), asc(calendars.name), asc(calendars.entityId));
+        .orderBy(desc(calendars.isPrimary), asc(calendarHeader.title), asc(calendars.entityId));
       const rows = owned.map((row) => row.calendar);
       const accounts = linked.flatMap((linkedAccount): CalendarAccountView[] => {
         const provider = calendarProviders.find((value) => value === linkedAccount.providerId);
@@ -295,8 +319,9 @@ export function calendarRepository(context: RepositoryContext) {
         const existing = new Map(
           (
             await ctx.db
-              .select()
+              .select(calendarRecord)
               .from(calendars)
+              .innerJoin(calendarHeader, calendarHeaderOn)
               .where(
                 and(
                   eq(calendars.organizationId, org),
@@ -332,7 +357,9 @@ export function calendarRepository(context: RepositoryContext) {
             views.push(await changeCalendar(ctx, current, change));
             continue;
           }
-          const entity = await ctx.createEntity("calendar");
+          const { name, ...fields } = details;
+          const entity = await ctx.createEntity("calendar", { title: name });
+          await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
           const [row] = await ctx.db
             .insert(calendars)
             .values({
@@ -343,7 +370,7 @@ export function calendarRepository(context: RepositoryContext) {
               ownerUserId: owner.userId,
               provider,
               providerCalendarId: offer.providerCalendarId,
-              ...details,
+              ...fields,
               recordsInteractions: true,
               interactionsFrom: now,
               syncWindowStart: new Date(now.getTime() - initialSyncPastDays * dayMs),
@@ -359,7 +386,7 @@ export function calendarRepository(context: RepositoryContext) {
               }),
             );
           changed(ctx, row!.entityId);
-          views.push(presentCalendar(row!));
+          views.push(presentCalendar({ ...row!, name }));
         }
         return views;
       });
@@ -429,15 +456,16 @@ export function calendarRepository(context: RepositoryContext) {
     /** Readable calendars of every owner, for agents and other non-owner readers. */
     async list(): Promise<CalendarView[]> {
       const rows = await db
-        .select({ calendar: calendars })
+        .select({ calendar: calendarRecord })
         .from(calendars)
+        .innerJoin(calendarHeader, calendarHeaderOn)
         .where(
           and(
             eq(calendars.organizationId, org),
             context.readable(calendars.entityId, "view", "calendar"),
           ),
         )
-        .orderBy(desc(calendars.isPrimary), asc(calendars.name), asc(calendars.entityId));
+        .orderBy(desc(calendars.isPrimary), asc(calendarHeader.title), asc(calendars.entityId));
       return rows.map((row) => presentCalendar(row.calendar));
     },
 
@@ -466,7 +494,7 @@ export function calendarRepository(context: RepositoryContext) {
           or(gt(calendarEvents.endsAt, from), gte(calendarEvents.startsAt, from)),
           query
             ? or(
-                containsText(calendarEvents.title, query),
+                containsText(eventHeader.title, query),
                 exists(
                   db
                     .select({ one: sql`1` })
@@ -497,15 +525,16 @@ export function calendarRepository(context: RepositoryContext) {
     },
 
     async event(entityId: string): Promise<CalendarEventDetail> {
-      await context.requireAccess(entityId, "view");
+      const { level } = await context.requireAccess(entityId, "view");
       const [row] = await db
         .select({
-          event: calendarEvents,
-          calendar: calendars,
+          event: eventRecord,
+          calendar: calendarRecord,
           belongsToAnotherMember: belongsToAnotherMember(),
           attendeeCount: attendeeCount(),
         })
         .from(calendarEvents)
+        .innerJoin(eventHeader, eventHeaderOn)
         .innerJoin(
           calendars,
           and(
@@ -513,68 +542,23 @@ export function calendarRepository(context: RepositoryContext) {
             eq(calendars.entityId, calendarEvents.calendarEntityId),
           ),
         )
+        .innerJoin(calendarHeader, calendarHeaderOn)
         .where(and(eq(calendarEvents.organizationId, org), eq(calendarEvents.entityId, entityId)));
       if (!row) throw new AccessDeniedError();
       // Organizers first; the sort is stable, so email order holds within each group.
       const attendees = (await eventAttendees(db, org, entityId)).sort(
         (a, b) => Number(b.isOrganizer) - Number(a.isOrganizer),
       );
-      const emails = attendees.map((attendee) => attendee.normalizedEmail);
-      const memberEmail = sql<string>`lower(${user.email})`;
-      const members = new Set(
-        emails.length
-          ? (
-              await db
-                .selectDistinct({ email: memberEmail })
-                .from(user)
-                .innerJoin(member, eq(member.userId, user.id))
-                .where(
-                  and(
-                    eq(member.organizationId, org),
-                    eq(user.emailVerified, true),
-                    inArray(memberEmail, emails),
-                  ),
-                )
-            ).map((value) => value.email)
-          : [],
+      const { members, contacts: matched } = await matchPeopleByEmail(
+        context,
+        attendees.map((attendee) => attendee.normalizedEmail),
       );
-      const contactEmail = sql<string>`lower(${contactIdentifiers.normalizedValue})`;
-      const matches = new Map<string, { entityId: string; displayName: string }>();
-      if (emails.length) {
-        const rows = await db
-          .select({
-            email: contactEmail,
-            entityId: contacts.entityId,
-            displayName: contacts.displayName,
-          })
-          .from(contactIdentifiers)
-          .innerJoin(
-            contacts,
-            and(
-              eq(contacts.organizationId, contactIdentifiers.organizationId),
-              eq(contacts.entityId, contactIdentifiers.contactEntityId),
-            ),
-          )
-          .innerJoin(
-            entities,
-            and(
-              eq(entities.organizationId, contacts.organizationId),
-              eq(entities.entityId, contacts.entityId),
-            ),
-          )
-          .where(
-            and(
-              eq(contactIdentifiers.organizationId, org),
-              eq(contactIdentifiers.type, "email"),
-              inArray(contactEmail, emails),
-              context.readable(contacts.entityId, "view", "contact"),
-            ),
-          )
-          .orderBy(asc(entities.createdAt), asc(entities.entityId));
-        for (const match of rows)
-          if (!matches.has(match.email))
-            matches.set(match.email, { entityId: match.entityId, displayName: match.displayName });
-      }
+      const matches = new Map(
+        [...matched].map(([email, { entityId, displayName }]) => [
+          email,
+          { entityId, displayName },
+        ]),
+      );
       const role = (attendee: (typeof attendees)[number]): AttendeeRole => {
         if (attendee.isOwner) return "self";
         if (attendee.isResource) return "resource";
@@ -584,26 +568,34 @@ export function calendarRepository(context: RepositoryContext) {
         return "new_contact";
       };
 
+      // One entry for each participant of the meeting's interaction.
       const interactions = await db
         .select({
           entityId: contactInteractions.entityId,
-          contactEntityId: contactInteractions.contactEntityId,
-          contactName: contacts.displayName,
+          contactEntityId: interactionParticipants.contactEntityId,
+          contactName: contactHeader.title,
         })
         .from(contactInteractions)
         .innerJoin(
           entityLinks,
           and(
             eq(entityLinks.organizationId, contactInteractions.organizationId),
-            relatedLink(entityId, contactInteractions.entityId),
+            createdFromLink(contactInteractions.entityId, entityId),
           ),
         )
         .innerJoin(
-          contacts,
+          interactionParticipants,
           and(
-            eq(contacts.organizationId, contactInteractions.organizationId),
-            eq(contacts.entityId, contactInteractions.contactEntityId),
+            eq(interactionParticipants.organizationId, contactInteractions.organizationId),
+            eq(interactionParticipants.interactionEntityId, contactInteractions.entityId),
           ),
+        )
+        .innerJoin(
+          contactHeader,
+          headerOn(contactHeader, {
+            organizationId: interactionParticipants.organizationId,
+            entityId: interactionParticipants.contactEntityId,
+          }),
         )
         .where(
           and(
@@ -611,7 +603,7 @@ export function calendarRepository(context: RepositoryContext) {
             context.readable(contactInteractions.entityId, "view", "contact_interaction"),
           ),
         )
-        .orderBy(asc(contacts.displayName), asc(contactInteractions.entityId));
+        .orderBy(asc(contactHeader.title), asc(contactInteractions.entityId));
 
       const { event, calendar } = row;
       const qualification = qualifyMeeting({
@@ -652,6 +644,7 @@ export function calendarRepository(context: RepositoryContext) {
         })),
         outcome,
         interactions,
+        canEdit: atLeast(level, "edit"),
       };
     },
 
@@ -676,9 +669,7 @@ export function calendarRepository(context: RepositoryContext) {
       const emails = [
         ...new Set(
           identifiers
-            .map((identifier) =>
-              normalizeAttendeeEmail(identifier.normalizedValue ?? identifier.value),
-            )
+            .map((identifier) => normalizeEmail(identifier.normalizedValue ?? identifier.value))
             .filter(Boolean),
         ),
       ];
@@ -710,10 +701,9 @@ export function calendarRepository(context: RepositoryContext) {
         throw new ValidationError("Invalid interaction ID.");
       const rows = await db
         .select({
-          sourceEntityId: entityLinks.sourceEntityId,
-          targetEntityId: entityLinks.targetEntityId,
+          interactionId: entityLinks.sourceEntityId,
           entityId: calendarEvents.entityId,
-          title: calendarEvents.title,
+          title: eventHeader.title,
           startsAt: calendarEvents.startsAt,
         })
         .from(entityLinks)
@@ -721,17 +711,16 @@ export function calendarRepository(context: RepositoryContext) {
           calendarEvents,
           and(
             eq(calendarEvents.organizationId, entityLinks.organizationId),
-            or(
-              eq(calendarEvents.entityId, entityLinks.sourceEntityId),
-              eq(calendarEvents.entityId, entityLinks.targetEntityId),
-            ),
+            eq(calendarEvents.entityId, entityLinks.targetEntityId),
           ),
         )
+        .innerJoin(eventHeader, eventHeaderOn)
         .where(
           and(
             eq(entityLinks.organizationId, org),
-            eq(entityLinks.relationType, "related_to"),
-            or(inArray(entityLinks.sourceEntityId, ids), inArray(entityLinks.targetEntityId, ids)),
+            // An interaction recorded from a meeting is created from each copy of its event.
+            eq(entityLinks.relationType, "created_from"),
+            inArray(entityLinks.sourceEntityId, ids),
             context.readable(calendarEvents.entityId),
           ),
         )
@@ -739,8 +728,7 @@ export function calendarRepository(context: RepositoryContext) {
       const wanted = new Set(ids);
       const result: Record<string, InteractionSourceEvent> = {};
       for (const row of rows) {
-        const interactionId =
-          row.sourceEntityId === row.entityId ? row.targetEntityId : row.sourceEntityId;
+        const { interactionId } = row;
         if (!wanted.has(interactionId) || result[interactionId]) continue;
         result[interactionId] = {
           entityId: row.entityId,

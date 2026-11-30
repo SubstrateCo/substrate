@@ -56,6 +56,7 @@ export function NotificationList({
   onOpen,
   onClose,
   renderEvents,
+  myWork,
 }: {
   items: Notification[];
   state: ResourceStatus;
@@ -72,6 +73,7 @@ export function NotificationList({
   onOpen: (item: Notification, event: MouseEvent<HTMLAnchorElement>) => void;
   onClose?: () => void;
   renderEvents: (item: Notification) => ReactNode;
+  myWork?: ReactNode;
 }) {
   const phase = listPhase({ items, loading, error });
   return (
@@ -120,6 +122,7 @@ export function NotificationList({
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
             <div className="flex min-h-full w-full flex-col gap-4">
+              {myWork}
               <NotificationFeedBody
                 phase={phase}
                 unavailable={state === "unavailable"}

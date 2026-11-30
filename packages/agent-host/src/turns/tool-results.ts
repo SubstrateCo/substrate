@@ -1,11 +1,17 @@
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
-import { mcpTools, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
-import { approvalPendingCode } from "@substrate/contracts/agent-work";
+import { fieldValues, mcpTools, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
+import { approvalPendingCode, type TurnOutputView } from "@substrate/contracts/agent-work";
 
 import type { TurnOutput } from "../runtime/context.ts";
 import { z } from "zod";
 
 const fields = z.record(z.string(), z.unknown());
+
+/** The turn event of an output. A request event leaves out its kind; the request view has it. */
+export function outputView(output: TurnOutput, createdAt: string): TurnOutputView {
+  if (output.kind !== "request") return { ...output, createdAt };
+  return { kind: "request", id: output.id, createdAt };
+}
 
 export function toolOutputs(
   request: WorkspaceApiRequest,
@@ -20,12 +26,18 @@ export function toolOutputs(
     };
   }
   const definition: ToolDefinition = mcpTools[request.tool];
-  if (!definition.publishes) return null;
+  const { creates } = definition;
+  if (!definition.publishes && !creates) return null;
   const parsed = definition.output.safeParse(result.data);
   if (!parsed.success) return null;
   const data = fields.parse(parsed.data);
   const outputs: TurnOutput[] = [];
-  for (const publication of definition.publishes) {
+  // A tool that creates one of several types does not say which; the owner's turn view does.
+  const entityType = creates?.type;
+  if (creates && entityType)
+    for (const id of fieldValues(result.data, creates.field))
+      outputs.push({ kind: "record", entityType, id });
+  for (const publication of definition.publishes ?? []) {
     const id = z.string().safeParse(data[publication.id]);
     if (!id.success) continue;
     if (publication.kind === "message") {
@@ -35,10 +47,8 @@ export function toolOutputs(
         conversationId: z.string().parse(data[publication.conversationId]),
         threadId: z.string().nullable().parse(data[publication.threadId]),
       });
-    } else if (publication.kind === "request") {
-      outputs.push({ kind: "request", id: id.data, requestKind: publication.requestKind });
     } else {
-      outputs.push({ kind: "task", id: id.data });
+      outputs.push({ kind: "request", id: id.data, requestKind: publication.requestKind });
     }
   }
   return outputs.length ? { turnId: request.turn.turnId, outputs } : null;

@@ -24,8 +24,7 @@ export function ReferencePicker({
 }) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
-  const tasks = apps.enabled("tasks");
-  const mixed = mixedKinds(tasks);
+  const mixed = mixedKinds(apps.entityEnabled);
   const kinds: ReferenceTab[] =
     activeReference.trigger === "#" ? ["channel", "thread"] : ["all", ...mixed];
   const query = activeReference.query;
@@ -40,7 +39,11 @@ export function ReferencePicker({
   const debounced = useSearchDebounce(query, JSON.stringify([organizationId, conversationId]));
   const result = useQuery({
     ...searchOptions(
-      referenceSearchInput({ organizationId, conversationId, query: debounced.query }, kind, tasks),
+      referenceSearchInput(
+        { organizationId, conversationId, query: debounced.query },
+        kind,
+        apps.entityEnabled,
+      ),
     ),
     enabled: apps.ready && !debounced.pending,
     placeholderData: (previous) => narrowedSuggestions(previous, rowKinds, query),

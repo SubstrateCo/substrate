@@ -1,10 +1,11 @@
 import { Icon } from "@/components/ui/icon";
+import { recordIcons } from "@/features/messaging/references/record-icons";
 import type { Conversation } from "@/features/messaging/types";
 import { cn } from "@/lib/utils";
-import { Bot, Hash, ListTodo, LockKeyhole, MessageCircle, Users } from "lucide-react-native";
+import { Bot, Hash, LockKeyhole, MessageCircle, Users } from "lucide-react-native";
 
-function conversationIcon(conversation: Pick<Conversation, "kind" | "private" | "task">) {
-  if (conversation.task) return ListTodo;
+function conversationIcon(conversation: Pick<Conversation, "kind" | "private" | "subject">) {
+  if (conversation.subject) return recordIcons[conversation.subject.entityType];
   if (conversation.kind === "agent_dm") return Bot;
   if (conversation.kind === "channel") return conversation.private ? LockKeyhole : Hash;
   return conversation.kind === "group" ? Users : MessageCircle;
@@ -14,7 +15,7 @@ export function ConversationKindIcon({
   conversation,
   className,
 }: {
-  conversation: Pick<Conversation, "kind" | "private" | "task">;
+  conversation: Pick<Conversation, "kind" | "private" | "subject">;
   className?: string;
 }) {
   return (

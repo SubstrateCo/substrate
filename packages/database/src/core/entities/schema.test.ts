@@ -10,7 +10,7 @@ const f = setupDatabase();
 
 describe("database integrity", () => {
   test.each([
-    "company",
+    "account",
     "file",
     "folder",
     "pipeline",
@@ -43,10 +43,7 @@ describe("database integrity", () => {
   test("typed records cannot point at the wrong entity type or organization", async () => {
     expect(
       await rejection(
-        f.db
-          .insert(contacts)
-          .values({ entityId: f.alice, organizationId: f.orgA, displayName: "Not a contact" })
-          .execute(),
+        f.db.insert(contacts).values({ entityId: f.alice, organizationId: f.orgA }).execute(),
       ),
     ).toMatchObject({ cause: { code: "23503" } });
     const [entity] = await f.db
@@ -57,7 +54,7 @@ describe("database integrity", () => {
       await rejection(
         f.db
           .insert(contacts)
-          .values({ entityId: entity!.entityId, organizationId: f.orgB, displayName: "Wrong org" })
+          .values({ entityId: entity!.entityId, organizationId: f.orgB })
           .execute(),
       ),
     ).toMatchObject({ cause: { code: "23503" } });

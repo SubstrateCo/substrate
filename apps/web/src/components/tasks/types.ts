@@ -1,11 +1,10 @@
-import { permissionLabels } from "@substrate/contracts/access/levels";
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import {
+  permissionLabels,
   permissionLevels,
   type PermissionLevel,
-  type TaskPriority,
-  type TaskStatus,
-} from "@substrate/contracts/tasks";
+} from "@substrate/contracts/access/levels";
+import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
 
 export const projectPermissionOptions = permissionLevels.map((value) => ({

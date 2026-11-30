@@ -1,8 +1,6 @@
-import { recordActivityList } from "@substrate/contracts/activity";
 import {
   crmWorkspace,
   crmDealList,
-  crmList,
   crmRecord,
   crmReport,
   crmWrite,
@@ -17,9 +15,6 @@ import { Hono } from "hono";
 
 export function createCrmRoutes(service: CrmService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/activity", v("query", recordActivityList), scopes.workspace("query"), async (c) =>
-      respond(c, await service.activity(c.var.scope, c.req.valid("query"))),
-    )
     .get("/report-deals", v("query", crmReportDeals), scopes.workspace("query"), async (c) =>
       respond(c, await service.reportDeals(c.var.scope, c.req.valid("query"))),
     )
@@ -45,12 +40,6 @@ export function createCrmRoutes(service: CrmService, scopes: Scopes) {
           c.req.valid("query"),
         ),
       ),
-    )
-    .get("/accounts", v("query", crmList), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listAccounts(c.var.scope, c.req.valid("query"))),
-    )
-    .get("/account", v("query", crmRecord), scopes.workspace("query"), async (c) =>
-      respond(c, await service.getAccount(c.var.scope, c.req.valid("query").entityId)),
     )
     .get("/deals", v("query", crmDealList), scopes.workspace("query"), async (c) =>
       respond(c, await service.listDeals(c.var.scope, c.req.valid("query"))),

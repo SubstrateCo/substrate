@@ -3,10 +3,10 @@ import type { NotificationLevel } from "@substrate/contracts/notifications/prefe
 
 import { actors, actorType } from "../../core/actors/schema";
 import { user } from "../../core/authentication/schema";
+import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { searchDocument, trigramKey } from "../../core/search/indexing";
-import { tasks } from "../tasks/tasks.schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -31,7 +31,8 @@ export const messagingConversations = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     kind: text("kind").$type<ConversationKind>().notNull(),
-    taskEntityId: uuid("task_entity_id"),
+    /** The record whose discussion this is. Its readers read the discussion. */
+    subjectEntityId: uuid("subject_entity_id"),
     dmKey: text("dm_key"),
     name: text("name"),
     private: boolean("private").default(true).notNull(),
@@ -43,14 +44,15 @@ export const messagingConversations = pgTable(
   },
   (table) => [
     unique("messaging_conversation_organization_unique").on(table.organizationId, table.id),
-    unique("messaging_conversation_task_unique").on(table.taskEntityId),
+    unique("messaging_conversation_subject_unique").on(table.subjectEntityId),
     foreignKey({
-      columns: [table.organizationId, table.taskEntityId],
-      foreignColumns: [tasks.organizationId, tasks.entityId],
+      name: "messaging_conversation_subject_fk",
+      columns: [table.organizationId, table.subjectEntityId],
+      foreignColumns: [entities.organizationId, entities.entityId],
     }).onDelete("cascade"),
     check(
-      "messaging_task_discussion_check",
-      sql`${table.taskEntityId} IS NULL OR (${table.kind} = 'group' AND ${table.private} AND ${table.dmKey} IS NULL)`,
+      "messaging_discussion_check",
+      sql`(${table.subjectEntityId} IS NOT NULL) = (${table.kind} = 'discussion') AND (${table.subjectEntityId} IS NULL OR (${table.private} AND ${table.dmKey} IS NULL))`,
     ),
     uniqueIndex("messaging_conversations_dm_key_unique")
       .on(table.dmKey)

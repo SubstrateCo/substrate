@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
-import { ListTodo, UserPlus, Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 
 export type HeaderMember = {
   actorId: string;
@@ -170,8 +170,9 @@ export function ConversationHeader({
   );
 }
 
-export function TaskDiscussionHeader({ taskLink }: { taskLink: ReactNode }) {
-  return <PageHeader variant="pane" title={taskLink} icon={<ListTodo aria-hidden="true" />} />;
+/** The header of a record discussion: the record's icon and a link to the record. */
+export function DiscussionHeader({ icon, link }: { icon: ReactNode; link: ReactNode }) {
+  return <PageHeader variant="pane" title={link} icon={icon} />;
 }
 
 export function ConversationSourceBar({

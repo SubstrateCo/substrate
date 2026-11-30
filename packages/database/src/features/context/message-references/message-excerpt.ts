@@ -1,19 +1,33 @@
+import {
+  isReferenceEntityKind,
+  referenceEntityKinds,
+  referenceKindOf,
+  referenceTokenPattern,
+} from "@substrate/contracts/messaging/references";
+import { recordTypes } from "@substrate/contracts/records";
+
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messagePeople, messageWorkLinks } from "./message-metadata";
 import { messagingReferencePage } from "./messaging-references";
 
-const token = /@\[(task|project|person|agent|channel|thread):([0-9a-f-]{36})\]/gi;
+const unavailableOther = {
+  person: "someone",
+  agent: "an agent",
+  channel: "a channel",
+  thread: "a thread",
+};
+const entityToken = new RegExp(`@\\[(${referenceEntityKinds.join("|")}):`, "i");
 
-const unavailable = new Map([
-  ["task", "a task"],
-  ["project", "a project"],
-  ["person", "someone"],
-  ["agent", "an agent"],
-  ["channel", "a channel"],
-  ["thread", "a thread"],
-]);
+/** The neutral words for a reference the reader cannot open, such as "a task". */
+function unavailable(text: string) {
+  const kind = referenceKindOf(text);
+  if (!kind) return "a reference";
+  if (!isReferenceEntityKind(kind)) return unavailableOther[kind];
+  const noun = recordTypes[kind].label.toLowerCase();
+  return `${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}`;
+}
 
 /**
  * One line of plain text for a list row. References become the given labels or a neutral word,
@@ -21,9 +35,9 @@ const unavailable = new Map([
  */
 export function excerptText(body: string, labels: ReadonlyMap<string, string>, length = 160) {
   const text = body
-    .replace(token, (_, kind: string, id: string) => {
+    .replace(referenceTokenPattern, (_, kind: string, id: string) => {
       const key = `${kind.toLowerCase()}:${id.toLowerCase()}`;
-      return labels.get(key) ?? unavailable.get(kind.toLowerCase()) ?? "a reference";
+      return labels.get(key) ?? unavailable(kind);
     })
     .replace(/```[^\n]*\n?/g, " ")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -54,7 +68,7 @@ export async function messageExcerpts(
   const ids = messages.map((message) => message.id);
   const bodies = messages.map((message) => message.body).join("\n");
   const labels = new Map<string, string>();
-  if (ids.length && /@\[(task|project):/i.test(bodies))
+  if (ids.length && entityToken.test(bodies))
     for (const links of (await messageWorkLinks(ctx, ids)).values())
       for (const link of links) labels.set(`${link.entityType}:${link.entityId}`, link.title);
   signal?.throwIfAborted();

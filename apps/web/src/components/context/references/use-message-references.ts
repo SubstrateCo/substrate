@@ -2,7 +2,7 @@ import type { MessageContextState } from "./message-context";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { linkedWorkLink, messageLink } from "@/lib/navigation/record-links";
+import { messageLink, recordLink } from "@/lib/navigation/record-links";
 
 export function useMessageReferences(context: MessageContextState): WorkspaceReference[] {
   const { organizationId } = useWorkspaceScope();
@@ -16,20 +16,16 @@ export function useMessageReferences(context: MessageContextState): WorkspaceRef
       link: messageLink(organizationId, reference.conversationId, reference.threadId ?? undefined),
     })),
     ...(context.data?.links ?? [])
-      .filter(
-        (link) =>
-          apps.entityEnabled(link.entityType) &&
-          (link.entityType === "task" || link.entityType === "project"),
-      )
+      .filter((link) => apps.entityEnabled(link.entityType))
       .map((link) => ({
         id: link.entityId,
-        kind: link.entityType === "task" ? ("task" as const) : ("project" as const),
+        kind: link.entityType,
         label: link.title,
         status:
           link.status && link.statusName
             ? { value: link.status, label: link.statusName }
             : undefined,
-        link: linkedWorkLink(organizationId, link),
+        link: recordLink(organizationId, link),
       })),
     ...(context.data?.people ?? []).map((person) => ({
       id: person.id,

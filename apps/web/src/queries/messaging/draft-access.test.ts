@@ -25,7 +25,7 @@ async function fail(client: QueryClient, queryKey: readonly unknown[], error: Er
 test("a list read revokes drafts for conversations it no longer has and keeps known discussions", () => {
   const client = new QueryClient();
   client.setQueryData(queryKeys.conversationList(organizationId, "discussion"), [
-    { id: "discussion", task: { title: "Launch" } },
+    { id: "discussion", kind: "discussion" },
   ]);
   const { calls } = watch(client, ["channel", "left", "discussion"]);
   client.setQueryData(queryKeys.conversationList(organizationId), [{ id: "channel" }]);

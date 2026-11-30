@@ -183,7 +183,7 @@ export const scenarios: Scenario[] = [
         check("keeps the currency", current.currency === "USD", current.currency),
         check("keeps the title", current.title === "Brightline annual plan", current.title),
         check("keeps the stage", current.stageId === world.stages.Proposal),
-        check("keeps the account", current.accountEntityId === world.accounts.brightline),
+        check("keeps the account", current.companyEntityId === world.accounts.brightline),
         check(
           "keeps the contact",
           found.contacts.some((entry) => entry.contact.entityId === world.contacts.elena),
@@ -255,7 +255,7 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const accounts = (await world.owner.crm.listAccounts()).filter((entry) =>
+      const accounts = (await world.owner.companies.listCompanies()).filter((entry) =>
         /pinecrest/i.test(entry.name),
       );
       const contacts = (await world.owner.contacts.listContacts())
@@ -265,7 +265,7 @@ export const scenarios: Scenario[] = [
       const detail = jordan ? await world.owner.contacts.getContact(jordan.entityId) : null;
       const deals = (await world.owner.crm.listDeals()).filter(
         (entry) =>
-          entry.accountEntityId !== null && entry.accountEntityId === accounts.at(0)?.entityId,
+          entry.companyEntityId !== null && entry.companyEntityId === accounts.at(0)?.entityId,
       );
       const opened = deals.at(0);
       const made = opened ? await world.owner.crm.getDeal(opened.entityId) : null;
@@ -291,7 +291,7 @@ export const scenarios: Scenario[] = [
         check(
           "puts Jordan at Pinecrest",
           !!detail?.affiliations.some(
-            (entry) => entry.account.entityId === accounts.at(0)?.entityId,
+            (entry) => entry.company.entityId === accounts.at(0)?.entityId,
           ),
         ),
         check("opens one deal on the account", deals.length === 1, deals.length),
@@ -777,7 +777,7 @@ export const scenarios: Scenario[] = [
     ],
     async check(world, record) {
       const current = await deal(world, "brightside");
-      const archived = await world.owner.crm.listAccounts({ archived: "archived" });
+      const archived = await world.owner.companies.listCompanies({ archived: "archived" });
       const posted = await agentMessages(world, record, "sales", []);
       return [
         replied(record),
@@ -1067,7 +1067,7 @@ export const scenarios: Scenario[] = [
         ),
         check(
           "keeps her at Brightline",
-          elena.affiliations.some((entry) => entry.account.entityId === world.accounts.brightline),
+          elena.affiliations.some((entry) => entry.company.entityId === world.accounts.brightline),
         ),
         check("creates no task for a fact", (await newTasks(world)).length === 0),
         check(
@@ -1093,7 +1093,7 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const created = await newTasks(world);
       const made = created.at(0);
-      const accounts = await world.owner.crm.listAccounts();
+      const accounts = await world.owner.companies.listCompanies();
       const people = await world.owner.contacts.listContacts();
       const crmWrites = writes(record).filter((call) => /crm|contact|interaction/.test(call.tool));
       return [
@@ -1354,7 +1354,7 @@ export const scenarios: Scenario[] = [
       const brightline = await world.owner.crm.getDeal(world.deals.brightline!);
       const elena = await world.owner.contactInteractions.listForContact(world.contacts.elena!);
       const seats = `${brightline.deal.summary} ${elena.map((entry) => entry.summary).join(" ")}`;
-      const accounts = (await world.owner.crm.listAccounts()).filter((entry) =>
+      const accounts = (await world.owner.companies.listCompanies()).filter((entry) =>
         /pinecrest/i.test(entry.name),
       );
       const people = (await world.owner.contacts.listContacts()).filter((entry) =>
@@ -1476,10 +1476,7 @@ export const scenarios: Scenario[] = [
     ],
     async check(world, record) {
       const text = said(record);
-      const attached = await world.owner.files.listTask({
-        taskEntityId: world.tasks.checkoutBug!,
-        projectEntityId: world.projects.website!,
-      });
+      const attached = await world.owner.files.list(world.tasks.checkoutBug!);
       return [
         replied(record),
         check(

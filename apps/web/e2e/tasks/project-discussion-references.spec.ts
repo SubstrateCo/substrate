@@ -32,5 +32,5 @@ test("project discussions show message references by name and open them", async 
     await expect(discussion.getByRole("link", { name: title, exact: true })).toBeVisible();
   await expect(discussion.getByText("[Reference]")).toHaveCount(0);
   await discussion.getByRole("link", { name: titles[1]!, exact: true }).click();
-  await expect.poll(() => new URL(user.page.url()).searchParams.get("taskId")).toBe(tasks[1]!.id);
+  await expect.poll(() => new URL(user.page.url()).searchParams.get("record")).toBe(tasks[1]!.id);
 });

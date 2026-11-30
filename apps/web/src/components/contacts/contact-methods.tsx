@@ -3,10 +3,10 @@ import type { ContactIdentifierType } from "@substrate/contracts/contacts/input"
 import { useState } from "react";
 
 import type { getContact } from "@/api/contacts/requests";
-import { formText } from "@/components/crm/form-text";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { formText } from "@/components/forms/form-text";
 import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";

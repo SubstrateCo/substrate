@@ -1,3 +1,4 @@
+import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
 import { shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -9,12 +10,14 @@ import {
 } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { effectsFor } from "../../core/effects";
+import { displayTitle } from "../../core/entities/header";
+import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
-import { taskActivity } from "../activity/schema";
+import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
 import { visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
@@ -23,9 +26,6 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
-import { projects } from "../projects/schema";
-import { taskRepository } from "../tasks/repository";
-import { tasks } from "../tasks/tasks.schema";
 import { toFeedItem } from "./feed-item";
 import { createNotificationGroups } from "./groups";
 import {
@@ -38,65 +38,18 @@ import {
   workspaceJoin,
 } from "./preferences";
 import { notificationPreferences, notificationWorkspacePreferences } from "./preferences.schema";
+import { visibleRecordTarget } from "./record-target";
 import { notifications } from "./schema";
-import { readableMessageTargets } from "./targets";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+
+function isRecordType(type: string | null): type is ContextTargetType {
+  return contextTargetTypes.some((target) => target === type);
+}
 
 export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdentity) {
   const { db } = ctx;
   const service = {
-    async activity(taskEntityId: string) {
-      await taskRepository(ctx).get(taskEntityId);
-      const events = db
-        .select({
-          id: taskActivity.id,
-          action: taskActivity.action,
-          actorName: joinedActorName(),
-          actorImage: joinedActorPicture(),
-          actorAvatar: joinedActorAvatar(),
-          actorType: actors.type,
-          createdAt: taskActivity.createdAt,
-          sourceMessageId: taskActivity.sourceMessageId,
-        })
-        .from(taskActivity)
-        .innerJoin(actors, eq(actors.entityId, taskActivity.actorEntityId))
-        .$dynamic();
-      const rows = await joinActorProfile(events, scope.organizationId)
-        .where(
-          and(
-            eq(taskActivity.organizationId, scope.organizationId),
-            eq(taskActivity.taskEntityId, taskEntityId),
-          ),
-        )
-        .orderBy(desc(taskActivity.createdAt), desc(taskActivity.id))
-        .limit(100);
-      const messages = await readableMessageTargets(db, scope, [
-        ...new Set(rows.flatMap((row) => (row.sourceMessageId ? [row.sourceMessageId] : []))),
-      ]);
-      return rows.flatMap((row) => {
-        const message = row.sourceMessageId ? messages.get(row.sourceMessageId) : undefined;
-        if (row.sourceMessageId && !message) return [];
-        return [
-          {
-            id: row.id,
-            action: row.action,
-            actorName: row.actorName,
-            actorImage: row.actorImage,
-            actorAvatar: row.actorAvatar,
-            actorType: row.actorType,
-            createdAt: row.createdAt,
-            source: message
-              ? {
-                  messageId: message.id,
-                  conversationId: message.conversationId,
-                  conversationName: message.conversationName,
-                }
-              : null,
-          },
-        ];
-      });
-    },
     async list(
       after?: string,
       {
@@ -120,9 +73,8 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         if (anchor)
           boundary = sql`(${notifications.createdAt}, ${notifications.id}) < (${anchor.at}::timestamptz, ${anchor.id}::uuid)`;
       }
-      const projectEntityId = sql`coalesce(${tasks.projectEntityId}, ${projects.entityId})`;
       const actor = alias(actors, "notice_actor");
-      const noticeProject = alias(projects, "notice_project");
+      const noticeEntity = alias(entities, "notice_entity");
       const ownParticipant = alias(messagingParticipants, "own_participant");
       const notices = db
         .select({
@@ -132,9 +84,12 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           createdAt: notifications.createdAt,
           entityId: notifications.entityId,
           messageId: notifications.messageId,
-          title: sql<string | null>`coalesce(${tasks.title}, ${projects.name})`,
-          projectEntityId: sql<string | null>`${projectEntityId}`,
-          projectName: noticeProject.name,
+          title: displayTitle(noticeEntity),
+          entityType: noticeEntity.entityType,
+          location: sql<
+            string | null
+          >`CASE WHEN ${noticeEntity.accessEntityId} <> ${noticeEntity.entityId}
+            THEN ${noticeEntity.accessEntityId} END`,
           conversationId: messagingConversations.id,
           conversationName: sql<
             string | null
@@ -157,24 +112,10 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         .leftJoin(notificationPreferences, accountJoin(scope.userId))
         .leftJoin(notificationWorkspacePreferences, workspaceJoin(scope))
         .leftJoin(
-          tasks,
+          noticeEntity,
           and(
-            eq(tasks.organizationId, notifications.organizationId),
-            eq(tasks.entityId, notifications.entityId),
-          ),
-        )
-        .leftJoin(
-          projects,
-          and(
-            eq(projects.organizationId, notifications.organizationId),
-            eq(projects.entityId, notifications.entityId),
-          ),
-        )
-        .leftJoin(
-          noticeProject,
-          and(
-            eq(noticeProject.organizationId, notifications.organizationId),
-            eq(noticeProject.entityId, projectEntityId),
+            eq(noticeEntity.organizationId, notifications.organizationId),
+            eq(noticeEntity.entityId, notifications.entityId),
           ),
         )
         .leftJoin(
@@ -194,19 +135,19 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           ),
         )
         .leftJoin(
-          taskActivity,
+          entityActivity,
           and(
             eq(notifications.kind, "assignment"),
-            eq(taskActivity.organizationId, notifications.organizationId),
-            eq(taskActivity.taskEntityId, notifications.entityId),
-            sql`${taskActivity.id}::text = ${notifications.eventKey}`,
+            eq(entityActivity.organizationId, notifications.organizationId),
+            eq(entityActivity.entityId, notifications.entityId),
+            sql`${entityActivity.id}::text = ${notifications.eventKey}`,
           ),
         )
         .leftJoin(
           actor,
           eq(
             actor.entityId,
-            sql`coalesce(${messagingMessages.authorActorEntityId}, ${taskActivity.actorEntityId})`,
+            sql`coalesce(${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId})`,
           ),
         )
         .$dynamic();
@@ -219,7 +160,10 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             ids ? inArray(notifications.id, ids) : undefined,
             boundary,
             or(
-              and(isNotNull(notifications.entityId), ctx.readable(notifications.entityId)),
+              and(
+                isNotNull(notifications.entityId),
+                visibleRecordTarget(ctx, notifications.entityId),
+              ),
               and(
                 isNull(notifications.entityId),
                 isNotNull(messagingConversations.id),
@@ -247,8 +191,8 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       return rows.flatMap(
         ({
           title,
-          projectEntityId,
-          projectName,
+          entityType,
+          location,
           conversationName,
           conversationKind,
           conversationPrivate,
@@ -267,10 +211,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
               account,
               now,
             }),
-            work:
-              title !== null && projectEntityId !== null
-                ? { title, projectEntityId, projectName: projectName ?? title }
-                : null,
+            work: isRecordType(entityType) ? { title, entityType, location } : null,
             conversation:
               row.conversationId && conversationName && conversationKind
                 ? {
@@ -332,8 +273,6 @@ export function createFeedService(db: DatabaseExecutor, scope: SessionIdentity) 
     return work(createFeedRepository(context, scope));
   };
   return {
-    activity: (...args: Parameters<Repository["activity"]>) =>
-      run((repo) => repo.activity(...args)),
     list: (...args: Parameters<Repository["list"]>) => run((repo) => repo.list(...args)),
     markAllRead: () => run((repo) => repo.markAllRead()),
     markRead: (...args: Parameters<Repository["markRead"]>) =>

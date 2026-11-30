@@ -1,12 +1,15 @@
+import type { OptionalAppId } from "@substrate/contracts/apps";
+import { recordTypes } from "@substrate/contracts/records";
+
 import type { Notification } from "./notification-item";
-import { messageLink, workLink } from "@/lib/navigation/record-links";
+import { messageLink, recordLink } from "@/lib/navigation/record-links";
 import type { NotificationEvent, NotificationGroup } from "@/queries/context/notification-groups";
 
 export function showsNotification(
-  item: Pick<NotificationEvent | NotificationGroup, "projectEntityId" | "kind">,
-  tasksEnabled: boolean,
+  item: Pick<NotificationEvent | NotificationGroup, "entityType">,
+  enabled: (app: OptionalAppId) => boolean,
 ) {
-  return tasksEnabled || (!item.projectEntityId && item.kind !== "assignment");
+  return !item.entityType || recordTypes[item.entityType].apps.every(enabled);
 }
 
 export function notificationPresentation(
@@ -18,6 +21,10 @@ export function notificationPresentation(
     read: "unreadCount" in item ? item.unreadCount === 0 : !!item.readAt,
     link: item.conversationId
       ? messageLink(organizationId, item.conversationId, item.messageId!)
-      : workLink(organizationId, item.projectEntityId!, item.entityId!),
+      : recordLink(organizationId, {
+          entityType: item.entityType!,
+          entityId: item.entityId!,
+          location: item.location,
+        }),
   };
 }

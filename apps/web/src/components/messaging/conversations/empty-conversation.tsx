@@ -1,3 +1,5 @@
+import { recordTypes } from "@substrate/contracts/records";
+
 import { ContentNotice } from "@/components/feedback/content-notice";
 import {
   conversationLabel,
@@ -7,8 +9,9 @@ import {
 
 export function EmptyConversation({ conversation }: { conversation: Conversation }) {
   const title = conversationName(conversation);
+  const { subject } = conversation;
   let emptyTitle = `Your conversation with ${title}`;
-  if (conversation.task) emptyTitle = "Task discussion";
+  if (subject) emptyTitle = `${recordTypes[subject.entityType].label} discussion`;
   else if (conversation.kind === "channel")
     emptyTitle = `Welcome to ${conversationLabel({ kind: "channel", private: conversation.private, name: title })}`;
   return (
@@ -16,7 +19,7 @@ export function EmptyConversation({ conversation }: { conversation: Conversation
       <ContentNotice
         title={emptyTitle}
         description={
-          conversation.task ? "No messages yet." : "No messages yet. Send the first message below."
+          subject ? "No messages yet." : "No messages yet. Send the first message below."
         }
       />
     </div>

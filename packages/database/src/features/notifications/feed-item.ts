@@ -1,5 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import { recordTypes } from "@substrate/contracts/records";
 
 export interface FeedRow {
   id: string;
@@ -8,8 +10,8 @@ export interface FeedRow {
   createdAt: Date;
   entityId: string | null;
   messageId: string | null;
-  /** Set when the work target is readable now. */
-  work: { title: string; projectEntityId: string; projectName: string } | null;
+  /** Set when the record is readable now. */
+  work: { title: string; entityType: ContextTargetType; location: string | null } | null;
   /** Set when the message's conversation is visible now. */
   conversationId: string | null;
   /** The visible conversation, as the recipient sees it, and the message excerpt. */
@@ -48,11 +50,12 @@ export function toFeedItem(row: FeedRow) {
       ...base,
       title: row.work.title,
       entityId: row.entityId,
-      projectEntityId: row.work.projectEntityId,
+      entityType: row.work.entityType,
+      location: row.work.location,
       conversationId: null,
       messageId: null,
       threadId: null,
-      source: { kind: "project" as const, name: row.work.projectName },
+      source: { kind: "record" as const, name: recordTypes[row.work.entityType].label },
       excerpt: null,
     };
   }
@@ -67,7 +70,8 @@ export function toFeedItem(row: FeedRow) {
     ...base,
     title: titles[row.kind],
     entityId: null,
-    projectEntityId: null,
+    entityType: null,
+    location: null,
     conversationId: row.conversationId,
     messageId: row.messageId,
     threadId: row.threadId,

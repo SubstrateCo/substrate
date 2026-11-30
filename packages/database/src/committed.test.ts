@@ -49,6 +49,14 @@ test("standalone writes expose the same effects as transaction writes", async ()
   expect(created.hints).toEqual([
     {
       audience: realtimeKeys.entity(f.orgA, created.result.entityId),
+      domain: "records",
+      entityType: "project",
+      entityId: created.result.entityId,
+      location: null,
+      aspects: ["detail", "activity"],
+    },
+    {
+      audience: realtimeKeys.entity(f.orgA, created.result.entityId),
       domain: "tasks",
       projectId: created.result.entityId,
     },
@@ -68,8 +76,22 @@ test("standalone writes expose the same effects as transaction writes", async ()
     projectId: created.result.entityId,
     taskIds: [taskId],
   });
-  expect(direct.hints).toEqual([taskHint(direct.result.entityId)]);
-  expect(grouped.hints).toEqual([taskHint(grouped.result.entityId)]);
+  const detailHint = (taskId: string): RealtimeHint => ({
+    audience: realtimeKeys.entity(f.orgA, taskId),
+    domain: "records",
+    entityType: "task",
+    entityId: taskId,
+    location: created.result.entityId,
+    aspects: ["detail", "activity"],
+  });
+  expect(direct.hints).toEqual([
+    detailHint(direct.result.entityId),
+    taskHint(direct.result.entityId),
+  ]);
+  expect(grouped.hints).toEqual([
+    detailHint(grouped.result.entityId),
+    taskHint(grouped.result.entityId),
+  ]);
 });
 
 test("messaging collects send, reaction, membership and removal effects", async () => {

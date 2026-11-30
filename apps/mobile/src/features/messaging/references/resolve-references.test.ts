@@ -20,7 +20,7 @@ describe("resolve references", () => {
       context({
         // SAFETY: the resolver reads only these link fields.
         links: [
-          { entityId: "t", entityType: "task", title: "Ship", projectEntityId: "p" },
+          { entityId: "t", entityType: "task", title: "Ship", location: "p" },
         ] as MessageContext["links"],
       }),
     );

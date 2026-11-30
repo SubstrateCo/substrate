@@ -17,4 +17,5 @@ export { fileTextPage } from "./files.ts";
 export { linkKinds, linkPreview } from "./links.ts";
 export { replyResult } from "./messaging.ts";
 export { taskResult } from "./tasks.ts";
-export type { ToolDefinition } from "./shared.ts";
+export { type RecordDetail } from "./records.ts";
+export { fieldValues, type ToolDefinition, type ToolTarget } from "./shared.ts";

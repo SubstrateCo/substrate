@@ -1,10 +1,15 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
+
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
-import type { Conversation } from "@/lib/messaging/conversations";
 import { MessageCircle } from "lucide-react";
 
-export function WorkspaceEmpty({ onCreate }: { onCreate: (kind: Conversation["kind"]) => void }) {
+export function WorkspaceEmpty({
+  onCreate,
+}: {
+  onCreate: (kind: StartableConversationKind) => void;
+}) {
   const { openSearch } = useWorkspaceSearch();
   return (
     <ContentNotice

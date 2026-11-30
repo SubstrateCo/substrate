@@ -4,11 +4,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { MessageRecordEditor } from "./message-record-editor";
-import { CrmResourceFallback } from "@/components/crm/crm-resource-state";
+import { messageRecordSections } from "./message-record-kinds";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { CrmResourceFallback } from "@/components/records/record-resource-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { recordLink } from "@/lib/navigation/record-links";
+import { directoryLink } from "@/lib/navigation/record-links";
 import { useCreateCrmFromMessage } from "@/queries/context/crm-from-message";
 import { crmSettingsOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
@@ -22,7 +23,7 @@ export function MessageRecordCreator({
   onCreated,
 }: {
   messageId: string;
-  kind: "account" | "contact" | "deal";
+  kind: keyof typeof messageRecordSections;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -60,10 +61,9 @@ export function MessageRecordCreator({
         )}
       </ConfirmDialog>
     );
-  const section = { account: "accounts", contact: "contacts", deal: "deals" } as const;
   return (
     <MessageRecordEditor
-      kind={section[kind]}
+      kind={messageRecordSections[kind]}
       defaultCurrency={settings.data?.defaultCurrency}
       pending={create.isPending}
       error={create.error}
@@ -73,9 +73,9 @@ export function MessageRecordCreator({
           { messageId, requestId, draft },
           {
             onSuccess: (result) => {
-              const target = recordLink(
+              const target = directoryLink(
                 organizationId,
-                section[result.entityType],
+                messageRecordSections[result.entityType],
                 result.entityId,
               );
               toast.success(`Created ${kind} with message provenance.`, {

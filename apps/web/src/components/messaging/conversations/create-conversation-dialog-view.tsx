@@ -1,5 +1,8 @@
 import type { ConversationDraft } from "@substrate/contracts/messaging/drafts";
-import { isDirectConversation } from "@substrate/contracts/messaging/input";
+import {
+  isDirectConversation,
+  type StartableConversationKind,
+} from "@substrate/contracts/messaging/input";
 import type {
   PickedRecipient,
   PickerAgent,
@@ -24,7 +27,6 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field";
-import type { Conversation } from "@/lib/messaging/conversations";
 import { invitedRecipients } from "@/lib/people/people-picker";
 
 const copy = {
@@ -50,14 +52,14 @@ const copy = {
   },
 };
 
-const minimumRecipients: Record<Conversation["kind"], number> = {
+const minimumRecipients: Record<StartableConversationKind, number> = {
   channel: 0,
   dm: 1,
   agent_dm: 1,
   group: 2,
 };
 
-function recipientStatus(kind: Conversation["kind"], chosen: number) {
+function recipientStatus(kind: StartableConversationKind, chosen: number) {
   if (kind === "agent_dm") return "Choose your agent";
   if (kind === "dm") return "Choose a person";
   return chosen === 1 ? "Choose one more person" : "Choose at least two people";
@@ -73,7 +75,7 @@ export function CreateConversationDialog({
   pending = false,
   error,
 }: {
-  kind: Conversation["kind"];
+  kind: StartableConversationKind;
   people: readonly PickerPerson[];
   agents?: readonly PickerAgent[];
   onSubmit: (draft: ConversationDraft) => void;

@@ -1,0 +1,340 @@
+import { contextEntityTypes, contextTargetTypes } from "@substrate/contracts/context/input";
+import { realtimeKeys } from "@substrate/contracts/realtime";
+import {
+  attachmentTypes,
+  containerSharing,
+  discussionTypes,
+  recordTypes,
+} from "@substrate/contracts/records";
+
+import { commit } from "./core/effects";
+import { requireUnarchived, setArchived } from "./core/entities/archive";
+import { entities } from "./core/entities/schema";
+import { linkRepository } from "./core/links/repository";
+import { entityGrants } from "./core/permissions/schema";
+import { RepositoryContext } from "./core/repository-context";
+import { storedFiles } from "./core/storage/schema";
+import { AccessDeniedError, ValidationError } from "./errors";
+import { entityActivity } from "./features/activity/schema";
+import { recordLabels } from "./features/context/record-labels";
+import { related } from "./features/context/records/related";
+import { messageEntityReferences } from "./features/context/schema";
+import { contextSearch } from "./features/context/search";
+import { createAttachmentRepository } from "./features/files/repository";
+import { ensureDiscussion } from "./features/messaging/discussions";
+import { notifications } from "./features/notifications/schema";
+import { createFeedService } from "./features/notifications/service";
+import { setupDatabase } from "./testing/database";
+import { createAcceptedMessagingService } from "./testing/messaging";
+import {
+  assignResponsible,
+  recordFixtures,
+  type CreatedType,
+  type ResponsibleType,
+} from "./testing/records";
+import { rejection } from "./testing/rejection";
+import { expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+
+const f = setupDatabase();
+const context = (turnId?: string) =>
+  new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    userId: "alice",
+    ...(turnId && { turnId }),
+  });
+const header = async (entityId: string) =>
+  (await f.db.select().from(entities).where(eq(entities.entityId, entityId)))[0]!;
+
+// SAFETY: recordFixtures has exactly one key for each created type.
+const createdTypes = Object.keys(recordFixtures) as CreatedType[];
+// Calendar sync writes events from the provider, outside any tool call.
+const synced = new Set<CreatedType>(["calendar_event"]);
+
+for (const type of createdTypes) {
+  test(`a ${type} header change hints only its entity audience`, async () => {
+    const { entityId } = await recordFixtures[type](context());
+    const { hints } = await commit(f.db, async (tx) => {
+      const ctx = new RepositoryContext(tx, context().scope);
+      await ctx.updateHeader(entityId, { title: "Updated" });
+    });
+    expect(hints).toEqual([
+      {
+        audience: realtimeKeys.entity(f.orgA, entityId),
+        domain: "records",
+        entityType: type,
+        entityId,
+        location:
+          (await header(entityId)).accessEntityId === entityId
+            ? null
+            : (await header(entityId)).accessEntityId,
+        aspects: ["detail"],
+      },
+    ]);
+  });
+
+  test(`a ${type} keeps its title, creator and origin turn on its entity`, async () => {
+    const turnId = crypto.randomUUID();
+    const made = await recordFixtures[type](context(turnId));
+    expect(await header(made.entityId)).toMatchObject({
+      entityType: type,
+      title: made.title,
+      createdByActorEntityId: f.alice,
+      originTurnId: synced.has(type) ? null : turnId,
+    });
+    if (!contextTargetTypes.some((target) => target === type)) return;
+    const labels = await recordLabels(context(), { userId: "alice", organizationId: f.orgA }, [
+      made.entityId,
+    ]);
+    expect(labels).toMatchObject([{ id: made.entityId, type, title: made.title }]);
+  });
+}
+
+for (const type of createdTypes) {
+  test(`creating a ${type} records a created event by its creator`, async () => {
+    const made = await recordFixtures[type](context());
+    const events = await f.db
+      .select({ action: entityActivity.action, actor: entityActivity.actorEntityId })
+      .from(entityActivity)
+      .where(eq(entityActivity.entityId, made.entityId));
+    expect(events.filter((event) => event.action === "created")).toEqual([
+      { action: "created", actor: f.alice },
+    ]);
+  });
+}
+
+test("records made outside an agent turn name no turn", async () => {
+  const made = await recordFixtures.project(context());
+  expect((await header(made.entityId)).originTurnId).toBeNull();
+});
+
+for (const type of createdTypes.filter((value) => recordTypes[value].archive)) {
+  test(`archiving a ${type} records who archived it and blocks edits until restore`, async () => {
+    const ctx = context();
+    const { entityId } = await recordFixtures[type](ctx);
+    expect(await setArchived(ctx, await ctx.requireAccess(entityId, "edit"), true)).toBe(true);
+    expect(await header(entityId)).toMatchObject({
+      archivedAt: expect.any(Date),
+      archivedByActorEntityId: f.alice,
+    });
+    const archived = await ctx.requireAccess(entityId, "edit");
+    expect(() => requireUnarchived(archived.entity)).toThrow(ValidationError);
+    expect(await setArchived(ctx, archived, true)).toBe(false);
+    expect(await setArchived(ctx, archived, false)).toBe(true);
+    expect(await header(entityId)).toMatchObject({
+      archivedAt: null,
+      archivedByActorEntityId: null,
+    });
+    requireUnarchived((await ctx.requireAccess(entityId, "edit")).entity);
+  });
+}
+
+test("records whose type does not archive cannot be archived", async () => {
+  const ctx = context();
+  const type = createdTypes.find((value) => !recordTypes[value].archive)!;
+  const { entityId } = await recordFixtures[type](ctx);
+  expect(
+    await setArchived(ctx, await ctx.requireAccess(entityId, "edit"), true).catch(
+      (error: Error) => error,
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await header(entityId)).archivedAt).toBeNull();
+});
+
+const identity = { userId: "alice", organizationId: f.orgA };
+for (const type of contextEntityTypes) {
+  test(`a ${type} is found by its name`, async () => {
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    // A record without a title is found by the label views show for it.
+    const query = made.title || made.entityId.slice(-8);
+    const found = await contextSearch(ctx, identity, { query, kind: type });
+    expect(found.map((row) => row.id)).toContain(made.entityId);
+  });
+
+  test(`a linked ${type} shows in the related records of both ends`, async () => {
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const other = await recordFixtures.contact(ctx);
+    await linkRepository(ctx).create({ entityId: made.entityId, otherEntityId: other.entityId });
+    const links = async (entityId: string) =>
+      (await related(ctx, identity, entityId, { group: "links" })).links!.items;
+    expect(await links(made.entityId)).toMatchObject([
+      { entityId: other.entityId, entityType: "contact", relation: "related_to" },
+    ]);
+    expect(await links(other.entityId)).toMatchObject([
+      { entityId: made.entityId, entityType: type, relation: "related_to" },
+    ]);
+  });
+
+  test(`mentioning a ${type} in a message stores a mention and shows the message on it`, async () => {
+    await f.verifyEmails();
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const chat = createAcceptedMessagingService(f.db, identity);
+    const channel = await chat.createConversation({ kind: "channel", name: `${type} talk` });
+    const message = await chat.sendMessage(channel.id, `See @[${type}:${made.entityId}]`);
+    expect(
+      await f.db
+        .select({ entityId: messageEntityReferences.entityId })
+        .from(messageEntityReferences)
+        .where(
+          and(
+            eq(messageEntityReferences.messageId, message.id),
+            eq(messageEntityReferences.purpose, "mention"),
+          ),
+        ),
+    ).toEqual([{ entityId: made.entityId }]);
+    const messages = (await related(ctx, identity, made.entityId, { group: "messages" })).messages!;
+    expect(messages.items).toMatchObject([{ messageId: message.id, purpose: "mention" }]);
+  });
+}
+
+const outsider = { userId: "outsider", organizationId: f.orgB };
+const bob = { userId: "bob", organizationId: f.orgA };
+/** Same-organization people without a grant read only workspace-wide records. */
+const grantsOnly = (type: CreatedType) => containerSharing(type) === "grants";
+
+for (const type of discussionTypes) {
+  test(`a ${type} opens one discussion that its readers read and its commenters post in`, async () => {
+    await f.verifyEmails();
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const id = await ensureDiscussion(ctx, made.entityId);
+    expect(await ensureDiscussion(ctx, made.entityId)).toBe(id);
+    const chat = createAcceptedMessagingService(f.db, identity);
+    const sent = await chat.sendMessage(id, "Notes for the record");
+    expect((await chat.listMessages(id)).map((message) => message.id)).toEqual([sent.id]);
+    expect(
+      (await related(ctx, identity, made.entityId, { group: "messages" })).messages!.items,
+    ).toMatchObject([{ messageId: sent.id, purpose: "discussion" }]);
+    const strangers = grantsOnly(type) ? [outsider, bob] : [outsider];
+    for (const stranger of strangers) {
+      const theirs = createAcceptedMessagingService(f.db, stranger);
+      expect(await rejection(theirs.listMessages(id))).toBeInstanceOf(AccessDeniedError);
+      expect(await rejection(theirs.sendMessage(id, "Let me in"))).toBeInstanceOf(
+        AccessDeniedError,
+      );
+    }
+  });
+}
+
+for (const type of createdTypes.filter((value) => !recordTypes[value].discuss)) {
+  test(`a ${type} has no discussion of its own`, async () => {
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    expect(await rejection(ensureDiscussion(ctx, made.entityId))).toBeInstanceOf(AccessDeniedError);
+  });
+}
+
+async function uploaded() {
+  const [file] = await f.db
+    .insert(storedFiles)
+    .values({
+      id: crypto.randomUUID(),
+      organizationId: f.orgA,
+      uploadedBy: "alice",
+      purpose: "file",
+      filename: "notes.txt",
+      contentType: "text/plain",
+      size: 5,
+      objectKey: crypto.randomUUID(),
+      sha256: "a".repeat(64),
+    })
+    .returning();
+  return file!;
+}
+
+const filesOf = (scope: { userId: string; organizationId: string }, actorEntityId: string) =>
+  createAttachmentRepository(new RepositoryContext(f.db, { ...scope, actorEntityId }));
+
+for (const type of attachmentTypes) {
+  test(`a ${type} takes files that its readers open and strangers cannot`, async () => {
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const file = await uploaded();
+    const files = createAttachmentRepository(ctx);
+    await files.add(made.entityId, [file.id]);
+    const [attachment] = await files.list(made.entityId);
+    expect(attachment).toMatchObject({ fileId: file.id, filename: "notes.txt" });
+    expect((await files.content(made.entityId, attachment!.id)).id).toBe(file.id);
+    const strangers = [
+      filesOf(outsider, f.outsider),
+      ...(grantsOnly(type) ? [filesOf(bob, f.bob)] : []),
+    ];
+    for (const theirs of strangers) {
+      expect(await rejection(theirs.list(made.entityId))).toBeInstanceOf(AccessDeniedError);
+      expect(await rejection(theirs.content(made.entityId, attachment!.id))).toBeInstanceOf(
+        AccessDeniedError,
+      );
+    }
+  });
+}
+
+for (const type of createdTypes.filter((value) => !recordTypes[value].attach)) {
+  test(`a ${type} takes no files of its own`, async () => {
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const file = await uploaded();
+    expect(
+      await rejection(createAttachmentRepository(ctx).add(made.entityId, [file.id])),
+    ).toBeInstanceOf(AccessDeniedError);
+  });
+}
+
+// SAFETY: assignResponsible has exactly one key for each type with a responsible role.
+for (const type of Object.keys(assignResponsible) as ResponsibleType[]) {
+  test(`assigning a ${type}'s ${recordTypes[type].responsible.label.toLowerCase()} sets the responsible actor`, async () => {
+    const ctx = context();
+    const { entityId } = await recordFixtures[type](ctx);
+    await f.verifyEmails();
+    await f.db
+      .insert(entityGrants)
+      .values({
+        organizationId: f.orgA,
+        entityId: (await header(entityId)).accessEntityId,
+        actorEntityId: f.bob,
+        level: "edit",
+      })
+      .onConflictDoNothing();
+    await assignResponsible[type](ctx, entityId, f.bob);
+    expect((await header(entityId)).responsibleActorEntityId).toBe(f.bob);
+    const notices = await f.db
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.entityId, entityId),
+          eq(notifications.recipientActorEntityId, f.bob),
+          eq(notifications.kind, "assignment"),
+        ),
+      );
+    expect(notices).toHaveLength(1);
+    const feed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
+    expect(await feed.list()).toContainEqual(
+      expect.objectContaining({
+        id: notices[0]!.id,
+        entityId,
+        entityType: type,
+        title: (await header(entityId)).title,
+      }),
+    );
+    expect(await feed.hasUnread()).toBe(true);
+    expect((await feed.groups({ filter: "unread", limit: 20 })).items).toContainEqual(
+      expect.objectContaining({ entityId, entityType: type, unreadCount: 1 }),
+    );
+  });
+  test(`assigning a ${type} to yourself sends no assignment notification`, async () => {
+    await f.verifyEmails();
+    const ctx = context();
+    const { entityId } = await recordFixtures[type](ctx);
+    await assignResponsible[type](ctx, entityId, f.alice);
+    expect(
+      await f.db
+        .select()
+        .from(notifications)
+        .where(and(eq(notifications.entityId, entityId), eq(notifications.kind, "assignment"))),
+    ).toEqual([]);
+  });
+}

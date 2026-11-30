@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 
 test.each([
   { section: "person", kind: "contact" },
-  { section: "account", kind: "account" },
+  { section: "company", kind: "company" },
 ])("an interaction $section profile opens the correct CRM record", ({ section, kind }) => {
   const route = mobileRouteFromUrl(
     `/interactions?workspaceId=org-one&section=${section}&profileId=customer-one`,

@@ -1,12 +1,16 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
+import {
+  contactInteractions,
+  interactionParticipants,
+} from "../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers, contacts } from "../../core/contacts/schema";
+import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import { enableCalendar, insertCalendar, insertMeeting } from "../../testing/calendar-completion";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { recordActivityEvents } from "../activity/record-activity.schema";
+import { entityActivity } from "../activity/schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";
 import { calendarEvents, calendars } from "./schema";
 import { expect, test } from "bun:test";
@@ -43,7 +47,14 @@ async function contactWithEmail(
   return result.entityId;
 }
 
-test("an ended meeting creates interactions for an existing and a new contact", async () => {
+const participantsOf = async () =>
+  (
+    await f.db
+      .select({ contact: interactionParticipants.contactEntityId })
+      .from(interactionParticipants)
+  ).map((row) => row.contact);
+
+test("an ended meeting creates one interaction with an existing and a new contact", async () => {
   await enableCalendar(f);
   const calendar = await insertCalendar(f);
   const known = await contactWithEmail("Known Client", "known@client.com");
@@ -62,8 +73,8 @@ test("an ended meeting creates interactions for an existing and a new contact", 
 
   expect(result.createdContactEntityIds).toHaveLength(1);
   const created = result.createdContactEntityIds[0]!;
-  const [newContact] = await f.db.select().from(contacts).where(eq(contacts.entityId, created));
-  expect(newContact).toMatchObject({ organizationId: f.orgA, displayName: "New Person" });
+  const [newContact] = await f.db.select().from(entities).where(eq(entities.entityId, created));
+  expect(newContact).toMatchObject({ organizationId: f.orgA, title: "New Person" });
   expect(
     await f.db
       .select({
@@ -74,36 +85,37 @@ test("an ended meeting creates interactions for an existing and a new contact", 
       .from(contactIdentifiers)
       .where(eq(contactIdentifiers.contactEntityId, created)),
   ).toEqual([
-    { value: "New.Person@Example.com", normalizedValue: "New.Person@example.com", isPrimary: true },
+    { value: "New.Person@Example.com", normalizedValue: "new.person@example.com", isPrimary: true },
   ]);
 
   const interactions = await f.db.select().from(contactInteractions);
-  expect(interactions.map((row) => row.entityId).sort()).toEqual(
-    [...result.interactionEntityIds].sort(),
-  );
-  expect(interactions.map((row) => row.contactEntityId).sort()).toEqual([known, created].sort());
-  for (const interaction of interactions)
-    expect(interaction).toMatchObject({
+  expect(interactions.map((row) => row.entityId)).toEqual(result.interactionEntityIds);
+  expect(interactions).toEqual([
+    expect.objectContaining({
       kind: "meeting",
       occurredAt: new Date("2026-11-10T10:00:00Z"),
       endedAt: new Date("2026-11-10T10:30:00Z"),
       summary: "Quarterly review",
       origin: "calendar_event",
       createdByActorEntityId: f.alice,
-    });
+    }),
+  ]);
+  expect((await participantsOf()).sort()).toEqual([known, created].sort());
 
   const links = await f.db.select().from(entityLinks);
-  expect(links).toHaveLength(2);
-  for (const link of links) {
-    expect(link).toMatchObject({ relationType: "related_to", createdByActorEntityId: f.alice });
-    expect([link.sourceEntityId, link.targetEntityId]).toContain(meeting);
-    expect(link.sourceEntityId < link.targetEntityId).toBe(true);
-  }
+  expect(links).toEqual([
+    expect.objectContaining({
+      relationType: "created_from",
+      sourceEntityId: result.interactionEntityIds[0],
+      targetEntityId: meeting,
+      createdByActorEntityId: f.alice,
+    }),
+  ]);
 
   const activity = await f.db
-    .select({ entityId: recordActivityEvents.entityId, action: recordActivityEvents.action })
-    .from(recordActivityEvents)
-    .where(eq(recordActivityEvents.actorEntityId, f.alice));
+    .select({ entityId: entityActivity.entityId, action: entityActivity.action })
+    .from(entityActivity)
+    .where(eq(entityActivity.actorEntityId, f.alice));
   expect(activity).toEqual(
     expect.arrayContaining([
       { entityId: created, action: "created" },
@@ -114,17 +126,85 @@ test("an ended meeting creates interactions for an existing and a new contact", 
   for (const contact of [known, created])
     expect(hints).toContainEqual({
       audience: realtimeKeys.entity(f.orgA, contact),
-      domain: "context",
+      domain: "records",
+      entityId: contact,
+      entityType: "contact",
+      location: null,
+      aspects: ["detail", "activity", "related"],
     });
   expect(await recordedAt(meeting)).toEqual(now);
+});
+
+test("a meeting with five outside people is one interaction with five participants", async () => {
+  await enableCalendar(f);
+  const known = await contactWithEmail("Known Client", "host@client.com");
+  const meeting = await insertMeeting(f, await insertCalendar(f), {
+    attendees: [
+      { email: "host@client.com", isOrganizer: true },
+      ...["one", "two", "three", "four"].map((name) => ({ email: `${name}@client.com` })),
+    ],
+  });
+  const { result } = await record(meeting);
+
+  expect(result.interactionEntityIds).toHaveLength(1);
+  expect(result.createdContactEntityIds).toHaveLength(4);
+  const participants = await f.db
+    .select({
+      interaction: interactionParticipants.interactionEntityId,
+      contact: interactionParticipants.contactEntityId,
+      role: interactionParticipants.role,
+      occurredAt: interactionParticipants.occurredAt,
+    })
+    .from(interactionParticipants);
+  expect(participants).toHaveLength(5);
+  for (const participant of participants)
+    expect(participant).toMatchObject({
+      interaction: result.interactionEntityIds[0],
+      role: participant.contact === known ? "organizer" : "participant",
+      occurredAt: new Date("2026-11-10T10:00:00Z"),
+    });
+  const created = await f.db
+    .select({ entityId: entityActivity.entityId })
+    .from(entityActivity)
+    .where(eq(entityActivity.action, "interaction_created"));
+  expect(created.map((row) => row.entityId).sort()).toEqual(
+    [known, ...result.createdContactEntityIds].sort(),
+  );
+});
+
+test("another synced copy of a meeting adds its people to the one interaction", async () => {
+  await enableCalendar(f);
+  const calendar = await insertCalendar(f);
+  const shared = { icalUid: "uid-1@client.com", startsAt: new Date("2026-11-10T10:00:00Z") };
+  const first = await insertMeeting(f, calendar, {
+    ...shared,
+    attendees: [{ email: "one@client.com" }],
+  });
+  const second = await insertMeeting(f, calendar, {
+    ...shared,
+    attendees: [{ email: "one@client.com" }, { email: "two@client.com" }],
+  });
+  const [interaction] = (await record(first)).result.interactionEntityIds;
+  expect((await record(second)).result.interactionEntityIds).toEqual([]);
+
+  expect(await f.db.select().from(contactInteractions)).toHaveLength(1);
+  expect(await participantsOf()).toHaveLength(2);
+  const links = await f.db.select().from(entityLinks);
+  expect(links).toHaveLength(2);
+  expect(links.map((link) => [link.sourceEntityId, link.targetEntityId])).toEqual(
+    expect.arrayContaining([
+      [interaction!, first],
+      [interaction!, second],
+    ]),
+  );
 });
 
 const contactName = async (entityId: string) =>
   (
     await f.db
-      .select({ name: contacts.displayName })
-      .from(contacts)
-      .where(eq(contacts.entityId, entityId))
+      .select({ name: entities.title })
+      .from(entities)
+      .where(eq(entities.entityId, entityId))
   )[0]!.name;
 
 test("a new contact without a display name is named from its email", async () => {
@@ -164,15 +244,19 @@ test("an auto-named contact takes the display name, or the derived name, as the 
   expect(await contactName(derived)).toBe("Wren Halvorsen");
   expect(await contactName(role)).toBe("team@client.com");
   const updates = await f.db
-    .select({ entityId: recordActivityEvents.entityId, actor: recordActivityEvents.actorEntityId })
-    .from(recordActivityEvents)
-    .where(eq(recordActivityEvents.action, "updated"));
+    .select({ entityId: entityActivity.entityId, actor: entityActivity.actorEntityId })
+    .from(entityActivity)
+    .where(eq(entityActivity.action, "updated"));
   expect(updates.sort((a, b) => a.entityId.localeCompare(b.entityId))).toEqual(
     [byEmail, derived].sort().map((entityId) => ({ entityId, actor: f.alice })),
   );
   expect(hints).toContainEqual({
     audience: realtimeKeys.entity(f.orgA, byEmail),
-    domain: "context",
+    domain: "records",
+    entityId: byEmail,
+    entityType: "contact",
+    location: null,
+    aspects: ["detail", "activity", "related"],
   });
 });
 
@@ -218,10 +302,10 @@ test("the owner, rooms, decliners, and verified members are not recorded", async
   const { result } = await record(meeting);
   const recorded = await f.db
     .select({ email: contactIdentifiers.value })
-    .from(contactInteractions)
+    .from(interactionParticipants)
     .innerJoin(
       contactIdentifiers,
-      eq(contactIdentifiers.contactEntityId, contactInteractions.contactEntityId),
+      eq(contactIdentifiers.contactEntityId, interactionParticipants.contactEntityId),
     );
   expect(recorded).toEqual([{ email: "outside@example.com" }]);
   expect(result.createdContactEntityIds).toHaveLength(1);
@@ -330,9 +414,19 @@ test("the oldest contact with the email is used", async () => {
     attendees: [{ email: "twin@client.com" }],
   });
   await record(meeting);
-  expect(
-    await f.db.select({ contact: contactInteractions.contactEntityId }).from(contactInteractions),
-  ).toEqual([{ contact: older }]);
+  expect(await participantsOf()).toEqual([older]);
+});
+
+test("an email that differs only in case matches the existing contact", async () => {
+  await enableCalendar(f);
+  const known = await contactWithEmail("John", "John@acme.com");
+  const meeting = await insertMeeting(f, await insertCalendar(f), {
+    attendees: [{ email: "john@acme.com" }],
+  });
+  const { result } = await record(meeting);
+  expect(result.createdContactEntityIds).toEqual([]);
+  expect(await f.db.select({ id: contacts.entityId }).from(contacts)).toEqual([{ id: known }]);
+  expect(await participantsOf()).toEqual([known]);
 });
 
 test("a contact with the same email in another organization is not used", async () => {
@@ -345,10 +439,8 @@ test("a contact with the same email in another organization is not used", async 
   expect(result.createdContactEntityIds).toHaveLength(1);
   expect(result.createdContactEntityIds).not.toContain(foreign);
   const [interaction] = await f.db.select().from(contactInteractions);
-  expect(interaction).toMatchObject({
-    organizationId: f.orgA,
-    contactEntityId: result.createdContactEntityIds[0],
-  });
+  expect(interaction).toMatchObject({ organizationId: f.orgA });
+  expect(await participantsOf()).toEqual(result.createdContactEntityIds);
 });
 
 test("colleagues read the interaction but not the meeting or its link", async () => {

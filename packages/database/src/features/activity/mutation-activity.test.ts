@@ -4,37 +4,30 @@ import { RepositoryContext } from "../../core/repository-context";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { listRecordActivity } from "./record-activity";
-import { recordActivityEvents } from "./record-activity.schema";
+import { listActivity } from "./activity";
+import { entityActivity } from "./schema";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 const activity = (id: string) =>
-  listRecordActivity(
-    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
-    id,
-  );
-test("account activity records real changes once and stores field names, not snapshots", async () => {
+  listActivity(new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }), id);
+test("company activity records real changes once and stores field names, not snapshots", async () => {
   const a = f.forActor(f.alice);
   const input = { name: "Business", requestId: crypto.randomUUID() };
-  const account = await a.crm.createAccount(input);
-  await a.crm.createAccount(input);
-  await a.crm.updateAccount(account.entityId, { name: "Business" });
+  const account = await a.companies.createCompany(input);
+  await a.companies.createCompany(input);
+  await a.companies.updateCompany(account.entityId, { name: "Business" });
   expect((await activity(account.entityId)).items.map((row) => row.action)).toEqual(["created"]);
-  await a.crm.updateAccount(account.entityId, {
+  await a.companies.updateCompany(account.entityId, {
     name: "Business",
     summary: "Confidential summary content",
   });
-  await a.crm.archive(account.entityId, true);
-  await a.crm.archive(account.entityId, true);
-  await a.crm.archive(account.entityId, false);
-  await a.crm.archive(account.entityId, false);
-  await a.crm.share(account.entityId, f.bob, "view");
-  await a.crm.share(account.entityId, f.bob, "view");
-  await a.crm.revoke(account.entityId, f.bob);
-  await a.crm.revoke(account.entityId, f.bob);
+  await a.companies.archiveCompany(account.entityId, true);
+  await a.companies.archiveCompany(account.entityId, true);
+  await a.companies.archiveCompany(account.entityId, false);
+  await a.companies.archiveCompany(account.entityId, false);
   const rows = (await activity(account.entityId)).items;
-  for (const action of ["created", "updated", "archived", "restored", "shared", "unshared"])
+  for (const action of ["created", "updated", "archived", "restored"])
     expect(rows.filter((row) => row.action === action)).toHaveLength(1);
   expect(rows.find((row) => row.action === "updated")?.changedFields).toEqual(["summary"]);
   expect(JSON.stringify(rows)).not.toContain("Confidential summary content");
@@ -42,11 +35,11 @@ test("account activity records real changes once and stores field names, not sna
 
 test("deal activity omits same-state transitions and request replays", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await a.companies.createCompany({ name: "Business" });
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
   await a.crm.transitionDeal(deal.entityId, {
@@ -87,12 +80,12 @@ test("deal activity omits same-state transitions and request replays", async () 
 test("a caller rollback removes CRM activity with the record", async () => {
   await rejection(
     f.forActor(f.alice).transaction(async (repos) => {
-      await repos.crm.createAccount({ name: "Rolled back" });
+      await repos.companies.createCompany({ name: "Rolled back" });
       throw new Error("abort");
     }),
   );
-  expect(await f.db.select().from(recordActivityEvents)).toEqual([]);
-  expect(await f.forActor(f.alice).crm.listAccounts()).toEqual([]);
+  expect(await f.db.select().from(entityActivity)).toEqual([]);
+  expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
 });
 
 test("contact detail and interaction wrappers record changes without duplicate no-ops", async () => {
@@ -109,7 +102,7 @@ test("contact detail and interaction wrappers record changes without duplicate n
   if (!("id" in identifier)) throw new Error("Expected an identifier result.");
   await a.contacts.mutateContactDetail({ ...input, action: "updateIdentifier", id: identifier.id });
   const interaction = await a.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     summary: "Called customer",
     occurredAt: new Date(),
@@ -130,7 +123,7 @@ test("contact detail and interaction wrappers record changes without duplicate n
   expect(
     (await activity(contact.entityId)).items.filter((row) => row.action === "interaction_deleted"),
   ).toHaveLength(1);
-  expect(JSON.stringify(await f.db.select().from(recordActivityEvents))).not.toContain(
+  expect(JSON.stringify(await f.db.select().from(entityActivity))).not.toContain(
     "buyer@example.com",
   );
 });
@@ -140,7 +133,7 @@ test("publication and follow-up request retries append only one event, with inde
   const contact = await repos.contacts.createContact({ displayName: "Customer" });
   const alice = await f.forSession("alice");
   const input = {
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "message" as const,
     summary: "Approved summary",
     occurredAt: new Date().toISOString(),
@@ -161,7 +154,7 @@ test("publication and follow-up request retries append only one event, with inde
   const rows = (await activity(contact.entityId)).items;
   expect(rows.filter((row) => row.action === "interaction_created")).toHaveLength(1);
   expect(rows.filter((row) => row.action === "follow_up_created")).toHaveLength(1);
-  const bob = await listRecordActivity(
+  const bob = await listActivity(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
     contact.entityId,
   );
@@ -172,14 +165,20 @@ test("publication and follow-up request retries append only one event, with inde
 
 test("a non-admin can revoke their own grant without losing the committed activity", async () => {
   const b = f.forActor(f.bob);
-  const account = await b.crm.createAccount({ name: "Business" });
-  await b.crm.share(account.entityId, f.alice, "owner");
-  await b.crm.revoke(account.entityId, f.bob);
-  expect(await rejection(b.crm.getAccount(account.entityId))).toMatchObject({
+  const contact = await b.contacts.createContact({ displayName: "Buyer" });
+  const [stage] = await b.crm.ensurePipeline();
+  const deal = await b.crm.createDeal({
+    title: "Business",
+    contactEntityIds: [contact.entityId],
+    stageId: stage!.id,
+  });
+  await b.crm.share(deal.entityId, f.alice, "owner");
+  await b.crm.revoke(deal.entityId, f.bob);
+  expect(await rejection(b.crm.getDeal(deal.entityId))).toMatchObject({
     name: "AccessDeniedError",
   });
-  const event = (await activity(account.entityId)).items.find((row) => row.action === "unshared");
-  expect(event?.actor).toEqual({ type: "human", displayName: "Bob" });
+  const event = (await activity(deal.entityId)).items.find((row) => row.action === "unshared");
+  expect(event?.actor).toEqual({ type: "human", displayName: "Bob", image: null });
 });
 
 test("contact profile, detail and interaction mutations publish data-less committed contact hints", async () => {
@@ -188,10 +187,14 @@ test("contact profile, detail and interaction mutations publish data-less commit
     repos.contacts.createContact({ displayName: "Customer" }),
   );
   const contact = created.result;
-  const expected = {
+  const expected = expect.objectContaining({
     audience: realtimeKeys.entity(f.orgA, contact.entityId),
-    domain: "context",
-  } as const;
+    domain: "records",
+    entityType: "contact",
+    entityId: contact.entityId,
+    location: null,
+    aspects: expect.arrayContaining(["detail"]),
+  });
   expect(created.hints).toContainEqual(expected);
   const profile = await a.transaction((repos) =>
     repos.contacts.updateContact(contact.entityId, { notes: "Private CRM note" }),
@@ -208,7 +211,7 @@ test("contact profile, detail and interaction mutations publish data-less commit
   expect(detail.hints).toContainEqual(expected);
   const interaction = await a.transaction((repos) =>
     repos.contactInteractions.createInteraction({
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       summary: "Private call summary",
       kind: "call",
       occurredAt: new Date(),

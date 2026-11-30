@@ -8,13 +8,12 @@ import { joinActorAccount, joinedActorName } from "../../core/actors/joined-prof
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { entities } from "../../core/entities/schema";
-import { entityLinks } from "../../core/links/schema";
 import { member } from "../../core/organizations/schema";
-import { readableFromCte, withVisibility } from "../../core/permissions/visibility";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
-import { searchDocument, trigramKey } from "../../core/search/indexing";
+import { searchDocument } from "../../core/search/indexing";
+import { containsText, matchesWords, matchRank, wordPrefixQuery } from "../../core/search/matching";
+import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import {
   approvedParticipant,
@@ -29,14 +28,10 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
-import { inArchivedProject } from "../projects/archive";
-import { projects } from "../projects/schema";
-import { dataTables, tableRows } from "../tables/schema";
-import { tasks } from "../tasks/tasks.schema";
-import { requireWork } from "./access";
-import { crmContextTargets, crmContextTypes } from "./crm-targets";
 import { messageExcerpts } from "./message-references/message-excerpt";
 import { bodyMessagingReferences } from "./message-references/messaging-references";
+import { relatedIds, requireRelatedAnchor } from "./records/related";
+import { searchableTypes, searchRecords } from "./records/search";
 import { messageEntityReferences } from "./schema";
 import {
   and,
@@ -60,11 +55,10 @@ interface SearchResult {
   kind: Exclude<ContextSearchKind, "all">;
   title: string;
   image?: string | null;
-  projectEntityId?: string;
-  contactEntityId?: string;
-  projectName?: string;
-  tableEntityId?: string;
-  tableName?: string;
+  /** The container of a child record, such as a task's project, and its title. */
+  location?: string;
+  locationTitle?: string;
+  archived?: boolean;
   status?: TaskStatus;
   conversationId?: string;
   threadId?: string | null;
@@ -101,35 +95,6 @@ function joinMessageConversationAndAuthor<T extends PgSelectQueryBuilder>(query:
       )
       .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId)),
   );
-}
-
-// Case-insensitive substring match for short fields such as names and titles. Three or more
-// characters can use the trigram index on lower(column); shorter queries scan.
-export function containsText(column: SQLWrapper, query: string) {
-  if (query.length < 3) return sql`strpos(${trigramKey(column)}, lower(${query})) > 0`;
-  const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
-  return sql`${trigramKey(column)} LIKE lower(${pattern})`;
-}
-
-function matchRank(column: SQLWrapper, query: string) {
-  const key = trigramKey(column);
-  return sql<number>`(CASE WHEN ${key} = lower(${query}) THEN 0
-    WHEN starts_with(${key}, lower(${query})) THEN 1
-    WHEN strpos(' ' || ${key}, ' ' || lower(${query})) > 0 THEN 2
-    ELSE 3 END)`;
-}
-
-export function wordPrefixQuery(query: string) {
-  return sql`(
-    SELECT string_agg('''' || replace(replace(lexeme, '\\', '\\\\'), '''', '''''') || ''':*', ' & ')::tsquery
-    FROM (
-      SELECT lexeme FROM unnest(${searchDocument(sql`${query}::text`)}) ORDER BY positions[1] LIMIT 16
-    ) AS query_words
-  )`;
-}
-
-export function matchesWords(document: SQL, words: SQL) {
-  return sql`${document} @@ ${words}`;
 }
 
 export async function contextSearch(
@@ -174,10 +139,11 @@ export async function contextSearch(
     signal?.throwIfAborted();
     if (!source) return [];
   }
+
   let anchorKind: "entity" | "message" | "conversation" | undefined;
   let anchorConversationId: string | undefined;
-  let anchorProjectId: string | undefined;
   let anchorReferences: ReturnType<typeof bodyMessagingReferences> = [];
+  let relatedEntities: SQL | undefined;
   const anchorId = input.relatedToEntityId;
   if (anchorId) {
     const [entity] = await db
@@ -188,11 +154,10 @@ export async function contextSearch(
       );
     signal?.throwIfAborted();
     if (entity) {
-      if (entity.entityType === "task" || entity.entityType === "project")
-        anchorProjectId = (await requireWork(ctx, anchorId)).projectEntityId;
-      else await ctx.requireAccess(anchorId, "view");
+      const anchor = await requireRelatedAnchor(ctx, anchorId);
       signal?.throwIfAborted();
       anchorKind = "entity";
+      relatedEntities = relatedIds(scope.organizationId, anchor.entityType, anchorId);
     } else {
       const [conversation] = await db
         .select({ id: messagingConversations.id })
@@ -220,37 +185,19 @@ export async function contextSearch(
         anchorConversationId = message.conversationId;
         anchorReferences = bodyMessagingReferences(message.body);
       }
-    }
-  }
-  const relatedEntities =
-    anchorKind === "entity"
-      ? sql`(
-        SELECT CASE WHEN ${entityLinks.sourceEntityId} = ${anchorId}
-          THEN ${entityLinks.targetEntityId} ELSE ${entityLinks.sourceEntityId} END
-        FROM ${entityLinks}
-        WHERE ${entityLinks.organizationId} = ${scope.organizationId}
-          AND (${entityLinks.sourceEntityId} = ${anchorId} OR ${entityLinks.targetEntityId} = ${anchorId})
-        UNION SELECT ${tasks.entityId} FROM ${tasks}
-        WHERE ${tasks.organizationId} = ${scope.organizationId}
-          AND ${anchorProjectId ? eq(tasks.projectEntityId, anchorProjectId) : sql`true`}
-          AND (${tasks.projectEntityId} = ${anchorId} OR ${tasks.parentTaskEntityId} = ${anchorId})
-        UNION SELECT ${tasks.projectEntityId} FROM ${tasks}
-        WHERE ${tasks.organizationId} = ${scope.organizationId} AND ${tasks.entityId} = ${anchorId}
-        UNION SELECT ${tasks.parentTaskEntityId} FROM ${tasks}
-        WHERE ${tasks.organizationId} = ${scope.organizationId} AND ${tasks.entityId} = ${anchorId}
-      )`
-      : sql`(SELECT ${messageEntityReferences.entityId} FROM ${messageEntityReferences}
+      relatedEntities = sql`SELECT ${messageEntityReferences.entityId} FROM ${messageEntityReferences}
         WHERE ${messageEntityReferences.organizationId} = ${scope.organizationId}
           AND ${
             anchorKind === "message"
-              ? eq(messageEntityReferences.messageId, anchorId!)
-              : eq(messageEntityReferences.conversationId, anchorId!)
+              ? eq(messageEntityReferences.messageId, anchorId)
+              : eq(messageEntityReferences.conversationId, anchorId)
           }
-        UNION SELECT ${messagingConversations.taskEntityId} FROM ${messagingConversations}
-        WHERE ${messagingConversations.id} = ${anchorConversationId ?? null}::uuid
+        UNION SELECT ${messagingConversations.subjectEntityId} FROM ${messagingConversations}
+        WHERE ${messagingConversations.id} = ${anchorConversationId}::uuid
           AND ${messagingConversations.organizationId} = ${scope.organizationId}
-          AND ${messagingConversations.taskEntityId} IS NOT NULL
-       )`;
+          AND ${messagingConversations.subjectEntityId} IS NOT NULL`;
+    }
+  }
   const relatedReferenceIds = (column: SQLWrapper) => sql`(
     SELECT ${column} FROM ${messageEntityReferences}
     WHERE ${messageEntityReferences.organizationId} = ${scope.organizationId}
@@ -263,14 +210,14 @@ export async function contextSearch(
     relatedMessages = sql`false`;
     if (anchorKind === "entity") {
       relatedConversations = or(
-        eq(messagingConversations.taskEntityId, anchorId),
+        eq(messagingConversations.subjectEntityId, anchorId),
         inArray(
           messagingConversations.id,
           relatedReferenceIds(messageEntityReferences.conversationId),
         ),
       );
       relatedMessages = or(
-        eq(messagingConversations.taskEntityId, anchorId),
+        eq(messagingConversations.subjectEntityId, anchorId),
         inArray(messagingMessages.id, relatedReferenceIds(messageEntityReferences.messageId)),
       );
     } else if (anchorKind === "message") {
@@ -290,123 +237,31 @@ export async function contextSearch(
   const results: (SearchResult & { rank?: number })[] = [];
   const bodies = new Map<string, string>();
   const branchRows: Promise<(SearchResult & { rank?: number })[]>[] = [];
-  const entityTypes = (
-    ["task", "project", ...crmContextTypes, "table", "table_row"] as const
-  ).filter(searches);
-  if (entityTypes.length) {
-    const minimum = input.editable ? "edit" : "view";
-    const taskProject = alias(projects, "task_project");
-    const branches = entityTypes.map((type) => {
-      let table, column, matches, active, projectEntityId;
-      if (type === "task" || type === "project") {
-        table = type === "task" ? tasks : projects;
-        column = type === "task" ? tasks.title : projects.name;
-        matches = or(
-          containsText(column, query),
-          matchesWords(searchDocument(column, table.description), words),
-        );
-        projectEntityId = type === "task" ? tasks.projectEntityId : projects.entityId;
-        if (input.editable)
-          active = sql`NOT ${inArchivedProject(table.organizationId, table.entityId)}`;
-      } else if (type === "table" || type === "table_row") {
-        table = type === "table" ? dataTables : tableRows;
-        column =
-          type === "table"
-            ? dataTables.name
-            : sql<string>`'Row · ' || right(${tableRows.entityId}::text, 8)`;
-        matches =
-          type === "table_row"
-            ? or(containsText(column, query), containsText(dataTables.name, query))
-            : containsText(column, query);
-        projectEntityId = sql`NULL::uuid`;
-      } else {
-        ({ table, title: column, active } = crmContextTargets[type]);
-        matches = containsText(column, query);
-        projectEntityId = sql`NULL::uuid`;
-      }
-      const where = and(
-        eq(table.organizationId, scope.organizationId),
-        readableFromCte(ctx.scope, table.entityId, minimum),
-        active,
-        anchorId ? inArray(table.entityId, relatedEntities) : undefined,
-        anchorId ? sql`${table.entityId} <> ${anchorId}` : undefined,
-        query ? matches : undefined,
-        input.after ? gt(table.entityId, input.after) : undefined,
-      );
-      const context =
-        type === "task"
-          ? sql`${taskProject.name} AS "projectName", ${tasks.status}::text AS status`
-          : sql`NULL::text AS "projectName", NULL::text AS status`;
-      const contactEntityId =
-        type === "contact_interaction" ? contactInteractions.contactEntityId : sql`NULL::uuid`;
-      let parent = sql``;
-      if (type === "task")
-        parent = sql`LEFT JOIN ${projects} "task_project" ON ${taskProject.entityId} = ${tasks.projectEntityId}`;
-      if (type === "table_row")
-        parent = sql`INNER JOIN ${dataTables} ON ${dataTables.organizationId} = ${tableRows.organizationId} AND ${dataTables.entityId} = ${tableRows.tableEntityId}`;
-      const tableLocation =
-        type === "table_row"
-          ? sql`${tableRows.tableEntityId} AS "tableEntityId", ${dataTables.name} AS "tableName"`
-          : sql`NULL::uuid AS "tableEntityId", NULL::text AS "tableName"`;
-      const order = sql.join([...rankOrder(column), sql`${table.entityId}`], sql`, `);
-      return sql`(SELECT ${table.entityId} AS id, ${column} AS title,
-          ${projectEntityId} AS "projectEntityId", ${type} AS kind, ${context},
-          ${contactEntityId} AS "contactEntityId", ${tableLocation}, ${rankBy(column)} AS rank
-          FROM ${table} ${parent} WHERE ${where} ORDER BY ${order} LIMIT ${limit})`;
-    });
-    const union = sql.join(branches, sql` UNION ALL `);
+  const entityTypes = searchableTypes.filter(searches);
+  if (entityTypes.length)
     branchRows.push(
-      db
-        .execute<{
-          id: string;
-          title: string;
-          projectEntityId: string | null;
-          kind: (typeof entityTypes)[number];
-          projectName: string | null;
-          status: TaskStatus | null;
-          contactEntityId: string | null;
-          tableEntityId: string | null;
-          tableName: string | null;
-          rank: number;
-        }>(
-          withVisibility(
-            ctx.scope,
-            input.kinds
-              ? union
-              : sql`SELECT * FROM (${union}) entity_results ORDER BY id LIMIT ${limit}`,
-          ),
-        )
-        .then((rows) =>
-          rows.map(
-            ({
-              projectEntityId,
-              projectName,
-              status,
-              contactEntityId,
-              tableEntityId,
-              tableName,
-              ...row
-            }) => {
-              if (row.kind === "task")
-                return {
-                  ...row,
-                  projectEntityId: projectEntityId!,
-                  projectName: projectName ?? undefined,
-                  status: status ?? undefined,
-                };
-              if (row.kind === "project") return { ...row, projectEntityId: projectEntityId! };
-              const result: SearchResult = row;
-              if (tableEntityId && tableName) {
-                result.tableEntityId = tableEntityId;
-                result.tableName = tableName;
-              }
-              if (contactEntityId) result.contactEntityId = contactEntityId;
-              return result;
-            },
-          ),
-        ),
+      searchRecords(ctx, {
+        types: entityTypes,
+        query,
+        words,
+        match: "either",
+        minimum: input.editable ? "edit" : "view",
+        within: relatedEntities,
+        exclude: anchorId,
+        order: ranked ? { by: "rank" } : { by: "id", after: input.after },
+        limit,
+        eachType: !!input.kinds,
+      }).then((rows) =>
+        rows.map(({ id, kind, title, rank, archived, location, locationTitle, status }) => {
+          const result: SearchResult & { rank?: number } = { id, kind, title, rank };
+          if (archived) result.archived = true;
+          if (location) result.location = location;
+          if (locationTitle) result.locationTitle = locationTitle;
+          if (status) result.status = status;
+          return result;
+        }),
+      ),
     );
-  }
   if (searches("conversation")) {
     const pending = db
       .select({
@@ -425,13 +280,13 @@ export async function contextSearch(
                 containsText(messagingConversations.name, query),
                 exists(
                   db
-                    .select({ id: tasks.entityId })
-                    .from(tasks)
+                    .select({ id: entities.entityId })
+                    .from(entities)
                     .where(
                       and(
-                        eq(tasks.organizationId, messagingConversations.organizationId),
-                        eq(tasks.entityId, messagingConversations.taskEntityId),
-                        containsText(tasks.title, query),
+                        eq(entities.organizationId, messagingConversations.organizationId),
+                        eq(entities.entityId, messagingConversations.subjectEntityId),
+                        containsText(entities.title, query),
                       ),
                     ),
                 ),
@@ -602,7 +457,7 @@ export async function contextSearch(
       .where(
         and(
           or(
-            isNotNull(messagingConversations.taskEntityId),
+            isNotNull(messagingConversations.subjectEntityId),
             publicChannel(),
             inArray(
               actors.entityId,
@@ -618,7 +473,7 @@ export async function contextSearch(
             ),
           ),
           mentionablePerson(db, scope.organizationId),
-          anchorId ? inArray(actors.entityId, relatedEntities) : undefined,
+          relatedEntities ? sql`${actors.entityId} IN (${relatedEntities})` : undefined,
           anchorId ? ctx.readable(actors.entityId) : undefined,
           eq(user.emailVerified, true),
           query ? containsText(user.name, query) : undefined,
@@ -703,5 +558,3 @@ export async function contextSearch(
     return excerpt === undefined ? row : { ...row, excerpt };
   });
 }
-
-import type { SessionIdentity } from "../../core/session/identity";

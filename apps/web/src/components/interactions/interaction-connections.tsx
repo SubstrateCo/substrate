@@ -4,12 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { InteractionRecordLink } from "./interaction-link";
 import type { getInteractionProfile } from "@/api/context/interactions";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { recordRows } from "@/components/layout/record-section";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { eventDate } from "@/lib/calendar/days";
-import { calendarLink, linkedWorkLink } from "@/lib/navigation/record-links";
+import { calendarLink, recordLink } from "@/lib/navigation/record-links";
 import { calendarEventOptions } from "@/queries/calendar/options";
 import { ArrowRight, Building2, CalendarDays, Link2, UserRound } from "lucide-react";
 
@@ -17,16 +16,25 @@ export type InteractionConnection = Awaited<
   ReturnType<typeof getInteractionProfile>
 >["connections"][number];
 
+/** How a connection relates to the record, such as "Affiliation" or "Created from". */
+function relationLabel({ relation, direction }: InteractionConnection) {
+  if (relation === "related_to") return "Related record";
+  if (relation === "created_from")
+    return direction === "incoming" ? "Created from this record" : "Created from";
+  const words = relation.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function ConnectionLink({ connection }: { connection: InteractionConnection }) {
   const { organizationId } = useWorkspaceScope();
-  if (connection.entityType === "contact" || connection.entityType === "account")
+  if (connection.entityType === "contact" || connection.entityType === "company")
     return (
       <Link
         to="/interactions"
         search={(previous) => ({
           ...previous,
           workspaceId: organizationId,
-          section: connection.entityType === "contact" ? "person" : "account",
+          section: connection.entityType === "contact" ? "person" : "company",
           profileId: connection.entityId,
           recordId: undefined,
           tab: undefined,
@@ -49,7 +57,7 @@ function ConnectionLink({ connection }: { connection: InteractionConnection }) {
     );
   return (
     <Link
-      {...linkedWorkLink(organizationId, connection)}
+      {...recordLink(organizationId, connection)}
       className="min-w-0 wrap-anywhere underline underline-offset-4"
     >
       {connection.title}
@@ -74,31 +82,13 @@ function MeetingLink({ connection }: { connection: InteractionConnection }) {
   );
 }
 
-export function InteractionConnections({ connections }: { connections: InteractionConnection[] }) {
-  if (!connections.length)
-    return <ContentNotice variant="inline" title="No linked records you can access" />;
-  return (
-    <ul className={recordRows}>
-      {connections.map((connection) => (
-        <li
-          key={`${connection.entityType}:${connection.entityId}`}
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 py-1.5 text-sm"
-        >
-          <ConnectionLink connection={connection} />
-          <span className="text-xs wrap-anywhere text-muted-foreground">{connection.relation}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function RelationshipMap({
   title,
   type,
   connections,
 }: {
   title: string;
-  type: "person" | "account";
+  type: "person" | "company";
   connections: InteractionConnection[];
 }) {
   const Icon = type === "person" ? UserRound : Building2;
@@ -134,7 +124,9 @@ export function RelationshipMap({
                 <Link2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                 <ConnectionLink connection={connection} />
               </div>
-              <p className="text-xs wrap-anywhere text-muted-foreground">{connection.relation}</p>
+              <p className="text-xs wrap-anywhere text-muted-foreground">
+                {relationLabel(connection)}
+              </p>
             </li>
           ))}
           {!connections.length && (

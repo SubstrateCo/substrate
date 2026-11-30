@@ -1,53 +1,35 @@
 import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { InteractionProfileType } from "@substrate/contracts/context/interactions";
 
-import { requireAppEnabled } from "../../../core/apps/access";
 import { requireInteraction } from "../../../core/contacts/access";
+import { companies } from "../../../core/contacts/companies.schema";
 import { contacts } from "../../../core/contacts/schema";
-import { linkRepository } from "../../../core/links/repository";
-import type { EntityAccess, RepositoryContext } from "../../../core/repository-context";
+import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
-import { presentInteraction } from "../../crm/activity/actor-views";
-import { crmAccounts, crmAffiliations } from "../../crm/schema";
 import { visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { relatedRecords, type RelatedRecord } from "../records/related";
 import { messageEntityReferences } from "../schema";
-import { requireReadableTargetPage } from "../target-page";
+import { presentInteraction } from "./present";
 import { and, eq, isNull } from "drizzle-orm";
 
-export type InteractionConnection = {
-  entityId: string;
-  entityType: ContextTargetType;
-  title: string;
-  relation: string;
-  projectEntityId: string | null;
-  contactEntityId: string | null;
-};
-
-async function linkedRecords(
+/** The records linked to an interaction or a profile, read with `related()`. */
+async function connections(
   context: RepositoryContext,
-  entityId: string,
-  checked?: EntityAccess,
-): Promise<InteractionConnection[]> {
-  const links = await linkRepository(context).list(entityId, { limit: 100 }, checked);
-  const ids = [
-    ...new Set(
-      links.map((row) =>
-        row.sourceEntityId === entityId ? row.targetEntityId : row.sourceEntityId,
-      ),
+  anchor: { entityId: string; entityType: ContextTargetType },
+  { structure }: { structure: boolean },
+): Promise<RelatedRecord[]> {
+  const pages = await relatedRecords(context, anchor, 100);
+  // A profile lists its interactions on its own, so the map leaves them out.
+  const structural = structure
+    ? pages.structure.items.filter((record) => record.relation !== "interaction")
+    : [];
+  return [
+    ...structural,
+    ...pages.links.items.filter(
+      (link) => !structural.some((record) => record.entityId === link.entityId),
     ),
   ];
-  const targets = await requireReadableTargetPage(context, ids);
-  return ids.map((id): InteractionConnection => {
-    const target = targets.get(id)!;
-    return {
-      entityId: id,
-      entityType: target.entityType,
-      title: target.title,
-      relation: "Related record",
-      projectEntityId: target.projectEntityId,
-      contactEntityId: target.contactEntityId,
-    };
-  });
 }
 
 async function readableSource(context: RepositoryContext, entityId: string) {
@@ -88,22 +70,15 @@ async function readableSource(context: RepositoryContext, entityId: string) {
 }
 
 export async function interactionRecordDetail(context: RepositoryContext, entityId: string) {
-  const { interaction: record, contact: access } = await requireInteraction(context, entityId);
-  const [contact] = await context.db
-    .select({ name: contacts.displayName, archivedAt: contacts.archivedAt })
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.organizationId, context.scope.organizationId),
-        eq(contacts.entityId, record.contactEntityId),
-      ),
-    );
-  if (!contact) throw new AccessDeniedError();
+  const { interaction: record, access } = await requireInteraction(context, entityId);
   return {
-    interaction: await presentInteraction(context, { ...record, contactName: contact.name }),
+    interaction: await presentInteraction(context, record),
     level: access.level,
-    archived: !!contact.archivedAt,
-    links: await linkedRecords(context, entityId),
+    links: await connections(
+      context,
+      { entityId, entityType: "contact_interaction" },
+      { structure: false },
+    ),
     source: await readableSource(context, entityId),
   };
 }
@@ -111,73 +86,26 @@ export async function interactionRecordDetail(context: RepositoryContext, entity
 export async function interactionProfileDetail(
   context: RepositoryContext,
   entityId: string,
-  type: "person" | "account",
+  type: InteractionProfileType,
 ) {
-  if (type === "account") await requireAppEnabled(context, "crm");
-  const access =
-    type === "person"
-      ? await context.requireAccess(entityId, "edit", { type: "contact" })
-      : await context.requireAccess(entityId, "view");
-  if (access.entity.entityType !== (type === "person" ? "contact" : "account"))
-    throw new AccessDeniedError();
-  const table = type === "person" ? contacts : crmAccounts;
+  const entityType = type === "person" ? "contact" : "company";
+  const access = await context.requireAccess(entityId, "edit", { type: entityType });
+  const table = type === "person" ? contacts : companies;
   const [profile] = await context.db
     .select({
-      title: type === "person" ? contacts.displayName : crmAccounts.name,
-      summary: type === "person" ? contacts.notes : crmAccounts.summary,
+      summary: type === "person" ? contacts.notes : companies.summary,
     })
     .from(table)
     .where(
       and(eq(table.organizationId, context.scope.organizationId), eq(table.entityId, entityId)),
     );
   if (!profile) throw new AccessDeniedError();
-  const other = type === "person" ? crmAccounts : contacts;
-  const connections = await context.db
-    .select({
-      entityId: other.entityId,
-      title: type === "person" ? crmAccounts.name : contacts.displayName,
-    })
-    .from(crmAffiliations)
-    .innerJoin(
-      other,
-      and(
-        eq(other.organizationId, crmAffiliations.organizationId),
-        eq(
-          other.entityId,
-          type === "person" ? crmAffiliations.accountEntityId : crmAffiliations.contactEntityId,
-        ),
-      ),
-    )
-    .where(
-      and(
-        eq(crmAffiliations.organizationId, context.scope.organizationId),
-        eq(
-          type === "person" ? crmAffiliations.contactEntityId : crmAffiliations.accountEntityId,
-          entityId,
-        ),
-        type === "person"
-          ? context.readable(crmAccounts.entityId)
-          : context.readable(contacts.entityId, "view", "contact"),
-      ),
-    )
-    .orderBy(other.entityId)
-    .limit(100);
-  const affiliations: InteractionConnection[] = connections.map((row) => ({
-    ...row,
-    entityType: type === "person" ? "account" : "contact",
-    relation: "Affiliation",
-    projectEntityId: null,
-    contactEntityId: null,
-  }));
-  const linked = await linkedRecords(context, entityId, access);
   return {
     ...profile,
+    title: access.entity.title,
     entityId,
     type,
     level: access.level,
-    connections: [
-      ...affiliations,
-      ...linked.filter((link) => !affiliations.some((row) => row.entityId === link.entityId)),
-    ],
+    connections: await connections(context, { entityId, entityType }, { structure: true }),
   };
 }

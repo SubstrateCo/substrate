@@ -3,6 +3,7 @@ import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@ta
 import { queryKeys } from "../keys";
 import {
   getMessagePage,
+  getRecordDiscussion,
   getRecordLabels,
   getRelatedContext,
   type MessagePageContext,
@@ -65,10 +66,24 @@ export const recordLabelsOptions = (organizationId: string, ids: readonly string
   });
 };
 
+/** The newest 100 messages that reference or discuss a record, oldest first. */
 export const relatedContextOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: queryKeys.related(organizationId, entityId),
-    queryFn: ({ signal }) => getRelatedContext({ data: { organizationId, entityId }, signal }),
+    queryFn: async ({ signal }) => {
+      const related = await getRelatedContext({
+        data: { organizationId, entityId, group: "messages", limit: 100 },
+        signal,
+      });
+      return (related.messages?.items ?? []).toReversed();
+    },
+    retry: false,
+  });
+/** The record's own discussion ID, or null while nobody has opened it. */
+export const recordDiscussionOptions = (organizationId: string, entityId: string) =>
+  queryOptions({
+    queryKey: queryKeys.recordDiscussion(organizationId, entityId),
+    queryFn: ({ signal }) => getRecordDiscussion({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
 export const messageTargetOptions = (

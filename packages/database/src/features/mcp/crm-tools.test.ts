@@ -4,10 +4,10 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { member } from "../../schema";
 import { ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
-import { mcpFixture } from "../../testing/mcp";
+import { detail, mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
-import { recordActivityEvents } from "../activity/record-activity.schema";
+import { entityActivity } from "../activity/schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
@@ -28,14 +28,14 @@ async function tools() {
     );
   const account = async (name: string) =>
     String(
-      (await call("create_crm_account", { requestId: crypto.randomUUID(), name })).record.entityId,
+      (await call("create_company", { requestId: crypto.randomUUID(), name })).record.entityId,
     );
   const interaction = async (contactEntityId: string, summary: string, occurredAt: string) =>
     String(
       (
         await call("create_interaction", {
           requestId: crypto.randomUUID(),
-          contactEntityId,
+          participants: [contactEntityId],
           kind: "call",
           occurredAt,
           summary,
@@ -97,53 +97,55 @@ test("contact details are added, updated and removed, and contacts are found by 
   ).toBeInstanceOf(ZodError);
 });
 
-test("affiliations link a contact to an account and show on both records", async () => {
+test("affiliations link a contact to a company and show on both records", async () => {
   const { call, contact, account } = await tools();
   const ada = await contact("Ada Park");
   const northwind = await account("Northwind");
   const input = {
     requestId: crypto.randomUUID(),
     contactEntityId: ada,
-    accountEntityId: northwind,
+    companyEntityId: northwind,
     title: "Head of Ops",
     isPrimary: true,
   };
-  const linked = await call("set_crm_affiliation", input);
+  const linked = await call("set_contact_affiliation", input);
   expect(linked.record.affiliations).toMatchObject([
-    { affiliation: { title: "Head of Ops", isPrimary: true }, account: { entityId: northwind } },
+    { affiliation: { title: "Head of Ops", isPrimary: true }, company: { entityId: northwind } },
   ]);
   expect(
-    (await call("get_crm_record", { kind: "account", entityId: northwind })).record.contacts,
+    detail("company", await call("get_record", { recordId: northwind })).record.contacts,
   ).toMatchObject([{ contact: { entityId: ada } }]);
-  const unlinked = await call("remove_crm_affiliation", {
+  const unlinked = await call("remove_contact_affiliation", {
     requestId: crypto.randomUUID(),
     contactEntityId: ada,
-    accountEntityId: northwind,
+    companyEntityId: northwind,
   });
   expect(unlinked.record.affiliations).toEqual([]);
 
-  const hidden = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
-  await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
+  // Companies are shared with every member, but never across organizations.
+  const hidden = await f
+    .forActor(f.outsider, f.orgB)
+    .companies.createCompany({ name: "Outside company" });
   expect(
     await rejection(
-      call("set_crm_affiliation", {
+      call("set_contact_affiliation", {
         ...input,
         requestId: crypto.randomUUID(),
-        accountEntityId: hidden.entityId,
+        companyEntityId: hidden.entityId,
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("interactions are read by account, searched by period and words, read and corrected", async () => {
+test("interactions are read by company, searched by period and words, read and corrected", async () => {
   const { call, contact, account, interaction } = await tools();
   const ada = await contact("Ada Park");
   const ben = await contact("Ben Ode");
   const northwind = await account("Northwind");
-  await call("set_crm_affiliation", {
+  await call("set_contact_affiliation", {
     requestId: crypto.randomUUID(),
     contactEntityId: ada,
-    accountEntityId: northwind,
+    companyEntityId: northwind,
   });
   const intro = await interaction(ada, "Intro call about renewal", "2026-11-02T10:00:00Z");
   const other = await interaction(ben, "Pricing question", "2026-11-03T10:00:00Z");
@@ -163,7 +165,7 @@ test("interactions are read by account, searched by period and words, read and c
   const november = { from: "2026-11-01T00:00:00Z", until: "2026-12-01T00:00:00Z" };
   expect(await ids(november)).toEqual([other, intro]);
   expect(await ids({ ...november, search: "renewal" })).toEqual([intro]);
-  expect(await ids({ ...november, accountEntityId: northwind })).toEqual([intro]);
+  expect(await ids({ ...november, companyEntityId: northwind })).toEqual([intro]);
   expect((await ids({ search: "Kickoff" })).length).toBe(1);
   expect(await rejection(call("search_interactions", { from: november.from }))).toBeInstanceOf(
     ZodError,
@@ -174,9 +176,14 @@ test("interactions are read by account, searched by period and words, read and c
     ),
   ).toBeInstanceOf(ZodError);
 
-  expect(await call("get_interaction", { entityId: intro })).toMatchObject({
-    interaction: { entityId: intro, contactName: "Ada Park", summary: "Intro call about renewal" },
-    archived: false,
+  expect(
+    detail("contact_interaction", await call("get_record", { recordId: intro })),
+  ).toMatchObject({
+    interaction: {
+      entityId: intro,
+      participants: [{ name: "Ada Park", role: "participant" }],
+      summary: "Intro call about renewal",
+    },
   });
   const corrected = await call("update_interaction", {
     requestId: crypto.randomUUID(),
@@ -219,29 +226,29 @@ test("archived records refuse new affiliations", async () => {
   const { call, contact, account } = await tools();
   const ada = await contact("Ada Park");
   const northwind = await account("Northwind");
-  await f.forActor(f.alice).crm.archive(northwind, true);
+  await f.forActor(f.alice).companies.archiveCompany(northwind, true);
   expect(
     await rejection(
-      call("set_crm_affiliation", {
+      call("set_contact_affiliation", {
         requestId: crypto.randomUUID(),
         contactEntityId: ada,
-        accountEntityId: northwind,
+        companyEntityId: northwind,
       }),
     ),
   ).toBeInstanceOf(ValidationError);
 });
 
-test("records are archived and restored, and the archive names the record's kind", async () => {
+test("companies and contacts are archived and restored with their own tools; CRM archives deals", async () => {
   const { call, contact, account } = await tools();
   const northwind = await account("Northwind");
   const ada = await contact("Ada Park");
-  const archive = (kind: string, entityId: string, archived: boolean) =>
-    call("archive_crm_record", { requestId: crypto.randomUUID(), kind, entityId, archived });
-  expect((await archive("account", northwind, true)).record).toMatchObject({
-    account: { archivedAt: expect.any(String) },
+  const archive = (entityId: string, archived: boolean) =>
+    call("archive_company", { requestId: crypto.randomUUID(), entityId, archived });
+  expect((await archive(northwind, true)).record).toMatchObject({
+    company: { archivedAt: expect.any(String) },
   });
-  expect((await archive("account", northwind, false)).record).toMatchObject({
-    account: { archivedAt: null },
+  expect((await archive(northwind, false)).record).toMatchObject({
+    company: { archivedAt: null },
   });
   expect(
     (
@@ -252,16 +259,18 @@ test("records are archived and restored, and the archive names the record's kind
       })
     ).record,
   ).toMatchObject({ archivedAt: expect.any(String) });
-  expect(await rejection(archive("deal", northwind, true))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(archive("contact", ada, false))).toBeInstanceOf(ZodError);
+  const archiveDeal = (input: WorkspaceApiRequest["input"]) =>
+    call("archive_crm_record", { requestId: crypto.randomUUID(), archived: true, ...input });
+  expect(await rejection(archiveDeal({ entityId: northwind }))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(archiveDeal({ kind: "contact", entityId: ada }))).toBeInstanceOf(ZodError);
 });
 
 test("an interaction is deleted on approval, only when the owner could delete it", async () => {
   const { call, contact, interaction, dm, owner, pending } = await tools();
   const ada = await contact("Ada Park");
   const own = await interaction(ada, "Mine", "2026-11-12T10:00:00Z");
-  const bobs = await f.forActor(f.bob).contactInteractions.createManual({
-    contactEntityId: ada,
+  const bobs = await f.forActor(f.bob).contactInteractions.createInteraction({
+    participants: [ada],
     kind: "call",
     occurredAt: new Date("2026-11-12T11:00:00Z"),
     summary: "Bob's",
@@ -269,41 +278,55 @@ test("an interaction is deleted on approval, only when the owner could delete it
   const remove = (entityId: string) =>
     pending("delete_interaction", { requestId: crypto.randomUUID(), entityId }, dmTurn(dm.id));
   const proposalId = await remove(own);
-  expect(await call("get_interaction", { entityId: own })).toMatchObject({
+  expect(detail("contact_interaction", await call("get_record", { recordId: own }))).toMatchObject({
     interaction: { entityId: own },
   });
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
     .result;
   expect(outcome).toEqual({
     status: "executed",
-    receipt: { kind: "deleted", entityType: "contact_interaction", id: own },
+    receipt: { kind: "record", entityType: "contact_interaction", entityId: own, deleted: true },
     result: { deleted: true, entityId: own },
   });
-  expect(await rejection(call("get_interaction", { entityId: own }))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(await rejection(call("get_record", { recordId: own }))).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   expect(await rejection(remove(bobs.entityId))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("responsibility moves to a person from the owner the agent read, and sharing needs owner access", async () => {
+test("deal responsibility moves to a person from the owner the agent read, and sharing needs owner access", async () => {
   const { agent, call, account } = await tools();
-  const northwind = await account("Northwind");
-  const read = await call("get_crm_record", { kind: "account", entityId: northwind });
-  const owner = z
-    .object({ account: z.object({ ownerActorEntityId: z.string() }) })
-    .parse(read.record).account.ownerActorEntityId;
-  const assign = (ownerActorEntityId: string, expectedOwnerActorEntityId: string) =>
+  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
+  const newDeal = async (title: string) =>
+    String(
+      (
+        await call("create_crm_deal", {
+          requestId: crypto.randomUUID(),
+          title,
+          companyEntityId: await account("Northwind"),
+          stageId: stage!.id,
+        })
+      ).record.entityId,
+    );
+  const renewal = await newDeal("Renewal");
+  const read = detail("deal", await call("get_record", { recordId: renewal }));
+  const owner = z.object({ deal: z.object({ ownerActorEntityId: z.string() }) }).parse(read.record)
+    .deal.ownerActorEntityId;
+  const assign = (
+    ownerActorEntityId: string,
+    expectedOwnerActorEntityId: string,
+    version: number,
+  ) =>
     call("assign_crm_owner", {
       requestId: crypto.randomUUID(),
-      entityId: northwind,
+      entityId: renewal,
       ownerActorEntityId,
       expectedOwnerActorEntityId,
+      expectedVersion: version,
       accessDecision: "keep_restricted",
     });
-  expect(await assign(f.bob, owner)).toEqual({ entityId: northwind, ownerActorEntityId: f.bob });
-  expect(await rejection(assign(f.alice, owner))).toBeInstanceOf(ConflictError);
-  expect(await rejection(assign(agent.actorId, f.bob))).toBeInstanceOf(ValidationError);
+  expect(await assign(f.bob, owner, 1)).toEqual({ entityId: renewal, ownerActorEntityId: f.bob });
+  expect(await rejection(assign(f.alice, owner, 2))).toBeInstanceOf(ConflictError);
+  expect(await rejection(assign(agent.actorId, f.bob, 2))).toBeInstanceOf(ValidationError);
 
   const share = (entityId: string) =>
     call("share_crm_record", {
@@ -312,41 +335,46 @@ test("responsibility moves to a person from the owner the agent read, and sharin
       actorEntityId: f.bob,
       level: "view",
     });
-  expect(await share(northwind)).toEqual({ entityId: northwind });
+  expect(await share(renewal)).toEqual({ entityId: renewal });
   expect(
     await call("revoke_crm_access", {
       requestId: crypto.randomUUID(),
-      entityId: northwind,
+      entityId: renewal,
       actorEntityId: f.bob,
     }),
-  ).toEqual({ entityId: northwind });
+  ).toEqual({ entityId: renewal });
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
-  const contoso = await f.forActor(f.bob).crm.createAccount({ name: "Contoso" });
-  await f.forActor(f.bob).crm.share(contoso.entityId, f.alice, "edit");
-  expect(await rejection(share(contoso.entityId))).toBeInstanceOf(AccessDeniedError);
+  const bobs = await f.forActor(f.bob).crm.createDeal({
+    title: "Contoso",
+    companyEntityId: await account("Contoso"),
+    stageId: stage!.id,
+  });
+  await f.forActor(f.bob).crm.share(bobs.entityId, f.alice, "edit");
+  expect(await rejection(share(bobs.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(share(await account("Shared")))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("an approved stored CRM write runs as the agent", async () => {
   const { dm, owner, propose, agent } = await tools();
   const proposalId = await propose(
-    "create_crm_account",
+    "create_company",
     { requestId: crypto.randomUUID(), name: "Northwind" },
     dmTurn(dm.id, "unattended"),
   );
-  expect(await f.forActor(f.alice).crm.listAccounts()).toEqual([]);
+  expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
     .result;
-  const [created] = await f.forActor(f.alice).crm.listAccounts();
+  const [created] = await f.forActor(f.alice).companies.listCompanies();
   expect(created).toMatchObject({ name: "Northwind" });
   expect(outcome).toMatchObject({
     status: "executed",
-    receipt: { kind: "crm", entityType: "account", id: created!.entityId },
+    receipt: { kind: "record", entityType: "company", entityId: created!.entityId },
     result: { record: { entityId: created!.entityId } },
   });
   const [activity] = await f.db
-    .select({ actor: recordActivityEvents.actorEntityId })
-    .from(recordActivityEvents)
-    .where(eq(recordActivityEvents.entityId, created!.entityId));
+    .select({ actor: entityActivity.actorEntityId })
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, created!.entityId));
   expect(activity).toEqual({ actor: agent.actorId });
 });
 
@@ -382,25 +410,25 @@ test("a contact detail change that misses a field of its action names that field
   expect(error.message).toStartWith("value: ");
 });
 
-test("a contact created from a message takes its email and account in the same call", async () => {
+test("a contact created from a message takes its email and company in the same call", async () => {
   const { alice, call, account } = await tools();
   const channel = await alice.createConversation({ kind: "channel", name: "sales" });
   const lead = await alice.sendMessage(
     channel.id,
     "New lead: Jordan Ames, jordan@pinecrest.example",
   );
-  const accountEntityId = await account("Pinecrest Clinics");
+  const companyEntityId = await account("Pinecrest Clinics");
   const created = await call("create_contact_from_message", {
     messageId: lead.id,
     requestId: crypto.randomUUID(),
     consentToContactAudience: true,
     displayName: "Jordan Ames",
     email: "jordan@pinecrest.example",
-    accountEntityId,
+    companyEntityId,
     title: "Director of Operations",
   });
   expect(created.record).toMatchObject({
     identifiers: [{ type: "email", value: "jordan@pinecrest.example" }],
-    affiliations: [{ affiliation: { accountEntityId, title: "Director of Operations" } }],
+    affiliations: [{ affiliation: { companyEntityId, title: "Director of Operations" } }],
   });
 });

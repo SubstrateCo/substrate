@@ -1,10 +1,9 @@
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
+import { displayTitleOf } from "../../core/entities/header";
 import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../projects/archive";
-import { projects } from "../projects/schema";
-import { tablesRepository } from "../tables/repository";
 import { tasks } from "../tasks/tasks.schema";
 import { crmContextTargets, isCrmContextType } from "./crm-targets";
 import { and, eq } from "drizzle-orm";
@@ -33,7 +32,7 @@ export async function requireWork<Level extends Minimum = "view">(
     return {
       entityId,
       entityType: "task" as const,
-      title: task.title,
+      title: entity.title,
       projectEntityId: task.projectEntityId,
       accessEntityId: entity.accessEntityId,
       status: task.status,
@@ -43,20 +42,10 @@ export async function requireWork<Level extends Minimum = "view">(
     };
   }
   if (entity.entityType === "project") {
-    const [project] = await context.db
-      .select()
-      .from(projects)
-      .where(
-        and(
-          eq(projects.organizationId, context.scope.organizationId),
-          eq(projects.entityId, entityId),
-        ),
-      );
-    if (!project) throw new AccessDeniedError();
     return {
       entityId,
       entityType: "project" as const,
-      title: project.name,
+      title: entity.title,
       projectEntityId: entityId,
       accessEntityId: entity.accessEntityId,
       status: null,
@@ -80,13 +69,10 @@ export async function requireContextTarget<Level extends Minimum = "view">(
     return requireWork(context, entityId, minimum, access);
   const type = entity.entityType;
   if (type === "table" || type === "table_row") {
-    const tables = tablesRepository(context);
-    const title =
-      type === "table" ? (await tables.get(entityId)).name : `Row · ${entityId.slice(-8)}`;
     return {
       entityId,
       entityType: type,
-      title,
+      title: displayTitleOf(entity),
       projectEntityId: null,
       contactEntityId: null,
       status: null,
@@ -97,9 +83,9 @@ export async function requireContextTarget<Level extends Minimum = "view">(
     };
   }
   if (!isCrmContextType(type)) throw new AccessDeniedError();
-  const { table, title, active } = crmContextTargets[type];
+  const { table, active } = crmContextTargets[type];
   const [record] = await context.db
-    .select({ title })
+    .select({ entityId: table.entityId })
     .from(table)
     .where(
       and(
@@ -112,9 +98,10 @@ export async function requireContextTarget<Level extends Minimum = "view">(
   return {
     entityId,
     entityType: type,
-    title: record.title,
+    title: entity.title,
     projectEntityId: null,
-    contactEntityId: type === "contact_interaction" ? entity.accessEntityId : null,
+    // An interaction can be with several contacts, so no one contact holds it.
+    contactEntityId: null,
     status: null,
     statusName: null,
     level,

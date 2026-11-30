@@ -1,3 +1,4 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ export function useDirectMessage(organizationId: string) {
   });
 }
 
-export function useCreateConversation(organizationId: string, kind: Conversation["kind"]) {
+export function useCreateConversation(organizationId: string, kind: StartableConversationKind) {
   const client = useQueryClient();
   const direct = useDirectMessage(organizationId);
   const create = useMutation({

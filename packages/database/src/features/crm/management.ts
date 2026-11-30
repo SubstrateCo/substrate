@@ -31,7 +31,7 @@ export function crmManagementRepository(context: RepositoryContext) {
         .orderBy(asc(actors.entityId));
     },
     async grants(entityId: string) {
-      await context.requireAccess(entityId, "owner", { type: ["account", "deal"] });
+      await context.requireAccess(entityId, "owner", { type: "deal" });
       return db
         .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
         .from(entityGrants)

@@ -1,7 +1,8 @@
+import { recordTypesWith } from "../records/registry.ts";
 import { organizationWorkspace } from "./input";
 import { z } from "zod";
 
-export const managedResourceTypes = ["project", "account", "deal", "table", "interface"] as const;
+export const managedResourceTypes = recordTypesWith("managed", true);
 export type ManagedResourceType = (typeof managedResourceTypes)[number];
 export const resourceActions = ["archive", "restore", "delete"] as const;
 export type ResourceAction = (typeof resourceActions)[number];
@@ -19,13 +20,6 @@ export const manageResource = organizationWorkspace.extend({
   action: z.enum(resourceActions),
 });
 
-export const resourceTypeLabels: Record<ManagedResourceType, string> = {
-  project: "Project",
-  account: "Account",
-  deal: "Deal",
-  table: "Table",
-  interface: "Interface",
-};
 export const resourceActionLabels: Record<ResourceAction, string> = {
   archive: "Archive",
   restore: "Restore",
@@ -38,7 +32,6 @@ export function managedResourceActions(
   switch (resource.type) {
     case "project":
       return resource.archived ? ["restore", "delete"] : ["archive"];
-    case "account":
     case "deal":
       return [resource.archived ? "restore" : "archive"];
     case "table":

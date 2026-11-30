@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 
 test("message creation keeps the stable request identity outside strict domain fields", () => {
   const input = messageRecordInput("message", "stable-request", {
-    action: "createAccount",
+    action: "createCompany",
     organizationId: "workspace",
     requestId: "editor-request",
     name: "Reviewed business",
@@ -17,7 +17,7 @@ test("message creation keeps the stable request identity outside strict domain f
     requestId: "stable-request",
     consentToRecordAudience: true,
     associate: false,
-    kind: "account",
+    kind: "company",
     fields: { name: "Reviewed business", website: null, domain: null, summary: "Reviewed summary" },
   });
 });
@@ -34,14 +34,14 @@ test("a contact from a message uses entered contact fields without inferred acto
 });
 
 test("a deal from a message retains the chosen stage, customer and currency fields", () => {
-  const accountEntityId = crypto.randomUUID();
+  const companyEntityId = crypto.randomUUID();
   const stageId = crypto.randomUUID();
   const input = messageRecordInput("message", "request", {
     action: "createDeal",
     organizationId: "workspace",
     requestId: "editor-request",
     title: "Reviewed pursuit",
-    accountEntityId,
+    companyEntityId,
     stageId,
     contactEntityIds: [],
     primaryContactEntityId: null,
@@ -52,7 +52,7 @@ test("a deal from a message retains the chosen stage, customer and currency fiel
   });
   expect(input.fields).toEqual({
     title: "Reviewed pursuit",
-    accountEntityId,
+    companyEntityId,
     stageId,
     contactEntityIds: [],
     primaryContactEntityId: null,

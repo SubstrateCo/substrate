@@ -33,7 +33,11 @@ export function attachmentDownloadURL(
   baseURL = serverOrigin(process.env.EXPO_PUBLIC_API_URL),
 ) {
   const url = new URL(mobileApiURL(value, baseURL));
-  if (!/^\/api\/mobile\/files\/attachments\/(?:messages|tasks)\/content$/.test(url.pathname))
+  if (
+    !/^\/api\/mobile\/files\/attachments\/(?:messages|records\/[0-9a-z-]+)\/content$/i.test(
+      url.pathname,
+    )
+  )
     throw new Error("Use an authenticated attachment download URL.");
   return url.toString();
 }

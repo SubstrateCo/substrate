@@ -8,11 +8,11 @@ import { expect, test } from "bun:test";
 test("CRM writes refresh customer details, tasks, and related context only in their workspace", async () => {
   const client = new QueryClient();
   const affected = [
-    queryKeys.crmList("workspace", "accounts", "", false),
+    [...queryKeys.contacts("workspace"), "companies"],
     [...queryKeys.contacts("workspace"), "record", "person"],
     [...queryKeys.contactInteractions("workspace"), "person"],
     queryKeys.crmRecord("workspace", "deals", "deal"),
-    queryKeys.recordActivity("workspace", "deal"),
+    queryKeys.activity("workspace", "deal"),
     queryKeys.related("workspace", "person"),
     queryKeys.project("workspace", "project"),
   ];

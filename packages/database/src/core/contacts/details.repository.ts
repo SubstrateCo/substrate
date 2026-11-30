@@ -18,6 +18,7 @@ import {
   type UrlInput,
 } from "./inputs";
 import { contactDetailRows, readContactProfile } from "./profile";
+import { contactHeader, contactHeaderOn } from "./record";
 import { contactIdentifiers, contacts } from "./schema";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 
@@ -114,9 +115,10 @@ export function contactDetailsRepository(
         .selectDistinct({
           entityId: contacts.entityId,
           organizationId: contacts.organizationId,
-          displayName: contacts.displayName,
+          displayName: contactHeader.title,
         })
         .from(contacts)
+        .innerJoin(contactHeader, contactHeaderOn)
         .innerJoin(
           contactIdentifiers,
           and(

@@ -71,7 +71,12 @@ describe("transcript entries", () => {
     const events = [
       event("request", { requestId: "r1", kind: "question" }),
       event("input_consumed", { inputId: "i1" }),
-      event("output", { kind: "task", id: "task", createdAt: "2026-11-08T10:00:00Z" }),
+      event("output", {
+        kind: "record",
+        entityType: "task",
+        id: "task",
+        createdAt: "2026-11-08T10:00:00Z",
+      }),
       event("error", { code: "x", message: "Timed out" }),
     ];
     expect(entryKinds(transcriptEntries(events, false))).toEqual([

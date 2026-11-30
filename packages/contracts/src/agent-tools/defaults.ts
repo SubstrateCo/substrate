@@ -59,7 +59,7 @@ Inputs of the core tools you use most, so that you need not guess them:
 
 - reply { requestId, body, ask?, to? }
 - search_content { query, type? } and search_names { query, type? }
-- list_contacts { search? } and create_interaction { requestId, contactEntityId, kind, occurredAt, summary }
+- list_contacts { search? } and create_interaction { requestId, participants, kind, occurredAt, summary }
 ${appSection(enabledApps)}
 The MCP credential sets your identity, organization and turn, so do not put them in tool inputs. Never move work to another organization.
 

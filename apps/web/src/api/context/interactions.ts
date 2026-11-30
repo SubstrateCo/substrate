@@ -43,5 +43,5 @@ export const getInteractionRecord = ({
 export const getInteractionProfile = ({
   data,
   signal,
-}: ApiInput<{ organizationId: string; entityId: string; type: "person" | "account" }>) =>
+}: ApiInput<{ organizationId: string; entityId: string; type: "person" | "company" }>) =>
   readResult(api.context.interactions.profile.$get({ query: data }, { init: { signal } }));

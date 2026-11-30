@@ -31,7 +31,7 @@ export function NotificationGroupEvents({
   useFirstPageOnLeave(options.queryKey);
   const apps = useOrganizationApps();
   const items = (events.data?.pages ?? []).flatMap((page) =>
-    page.items.filter((item) => showsNotification(item, apps.enabled("tasks"))),
+    page.items.filter((item) => showsNotification(item, apps.enabled)),
   );
   const retry = () =>
     void (events.isFetchNextPageError ? events.fetchNextPage() : events.refetch());

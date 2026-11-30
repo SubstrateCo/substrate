@@ -49,7 +49,7 @@ function directoryColumns(type: DirectoryInput["type"]) {
           to="/interactions"
           search={(previous) => ({
             ...previous,
-            section: type === "people" ? "person" : "account",
+            section: type === "people" ? "person" : "company",
             profileId: row.original.entityId,
             tab: undefined,
           })}
@@ -65,7 +65,7 @@ function directoryColumns(type: DirectoryInput["type"]) {
       meta: { align: "end", width: "w-36" },
       cell: ({ cell }) => <cell.NumberCell />,
     }),
-    ...(type === "accounts"
+    ...(type === "companies"
       ? [
           column.accessor("contacts", {
             header: "Active contacts",
@@ -88,7 +88,7 @@ export function InteractionDirectory({
   period: InteractionTimeline;
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
-  type: "people" | "accounts";
+  type: "people" | "companies";
   onSourceCalendarChange: (value: SourceCalendarFilter) => void;
 }) {
   const [search, setSearch] = useState("");

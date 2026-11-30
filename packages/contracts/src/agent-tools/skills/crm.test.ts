@@ -25,13 +25,6 @@ test("new-deal guidance preserves explicit currency and does not rewrite existin
   );
 });
 
-test("background CRM guidance requests later interactive instructions without ask", () => {
-  const background = crmSkill.content.split("## Approval, publishing and retries")[1]!;
-  expect(background).toContain("plain reply");
-  expect(background).toContain("without ask");
-  expect(background).not.toContain("with reply and ask");
-});
-
 test("the CRM workflow separates internal actor activity from customer contact", () => {
   expect(crmSkill.content).toContain("Activity is not customer-contact history");
   expect(crmSkill.content).toContain("Use interactions for observed customer contact.");

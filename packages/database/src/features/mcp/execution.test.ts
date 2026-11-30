@@ -11,6 +11,7 @@ import { ensureUserAgentActor } from "../../core/actors/provisioning";
 import { organizationApps } from "../../core/apps/schema";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
+import { requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, AppDisabledError, ConflictError } from "../../errors";
 import {
   actors,
@@ -18,7 +19,7 @@ import {
   member,
   user,
   userAgents,
-  taskActivity,
+  entityActivity,
   tasks,
   contactInteractions,
   messagingConversations,
@@ -28,18 +29,18 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../../schema";
+import { idempotentRequests } from "../../schema";
 import { discardEffects } from "../../testing/connection";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
+import { detail } from "../../testing/mcp";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { insertTurn, type TurnSpec } from "../../testing/turns";
-import { recordActivityEvents } from "../activity/record-activity.schema";
 import { crmStages } from "../crm/schema";
 import { crmSettings } from "../crm/settings.schema";
 import { createMessagingService } from "../messaging/service";
 import { executeAgentTool as executeRawTool } from "./execution";
-import { agentToolRequests } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -227,7 +228,7 @@ test("disabled app tools reject fresh calls and cached writes from stale session
 
 test("dual-app tools batch their guard and reject either disabled app before cached receipts", async () => {
   const { call, identity, project } = await fixture();
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
@@ -242,7 +243,7 @@ test("dual-app tools batch their guard and reject either disabled app before cac
   const { db, queries } = recordQueries();
   const replay = await executeAgentTool(db, identity, "create_crm_follow_up", input, turn);
   expect(replay.output.id).toBe(created.id);
-  const receiptIndex = queries.findIndex((query) => query.includes('"agent_tool_requests"'));
+  const receiptIndex = queries.findIndex((query) => query.includes('"idempotent_requests"'));
   expect(receiptIndex).toBeGreaterThan(0);
   const guards = queries.slice(0, receiptIndex);
   expect(guards.filter((query) => query.includes('from "organization_apps"'))).toHaveLength(1);
@@ -258,7 +259,7 @@ test("dual-app tools batch their guard and reject either disabled app before cac
           executeAgentTool(db, identity, "create_crm_follow_up", { ...input, requestId }, turn),
         ),
       ).toBeInstanceOf(AppDisabledError);
-      expect(queries.some((query) => query.includes('"agent_tool_requests"'))).toBe(false);
+      expect(queries.some((query) => query.includes('"idempotent_requests"'))).toBe(false);
     }
     await f.db
       .update(organizationApps)
@@ -267,29 +268,32 @@ test("dual-app tools batch their guard and reject either disabled app before cac
   }
 });
 
-test("CRM MCP uses owner access, human responsibility and replay without duplicate records", async () => {
+test("company tools share companies with the workspace and replay without duplicate records", async () => {
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-  const hidden = await f.forActor(f.bob).crm.createAccount({ name: "Private customer" });
+  const other = await f.forActor(f.bob).companies.createCompany({ name: "Partner" });
   const input = { requestId: crypto.randomUUID(), name: "Customer" };
-  const created = await call("create_crm_account", input);
-  expect(created.record.ownerActorEntityId).toBe(f.alice);
-  expect(await call("create_crm_account", input)).toEqual(created);
-  const listed = await call("list_crm_records", { kind: "account", search: "Customer" });
+  const created = await call("create_company", input);
+  expect(created.record).not.toHaveProperty("ownerActorEntityId");
+  expect(await call("create_company", input)).toEqual(created);
+  const listed = await call("list_crm_records", { kind: "company", search: "Customer" });
   expect(listed.items.map((row) => row.entityId)).toEqual([created.record.entityId]);
   expect(
-    await rejection(call("get_crm_record", { kind: "account", entityId: hidden.entityId })),
-  ).toBeInstanceOf(AccessDeniedError);
-  expect(
-    await rejection(call("create_crm_account", { ...input, name: "Different" })),
-  ).toBeInstanceOf(ConflictError);
+    detail("company", await call("get_record", { recordId: other.entityId })).record,
+  ).toHaveProperty("company.name", "Partner");
+  expect(await rejection(call("get_record", { recordId: crypto.randomUUID() }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(await rejection(call("create_company", { ...input, name: "Different" }))).toBeInstanceOf(
+    ConflictError,
+  );
 });
 
 test("CRM message creation preserves agent-authored provenance and replays the current public record", async () => {
   const { call, actor } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
-    kind: "account",
+    kind: "company",
     fields: { name: "Reviewed company", summary: "Approved fact" },
     messageId: reply.id,
     requestId: crypto.randomUUID(),
@@ -297,9 +301,9 @@ test("CRM message creation preserves agent-authored provenance and replays the c
     associate: true,
   };
   const created = await call("create_crm_from_message", input);
-  expect(created.entityType).toBe("account");
-  expect(created.record).toHaveProperty("account.ownerActorEntityId", f.alice);
-  await call("update_crm_account", {
+  expect(created.entityType).toBe("company");
+  expect(created.record).toHaveProperty("company.name", "Reviewed company");
+  await call("update_company", {
     requestId: crypto.randomUUID(),
     entityId: created.entityId,
     name: "Current company",
@@ -309,8 +313,8 @@ test("CRM message creation preserves agent-authored provenance and replays the c
   });
   const retry = await call("create_crm_from_message", input);
   expect(retry.entityId).toBe(created.entityId);
-  expect(retry.record).toHaveProperty("account.name", "Current company");
-  expect(retry.record).toHaveProperty("account.summary", "Approved fact");
+  expect(retry.record).toHaveProperty("company.name", "Current company");
+  expect(retry.record).toHaveProperty("company.summary", "Approved fact");
   const refs = await f.db
     .select()
     .from(messageEntityReferences)
@@ -324,7 +328,7 @@ test("CRM message creation preserves agent-authored provenance and replays the c
       (row) => row.messageId === reply.id && row.createdByActorEntityId === actor.entityId,
     ),
   ).toBe(true);
-  expect((await call("list_crm_records", { kind: "account" })).items).toHaveLength(1);
+  expect((await call("list_crm_records", { kind: "company" })).items).toHaveLength(1);
 });
 
 test("contact message creation replay requires current source access", async () => {
@@ -356,7 +360,7 @@ test("CRM message creation replay rejects a deleted source without restoring its
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
-    kind: "account",
+    kind: "company",
     fields: { name: "Customer" },
     messageId: reply.id,
     requestId: crypto.randomUUID(),
@@ -370,16 +374,19 @@ test("CRM message creation replay rejects a deleted source without restoring its
   const references = await f.db.select().from(messageEntityReferences);
   expect(await rejection(call("create_crm_from_message", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toEqual(references);
-  expect((await call("list_crm_records", { kind: "account" })).items).toHaveLength(1);
+  expect((await call("list_crm_records", { kind: "company" })).items).toHaveLength(1);
 });
 
 test("CRM message creation replay cannot return an inaccessible created record", async () => {
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const { reply } = await contextConversation(f);
+  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
+  const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
+  // A deal is shared through grants, so its creator can lose access to it.
   const input = {
-    kind: "account",
-    fields: { name: "Customer" },
+    kind: "deal",
+    fields: { title: "Sale", companyEntityId: company.entityId, stageId: stage!.id },
     messageId: reply.id,
     requestId: crypto.randomUUID(),
     consentToRecordAudience: true,
@@ -400,27 +407,26 @@ test("CRM message creation replay refreshes hidden deal relationships instead of
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const { reply } = await contextConversation(f);
   const bob = f.forActor(f.bob);
-  const account = await bob.crm.createAccount({ name: "Private account name" });
-  await bob.permissions.grant({
-    entityId: account.entityId,
-    actorEntityId: f.alice,
-    level: "view",
-  });
+  const account = await bob.companies.createCompany({ name: "Private account name" });
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   const input = {
     kind: "deal",
-    fields: { title: "Sale", accountEntityId: account.entityId, stageId: stage!.id },
+    fields: { title: "Sale", companyEntityId: account.entityId, stageId: stage!.id },
     messageId: reply.id,
     requestId: crypto.randomUUID(),
     consentToRecordAudience: true,
   };
   const created = await call("create_crm_from_message", input);
-  expect(created.record).toHaveProperty("deal.accountEntityId", account.entityId);
-  await bob.permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice });
+  expect(created.record).toHaveProperty("deal.companyEntityId", account.entityId);
+  // Companies are shared with every member; a deleted company is the one nobody can read.
+  await f.db
+    .update(entities)
+    .set({ deletedAt: new Date() })
+    .where(eq(entities.entityId, account.entityId));
   const retry = await call("create_crm_from_message", input);
   expect(retry.entityId).toBe(created.entityId);
-  expect(retry.record).toHaveProperty("deal.accountEntityId", null);
-  expect(retry.record).toHaveProperty("account", null);
+  expect(retry.record).toHaveProperty("deal.companyEntityId", null);
+  expect(retry.record).toHaveProperty("company", null);
   const serialized = JSON.stringify(retry);
   expect(serialized).not.toContain(account.entityId);
   expect(serialized).not.toContain("Private account name");
@@ -428,18 +434,25 @@ test("CRM message creation replay refreshes hidden deal relationships instead of
 
 test("CRM MCP keeps the validated agent actor separate from human responsibility", async () => {
   const { call, actor } = await fixture();
-  const account = await call("create_crm_account", {
+  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
+  const company = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
-  expect(account.record.ownerActorEntityId).toBe(f.alice);
+  const deal = await call("create_crm_deal", {
+    requestId: crypto.randomUUID(),
+    title: "Sale",
+    companyEntityId: company.record.entityId,
+    stageId: stage!.id,
+  });
+  expect(deal.record.ownerActorEntityId).toBe(f.alice);
   const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
   });
   const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
-    contactEntityId: contact.record.entityId,
+    participants: [contact.record.entityId],
     kind: "call",
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Customer call.",
@@ -468,7 +481,7 @@ test("CRM MCP interaction responses redact private agent identity for coworkers"
   });
   const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
-    contactEntityId: contact.record.entityId,
+    participants: [contact.record.entityId],
     kind: "call",
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Customer call.",
@@ -519,19 +532,16 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
     .update(userAgents)
     .set({ name: "Private sales strategist" })
     .where(eq(userAgents.id, agentId));
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
-  expect(account.record.ownerActorEntityId).toBe(f.alice);
   const events = await f.db
     .select()
-    .from(recordActivityEvents)
-    .where(eq(recordActivityEvents.entityId, account.record.entityId));
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, account.record.entityId));
   expect(events).toMatchObject([{ action: "created", actorEntityId: actor.entityId }]);
-  await f
-    .forActor(f.alice)
-    .permissions.grant({ entityId: account.record.entityId, actorEntityId: f.bob, level: "view" });
+  // Bob reads the company as a workspace member; companies take no grants.
   const [coworkerAgent] = await f.db
     .insert(userAgents)
     .values({
@@ -553,7 +563,7 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
       f.db,
       { organizationId: f.orgA, userId: "bob", actorEntityId: coworkerActor.entityId },
       "list_activity",
-      { entityId: account.record.entityId },
+      { recordId: account.record.entityId },
       turn,
     )
   ).output;
@@ -580,12 +590,12 @@ test("CRM MCP contact wrappers record agent activity once per actual edit", asyn
   await call("update_contact", update);
   const rows = await f.db
     .select()
-    .from(recordActivityEvents)
-    .where(eq(recordActivityEvents.entityId, contact.record.entityId));
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, contact.record.entityId));
   expect(rows).toHaveLength(2);
   expect(rows.every((row) => row.actorEntityId === actor.entityId)).toBe(true);
   expect(rows.find((row) => row.action === "updated")?.changedFields).toEqual(["displayName"]);
-  const activity = await call("list_activity", { entityId: contact.record.entityId });
+  const activity = await call("list_activity", { recordId: contact.record.entityId });
   expect(activity.items.map((row) => row.action).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "created",
     "updated",
@@ -604,7 +614,11 @@ test("CRM MCP contact writes retain committed context invalidation hints", async
   const contact = mcpTools.create_contact.output.parse(created.result.output);
   const expected: RealtimeHint = {
     audience: realtimeKeys.entity(f.orgA, contact.record.entityId),
-    domain: "context",
+    domain: "records",
+    entityType: "contact",
+    entityId: contact.record.entityId,
+    location: null,
+    aspects: ["detail", "activity", "related"],
   };
   expect(created.hints).toContainEqual(expected);
   const updated = await executeCommittedTool(
@@ -626,19 +640,19 @@ test("CRM MCP runs unattended writes at once and blocks writes from another desk
   const input = { requestId: crypto.randomUUID(), name: "Northwind" };
   expect(
     await rejection(
-      executeAgentTool(f.db, identity, "create_crm_account", input, {
+      executeAgentTool(f.db, identity, "create_company", input, {
         ...turn,
         installationId: crypto.randomUUID(),
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await f.forActor(f.alice).crm.listAccounts()).toEqual([]);
-  const { result: background } = await executeRaw(f.db, identity, "create_crm_account", input, {
+  expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
+  const { result: background } = await executeRaw(f.db, identity, "create_company", input, {
     ...turn,
     kind: "unattended",
   });
-  if ("pending" in background) throw new Error("create_crm_account waited for approval");
-  expect((await f.forActor(f.alice).crm.listAccounts()).map((row) => row.name)).toEqual([
+  if ("pending" in background) throw new Error("create_company waited for approval");
+  expect((await f.forActor(f.alice).companies.listCompanies()).map((row) => row.name)).toEqual([
     "Northwind",
   ]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
@@ -652,14 +666,14 @@ test("CRM interaction retries preserve a single manual interaction", async () =>
   });
   const input = {
     requestId: crypto.randomUUID(),
-    contactEntityId: String(contact.record.entityId),
+    participants: [String(contact.record.entityId)],
     kind: "call",
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Discussed the proposal.",
   };
   const interaction = await call("create_interaction", input);
   expect(await call("create_interaction", input)).toEqual(interaction);
-  const timeline = await call("list_interactions", { entityId: input.contactEntityId });
+  const timeline = await call("list_interactions", { entityId: input.participants[0]! });
   expect(timeline.items.map((row) => row.entityId)).toEqual([interaction.record.entityId]);
   expect(timeline.items[0]?.origin).toBe("manual");
   expect(timeline.items[0]?.occurredAt).toBe("2026-11-12T10:00:00.000Z");
@@ -675,7 +689,7 @@ test("CRM follow-up replay rebuilds the current task projection after a project 
     actorEntityId: f.alice,
     level: "edit",
   });
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
@@ -707,8 +721,8 @@ test("CRM interaction pagination reaches the 51st entry with stable occurrence-t
   const created = [];
   for (let index = 0; index < 51; index++)
     created.push(
-      await repos.contactInteractions.createManual({
-        contactEntityId: contact.entityId,
+      await repos.contactInteractions.createInteraction({
+        participants: [contact.entityId],
         kind: "call",
         occurredAt: new Date("2026-11-12T10:00:00Z"),
         summary: `Call ${index}`,
@@ -734,8 +748,8 @@ test("CRM lists give no cursor when the last page is exactly full", async () => 
   const repos = f.forActor(f.alice);
   const contact = await repos.contacts.create({ displayName: "Buyer" });
   for (const summary of ["One", "Two"])
-    await repos.contactInteractions.createManual({
-      contactEntityId: contact.entityId,
+    await repos.contactInteractions.createInteraction({
+      participants: [contact.entityId],
       kind: "call",
       occurredAt: new Date("2026-11-12T10:00:00Z"),
       summary,
@@ -757,18 +771,13 @@ test("CRM deal replay rechecks related account access and stages reject stale ve
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const bob = f.forActor(f.bob);
-  const account = await bob.crm.createAccount({ name: "Shared customer" });
-  await bob.permissions.grant({
-    entityId: account.entityId,
-    actorEntityId: f.alice,
-    level: "view",
-  });
+  const account = await bob.companies.createCompany({ name: "Shared customer" });
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   const input = {
     requestId: crypto.randomUUID(),
     title: "Sale",
     stageId: stage!.id,
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
   };
   const deal = await call("create_crm_deal", input);
   const transition = {
@@ -791,7 +800,11 @@ test("CRM deal replay rechecks related account access and stages reject stale ve
       }),
     ),
   ).toBeInstanceOf(ConflictError);
-  await bob.permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice });
+  // Companies are shared with every member; a deleted company is the one nobody can read.
+  await f.db
+    .update(entities)
+    .set({ deletedAt: new Date() })
+    .where(eq(entities.entityId, account.entityId));
   expect(await rejection(call("create_crm_deal", input))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(call("transition_crm_deal", transition))).toBeInstanceOf(
     AccessDeniedError,
@@ -803,7 +816,7 @@ test("CRM MCP message publication retains provenance and returns later edits on 
   const { repos, reply } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Buyer" });
   const input = {
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     messageId: reply.id,
     kind: "message",
     occurredAt: "2026-11-12T10:00:00Z",
@@ -828,11 +841,11 @@ test("CRM MCP message publication retains provenance and returns later edits on 
 test("CRM MCP message associations link only the chosen record without publishing or waking", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
-  const input = { messageId: reply.id, target: { type: "account", id: account.record.entityId } };
+  const input = { messageId: reply.id, target: { type: "company", id: account.record.entityId } };
   const wakes = await f.db.select().from(agentWorkItems);
   const attached = await call("attach_message", input);
   const retry = await call("attach_message", input);
@@ -845,16 +858,19 @@ test("CRM MCP message associations link only the chosen record without publishin
   expect(await f.db.select().from(contactInteractions)).toEqual([]);
   const thread = await call("read_thread", { messageId: reply.id });
   expect(thread.replies.items.find((item) => item.id === reply.id)?.records).toEqual([
-    { type: "account", id: account.record.entityId, title: "Customer", kind: "attachment" },
+    { type: "company", id: account.record.entityId, title: "Customer", kind: "attachment" },
   ]);
   expect(
-    (await call("get_crm_record", { kind: "account", entityId: account.record.entityId })).linked,
-  ).toMatchObject({ messages: [{ kind: "attachment", id: reply.id }], messageCount: 1 });
+    detail("company", await call("get_record", { recordId: account.record.entityId })).linked,
+  ).toMatchObject({
+    messages: [{ kind: "attachment", id: reply.id }],
+    messageCount: 1,
+  });
   expect(await call("detach_message", input)).toEqual({ changed: true });
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
   expect(
-    (await call("get_crm_record", { kind: "account", entityId: account.record.entityId })).record,
-  ).toHaveProperty("account.name", "Customer");
+    detail("company", await call("get_record", { recordId: account.record.entityId })).record,
+  ).toHaveProperty("company.name", "Customer");
 });
 
 test("CRM settings and pipeline reads do not initialize records, even unattended", async () => {
@@ -886,12 +902,12 @@ test("CRM settings writes require current admin capability and never rewrite dea
   const { call } = await fixture();
   const settingsInput = { requestId: crypto.randomUUID(), defaultCurrency: "EUR" };
   expect((await call("update_crm_settings", settingsInput)).settings.defaultCurrency).toBe("EUR");
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const base = { title: "Sale", accountEntityId: account.record.entityId, stageId: stage!.id };
+  const base = { title: "Sale", companyEntityId: account.record.entityId, stageId: stage!.id };
   const explicit = await call("create_crm_deal", {
     ...base,
     requestId: crypto.randomUUID(),
@@ -904,7 +920,7 @@ test("CRM settings writes require current admin capability and never rewrite dea
   expect(unknown.record.amount).toBeNull();
   expect(unknown.record.currency).toBeNull();
   await call("update_crm_settings", { requestId: crypto.randomUUID(), defaultCurrency: "GBP" });
-  const after = await call("get_crm_record", { kind: "deal", entityId: explicit.record.entityId });
+  const after = detail("deal", await call("get_record", { recordId: explicit.record.entityId }));
   expect(after.record).toHaveProperty("deal.currency", "USD");
   expect(after.record).toHaveProperty("deal.amount", explicit.record.amount);
   expect(after.record).toHaveProperty("deal.expectedCloseDate", null);
@@ -924,11 +940,16 @@ test("CRM follow-up tools use existing project tasks and expose permission-filte
   const { call, project } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const alice = f.forActor(f.alice);
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
-  const hidden = await f.forActor(f.bob).crm.createAccount({ name: "Hidden" });
+  const [stage] = await f.forActor(f.bob).crm.ensurePipeline();
+  const hidden = await f.forActor(f.bob).crm.createDeal({
+    title: "Hidden",
+    companyEntityId: account.record.entityId,
+    stageId: stage!.id,
+  });
   await f
     .forActor(f.bob)
     .permissions.grant({ entityId: hidden.entityId, actorEntityId: f.alice, level: "view" });
@@ -946,26 +967,34 @@ test("CRM follow-up tools use existing project tasks and expose permission-filte
   expect(task.project.id).toBe(project.entityId);
   expect(task.dueDate).toBe("2026-11-20");
   expect(await call("create_crm_follow_up", input)).toEqual(task);
-  const { linked } = await call("get_crm_record", {
-    kind: "account",
-    entityId: account.record.entityId,
-  });
+  const { linked } = detail(
+    "company",
+    await call("get_record", { recordId: account.record.entityId }),
+  );
   expect(linked.records).toMatchObject([
-    { type: "task", id: task.id, relation: "related_to", direction: "none" },
+    // The follow-up was created from the company, so it points at the company.
+    { type: "task", id: task.id, relation: "created_from", direction: "incoming" },
   ]);
   expect(linked).toMatchObject({ recordCount: 1 });
-  expect((await call("get_task", { taskId: task.id })).linked.records).toMatchObject([
-    { type: "account", id: account.record.entityId, direction: "none" },
-  ]);
   expect(
-    await rejection(call("get_crm_record", { kind: "account", entityId: hidden.entityId })),
-  ).toBeInstanceOf(AccessDeniedError);
+    detail("task", await call("get_record", { recordId: task.id })).linked.records,
+  ).toMatchObject([
+    {
+      type: "company",
+      id: account.record.entityId,
+      relation: "created_from",
+      direction: "outgoing",
+    },
+  ]);
+  expect(await rejection(call("get_record", { recordId: hidden.entityId }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("CRM message and entity links resolve all supported customer record types", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
@@ -977,18 +1006,18 @@ test("CRM message and entity links resolve all supported customer record types",
   const deal = await call("create_crm_deal", {
     requestId: crypto.randomUUID(),
     title: "Sale",
-    accountEntityId: account.record.entityId,
+    companyEntityId: account.record.entityId,
     stageId: stage!.id,
   });
   const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
-    contactEntityId: contact.record.entityId,
+    participants: [contact.record.entityId],
     kind: "call",
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Customer call",
   });
   const targets = [
-    { type: "account", id: account.record.entityId },
+    { type: "company", id: account.record.entityId },
     { type: "contact", id: contact.record.entityId },
     { type: "deal", id: deal.record.entityId },
     { type: "contact_interaction", id: interaction.record.entityId },
@@ -998,7 +1027,7 @@ test("CRM message and entity links resolve all supported customer record types",
     expect((await call("list_linked_messages", { target })).items).toMatchObject([
       { id: reply.id, kind: "attachment" },
     ]);
-    if (target.type !== "account")
+    if (target.type !== "company")
       await f
         .forActor(f.alice)
         .links.create({ entityId: account.record.entityId, otherEntityId: target.id });
@@ -1010,10 +1039,10 @@ test("CRM message and entity links resolve all supported customer record types",
       .records.map((record) => record.type)
       .toSorted((a, b) => a.localeCompare(b)),
   ).toEqual(targets.map((target) => target.type).toSorted((a, b) => a.localeCompare(b)));
-  const { linked } = await call("get_crm_record", {
-    kind: "account",
-    entityId: account.record.entityId,
-  });
+  const { linked } = detail(
+    "company",
+    await call("get_record", { recordId: account.record.entityId }),
+  );
   expect(linked.records.map((record) => record.id).toSorted()).toEqual(
     targets
       .slice(1)
@@ -1032,7 +1061,7 @@ test("committed MCP reads use one transaction and raw validation opens none", as
   expect(result.hints).toEqual([]);
   const invalid = trackedTransactions();
   expect(
-    await rejection(executeAgentTool(invalid.db, identity, "get_task", {}, turn)),
+    await rejection(executeAgentTool(invalid.db, identity, "get_record", {}, turn)),
   ).toBeInstanceOf(Error);
   expect(invalid.count()).toBe(0);
 });
@@ -1040,7 +1069,7 @@ test("committed MCP reads use one transaction and raw validation opens none", as
 test("MCP writes roll back with their transaction", async () => {
   const { identity, project } = await fixture();
   const input = {
-    taskId: (
+    recordId: (
       await f.forActor(f.alice).tasks.create({
         projectEntityId: project.entityId,
         title: "Atomic discussion",
@@ -1050,10 +1079,12 @@ test("MCP writes roll back with their transaction", async () => {
   };
   const tracked = trackedTransactions(true);
   expect(
-    await rejection(executeCommittedTool(tracked.db, identity, "get_task_discussion", input, turn)),
+    await rejection(
+      executeCommittedTool(tracked.db, identity, "get_record_discussion", input, turn),
+    ),
   ).toBe(tracked.failure);
   expect(await f.db.select().from(messagingConversations)).toEqual([]);
-  expect(await f.db.select().from(agentToolRequests)).toEqual([]);
+  expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
 test("concurrent identical MCP requests commit one task and one receipt", async () => {
@@ -1065,16 +1096,19 @@ test("concurrent identical MCP requests commit one task and one receipt", async 
   ]);
   expect(results[0]!.result.output).toEqual(results[1]!.result.output);
   expect(await f.db.select().from(tasks)).toHaveLength(1);
-  const receipts = await f.db.select().from(agentToolRequests);
+  const receipts = await f.db.select().from(idempotentRequests);
   expect(receipts).toHaveLength(1);
-  expect(receipts[0]!.fingerprint).toBe(JSON.stringify(mcpTools.create_task.input.parse(input)));
+  expect(receipts[0]).toMatchObject({
+    operation: "create_task",
+    fingerprint: requestFingerprint(mcpTools.create_task.input.parse(input)),
+  });
 });
 
 test("cached tool output must still pass its output schema", async () => {
   const { identity, project } = await fixture();
   const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Once" };
   await executeCommittedTool(f.db, identity, "create_task", input, turn);
-  await f.db.update(agentToolRequests).set({ result: sql`'{}'::jsonb` });
+  await f.db.update(idempotentRequests).set({ result: sql`'{}'::jsonb` });
   expect(
     await rejection(executeCommittedTool(f.db, identity, "create_task", input, turn)),
   ).toBeInstanceOf(Error);
@@ -1093,8 +1127,8 @@ test("MCP discussion replies preserve provenance, references and notification hi
     projectEntityId: project.entityId,
     title: "Mention",
   });
-  const { conversationId } = await call("get_task_discussion", {
-    taskId: task.entityId,
+  const { conversationId } = await call("get_record_discussion", {
+    recordId: task.entityId,
     requestId: crypto.randomUUID(),
   });
   const body = `Hello @[person:${f.bob}] about @[task:${task.entityId}]`;
@@ -1140,23 +1174,25 @@ test("MCP discussion replies preserve provenance, references and notification hi
   });
 });
 
-test("task discussion tools inherit view and comment access and recheck access on replay", async () => {
+test("record discussion tools inherit view and comment access and recheck access on replay", async () => {
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Discussion permissions" });
   const task = await bob.tasks.create({ projectEntityId: project.entityId, title: "Shared task" });
-  const input = { taskId: task.entityId, requestId: crypto.randomUUID() };
-  expect(await rejection(call("get_task_discussion", input))).toBeInstanceOf(AccessDeniedError);
+  const input = { recordId: task.entityId, requestId: crypto.randomUUID() };
+  expect(await rejection(call("get_record_discussion", input))).toBeInstanceOf(AccessDeniedError);
   await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "view",
   });
-  const { conversationId } = await call("get_task_discussion", input);
-  expect(await call("get_task_discussion", { ...input, requestId: crypto.randomUUID() })).toEqual({
-    conversationId,
-  });
+  const { conversationId } = await call("get_record_discussion", input);
+  expect(await call("get_record_discussion", { ...input, requestId: crypto.randomUUID() })).toEqual(
+    {
+      conversationId,
+    },
+  );
   expect((await call("read_conversation", { conversationId })).items).toEqual([]);
   const reply = { requestId: crypto.randomUUID(), to: { conversationId }, body: "Discuss" };
   expect(await rejection(call("reply", reply))).toBeInstanceOf(AccessDeniedError);
@@ -1176,7 +1212,7 @@ test("task discussion tools inherit view and comment access and recheck access o
     { id: thread.messageId },
   ]);
   await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
-  expect(await rejection(call("get_task_discussion", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("get_record_discussion", input))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(call("read_conversation", { conversationId }))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -1187,7 +1223,7 @@ test("task tools use the owner's access, attribute writes and keep the source me
   const { actor, human, call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const project = await f.forActor(f.bob).projects.create({ name: "Shared" });
-  expect(await rejection(call("get_project", { projectId: project.entityId }))).toBeInstanceOf(
+  expect(await rejection(call("get_record", { recordId: project.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
   await f.forActor(f.bob).permissions.grant({
@@ -1216,8 +1252,8 @@ test("task tools use the owner's access, attribute writes and keep the source me
   );
   const events = await f.db
     .select()
-    .from(taskActivity)
-    .where(eq(taskActivity.taskEntityId, created.id));
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, created.id));
   expect(events).toHaveLength(2);
   expect(events.every((event) => event.actorEntityId === actor.entityId)).toBe(true);
   const [source] = await f.db
@@ -1227,10 +1263,10 @@ test("task tools use the owner's access, attribute writes and keep the source me
   expect(source).toMatchObject({ purpose: "source", createdByActorEntityId: actor.entityId });
   const discussionInput = {
     requestId: crypto.randomUUID(),
-    taskId: created.id,
+    recordId: created.id,
   };
-  const { conversationId } = await call("get_task_discussion", discussionInput);
-  expect(await call("get_task_discussion", discussionInput)).toEqual({ conversationId });
+  const { conversationId } = await call("get_record_discussion", discussionInput);
+  expect(await call("get_record_discussion", discussionInput)).toEqual({ conversationId });
   const posted = await call("reply", {
     requestId: crypto.randomUUID(),
     to: { conversationId },
@@ -1250,7 +1286,9 @@ test("task tools use the owner's access, attribute writes and keep the source me
     discussionConversationId: conversationId,
     linked: { messageCount: 1 },
   });
-  expect((await call("get_project", { projectId: project.entityId })).taskCounts).toMatchObject({
+  expect(
+    detail("project", await call("get_record", { recordId: project.entityId })).taskCounts,
+  ).toMatchObject({
     completed: 1,
     not_started: 0,
   });
@@ -1274,7 +1312,9 @@ test("task tools use the owner's access, attribute writes and keep the source me
   ).toEqual([`attachment:${created.id}`, `origin:${created.id}`]);
   expect(await call("detach_message", link)).toEqual({ changed: true });
   expect(
-    (await call("get_task", { taskId: created.id })).linked.messages.map((item) => item.kind),
+    detail("task", await call("get_record", { recordId: created.id })).linked.messages.map(
+      (item) => item.kind,
+    ),
   ).toEqual(["origin"]);
   await f.db
     .update(entities)
@@ -1295,7 +1335,7 @@ test("a task created from a thread reply links to a message that read_thread can
   const first = await human.sendMessage(channel.id, "We need a checklist", root.id);
   await human.sendMessage(channel.id, "Agreed", root.id);
   const task = await createTask({ title: "Write checklist", sourceMessageId: first.id });
-  const [linked] = (await call("get_task", { taskId: task.id })).linked.messages;
+  const [linked] = detail("task", await call("get_record", { recordId: task.id })).linked.messages;
   expect(linked).toMatchObject({
     id: first.id,
     threadId: root.id,
@@ -1362,7 +1402,7 @@ test("task counts and links leave out messages in conversations the caller canno
   await bob.sendMessage(hidden.id, `See @[task:${task.id}]`);
   const visible = await human.createConversation({ kind: "channel", name: "general" });
   const mention = await human.sendMessage(visible.id, `Working on @[task:${task.id}]`);
-  const { linked } = await call("get_task", { taskId: task.id });
+  const { linked } = detail("task", await call("get_record", { recordId: task.id }));
   expect(linked.messageCount).toBe(1);
   expect(linked.messages.map((item) => [item.kind, item.id])).toEqual([["mention", mention.id]]);
   expect(
@@ -1372,7 +1412,7 @@ test("task counts and links leave out messages in conversations the caller canno
   ).toEqual([mention.id]);
 });
 
-test("get_task returns the parent and counts only live subtasks", async () => {
+test("get_record returns the parent and counts only live subtasks", async () => {
   const { call, createTask } = await fixture();
   const parent = await createTask({ title: "Launch" });
   const kept = await createTask({ title: "Checklist", parentTaskId: parent.id });
@@ -1381,12 +1421,12 @@ test("get_task returns the parent and counts only live subtasks", async () => {
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, removed.id));
-  expect(await call("get_task", { taskId: parent.id })).toMatchObject({
+  expect(detail("task", await call("get_record", { recordId: parent.id }))).toMatchObject({
     parent: null,
     subtaskCount: 1,
     discussionConversationId: null,
   });
-  expect((await call("get_task", { taskId: kept.id })).parent).toEqual({
+  expect(detail("task", await call("get_record", { recordId: kept.id })).parent).toEqual({
     id: parent.id,
     title: "Launch",
   });
@@ -1573,7 +1613,7 @@ test("read and write tools take no row locks", async () => {
   const { identity, project } = await fixture();
   const { db, queries } = recordQueries();
   await executeAgentTool(db, identity, "list_projects", {}, turn);
-  await executeAgentTool(db, identity, "get_project", { projectId: project.entityId }, turn);
+  await executeAgentTool(db, identity, "get_record", { recordId: project.entityId }, turn);
   const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Task" };
   await executeAgentTool(db, identity, "create_task", input, turn);
   expect(queries.some((query) => /for (no key )?(update|share)/i.test(query))).toBe(false);
@@ -1650,9 +1690,9 @@ test("list_tasks without a project leaves out projects the owner cannot open", a
   expect((await call("list_tasks", {})).items).toEqual([]);
 });
 
-test("list_crm_records without a kind searches accounts, contacts and deals, and names deal stages", async () => {
+test("list_crm_records without a kind searches companies, contacts and deals, and names deal stages", async () => {
   const { call } = await fixture();
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Acme Freight",
   });
@@ -1660,32 +1700,32 @@ test("list_crm_records without a kind searches accounts, contacts and deals, and
     requestId: crypto.randomUUID(),
     displayName: "Ann Acme",
     email: "ann@acme.example",
-    accountEntityId: account.record.entityId,
+    companyEntityId: account.record.entityId,
     title: "Buyer",
   });
   expect(contact.record).toMatchObject({
     identifiers: [{ type: "email", value: "ann@acme.example", isPrimary: true }],
-    affiliations: [{ affiliation: { accountEntityId: account.record.entityId, title: "Buyer" } }],
+    affiliations: [{ affiliation: { companyEntityId: account.record.entityId, title: "Buyer" } }],
   });
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   const deal = await call("create_crm_deal", {
     requestId: crypto.randomUUID(),
     title: "Acme pilot",
-    accountEntityId: account.record.entityId,
+    companyEntityId: account.record.entityId,
     stageId: stage!.id,
   });
-  await call("create_crm_account", { requestId: crypto.randomUUID(), name: "Unrelated" });
+  await call("create_company", { requestId: crypto.randomUUID(), name: "Unrelated" });
 
   const found = await call("list_crm_records", { search: "acme" });
   expect(new Set(found.items.map((item) => item.kind))).toEqual(
-    new Set(["account", "contact", "deal"]),
+    new Set(["company", "contact", "deal"]),
   );
   expect(found.items).toHaveLength(3);
   expect(found.items.find((item) => item.kind === "deal")).toMatchObject({
     entityId: deal.record.entityId,
     stageName: stage!.name,
   });
-  const read = await call("get_crm_record", { kind: "deal", entityId: deal.record.entityId });
+  const read = detail("deal", await call("get_record", { recordId: deal.record.entityId }));
   expect(read.record.deal).toMatchObject({ stageName: stage!.name });
 });
 
@@ -1708,14 +1748,14 @@ test("transition_crm_deal without a stage closes the deal in the stage it is in"
   const { call } = await fixture();
   const stages = await f.forActor(f.alice).crm.ensurePipeline();
   const stage = stages.at(1)!;
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Harbor",
   });
   const deal = await call("create_crm_deal", {
     requestId: crypto.randomUUID(),
     title: "Harbor pilot",
-    accountEntityId: account.record.entityId,
+    companyEntityId: account.record.entityId,
     stageId: stage.id,
   });
   const won = await call("transition_crm_deal", {
@@ -1730,7 +1770,7 @@ test("transition_crm_deal without a stage closes the deal in the stage it is in"
 test("update_crm_deal changes only the supplied fields and keeps the deal's contacts", async () => {
   const { call } = await fixture();
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const account = await call("create_crm_account", {
+  const account = await call("create_company", {
     requestId: crypto.randomUUID(),
     name: "Brightline",
     summary: "Freight broker.",
@@ -1742,7 +1782,7 @@ test("update_crm_deal changes only the supplied fields and keeps the deal's cont
   const deal = await call("create_crm_deal", {
     requestId: crypto.randomUUID(),
     title: "Annual plan",
-    accountEntityId: account.record.entityId,
+    companyEntityId: account.record.entityId,
     contactEntityIds: [contact.record.entityId],
     primaryContactEntityId: contact.record.entityId,
     stageId: stage!.id,
@@ -1756,25 +1796,25 @@ test("update_crm_deal changes only the supplied fields and keeps the deal's cont
     expectedVersion: 1,
     amount: "78000",
   });
-  const read = await call("get_crm_record", { kind: "deal", entityId: deal.record.entityId });
+  const read = detail("deal", await call("get_record", { recordId: deal.record.entityId }));
   expect(read.record.deal).toMatchObject({
     title: "Annual plan",
     amount: "78000.0000",
     currency: "USD",
     expectedCloseDate: "2026-12-18",
-    accountEntityId: account.record.entityId,
+    companyEntityId: account.record.entityId,
   });
   expect(read.record.contacts).toMatchObject([
     { contact: { entityId: contact.record.entityId }, isPrimary: true },
   ]);
 
-  await call("update_crm_account", {
+  await call("update_company", {
     requestId: crypto.randomUUID(),
     entityId: account.record.entityId,
     domain: "brightline.example",
   });
-  const kept = await call("get_crm_record", { kind: "account", entityId: account.record.entityId });
-  expect(kept.record.account).toMatchObject({
+  const kept = detail("company", await call("get_record", { recordId: account.record.entityId }));
+  expect(kept.record.company).toMatchObject({
     name: "Brightline",
     summary: "Freight broker.",
     domain: "brightline.example",

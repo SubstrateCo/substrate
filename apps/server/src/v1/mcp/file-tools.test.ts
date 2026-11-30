@@ -3,6 +3,7 @@ import { fileTextPage } from "@substrate/contracts/agent-tools/tools";
 import { AccessDeniedError, ValidationError } from "../../../../../packages/database/src/errors";
 import { storedFiles } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import { detail } from "../../../../../packages/database/src/testing/mcp";
 import { rejection } from "../../../../../packages/database/src/testing/rejection";
 import { dmTurn } from "../../../../../packages/database/src/testing/turns";
 import { agentWorkFixture } from "./test-support";
@@ -92,7 +93,7 @@ test("a bug filed from a message with a screenshot keeps the image visible to th
   });
   expect(task.attachments).toEqual([]);
   expect(task.sourceAttachments.map((item) => item.file)).toEqual([file]);
-  expect((await call("get_task", { taskId: task.id })).sourceAttachments).toEqual(
+  expect(detail("task", await call("get_record", { recordId: task.id })).sourceAttachments).toEqual(
     thread.root.attachments,
   );
 });
@@ -140,7 +141,7 @@ test("read_file pages text, reports unsupported and missing files, and download_
   );
 });
 
-test("files of messages and tasks the owner cannot open stay closed and unlisted", async () => {
+test("files of messages and records the owner cannot open stay closed and unlisted", async () => {
   const { alice, bob, call, stored, project } = await tools();
   const secret = await bob.createConversation({ kind: "channel", name: "private", private: true });
   const hidden = await stored("secret.png", "image/png", await png(), "bob");
@@ -174,29 +175,31 @@ test("files of messages and tasks the owner cannot open stay closed and unlisted
     ),
   ).toEqual(["visible-notes.txt"]);
   expect((await call("list_files", { mediaType: "image/" })).items).toEqual([]);
-  expect((await call("list_files", { attachedTo: "task" })).items).toEqual([]);
+  expect((await call("list_files", { attachedTo: "record" })).items).toEqual([]);
 
-  const attached = await call("attach_task_file", {
+  const attached = await call("attach_file", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
+    recordId: task.id,
     file: {
       type: "message_attachment",
       messageId: posted.id,
       attachmentId: posted.attachments[0]!.id,
     },
   });
-  const [taskFile] = attached.attachments;
-  expect(taskFile).toMatchObject({
-    file: { type: "task_attachment", taskId: task.id },
+  expect(attached).toMatchObject({
+    file: { type: "record_attachment", recordId: task.id },
     filename: "visible-notes.txt",
+    changed: true,
   });
-  expect((await call("list_files", { attachedTo: "task" })).items.map((item) => item.file)).toEqual(
-    [taskFile!.file],
-  );
+  const [taskFile] = detail("task", await call("get_record", { recordId: task.id })).attachments;
+  expect(taskFile!.file).toEqual(attached.file);
+  expect(
+    (await call("list_files", { attachedTo: "record" })).items.map((item) => item.file),
+  ).toEqual([taskFile!.file]);
   expect((await call("read_file", { file: taskFile!.file })).content).toMatchObject({ text: "ok" });
 });
 
-test("attach_task_file shares a readable message file once, only in interactive turns", async () => {
+test("attach_file shares a readable message file once, only in interactive turns", async () => {
   const { alice, bob, call, stored, project } = await tools();
   const { id: projectId } = await project();
   const task = await call("create_task", { requestId: crypto.randomUUID(), projectId, title: "T" });
@@ -204,7 +207,7 @@ test("attach_task_file shares a readable message file once, only in interactive 
   const image = await stored("bug.png", "image/png", await png());
   const message = await alice.sendMessage(channel.id, "Bug", undefined, undefined, [image.id]);
   const input = {
-    taskId: task.id,
+    recordId: task.id,
     file: {
       type: "message_attachment",
       messageId: message.id,
@@ -214,24 +217,27 @@ test("attach_task_file shares a readable message file once, only in interactive 
 
   expect(
     await rejection(
-      call("attach_task_file", { ...input, requestId: crypto.randomUUID() }, "unattended"),
+      call("attach_file", { ...input, requestId: crypto.randomUUID() }, "unattended"),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect((await call("get_task", { taskId: task.id })).attachments).toEqual([]);
+  expect(detail("task", await call("get_record", { recordId: task.id })).attachments).toEqual([]);
 
-  const first = await call("attach_task_file", { ...input, requestId: crypto.randomUUID() });
-  const again = await call("attach_task_file", { ...input, requestId: crypto.randomUUID() });
-  expect(first.attachments).toHaveLength(1);
-  expect(again.attachments).toEqual(first.attachments);
+  const first = await call("attach_file", { ...input, requestId: crypto.randomUUID() });
+  const again = await call("attach_file", { ...input, requestId: crypto.randomUUID() });
+  expect(first.changed).toBe(true);
+  expect(again).toEqual({ ...first, changed: false });
+  expect(detail("task", await call("get_record", { recordId: task.id })).attachments).toHaveLength(
+    1,
+  );
 
   const secret = await bob.createConversation({ kind: "channel", name: "private", private: true });
   const hidden = await stored("secret.png", "image/png", await png(), "bob");
   const privateMessage = await bob.sendMessage(secret.id, "x", undefined, undefined, [hidden.id]);
   expect(
     await rejection(
-      call("attach_task_file", {
+      call("attach_file", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
+        recordId: task.id,
         file: {
           type: "message_attachment",
           messageId: privateMessage.id,
@@ -240,5 +246,7 @@ test("attach_task_file shares a readable message file once, only in interactive 
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect((await call("get_task", { taskId: task.id })).attachments).toHaveLength(1);
+  expect(detail("task", await call("get_record", { recordId: task.id })).attachments).toHaveLength(
+    1,
+  );
 });

@@ -429,12 +429,12 @@ export const workflowScenarios: Scenario[] = [
         check(
           "puts her at Brightline",
           !!detail?.affiliations.some(
-            (entry) => entry.account.entityId === world.accounts.brightline,
+            (entry) => entry.company.entityId === world.accounts.brightline,
           ),
         ),
         check(
           "creates no second Brightline account",
-          (await world.owner.crm.listAccounts()).length === 4,
+          (await world.owner.companies.listCompanies()).length === 4,
         ),
       ];
     },

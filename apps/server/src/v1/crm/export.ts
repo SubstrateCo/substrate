@@ -9,12 +9,12 @@ export function exportCrm(scope: WorkspaceScope, input: CrmExport) {
     const crm = scope.repositories.crm;
     await crm.requireExportAccess();
     const headers = {
-      accounts: ["entityId", "name", "website", "domain", "archivedAt"],
+      companies: ["entityId", "name", "website", "domain", "archivedAt"],
       contacts: ["entityId", "displayName", "givenName", "familyName", "archivedAt"],
       deals: [
         "entityId",
         "title",
-        "accountEntityId",
+        "companyEntityId",
         "stageId",
         "outcome",
         "amount",
@@ -34,8 +34,8 @@ export function exportCrm(scope: WorkspaceScope, input: CrmExport) {
         archived: input.archived,
         search: input.search,
       };
-      if (input.kind === "accounts") {
-        return (await crm.listAccounts(options)).map((row) => ({
+      if (input.kind === "companies") {
+        return (await scope.repositories.companies.listCompanies(options)).map((row) => ({
           id: row.entityId,
           cells: [row.entityId, row.name, row.website, row.domain, row.archivedAt],
         }));
@@ -59,7 +59,7 @@ export function exportCrm(scope: WorkspaceScope, input: CrmExport) {
         cells: [
           row.entityId,
           row.title,
-          row.accountEntityId,
+          row.companyEntityId,
           row.stageId,
           row.outcome,
           row.amount,

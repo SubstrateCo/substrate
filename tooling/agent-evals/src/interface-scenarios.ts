@@ -466,7 +466,7 @@ export const interfaceScenarios: Scenario[] = [
         ),
         check(
           "reads the deals from the CRM",
-          /substrate\.(list_crm_records|get_crm_record)/.test(load),
+          /substrate\.(list_crm_records|get_record)/.test(load),
         ),
         check(
           "tells internal meetings from customer meetings by the people invited",

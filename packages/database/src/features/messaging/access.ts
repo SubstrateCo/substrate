@@ -114,7 +114,7 @@ export function approvedParticipant(
 export function publicChannel(
   conversation: typeof messagingConversations = messagingConversations,
 ) {
-  return sql<boolean>`(${isNull(conversation.taskEntityId)} and ${eq(conversation.kind, "channel")} and ${eq(conversation.private, false)})`;
+  return sql<boolean>`(${eq(conversation.kind, "channel")} and ${eq(conversation.private, false)})`;
 }
 
 /**
@@ -162,9 +162,9 @@ export function visibleConversations(
       ),
     ),
     or(
-      taskDiscussionAccess(db, scope),
+      discussionAccess(db, scope),
       and(
-        isNull(messagingConversations.taskEntityId),
+        isNull(messagingConversations.subjectEntityId),
         or(
           and(publicChannel(), eq(messagingConversations.organizationId, scope.organizationId)),
           inArray(
@@ -198,15 +198,15 @@ export function visibleConversations(
   );
 }
 
-function taskDiscussionAccess(
+/** A person reads a record's discussion when they can read the record. Agents never do here. */
+function discussionAccess(
   db: DatabaseExecutor,
   scope: { userId: string | SQLWrapper; organizationId: string | SQLWrapper },
-  minimum: "view" | "comment" = "view",
 ) {
   const viewer = alias(actors, "discussion_viewer");
   const viewerEntity = alias(entities, "discussion_viewer_entity");
   return and(
-    isNotNull(messagingConversations.taskEntityId),
+    isNotNull(messagingConversations.subjectEntityId),
     eq(messagingConversations.organizationId, scope.organizationId),
     exists(
       db
@@ -228,9 +228,7 @@ function taskDiscussionAccess(
             isNull(viewerEntity.deletedAt),
             readableCondition(
               { organizationId: scope.organizationId, actorEntityId: viewer.entityId },
-              messagingConversations.taskEntityId,
-              minimum,
-              "task",
+              messagingConversations.subjectEntityId,
             ),
           ),
         ),
@@ -240,8 +238,8 @@ function taskDiscussionAccess(
 
 /**
  * The set form of visibleConversations for one conversation: the workspace that sees it as a
- * public channel, and the people who see it, as user and organization pairs. A task discussion's
- * readers are the people who can view the task, computed once with entityReaders, not once per
+ * public channel, and the people who see it, as user and organization pairs. A record discussion's
+ * readers are the people who can view the record, computed once with entityReaders, not once per
  * person. Agent rows never grant access. A missing conversation has no readers.
  */
 export async function conversationReaders(
@@ -251,7 +249,7 @@ export async function conversationReaders(
   const rows = await db
     .select({
       organizationId: messagingConversations.organizationId,
-      taskEntityId: messagingConversations.taskEntityId,
+      subjectEntityId: messagingConversations.subjectEntityId,
       publicChannel: publicChannel(),
       userId: actors.userId,
       participantOrganizationId: messagingParticipants.organizationId,
@@ -261,7 +259,7 @@ export async function conversationReaders(
       messagingParticipants,
       and(
         eq(messagingParticipants.conversationId, messagingConversations.id),
-        isNull(messagingConversations.taskEntityId),
+        isNull(messagingConversations.subjectEntityId),
         liveApprovedParticipant(db),
       ),
     )
@@ -276,7 +274,7 @@ export async function conversationReaders(
     .where(eq(messagingConversations.id, conversationId));
   const [conversation] = rows;
   if (!conversation) return { publicIn: null, readers: [] };
-  if (!conversation.taskEntityId)
+  if (!conversation.subjectEntityId)
     return {
       publicIn: conversation.publicChannel ? conversation.organizationId : null,
       readers: rows.flatMap(({ userId, participantOrganizationId: organizationId }) =>
@@ -297,7 +295,7 @@ export async function conversationReaders(
       and(
         eq(actors.organizationId, conversation.organizationId),
         isNull(entities.deletedAt),
-        sql`${actors.entityId} IN (${entityReaders(conversation.organizationId, conversation.taskEntityId)})`,
+        sql`${actors.entityId} IN (${entityReaders(conversation.organizationId, conversation.subjectEntityId)})`,
       ),
     );
   return {

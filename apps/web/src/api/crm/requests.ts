@@ -4,18 +4,11 @@ import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import { api } from "../client";
 import type { RecordListInput } from "../records/input";
 
-export const listAccounts = ({ data, signal }: ApiInput<RecordListInput>) =>
-  readResult(api.crm.accounts.$get({ query: { ...data, limit: "100" } }, { init: { signal } }));
 export const listDeals = ({
   data,
   signal,
 }: ApiInput<RecordListInput & { outcome?: DealOutcome }>) =>
   readResult(api.crm.deals.$get({ query: { ...data, limit: "100" } }, { init: { signal } }));
-export const getAccount = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; entityId: string }>) =>
-  readResult(api.crm.account.$get({ query: data }, { init: { signal } }));
 export const getDeal = ({ data, signal }: ApiInput<{ organizationId: string; entityId: string }>) =>
   readResult(api.crm.deal.$get({ query: data }, { init: { signal } }));
 export const getPipeline = ({ data, signal }: ApiInput<{ organizationId: string }>) =>

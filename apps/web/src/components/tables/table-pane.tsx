@@ -1,8 +1,9 @@
-import type {
-  TableColumn,
-  TableFilter,
-  TablesWrite,
-  TableView,
+import {
+  canTitleRows,
+  type TableColumn,
+  type TableFilter,
+  type TablesWrite,
+  type TableView,
 } from "@substrate/contracts/tables/input";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -229,6 +230,43 @@ export function TablePane({
           </PopoverTrigger>
           <PopoverContent>
             <div className="grid max-h-80 gap-3 overflow-y-auto">
+              {editable && (
+                <div className="grid gap-2">
+                  <Label htmlFor="primary-column">Row title</Label>
+                  <NativeSelect
+                    id="primary-column"
+                    value={table.primaryColumnId ?? ""}
+                    disabled={mutation.isPending}
+                    onChange={(event) => {
+                      mutation.reset();
+                      const baseVersion = table.schemaVersion;
+                      void write({
+                        action: "updateTable",
+                        organizationId,
+                        tableId: table.entityId,
+                        requestId: crypto.randomUUID(),
+                        expectedSchemaVersion: baseVersion,
+                        primaryColumnId: event.target.value || null,
+                      })
+                        .then((result) => {
+                          if (viewBaseVersion === baseVersion && "schemaVersion" in result)
+                            setViewBaseVersion(result.schemaVersion);
+                        })
+                        .catch(() => {});
+                    }}
+                  >
+                    <NativeSelectOption value="">No title</NativeSelectOption>
+                    {table.columns.filter(canTitleRows).map((column) => (
+                      <NativeSelectOption key={column.id} value={column.id}>
+                        {column.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <p className="text-sm text-muted-foreground">
+                    Rows are named by this column in links, search and row details.
+                  </p>
+                </div>
+              )}
               {table.columns.length === 0 && (
                 <p className="text-sm text-muted-foreground">No columns yet.</p>
               )}
@@ -306,6 +344,7 @@ export function TablePane({
       )}
       <TableGrid
         columns={selectedColumns}
+        primaryColumnId={table.primaryColumnId}
         rows={rows.data?.rows ?? []}
         actors={actors}
         schemaVersion={table.schemaVersion}

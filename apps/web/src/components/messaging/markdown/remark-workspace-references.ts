@@ -1,4 +1,4 @@
-import { referenceTokenPattern } from "@/lib/messaging/reference-token";
+import { referenceTokenPattern } from "@substrate/contracts/messaging/references";
 
 type MarkdownNode = {
   type: string;

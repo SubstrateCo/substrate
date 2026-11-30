@@ -160,6 +160,23 @@ test("changes forward their record identifiers, which the client contract accept
     taskIds: ["task"],
   });
   expect(elsewhere.events).toEqual([{ version: 1, type: "ready" }]);
+  await f.hub.publish({
+    id: crypto.randomUUID(),
+    audience: realtimeKeys.entity("org", "deal"),
+    domain: "records",
+    entityType: "deal",
+    entityId: "deal",
+    location: null,
+    aspects: ["related", "activity"],
+  });
+  expect(realtimeEvent.parse(viewer.events[3])).toMatchObject({
+    domain: "records",
+    entityType: "deal",
+    entityId: "deal",
+    location: null,
+    aspects: ["related", "activity"],
+  });
+  expect(elsewhere.events).toEqual([{ version: 1, type: "ready" }]);
   f.hub.stop();
 });
 

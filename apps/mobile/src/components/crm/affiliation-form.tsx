@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { RecordPickerField } from "./record-picker";
-import { useCrmWrite } from "@/features/records/queries";
+import { useContactWrite } from "@/features/records/queries";
 import { SwitchField, TextField } from "@/features/records/ui/fields";
 import { FormSheet } from "@/features/records/ui/sheet";
 import type { QueryScope } from "@/queries/keys";
@@ -22,15 +22,15 @@ export function AffiliationForm({
   scope: QueryScope;
   mode:
     | { fixed: "contact"; contactEntityId: string }
-    | { fixed: "account"; accountEntityId: string };
+    | { fixed: "company"; companyEntityId: string };
   affiliation?: Affiliation;
   onClose: () => void;
 }) {
-  const write = useCrmWrite(scope);
+  const write = useContactWrite(scope);
   const [other, setOther] = useState<string | null>(affiliation?.otherEntityId ?? null);
   const [title, setTitle] = useState(affiliation?.title ?? "");
   const [isPrimary, setPrimary] = useState(affiliation?.isPrimary ?? false);
-  const createTitle = mode.fixed === "contact" ? "Add to account" : "Add person";
+  const createTitle = mode.fixed === "contact" ? "Add to company" : "Add person";
   return (
     <FormSheet
       title={affiliation ? "Edit affiliation" : createTitle}
@@ -51,7 +51,7 @@ export function AffiliationForm({
           {
             action: "setAffiliation",
             contactEntityId: mode.fixed === "contact" ? mode.contactEntityId : other,
-            accountEntityId: mode.fixed === "account" ? mode.accountEntityId : other,
+            companyEntityId: mode.fixed === "company" ? mode.companyEntityId : other,
             title: title.trim(),
             isPrimary,
           },
@@ -61,8 +61,8 @@ export function AffiliationForm({
     >
       <RecordPickerField
         scope={scope}
-        kind={mode.fixed === "contact" ? "accounts" : "contacts"}
-        label={mode.fixed === "contact" ? "Account" : "Contact"}
+        kind={mode.fixed === "contact" ? "companies" : "contacts"}
+        label={mode.fixed === "contact" ? "Company" : "Contact"}
         value={other}
         initialLabel={affiliation?.name}
         disabled={!!affiliation}
@@ -77,8 +77,8 @@ export function AffiliationForm({
         placeholder="Head of Sales…"
       />
       <SwitchField
-        label="Primary account"
-        description="A contact has at most one primary account."
+        label="Primary company"
+        description="A contact has at most one primary company."
         checked={isPrimary}
         onChange={setPrimary}
       />

@@ -1,4 +1,4 @@
-import { permissionLevels } from "@substrate/contracts/tasks";
+import { permissionLevels } from "@substrate/contracts/access/levels";
 
 import { actors, actorType } from "../actors/schema";
 import { entities } from "../entities/schema";

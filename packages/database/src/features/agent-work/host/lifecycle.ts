@@ -8,6 +8,7 @@ import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
 import { setSessionStatus } from "../sessions";
+import { recordTurnSources } from "../turn-sources";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { finishTurn, noLease } from "./finish";
@@ -148,8 +149,6 @@ export async function progressTurn(
   if (input.activity !== undefined) values.activity = input.activity;
   if (input.usage) values.usage = input.usage;
   if (input.wrappedUp) values.autoContinue = false;
-  if (input.sourceMessages && !turn.sourceMessages.length)
-    values.sourceMessages = input.sourceMessages;
   await db
     .update(agentTurns)
     .set(values)
@@ -160,6 +159,7 @@ export async function progressTurn(
         inArray(agentTurns.status, liveStatuses),
       ),
     );
+  if (input.sourceMessages) await recordTurnSources(db, turn, input.sourceMessages);
   await consumeEvidence(db, turn, input.consumedItemIds, now);
   if (input.state) changed(db, turn);
   else if (input.activity !== undefined && input.activity !== turn.activity)

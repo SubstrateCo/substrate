@@ -1,4 +1,4 @@
-import type { RecordTarget } from "./types";
+import type { RecordTarget } from "@/lib/navigation";
 
 function webOrigin(value: string) {
   const url = new URL(value);
@@ -11,10 +11,10 @@ export function recordURL(organizationId: string, record: RecordTarget, webURL?:
   const params = new URLSearchParams({ workspaceId: organizationId });
   let path: string;
   switch (record.kind) {
-    case "account":
+    case "company":
     case "deal":
       path = "crm";
-      params.set("section", record.kind === "deal" ? "deals" : "accounts");
+      params.set("section", record.kind === "deal" ? "deals" : "companies");
       params.set("recordId", record.id);
       break;
     case "contact":

@@ -184,9 +184,11 @@ test("parsed references and edits never remove the task's structural discussion 
   expect(await f.messaging("alice").listConversations(id)).toMatchObject([
     {
       id,
-      task: {
-        taskEntityId: task.entityId,
-        projectEntityId: project.entityId,
+      kind: "discussion",
+      subject: {
+        entityType: "task",
+        entityId: task.entityId,
+        location: project.entityId,
         title: "Renamed discussion",
       },
       canPost: true,

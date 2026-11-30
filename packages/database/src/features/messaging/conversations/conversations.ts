@@ -1,19 +1,20 @@
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import { discussionTypes, type EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import { effectsFor } from "../../../core/effects";
+import { unarchivedCondition } from "../../../core/entities/archive";
+import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member, organization } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messageEntityReferences } from "../../context/schema";
-import { inArchivedProject } from "../../projects/archive";
 import { withRemovalHints } from "../../realtime/routing";
-import { tasks } from "../../tasks/tasks.schema";
 import {
   claimConversationChange,
   loadConversation,
@@ -40,6 +41,7 @@ import {
 import { activeMembers, endParticipation, hasOtherPerson, setOwner, writeMembers } from "./members";
 import { ownedAgents, recipients } from "./recipients";
 import { and, asc, countDistinct, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 interface CreateConversationInput {
   kind: ConversationKind;
@@ -54,13 +56,35 @@ function displayName(name: string | null, members: { name: string }[]) {
   return name ?? (members.map((person) => person.name).join(", ") || null);
 }
 
+const subject = alias(entities, "discussion_subject");
+
+/**
+ * The record a discussion belongs to. `location` is a child record's container, such as a task's
+ * project, so clients open the record without another read.
+ */
+function subjectView(record: {
+  entityId: string;
+  entityType: EntityType;
+  accessEntityId: string;
+  title: string;
+}) {
+  const entityType = discussionTypes.find((type) => type === record.entityType);
+  if (!entityType) return null;
+  return {
+    entityId: record.entityId,
+    entityType,
+    location: record.accessEntityId === record.entityId ? null : record.accessEntityId,
+    title: record.title,
+  };
+}
+
 function conversationView(conversation: Conversation) {
-  const { id, organizationId, kind, taskEntityId, name, createdBy, createdAt } = conversation;
+  const { id, organizationId, kind, subjectEntityId, name, createdBy, createdAt } = conversation;
   return {
     id,
     organizationId,
     kind,
-    taskEntityId,
+    subjectEntityId,
     name,
     private: conversation.private,
     createdBy,
@@ -128,7 +152,7 @@ export function conversationOperations(
             and(
               visibleConversations(tx, scope),
               or(
-                isNull(messagingConversations.taskEntityId),
+                isNull(messagingConversations.subjectEntityId),
                 selectedConversationId
                   ? eq(messagingConversations.id, selectedConversationId)
                   : undefined,
@@ -137,18 +161,26 @@ export function conversationOperations(
           )
           .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
         const ids = rows.map((row) => row.id);
-        const taskIds = rows.flatMap((row) => (row.taskEntityId ? [row.taskEntityId] : []));
-        const discussions = taskIds.length
+        const subjectIds = rows.flatMap((row) =>
+          row.subjectEntityId ? [row.subjectEntityId] : [],
+        );
+        const subjects = subjectIds.length
           ? await tx
               .select({
-                taskEntityId: tasks.entityId,
-                projectEntityId: tasks.projectEntityId,
-                title: tasks.title,
-                canPost: sql<boolean>`(${context.readable(tasks.entityId, "comment")}
-                  AND NOT ${inArchivedProject(tasks.organizationId, tasks.entityId)})`,
+                entityId: subject.entityId,
+                entityType: subject.entityType,
+                accessEntityId: subject.accessEntityId,
+                title: subject.title,
+                canPost: sql<boolean>`(${context.readable(subject.entityId, "comment")}
+                  AND ${unarchivedCondition(subject.organizationId, subject.entityId)})`,
               })
-              .from(tasks)
-              .where(inArray(tasks.entityId, taskIds))
+              .from(subject)
+              .where(
+                and(
+                  eq(subject.organizationId, scope.organizationId),
+                  inArray(subject.entityId, subjectIds),
+                ),
+              )
           : [];
         const byConversation = await activeMembers(tx, ids, scope);
         const connections = ids.length
@@ -179,14 +211,8 @@ export function conversationOperations(
               .orderBy(asc(organization.name), asc(organization.id))
           : [];
         return rows.map((row) => {
-          const discussion = discussions.find((task) => task.taskEntityId === row.taskEntityId);
-          const task = discussion
-            ? {
-                taskEntityId: discussion.taskEntityId,
-                projectEntityId: discussion.projectEntityId,
-                title: discussion.title,
-              }
-            : null;
+          const discussion = subjects.find((record) => record.entityId === row.subjectEntityId);
+          const discussionSubject = discussion ? subjectView(discussion) : null;
           const members = byConversation.get(row.id) ?? [];
           const connectedIds = new Set(
             connections
@@ -202,12 +228,12 @@ export function conversationOperations(
             }));
           return {
             ...conversationView(row),
-            task,
-            canPost: row.taskEntityId ? !!discussion?.canPost : true,
+            subject: discussionSubject,
+            canPost: row.subjectEntityId ? !!discussion?.canPost : true,
             organizations: channelOrganizations,
             partner: channelOrganizations.some((org) => !org.own),
             name:
-              task?.title ??
+              discussionSubject?.title ??
               displayName(
                 row.name,
                 members.filter((participant) => participant.userId !== scope.userId),
@@ -377,8 +403,8 @@ export function conversationOperations(
       return db.transaction(async (tx) => {
         await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
-        if (conversation.taskEntityId) throw new AccessDeniedError();
-        if (conversation.kind === "agent_dm") throw new AccessDeniedError();
+        if (conversation.kind === "discussion" || conversation.kind === "agent_dm")
+          throw new AccessDeniedError();
         if (conversation.kind === "dm")
           throw new ValidationError("Start a direct conversation with the agent instead.");
         const [agent] = await ownedAgents(tx, scope, [agentId]);
@@ -393,7 +419,7 @@ export function conversationOperations(
       return db.transaction(async (tx) => {
         await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
-        if (isDirectConversation(conversation.kind) || conversation.taskEntityId)
+        if (isDirectConversation(conversation.kind) || conversation.kind === "discussion")
           throw new AccessDeniedError();
         const removed = await endParticipation(
           tx,
@@ -423,7 +449,7 @@ export function conversationOperations(
       return db.transaction(async (tx) => {
         const { actor } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
-        if (conversation.taskEntityId || conversation.kind === "agent_dm")
+        if (conversation.kind === "discussion" || conversation.kind === "agent_dm")
           throw new AccessDeniedError();
         const changed =
           (
@@ -530,7 +556,7 @@ export function conversationOperations(
               eq(messagingConversations.organizationId, scope.organizationId),
               ne(messagingConversations.kind, "dm"),
               ne(messagingConversations.kind, "agent_dm"),
-              isNull(messagingConversations.taskEntityId),
+              ne(messagingConversations.kind, "discussion"),
             ),
           )
           .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));

@@ -1,3 +1,5 @@
+import type { ContextTargetType } from "../context/input.ts";
+import { recordTypes } from "../records/registry.ts";
 import type { NotificationPreview } from "./preferences.ts";
 
 /** The parts of a feed row that decide an operating system alert's text and click target. */
@@ -6,7 +8,8 @@ export interface NoticeRow {
   messageId: string | null;
   conversationId: string | null;
   entityId: string | null;
-  projectEntityId: string | null;
+  entityType: ContextTargetType | null;
+  location: string | null;
   title: string;
   actorName: string | null;
   excerpt: string | null;
@@ -15,7 +18,13 @@ export interface NoticeRow {
 
 export type NoticeTarget =
   | { kind: "message"; organizationId: string; conversationId: string; messageId: string }
-  | { kind: "task"; organizationId: string; projectEntityId: string; taskEntityId: string }
+  | {
+      kind: "record";
+      organizationId: string;
+      entityType: ContextTargetType;
+      entityId: string;
+      location: string | null;
+    }
   | { kind: "feed"; organizationId: string };
 
 /** Where a click on the row's alert goes, or null when the row has nothing to open. */
@@ -27,26 +36,49 @@ export function noticeTarget(row: NoticeRow, organizationId: string): NoticeTarg
       conversationId: row.conversationId,
       messageId: row.messageId,
     };
-  if (row.kind === "assignment" && row.entityId && row.projectEntityId)
+  if (row.entityId && row.entityType)
     return {
-      kind: "task",
+      kind: "record",
       organizationId,
-      projectEntityId: row.projectEntityId,
-      taskEntityId: row.entityId,
+      entityType: row.entityType,
+      entityId: row.entityId,
+      location: row.location,
     };
   return null;
 }
 
 export function noticeURL(target: NoticeTarget, rendererURL: string) {
-  const paths = { message: "/messages", task: "/tasks", feed: "/notifications" };
+  const paths = { message: "/messages", record: "/notifications", feed: "/notifications" };
   const destination = new URL(paths[target.kind], rendererURL);
   destination.searchParams.set("workspaceId", target.organizationId);
   if (target.kind === "message") {
     destination.searchParams.set("conversationId", target.conversationId);
     destination.searchParams.set("messageId", target.messageId);
-  } else if (target.kind === "task") {
-    destination.searchParams.set("projectId", target.projectEntityId);
-    destination.searchParams.set("taskId", target.taskEntityId);
+  } else if (target.kind === "record") {
+    const routes = {
+      task: ["/tasks", "taskId"],
+      project: ["/tasks", "projectId"],
+      contact: ["/contacts", "recordId"],
+      contact_interaction: ["/interactions", "recordId"],
+      company: ["/contacts", "recordId"],
+      deal: ["/crm", "recordId"],
+      table: ["/tables", "tableId"],
+      table_row: ["/tables", "rowId"],
+      calendar_event: ["/calendar", "eventId"],
+      interface: ["/interfaces", "interfaceId"],
+    } satisfies Record<ContextTargetType, [string, string]>;
+    const [path, key] = routes[target.entityType];
+    destination.pathname = path;
+    if (target.entityType === "task" && target.location)
+      destination.searchParams.set("projectId", target.location);
+    if (target.entityType === "table_row" && target.location)
+      destination.searchParams.set("tableId", target.location);
+    if (target.entityType === "company" || target.entityType === "deal")
+      destination.searchParams.set(
+        "section",
+        target.entityType === "company" ? "companies" : "deals",
+      );
+    destination.searchParams.set(key, target.entityId);
   }
   return destination.href;
 }
@@ -57,7 +89,9 @@ function alertTitle(row: NoticeRow, count: number, hidden: boolean) {
       ? `${count} new notifications`
       : `${count} new in ${row.sourceName ?? "Substrate"}`;
   if (row.kind === "assignment")
-    return hidden ? "Task assigned to you" : `Task assigned: ${row.title}`;
+    return hidden
+      ? "Record assigned to you"
+      : `${row.entityType ? recordTypes[row.entityType].label : "Record"} assigned: ${row.title}`;
   if (hidden || !row.sourceName) return row.title;
   return `${row.title} in ${row.sourceName}`;
 }

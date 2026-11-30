@@ -19,10 +19,11 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests";
 import { turnLabel, turnTone } from "@/lib/agent-work/status";
 import { queueReasons, queueStatus, type WorkEntry } from "@/lib/agent-work/work-console";
-import { agentLink, messageLink, taskLink } from "@/lib/navigation/record-links";
+import { agentLink } from "@/lib/navigation/record-links";
 import { ArrowLeft, ArrowRight, ArrowUpRight, FileText, Square } from "lucide-react";
 
 export function WorkDetail({
@@ -210,18 +211,24 @@ export function WorkDetail({
           {turn && (
             <RecordSection title="Results" count={outputs.length || undefined}>
               {outputs.length ? (
-                outputs.map((output) => (
-                  <Link
-                    key={output.id}
-                    {...(output.kind === "message"
-                      ? messageLink(organizationId, output.conversationId, output.id)
-                      : taskLink(organizationId, output.id))}
-                    className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
-                  >
-                    {output.kind === "message" ? "Published reply" : "Created task"}
-                    <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                  </Link>
-                ))
+                outputs.map((output) => {
+                  const link = outputLink(organizationId, output);
+                  const label = output.kind === "message" ? "Published reply" : outputLabel(output);
+                  return link ? (
+                    <Link
+                      key={output.id}
+                      {...link}
+                      className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
+                    >
+                      {label}
+                      <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                    </Link>
+                  ) : (
+                    <p key={output.id} className="text-sm">
+                      {label}
+                    </p>
+                  );
+                })
               ) : (
                 <p className="text-sm text-muted-foreground">{resultNote}</p>
               )}

@@ -1,42 +1,73 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import type { Activity } from "@substrate/contracts/activity";
 
-import { activityActionLabel, activityFieldLabel } from "./activity-labels";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+
+import { recordActivityText } from "./activity-text";
 import { isAccessFailure } from "@/api/access-failure";
-import { TaskActivity } from "@/components/context/activity/task-activity";
+import { ActivityLog } from "@/components/context/activity/activity-log";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
+import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useFirstPageOnLeave } from "@/queries/first-page";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { recordActivityOptions } from "@/queries/records/activity";
 import { Unlink } from "lucide-react";
 
 export function RecordActivity({
   entityId,
-  contact = false,
+  label = "Activity",
+  visible = true,
+  describe = recordActivityText,
 }: {
   entityId: string;
-  contact?: boolean;
+  label?: string;
+  /** Loads the activity only while it is shown. */
+  visible?: boolean;
+  /** What the actor did, after their name. */
+  describe?: (item: Activity) => string;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const options = recordActivityOptions(organizationId, entityId, contact);
-  const query = useInfiniteQuery(options);
+  const options = recordActivityOptions(organizationId, entityId);
+  const query = useInfiniteQuery({ ...options, enabled: visible });
   useFirstPageOnLeave(options.queryKey);
   const items = resourceState(query).data?.pages.flatMap((page) => page.items) ?? [];
+  const conversations = useQuery({
+    ...conversationsQueryOptions(organizationId),
+    enabled: visible && items.some((item) => item.source),
+  });
   const unavailable = isAccessFailure(query.error);
   return (
-    <TaskActivity
-      label="Activity"
+    <ActivityLog
+      label={label}
       items={items.map((item) => {
-        const action = activityActionLabel[item.action];
-        const fields = item.changedFields.map((field) => activityFieldLabel[field]).join(", ");
+        const conversation =
+          item.source &&
+          conversations.data?.find((entry) => entry.id === item.source?.conversationId);
         return {
           id: item.id,
-          action: `${action.charAt(0).toLowerCase()}${action.slice(1)}${fields ? ` · ${fields}` : ""}`,
-          actor: actorIdentity({ type: item.actor.type, name: item.actor.displayName }),
+          action: item.action,
+          text: describe(item),
+          actor: actorIdentity({
+            type: item.actor.type,
+            name: item.actor.displayName,
+            image: item.actor.image,
+          }),
           createdAt: item.createdAt,
-          source: null,
+          source: item.source
+            ? {
+                link: messageLink(
+                  organizationId,
+                  item.source.conversationId,
+                  item.source.messageId,
+                ),
+                conversationName: item.source.conversationName,
+                conversationKind: conversation?.kind,
+                private: conversation?.private,
+              }
+            : null,
         };
       })}
       loading={query.isPending}

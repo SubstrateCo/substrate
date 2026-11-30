@@ -11,12 +11,12 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 describe("contact interactions", () => {
-  test("shares history with the organization and hides it when the contact is deleted", async () => {
+  test("shares an interaction with every member, and keeps it when a participant is deleted", async () => {
     const repo = f.forActor(f.bob);
     const admin = f.forActor(f.alice);
     const contact = await repo.contacts.create({ displayName: "Jane" });
-    const interaction = await repo.contactInteractions.createManual({
-      contactEntityId: contact.entityId,
+    const interaction = await repo.contactInteractions.createInteraction({
+      participants: [contact.entityId],
       kind: "call",
       occurredAt: new Date(),
       summary: "Discussed the proposal",
@@ -25,11 +25,65 @@ describe("contact interactions", () => {
     expect(
       (await admin.contactInteractions.listForContact(contact.entityId)).map((row) => row.entityId),
     ).toEqual([interaction.entityId]);
+    await admin.contactInteractions.updateInteraction(interaction.entityId, { summary: "Edited" });
     await rejection(f.forActor(f.outsider, f.orgB).contactInteractions.get(interaction.entityId));
     await rejection(repo.entities.softDelete(contact.entityId));
     await admin.entities.softDelete(contact.entityId);
-    await rejection(repo.contactInteractions.get(interaction.entityId));
+    // The interaction is its own record: it stays, but the deleted contact's history is gone.
+    expect((await repo.contactInteractions.get(interaction.entityId)).summary).toBe("Edited");
     await rejection(repo.contactInteractions.listForContact(contact.entityId));
+  });
+
+  test("one interaction with several contacts shows once in each contact's timeline", async () => {
+    const repo = f.forActor(f.alice);
+    const [ada, bo] = [
+      await repo.contacts.create({ displayName: "Ada" }),
+      await repo.contacts.create({ displayName: "Bo" }),
+    ];
+    const meeting = await repo.contactInteractions.createInteraction({
+      participants: [ada.entityId, bo.entityId, ada.entityId],
+      kind: "meeting",
+      occurredAt: new Date("2026-11-10T10:00:00Z"),
+      summary: "Kickoff",
+    });
+    const call = await repo.contactInteractions.createInteraction({
+      participants: [ada.entityId],
+      kind: "call",
+      occurredAt: new Date("2026-11-11T10:00:00Z"),
+      summary: "Follow-up",
+    });
+    expect(meeting.participants.map((row) => row.name)).toEqual(["Ada", "Bo"]);
+    // Newest first, each interaction once.
+    expect(
+      (await repo.contactInteractions.listForContact(ada.entityId)).map((row) => row.entityId),
+    ).toEqual([call.entityId, meeting.entityId]);
+    expect(
+      (await repo.contactInteractions.listForContact(bo.entityId)).map((row) => row.entityId),
+    ).toEqual([meeting.entityId]);
+    // Moving the meeting moves it in every participant's timeline.
+    await repo.contactInteractions.updateInteraction(meeting.entityId, {
+      occurredAt: new Date("2026-11-12T10:00:00Z"),
+    });
+    expect(
+      (await repo.contactInteractions.listForContact(ada.entityId)).map((row) => row.entityId),
+    ).toEqual([meeting.entityId, call.entityId]);
+  });
+
+  test("a contact of another organization cannot take part", async () => {
+    const repo = f.forActor(f.alice);
+    const own = await repo.contacts.create({ displayName: "Ada" });
+    const foreign = await f.forActor(f.outsider, f.orgB).contacts.create({ displayName: "Eve" });
+    expect(
+      await rejection(
+        repo.contactInteractions.createInteraction({
+          participants: [own.entityId, foreign.entityId],
+          kind: "call",
+          occurredAt: new Date(),
+          summary: "Call",
+        }),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+    expect(await repo.contactInteractions.listForContact(own.entityId)).toEqual([]);
   });
 
   test("rejects invalid times and rolls back interaction entities", async () => {
@@ -40,8 +94,8 @@ describe("contact interactions", () => {
       .from(entities)
       .where(eq(entities.entityType, "contact_interaction"));
     await rejection(
-      repo.contactInteractions.createManual({
-        contactEntityId: contact.entityId,
+      repo.contactInteractions.createInteraction({
+        participants: [contact.entityId],
         kind: "meeting",
         occurredAt: new Date("2026-01-02"),
         endedAt: new Date("2026-01-01"),
@@ -56,8 +110,8 @@ describe("contact interactions", () => {
   test("an edit after a deletion is denied, and concurrent deletions delete once", async () => {
     const repo = f.forActor(f.alice);
     const contact = await repo.contacts.create({ displayName: "Jane" });
-    const interaction = await repo.contactInteractions.createManual({
-      contactEntityId: contact.entityId,
+    const interaction = await repo.contactInteractions.createInteraction({
+      participants: [contact.entityId],
       kind: "call",
       occurredAt: new Date(),
       summary: "Before",
@@ -89,13 +143,13 @@ describe("contact interactions", () => {
     const repo = f.forActor(f.alice);
     const contact = await repo.contacts.create({ displayName: "Jane" });
     const input = {
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind: "call" as const,
       occurredAt: new Date(),
       summary: "Call",
     };
-    await repo.contactInteractions.createManual(input);
-    await repo.contactInteractions.createManual(input);
+    await repo.contactInteractions.createInteraction(input);
+    await repo.contactInteractions.createInteraction(input);
     const first = await repo.contactInteractions.listForContact(contact.entityId, { limit: 1 });
     const next = await repo.contactInteractions.listForContact(contact.entityId, {
       limit: 1,
@@ -105,7 +159,7 @@ describe("contact interactions", () => {
     expect(next[0]!.entityId).not.toBe(first[0]!.entityId);
     await rejection(
       repo.transaction(async (tx) => {
-        await tx.contactInteractions.createManual(input);
+        await tx.contactInteractions.createInteraction(input);
         throw new Error("rollback");
       }),
     );

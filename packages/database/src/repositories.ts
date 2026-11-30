@@ -1,3 +1,4 @@
+import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 
 import { registerDevice, touchDevice } from "./core/devices/repository";
@@ -14,6 +15,7 @@ import type { SessionIdentity, OwnerSessionIdentity } from "./core/session/ident
 import { ownerSession } from "./core/session/owner";
 import { workspaceContext, type ResolvedWorkspace } from "./core/session/workspace";
 import { createWorkspaceCache } from "./core/session/workspace-cache";
+import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device-repository";
 import { renewLeases } from "./features/agent-work/host/lease";
 import { createHostRepository } from "./features/agent-work/host/repository";
@@ -21,6 +23,7 @@ import { createAgentWorkReadRepository } from "./features/agent-work/read-reposi
 import { createAgentRepository } from "./features/agents/repository";
 import { accountAttention } from "./features/attention/summary";
 import { calendarRepository } from "./features/calendar/repository";
+import { companiesRepository } from "./features/contacts/companies";
 import { contactApplicationRepository } from "./features/contacts/repository";
 import { contextContactInteractionRepository } from "./features/context/interactions/contact-interactions";
 import { createContextRepository } from "./features/context/service";
@@ -48,6 +51,14 @@ import { resourceRepository } from "./features/resources/repository";
 import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 
+/** Reads any record's activity. Message events show to the scope's person when it has one. */
+function activityRepository(context: RepositoryContext) {
+  return {
+    list: async (entityId: string, options?: ActivityPageOptions) =>
+      activityPage(await listActivity(context, entityId, options)),
+  };
+}
+
 async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
   const device = await touchDevice(db, userId, installationId);
   await renewLeases(db, device.id);
@@ -56,6 +67,7 @@ async function touchHost(db: DatabaseExecutor, userId: string, installationId: s
 
 export class ActorRepositories {
   readonly contacts;
+  readonly companies;
   readonly contactInteractions;
   readonly entities;
   readonly links;
@@ -66,6 +78,7 @@ export class ActorRepositories {
   readonly calendar;
   readonly tables;
   readonly interfaces;
+  readonly activity;
   protected readonly repositoryContext;
 
   constructor(
@@ -75,6 +88,7 @@ export class ActorRepositories {
   ) {
     this.repositoryContext = new RepositoryContext(db, scope, effects);
     this.contacts = contactApplicationRepository(this.repositoryContext);
+    this.companies = companiesRepository(this.repositoryContext);
     this.contactInteractions = contextContactInteractionRepository(this.repositoryContext);
     this.entities = entityRepository(this.repositoryContext);
     this.links = linkRepository(this.repositoryContext);
@@ -85,6 +99,7 @@ export class ActorRepositories {
     this.calendar = calendarRepository(this.repositoryContext);
     this.tables = tablesRepository(this.repositoryContext);
     this.interfaces = interfacesRepository(this.repositoryContext);
+    this.activity = activityRepository(this.repositoryContext);
   }
 
   async transaction<T>(
@@ -165,6 +180,7 @@ function standalone(
   function domain<
     K extends
       | "contacts"
+      | "companies"
       | "resources"
       | "crm"
       | "calendar"
@@ -180,6 +196,7 @@ function standalone(
       | "context"
       | "sharing"
       | "feed"
+      | "activity"
       | "notificationPreferences"
       | "files"
       | "organizations"
@@ -190,15 +207,7 @@ function standalone(
   }
   return {
     resources: domain("resources", ["list"]),
-    tables: domain("tables", [
-      "list",
-      "get",
-      "query",
-      "getRow",
-      "rowLocation",
-      "availableActors",
-      "activity",
-    ]),
+    tables: domain("tables", ["list", "get", "query", "getRow", "rowLocation", "availableActors"]),
     interfaces: domain("interfaces", ["list", "get", "people", "requireVersion"]),
     contacts: domain("contacts", [
       "get",
@@ -207,20 +216,16 @@ function standalone(
       "findByIdentifier",
       "listContacts",
       "getContact",
-      "activity",
     ]),
+    companies: domain("companies", ["listCompanies", "getCompany"]),
     crm: domain("crm", [
-      "listAccounts",
-      "getAccount",
       "pipeline",
       "listDeals",
       "getDeal",
       "report",
       "reportDeals",
-      "activity",
       "people",
       "grants",
-      "recordLinks",
       "followUps",
       "settings",
       "timeline",
@@ -269,15 +274,17 @@ function standalone(
       "messageLinks",
       "messagePeople",
       "related",
+      "findDiscussion",
       "messageTarget",
       "messageTargets",
       "search",
       "recordLabels",
     ]),
     sharing: domain("sharing", ["list", "listConversations", "inbox"]),
-    feed: domain("feed", ["activity", "list", "groups", "groupEvents", "hasUnread"]),
+    feed: domain("feed", ["list", "groups", "groupEvents", "hasUnread"]),
+    activity: domain("activity", ["list"]),
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
-    files: domain("files", ["listTask", "listTaskSource", "taskContent", "messageContent"]),
+    files: domain("files", ["list", "listTaskSource", "content", "messageContent"]),
     organizations: domain("organizations", ["summary", "people", "pendingInvitation", "apps"]),
     agentWork: domain("agentWork", [
       "listConversationRequests",

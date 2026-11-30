@@ -1,12 +1,11 @@
 import type { CrmWrite } from "@substrate/contracts/crm/input";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { parseInput } from "../../../core/contacts/inputs";
+import { requireUnarchived } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { recordActivity } from "../../activity/record-activity";
-import { crmAccounts, crmDeals } from "../schema";
-import { archivedRecordMessage } from "./record-access";
+import { recordActivity } from "../../activity/activity";
+import { crmDeals } from "../schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -16,24 +15,24 @@ type Input = Omit<
 >;
 export async function assignOwner(context: RepositoryContext, id: string, input: Input) {
   return context.transaction(async (ctx) => {
-    const access = await ctx.requireStructuralAccess(id, "edit", { type: ["account", "deal"] });
+    const access = await ctx.requireStructuralAccess(id, "edit", { type: "deal" });
     const { entity } = access;
     const responsible = await ctx.requireActiveActor(input.ownerActorEntityId);
     if (responsible.type !== "human")
       throw new ValidationError("Responsibility requires an active organization human.");
-    const table = entity.entityType === "account" ? crmAccounts : crmDeals;
-    const where = and(eq(table.organizationId, ctx.scope.organizationId), eq(table.entityId, id));
-    const [previous] = await ctx.db.select().from(table).where(where);
-    if (!previous) throw new AccessDeniedError();
-    if (previous.archivedAt) throw new ValidationError(archivedRecordMessage);
-    if (previous.ownerActorEntityId !== input.expectedOwnerActorEntityId)
+    requireUnarchived(entity);
+    if (entity.responsibleActorEntityId !== input.expectedOwnerActorEntityId)
       throw new ConflictError("Responsibility changed. Reload and try again.");
-    if ("version" in previous) {
-      if (input.expectedVersion === undefined)
-        throw new ValidationError("Supply the deal's expectedVersion.");
-      if (previous.version !== input.expectedVersion)
-        throw new ConflictError("The deal changed. Supply its current version.");
-    }
+    const [deal] = await ctx.db
+      .select({ version: crmDeals.version })
+      .from(crmDeals)
+      .where(and(eq(crmDeals.organizationId, ctx.scope.organizationId), eq(crmDeals.entityId, id)));
+    if (!deal) throw new AccessDeniedError();
+    if (input.expectedVersion === undefined)
+      throw new ValidationError("Supply the deal's expectedVersion.");
+    if (deal.version !== input.expectedVersion)
+      throw new ConflictError("The deal changed. Supply its current version.");
+    const previousVersion = deal.version;
     parseInput(z.enum(["keep_restricted", "require_existing_access"]), input.accessDecision);
     if (
       input.accessDecision === "require_existing_access" &&
@@ -42,42 +41,27 @@ export async function assignOwner(context: RepositoryContext, id: string, input:
       throw new ValidationError(
         "The responsible person cannot read this record. Share it separately or explicitly keep access restricted.",
       );
-    if (previous.ownerActorEntityId === responsible.entityId)
+    if (entity.responsibleActorEntityId === responsible.entityId)
       return { entityId: id, ownerActorEntityId: responsible.entityId };
     const ownerActorEntityId = responsible.entityId;
-    if (entity.entityType === "deal" && "version" in previous) {
-      const [row] = await ctx.db
-        .update(crmDeals)
-        .set({ ownerActorEntityId, version: previous.version + 1 })
-        .where(
-          and(
-            eq(crmDeals.organizationId, ctx.scope.organizationId),
-            eq(crmDeals.entityId, id),
-            eq(crmDeals.version, previous.version),
-          ),
-        )
-        .returning({ entityId: crmDeals.entityId });
-      if (!row) throw new ConflictError("The deal changed. Supply its current version.");
-    } else
-      await ctx.db
-        .update(crmAccounts)
-        .set({ ownerActorEntityId })
-        .where(
-          and(
-            eq(crmAccounts.organizationId, ctx.scope.organizationId),
-            eq(crmAccounts.entityId, id),
-          ),
-        );
-    await ctx.touch(id);
+    const [row] = await ctx.db
+      .update(crmDeals)
+      .set({ version: previousVersion + 1 })
+      .where(
+        and(
+          eq(crmDeals.organizationId, ctx.scope.organizationId),
+          eq(crmDeals.entityId, id),
+          eq(crmDeals.version, previousVersion),
+        ),
+      )
+      .returning({ entityId: crmDeals.entityId });
+    if (!row) throw new ConflictError("The deal changed. Supply its current version.");
+    await ctx.updateHeader(id, { responsibleActorEntityId: ownerActorEntityId });
     await recordActivity(
       ctx,
       { entityId: id, action: "owner_changed", changedFields: ["owner"] },
       access,
     );
-    ctx.effects.hint({
-      audience: realtimeKeys.entity(ctx.scope.organizationId, id),
-      domain: "context",
-    });
     return { entityId: id, ownerActorEntityId };
   });
 }

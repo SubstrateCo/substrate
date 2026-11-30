@@ -1,18 +1,13 @@
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { CrmExport } from "@/components/crm/crm-export";
-import { CrmResourceBoundary } from "@/components/crm/crm-resource-state";
-import { sectionLabels, singularLabels, type CrmKind } from "@/components/crm/crm-types";
-import {
-  DealPipeline,
-  DealPipelineLoading,
-  type PipelineDeal,
-} from "@/components/crm/deals/deal-pipeline";
-import { RecordEditor } from "@/components/crm/record-editor";
-import { RecordList, type CrmListRow } from "@/components/crm/record-list";
+import { RecordEditor } from "./record-editor";
+import { CrmExport } from "./record-export";
+import { sectionLabels, singularLabels, type CrmKind } from "./record-kinds";
+import { RecordList, type CrmListRow } from "./record-list";
+import { CrmResourceBoundary } from "./record-resource-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
@@ -25,20 +20,13 @@ import { useCursorPages, type AppTablePagination } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
-import { contactLink, crmLink } from "@/lib/navigation/record-links";
+import { directoryLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { contactsOptions } from "@/queries/contacts/options";
-import {
-  accountsOptions,
-  dealsOptions,
-  pipelineDealLimit,
-  pipelineDealsOptions,
-  crmSettingsOptions,
-} from "@/queries/crm/options";
+import { companiesOptions, contactsOptions } from "@/queries/contacts/options";
+import { dealsOptions, pipelineDealsOptions, crmSettingsOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
 import { keepPageWhileTurning } from "@/queries/page-turn";
 import { useRecordMutation } from "@/queries/records/mutations";
@@ -60,8 +48,11 @@ const recordFilterFields: FilterField<RecordFilterFieldId>[] = [
   },
 ];
 
-type PipelineStage = ComponentProps<typeof DealPipeline>["stages"][number];
-type PipelineBoard = { deals: PipelineDeal[]; truncated: boolean };
+export type RecordPipelineProps = {
+  stages: ReturnType<typeof useCollectionQueries>["stages"];
+  board: ReturnType<typeof useCollectionQueries>["boardDeals"]["data"];
+  onCreate?: () => void;
+};
 
 function useCollectionQueries({
   organizationId,
@@ -78,7 +69,6 @@ function useCollectionQueries({
   afterEntityId: string | undefined;
   board: boolean;
 }) {
-  const apps = useOrganizationApps();
   const scopedFilters = (section: CrmKind) =>
     kind === section
       ? ([search, archived, afterEntityId] as const)
@@ -87,9 +77,9 @@ function useCollectionQueries({
     ...options,
     placeholderData: keepPageWhileTurning(options.queryKey),
   });
-  const accounts = useQuery({
-    ...paged(accountsOptions(organizationId, ...scopedFilters("accounts"))),
-    enabled: apps.enabled("crm") && !pending && kind === "accounts",
+  const companies = useQuery({
+    ...paged(companiesOptions(organizationId, ...scopedFilters("companies"))),
+    enabled: !pending && kind === "companies",
   });
   const contacts = useQuery({
     ...paged(contactsOptions(organizationId, ...scopedFilters("contacts"))),
@@ -105,13 +95,13 @@ function useCollectionQueries({
   });
   const { pipeline, stages } = useActiveStages(organizationId, kind === "deals");
   const settings = useQuery({ ...crmSettingsOptions(organizationId), enabled: kind === "deals" });
-  return { accounts, contacts, deals, boardDeals, pipeline, stages, settings };
+  return { companies, contacts, deals, boardDeals, pipeline, stages, settings };
 }
 
 function collectionRecords(
   kind: CrmKind,
   {
-    accounts,
+    companies,
     contacts,
     deals,
     pipeline,
@@ -119,10 +109,10 @@ function collectionRecords(
     settings,
   }: ReturnType<typeof useCollectionQueries>,
 ) {
-  const accountState = resourceState(accounts);
+  const companyState = resourceState(companies);
   const contactState = resourceState(contacts);
   const dealState = resourceState(deals);
-  const accountRows = (accountState.data ?? []).map((row) => ({
+  const companyRows = (companyState.data ?? []).map((row) => ({
     entityId: row.entityId,
     name: row.name,
     description: row.domain,
@@ -138,9 +128,9 @@ function collectionRecords(
     stageName: stages.find((stage) => stage.id === row.stageId)?.name,
   }));
   return {
-    query: { accounts, contacts, deals }[kind],
-    state: { accounts: accountState, contacts: contactState, deals: dealState }[kind],
-    rows: { accounts: accountRows, contacts: contactRows, deals: dealRows }[kind],
+    query: { companies, contacts, deals }[kind],
+    state: { companies: companyState, contacts: contactState, deals: dealState }[kind],
+    rows: { companies: companyRows, contacts: contactRows, deals: dealRows }[kind],
     stages,
     canCreate:
       kind !== "deals" ||
@@ -151,9 +141,13 @@ function collectionRecords(
 export function RecordCollection({
   kind,
   renderMobileHeader,
+  renderPipeline,
+  pipelineLoading,
 }: {
   kind: CrmKind;
   renderMobileHeader?: (actions: ReactNode) => ReactNode;
+  renderPipeline?: (props: RecordPipelineProps) => ReactNode;
+  pipelineLoading?: ReactNode;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
   const { organizationId } = useWorkspaceScope();
@@ -172,7 +166,7 @@ export function RecordCollection({
   const pages = useCursorPages<string>();
   const navigate = useNavigate();
   const mutation = useRecordMutation(organizationId, kind);
-  const showPipeline = kind === "deals" && view === "pipeline" && !archived;
+  const showPipeline = !!renderPipeline && kind === "deals" && view === "pipeline" && !archived;
   const queries = useCollectionQueries({
     organizationId,
     kind,
@@ -194,14 +188,12 @@ export function RecordCollection({
     ? {
         query: queries.boardDeals,
         state: boardState,
-        loading: <DealPipelineLoading />,
-        results: (
-          <RecordPipeline
-            stages={records.stages}
-            board={boardState.data}
-            onCreate={filtered ? undefined : onCreate}
-          />
-        ),
+        loading: pipelineLoading,
+        results: renderPipeline({
+          stages: records.stages,
+          board: boardState.data,
+          onCreate: filtered ? undefined : onCreate,
+        }),
       }
     : {
         query: records.query,
@@ -268,7 +260,7 @@ export function RecordCollection({
                 pages.reset();
               }}
             />
-            {kind === "deals" && (
+            {renderPipeline && kind === "deals" && (
               <div className="ml-auto">
                 <SegmentedControl
                   aria-label="Deal view"
@@ -309,11 +301,7 @@ export function RecordCollection({
                 onSuccess: (result) => {
                   setCreating(false);
                   if ("entityId" in result)
-                    void navigate(
-                      kind === "contacts"
-                        ? contactLink(organizationId, result.entityId)
-                        : crmLink(organizationId, kind, result.entityId),
-                    );
+                    void navigate(directoryLink(organizationId, kind, result.entityId));
                 },
               })
             }
@@ -332,7 +320,7 @@ function RecordCollectionHeader({ kind, actions }: { kind: CrmKind; actions: Rea
       description={
         !mobile &&
         {
-          accounts: "Customer businesses and their connected people and pursuits.",
+          companies: "Customer businesses and the people who work there.",
           contacts: "Customer relationships, contact history, and shared context.",
           deals: "Track each pursuit. Keep stages and closed outcomes separate.",
         }[kind]
@@ -381,26 +369,4 @@ function collectionPagination(
       else if (last) pages.next(last.entityId);
     },
   } satisfies AppTablePagination;
-}
-
-function RecordPipeline({
-  stages,
-  board,
-  onCreate,
-}: {
-  stages: PipelineStage[];
-  board: PipelineBoard | undefined;
-  onCreate?: () => void;
-}) {
-  return (
-    <>
-      <DealPipeline stages={stages} deals={board?.deals ?? []} onCreate={onCreate} />
-      {board?.truncated && (
-        <p className="text-sm text-muted-foreground">
-          The board shows the first {pipelineDealLimit.toLocaleString()} open deals. Search or use
-          the list to find others.
-        </p>
-      )}
-    </>
-  );
 }

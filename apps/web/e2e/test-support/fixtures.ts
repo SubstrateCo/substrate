@@ -1,8 +1,8 @@
-import type { contextSourceTask } from "@substrate/contracts/context/input";
+import type { contextEntity, contextSourceTask } from "@substrate/contracts/context/input";
 import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
 import { realtimeEvent, type RealtimeEvent } from "@substrate/contracts/realtime";
 import type { ServiceResult } from "@substrate/contracts/result";
-import type { taskRequest, TasksWrite } from "@substrate/contracts/tasks/input";
+import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
 import { provisionVerifiedAccount } from "../../../server/integration/test-support/auth";
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
@@ -353,13 +353,13 @@ export async function post<T>(
     | "messaging/conversations"
     | "messaging/messages"
     | "tasks/mutations"
-    | "tasks/discussion"
+    | "context/discussion"
     | "context/source-tasks",
   data:
     | MessagingInput
     | TasksWrite
     | z.input<typeof contextSourceTask>
-    | z.input<typeof taskRequest>,
+    | z.input<typeof contextEntity>,
 ) {
   const response = await actor.request.post(`/api/v1/${path}`, {
     data: { organizationId: actor.organizationId, ...data },

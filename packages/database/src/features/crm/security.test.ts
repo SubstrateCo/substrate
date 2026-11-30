@@ -2,11 +2,16 @@ import { entities } from "../../core/entities/schema";
 import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { crmDealContacts } from "./schema";
+import { crmDealContacts, crmDeals } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+/** Companies are shared with every member, so only a deleted company is unreadable. */
+async function removeCompany(entityId: string) {
+  await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, entityId));
+}
 
 test("deal edits retain deleted participants and change primary contacts without false activity", async () => {
   const a = f.forActor(f.alice);
@@ -43,7 +48,7 @@ test("deal edits retain deleted participants and change primary contacts without
     { contactEntityId: visible.entityId, isPrimary: false },
   ].sort((left, right) => left.contactEntityId.localeCompare(right.contactEntityId));
   expect(await participants()).toEqual(expected);
-  expect((await b.crm.activity(deal.entityId)).items[0]).toMatchObject({
+  expect((await b.activity.list(deal.entityId)).items[0]).toMatchObject({
     changedFields: ["title"],
   });
   await b.crm.updateDeal(deal.entityId, 2, { ...edit, primaryContactEntityId: visible.entityId });
@@ -53,7 +58,7 @@ test("deal edits retain deleted participants and change primary contacts without
       isPrimary: row.contactEntityId === visible.entityId,
     })),
   );
-  expect((await b.crm.activity(deal.entityId)).items[0]).toMatchObject({
+  expect((await b.activity.list(deal.entityId)).items[0]).toMatchObject({
     changedFields: ["contacts"],
   });
   expect((await b.crm.getDeal(deal.entityId)).contacts).toMatchObject([
@@ -73,17 +78,18 @@ test("an admin owner's agent may change CRM settings but not configure stages", 
   expect(await f.forActor(f.alice).crm.pipeline()).toEqual(stages);
 });
 
-test("transition results and retries do not reveal an unreadable account", async () => {
+test("transition results and retries do not reveal a deleted company", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
-  const account = await a.crm.createAccount({ name: "Restricted business" });
+  const account = await a.companies.createCompany({ name: "Removed business" });
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Shared pursuit",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
   await a.crm.share(deal.entityId, f.bob, "edit");
+  await removeCompany(account.entityId);
   const input = {
     expectedVersion: 1,
     stageId: stages[1]!.id,
@@ -91,40 +97,45 @@ test("transition results and retries do not reveal an unreadable account", async
     requestId: crypto.randomUUID(),
     lostReason: null,
   };
-  expect((await b.crm.transitionDeal(deal.entityId, input)).accountEntityId).toBeNull();
-  expect((await b.crm.transitionDeal(deal.entityId, input)).accountEntityId).toBeNull();
+  expect((await b.crm.transitionDeal(deal.entityId, input)).companyEntityId).toBeNull();
+  expect((await b.crm.transitionDeal(deal.entityId, input)).companyEntityId).toBeNull();
 });
 
-test("editing a permission-filtered deal preserves an unavailable account", async () => {
+test("editing a deal preserves a company the editor cannot read", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
-  const account = await a.crm.createAccount({ name: "Restricted business" });
+  const account = await a.companies.createCompany({ name: "Removed business" });
   const contact = await a.contacts.create({ displayName: "Organization buyer" });
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Shared pursuit",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
     stageId: stages[0]!.id,
   });
   await a.crm.share(deal.entityId, f.bob, "edit");
+  await removeCompany(account.entityId);
   const visible = await b.crm.getDeal(deal.entityId);
-  expect(visible.deal.accountEntityId).toBeNull();
+  expect(visible.deal.companyEntityId).toBeNull();
   expect(visible.contacts).toMatchObject([
     { contact: { entityId: contact.entityId }, isPrimary: true },
   ]);
   const updated = await b.crm.updateDeal(deal.entityId, 1, {
     title: "Renamed",
     stageId: deal.stageId,
-    accountEntityId: null,
+    companyEntityId: null,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
   });
-  expect(updated.accountEntityId).toBeNull();
+  expect(updated.companyEntityId).toBeNull();
   const actual = await a.crm.getDeal(deal.entityId);
   expect(actual.deal.title).toBe("Renamed");
-  expect(actual.account?.entityId).toBe(account.entityId);
+  const [stored] = await f.db
+    .select({ companyEntityId: crmDeals.companyEntityId })
+    .from(crmDeals)
+    .where(eq(crmDeals.entityId, deal.entityId));
+  expect(stored?.companyEntityId).toBe(account.entityId);
   expect(actual.contacts).toMatchObject([
     { contact: { entityId: contact.entityId }, isPrimary: true },
   ]);
@@ -132,11 +143,11 @@ test("editing a permission-filtered deal preserves an unavailable account", asyn
 
 test("closed deal text remains editable after its current stage is retired", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await a.companies.createCompany({ name: "Business" });
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
   await a.crm.transitionDeal(deal.entityId, {
@@ -150,7 +161,7 @@ test("closed deal text remains editable after its current stage is retired", asy
   const updated = await a.crm.updateDeal(deal.entityId, 2, {
     title: "Corrected sale",
     summary: "Correction",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: deal.stageId,
   });
   expect(updated.title).toBe("Corrected sale");
@@ -162,12 +173,12 @@ test("shared deal history and interaction responses do not reveal private agent 
   const b = f.forActor(f.bob);
   const agent = await ownedAgent(f, "alice", "Private strategy assistant");
   const agentRepos = f.forActor(agent.actorId);
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await a.companies.createCompany({ name: "Business" });
   const contact = await a.contacts.createContact({ displayName: "Customer" });
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
   await a.crm.share(deal.entityId, f.bob, "view");
@@ -179,17 +190,18 @@ test("shared deal history and interaction responses do not reveal private agent 
     lostReason: null,
   });
   await agentRepos.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date(),
     summary: "Customer call",
   });
-  const history = await b.crm.activity(deal.entityId);
+  const history = await b.activity.list(deal.entityId);
   const interactions = await b.contactInteractions.listInteractions(contact.entityId);
   expect(history.items.map((item) => item.action)).toContain("stage_changed");
   expect(history.items.map((item) => item.actor)).toContainEqual({
     type: "agent",
     displayName: "Agent on behalf of Alice",
+    image: null,
   });
   expect(interactions[0]!.actor).toEqual({
     type: "agent",

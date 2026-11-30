@@ -1,4 +1,5 @@
 import { contextEntityTypes } from "../../context/input.ts";
+import { relationTypes } from "../../records/relations.ts";
 import { actor, excerpt, id, messageRef, page, pageInput, timestamp } from "./shared.ts";
 import { z } from "zod";
 
@@ -35,17 +36,19 @@ export const recordLinks = z
           type: recordType,
           id,
           title: z.string(),
-          relation: z.enum(["related_to", "blocks", "duplicates"]),
+          relation: z.enum(relationTypes),
           direction: z
             .enum(["outgoing", "incoming", "none"])
-            .describe("related_to has none. blocks and duplicates point from source to target."),
+            .describe(
+              "related_to has none. blocks and duplicates point from source to target. created_from points from the new record to the record it was created from.",
+            ),
         }),
       )
       .describe(`Up to ${linkPreview.records} linked records, newest first.`),
     recordCount: z.number().int().describe("All linked records you can read."),
   })
   .describe(
-    "Explicit links you can read. Structural relationships, such as a deal's account, are in the record itself. A link never grants access.",
+    "Explicit links you can read. Structural relationships, such as a deal's company, are in the record itself. A link never grants access.",
   );
 
 export const linkTools = {
@@ -66,7 +69,7 @@ export const linkTools = {
   attach_message: {
     title: "Attach message",
     description:
-      "Link a message to a task, project, contact, account, deal or contact interaction by hand (kind attachment). Checks both endpoints; does not publish a summary, grant access or wake an agent. Repeating the call changes nothing.",
+      "Link a message to a task, project, contact, company, deal or contact interaction by hand (kind attachment). Checks both endpoints; does not publish a summary, grant access or wake an agent. Repeating the call changes nothing.",
     readOnly: false,
     idempotent: true,
     input: z.object(link).strict(),

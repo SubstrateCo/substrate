@@ -326,12 +326,15 @@ test("a blocking link marks a task blocked", async ({ actors, client }) => {
   await visit(sender, undefined, "/tasks", { projectId: created.entityId, taskId: first.id });
   const links = sender.page.getByRole("region", { name: "Linked tasks", exact: true });
   await links.getByRole("button", { name: "Link a task", exact: true }).click();
-  await sender.page.getByLabel("Search tasks to link", { exact: true }).fill(blocker);
+  const picker = sender.page.getByRole("dialog", { name: "Link a task", exact: true });
+  await picker.getByRole("combobox", { name: "Task", exact: true }).click();
+  await picker.getByPlaceholder("Search tasks", { exact: true }).fill(blocker);
   await sender.page.getByRole("option", { name: new RegExp(blocker) }).click();
+  await picker.getByRole("button", { name: "Link task", exact: true }).click();
   await expect(
     links
       .getByRole("group", { name: "Is blocked by", exact: true })
-      .getByRole("button", { name: `Not started: ${blocker}`, exact: true }),
+      .getByRole("link", { name: blocker, exact: true }),
   ).toBeVisible();
   await sender.page.getByRole("button", { name: "Filter", exact: true }).click();
   await sender.page.getByRole("option", { name: "Scope", exact: true }).click();
@@ -344,5 +347,5 @@ test("a blocking link marks a task blocked", async ({ actors, client }) => {
   ).toBeVisible();
   await expect(
     sender.page.getByRole("button", { name: new RegExp(`^Not started: ${blocker}`) }),
-  ).toHaveCount(1);
+  ).toHaveCount(0);
 });

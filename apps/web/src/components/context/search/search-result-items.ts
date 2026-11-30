@@ -1,46 +1,38 @@
-import {
-  contactLink,
-  interactionLink,
-  messageLink,
-  recordLink,
-  workLink,
-  type RecordLink,
-} from "@/lib/navigation/record-links";
+import { contextTargetTypes } from "@substrate/contracts/context/input";
+import type { EntityType } from "@substrate/contracts/records";
+
+import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
 
 type SearchHit = {
   id: string;
   kind: string;
   conversationId?: string | null;
-  projectEntityId?: string | null;
-  contactEntityId?: string | null;
+  location?: string | null;
 };
 
+/** Links each search result to the page that opens it, and drops records whose app is off. */
 export function searchResultItems<T extends SearchHit>(
   hits: T[],
   organizationId: string,
-  apps: { tasks: boolean; crm: boolean },
+  apps: { entityEnabled: (type: EntityType) => boolean },
 ): (T & { link: RecordLink })[] {
   return hits.flatMap((item) => {
-    const shown =
-      ((item.kind !== "task" && item.kind !== "project") || apps.tasks) &&
-      ((item.kind !== "account" && item.kind !== "deal") || apps.crm);
-    return shown ? [{ ...item, link: searchResultLink(item, organizationId) }] : [];
+    const entityType = contextTargetTypes.find((type) => type === item.kind);
+    if (entityType) {
+      if (!apps.entityEnabled(entityType)) return [];
+      const link = recordLink(organizationId, {
+        entityType,
+        entityId: item.id,
+        location: item.location,
+      });
+      return [{ ...item, link }];
+    }
+    if (!item.conversationId) return [];
+    const link = messageLink(
+      organizationId,
+      item.conversationId,
+      item.kind === "message" ? item.id : undefined,
+    );
+    return [{ ...item, link }];
   });
-}
-
-function searchResultLink(item: SearchHit, organizationId: string): RecordLink {
-  if (item.kind === "contact") return contactLink(organizationId, item.id);
-  if (item.kind === "account" || item.kind === "deal")
-    return recordLink(organizationId, item.kind === "account" ? "accounts" : "deals", item.id);
-  if (item.kind === "contact_interaction")
-    return item.contactEntityId
-      ? contactLink(organizationId, item.contactEntityId)
-      : interactionLink(organizationId, item.id);
-  return item.conversationId
-    ? messageLink(
-        organizationId,
-        item.conversationId,
-        item.kind === "message" ? item.id : undefined,
-      )
-    : workLink(organizationId, item.projectEntityId!, item.kind === "task" ? item.id : undefined);
 }

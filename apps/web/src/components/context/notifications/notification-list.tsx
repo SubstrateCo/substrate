@@ -7,6 +7,7 @@ import { NotificationGroupEvents } from "./notification-group-events";
 import { notificationPresentation, showsNotification } from "./notification-presentation";
 import { NotificationList as NotificationListView } from "@/components/context/notifications/notification-list-view";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { MyWork } from "@/components/records/my-work";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
@@ -22,12 +23,12 @@ import { toast } from "sonner";
 
 function firstOccurrenceOfEachGroup(
   pages: readonly { items: readonly NotificationGroup[] }[],
-  tasksEnabled: boolean,
+  enabled: Parameters<typeof showsNotification>[1],
 ) {
   const groups = new Map<string, NotificationGroup>();
   for (const page of pages)
     for (const item of page.items)
-      if (!groups.has(item.groupKey) && showsNotification(item, tasksEnabled))
+      if (!groups.has(item.groupKey) && showsNotification(item, enabled))
         groups.set(item.groupKey, item);
   return groups;
 }
@@ -48,7 +49,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       onError: (error) =>
         toast.error(actionErrorMessage(error, "Couldn’t mark notifications as read. Try again.")),
     });
-  const groups = firstOccurrenceOfEachGroup(resource.data?.pages ?? [], apps.enabled("tasks"));
+  const groups = firstOccurrenceOfEachGroup(resource.data?.pages ?? [], apps.enabled);
   const items = [...groups.values()].map((item) => ({
     ...notificationPresentation(organizationId, item),
     id: item.groupKey,
@@ -65,6 +66,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
   };
   return (
     <NotificationListView
+      myWork={<MyWork />}
       state={resource.status}
       items={items}
       loading={feed.isPending}

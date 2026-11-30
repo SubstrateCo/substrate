@@ -4,15 +4,18 @@ import {
   queryRows,
   updateTable,
   columnDefinition,
+  type TableColumn,
 } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../../core/apps/schema";
+import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError, ConflictError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
+import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "./repository";
-import { dataTables, tableActivity } from "./schema";
+import { dataTables } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -96,7 +99,7 @@ test("a conflicting row rolls back the whole batch and its activity", async () =
   const { rows } = await repo().mutate(
     mutations(table.entityId, [{ action: "create", values: { [text.id]: "Before" } }]),
   );
-  const before = await f.db.select().from(tableActivity);
+  const before = await f.db.select().from(entityActivity);
   expect(
     await rejection(
       repo().mutate(
@@ -114,7 +117,7 @@ test("a conflicting row rolls back the whole batch and its activity", async () =
   ).toBeInstanceOf(ConflictError);
   expect((await repo().query(queryRows.parse({ tableId: table.entityId }))).rows).toHaveLength(1);
   expect((await repo().get(table.entityId)).rowCount).toBe(1);
-  expect(await f.db.select().from(tableActivity)).toHaveLength(before.length);
+  expect(await f.db.select().from(entityActivity)).toHaveLength(before.length);
 });
 
 test("filtering and ordered cursors handle ties, empty values, zero, false and projection", async () => {
@@ -350,4 +353,125 @@ test("all scalar sort cursors round-trip dates, booleans, option names, long tex
       expect(last?.values[field.id] ?? "").toBe("");
     }
   }
+});
+
+const titleOf = async (entityId: string) =>
+  (
+    await f.db
+      .select({ title: entities.title })
+      .from(entities)
+      .where(eq(entities.entityId, entityId))
+  )[0]!.title;
+
+test("the first text column titles rows; creating, setting and clearing it rewrites the title", async () => {
+  const { table, text, number } = await setup();
+  expect(table.primaryColumnId).toBe(text.id);
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [
+      { action: "create", values: { [text.id]: `  ${"x".repeat(600)}  `, [number.id]: 1 } },
+    ]),
+  );
+  const row = rows[0]!;
+  expect(await titleOf(row.entityId)).toBe("x".repeat(500));
+  await repo().mutate(
+    mutations(table.entityId, [
+      { action: "update", rowId: row.entityId, expectedVersion: 1, set: { [text.id]: " Launch " } },
+    ]),
+  );
+  expect(await titleOf(row.entityId)).toBe("Launch");
+  expect((await repo().getRow(table.entityId, row.entityId)).title).toBe("Launch");
+  // Other cells leave the title alone.
+  await repo().mutate(
+    mutations(table.entityId, [
+      { action: "update", rowId: row.entityId, expectedVersion: 2, set: { [number.id]: 2 } },
+    ]),
+  );
+  expect(await titleOf(row.entityId)).toBe("Launch");
+  await repo().mutate(
+    mutations(table.entityId, [
+      { action: "update", rowId: row.entityId, expectedVersion: 3, clear: [text.id] },
+    ]),
+  );
+  expect(await titleOf(row.entityId)).toBe("");
+  expect((await repo().getRow(table.entityId, row.entityId)).title).toBe("Untitled row");
+});
+
+test("changing the primary column or its option names retitles every row", async () => {
+  const ready = { id: crypto.randomUUID(), name: "Ready" };
+  const text = column();
+  const status = column("select", { options: [ready] });
+  const table = await repo().create(
+    createTable.parse({ requestId: requestId(), name: "Titles", columns: [status, text] }),
+  );
+  expect(table.primaryColumnId).toBe(text.id);
+  const created = await repo().mutate(
+    mutations(table.entityId, [
+      { action: "create", values: { [text.id]: "First", [status.id]: ready.id } },
+      { action: "create", values: { [text.id]: "Second" } },
+    ]),
+  );
+  // A batch returns its rows in no set order.
+  const rows = ["First", "Second"].map((name) =>
+    created.rows.find((row) => row.values[text.id] === name)!,
+  );
+  const update = (
+    version: number,
+    fields: { columns?: TableColumn[]; primaryColumnId?: string | null },
+  ) =>
+    repo().update(
+      updateTable.parse({
+        requestId: requestId(),
+        tableId: table.entityId,
+        expectedSchemaVersion: version,
+        ...fields,
+      }),
+    );
+  expect((await update(1, { primaryColumnId: status.id })).primaryColumnId).toBe(status.id);
+  expect(await Promise.all(rows.map((row) => titleOf(row.entityId)))).toEqual(["Ready", ""]);
+  await update(2, {
+    columns: [
+      columnDefinition.parse({ ...status, options: [{ ...ready, name: "Shipped" }] }),
+      text,
+    ],
+  });
+  expect(await Promise.all(rows.map((row) => titleOf(row.entityId)))).toEqual(["Shipped", ""]);
+  await update(3, { primaryColumnId: null });
+  expect(await Promise.all(rows.map((row) => titleOf(row.entityId)))).toEqual(["", ""]);
+});
+
+test("only a column of the table that can title rows becomes the primary column", async () => {
+  const { table, text, checkbox } = await setup();
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [{ action: "create", values: { [text.id]: "Keep" } }]),
+  );
+  const other = await repo().create(
+    createTable.parse({ requestId: requestId(), name: "Other", columns: [column()] }),
+  );
+  for (const primaryColumnId of [checkbox.id, other.primaryColumnId, crypto.randomUUID()])
+    expect(
+      await rejection(
+        repo().update(
+          updateTable.parse({
+            requestId: requestId(),
+            tableId: table.entityId,
+            expectedSchemaVersion: 1,
+            primaryColumnId,
+          }),
+        ),
+      ),
+    ).toBeInstanceOf(ValidationError);
+  expect((await repo().get(table.entityId)).primaryColumnId).toBe(text.id);
+  expect(await titleOf(rows[0]!.entityId)).toBe("Keep");
+  expect(
+    await rejection(
+      repo().create(
+        createTable.parse({
+          requestId: requestId(),
+          name: "Bad",
+          columns: [checkbox],
+          primaryColumnId: checkbox.id,
+        }),
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
 });

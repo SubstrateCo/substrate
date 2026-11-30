@@ -1,4 +1,4 @@
-import { leaseTools, localToolCall, mcpCall, mcpTools } from "./index.ts";
+import { leaseTools, localToolCall, mcpCall, mcpTools, type ToolDefinition } from "./index.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
 
@@ -81,25 +81,72 @@ test("message and task results from a server without file tools still parse, wit
     replies: { items: [message], nextCursor: null },
   });
   expect([thread.root.attachments, thread.replies.items[0]!.attachments]).toEqual([[], []]);
-  const task = mcpTools.get_task.output.parse({
-    id,
+  const record = mcpTools.get_record.output.parse({
+    recordId: id,
+    type: "task",
     title: "Ship it",
-    description: "",
-    status: "not_started",
-    priority: "none",
-    assignee: null,
-    dueDate: null,
-    project: { id, name: "Launch" },
-    parent: null,
-    subtaskCount: 0,
-    source: null,
-    discussionConversationId: null,
-    links: [],
-    linked: { messages: [], messageCount: 0, records: [], recordCount: 0 },
+    archived: false,
+    location: id,
+    responsibleActorEntityId: null,
+    createdByActorEntityId: id,
     createdAt: "2026-11-09T10:00:00.000Z",
-    updatedAt: "2026-11-09T10:00:00.000Z",
+    detail: {
+      id,
+      title: "Ship it",
+      description: "",
+      status: "not_started",
+      priority: "none",
+      assignee: null,
+      dueDate: null,
+      project: { id, name: "Launch" },
+      parent: null,
+      subtaskCount: 0,
+      source: null,
+      discussionConversationId: null,
+      links: [],
+      linked: { messages: [], messageCount: 0, records: [], recordCount: 0 },
+      createdAt: "2026-11-09T10:00:00.000Z",
+      updatedAt: "2026-11-09T10:00:00.000Z",
+    },
   });
+  if (record.type !== "task") throw new Error("Expected task detail");
+  const task = record.detail;
   expect([task.attachments, task.sourceAttachments]).toEqual([[], []]);
+});
+
+test("every write with a requestId names what a replay or proposal must check", () => {
+  // Their checks are not about records: a setting, the agent's helper, a published message.
+  const special = ["update_crm_settings", "start_helper", "reply"];
+  const unchecked = Object.entries(mcpTools)
+    .filter(([name, tool]: [string, ToolDefinition]) => {
+      const fields = z.toJSONSchema(tool.input, { io: "input" }).properties ?? {};
+      return (
+        !tool.readOnly &&
+        "requestId" in fields &&
+        !tool.targets?.length &&
+        !tool.creates &&
+        !special.includes(name)
+      );
+    })
+    .map(([name]) => name);
+  expect(unchecked).toEqual([]);
+});
+
+test("each targets, creates and shows field starts at a field of the tool's input or output", () => {
+  const keys = (schema: z.core.$ZodType) =>
+    schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
+  const head = (field: string) => field.split(/[.[]/)[0]!;
+  const missing: string[] = [];
+  // SAFETY: every registry entry is a ToolDefinition; the wider type reads its optional fields.
+  for (const [name, tool] of Object.entries(mcpTools) as [string, ToolDefinition][]) {
+    const input = keys(tool.input);
+    const output = keys(tool.output);
+    for (const target of tool.targets ?? [])
+      if (!input.includes(head(target.field))) missing.push(`${name}: ${target.field}`);
+    for (const field of [tool.creates, ...(tool.shows ?? [])])
+      if (field && !output.includes(head(field.field))) missing.push(`${name}: ${field.field}`);
+  }
+  expect(missing).toEqual([]);
 });
 
 test("every tool input is one object with named fields, so every MCP client can show them", () => {

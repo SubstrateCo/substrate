@@ -14,12 +14,14 @@ import { activeActorCondition, visibleActorCondition } from "../../core/actors/a
 import { actorDisplayName } from "../../core/actors/display-name";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
+import { headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { changePermission } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { recordActivity } from "../activity/activity";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -37,6 +39,8 @@ function changed(ctx: RepositoryContext, interfaceId: string) {
   });
 }
 
+const interfaceHeader = headerAlias("interface_header");
+
 const current = and(
   eq(interfaceVersions.organizationId, interfaces.organizationId),
   eq(interfaceVersions.interfaceEntityId, interfaces.entityId),
@@ -51,7 +55,6 @@ export function interfacesRepository(ctx: RepositoryContext) {
     const [row] = await db
       .select({
         entityId: interfaces.entityId,
-        name: interfaces.name,
         description: interfaces.description,
         version: interfaces.currentVersion,
         definition: interfaceVersions.definition,
@@ -75,7 +78,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
           eq(entityGrants.entityId, interfaceId),
         ),
       );
-    return { ...row, level: access.level, members };
+    return { ...row, name: access.entity.title, level: access.level, members };
   }
 
   async function list() {
@@ -83,12 +86,13 @@ export function interfacesRepository(ctx: RepositoryContext) {
     return db
       .select({
         entityId: interfaces.entityId,
-        name: interfaces.name,
+        name: interfaceHeader.title,
         description: interfaces.description,
         version: interfaces.currentVersion,
         updatedAt: interfaceVersions.createdAt,
       })
       .from(interfaces)
+      .innerJoin(interfaceHeader, headerOn(interfaceHeader, interfaces))
       .innerJoin(interfaceVersions, current)
       .where(
         and(
@@ -96,7 +100,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
           ctx.readable(interfaces.entityId, "view", "interface"),
         ),
       )
-      .orderBy(interfaces.name, interfaces.entityId);
+      .orderBy(interfaceHeader.title, interfaces.entityId);
   }
 
   /** People an owner can share the interface with. Agents use their owner's access. */
@@ -154,11 +158,10 @@ export function interfacesRepository(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
-      const entity = await tx.createEntity("interface");
+      const entity = await tx.createEntity("interface", { title: input.name });
       await tx.db.insert(interfaces).values({
         organizationId: scope.organizationId,
         entityId: entity.entityId,
-        name: input.name,
         description: input.description,
       });
       await tx.db.insert(interfaceVersions).values({
@@ -168,6 +171,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
         definition: input.definition,
         actorEntityId: scope.actorEntityId,
       });
+      await recordActivity(tx, { entityId: entity.entityId, action: "created" }, entity);
       await recordRequest(tx, "create_interface", input.requestId, entity.entityId);
       changed(tx, entity.entityId);
       return repo.get(entity.entityId);
@@ -193,7 +197,6 @@ export function interfacesRepository(ctx: RepositoryContext) {
         .update(interfaces)
         .set({
           currentVersion: version,
-          name: input.name ?? before.name,
           description: input.description ?? before.description,
         })
         .where(
@@ -215,7 +218,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
         definition: input.definition ?? before.definition,
         actorEntityId: scope.actorEntityId,
       });
-      await tx.touch(input.interfaceId);
+      await tx.updateHeader(input.interfaceId, { title: input.name ?? before.name });
       await recordRequest(tx, "update_interface", input.requestId, input.interfaceId);
       changed(tx, input.interfaceId);
       return repo.get(input.interfaceId);

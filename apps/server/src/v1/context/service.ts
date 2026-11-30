@@ -1,6 +1,9 @@
+import type { activityList } from "@substrate/contracts/activity";
 import type {
   contextWorkspace,
+  contextResponsible,
   contextEntity,
+  contextRelated,
   contextMessage,
   contextMessagePage,
   contextTarget,
@@ -17,6 +20,7 @@ import type {
   notificationGroupEventsInput,
   notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
+import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope-types";
@@ -29,6 +33,20 @@ export function createContextService({
   publish: ReturnType<typeof createCommittedPublisher>;
 }) {
   return {
+    changeRecordLink(this: void, scope: WorkspaceScope, input: RecordLinkInput, remove: boolean) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.context.changeRecordLink(
+            input.entityId,
+            input.otherEntityId,
+            remove,
+          ),
+        ),
+      );
+    },
+    getResponsible(this: void, scope: WorkspaceScope, input: z.output<typeof contextResponsible>) {
+      return serviceResult(() => scope.repositories.context.responsible(input));
+    },
     getMessageLinks(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessage>) {
       return serviceResult(() => scope.repositories.context.messageLinks(input.messageId));
     },
@@ -38,8 +56,19 @@ export function createContextService({
     getMessagePeople(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessage>) {
       return serviceResult(() => scope.repositories.context.messagePeople(input.messageId));
     },
-    getRelatedContext(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
-      return serviceResult(() => scope.repositories.context.related(input.entityId));
+    getRelatedContext(this: void, scope: WorkspaceScope, input: z.output<typeof contextRelated>) {
+      const { entityId, group, cursor, limit } = input;
+      return serviceResult(() =>
+        scope.repositories.context.related(entityId, { group, cursor, limit }),
+      );
+    },
+    getDiscussion(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
+      return serviceResult(() => scope.repositories.context.findDiscussion(input.entityId));
+    },
+    openDiscussion(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
+      return serviceResult(async () => ({
+        conversationId: await publish(await scope.repositories.context.discussion(input.entityId)),
+      }));
     },
     getMessageTarget(this: void, scope: WorkspaceScope, input: z.output<typeof contextTarget>) {
       return serviceResult(() =>
@@ -99,8 +128,16 @@ export function createContextService({
         return null;
       });
     },
-    getActivity(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
-      return serviceResult(() => scope.repositories.feed.activity(input.entityId));
+    getActivity(this: void, scope: WorkspaceScope, input: z.output<typeof activityList>) {
+      return serviceResult(() =>
+        scope.repositories.activity.list(input.entityId, {
+          limit: input.limit,
+          before:
+            input.beforeCreatedAt && input.beforeId
+              ? { createdAt: input.beforeCreatedAt, id: input.beforeId }
+              : undefined,
+        }),
+      );
     },
     getNotifications(this: void, scope: WorkspaceScope, _input: z.output<typeof contextWorkspace>) {
       return serviceResult(() => scope.repositories.feed.list());

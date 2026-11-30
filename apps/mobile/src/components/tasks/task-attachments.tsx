@@ -1,4 +1,7 @@
-import { MAX_ATTACHMENTS } from "@substrate/contracts/files/attachments";
+import {
+  MAX_ATTACHMENTS,
+  type RecordAttachmentTarget,
+} from "@substrate/contracts/files/attachments";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -8,7 +11,7 @@ import { View } from "react-native";
 import { uploadFile } from "@/api/files/uploads";
 import { Text } from "@/components/ui/text";
 import { pickDocuments } from "@/features/messaging/composer/pick-files";
-import { taskApi, saveTaskAttachment, type TaskTarget } from "@/features/records/tasks/task-api";
+import { taskApi, saveRecordAttachment } from "@/features/records/tasks/task-api";
 import { DetailSection, Row } from "@/features/records/ui/rows";
 import { ActionSheet, ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState, MutationError } from "@/features/records/ui/states";
@@ -20,15 +23,11 @@ export function TaskAttachments({
   editable,
 }: {
   scope: QueryScope;
-  target: TaskTarget;
+  target: RecordAttachmentTarget;
   editable: boolean;
 }) {
   const client = useQueryClient();
-  const queryKey = [
-    ...queryKeys.detail(scope, "tasks", target.taskEntityId),
-    "attachments",
-    target,
-  ];
+  const queryKey = [...queryKeys.detail(scope, "tasks", target.entityId), "attachments", target];
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => taskApi.attachments(target, signal),
@@ -46,19 +45,16 @@ export function TaskAttachments({
         const files = await pickDocuments();
         if (!files.length) return;
         if (files.length + (query.data?.length ?? 0) > MAX_ATTACHMENTS)
-          throw new Error(`A task can have up to ${MAX_ATTACHMENTS} attachments.`);
+          throw new Error(`This task can have up to ${MAX_ATTACHMENTS} files.`);
         const ids = [];
         for (const file of files) ids.push(await uploadFile(file));
-        await taskApi.attach({ ...target, attachmentFileIds: ids });
+        await taskApi.attach(target, ids);
       } else {
         if (!attachment) throw new Error("Select the attachment again.");
         if (action === "save")
-          return saveTaskAttachment(
-            { ...target, attachmentId: attachment.id },
-            attachment.filename,
-          );
+          return saveRecordAttachment(target, attachment.id, attachment.filename);
         if (!editable) throw new Error("This task is read-only.");
-        await taskApi.remove({ ...target, attachmentId: attachment.id });
+        await taskApi.remove(target, attachment.id);
       }
     },
     onSuccess: async () => {

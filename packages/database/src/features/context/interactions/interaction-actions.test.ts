@@ -9,10 +9,35 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 const call = (contactEntityId: string, summary: string) => ({
-  contactEntityId,
+  participants: [contactEntityId],
   kind: "call" as const,
   summary,
   occurredAt: new Date(),
+});
+
+test("interaction writes hint the root record and its participants", async () => {
+  const alice = f.forActor(f.alice);
+  const contact = await alice.contacts.createContact({ displayName: "Customer" });
+  const created = await alice.transaction((tx) =>
+    tx.contactInteractions.createInteraction(call(contact.entityId, "Original")),
+  );
+  const entityId = created.result.entityId;
+  const updated = await alice.transaction((tx) =>
+    tx.contactInteractions.updateInteraction(entityId, { summary: "Corrected" }),
+  );
+  const deleted = await alice.transaction((tx) =>
+    tx.contactInteractions.deleteInteraction(entityId),
+  );
+  for (const result of [created, updated, deleted])
+    for (const id of [entityId, contact.entityId])
+      expect(result.hints).toContainEqual(
+        expect.objectContaining({
+          domain: "records",
+          entityId: id,
+          entityType: id === entityId ? "contact_interaction" : "contact",
+          aspects: ["detail", "activity", "related"],
+        }),
+      );
 });
 
 test("any member can correct an interaction, but only its author or an admin can delete it", async () => {
@@ -89,21 +114,31 @@ test("an agent's interaction belongs to its owner for deletion", async () => {
   ).toMatchObject({ name: "AccessDeniedError" });
 });
 
-test("an interaction on an archived contact cannot be edited until the contact is restored", async () => {
+test("an archived contact cannot join an interaction, but its past interactions stay editable", async () => {
   const alice = f.forActor(f.alice);
-  const contact = await alice.contacts.createContact({ displayName: "Former customer" });
+  const former = await alice.contacts.createContact({ displayName: "Former customer" });
+  const current = await alice.contacts.createContact({ displayName: "Current customer" });
   const interaction = await alice.contactInteractions.createInteraction(
-    call(contact.entityId, "Original notes"),
+    call(former.entityId, "Original notes"),
   );
-  await alice.contacts.archive(contact.entityId, true);
+  await alice.contacts.archive(former.entityId, true);
   expect(
     await rejection(
-      alice.contactInteractions.updateInteraction(interaction.entityId, { summary: "Changed" }),
+      alice.contactInteractions.createInteraction(call(former.entityId, "New notes")),
     ),
   ).toMatchObject({ name: "ValidationError" });
-  expect((await alice.contactInteractions.get(interaction.entityId)).summary).toBe(
-    "Original notes",
-  );
-  await alice.contacts.archive(contact.entityId, false);
   await alice.contactInteractions.updateInteraction(interaction.entityId, { summary: "Changed" });
+  expect((await alice.contactInteractions.get(interaction.entityId)).summary).toBe("Changed");
+  // Replacing the participants keeps the archived one only if it stays in the list.
+  const moved = await alice.contactInteractions.updateInteraction(interaction.entityId, {
+    participants: [current.entityId],
+  });
+  expect(moved.participants.map((row) => row.contactEntityId)).toEqual([current.entityId]);
+  expect(
+    await rejection(
+      alice.contactInteractions.updateInteraction(interaction.entityId, {
+        participants: [current.entityId, former.entityId],
+      }),
+    ),
+  ).toMatchObject({ name: "ValidationError" });
 });

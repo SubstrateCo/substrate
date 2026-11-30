@@ -63,12 +63,12 @@ test("deal contact links open over CRM and return to the same deal", async ({
   client,
 }) => {
   const contact = await createCrm(account, { action: "createContact", displayName: "Avery Chen" });
-  const customer = await createCrm(account, { action: "createAccount", name: "Northstar" });
+  const customer = await createCrm(account, { action: "createCompany", name: "Northstar" });
   const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
   const deal = await createCrm(account, {
     action: "createDeal",
     title: "Northstar winter launch",
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
     stageId: stages[0]!.id,
@@ -118,12 +118,12 @@ test("interaction sheets open over contacts and deals and return to them", async
   client,
 }) => {
   const contact = await createCrm(account, { action: "createContact", displayName: "Avery Chen" });
-  const customer = await createCrm(account, { action: "createAccount", name: "Northstar" });
+  const customer = await createCrm(account, { action: "createCompany", name: "Northstar" });
   const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
   const deal = await createCrm(account, {
     action: "createDeal",
     title: "Northstar winter launch",
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
     stageId: stages[0]!.id,
@@ -134,7 +134,7 @@ test("interaction sheets open over contacts and deals and return to them", async
   ] as const)
     await createCrm(account, {
       action: "createInteraction",
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind,
       occurredAt: new Date().toISOString(),
       summary,
@@ -171,7 +171,7 @@ test("interaction sheets open over contacts and deals and return to them", async
   await expect(
     contactSheet.getByRole("heading", { name: "Avery Chen", exact: true }),
   ).toBeVisible();
-  expect(new URL(page.url()).searchParams.has("interactionId")).toBe(false);
+  expect(new URL(page.url()).searchParams.has("record")).toBe(false);
 
   await history.getByRole("link", { name: "Open interaction: Draft note to delete." }).click();
   await sheet.getByRole("button", { name: "More actions", exact: true }).click();
@@ -196,7 +196,7 @@ test("interaction sheets open over contacts and deals and return to them", async
   await expect(
     contactSheet.getByRole("heading", { name: "Avery Chen", exact: true }),
   ).toBeVisible();
-  expect(new URL(page.url()).searchParams.has("interactionId")).toBe(false);
+  expect(new URL(page.url()).searchParams.get("record")).toBe(contact.entityId);
   await contactSheet.getByRole("button", { name: "Close contact", exact: true }).click();
   await expect(
     dealSheet.getByRole("heading", { name: "Northstar winter launch", exact: true }),

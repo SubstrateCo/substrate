@@ -1,4 +1,5 @@
-import { canonicalJson, proposalAction, proposalActionHash } from "./proposals.ts";
+import { canonicalJson } from "../json.ts";
+import { proposalAction, proposalActionHash } from "./proposals.ts";
 import { expect, test } from "bun:test";
 
 const conversationId = crypto.randomUUID();

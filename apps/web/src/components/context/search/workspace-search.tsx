@@ -85,7 +85,7 @@ export function WorkspaceSearch({
       results={searchResultItems(
         search.pending ? [] : (resourceState(results).data?.pages.flat() ?? []),
         organizationId,
-        { tasks: apps.enabled("tasks"), crm: apps.enabled("crm") },
+        apps,
       )}
       loading={search.pending || results.isPending}
       error={search.pending ? null : results.error}

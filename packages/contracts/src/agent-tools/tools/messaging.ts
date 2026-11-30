@@ -1,5 +1,6 @@
 import { agentAsk } from "../../agent-work/requests.ts";
-import { conversationKind } from "../../messaging/input.ts";
+import { storedConversationKind } from "../../messaging/input.ts";
+import { discussionTypes } from "../../records/registry.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { messageRecord } from "./links.ts";
 import { author, excerpt, id, page, pageInput, requestId, timed, timestamp } from "./shared.ts";
@@ -32,12 +33,12 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List channels, group chats and DMs you can access, most recently active first. DMs and group chats are named after their other participants. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search_names or search_content, to catch up on recent activity or to find a DM by person.",
+      "List channels, group chats, DMs and record discussions you can access, most recently active first. DMs and group chats are named after their other participants; a discussion is named after its record. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search_names or search_content, to catch up on recent activity or to find a DM by person.",
     readOnly: true,
     input: z
       .object({
         ...pageInput,
-        kind: conversationKind.optional(),
+        kind: storedConversationKind.optional(),
         activeSince: timestamp
           .optional()
           .describe("Return only conversations with activity at or after this time (ISO 8601)."),
@@ -46,7 +47,7 @@ export const messagingTools = {
     output: page(
       z.object({
         id,
-        kind: conversationKind,
+        kind: storedConversationKind,
         name: z.string(),
         lastActivityAt: timestamp.nullable(),
       }),
@@ -86,6 +87,16 @@ export const messagingTools = {
       .strict(),
     output: z.object({ conversationId: id, root: message, replies: page(message) }),
   },
+  get_record_discussion: {
+    targets: [{ field: "recordId", access: "view", type: discussionTypes }],
+    title: "Get record discussion",
+    description:
+      "Open the shared discussion of a record, such as a task, contact, deal or table row, creating it if needed. Everyone who can open the record reads it; posting needs comment access. Read it with read_conversation and post with reply. This tool does not post a message or wake an agent.",
+    readOnly: false,
+    idempotent: true,
+    input: z.object({ requestId, recordId: id }).strict(),
+    output: z.object({ conversationId: id }),
+  },
   reply: {
     agentOnly: true,
     publishes: [
@@ -106,7 +117,7 @@ export const messagingTools = {
           .min(1)
           .max(20000)
           .describe(
-            "Markdown. You can mention a task, project or person as @[task:id], @[project:id] or @[person:id]. Write contacts, accounts and deals by name, and name a message by its channel and author: a message without replies is not a thread and cannot be mentioned.",
+            "Markdown. Mention any linkable record as @[<type>:<id>] using its exact record type and ID from tools. Mention a person as @[person:id]. Name a message by its conversation and author: a message without replies is not a thread and cannot be mentioned. A mention grants no access.",
           ),
         ask: agentAsk.optional().describe("One question for your owner, shown under the reply."),
         to: z

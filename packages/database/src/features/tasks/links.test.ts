@@ -3,7 +3,7 @@ import { entityLinks } from "../../core/links/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { taskActivity } from "../activity/schema";
+import { entityActivity } from "../activity/schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -94,9 +94,7 @@ test("concurrent opposite block links between two tasks keep exactly one link", 
   ).toEqual([new ValidationError("This link would make the tasks block each other.")]);
   expect(await fixture.db.select().from(entityLinks)).toHaveLength(1);
   expect(
-    (await fixture.db.select().from(taskActivity)).filter((row) =>
-      row.action.startsWith("Link added"),
-    ),
+    (await fixture.db.select().from(entityActivity)).filter((row) => row.action === "link_added"),
   ).toHaveLength(2);
 });
 
@@ -188,16 +186,29 @@ test("link changes add history to both tasks without naming the other task", asy
     (
       await fixture.db
         .select()
-        .from(taskActivity)
-        .where(eq(taskActivity.taskEntityId, taskEntityId))
+        .from(entityActivity)
+        .where(eq(entityActivity.entityId, taskEntityId))
     )
-      .map((row) => row.action)
-      .filter((action) => action.startsWith("Link"))
-      .sort();
-  expect(await history(open.entityId)).toEqual(["Link added: Blocks", "Link removed: Blocks"]);
+      .filter((row) => row.action.startsWith("link_"))
+      .map((row) => ({
+        action: row.action,
+        fields: row.changedFields,
+        related: row.relatedEntityId,
+      }))
+      .sort((a, b) => a.action.localeCompare(b.action));
+  expect(await history(open.entityId)).toEqual([
+    { action: "link_added", fields: ["blocks"], related: null },
+    { action: "link_removed", fields: ["blocks"], related: null },
+  ]);
   expect(await history(second.entityId)).toEqual([
-    "Link added: Is blocked by",
-    "Link removed: Is blocked by",
+    { action: "link_added", fields: ["blocked_by"], related: null },
+    { action: "link_removed", fields: ["blocked_by"], related: null },
+  ]);
+  const page = await alice.activity.list(open.entityId);
+  expect(page.items.map((item) => item.label).sort()).toEqual([
+    "Link added: Blocks",
+    "Link removed: Blocks",
+    "Task created",
   ]);
 });
 

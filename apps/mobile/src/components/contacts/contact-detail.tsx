@@ -22,7 +22,6 @@ import { useWorkspaceApps } from "@/features/records/apps";
 import {
   recordQueries,
   useContactWrite,
-  useCrmWrite,
   useInteractionWrite,
   useRecordScope,
 } from "@/features/records/queries";
@@ -61,7 +60,6 @@ export function ContactDetailView({
     recordQueries.interactionTimeline(scope, { search: "", contactEntityId: contactId }),
   );
   const write = useContactWrite(scope);
-  const crmWrite = useCrmWrite(scope);
   const interactionWrite = useInteractionWrite(scope);
   const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
@@ -69,7 +67,7 @@ export function ContactDetailView({
   const [affiliating, setAffiliating] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [affiliationMenu, setAffiliationMenu] = useState<
-    (Omit<Affiliation, "otherEntityId"> & { accountEntityId: string }) | null
+    (Omit<Affiliation, "otherEntityId"> & { companyEntityId: string }) | null
   >(null);
   const [editingAffiliation, setEditingAffiliation] = useState<Affiliation | null>(null);
 
@@ -147,9 +145,9 @@ export function ContactDetailView({
           <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
         }
       >
-        {(write.error || crmWrite.error) && !editing && !archiving && !affiliating ? (
+        {write.error && !editing && !archiving && !affiliating ? (
           <View className="px-4 pt-2">
-            <MutationError error={write.error ?? crmWrite.error} />
+            <MutationError error={write.error} />
           </View>
         ) : null}
         <View className="mt-2 border-t border-border">
@@ -164,44 +162,40 @@ export function ContactDetailView({
           </Text>
         </DetailSection>
         <ContactMethods scope={scope} contact={contact} editable={editable} />
-        {crm ? (
-          <DetailSection
-            title="Accounts"
-            count={contact.affiliations.length || undefined}
-            action={
-              editable
-                ? { label: "Add to account", onPress: () => setAffiliating(true) }
-                : undefined
-            }
-          >
-            {contact.affiliations.length ? (
-              contact.affiliations.map(({ affiliation, account }) => (
-                <Row
-                  key={affiliation.id}
-                  title={account.name}
-                  subtitle={
-                    [affiliation.title, affiliation.isPrimary ? "Primary account" : null]
-                      .filter(Boolean)
-                      .join(" · ") || undefined
-                  }
-                  leading={<Icon as={Building2} className="size-4 text-muted-foreground" />}
-                  onPress={() =>
-                    setAffiliationMenu({
-                      accountEntityId: account.entityId,
-                      name: account.name,
-                      title: affiliation.title,
-                      isPrimary: affiliation.isPrimary,
-                    })
-                  }
-                />
-              ))
-            ) : (
-              <Text className="px-4 py-3 text-sm text-muted-foreground">
-                Not linked to an account you can read.
-              </Text>
-            )}
-          </DetailSection>
-        ) : null}
+        <DetailSection
+          title="Companies"
+          count={contact.affiliations.length || undefined}
+          action={
+            editable ? { label: "Add to company", onPress: () => setAffiliating(true) } : undefined
+          }
+        >
+          {contact.affiliations.length ? (
+            contact.affiliations.map(({ affiliation, company }) => (
+              <Row
+                key={affiliation.id}
+                title={company.name}
+                subtitle={
+                  [affiliation.title, affiliation.isPrimary ? "Primary company" : null]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+                }
+                leading={<Icon as={Building2} className="size-4 text-muted-foreground" />}
+                onPress={() =>
+                  setAffiliationMenu({
+                    companyEntityId: company.entityId,
+                    name: company.name,
+                    title: affiliation.title,
+                    isPrimary: affiliation.isPrimary,
+                  })
+                }
+              />
+            ))
+          ) : (
+            <Text className="px-4 py-3 text-sm text-muted-foreground">
+              Not linked to a company.
+            </Text>
+          )}
+        </DetailSection>
         <DetailSection
           title="Interactions"
           count={interactionRows.length || undefined}
@@ -317,8 +311,8 @@ export function ContactDetailView({
           onClose={() => setAffiliationMenu(null)}
           actions={[
             {
-              label: "Open account",
-              onPress: () => onOpenRecord({ kind: "account", id: affiliationMenu.accountEntityId }),
+              label: "Open company",
+              onPress: () => onOpenRecord({ kind: "company", id: affiliationMenu.companyEntityId }),
             },
             ...(editable
               ? [
@@ -326,20 +320,20 @@ export function ContactDetailView({
                     label: "Edit affiliation",
                     onPress: () =>
                       setEditingAffiliation({
-                        otherEntityId: affiliationMenu.accountEntityId,
+                        otherEntityId: affiliationMenu.companyEntityId,
                         name: affiliationMenu.name,
                         title: affiliationMenu.title,
                         isPrimary: affiliationMenu.isPrimary,
                       }),
                   },
                   {
-                    label: "Remove from account",
+                    label: "Remove from company",
                     destructive: true,
                     onPress: () =>
-                      crmWrite.mutate({
+                      write.mutate({
                         action: "removeAffiliation",
                         contactEntityId: contactId,
-                        accountEntityId: affiliationMenu.accountEntityId,
+                        companyEntityId: affiliationMenu.companyEntityId,
                       }),
                   },
                 ]

@@ -8,8 +8,9 @@ test("Expo web preview: CRM direct sharing and responsible-owner changes stay di
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  for (const kind of ["account", "deal"] as const) {
-    const id = kind === "account" ? workspace.accountId : workspace.dealId;
+  // Companies are shared with every member, so only deals have direct access and an owner.
+  for (const kind of ["deal"] as const) {
+    const id = workspace.dealId;
     await page.goto(
       `/?${new URLSearchParams({
         tab: "crm",

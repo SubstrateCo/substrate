@@ -1,33 +1,37 @@
 import type { AgentRequestView, TurnOutputView } from "@substrate/contracts/agent-work";
+import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
-import { contactLink, crmLink, messageLink, workLink } from "@/lib/navigation/record-links";
+import { messageLink, recordLink } from "@/lib/navigation/record-links";
+
+const opensAsRecord = (type: EntityType): type is ContextTargetType =>
+  contextTargetTypes.some((target) => target === type);
+
+/** Opens a record of any type that an agent created or changed. */
+export function agentRecordLink(organizationId: string, entityType: EntityType, entityId: string) {
+  return opensAsRecord(entityType)
+    ? recordLink(organizationId, { entityType, entityId })
+    : undefined;
+}
+
+/** The lowercase noun for one record of the type, such as "task". */
+export function recordNoun(entityType: EntityType) {
+  return recordTypes[entityType].label.toLowerCase();
+}
 
 export function proposalResultLink(organizationId: string, request: AgentRequestView) {
   const outcome = request.proposal?.outcome;
   if (outcome?.status !== "executed") return undefined;
   const { receipt } = outcome;
-  if (receipt.kind === "deleted" || receipt.kind === "done") return undefined;
+  if (receipt.kind === "done") return undefined;
   if (receipt.kind === "message")
     return {
       link: messageLink(organizationId, receipt.conversationId, receipt.id),
       label: "Open the message",
     };
-  if (receipt.kind === "project")
-    return { link: workLink(organizationId, receipt.id), label: "Open the project" };
-  if (receipt.kind === "contact")
-    return { link: contactLink(organizationId, receipt.id), label: "Open the contact" };
-  if (receipt.kind === "crm")
-    // A receipt stored before contacts became core names a contact as a CRM record.
-    return receipt.entityType === "contact"
-      ? { link: contactLink(organizationId, receipt.id), label: "Open the contact" }
-      : {
-          link: crmLink(organizationId, `${receipt.entityType}s`, receipt.id),
-          label: `Open the ${receipt.entityType}`,
-        };
-  return {
-    link: workLink(organizationId, receipt.projectId, receipt.id),
-    label: "Open the task",
-  };
+  if (receipt.deleted) return undefined;
+  const link = agentRecordLink(organizationId, receipt.entityType, receipt.entityId);
+  return link && { link, label: `Open the ${recordNoun(receipt.entityType)}` };
 }
 
 export function proposalSourceLink(organizationId: string, request: AgentRequestView) {
@@ -40,6 +44,14 @@ export function proposalSourceLink(organizationId: string, request: AgentRequest
 }
 
 export function outputLink(organizationId: string, output: TurnOutputView) {
+  if (output.kind === "record")
+    return agentRecordLink(organizationId, output.entityType, output.id);
   if (output.kind !== "message") return undefined;
   return messageLink(organizationId, output.conversationId, output.id);
+}
+
+export function outputLabel(output: TurnOutputView) {
+  if (output.kind === "message") return "Posted a message";
+  if (output.kind === "request") return "Asked you";
+  return `Created ${recordNoun(output.entityType)}`;
 }

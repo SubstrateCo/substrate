@@ -1,3 +1,5 @@
+import { recordHint } from "@substrate/contracts/realtime";
+
 import { ValidationError, mapPostgresError } from "../../errors";
 import { RepositoryContext, pageSize, type EntityAccess } from "../repository-context";
 import { entityLinks } from "./schema";
@@ -19,6 +21,40 @@ export function relatedLink(entityId: string | SQLWrapper, otherEntityId: string
   );
 }
 
+/** The `created_from` link from a record to the record it was created from. */
+export function createdFromLink(entityId: string | SQLWrapper, fromEntityId: string | SQLWrapper) {
+  return and(
+    eq(entityLinks.relationType, "created_from"),
+    eq(entityLinks.sourceEntityId, entityId),
+    eq(entityLinks.targetEntityId, fromEntityId),
+  );
+}
+
+/**
+ * Records that a workflow created `entityId` from `fromEntityId`, in the workflow's transaction.
+ * The caller has checked edit access on the new record and view access on the other. Writing it
+ * again changes nothing.
+ */
+export async function recordCreatedFrom(
+  context: RepositoryContext,
+  entityId: string,
+  fromEntityId: string,
+) {
+  if (entityId === fromEntityId) throw new ValidationError("A record cannot come from itself.");
+  await context.db
+    .insert(entityLinks)
+    .values({
+      organizationId: context.scope.organizationId,
+      sourceEntityId: entityId,
+      targetEntityId: fromEntityId,
+      relationType: "created_from",
+      createdByActorEntityId: context.scope.actorEntityId,
+    })
+    .onConflictDoNothing();
+  for (const { entity } of await context.requireAccessAll([entityId, fromEntityId], "view"))
+    context.effects.hint(recordHint(context.scope.organizationId, entity, ["related"]));
+}
+
 type RelatedInput = { entityId: string; otherEntityId: string };
 
 export function linkRepository(context: RepositoryContext) {
@@ -27,8 +63,8 @@ export function linkRepository(context: RepositoryContext) {
     async create(input: RelatedInput) {
       return db.transaction(async (tx) => {
         const ctx = new RepositoryContext(tx, scope);
-        await ctx.requireAccess(input.entityId, "edit");
-        await ctx.requireAccess(input.otherEntityId, "view");
+        const left = await ctx.requireAccess(input.entityId, "edit");
+        const right = await ctx.requireAccess(input.otherEntityId, "view");
         if (input.entityId === input.otherEntityId)
           throw new ValidationError("Cannot link a record to itself.");
         const [link] = await tx
@@ -45,6 +81,8 @@ export function linkRepository(context: RepositoryContext) {
               uniqueConstraint: { entity_links_pair_unique: "These records are already linked." },
             }),
           );
+        for (const { entity } of [left, right])
+          ctx.effects.hint(recordHint(scope.organizationId, entity, ["related"]));
         return link!;
       });
     },
@@ -75,8 +113,8 @@ export function linkRepository(context: RepositoryContext) {
     async remove(input: RelatedInput) {
       await db.transaction(async (tx) => {
         const ctx = new RepositoryContext(tx, scope);
-        await ctx.requireAccess(input.entityId, "edit");
-        await ctx.requireAccess(input.otherEntityId, "view");
+        const left = await ctx.requireAccess(input.entityId, "edit");
+        const right = await ctx.requireAccess(input.otherEntityId, "view");
         const pair = relatedPair(input.entityId, input.otherEntityId);
         await tx
           .delete(entityLinks)
@@ -88,6 +126,8 @@ export function linkRepository(context: RepositoryContext) {
               eq(entityLinks.relationType, "related_to"),
             ),
           );
+        for (const { entity } of [left, right])
+          ctx.effects.hint(recordHint(scope.organizationId, entity, ["related"]));
       });
     },
   };

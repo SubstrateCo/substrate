@@ -1,10 +1,15 @@
-import { contactFields, type ContactWrite } from "@substrate/contracts/contacts/input";
+import {
+  companyFields,
+  contactFields,
+  type CompanyWrite,
+  type ContactWrite,
+} from "@substrate/contracts/contacts/input";
 import type { CrmFromMessage } from "@substrate/contracts/crm/from-message";
-import { accountFields, dealFields, type CrmWrite } from "@substrate/contracts/crm/input";
+import { dealFields, type CrmWrite } from "@substrate/contracts/crm/input";
 
 export type MessageRecordDraft = Extract<
-  CrmWrite | ContactWrite,
-  { action: "createAccount" | "createContact" | "createDeal" }
+  CrmWrite | CompanyWrite | ContactWrite,
+  { action: "createCompany" | "createContact" | "createDeal" }
 >;
 
 export function messageRecordInput(
@@ -20,8 +25,8 @@ export function messageRecordInput(
     associate: false,
   };
   switch (draft.action) {
-    case "createAccount":
-      return { ...source, kind: "account", fields: accountFields.parse(draft) };
+    case "createCompany":
+      return { ...source, kind: "company", fields: companyFields.parse(draft) };
     case "createContact":
       return { ...source, kind: "contact", fields: contactFields.parse(draft) };
     case "createDeal":

@@ -6,7 +6,7 @@ import { z } from "zod";
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/interactions/")({
   validateSearch: z.object({
     section: z
-      .enum(["dashboard", "timeline", "people", "accounts", "person", "account"])
+      .enum(["dashboard", "timeline", "people", "companies", "person", "company"])
       .optional()
       .default("dashboard"),
     days: z.enum(["7", "30", "all"]).optional().default("30"),

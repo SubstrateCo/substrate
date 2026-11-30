@@ -1,13 +1,14 @@
+import { referenceTokenPattern } from "@substrate/contracts/messaging/references";
+
 import type { QueryClient } from "@tanstack/react-query";
 
 import { staleSearches } from "../context/mutations";
 import { queryKeys } from "../keys";
 import { appendNewMessages, type MessageLocation } from "./new-messages";
 import { messagesQueryOptions } from "./options";
-import type { getRelatedContext } from "@/api/context/links";
+import type { RelatedMessage } from "@/api/context/links";
 import type { listMessages } from "@/api/messaging/requests";
 import type { getProject } from "@/api/tasks/requests";
-import { referenceTokenPattern } from "@/lib/messaging/reference-token";
 
 export function invalidateDirectMessage(client: QueryClient, organizationId: string) {
   return Promise.all([
@@ -40,7 +41,7 @@ export function invalidateSentMessage(
       predicate: ({ queryKey }) =>
         relatedIds.has(queryKeys.relatedEntityId(queryKey)) ||
         (!!threadId &&
-          (client.getQueryData<Awaited<ReturnType<typeof getRelatedContext>>>(queryKey) ?? []).some(
+          (client.getQueryData<RelatedMessage[]>(queryKey) ?? []).some(
             (item) =>
               item.conversationId === conversationId &&
               (item.threadId ?? item.messageId) === threadId,

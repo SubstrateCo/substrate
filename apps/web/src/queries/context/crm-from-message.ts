@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { invalidateRecordWrite } from "../records/invalidation";
+import { invalidateRecord } from "../records/invalidation";
 import { createCrmFromMessage } from "@/api/context/crm-from-message";
 import { messageRecordInput, type MessageRecordDraft } from "@/api/context/crm-from-message-input";
 
@@ -16,6 +16,7 @@ export function useCreateCrmFromMessage(organizationId: string) {
       requestId: string;
       draft: MessageRecordDraft;
     }) => createCrmFromMessage({ data: messageRecordInput(messageId, requestId, draft) }),
-    onSuccess: () => invalidateRecordWrite(client, organizationId),
+    onSuccess: (record) =>
+      invalidateRecord(client, organizationId, record.entityType, record.entityId),
   });
 }

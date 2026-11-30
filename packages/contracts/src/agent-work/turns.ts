@@ -1,4 +1,5 @@
 import type { Usage } from "../harness-runtime/runtime.ts";
+import type { EntityType } from "../records/registry.ts";
 import type { AgentRequestKind } from "./requests.ts";
 
 export const agentSessionStatuses = ["idle", "working", "closed"] as const;
@@ -24,6 +25,8 @@ export const inboxSources = [
   "epoch",
   /** A batch of thread messages for one existing turn. Never starts a turn. */
   "thread_context",
+  /** The owner made the agent responsible for a record, such as by assigning it a task. */
+  "record_event",
 ] as const;
 export type InboxSource = (typeof inboxSources)[number];
 
@@ -57,7 +60,9 @@ export type InboxSourceRef =
   | { source: "routine"; routineId: string; revision: number; scheduledAt: string }
   | { source: "helper_task" | "helper_result"; helperId: string }
   | { source: "recovery"; turnId: string }
-  | { source: "epoch"; fromEpoch: number };
+  | { source: "epoch"; fromEpoch: number }
+  /** The record and the activity event that made the agent responsible for it. */
+  | { source: "record_event"; entityId: string; activityId: string };
 
 export const turnStatuses = [
   "assigned",
@@ -106,7 +111,8 @@ export type TurnOutputView =
       threadId: string | null;
       createdAt: string;
     }
-  | { kind: "task"; id: string; createdAt: string }
+  /** A record the turn created. */
+  | { kind: "record"; entityType: EntityType; id: string; createdAt: string }
   | { kind: "request"; id: string; createdAt: string };
 
 /** A source message of the turn that the owner could see when the turn was claimed. */

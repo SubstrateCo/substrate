@@ -13,35 +13,6 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("discussion resolution publishes its hints and returns the conversation ID", async () => {
-  const scope = scopeFixture();
-  const projectEntityId = crypto.randomUUID();
-  const taskEntityId = crypto.randomUUID();
-  const conversationId = crypto.randomUUID();
-  const hints: RealtimeHint[] = [
-    { audience: realtimeKeys.conversation(conversationId), domain: "messaging" },
-  ];
-  const ensureDiscussion = mock(async () => ({ result: conversationId, hints }));
-  const publish = mock(async (_hints: RealtimeHint[]) => {});
-  scope.repositories = {
-    ...scope.repositories,
-    tasks: { ...scope.repositories.tasks, ensureDiscussion },
-  };
-  const service = createTasksService({
-    ensureOwnedAgentActors: async () => {},
-    publish: createCommittedPublisher({ publish, sharingMail: { trigger: () => {} } }),
-  });
-  expect(
-    await service.ensureDiscussion(scope, {
-      organizationId: scope.organizationId,
-      projectEntityId,
-      taskEntityId,
-    }),
-  ).toEqual({ success: true, data: { conversationId } });
-  expect(ensureDiscussion).toHaveBeenCalledWith(taskEntityId, projectEntityId);
-  expect(publish).toHaveBeenCalledWith(hints, undefined);
-});
-
 test("project detail provisions the session owner's agents and returns only the scoped detail", async () => {
   const scope = scopeFixture();
   const projectEntityId = crypto.randomUUID();

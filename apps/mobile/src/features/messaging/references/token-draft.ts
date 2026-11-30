@@ -1,10 +1,11 @@
 import {
   referenceQuery,
+  referenceToken,
   type ReferenceKind,
   type ReferenceQuery,
 } from "@substrate/contracts/messaging/references";
 
-import { bodySegments, referenceKey, referenceToken } from "./reference-tokens";
+import { bodySegments, referenceKey } from "./reference-tokens";
 
 /**
  * The composer's model. React Native's TextInput holds only plain text, so a reference shows as

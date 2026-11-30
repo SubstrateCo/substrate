@@ -14,7 +14,6 @@ const conversation = {
   canManage: false,
   organizationId: "workspace",
   createdBy: "owner",
-  task: null,
 };
 const ownAgent = {
   agentId: "owned-agent",
@@ -23,30 +22,30 @@ const ownAgent = {
   organizationId: "workspace",
 };
 const human = { ...ownAgent, type: "human" as const, userId: "member", agentId: null };
-const task = { taskEntityId: "t" };
+const discussion = { kind: "discussion" as const };
 
 test("only unjoined public channels offer self-join, never members or inherited discussions", () => {
   expect(canJoin({ ...conversation, joined: false, private: false })).toBe(true);
   expect(canJoin({ ...conversation, private: false })).toBe(false);
   expect(canJoin({ ...conversation, joined: false, private: true })).toBe(false);
-  expect(canJoin({ ...conversation, joined: false, private: false, task })).toBe(false);
+  expect(canJoin({ ...conversation, joined: false, private: false, ...discussion })).toBe(false);
   expect(canJoin({ ...conversation, joined: false, kind: "group", private: false })).toBe(false);
   expect(canJoin({ ...conversation, joined: false, kind: "dm", private: false })).toBe(false);
 });
 
-test("members cannot leave a DM or a task discussion", () => {
+test("members cannot leave a DM or a record discussion", () => {
   expect(canLeave(conversation)).toBe(true);
   expect(canLeave({ ...conversation, kind: "dm" })).toBe(false);
   expect(canLeave({ ...conversation, kind: "agent_dm" })).toBe(false);
   expect(canManageOwnAgents({ ...conversation, kind: "agent_dm" })).toBe(false);
-  expect(canLeave({ ...conversation, task })).toBe(false);
+  expect(canLeave({ ...conversation, ...discussion })).toBe(false);
   expect(canLeave({ ...conversation, joined: false })).toBe(false);
 });
 
 test("a member removes their own agent without conversation management rights", () => {
   expect(canRemoveMember(conversation, "member", ownAgent)).toBe(true);
   expect(canRemoveMember({ ...conversation, joined: false }, "member", ownAgent)).toBe(false);
-  expect(canRemoveMember({ ...conversation, task }, "member", ownAgent)).toBe(false);
+  expect(canRemoveMember({ ...conversation, ...discussion }, "member", ownAgent)).toBe(false);
 });
 
 test("even managers cannot remove another person's agent or an agent from a DM", () => {

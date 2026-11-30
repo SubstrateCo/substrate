@@ -1,7 +1,7 @@
 import type {
-  addTaskAttachments,
+  addRecordAttachments,
+  recordAttachmentRequest,
   taskAttachmentTarget,
-  taskAttachmentRequest,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
@@ -24,29 +24,47 @@ export function createAttachmentService({
   publish: CommittedPublisher;
 }) {
   return {
-    listTaskAttachments(scope: WorkspaceScope, input: z.output<typeof taskAttachmentTarget>) {
-      return serviceResult(() => scope.repositories.files.listTask(input));
+    listRecordAttachments(scope: WorkspaceScope, entityId: string) {
+      return serviceResult(() => scope.repositories.files.list(entityId));
     },
     listTaskSourceAttachments(scope: WorkspaceScope, input: z.output<typeof taskAttachmentTarget>) {
       return serviceResult(() => scope.repositories.files.listTaskSource(input));
     },
-    attachTaskFiles(scope: WorkspaceScope, input: z.output<typeof addTaskAttachments>) {
-      return serviceResult(async () => {
-        await publish(await scope.repositories.transaction((repos) => repos.files.addTask(input)));
-        return { taskEntityId: input.taskEntityId };
-      });
-    },
-    removeTaskAttachment(scope: WorkspaceScope, input: z.output<typeof taskAttachmentRequest>) {
+    attachRecordFiles(
+      scope: WorkspaceScope,
+      entityId: string,
+      input: z.output<typeof addRecordAttachments>,
+    ) {
       return serviceResult(async () => {
         await publish(
-          await scope.repositories.transaction((repos) => repos.files.removeTask(input)),
+          await scope.repositories.transaction((repos) =>
+            repos.files.add(entityId, input.attachmentFileIds),
+          ),
+        );
+        return { entityId };
+      });
+    },
+    removeRecordAttachment(
+      scope: WorkspaceScope,
+      entityId: string,
+      input: z.output<typeof recordAttachmentRequest>,
+    ) {
+      return serviceResult(async () => {
+        await publish(
+          await scope.repositories.transaction((repos) =>
+            repos.files.remove(entityId, input.attachmentId),
+          ),
         );
         return { attachmentId: input.attachmentId };
       });
     },
-    taskAttachmentContent(scope: WorkspaceScope, input: z.output<typeof taskAttachmentRequest>) {
+    recordAttachmentContent(
+      scope: WorkspaceScope,
+      entityId: string,
+      input: z.output<typeof recordAttachmentRequest>,
+    ) {
       return serviceResult(async () => {
-        const file = await scope.repositories.files.taskContent(input);
+        const file = await scope.repositories.files.content(entityId, input.attachmentId);
         return {
           bytes: await storage.read(file.objectKey, MAX_FILE_BYTES),
           filename: file.filename,

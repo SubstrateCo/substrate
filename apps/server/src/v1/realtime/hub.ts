@@ -4,10 +4,11 @@ import type {
   RealtimeDomain,
   RealtimeEvent,
   RealtimeScope,
+  RecordDetail,
 } from "@substrate/contracts/realtime";
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
 
-export interface Change {
+export interface Change extends Partial<RecordDetail> {
   id: string;
   audience: Readonly<RealtimeAudience>;
   domain: RealtimeDomain;
@@ -261,6 +262,10 @@ export function createRealtimeHub(
             if (change.threadId !== undefined) event.threadId = change.threadId;
             if (change.projectId) event.projectId = change.projectId;
             if (change.taskIds) event.taskIds = change.taskIds;
+            if (change.entityType) event.entityType = change.entityType;
+            if (change.entityId) event.entityId = change.entityId;
+            if (change.location !== undefined) event.location = change.location;
+            if (change.aspects) event.aspects = change.aspects;
             send(connection, event);
           }
         } catch {

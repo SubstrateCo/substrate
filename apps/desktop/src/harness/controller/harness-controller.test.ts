@@ -131,7 +131,8 @@ describe("desktop harness authority", () => {
     const agent = agents[0]!;
     expect(agent.instructions.startsWith("# Substrate workspace")).toBe(true);
     expect(agent.tools?.main).toContain("reply");
-    expect(agent.tools?.main).not.toContain("get_task");
+    expect(agent.tools?.main).toContain("get_record");
+    expect(agent.tools?.main).not.toContain("list_tasks");
     const installed = agent.managedSkills.filter((skill) => skill.installed);
     expect(installed.map((skill) => skill.id)).not.toContain("substrate-tasks");
   });

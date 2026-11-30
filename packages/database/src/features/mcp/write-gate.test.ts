@@ -9,9 +9,9 @@ test("a handoff turn runs no write tool", () => {
 
 test("a background turn runs writes, but not live-turn tools", () => {
   const unattended = { kind: "unattended", handoff: false } as const;
-  for (const tool of ["reply", "create_task", "update_crm_account", "delete_task"] as const)
+  for (const tool of ["reply", "create_task", "update_company", "delete_task"] as const)
     expect(writeGate(unattended, tool)).toBeNull();
-  for (const tool of ["attach_task_file"] as const) {
+  for (const tool of ["attach_file"] as const) {
     expect(writeGate(unattended, tool)).toBe(needsLiveTurn);
     expect(writeGate({ kind: "interactive", handoff: false }, tool)).toBeNull();
   }

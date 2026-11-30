@@ -1,10 +1,10 @@
 import type { ContactWrite } from "@substrate/contracts/contacts/input";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordHint } from "@substrate/contracts/realtime";
 
 import { contactDetailRows, readContactProfile } from "../../core/contacts/profile";
 import { contactRepository } from "../../core/contacts/repository";
 import type { RepositoryContext } from "../../core/repository-context";
-import { recordActivity } from "../activity/record-activity";
+import { recordActivity } from "../activity/activity";
 
 type Action =
   | "addIdentifier"
@@ -70,10 +70,13 @@ export function mutateContactDetail(context: RepositoryContext, input: Input) {
         action: "updated",
         changedFields: [field],
       });
-      ctx.effects.hint({
-        audience: realtimeKeys.entity(ctx.scope.organizationId, input.contactEntityId),
-        domain: "context",
-      });
+      ctx.effects.hint(
+        recordHint(
+          ctx.scope.organizationId,
+          { entityId: input.contactEntityId, entityType: "contact" },
+          ["detail", "activity"],
+        ),
+      );
     }
     return result;
   });

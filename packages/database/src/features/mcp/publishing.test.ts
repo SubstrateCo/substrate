@@ -1,10 +1,10 @@
 import { registerDevice } from "../../core/devices/repository";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { agentRequests, agentToolRequests, messagingMessages, userAgents } from "../../schema";
+import { agentRequests, idempotentRequests, messagingMessages, userAgents } from "../../schema";
 import { ownerAgentWork } from "../../testing/agent-work";
 import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
-import { mcpFixture } from "../../testing/mcp";
+import { detail, mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn, routineTurn, threadTurn } from "../../testing/turns";
 import { executeAgentTool } from "./execution";
@@ -32,9 +32,9 @@ test("reply posts top level in a DM and in the thread of a thread turn, with its
     authorActorEntityId: agent.actorId,
   });
   const [receipt] = await f.db
-    .select({ turnId: agentToolRequests.turnId, attempt: agentToolRequests.attempt })
-    .from(agentToolRequests)
-    .where(eq(agentToolRequests.tool, "reply"));
+    .select({ turnId: idempotentRequests.turnId, attempt: idempotentRequests.attempt })
+    .from(idempotentRequests)
+    .where(eq(idempotentRequests.operation, "reply"));
   expect(receipt).toEqual({ turnId, attempt: 1 });
 
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
@@ -248,7 +248,9 @@ test("update_task requires a requestId and replays the same change", async () =>
   const updated = await call("update_task", input, turn);
   await f.forActor(f.alice).tasks.update(task.id, { priority: "low" });
   expect(await call("update_task", input, turn)).toEqual(updated);
-  expect((await call("get_task", { taskId: task.id }, turn)).priority).toBe("low");
+  expect(detail("task", await call("get_record", { recordId: task.id }, turn)).priority).toBe(
+    "low",
+  );
   expect(
     await rejection(call("update_task", { ...input, changes: { priority: "urgent" } }, turn)),
   ).toBeInstanceOf(ConflictError);

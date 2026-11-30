@@ -1,4 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
 import { Link } from "@tanstack/react-router";
 
@@ -7,6 +9,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { RowAction, RowActions } from "../../layout/row-actions";
 import { rowTitleVariants } from "../../layout/row-state";
 import { Timestamp } from "../../time/timestamp";
+import { entityKinds } from "../entity-kinds";
 import { notificationActor } from "./notification-actor";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { ActorAvatar } from "@/components/people/actor-avatar";
@@ -26,11 +29,12 @@ export type Notification = {
   actorImage: string | null;
   actorAvatar?: AgentAvatarCode | null;
   source: {
-    kind: "project" | "channel" | "dm" | "agent_dm" | "group";
+    kind: "record" | ConversationKind;
     name: string;
     private?: boolean;
   };
   excerpt: string | null;
+  entityType: ContextTargetType | null;
   link: RecordLink;
   read: boolean;
   createdAt: string;
@@ -50,15 +54,15 @@ const kindIcons = {
 function place(source: Notification["source"]) {
   if (source.kind === "agent_dm") return "an agent DM";
   if (source.kind === "dm") return "a direct message";
-  if (source.kind === "project") return source.name;
+  if (source.kind === "record") return source.name;
   return conversationLabel({ ...source, kind: source.kind });
 }
 
 function sentence(item: Notification) {
-  if (item.mixedKinds && item.source.kind !== "project")
+  if (item.mixedKinds && item.source.kind !== "record")
     return { verb: "updated a thread in", object: place(item.source) };
   if (item.kind === "assignment") return { verb: "assigned you", object: item.title };
-  if (item.kind === "mention" && item.source.kind === "project")
+  if (item.kind === "mention" && item.source.kind === "record")
     return { verb: "mentioned you in a comment on", object: item.title };
   if (item.kind === "mention") return { verb: "mentioned you in", object: place(item.source) };
   if (item.kind === "message" && item.source.kind === "agent_dm")
@@ -93,7 +97,7 @@ export function NotificationItem({
   renderEvents?: () => ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const Icon = kindIcons[item.kind];
+  const Icon = item.entityType ? entityKinds[item.entityType].icon : kindIcons[item.kind];
   const actor = notificationActor(item);
   const events: GroupedEvents | undefined =
     item.count !== undefined && item.count > 1
@@ -243,7 +247,7 @@ function NotificationSummary({
   const others = item.otherActorCount;
   const actors = others ? `${actor} and ${others} ${others === 1 ? "other" : "others"}` : actor;
   const { verb, object } = sentence(item);
-  const detail = item.source.kind === "project" ? item.source.name : item.excerpt;
+  const detail = item.source.kind === "record" ? item.source.name : item.excerpt;
   const nameWeight = item.read ? "font-medium" : rowTitleVariants({ state: "unread" });
   return (
     <div className="flex min-w-0 flex-col gap-1 xl:flex-row xl:items-center xl:gap-6">

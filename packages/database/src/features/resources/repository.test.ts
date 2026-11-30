@@ -120,7 +120,7 @@ test("cleanup checks live human admin authority, organization, root and type", a
   expect(await rejection(resources().manage({ ...input, entityId: task.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await rejection(resources().manage({ ...input, type: "account" }))).toBeInstanceOf(
+  expect(await rejection(resources().manage({ ...input, type: "deal" }))).toBeInstanceOf(
     AccessDeniedError,
   );
   const agent = await ownedAgent(f);
@@ -131,8 +131,15 @@ test("cleanup checks live human admin authority, organization, root and type", a
 });
 
 test("CRM cleanup supports archive and restore, not permanent deletion", async () => {
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Private account" });
-  const input = { organizationId: f.orgA, entityId: account.entityId, type: "account" as const };
+  const bob = f.forActor(f.bob);
+  const buyer = await bob.contacts.createContact({ displayName: "Buyer" });
+  const [stage] = await bob.crm.ensurePipeline();
+  const account = await bob.crm.createDeal({
+    title: "Private deal",
+    contactEntityIds: [buyer.entityId],
+    stageId: stage!.id,
+  });
+  const input = { organizationId: f.orgA, entityId: account.entityId, type: "deal" as const };
   await resources().manage({ ...input, action: "archive" });
   expect(await resources().list()).toMatchObject([{ entityId: account.entityId, archived: true }]);
   expect(await rejection(resources().manage({ ...input, action: "delete" }))).toBeInstanceOf(

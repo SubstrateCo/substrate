@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 
 const origin = appOrigin;
 
-test("task attachments enforce workspace, parent, origin and download boundaries", async ({
+test("record attachments enforce workspace, record, origin and download boundaries", async ({
   actors: { outsider: a, owner: b },
   request: anonymous,
 }) => {
@@ -30,29 +30,28 @@ test("task attachments enforce workspace, parent, origin and download boundaries
   const upload = await createUpload(b, "file", "private-task.txt", "text/plain", bytes);
   await putBytes(anonymous, upload, bytes);
   const { fileId } = await result<CompletedUpload>(await complete(b, upload));
-  const target = {
-    organizationId: workspace.id,
-    projectEntityId: project.id,
-    taskEntityId: task.id,
-  };
+  const target = { organizationId: workspace.id };
+  const record = (entityId = task.id) => `${root}/attachments/records/${entityId}`;
   const attach = { ...target, attachmentFileIds: [fileId] };
   expect(
     (
-      await b.request.post(`${root}/attachments/tasks`, {
+      await b.request.post(record(), {
         headers: { origin: "https://untrusted.example.test" },
         data: attach,
       })
     ).status(),
   ).toBe(403);
-  await result(
-    await b.request.post(`${root}/attachments/tasks`, { headers: { origin }, data: attach }),
-  );
+  // A project is a container: its tasks take files, it does not.
+  expect(
+    (await b.request.post(record(project.id), { headers: { origin }, data: attach })).status(),
+  ).toBe(404);
+  await result(await b.request.post(record(), { headers: { origin }, data: attach }));
   const [attachment] = await result<Attachment[]>(
-    await b.request.get(`${root}/attachments/tasks`, { params: target }),
+    await b.request.get(record(), { params: target }),
   );
   expect(attachment!.filename).toBe("private-task.txt");
   const params = { ...target, attachmentId: attachment!.id };
-  const download = await b.request.get(`${root}/attachments/tasks/content`, {
+  const download = await b.request.get(`${record()}/content`, {
     params,
     maxRedirects: 0,
   });
@@ -67,32 +66,26 @@ test("task attachments enforce workspace, parent, origin and download boundaries
   expect((await b.request.delete(`${root}/${fileId}`, { headers: { origin } })).status()).toBe(409);
   expect(
     (
-      await a.request.get(`${root}/attachments/tasks`, {
+      await a.request.get(record(), {
         params: { ...target, organizationId: foreign.id },
       })
     ).status(),
   ).toBe(404);
+  expect((await anonymous.get(`${record()}/content`, { params, maxRedirects: 0 })).status()).toBe(
+    401,
+  );
   expect(
     (
-      await anonymous.get(`${root}/attachments/tasks/content`, { params, maxRedirects: 0 })
-    ).status(),
-  ).toBe(401);
-  expect(
-    (
-      await b.request.get(`${root}/attachments/tasks/content`, {
-        params: { ...params, taskEntityId: randomUUID() },
+      await b.request.get(`${record(randomUUID())}/content`, {
+        params,
         maxRedirects: 0,
       })
     ).status(),
   ).toBe(404);
-  await result(
-    await b.request.delete(`${root}/attachments/tasks`, { headers: { origin }, data: params }),
+  await result(await b.request.delete(record(), { headers: { origin }, data: params }));
+  expect((await b.request.get(`${record()}/content`, { params, maxRedirects: 0 })).status()).toBe(
+    404,
   );
-  expect(
-    (
-      await b.request.get(`${root}/attachments/tasks/content`, { params, maxRedirects: 0 })
-    ).status(),
-  ).toBe(404);
 });
 
 test("message attachments publish only completed uploads and require conversation access", async ({

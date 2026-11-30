@@ -1,4 +1,4 @@
-import { permissionLevels } from "../tasks/status";
+import { permissionLevels } from "./levels";
 import { atLeast, crmAccessLabels, permissionLabels } from "./levels";
 import { expect, test } from "bun:test";
 

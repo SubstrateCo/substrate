@@ -1,4 +1,3 @@
-import type { recordActivityList } from "@substrate/contracts/activity";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -6,33 +5,18 @@ import type { WorkspaceScope } from "../../shared/scope-types";
 import { serviceResult } from "../../shared/service-result";
 import { exportCrm } from "./export";
 import { createCrmManagementService } from "./management";
-import type { z } from "zod";
 
-type List = Parameters<WorkspaceScope["repositories"]["crm"]["listAccounts"]>[0];
+type List = Parameters<WorkspaceScope["repositories"]["crm"]["listDeals"]>[0];
 export function createCrmService(deps: { publish: CommittedPublisher }) {
   return {
-    ...createCrmManagementService(deps),
+    ...createCrmManagementService(),
     export: exportCrm,
-    activity: (scope: WorkspaceScope, input: z.output<typeof recordActivityList>) =>
-      serviceResult(() =>
-        scope.repositories.crm.activity(input.entityId, {
-          limit: input.limit,
-          before:
-            input.beforeCreatedAt && input.beforeId
-              ? { createdAt: input.beforeCreatedAt, id: input.beforeId }
-              : undefined,
-        }),
-      ),
     timeline: (
       scope: WorkspaceScope,
       id: string,
       input: Parameters<WorkspaceScope["repositories"]["crm"]["timeline"]>[1],
     ) => serviceResult(() => scope.repositories.crm.timeline(id, input)),
     settings: (scope: WorkspaceScope) => serviceResult(() => scope.repositories.crm.settings()),
-    listAccounts: (scope: WorkspaceScope, input: List) =>
-      serviceResult(() => scope.repositories.crm.listAccounts(input)),
-    getAccount: (scope: WorkspaceScope, id: string) =>
-      serviceResult(() => scope.repositories.crm.getAccount(id)),
     listDeals: (scope: WorkspaceScope, input: List) =>
       serviceResult(() => scope.repositories.crm.listDeals(input)),
     getDeal: (scope: WorkspaceScope, id: string) =>
@@ -64,10 +48,6 @@ export function createCrmService(deps: { publish: CommittedPublisher }) {
                 return repos.crm.assignOwner(input.entityId, input);
               case "updateSettings":
                 return repos.crm.updateSettings(input);
-              case "createAccount":
-                return repos.crm.createAccount(input);
-              case "updateAccount":
-                return repos.crm.updateAccount(input.entityId, input);
               case "createDeal":
                 return repos.crm.createDeal(input);
               case "updateDeal":
@@ -79,11 +59,6 @@ export function createCrmService(deps: { publish: CommittedPublisher }) {
                 return { entityId: input.entityId };
               case "createFollowUp":
                 return repos.crm.createFollowUp(input);
-              case "setAffiliation":
-                return repos.crm.setAffiliation(input);
-              case "removeAffiliation":
-                await repos.crm.removeAffiliation(input.contactEntityId, input.accountEntityId);
-                return { entityId: input.contactEntityId };
               case "share":
                 return repos.crm.share(input.entityId, input.actorEntityId, input.level);
               case "revoke":

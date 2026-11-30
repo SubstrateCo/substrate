@@ -3,8 +3,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
-import { NewDeal } from "./account-detail";
-import { AccountForm } from "./account-form";
+import { NewDeal } from "./company-detail";
+import { CompanyForm } from "./company-form";
 import { CrmReports } from "./crm-reports";
 import { CrmSettingsSheet } from "./crm-settings";
 import { ExportRecords } from "./export-records";
@@ -28,7 +28,7 @@ import {
 import {
   recordQueries,
   useCreateContact,
-  useCreateAccount,
+  useCreateCompany,
   useRecordScope,
 } from "@/features/records/queries";
 import type { OnOpenRecord, WorkspaceScreenProps } from "@/features/records/types";
@@ -58,7 +58,7 @@ const byName =
   <T,>(name: (row: T) => string) =>
   (a: T, b: T) =>
     name(a).localeCompare(name(b));
-const crmSections = new Set<CrmSection>(["accounts", "deals", "pipeline", "reports"]);
+const crmSections = new Set<CrmSection>(["deals", "pipeline", "reports"]);
 const recordsField: FilterField<"records"> = {
   id: "records",
   label: "Records",
@@ -71,7 +71,7 @@ const recordsField: FilterField<"records"> = {
 };
 const createLabels: Record<CrmSection, string> = {
   contacts: "New contact",
-  accounts: "New account",
+  companies: "New company",
   deals: "New deal",
   pipeline: "New deal",
   interactions: "Log interaction",
@@ -95,7 +95,10 @@ export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScree
   const current: CrmSection = !crm && crmSections.has(section) ? "contacts" : section;
   const actions = crmToolbarActions({ section: current, crm, admin: admin.allowed });
   const archivable =
-    crm && current !== "pipeline" && current !== "interactions" && current !== "reports";
+    (crm || current === "companies") &&
+    current !== "pipeline" &&
+    current !== "interactions" &&
+    current !== "reports";
   return (
     <View className="flex-1 bg-surface" testID="crm-screen">
       <ListToolbar title={crm ? "CRM" : "People"}>
@@ -149,9 +152,9 @@ export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScree
         }}
         options={[
           { value: "contacts", label: "Contacts" },
+          { value: "companies", label: "Companies" },
           ...(crm
             ? ([
-                { value: "accounts", label: "Accounts" },
                 { value: "deals", label: "Deals" },
                 { value: "pipeline", label: "Pipeline" },
                 { value: "reports", label: "Reports" },
@@ -207,7 +210,7 @@ export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScree
       ) : null}
       {exporting &&
       actions.export &&
-      (current === "contacts" || current === "accounts" || current === "deals") ? (
+      (current === "contacts" || current === "companies" || current === "deals") ? (
         <ExportRecords
           scope={scope}
           kind={current}
@@ -236,8 +239,8 @@ function SectionBody({
       return <CrmReports scope={props.scope} onOpenRecord={props.onOpenRecord} />;
     case "contacts":
       return <ContactList {...props} />;
-    case "accounts":
-      return <AccountList {...props} />;
+    case "companies":
+      return <CompanyList {...props} />;
     case "deals":
       return <DealList {...props} />;
     case "pipeline":
@@ -343,7 +346,7 @@ function ContactList({
   );
 }
 
-function AccountList({
+function CompanyList({
   scope,
   archived,
   onOpenRecord,
@@ -353,42 +356,39 @@ function AccountList({
 }: CreatableListProps) {
   const { search, setSearch, term } = useListSearch();
   const query = useInfiniteQuery(
-    recordQueries.accounts(scope, term, archived ? "archived" : "active"),
+    recordQueries.companies(scope, term, archived ? "archived" : "active"),
   );
   return (
     <View className="flex-1">
-      <SearchBar value={search} onChange={setSearch} placeholder="Search accounts" />
+      <SearchBar value={search} onChange={setSearch} placeholder="Search companies" />
       {filters}
       <PagedList
         query={query}
-        noun="accounts"
+        noun="companies"
         items={(pages) => pages.flat().sort(byName((row) => row.name))}
         keyOf={(row) => row.entityId}
         empty={{
           icon: Building2,
-          title: emptyTitle("accounts", term, archived, "No accounts you can read"),
-          description:
-            term || archived
-              ? undefined
-              : "Create an account, or ask its owner to share one with you.",
+          title: emptyTitle("companies", term, archived, "No companies yet"),
+          description: term || archived ? undefined : "Add the companies your contacts work for.",
         }}
         renderItem={(row) => (
           <Row
             title={row.name}
             subtitle={row.domain ?? undefined}
             leading={<Icon as={Building2} className="size-4 text-muted-foreground" />}
-            onPress={() => onOpenRecord({ kind: "account", id: row.entityId })}
+            onPress={() => onOpenRecord({ kind: "company", id: row.entityId })}
           />
         )}
       />
       {creating ? (
-        <NewAccount scope={scope} onOpenRecord={onOpenRecord} onClose={onCreateClose} />
+        <NewCompany scope={scope} onOpenRecord={onOpenRecord} onClose={onCreateClose} />
       ) : null}
     </View>
   );
 }
 
-function NewAccount({
+function NewCompany({
   scope,
   onOpenRecord,
   onClose,
@@ -397,10 +397,10 @@ function NewAccount({
   onOpenRecord: OnOpenRecord;
   onClose: () => void;
 }) {
-  const write = useCreateAccount(scope);
+  const write = useCreateCompany(scope);
   const [requestId] = useState(newRequestId);
   return (
-    <AccountForm
+    <CompanyForm
       pending={write.isPending}
       error={write.error}
       onClose={onClose}
@@ -410,7 +410,7 @@ function NewAccount({
           {
             onSuccess: (id) => {
               onClose();
-              onOpenRecord({ kind: "account", id });
+              onOpenRecord({ kind: "company", id });
             },
           },
         )

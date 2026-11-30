@@ -1,4 +1,6 @@
-import { permissionLevels, type PermissionLevel } from "../tasks/status";
+/** Entity grant levels, weakest first. The database enum uses this order. */
+export const permissionLevels = ["view", "comment", "edit", "owner"] as const;
+export type PermissionLevel = (typeof permissionLevels)[number];
 
 /** Whether `level` grants at least `minimum`. No level grants nothing. */
 export function atLeast(level: PermissionLevel | null | undefined, minimum: PermissionLevel) {

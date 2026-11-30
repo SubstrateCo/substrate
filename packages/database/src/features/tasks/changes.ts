@@ -1,24 +1,26 @@
+import type { TaskActivityAction } from "@substrate/contracts/tasks/activity";
+
 import type { TaskFields } from "./contracts";
-import type { tasks } from "./tasks.schema";
+import type { TaskRow } from "./record";
 
 /**
- * The activity an update records, one entry per field whose value changes. "Assignee changed"
+ * The activity an update records, one entry per field whose value changes. `assignee_changed`
  * also sends the assignment notice.
  */
-export function taskChanges(task: typeof tasks.$inferSelect, input: Partial<TaskFields>) {
-  const changes: string[] = [];
-  if (input.status !== undefined && input.status !== task.status) changes.push("Status changed");
+export function taskChanges(task: TaskRow, input: Partial<TaskFields>) {
+  const changes: TaskActivityAction[] = [];
+  if (input.status !== undefined && input.status !== task.status) changes.push("status_changed");
   if (
     input.assigneeActorEntityId !== undefined &&
     input.assigneeActorEntityId !== task.assigneeActorEntityId
   )
-    changes.push("Assignee changed");
-  if (input.title !== undefined && input.title.trim() !== task.title) changes.push("Title changed");
+    changes.push("assignee_changed");
+  if (input.title !== undefined && input.title.trim() !== task.title) changes.push("title_changed");
   if (input.description !== undefined && input.description !== task.description)
-    changes.push("Description changed");
+    changes.push("description_changed");
   if (input.priority !== undefined && input.priority !== task.priority)
-    changes.push("Priority changed");
+    changes.push("priority_changed");
   if (input.dueDate !== undefined && input.dueDate !== task.dueDate)
-    changes.push("Due date changed");
+    changes.push("due_date_changed");
   return changes;
 }

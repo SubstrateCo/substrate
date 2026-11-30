@@ -28,7 +28,7 @@ test("project discussions include task links while checking both work and conver
   const otherProject = await repos.projects.create({ name: "Separate work" });
   await context().attach(visible.id, otherProject.entityId);
   await context().attach(root.id, project.entityId);
-  const discussions = await context().related(project.entityId);
+  const discussions = (await context().related(project.entityId)).messages!.items;
   expect(discussions.map((item) => item.messageId).sort()).toEqual(
     [reply.id, visible.id, root.id].sort(),
   );
@@ -38,7 +38,9 @@ test("project discussions include task links while checking both work and conver
     actorEntityId: f.bob,
     level: "view",
   });
-  expect(await context("bob").related(project.entityId)).toMatchObject([{ messageId: visible.id }]);
+  expect((await context("bob").related(project.entityId)).messages!.items).toMatchObject([
+    { messageId: visible.id },
+  ]);
   expect(await rejection(context("outsider", f.orgB).related(project.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -46,7 +48,9 @@ test("project discussions include task links while checking both work and conver
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, task.entityId));
-  expect(await context().related(project.entityId)).toMatchObject([{ messageId: root.id }]);
+  expect((await context().related(project.entityId)).messages!.items).toMatchObject([
+    { messageId: root.id },
+  ]);
 });
 
 test("project discussions include the thread roots of its tasks' own discussions", async () => {
@@ -60,24 +64,32 @@ test("project discussions include the thread roots of its tasks' own discussions
   await f
     .messaging("alice")
     .sendMessage(await repos.tasks.ensureDiscussion(otherTask.entityId), "Elsewhere");
-  expect(await context().related(project.entityId)).toMatchObject([
+  expect((await context().related(project.entityId)).messages!.items).toMatchObject([
     { messageId: root.id, conversationId: discussion, purpose: "discussion", replyCount: 1 },
   ]);
-  expect(await context().related(task.entityId)).toEqual([]);
+  expect((await context().related(task.entityId)).messages!.items).toMatchObject([
+    {
+      messageId: root.id,
+      conversationId: discussion,
+      purpose: "discussion",
+      discussionType: "task",
+      replyCount: 1,
+    },
+  ]);
   await repos.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.bob,
     level: "view",
   });
-  expect(await context("bob").related(project.entityId)).toHaveLength(1);
+  expect((await context("bob").related(project.entityId)).messages!.items).toHaveLength(1);
   await f.db
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, task.entityId));
-  expect(await context().related(project.entityId)).toEqual([]);
+  expect((await context().related(project.entityId)).messages!.items).toEqual([]);
 });
 
-test("a long-lived project keeps its newest 100 discussions, oldest first", async () => {
+test("a long-lived project pages its discussions newest first across references and task threads", async () => {
   const { project, repos, chat, conversation } = await setup();
   const mentions = [];
   for (let index = 0; index < 100; index++)
@@ -87,8 +99,19 @@ test("a long-lived project keeps its newest 100 discussions, oldest first", asyn
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Draft" });
   const discussion = await repos.tasks.ensureDiscussion(task.entityId);
   const newest = await f.messaging("alice").sendMessage(discussion, "Newest thread");
-  const related = (await context().related(project.entityId)).map((item) => item.messageId);
-  expect(related).toEqual([...mentions.slice(1).map((message) => message.id), newest.id]);
+  const page = (cursor?: string) =>
+    context().related(project.entityId, { group: "messages", limit: 100, cursor });
+  const first = (await page()).messages!;
+  expect(first.items.map((item) => item.messageId)).toEqual([
+    newest.id,
+    ...mentions
+      .slice(1)
+      .reverse()
+      .map((message) => message.id),
+  ]);
+  expect(first.items[0]).toMatchObject({ purpose: "discussion", conversationName: "Draft" });
+  const second = (await page(first.nextCursor!)).messages!;
+  expect(second).toMatchObject({ items: [{ messageId: mentions[0]!.id }], nextCursor: null });
 });
 
 test("message targets retain timeline reaction and reply summaries for roots and replies, and mismatched conversations fail", async () => {
@@ -190,14 +213,14 @@ test("related discussions use current human names for local and partner authors"
   await f.db.update(user).set({ name: "Alice renamed" }).where(eq(user.id, "alice"));
   await f.db.update(user).set({ name: "Partner renamed" }).where(eq(user.id, "outsider"));
   expect(
-    (await context().related(project.entityId)).map((row) => ({
+    (await context().related(project.entityId)).messages!.items.map((row) => ({
       messageId: row.messageId,
       authorName: row.authorName,
       authorType: row.authorType,
     })),
   ).toEqual([
-    { messageId: root.id, authorName: "Alice renamed", authorType: "human" },
     { messageId: reply.id, authorName: "Partner renamed", authorType: "human" },
+    { messageId: root.id, authorName: "Alice renamed", authorType: "human" },
   ]);
 });
 
@@ -250,9 +273,9 @@ test("related discussions and message targets retain agent attribution after own
   await context().attach(reply.id, project.entityId);
   await f.db.update(user).set({ name: "Alice renamed" }).where(eq(user.id, "alice"));
   const attribution = { authorName: "Research", authorType: "agent" };
-  expect(await context().related(project.entityId)).toMatchObject([
-    { messageId: root.id, ...attribution },
+  expect((await context().related(project.entityId)).messages!.items).toMatchObject([
     { messageId: reply.id, ...attribution },
+    { messageId: root.id, ...attribution },
   ]);
   expect(await context().messageTarget(conversation.id, reply.id)).toMatchObject({
     root: { id: root.id, ...attribution, authorExternal: false },

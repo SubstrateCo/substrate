@@ -1,10 +1,12 @@
-import type { ContactWrite } from "@substrate/contracts/contacts/input";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
+import type { RelatedGroup } from "@substrate/contracts/context/input";
 import type {
   InteractionDirectory,
   InteractionPeriod,
   InteractionTimeline,
   InteractionWrite,
 } from "@substrate/contracts/context/interactions";
+import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 import type { crmReport } from "@substrate/contracts/crm/input";
 import type {
@@ -13,7 +15,6 @@ import type {
   DealOutcome,
   RecordArchiveFilter,
 } from "@substrate/contracts/crm/input";
-import type { CrmLink } from "@substrate/contracts/crm/links";
 import type { crmReportDeals } from "@substrate/contracts/crm/report-input";
 import { readResult } from "@substrate/contracts/http-result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
@@ -52,17 +53,17 @@ export const recordRequests = {
         init(options),
       ),
     ),
-  recordLinks: (data: Entity, options: Init = {}) =>
-    readResult(api.crm.links.$get({ query: data }, init(options))),
-  addRecordLink: (data: CrmLink) => readResult(api.crm.links.$post({ json: data })),
-  removeRecordLink: (data: CrmLink) => readResult(api.crm.links.$delete({ json: data })),
+  addRecordLink: (data: RecordLinkInput) =>
+    readResult(api.context["record-links"].$post({ json: data })),
+  removeRecordLink: (data: RecordLinkInput) =>
+    readResult(api.context["record-links"].$delete({ json: data })),
   linkTargets: (data: Workspace & { query: string }, options: Init = {}) =>
     readResult(
       api.context.search.$post(
         {
           json: {
             ...data,
-            kinds: ["task", "project", "contact", "account", "deal", "contact_interaction"],
+            kinds: ["task", "project", "contact", "company", "deal", "contact_interaction"],
             limit: 30,
           },
         },
@@ -86,10 +87,12 @@ export const recordRequests = {
     readResult(api.contacts.record.$get({ query: data }, init(options))),
   mutateContact: (data: ContactWrite) => readResult(api.contacts.mutations.$post({ json: data })),
 
-  accounts: (data: ListInput, options: Init = {}) =>
-    readResult(api.crm.accounts.$get({ query: { ...data, limit: "100" } }, init(options))),
-  account: (data: Entity, options: Init = {}) =>
-    readResult(api.crm.account.$get({ query: data }, init(options))),
+  companies: (data: ListInput, options: Init = {}) =>
+    readResult(api.contacts.companies.$get({ query: { ...data, limit: "100" } }, init(options))),
+  company: (data: Entity, options: Init = {}) =>
+    readResult(api.contacts.company.$get({ query: data }, init(options))),
+  mutateCompany: (data: CompanyWrite) =>
+    readResult(api.contacts.companies.mutations.$post({ json: data })),
   deals: (data: ListInput & { outcome?: DealOutcome }, options: Init = {}) =>
     readResult(api.crm.deals.$get({ query: { ...data, limit: "100" } }, init(options))),
   deal: (data: Entity, options: Init = {}) =>
@@ -108,12 +111,12 @@ export const recordRequests = {
   ) => readResult(api.crm.timeline.$get({ query: { ...data, limit: "50" } }, init(options))),
   followUps: (data: Entity, options: Init = {}) =>
     readResult(api.crm["follow-ups"].$get({ query: data }, init(options))),
-  crmActivity: (
+  activity: (
     data: Entity & { before?: { createdAt: string; id: string } | null },
     options: Init = {},
   ) =>
     readResult(
-      api.crm.activity.$get(
+      api.context.activity.$get(
         {
           query: {
             organizationId: data.organizationId,
@@ -173,8 +176,21 @@ export const recordRequests = {
     readResult(api.crm.people.$get({ query: data }, init(options))),
   crmGrants: (data: Entity, options: Init = {}) =>
     readResult(api.crm.grants.$get({ query: data }, init(options))),
-  relatedMessages: (data: Entity, options: Init = {}) =>
-    readResult(api.context.related.$get({ query: data }, init(options))),
+  related: (data: Entity & { group?: RelatedGroup; limit?: number }, options: Init = {}) =>
+    readResult(
+      api.context.related.$get(
+        { query: { ...data, limit: data.limit?.toString() } },
+        init(options),
+      ),
+    ),
+  /** Opens the record's own discussion, creating it on first use. */
+  discussion: (data: Entity) => readResult(api.context.discussion.$post({ json: data })),
+  /** The newest 100 messages that reference or discuss a record, oldest first. */
+  relatedMessages: async (data: Entity, options: Init = {}) =>
+    (
+      (await recordRequests.related({ ...data, group: "messages", limit: 100 }, options)).messages
+        ?.items ?? []
+    ).toReversed(),
   crmFromMessage: (data: CrmFromMessageInput) =>
     readResult(api.crm["from-message"].$post({ json: data })),
 };
@@ -187,9 +203,9 @@ export const createRecord = {
     createdRecord.parse(
       await recordRequests.mutateContact({ ...data, organizationId, action: "createContact" }),
     ).entityId,
-  account: async (organizationId: string, data: Create<CrmWrite, "createAccount">) =>
+  company: async (organizationId: string, data: Create<CompanyWrite, "createCompany">) =>
     createdRecord.parse(
-      await recordRequests.mutateCrm({ ...data, organizationId, action: "createAccount" }),
+      await recordRequests.mutateCompany({ ...data, organizationId, action: "createCompany" }),
     ).entityId,
   deal: async (organizationId: string, data: Create<CrmWrite, "createDeal">) =>
     createdRecord.parse(

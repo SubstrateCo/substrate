@@ -1,3 +1,5 @@
+import { interactionKinds } from "@substrate/contracts/context/interactions";
+
 import { bandX, barY, defineChart, stack } from "@tanstack/charts";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react";
@@ -8,7 +10,7 @@ import { portal } from "@tanstack/charts/tooltip/portal";
 
 import { useMemo, useState } from "react";
 
-import { interactionKinds, interactionTypes, type InteractionActivity } from "./interaction-types";
+import { interactionTypes, type InteractionActivity } from "./interaction-types";
 import { IconAction } from "@/components/feedback/icon-action";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";

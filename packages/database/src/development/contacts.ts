@@ -72,7 +72,7 @@ export async function seedDevelopmentContact(
     occurredAt.setUTCDate(occurredAt.getUTCDate() - entry.daysAgo);
     occurredAt.setUTCHours(14, 0, 0, 0);
     await interactions.createInteraction({
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind: entry.kind,
       summary: entry.summary,
       occurredAt,
@@ -90,7 +90,7 @@ export async function seedDevelopmentContactPublication(
   summary: string,
 ) {
   const interaction = await contextContactInteractionRepository(context).publishInteraction({
-    contactEntityId,
+    participants: [contactEntityId],
     messageId,
     summary,
     kind: "message",

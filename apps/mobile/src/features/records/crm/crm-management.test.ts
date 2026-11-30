@@ -40,29 +40,22 @@ test("an actor without a current member shows as a former member, not as an ID",
   );
 });
 
-test("owner reassignment guards on the owner seen, and on the version only for deals", () => {
-  const account = ownerAssignment(
-    organizationId,
-    { kind: "account", entityId: "account", ownerActorEntityId: "old" },
-    "new",
-    "require_existing_access",
-  );
-  expect(account).toEqual({
-    action: "assignOwner",
-    organizationId,
-    entityId: "account",
-    ownerActorEntityId: "new",
-    expectedOwnerActorEntityId: "old",
-    accessDecision: "require_existing_access",
-  });
+test("owner reassignment guards on the owner and the deal version seen", () => {
   const deal = ownerAssignment(
     organizationId,
     { kind: "deal", entityId: "deal", ownerActorEntityId: "old", version: 7 },
     "new",
     "keep_restricted",
   );
-  expect(deal.expectedVersion).toBe(7);
-  expect(deal.accessDecision).toBe("keep_restricted");
+  expect(deal).toEqual({
+    action: "assignOwner",
+    organizationId,
+    entityId: "deal",
+    ownerActorEntityId: "new",
+    expectedOwnerActorEntityId: "old",
+    accessDecision: "keep_restricted",
+    expectedVersion: 7,
+  });
 });
 
 test("publication sources drop deleted messages and repeated references", () => {

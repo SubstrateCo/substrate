@@ -1,4 +1,3 @@
-import { mcpTools, taskResult, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 import type {
   AgentActivityView,
@@ -16,7 +15,6 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentToolRequests } from "../../mcp/schema";
 import { messagingMessages } from "../../messaging/schema";
 import type { HelperRow } from "../helpers";
 import { agentHelpers } from "../helpers.schema";
@@ -28,6 +26,7 @@ import { folderKey, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { visibleAmong } from "../status";
 import { statusViews } from "../status";
+import { turnRequestAnchors, turnSourceMessages } from "../turn-sources";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { activitySubjects, queueBlocker } from "./activity-context";
@@ -128,16 +127,11 @@ function helperView(helper: HelperRow, visible: boolean): AgentWorkHelperView {
   };
 }
 
-const taskTools = Object.entries(mcpTools).flatMap(([name, tool]: [string, ToolDefinition]) =>
-  tool.publishes?.some((output) => output.kind === "task") ? [name] : [],
-);
-const publishedTask = taskResult.pick({ id: true });
-
 async function turnOutputs(ctx: RepositoryContext, identity: SessionIdentity, turnIds: string[]) {
   const { db } = ctx;
   const outputs = new Map<string, TurnOutputView[]>(turnIds.map((id) => [id, []]));
   if (!turnIds.length) return outputs;
-  const [messages, requests, calls] = await Promise.all([
+  const [messages, requests, records] = await Promise.all([
     db
       .select({
         id: messagingMessages.id,
@@ -165,18 +159,21 @@ async function turnOutputs(ctx: RepositoryContext, identity: SessionIdentity, tu
           eq(agentRequests.organizationId, identity.organizationId),
         ),
       ),
+    // Every record type names the turn that created it, so a new type needs no change here.
     db
       .select({
-        turnId: agentToolRequests.turnId,
-        tool: agentToolRequests.tool,
-        result: agentToolRequests.result,
+        id: entities.entityId,
+        turnId: entities.originTurnId,
+        entityType: entities.entityType,
+        createdAt: entities.createdAt,
       })
-      .from(agentToolRequests)
+      .from(entities)
       .where(
         and(
-          inArray(agentToolRequests.turnId, turnIds),
-          eq(agentToolRequests.organizationId, identity.organizationId),
-          inArray(agentToolRequests.tool, taskTools),
+          inArray(entities.originTurnId, turnIds),
+          eq(entities.organizationId, identity.organizationId),
+          isNull(entities.deletedAt),
+          ctx.readable(entities.entityId),
         ),
       ),
   ]);
@@ -203,28 +200,15 @@ async function turnOutputs(ctx: RepositoryContext, identity: SessionIdentity, tu
         id: row.id,
         createdAt: row.createdAt.toISOString(),
       });
-  const taskIds = new Map<string, Set<string>>();
-  for (const call of calls) {
-    const task = publishedTask.safeParse(call.result);
-    if (!task.success || !call.turnId) continue;
-    const turns = taskIds.get(task.data.id) ?? new Set();
-    taskIds.set(task.data.id, turns.add(call.turnId));
-  }
-  if (taskIds.size) {
-    const readable = await db
-      .select({ id: entities.entityId, createdAt: entities.createdAt })
-      .from(entities)
-      .where(
-        and(
-          eq(entities.organizationId, identity.organizationId),
-          inArray(entities.entityId, [...taskIds.keys()]),
-          ctx.readable(entities.entityId, "view", "task"),
-        ),
-      );
-    for (const task of readable)
-      for (const turnId of taskIds.get(task.id) ?? [])
-        found.push({ kind: "task", turnId, id: task.id, createdAt: task.createdAt.toISOString() });
-  }
+  for (const row of records)
+    if (row.turnId)
+      found.push({
+        kind: "record",
+        turnId: row.turnId,
+        entityType: row.entityType,
+        id: row.id,
+        createdAt: row.createdAt.toISOString(),
+      });
   found.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const { turnId, ...output } of found) outputs.get(turnId)?.push(output);
   return outputs;
@@ -244,7 +228,11 @@ async function turnViews(
     .from(agentWorkItems)
     .where(inArray(agentWorkItems.turnId, ids))
     .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id));
-  const outputs = await turnOutputs(ctx, identity, ids);
+  const [outputs, sources, anchors] = await Promise.all([
+    turnOutputs(ctx, identity, ids),
+    turnSourceMessages(ctx.db, ids),
+    turnRequestAnchors(ctx.db, ids),
+  ]);
   return turns.map((turn) => {
     const session = sessions.get(turn.sessionId)!;
     const shown = visible(session);
@@ -261,8 +249,8 @@ async function turnViews(
       handoff: turn.handoff,
       itemIds: items.filter((item) => item.turnId === turn.id).map((item) => item.id),
       outputs: outputs.get(turn.id) ?? [],
-      sourceMessages: shown ? turn.sourceMessages : [],
-      requestAnchors: shown ? turn.requestAnchors : [],
+      sourceMessages: shown ? (sources.get(turn.id) ?? []) : [],
+      requestAnchors: shown ? (anchors.get(turn.id) ?? []) : [],
       resumesTurnId: turn.resumesTurnId,
       activity: shown ? turn.activity : null,
       error: shown ? turn.error : null,

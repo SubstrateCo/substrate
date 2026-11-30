@@ -1,0 +1,350 @@
+import {
+  contextTargetTypes,
+  type ContextTargetType,
+  type RelatedGroup,
+} from "@substrate/contracts/context/input";
+import type { EntityType } from "@substrate/contracts/records";
+
+import { joinedActorAvatar } from "../../../core/actors/avatar";
+import {
+  joinActorProfile,
+  joinedActorName,
+  joinedActorPicture,
+} from "../../../core/actors/joined-profile";
+import { actors } from "../../../core/actors/schema";
+import { displayTitle } from "../../../core/entities/header";
+import { entityLinks } from "../../../core/links/schema";
+import { pageSize, type RepositoryContext } from "../../../core/repository-context";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { visibleConversations } from "../../messaging/access";
+import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { messageEntityReferences } from "../schema";
+import { recordAdapter } from "./adapters";
+import { and, desc, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
+
+export type RelatedDirection = "none" | "outgoing" | "incoming";
+export type MessagePurpose = "source" | "mention" | "association" | "discussion";
+
+/** A record related to another one, as its reader may see it. */
+export interface RelatedRecord {
+  entityType: ContextTargetType;
+  entityId: string;
+  title: string;
+  /** The record or its container, such as a task's project, is archived. */
+  archived: boolean;
+  /** The container of a child record, such as a task's project or a row's table. */
+  location: string | null;
+  /** A structural relation, such as "project", or a link relation, such as "related_to". */
+  relation: string;
+  direction: RelatedDirection;
+}
+
+interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface RelatedOptions {
+  group?: RelatedGroup;
+  cursor?: string;
+  limit?: number;
+}
+
+const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const structureCursor = new RegExp(`^([a-z_]{1,40})\\|(${uuid})$`);
+const linkCursor = new RegExp(`^(\\d{1,15})\\|(${uuid})$`);
+const messageCursor = new RegExp(
+  `^(\\d{1,15})\\|(${uuid})\\|(source|mention|association|discussion)$`,
+);
+
+function cursorParts(cursor: string | undefined, pattern: RegExp) {
+  if (cursor === undefined) return undefined;
+  const match = pattern.exec(cursor);
+  if (!match) throw new ValidationError("Invalid cursor.");
+  return match.slice(1);
+}
+
+const instant = (ms: string) =>
+  sql`(timestamptz 'epoch' + ${ms}::bigint * interval '1 millisecond')`;
+const millis = (column: SQLWrapper) =>
+  sql<string>`(extract(epoch from date_trunc('milliseconds', ${column})) * 1000)::bigint::text`;
+
+/** The header columns of the related entity `e` and its container `c`. */
+const recordColumns = sql`rel.entity_id AS "entityId", rel.entity_type AS "entityType",
+  ${displayTitle({ entityType: sql`rel.entity_type`, title: sql`rel.title` })} AS title,
+  (rel.archived_at IS NOT NULL OR rel_container.archived_at IS NOT NULL) AS archived,
+  CASE WHEN rel.access_entity_id <> rel.entity_id THEN rel.access_entity_id END AS location`;
+
+function relatedEntity(ctx: RepositoryContext, id: SQL) {
+  return sql`JOIN entities rel ON rel.organization_id = ${ctx.scope.organizationId} AND rel.entity_id = ${id}
+    JOIN entities rel_container ON rel_container.organization_id = rel.organization_id AND rel_container.entity_id = rel.access_entity_id
+    WHERE rel.entity_type IN (${sql.join(
+      contextTargetTypes.map((type) => sql`${type}`),
+      sql`, `,
+    )}) AND ${ctx.readable(sql`rel.entity_id`)}`;
+}
+
+/** The anchor of a context read: a record of a context type that the reader can open. */
+export async function requireRelatedAnchor(ctx: RepositoryContext, entityId: string) {
+  const { entity } = await ctx.requireAccess(entityId, "view");
+  const type = contextTargetTypes.find((target) => target === entity.entityType);
+  if (!type) throw new AccessDeniedError();
+  return { ...entity, entityType: type };
+}
+
+/** A query of the IDs that a record's structure edges reach, in a column named `id`. */
+function structureIds(organizationId: string, type: ContextTargetType, entityId: string) {
+  const edges = recordAdapter(type).structure;
+  if (!edges.length) return undefined;
+  return sql.join(
+    edges.map(
+      (edge) =>
+        sql`SELECT ${edge.relation}::text AS relation, edge.id FROM (${edge.ids({ organizationId, entityId })}) edge(id)`,
+    ),
+    sql` UNION ALL `,
+  );
+}
+
+/** The other end of each link of `entityId`. */
+const linkedId = (entityId: string) => sql`CASE WHEN ${entityLinks.sourceEntityId} = ${entityId}
+  THEN ${entityLinks.targetEntityId} ELSE ${entityLinks.sourceEntityId} END`;
+
+/**
+ * A query of every record ID one hop from the record: its structure edges and its links in both
+ * directions. Access is not checked here.
+ */
+export function relatedIds(organizationId: string, type: ContextTargetType, entityId: string) {
+  const structure = structureIds(organizationId, type, entityId);
+  const links = sql`SELECT ${linkedId(entityId)} FROM ${entityLinks}
+    WHERE ${entityLinks.organizationId} = ${organizationId}
+      AND (${entityLinks.sourceEntityId} = ${entityId} OR ${entityLinks.targetEntityId} = ${entityId})`;
+  return structure ? sql`SELECT structure.id FROM (${structure}) structure UNION ${links}` : links;
+}
+
+type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelatedDirection };
+
+async function structurePage(
+  ctx: RepositoryContext,
+  type: ContextTargetType,
+  entityId: string,
+  cursor: string | undefined,
+  limit: number,
+): Promise<Page<RelatedRecord>> {
+  const structure = structureIds(ctx.scope.organizationId, type, entityId);
+  if (!structure) return { items: [], nextCursor: null };
+  const after = cursorParts(cursor, structureCursor);
+  const rows = await ctx.db.execute<RecordRow>(sql`SELECT r.relation, ${recordColumns}
+    FROM (${structure}) r ${relatedEntity(ctx, sql`r.id`)}
+      AND rel.entity_id <> ${entityId}
+      ${after ? sql`AND (r.relation, rel.entity_id) > (${after[0]}::text, ${after[1]}::uuid)` : sql``}
+    ORDER BY r.relation, rel.entity_id LIMIT ${limit + 1}`);
+  const items = rows.slice(0, limit).map((row) => ({ ...row, direction: "none" as const }));
+  const last = rows.length > limit ? items.at(-1) : undefined;
+  return { items, nextCursor: last ? `${last.relation}|${last.entityId}` : null };
+}
+
+async function linkPage(
+  ctx: RepositoryContext,
+  entityId: string,
+  cursor: string | undefined,
+  limit: number,
+): Promise<Page<RelatedRecord>> {
+  const before = cursorParts(cursor, linkCursor);
+  const created = sql`date_trunc('milliseconds', ${entityLinks.createdAt})`;
+  const rows = await ctx.db.execute<RecordRow & { at: string; linkId: string }>(sql`
+    SELECT ${entityLinks.id} AS "linkId", ${entityLinks.relationType} AS relation,
+      CASE WHEN ${entityLinks.relationType} = 'related_to' THEN 'none'
+        WHEN ${entityLinks.sourceEntityId} = ${entityId} THEN 'outgoing' ELSE 'incoming' END AS direction,
+      ${millis(entityLinks.createdAt)} AS at, ${recordColumns}
+    FROM ${entityLinks} ${relatedEntity(ctx, linkedId(entityId))}
+      AND ${entityLinks.organizationId} = ${ctx.scope.organizationId}
+      AND (${entityLinks.sourceEntityId} = ${entityId} OR ${entityLinks.targetEntityId} = ${entityId})
+      ${before ? sql`AND (${created}, ${entityLinks.id}) < (${instant(before[0]!)}, ${before[1]}::uuid)` : sql``}
+    ORDER BY ${created} DESC, ${entityLinks.id} DESC LIMIT ${limit + 1}`);
+  const page = rows.slice(0, limit);
+  const last = rows.length > limit ? page.at(-1) : undefined;
+  return {
+    items: page.map(({ at: _at, linkId: _linkId, ...row }) => ({
+      ...row,
+      direction: row.direction ?? "none",
+    })),
+    nextCursor: last ? `${last.at}|${last.linkId}` : null,
+  };
+}
+
+/** Joins each message reference to its message, conversation and author actor. */
+export function joinReferenceMessages<T extends PgSelectQueryBuilder>(query: T) {
+  return query
+    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
+    .innerJoin(
+      messagingConversations,
+      eq(messagingConversations.id, messageEntityReferences.conversationId),
+    )
+    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId));
+}
+
+async function messagePage(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  type: ContextTargetType,
+  entityId: string,
+  cursor: string | undefined,
+  limit: number,
+) {
+  const { db } = ctx;
+  const record = { organizationId: ctx.scope.organizationId, entityId };
+  const extra = recordAdapter(type).messages;
+  const before = cursorParts(cursor, messageCursor);
+  const createdAt = sql`date_trunc('milliseconds', ${messagingMessages.createdAt})`;
+  const older = (purpose: SQL) =>
+    before
+      ? sql`(${createdAt}, ${messagingMessages.id}, ${purpose}) < (${instant(before[0]!)}, ${before[1]}::uuid, ${before[2]}::text)`
+      : undefined;
+  const message = {
+    messageId: messagingMessages.id,
+    conversationId: messagingConversations.id,
+    // A record discussion has no name of its own; it is named after its record.
+    conversationName: sql<string | null>`coalesce(${messagingConversations.name},
+      (SELECT discussion_subject.title FROM entities discussion_subject
+        WHERE discussion_subject.organization_id = ${messagingConversations.organizationId}
+          AND discussion_subject.entity_id = ${messagingConversations.subjectEntityId}))`,
+    /** The type of the record whose discussion holds the message, if any. */
+    discussionType: sql<EntityType | null>`(SELECT discussion_record.entity_type FROM entities discussion_record
+      WHERE discussion_record.organization_id = ${messagingConversations.organizationId}
+        AND discussion_record.entity_id = ${messagingConversations.subjectEntityId})`,
+    body: sql<string>`case when ${messagingMessages.deletedAt} is null then ${messagingMessages.body} else '' end`,
+    deletedAt: messagingMessages.deletedAt,
+    threadId: messagingMessages.threadId,
+    authorName: joinedActorName(),
+    authorImage: joinedActorPicture(),
+    authorAvatar: joinedActorAvatar(),
+    authorType: actors.type,
+    createdAt: messagingMessages.createdAt,
+    at: millis(messagingMessages.createdAt),
+    replyCount: sql<number>`(select count(*)::int from ${messagingMessages} replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id}))`,
+  };
+  const purpose = sql<MessagePurpose>`${messageEntityReferences.purpose}::text`;
+  const referenced = joinActorProfile(
+    joinReferenceMessages(
+      db
+        .select({ ...message, purpose })
+        .from(messageEntityReferences)
+        .$dynamic(),
+    ),
+    ctx.scope.organizationId,
+  )
+    .where(
+      and(
+        eq(messageEntityReferences.organizationId, ctx.scope.organizationId),
+        or(
+          eq(messageEntityReferences.entityId, entityId),
+          extra?.referencedIds
+            ? sql`${messageEntityReferences.entityId} IN (${extra.referencedIds(record)})`
+            : undefined,
+        ),
+        visibleConversations(db, identity),
+        older(purpose),
+      ),
+    )
+    .orderBy(desc(createdAt), desc(messagingMessages.id), desc(purpose))
+    .limit(limit + 1);
+  // The thread roots of the record's own discussion, and of the discussions its adapter adds.
+  const discussion = sql<MessagePurpose>`'discussion'::text`;
+  const discussions = joinActorProfile(
+    db
+      .select({ ...message, purpose: discussion })
+      .from(messagingMessages)
+      .innerJoin(
+        messagingConversations,
+        eq(messagingConversations.id, messagingMessages.conversationId),
+      )
+      .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+      .$dynamic(),
+    ctx.scope.organizationId,
+  )
+    .where(
+      and(
+        eq(messagingConversations.organizationId, ctx.scope.organizationId),
+        or(
+          eq(messagingConversations.subjectEntityId, entityId),
+          extra?.conversationIds
+            ? sql`${messagingConversations.id} IN (${extra.conversationIds(record)})`
+            : undefined,
+        ),
+        isNull(messagingMessages.threadId),
+        isNull(messagingMessages.deletedAt),
+        visibleConversations(db, identity),
+        older(discussion),
+      ),
+    )
+    .orderBy(desc(createdAt), desc(messagingMessages.id))
+    .limit(limit + 1);
+  const rows = (await Promise.all([referenced, discussions])).flat();
+  // Newest first by (time, message ID, purpose), the order of each query and of the cursor.
+  const descending = (x: bigint | string, y: bigint | string) => {
+    if (x === y) return 0;
+    return x < y ? 1 : -1;
+  };
+  rows.sort(
+    (a, b) =>
+      descending(BigInt(a.at), BigInt(b.at)) ||
+      descending(a.messageId, b.messageId) ||
+      descending(a.purpose, b.purpose),
+  );
+  const page = rows.slice(0, limit);
+  const last = rows.length > limit ? page.at(-1) : undefined;
+  return {
+    items: page.map(({ at: _at, ...row }) => row),
+    nextCursor: last ? `${last.at}|${last.messageId}|${last.purpose}` : null,
+  };
+}
+
+/**
+ * The records one hop from a record: its structure and its links, each one page. Call it after
+ * checking access on the record with `requireRelatedAnchor`.
+ */
+export async function relatedRecords(
+  ctx: RepositoryContext,
+  anchor: { entityId: string; entityType: ContextTargetType },
+  limit = 50,
+) {
+  const [structure, links] = await Promise.all([
+    structurePage(ctx, anchor.entityType, anchor.entityId, undefined, pageSize(limit)),
+    linkPage(ctx, anchor.entityId, undefined, pageSize(limit)),
+  ]);
+  return { structure, links };
+}
+
+/**
+ * Everything one hop from a record that the reader can open: its structural records, its links
+ * in both directions, and the messages that reference or discuss it, newest first. Each group is
+ * one page; name a group and pass its cursor for the next page.
+ */
+export async function related(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  entityId: string,
+  options: RelatedOptions = {},
+) {
+  if (options.cursor !== undefined && !options.group)
+    throw new ValidationError("A cursor pages one group: name the group.");
+  const anchor = await requireRelatedAnchor(ctx, entityId);
+  const limit = pageSize(options.limit ?? 50);
+  const wants = (group: RelatedGroup) => !options.group || options.group === group;
+  const cursor = (group: RelatedGroup) => (options.group === group ? options.cursor : undefined);
+  const [structure, links, messages] = await Promise.all([
+    wants("structure")
+      ? structurePage(ctx, anchor.entityType, entityId, cursor("structure"), limit)
+      : undefined,
+    wants("links") ? linkPage(ctx, entityId, cursor("links"), limit) : undefined,
+    wants("messages")
+      ? messagePage(ctx, identity, anchor.entityType, entityId, cursor("messages"), limit)
+      : undefined,
+  ]);
+  return { structure, links, messages };
+}
+
+export type RelatedContext = Awaited<ReturnType<typeof related>>;
+export type RelatedMessage = NonNullable<RelatedContext["messages"]>["items"][number];

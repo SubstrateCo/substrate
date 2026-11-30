@@ -1,34 +1,32 @@
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 
+import { archiveFilter } from "../../core/entities/archive";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
+import { projectHeader, projectHeaderOn, projectRecord } from "./record";
 import { projects } from "./schema";
-import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 export async function queryProjects(
   ctx: RepositoryContext,
   page: { offset?: number; limit?: number } = {},
   archived: RecordArchiveFilter = "active",
 ) {
-  const archiveFilter = {
-    active: isNull(projects.archivedAt),
-    archived: isNotNull(projects.archivedAt),
-    all: undefined,
-  }[archived];
   const level =
     archived === "active"
       ? sql<PermissionLevel | null>`null::permission_level`
       : sql<PermissionLevel | null>`${ctx.accessLevel(projects.entityId)}`;
   const query = ctx.db
-    .select({ project: projects, level })
+    .select({ project: projectRecord, level })
     .from(projects)
+    .innerJoin(projectHeader, projectHeaderOn)
     .where(
       and(
         eq(projects.organizationId, ctx.scope.organizationId),
         ctx.readable(projects.entityId, "view", "project"),
-        archiveFilter,
+        archiveFilter(projectHeader, archived),
       ),
     )
-    .orderBy(asc(projects.name), asc(projects.entityId))
+    .orderBy(asc(projectHeader.title), asc(projects.entityId))
     .offset(page.offset ?? 0);
   const rows = await (page.limit === undefined ? query : query.limit(page.limit));
   return rows.map((row) => ({

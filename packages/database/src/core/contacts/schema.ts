@@ -20,7 +20,6 @@ export const contacts = pgTable(
   "contacts",
   {
     ...entityIdentity("contact"),
-    displayName: text("display_name").notNull(),
     givenName: text("given_name"),
     middleName: text("middle_name"),
     familyName: text("family_name"),
@@ -28,8 +27,6 @@ export const contacts = pgTable(
     nameSuffix: text("name_suffix"),
     nickname: text("nickname"),
     notes: text("notes"),
-    /** An archived contact keeps its history but takes no new links or interactions. */
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({
@@ -37,7 +34,6 @@ export const contacts = pgTable(
       foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
     }).onDelete("cascade"),
     unique("contacts_organization_entity_unique").on(table.organizationId, table.entityId),
-    check("contacts_name_check", sql`length(trim(${table.displayName})) > 0`),
   ],
 );
 

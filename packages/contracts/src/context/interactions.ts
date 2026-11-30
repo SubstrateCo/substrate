@@ -8,16 +8,32 @@ const calendarEntityIds = z
   .union([z.uuid(), z.array(z.uuid()).max(50)])
   .transform((value) => (Array.isArray(value) ? value : [value]))
   .optional();
+/** What happened. The database enum and every kind list derive from this one. */
+export const interactionKinds = ["email", "meeting", "call", "message", "note", "other"] as const;
+/** How the interaction was recorded. The database enum and every origin list derive from this. */
+export const interactionOrigins = ["manual", "message_publication", "calendar_event"] as const;
+/** How a contact took part: a meeting's organizer, or anyone else. */
+export const interactionParticipantRoles = ["participant", "organizer"] as const;
+export type InteractionKind = (typeof interactionKinds)[number];
+export type InteractionOrigin = (typeof interactionOrigins)[number];
+export type InteractionParticipantRole = (typeof interactionParticipantRoles)[number];
+
+/** The contacts an interaction was with. A repeated contact counts once. */
+export const interactionParticipants = z
+  .array(z.uuid())
+  .min(1)
+  .max(50)
+  .transform((ids) => [...new Set(ids)]);
+
 export const interactionRecord = workspace.extend({ entityId: z.uuid() });
 export const contactInteractionList = workspace.extend({ contactEntityId: z.uuid() });
 export const interactionFields = z.object({
-  contactEntityId: z.uuid(),
-  kind: z.enum(["email", "meeting", "call", "message", "note", "other"]),
+  participants: interactionParticipants,
+  kind: z.enum(interactionKinds),
   occurredAt: utcTimestamp,
   endedAt: utcTimestamp.nullable().optional(),
   summary: z.string().trim().min(1).max(10000),
 });
-export type InteractionKind = z.output<typeof interactionFields>["kind"];
 export const interactionWrite = z.discriminatedUnion("action", [
   workspace.extend({ action: z.literal("createInteraction"), ...interactionFields.shape }),
   workspace.extend({
@@ -26,9 +42,13 @@ export const interactionWrite = z.discriminatedUnion("action", [
     messageId: z.uuid(),
     consentToContactAudience: z.literal(true),
   }),
-  /** Changes only the supplied fields. Kind and times change only on manual interactions. */
+  /**
+   * Changes only the supplied fields. Participants, kind and times change only on manual
+   * interactions. `participants` replaces the whole list.
+   */
   interactionRecord.extend({
     action: z.literal("updateInteraction"),
+    participants: interactionParticipants.optional(),
     summary: interactionFields.shape.summary.optional(),
     kind: interactionFields.shape.kind.optional(),
     occurredAt: utcTimestamp.optional(),
@@ -67,11 +87,11 @@ export const interactionPeriod = workspace
 export const interactionTimeline = interactionPeriod
   .safeExtend({
     contactEntityId: z.uuid().optional(),
-    accountEntityId: z.uuid().optional(),
+    companyEntityId: z.uuid().optional(),
     scope: z.enum(["related", "linked"]).optional(),
     allTime: z.literal("true").optional(),
     kind: interactionFields.shape.kind.optional(),
-    origin: z.enum(["manual", "message_publication", "calendar_event"]).optional(),
+    origin: z.enum(interactionOrigins).optional(),
     search: z.string().trim().max(200).optional(),
     beforeOccurredAt: utcTimestamp.optional(),
     beforeEntityId: z.uuid().optional(),
@@ -82,10 +102,11 @@ export const interactionTimeline = interactionPeriod
   );
 export type InteractionPeriod = z.output<typeof interactionPeriod>;
 export type InteractionTimeline = z.output<typeof interactionTimeline>;
-export const interactionProfile = interactionRecord.extend({ type: z.enum(["person", "account"]) });
+export const interactionProfile = interactionRecord.extend({ type: z.enum(["person", "company"]) });
+export type InteractionProfileType = z.output<typeof interactionProfile>["type"];
 export const interactionDirectory = interactionPeriod
   .safeExtend({
-    type: z.enum(["people", "accounts"]),
+    type: z.enum(["people", "companies"]),
     search: z.string().trim().max(200).optional(),
     repeat: z.literal("true").optional(),
     countOperator: z.enum(["less than", "equal to", "greater than", "between"]).optional(),

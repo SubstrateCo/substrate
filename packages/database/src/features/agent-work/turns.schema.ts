@@ -3,13 +3,13 @@ import {
   type TurnAttentionReason,
   type TurnInterruption,
   type TurnOutcome,
-  type TurnSourceMessage,
   type TurnStatus,
 } from "@substrate/contracts/agent-work";
 import type { TurnKind, Usage } from "@substrate/contracts/harness-runtime";
 
 import { desktopDevices } from "../../core/devices/schema";
 import { idColumn } from "../../core/ids";
+import { messagingMessages } from "../messaging/schema";
 import { agentWorkColumns, agentWorkForeignKeys } from "./provenance.schema";
 import { agentSessions } from "./sessions.schema";
 import { sql } from "drizzle-orm";
@@ -23,6 +23,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -51,11 +52,6 @@ export const agentTurns = pgTable(
     resumesTurnId: uuid("resumes_turn_id"),
     activity: text("activity"),
     usage: jsonb("usage").$type<Usage>(),
-    sourceMessages: jsonb("source_messages").$type<TurnSourceMessage[]>().notNull().default([]),
-    requestAnchors: jsonb("request_anchors")
-      .$type<{ requestId: string; anchorMessageId: string | null }[]>()
-      .notNull()
-      .default([]),
     leaseDeviceId: uuid("lease_device_id"),
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -64,6 +60,7 @@ export const agentTurns = pgTable(
   },
   (table) => [
     ...agentWorkForeignKeys(table, "agent_turns"),
+    unique("agent_turns_organization_unique").on(table.organizationId, table.id),
     foreignKey({
       name: "agent_turns_session_fk",
       columns: [table.organizationId, table.userAgentId, table.sessionId],
@@ -97,5 +94,35 @@ export const agentTurns = pgTable(
       "agent_turns_lease_check",
       sql`(${table.leaseDeviceId} IS NULL) = (${table.leaseExpiresAt} IS NULL)`,
     ),
+  ],
+);
+
+/**
+ * The messages a turn answered, as the host reported them when the turn started. Owner views show
+ * them as the turn's sources. A message's deletion removes it here.
+ */
+export const agentTurnSourceMessages = pgTable(
+  "agent_turn_source_messages",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    turnId: uuid("turn_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "agent_turn_source_messages_turn_fk",
+      columns: [table.organizationId, table.turnId],
+      foreignColumns: [agentTurns.organizationId, agentTurns.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "agent_turn_source_messages_message_fk",
+      columns: [table.conversationId, table.messageId],
+      foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
+    }).onDelete("cascade"),
+    unique("agent_turn_source_messages_unique").on(table.turnId, table.messageId),
+    // Deleting a conversation removes its messages, and their rows here.
+    index("agent_turn_source_messages_message_idx").on(table.conversationId, table.messageId),
   ],
 );

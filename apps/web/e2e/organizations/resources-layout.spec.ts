@@ -62,7 +62,6 @@ for (const size of [
       const name = "Customer onboarding and implementation · Enterprise accounts";
       await write("tasks/mutations", { action: "createProject", name });
       await write("tasks/mutations", { action: "createProject", name: "Product launch · Q1" });
-      await write("crm/mutations", { action: "createAccount", name: "Northstar Labs" });
       await write("tables/mutations", {
         action: "createTable",
         name: "Customer feedback",
@@ -94,7 +93,7 @@ for (const size of [
         size.name === "desktop"
           ? page.getByRole("table", { name: "Organization resources", exact: true })
           : page.getByRole("list", { name: "Organization resources", exact: true });
-      await expect(records.getByText("Northstar Labs", { exact: true })).toBeVisible();
+      await expect(records.getByText("Customer feedback", { exact: true })).toBeVisible();
       const conversations =
         size.name === "desktop"
           ? page.getByRole("table", { name: "Channels and group messages", exact: true })

@@ -4,7 +4,7 @@ export const searchSkill: HarnessSkill = {
   id: "substrate-search",
   name: "substrate-search",
   description:
-    "Use when finding tasks, projects, messages or conversations in Substrate, or gathering workspace context before answering or acting. Covers choosing between name and content search, catching up on recent activity, following links, and access limits.",
+    "Use when finding records, messages or conversations in Substrate, or gathering workspace context before answering or acting. Covers choosing between name and content search, catching up on recent activity, following links, and access limits.",
   content: `# Substrate search
 
 ## Choose the right tool
@@ -12,12 +12,12 @@ export const searchSkill: HarnessSkill = {
 | Goal | Tool |
 | --- | --- |
 | Find a channel by name | \`search_names\` |
-| Find a task or project, by title or by words in its description | \`search_content\` (it matches titles too; do not also run \`search_names\`) |
+| Find any searchable record by title or content | \`search_content\` (it matches titles too; do not also run \`search_names\`) |
 | Find words in messages | \`search_content\` |
 | See what happened recently | \`list_conversations\` with \`activeSince\`, then \`read_conversation\` with \`since\` |
 | List or filter the records of one app | That app's list tool; see the app's skill |
 | Find a person to assign | \`list_assignees\` |
-| Find what a record is connected to | \`linked\` in the result of the record's read tool |
+| Find what a record is connected to | \`list_related { recordId, group?, cursor? }\` |
 | Find what a message is about | \`records\` on each message in \`read_thread\` or \`read_conversation\` |
 | Find a file, image or screenshot | \`attachments\` on messages and tasks, or \`list_files\` |
 | Look at an image or read a text file | \`read_file\` with the file's \`file\` locator |
@@ -25,8 +25,8 @@ export const searchSkill: HarnessSkill = {
 
 ## How search matches
 
-- \`search_names\` matches the whole query as any part of a task title, project name or conversation name, ignoring case.
-- \`search_content\` matches when every word of the query appears as a whole word or the start of one. It reads task and project titles and descriptions, and message text.
+- \`search_names\` matches the whole query as any part of a searchable record title or conversation name, ignoring case.
+- \`search_content\` matches record titles too, and words in each record kind's content and message text. Content words match as whole words or the start of one. Both searches cover every searchable record kind in enabled apps.
 - Both are keyword searches, not semantic searches. Use words that literally appear in what you want, not a description of it.
 - DMs and group chats often have no name, so neither search finds them by person. Use \`list_conversations\` with \`kind: "dm"\` or \`kind: "group"\`.
 - Results are newest first, not ranked by relevance. Read several results before you decide which one is right.
@@ -36,15 +36,15 @@ export const searchSkill: HarnessSkill = {
 
 1. Start with one to three distinctive words.
 2. Leave \`type\` out unless the request clearly names one type. Keep it on follow-up searches.
-3. Neither search finds people. If the request names a person and a topic, find the person with \`list_assignees\` or \`list_conversations\`, and the topic with a search.
+3. Searches find contact records, not workspace actor identities. If you need a person to assign work to, use \`list_assignees\`; use \`list_conversations\` to find their chats.
 4. If you get no results, try a shorter word or a synonym, then the other search, then a list tool.
 5. Make several small searches instead of one long query.
 
 ## After a result
 
 - Message: call \`read_thread\` with its \`id\`. This works for a reply too, and returns the whole thread. Each message lists the records it references in \`records\`.
-- A record: call the read tool of its app. It shows the newest linked messages and records in \`linked\`.
-- Follow the IDs in \`records\` and \`linked\` to read connected work. When \`linked.messageCount\` is larger than the messages shown, call \`list_linked_messages\`.
+- A record: call \`get_record { recordId }\`. The common header wraps the full type-specific payload in \`detail\`.
+- Follow the IDs in \`records\` and \`detail.linked\` to read connected work. Use \`list_related\` for structure, contextual links and messages; page each group with its own cursor.
 
 ## Catching up
 

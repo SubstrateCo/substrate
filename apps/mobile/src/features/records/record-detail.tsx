@@ -1,10 +1,11 @@
-import type { OnOpenRecord, RecordTarget } from "./types";
+import type { OnOpenRecord } from "./types";
 import { ContactDetailView } from "@/components/contacts/contact-detail";
-import { AccountDetailView } from "@/components/crm/account-detail";
+import { CompanyDetailView } from "@/components/crm/company-detail";
 import { DealDetailView } from "@/components/crm/deal-detail";
 import { InteractionDetailView } from "@/components/interactions/interaction-detail";
 import { ProjectDetailView } from "@/components/tasks/project-detail";
 import { TaskDetailView } from "@/components/tasks/task-detail";
+import type { RecordTarget } from "@/lib/navigation";
 
 export type RecordDetailProps = {
   organizationId: string;
@@ -38,8 +39,8 @@ export function RecordDetail({
       return <ContactDetailView key={target.id} {...common} contactId={target.id} />;
     case "interaction":
       return <InteractionDetailView key={target.id} {...common} interactionId={target.id} />;
-    case "account":
-      return <AccountDetailView key={target.id} {...common} accountId={target.id} />;
+    case "company":
+      return <CompanyDetailView key={target.id} {...common} companyId={target.id} />;
     case "deal":
       return <DealDetailView key={target.id} {...common} dealId={target.id} />;
   }

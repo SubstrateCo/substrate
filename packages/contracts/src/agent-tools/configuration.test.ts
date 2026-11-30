@@ -65,7 +65,7 @@ test("a disabled app removes its skill and tools, and the core tools stay", () =
   expect(installed).not.toContain("substrate-tasks");
   expect(installed).toContain("substrate-crm");
   expect(agent.tools?.main).not.toContain("create_task");
-  expect(agent.tools?.main).toContain("create_crm_account");
+  expect(agent.tools?.main).toContain("create_crm_deal");
   for (const core of ["reply", "save_handoff", "get_me", "search_names"])
     expect(agent.tools?.main).toContain(core);
 });

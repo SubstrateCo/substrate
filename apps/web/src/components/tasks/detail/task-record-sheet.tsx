@@ -8,7 +8,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { workLink } from "@/lib/navigation/record-links";
+import { recordLink } from "@/lib/navigation/record-links";
 import { useProject } from "@/queries/tasks/use-project";
 
 export type TaskRecord = { projectEntityId: string; taskEntityId: string };
@@ -29,7 +29,7 @@ export function TaskRecordSheet({
   );
 }
 
-function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord) {
+export function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const { query, resource } = useProject(organizationId, projectEntityId);
@@ -55,7 +55,15 @@ function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord) {
       visible
       projectEntityId={projectEntityId}
       taskId={taskEntityId}
-      onSelectTask={(id) => void navigate(workLink(organizationId, projectEntityId, id))}
+      onSelectTask={(id) =>
+        void navigate(
+          recordLink(organizationId, {
+            entityType: "task",
+            entityId: id,
+            location: projectEntityId,
+          }),
+        )
+      }
     />
   );
 }

@@ -1,6 +1,10 @@
-import { AccountDetail } from "./account-detail";
+import { useNavigate } from "@tanstack/react-router";
+
+import { useEffect, type ReactNode } from "react";
+
 import { CrmRecordSheet } from "./crm-record-sheet";
-import type { CrmSection } from "./crm-types";
+import { DealPipelineLoading } from "./deals/deal-pipeline";
+import { RecordPipeline } from "./deals/record-pipeline";
 import { CrmSettings } from "./settings/crm-settings";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
@@ -13,13 +17,12 @@ import {
 } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { RecordCollection } from "@/components/records/record-collection";
+import type { CrmSection } from "@/components/records/record-kinds";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { preferences } from "@/lib/device-preferences";
-import { Building2, Handshake, Settings } from "lucide-react";
+import { Handshake, Settings } from "lucide-react";
 
 const sections = [
   { value: "deals", label: "Deals", icon: Handshake },
-  { value: "accounts", label: "Accounts", icon: Building2 },
   { value: "settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -31,10 +34,8 @@ export function CrmWorkspace({
   recordId?: string;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const [lastSection] = useState(preferences.crmSection.read);
-  const section = requestedSection ?? lastSection;
+  const section = requestedSection ?? "deals";
   const navigate = useNavigate({ from: "/crm/" });
-  const dismiss = usePanelReturn();
   useEffect(() => {
     if (!requestedSection)
       void navigate({
@@ -43,10 +44,9 @@ export function CrmWorkspace({
         replace: true,
         resetScroll: false,
       });
-    // Settings is a place to visit, not one to reopen the app on.
-    else if (requestedSection !== "settings") preferences.crmSection.write(requestedSection);
   }, [navigate, requestedSection, section]);
-  const collection = section !== "settings" && (section === "deals" || !recordId);
+  const dismiss = usePanelReturn();
+  const collection = section === "deals";
   const renderMobileHeader = (actions?: ReactNode) => (
     <MobileSectionNav
       label="CRM sections"
@@ -79,7 +79,16 @@ export function CrmWorkspace({
         </PageSidebarContent>
       </PageSidebar>
       <PageContent className="@container">
-        <CrmContent section={section} recordId={recordId} renderMobileHeader={renderMobileHeader} />
+        {section === "settings" ? (
+          <CrmSettings />
+        ) : (
+          <RecordCollection
+            kind="deals"
+            renderMobileHeader={renderMobileHeader}
+            renderPipeline={renderPipeline}
+            pipelineLoading={<DealPipelineLoading />}
+          />
+        )}
       </PageContent>
       <CrmRecordSheet
         record={section === "deals" && recordId ? { kind: "deal", entityId: recordId } : null}
@@ -89,22 +98,6 @@ export function CrmWorkspace({
   );
 }
 
-function CrmContent({
-  section,
-  recordId,
-  renderMobileHeader,
-}: {
-  section: CrmSection;
-  recordId?: string;
-  renderMobileHeader: (actions: ReactNode) => ReactNode;
-}) {
-  if (section === "settings") return <CrmSettings />;
-  if (section === "deals" || !recordId)
-    return (
-      <RecordCollection key={section} kind={section} renderMobileHeader={renderMobileHeader} />
-    );
-  return <AccountDetail key={recordId} entityId={recordId} />;
-}
-import { useNavigate } from "@tanstack/react-router";
-
-import { useEffect, useState, type ReactNode } from "react";
+const renderPipeline = (props: Parameters<typeof RecordPipeline>[0]) => (
+  <RecordPipeline {...props} />
+);

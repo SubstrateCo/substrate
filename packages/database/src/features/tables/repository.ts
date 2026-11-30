@@ -1,3 +1,5 @@
+import type { ActivityAction } from "@substrate/contracts/activity";
+import type { TableActivityAction } from "@substrate/contracts/tables/activity";
 import {
   createTable,
   updateTable,
@@ -5,6 +7,7 @@ import {
   queryRows,
   shareTable,
   validateCellValue,
+  type RowCells,
   type RowValues,
   type TableColumn,
   type TableView,
@@ -19,25 +22,39 @@ import { activeActorCondition, visibleActorCondition } from "../../core/actors/a
 import { actorDisplayName } from "../../core/actors/display-name";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
+import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { changePermission } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { messageEntityReferences } from "../context/schema";
-import { requireMessage } from "../messaging/access";
-import { referenceChangeHints } from "../realtime/routing";
+import { recordActivities, type CheckedEntity } from "../activity/activity";
+import { entityActivity } from "../activity/schema";
+import { recordSource } from "../context/source";
 import { compileQuery, textArray } from "./query";
-import { dataTables, tableActivity, tableColumns, tableRowActors, tableRows } from "./schema";
+import { readReferences, storedValues, writeReferences } from "./references";
+import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
+import { primaryColumn, retitleRows, rowTitle } from "./titles";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type TableChange =
   | RowValues
-  | { name: string; columns: TableColumn[]; views?: TableView[] }
+  | { name: string; columns: TableColumn[]; views?: TableView[]; primaryColumnId: string | null }
   | { actorEntityId: string; level: PermissionLevel | null }
   | { actorEntityId: string; level: PermissionLevel }[]
   | null;
+
+const tableHeader = headerAlias("table_header");
+/** A select column's options as text, to see whether a rename changes row titles. */
+const optionNames = (column: TableColumn | undefined) =>
+  column?.type === "select"
+    ? column.options.map((option) => `${option.id}:${option.name}`).join("\n")
+    : "";
+type TableAuditAction = Extract<
+  ActivityAction,
+  "created" | "updated" | "shared" | "unshared" | TableActivityAction
+>;
 
 function tableOperations(ctx: RepositoryContext) {
   const { db, scope } = ctx;
@@ -74,6 +91,7 @@ function tableOperations(ctx: RepositoryContext) {
       );
     return {
       ...table,
+      name: access.entity.title,
       columns: columns.map((column) => column.definition),
       members,
       level: access.level,
@@ -84,18 +102,19 @@ function tableOperations(ctx: RepositoryContext) {
     return db
       .select({
         entityId: dataTables.entityId,
-        name: dataTables.name,
+        name: tableHeader.title,
         rowCount: dataTables.rowCount,
         schemaVersion: dataTables.schemaVersion,
       })
       .from(dataTables)
+      .innerJoin(tableHeader, headerOn(tableHeader, dataTables))
       .where(
         and(
           eq(dataTables.organizationId, scope.organizationId),
           ctx.readable(dataTables.entityId, "view", "table"),
         ),
       )
-      .orderBy(dataTables.name, dataTables.entityId);
+      .orderBy(tableHeader.title, dataTables.entityId);
   }
   async function availableActors(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
@@ -145,16 +164,40 @@ function tableOperations(ctx: RepositoryContext) {
       (cells[item.columnId] ??= []).push(item.actorId);
       byRow.set(item.rowId, cells);
     }
+    const references = await readReferences(
+      ctx,
+      rows.map((row) => row.entityId),
+      columnIds,
+    );
+    const titles = new Map(
+      (
+        await db
+          .select({ entityId: entities.entityId, title: displayTitle() })
+          .from(entities)
+          .where(
+            and(
+              eq(entities.organizationId, scope.organizationId),
+              inArray(
+                entities.entityId,
+                rows.map((row) => row.entityId),
+              ),
+            ),
+          )
+      ).map((row) => [row.entityId, row.title]),
+    );
     return rows.map((row) => ({
       entityId: row.entityId,
       tableEntityId: row.tableEntityId,
+      /** The primary cell, or the shared stand-in for an untitled row. */
+      title: titles.get(row.entityId) ?? "",
       version: row.version,
       values: {
         ...Object.fromEntries(
           Object.entries(row.values).filter(([id]) => !columnIds || columnIds.includes(id)),
         ),
         ...byRow.get(row.entityId),
-      } satisfies RowValues,
+        ...references.get(row.entityId),
+      } satisfies RowCells,
     }));
   }
   async function query(input: QueryRows) {
@@ -200,21 +243,6 @@ function tableOperations(ctx: RepositoryContext) {
     const access = await ctx.requireAccess(rowId, "view", { type: "table_row" });
     return { tableId: access.entity.accessEntityId };
   }
-  async function activity(tableId: string, after?: string) {
-    await get(tableId);
-    return db
-      .select()
-      .from(tableActivity)
-      .where(
-        and(
-          eq(tableActivity.organizationId, scope.organizationId),
-          eq(tableActivity.tableEntityId, tableId),
-          after ? sql`${tableActivity.id} > ${after}::uuid` : undefined,
-        ),
-      )
-      .orderBy(tableActivity.id)
-      .limit(50);
-  }
   async function share(raw: ShareTable) {
     const input = shareTable.parse(raw);
     return ctx.transaction(async (tx) => {
@@ -232,31 +260,45 @@ function tableOperations(ctx: RepositoryContext) {
         actorEntityId: input.actorEntityId,
         level: input.level ?? undefined,
       });
-      await repo.audit(input.tableId, input.requestId, "share_table", before.members, {
-        actorEntityId: input.actorEntityId,
-        level: input.level,
-      });
+      await repo.audit(
+        input.tableId,
+        input.requestId,
+        input.level ? "shared" : "unshared",
+        before.members,
+        {
+          actorEntityId: input.actorEntityId,
+          level: input.level,
+        },
+      );
       await recordRequest(tx, "table_access", input.requestId, input.tableId);
       return { tableId: input.tableId };
     });
   }
+  /** Records a table change with its values, in the write's transaction. */
   async function audit(
     tableId: string,
     requestId: string,
-    action: typeof tableActivity.$inferInsert.action,
+    action: TableAuditAction,
     before: TableChange,
     after: TableChange,
     rowId?: string,
   ) {
-    await db.insert(tableActivity).values({
-      organizationId: scope.organizationId,
-      tableEntityId: tableId,
-      rowEntityId: rowId,
-      actorEntityId: scope.actorEntityId,
-      requestId,
-      action,
-      changes: { before, after },
-    });
+    // The row may be deleted already; it is a child of the table the caller checked.
+    const checked: CheckedEntity[] = [{ entityId: tableId, entityType: "table" }];
+    if (rowId) checked.push({ entityId: rowId, entityType: "table_row" });
+    await recordActivities(
+      ctx,
+      [
+        {
+          entityId: tableId,
+          action,
+          relatedEntityId: rowId,
+          requestId,
+          changes: { before, after },
+        },
+      ],
+      checked,
+    );
   }
   async function create(raw: CreateTable) {
     const input = createTable.parse(raw);
@@ -271,11 +313,10 @@ function tableOperations(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
-      const entity = await tx.createEntity("table");
+      const entity = await tx.createEntity("table", { title: input.name });
       await tx.db.insert(dataTables).values({
         organizationId: scope.organizationId,
         entityId: entity.entityId,
-        name: input.name,
       });
       if (input.columns.length)
         await tx.db.insert(tableColumns).values(
@@ -287,9 +328,18 @@ function tableOperations(ctx: RepositoryContext) {
             position,
           })),
         );
-      await repo.audit(entity.entityId, input.requestId, "create_table", null, {
+      const primaryColumnId =
+        input.primaryColumnId === undefined
+          ? (input.columns.find((column) => column.type === "text")?.id ?? null)
+          : input.primaryColumnId;
+      primaryColumn(input.columns, primaryColumnId);
+      // Set after the columns exist: the primary column references one of them.
+      if (primaryColumnId)
+        await tx.db.update(dataTables).set({ primaryColumnId }).where(tableWhere(entity.entityId));
+      await repo.audit(entity.entityId, input.requestId, "created", null, {
         name: input.name,
         columns: input.columns,
+        primaryColumnId,
       });
       await recordRequest(tx, "create_table", input.requestId, entity.entityId);
       return repo.get(entity.entityId);
@@ -351,7 +401,20 @@ function tableOperations(ctx: RepositoryContext) {
           throw new ValidationError(
             "A multiple-assignee column cannot be narrowed to a single assignee.",
           );
+        const recordColumns = old.type === "record" && next.type === "record";
+        if (recordColumns && old.multiple && !next.multiple)
+          throw new ValidationError(
+            "A multiple-record column cannot be narrowed to a single record.",
+          );
       }
+      const primaryColumnId =
+        input.primaryColumnId === undefined ? before.primaryColumnId : input.primaryColumnId;
+      const primary = primaryColumn(columns, primaryColumnId);
+      const previousPrimary = before.columns.find((column) => column.id === before.primaryColumnId);
+      // A select titles rows with its option names, so renaming an option retitles them too.
+      const retitle =
+        primaryColumnId !== before.primaryColumnId ||
+        (primary?.type === "select" && optionNames(primary) !== optionNames(previousPrimary));
       const views = input.views ?? before.views;
       if (new Set(views.map((view) => view.id)).size !== views.length)
         throw new ValidationError("Use each view ID once.");
@@ -366,11 +429,11 @@ function tableOperations(ctx: RepositoryContext) {
       await tx.db
         .update(dataTables)
         .set({
-          name: input.name ?? before.name,
           views,
           schemaVersion: sql`${dataTables.schemaVersion} + 1`,
         })
         .where(tableWhere(input.tableId));
+      await tx.updateHeader(input.tableId, { title: input.name ?? before.name });
       if (input.columns) {
         for (const [position, definition] of columns.entries()) {
           await tx.db
@@ -388,14 +451,27 @@ function tableOperations(ctx: RepositoryContext) {
             });
         }
       }
+      if (primaryColumnId !== before.primaryColumnId)
+        await tx.db.update(dataTables).set({ primaryColumnId }).where(tableWhere(input.tableId));
+      if (retitle) await retitleRows(tx, input.tableId, primary);
       await tx.touch(input.tableId);
       const after = await repo.get(input.tableId);
       await repo.audit(
         input.tableId,
         input.requestId,
-        "update_table",
-        { name: before.name, columns: before.columns, views: before.views },
-        { name: after.name, columns: after.columns, views: after.views },
+        "updated",
+        {
+          name: before.name,
+          columns: before.columns,
+          views: before.views,
+          primaryColumnId: before.primaryColumnId,
+        },
+        {
+          name: after.name,
+          columns: after.columns,
+          views: after.views,
+          primaryColumnId: after.primaryColumnId,
+        },
       );
       await recordRequest(tx, "update_table", input.requestId, input.tableId);
       return after;
@@ -466,17 +542,17 @@ function tableOperations(ctx: RepositoryContext) {
   async function mutationResult(tableId: string, requestId: string) {
     const table = await get(tableId);
     const changes = await db
-      .select({ id: tableActivity.rowEntityId, action: tableActivity.action })
-      .from(tableActivity)
+      .select({ id: entityActivity.relatedEntityId, action: entityActivity.action })
+      .from(entityActivity)
       .where(
         and(
-          eq(tableActivity.organizationId, scope.organizationId),
-          eq(tableActivity.tableEntityId, tableId),
-          eq(tableActivity.requestId, requestId),
+          eq(entityActivity.organizationId, scope.organizationId),
+          eq(entityActivity.entityId, tableId),
+          eq(entityActivity.requestId, requestId),
         ),
       );
     const ids = changes.flatMap((change) =>
-      change.id && change.action !== "delete_row" ? [change.id] : [],
+      change.id && change.action !== "row_deleted" ? [change.id] : [],
     );
     const rows = ids.length
       ? await db
@@ -495,7 +571,7 @@ function tableOperations(ctx: RepositoryContext) {
       schemaVersion: table.schemaVersion,
       rows: await hydrate(rows),
       deletedRowIds: changes.flatMap((change) =>
-        change.id && change.action === "delete_row" ? [change.id] : [],
+        change.id && change.action === "row_deleted" ? [change.id] : [],
       ),
     };
   }
@@ -521,61 +597,42 @@ function tableOperations(ctx: RepositoryContext) {
         input.mutations.filter((mutation) => mutation.action === "delete").length;
       await repo.claim(input.tableId, input.expectedSchemaVersion, delta);
       const table = await repo.get(input.tableId);
-      const actorColumns = new Set(
-        table.columns.filter((column) => column.type === "actor").map((column) => column.id),
+      // Actor and record cells are stored as structure, not in the row's values.
+      const structuralColumns = new Set(
+        table.columns
+          .filter((column) => column.type === "actor" || column.type === "record")
+          .map((column) => column.id),
       );
       const columnIds = new Set(table.columns.map((column) => column.id));
+      const primary = table.columns.find((column) => column.id === table.primaryColumnId);
       for (const mutation of input.mutations) {
         if (mutation.action === "create") {
           const set = validateValues(table.columns, mutation.values);
           const parent = await tx.requireAccess(input.tableId, "edit", { type: "table" });
-          const entity = await tx.createChildEntity("table_row", parent);
+          const entity = await tx.createChildEntity("table_row", parent, {
+            title: rowTitle(primary, primary && set[primary.id]),
+          });
           await tx.db.insert(tableRows).values({
             organizationId: scope.organizationId,
             entityId: entity.entityId,
             tableEntityId: input.tableId,
-            values: Object.fromEntries(Object.entries(set).filter(([id]) => !actorColumns.has(id))),
+            values: Object.fromEntries(
+              Object.entries(set).filter(([id]) => !structuralColumns.has(id)),
+            ),
           });
           await repo.writeActors(input.tableId, entity.entityId, table.columns, set, []);
-          if (mutation.sourceMessageId) {
-            if (!tx.scope.userId) throw new AccessDeniedError();
-            const { conversation, message } = await requireMessage(
-              tx.db,
-              {
-                organizationId: scope.organizationId,
-                userId: tx.scope.userId,
-                actorEntityId: scope.actorEntityId,
-              },
-              mutation.sourceMessageId,
+          await writeReferences(tx, input.tableId, entity.entityId, table.columns, set, []);
+          await recordActivities(tx, [{ entityId: entity.entityId, action: "created" }], [entity]);
+          if (mutation.sourceMessageId)
+            await recordSource(
+              tx,
+              { messageId: mutation.sourceMessageId },
+              { entityId: entity.entityId, entityType: "table_row", accessEntityId: input.tableId },
             );
-            if (message.deletedAt || conversation.organizationId !== scope.organizationId)
-              throw new AccessDeniedError();
-            await tx.db.insert(messageEntityReferences).values({
-              organizationId: scope.organizationId,
-              conversationId: conversation.id,
-              messageId: message.id,
-              entityId: entity.entityId,
-              entityType: "table_row",
-              purpose: "source",
-              createdByActorEntityId: scope.actorEntityId,
-            });
-            for (const hint of referenceChangeHints(
-              scope.organizationId,
-              [
-                {
-                  entityId: entity.entityId,
-                  entityType: "table_row",
-                  accessEntityId: input.tableId,
-                },
-              ],
-              { id: message.id, conversationId: conversation.id },
-            ))
-              tx.effects.hint(hint);
-          }
           await repo.audit(
             input.tableId,
             input.requestId,
-            "create_row",
+            "row_created",
             null,
             set,
             entity.entityId,
@@ -610,8 +667,8 @@ function tableOperations(ctx: RepositoryContext) {
           await repo.audit(
             input.tableId,
             input.requestId,
-            "delete_row",
-            before.values,
+            "row_deleted",
+            storedValues(before.values),
             null,
             mutation.rowId,
           );
@@ -623,9 +680,9 @@ function tableOperations(ctx: RepositoryContext) {
             "Clear only existing columns, and do not also set the same cell.",
           );
         const jsonSet = Object.fromEntries(
-          Object.entries(set).filter(([id]) => !actorColumns.has(id)),
+          Object.entries(set).filter(([id]) => !structuralColumns.has(id)),
         );
-        const jsonClear = mutation.clear.filter((id) => !actorColumns.has(id));
+        const jsonClear = mutation.clear.filter((id) => !structuralColumns.has(id));
         const [updated] = await tx.db
           .update(tableRows)
           .set({
@@ -644,14 +701,26 @@ function tableOperations(ctx: RepositoryContext) {
             `Row ${mutation.rowId} changed. Reload it and compare before retrying.`,
           );
         await repo.writeActors(input.tableId, mutation.rowId, table.columns, set, mutation.clear);
-        await tx.touch(mutation.rowId);
+        await writeReferences(
+          tx,
+          input.tableId,
+          mutation.rowId,
+          table.columns,
+          set,
+          mutation.clear,
+        );
+        const titleChanged =
+          primary && (Object.hasOwn(set, primary.id) || mutation.clear.includes(primary.id));
+        await tx.updateHeader(mutation.rowId, {
+          title: titleChanged ? rowTitle(primary, set[primary.id]) : undefined,
+        });
         const after = await repo.getRow(input.tableId, mutation.rowId);
         await repo.audit(
           input.tableId,
           input.requestId,
-          "update_row",
-          before.values,
-          after.values,
+          "row_updated",
+          storedValues(before.values),
+          storedValues(after.values),
           mutation.rowId,
         );
       }
@@ -667,7 +736,6 @@ function tableOperations(ctx: RepositoryContext) {
     getRow,
     rowLocation,
     availableActors,
-    activity,
     create,
     update,
     mutate,
@@ -680,19 +748,8 @@ function tableOperations(ctx: RepositoryContext) {
 }
 
 export function tablesRepository(ctx: RepositoryContext) {
-  const {
-    list,
-    get,
-    query,
-    getRow,
-    rowLocation,
-    availableActors,
-    activity,
-    create,
-    update,
-    mutate,
-    share,
-  } = tableOperations(ctx);
+  const { list, get, query, getRow, rowLocation, availableActors, create, update, mutate, share } =
+    tableOperations(ctx);
   return {
     list,
     get,
@@ -700,7 +757,6 @@ export function tablesRepository(ctx: RepositoryContext) {
     getRow,
     rowLocation,
     availableActors,
-    activity,
     create,
     update,
     mutate,

@@ -44,9 +44,9 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 - Write a short title that starts with a verb, for example "Write launch checklist".
 - Put context, links and acceptance criteria in the description. It accepts Markdown.
-- If the task comes from a message, set \`sourceMessageId\`. The task then links back to the message. Pasting the message text into the description is not enough.
+- If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
-- \`attach_task_file\` shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task. It runs only in interactive turns.
+- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task. It runs only in interactive turns.
 - For a subtask, set \`parentTaskId\`. A subtask must be in the same project as its parent.
 - Before you create a task in an existing project, look for an existing one with the same work: one \`search_content\` call with \`type: "task"\` and one distinctive word covers titles and descriptions. One search is enough, also for several new tasks. If you find one, tell your owner instead of creating a duplicate. Skip this check for subtasks of a task you have read, and for tasks in a project you created in this turn.
 
@@ -59,50 +59,36 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Projects
 
-- \`get_project\` returns \`yourLevel\`, \`members\` and \`archived\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
+- \`get_record { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
 - An archived project and its tasks are read-only. \`list_projects\` leaves archived projects out unless you set \`archived\`.
 - \`create_project\` creates a project as yourself. Look for an existing one with \`search_names\` and \`type: "project"\` first.
 - \`update_project\` changes the name or description. A description replaces the whole text.
 
 ## Deleting, archiving and sharing
 
-These cannot be undone from here. Do them only when your owner asks, and name the exact task or project first. Deletions always wait for your owner's approval:
+These follow the substrate-records skill: only when your owner asks, and deletions wait for their approval.
 
 - \`delete_task\` deletes a task and all its subtasks.
 - \`archive_project\` and \`restore_project\` need owner access.
 - \`delete_project\` needs owner access and an archived project. Archive it first.
-- \`share_project\` gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access. \`revoke_project_access\` removes it. Share only with people, never with agents. Use actor IDs from \`get_project\` members or \`list_assignees\`.
+- \`share_project\` gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access. \`revoke_project_access\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
 
 ## Shared discussions
 
-- \`get_task\` returns \`discussionConversationId\`, or null when nobody has opened the discussion.
-- In an interactive turn, call \`get_task_discussion\` with the task ID to open or create its discussion. This does not post a message.
+- \`get_record\` returns \`detail.discussionConversationId\`, or null when nobody has opened the discussion.
+- In an interactive turn, call \`get_record_discussion\` with the task ID to open or create its discussion. This does not post a message.
 - Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
 - Publish only with \`reply\` using \`to.conversationId\`. Do not write messages through another path.
 - Discussion access comes from the task. There are no separate members or sharing controls. Task discussion messages and mentions do not wake agents.
-
-## Links to messages
-
-- \`attach_message\` links a message to a task or project by hand.
-- \`detach_message\` removes only hand-made links. Links of kind \`origin\` and \`mention\` stay.
-- A link never gives anyone access to the task or the message.
 
 ## Links between tasks
 
 - \`add_task_link\` links two tasks. The relation reads from \`taskId\` to \`otherTaskId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
 - Use \`blocked_by\` when the other task must finish first. A task is blocked while a task that blocks it is open.
 - A link is a cue. It never changes a status, and no status change is refused because of a link.
-- \`get_task\` returns the links. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
-- \`remove_task_link\` needs the link \`id\` from \`get_task\`.
+- \`get_record\` returns task relations in \`detail.links\`. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
+- \`remove_task_link\` needs the link \`id\` from \`detail.links\`.
 - To mention a task, project or person in a discussion message, write \`@[task:<id>]\`, \`@[project:<id>]\` or \`@[person:<actor id>]\`. A mentioned person gets a notification and must be able to open the discussion.
-
-## Bulk changes
-
-When you change many tasks, first list the changes in your reply. Make the changes one at a time and check each result. Then report what changed and what failed.
-
-## Retries
-
-Generate a new \`requestId\` for each new task, change, discussion resolution or reply. Reuse it only to retry the same call after an error.
 `,
 };
 

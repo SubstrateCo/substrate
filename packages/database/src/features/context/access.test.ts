@@ -135,7 +135,8 @@ test("task work uses two statements and reports the project's access", async () 
     title: "Launch",
     level: "view",
   });
-  expect(queries).toHaveLength(2);
+  // A project's title is on its entity, which the access check reads.
+  expect(queries).toHaveLength(1);
   expect(await rejection(requireWork(context, task.entityId, "edit"))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -163,9 +164,9 @@ test("work context targets check access once and keep the work fields", async ()
   });
   const { db, queries } = recordQueries();
   const { context } = await workspaceContext(db, { userId: "bob", organizationId: f.orgA });
-  for (const [entityId, expected] of [
-    [task.entityId, { entityType: "task", title: "Ship", statusName: "Not started" }],
-    [project.entityId, { entityType: "project", title: "Launch", statusName: null }],
+  for (const [entityId, expected, statements] of [
+    [task.entityId, { entityType: "task", title: "Ship", statusName: "Not started" }, 2],
+    [project.entityId, { entityType: "project", title: "Launch", statusName: null }, 1],
   ] as const) {
     queries.length = 0;
     expect(await requireContextTarget(context, entityId)).toMatchObject({
@@ -174,7 +175,7 @@ test("work context targets check access once and keep the work fields", async ()
       accessEntityId: project.entityId,
       level: "view",
     });
-    expect(queries).toHaveLength(2);
+    expect(queries).toHaveLength(statements);
   }
   expect(await rejection(requireContextTarget(context, task.entityId, "edit"))).toBeInstanceOf(
     AccessDeniedError,

@@ -3,6 +3,7 @@ import type {
   InteractionTimeline,
   InteractionWrite,
   InteractionDirectory,
+  InteractionProfileType,
 } from "@substrate/contracts/context/interactions";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -15,7 +16,7 @@ export function createContactInteractionsService(deps: { publish: CommittedPubli
       serviceResult(() => scope.repositories.contactInteractions.workspaceDirectory(input)),
     record: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contactInteractions.workspaceRecord(id)),
-    profile: (scope: WorkspaceScope, id: string, type: "person" | "account") =>
+    profile: (scope: WorkspaceScope, id: string, type: InteractionProfileType) =>
       serviceResult(() => scope.repositories.contactInteractions.workspaceProfile(id, type)),
     activity: (scope: WorkspaceScope, input: InteractionPeriod) =>
       serviceResult(() => scope.repositories.contactInteractions.workspaceActivity(input)),

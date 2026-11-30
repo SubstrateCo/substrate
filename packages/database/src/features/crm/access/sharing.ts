@@ -1,15 +1,13 @@
+import { requireUnarchived } from "../../../core/entities/archive";
 import { changePermission } from "../../../core/permissions/repository";
 import type { RepositoryContext, PermissionLevel } from "../../../core/repository-context";
-import { recordActivity } from "../../activity/record-activity";
-import { requireUnarchivedRecord } from "./record-access";
+import { recordActivity } from "../../activity/activity";
 
 export function crmSharing(context: RepositoryContext) {
   async function change(entityId: string, actorEntityId: string, level?: PermissionLevel) {
     return context.transaction(async (ctx) => {
-      const access = await ctx.requireStructuralAccess(entityId, "owner", {
-        type: ["account", "deal"],
-      });
-      await requireUnarchivedRecord(ctx, access.entity);
+      const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "deal" });
+      requireUnarchived(access.entity);
       await changePermission(
         ctx,
         access,

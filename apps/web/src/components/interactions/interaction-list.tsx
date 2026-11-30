@@ -1,4 +1,4 @@
-import { ContactProfileLink, InteractionRecordLink } from "./interaction-link";
+import { InteractionRecordLink } from "./interaction-link";
 import { InteractionRow } from "./interaction-row";
 import {
   emptySources,
@@ -7,6 +7,7 @@ import {
   type InteractionRow as Row,
   type InteractionSources,
 } from "./interaction-types";
+import { ParticipantLinks } from "./participant-links";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { Tag } from "@/components/feedback/tag";
 
@@ -30,12 +31,10 @@ export function InteractionList({
             kind={row.kind}
             occurredAt={row.occurredAt}
             contact={
-              <ContactProfileLink
-                contactEntityId={row.contactEntityId}
+              <ParticipantLinks
+                participants={row.participants}
                 className="underline-offset-4 hover:underline"
-              >
-                {row.contactName}
-              </ContactProfileLink>
+              />
             }
             summary={
               <InteractionRecordLink

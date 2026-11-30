@@ -7,14 +7,13 @@ import {
 } from "@substrate/contracts/contacts/input";
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 
-import { enabledApps } from "../../core/apps/access";
 import { contactInteractionRepository } from "../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
 import { contactApplicationRepository } from "../contacts/repository";
 import { contextContactInteractionRepository } from "../context/interactions/contact-interactions";
-import { presentInteractions } from "../crm/activity/actor-views";
+import { presentInteractions } from "../context/interactions/present";
 import { createCrmFromMessageInContext } from "../crm/from-message";
 import { crmRepository } from "../crm/repository";
 import { linkSummary } from "./links";
@@ -50,7 +49,7 @@ export const contactExtras = z.object(
     email: true,
     phone: true,
     phoneCountryCode: true,
-    accountEntityId: true,
+    companyEntityId: true,
     title: true,
   }).shape,
 );
@@ -63,16 +62,12 @@ function isDetailChange(change: ContactWrite): change is ContactWrite & DetailCh
   return contactDetailActions.some((action) => action === change.action);
 }
 
-const accountsNeedCrm =
-  "Accounts need the CRM app, which is off in this workspace. Leave accountEntityId and title out.";
-
 export function mcpContactTools(context: RepositoryContext, identity: SessionIdentity) {
   const contacts = contactApplicationRepository(context);
   const interactions = contextContactInteractionRepository(context);
-  const crmEnabled = async () => (await enabledApps(context)).includes("crm");
   const addContactDetails = async (
     contactEntityId: string,
-    { email, phone, phoneCountryCode, accountEntityId, title }: z.output<typeof contactExtras>,
+    { email, phone, phoneCountryCode, companyEntityId, title }: z.output<typeof contactExtras>,
   ) => {
     const detail = { organizationId: context.scope.organizationId, isPrimary: true };
     if (email)
@@ -92,10 +87,10 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         value: phone,
         countryCode: phoneCountryCode,
       });
-    if (accountEntityId)
-      await crmRepository(context).setAffiliation({
+    if (companyEntityId)
+      await contacts.setAffiliation({
         contactEntityId,
-        accountEntityId,
+        companyEntityId,
         title: title ?? "",
         isPrimary: true,
       });
@@ -112,7 +107,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         (await contacts.listContacts({ ...input, afterEntityId: last, limit: 1 })).length > 0;
       return { items: rows, nextAfterEntityId: more ? last : null };
     },
-    async get(input: McpInput<"get_contact">) {
+    async get(input: { entityId: string }) {
       const record = await contacts.getContact(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
@@ -121,27 +116,25 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       return { items: rows.map(({ entityId, displayName }) => ({ entityId, displayName })) };
     },
     async create(input: McpInput<"create_contact">) {
-      const { email, phone, phoneCountryCode, accountEntityId, title, ...fields } = input;
+      const { email, phone, phoneCountryCode, companyEntityId, title, ...fields } = input;
       if (phone) requireDialable(phone, phoneCountryCode);
-      if (accountEntityId && !(await crmEnabled())) throw new ValidationError(accountsNeedCrm);
       const created = await contacts.createContact(fields);
       const contactEntityId = created.entityId;
       await addContactDetails(contactEntityId, {
         email,
         phone,
         phoneCountryCode,
-        accountEntityId,
+        companyEntityId,
         title,
       });
-      if (!email && !phone && !accountEntityId) return { record: created };
+      if (!email && !phone && !companyEntityId) return { record: created };
       const { identifiers, affiliations } = await contacts.getContact(contactEntityId);
       return { record: { ...created, identifiers, affiliations } };
     },
     async createFromMessage(input: McpInput<"create_contact_from_message">) {
-      const { email, phone, phoneCountryCode, accountEntityId, title } = input;
+      const { email, phone, phoneCountryCode, companyEntityId, title } = input;
       const { messageId, requestId, associate, consentToContactAudience: _consent } = input;
       if (phone) requireDialable(phone, phoneCountryCode);
-      if (accountEntityId && !(await crmEnabled())) throw new ValidationError(accountsNeedCrm);
       const { entityId } = await createCrmFromMessageInContext(context, identity, {
         organizationId: context.scope.organizationId,
         kind: "contact",
@@ -156,7 +149,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
           notes: input.notes,
         }),
       });
-      await addContactDetails(entityId, { email, phone, phoneCountryCode, accountEntityId, title });
+      await addContactDetails(entityId, { email, phone, phoneCountryCode, companyEntityId, title });
       return { entityId, record: await contacts.getContact(entityId) };
     },
     async update(input: McpInput<"update_contact">) {
@@ -181,7 +174,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       return { record: await contacts.getContact(input.entityId) };
     },
     async listInteractions(input: McpInput<"list_interactions">) {
-      // An account or deal needs the CRM app; the access check refuses it with APP_DISABLED.
+      // A deal needs the CRM app; the access check refuses it with APP_DISABLED.
       const access = await context.requireAccess(input.entityId, "view");
       const { entity } = access;
       const page = async (limit: number, before?: { occurredAt: string; entityId: string }) =>
@@ -225,7 +218,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         timeZone: "UTC",
         allTime: input.from ? undefined : "true",
         contactEntityId: input.contactEntityId,
-        accountEntityId: input.accountEntityId,
+        companyEntityId: input.companyEntityId,
         kind: input.kind,
         origin: input.origin,
         search: input.search,

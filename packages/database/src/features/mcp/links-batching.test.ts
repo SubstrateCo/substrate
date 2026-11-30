@@ -15,17 +15,18 @@ const byTitle = (items: { title: string }[]) =>
 
 test("record link summaries use a fixed number of queries and count only readable records", async () => {
   const a = f.forActor(f.alice);
+  // Projects are shared through grants, so a reader can lose some linked records.
   async function accountWithBuyers(count: number) {
-    const account = await a.crm.createAccount({ name: `Customer ${count}` });
+    const account = await a.projects.create({ name: `Customer ${count}` });
     for (let index = 0; index < count; index++) {
-      const buyer = await a.crm.createAccount({ name: `Buyer ${count}.${index}` });
+      const buyer = await a.projects.create({ name: `Buyer ${count}.${index}` });
       await a.links.create({ entityId: account.entityId, otherEntityId: buyer.entityId });
     }
     return account;
   }
   const one = await accountWithBuyers(1);
   const four = await accountWithBuyers(4);
-  await a.crm.share(four.entityId, f.bob, "view");
+  await a.permissions.grant({ entityId: four.entityId, actorEntityId: f.bob, level: "view" });
   const tracked = recordQueries();
   const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
   await linkSummary(ctx, alice, one.entityId);
@@ -44,20 +45,20 @@ test("record link summaries use a fixed number of queries and count only readabl
 test("thread messages list their readable records with one reference query", async () => {
   const { repos, project, conversation, root, reply } = await contextConversation(f);
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Task" });
-  const account = await repos.crm.createAccount({ name: "Customer" });
+  const account = await repos.companies.createCompany({ name: "Customer" });
   const contact = await repos.contacts.createContact({ displayName: "Buyer" });
   const session = await f.forSession("alice");
   for (const id of [project.entityId, task.entityId, account.entityId, contact.entityId])
     await session.context.attach(reply.id, id);
   await session.context.attach(root.id, project.entityId);
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-  const hidden = await f.forActor(f.bob).crm.createAccount({ name: "Hidden" });
+  const hidden = await f.forActor(f.bob).projects.create({ name: "Hidden" });
   await f.db.insert(messageEntityReferences).values({
     organizationId: f.orgA,
     conversationId: conversation.id,
     messageId: reply.id,
     entityId: hidden.entityId,
-    entityType: "account",
+    entityType: "project",
     purpose: "association",
     createdByActorEntityId: f.bob,
   });

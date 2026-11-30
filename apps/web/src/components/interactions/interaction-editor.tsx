@@ -3,8 +3,8 @@ import type { InteractionKind } from "@substrate/contracts/context/interactions"
 import { useState, type ReactNode } from "react";
 
 import { interactionTypes } from "./interaction-types";
-import { formText } from "@/components/crm/form-text";
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { formText } from "@/components/forms/form-text";
 import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
 
@@ -32,7 +32,7 @@ export function InteractionEditor({
   return (
     <FormDialog
       title="New interaction"
-      description="Record a past customer touch. This summary is visible to people who can read this contact."
+      description="Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary."
       saveLabel="Create interaction"
       nativeValidation
       disabled={!canSubmit}

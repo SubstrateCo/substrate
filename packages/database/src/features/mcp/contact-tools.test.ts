@@ -1,8 +1,8 @@
 import { organizationApps } from "../../core/apps/schema";
-import { AppDisabledError, ValidationError } from "../../errors";
+import { ValidationError } from "../../errors";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
-import { mcpFixture } from "../../testing/mcp";
+import { detail, mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
 import { messageEntityReferences } from "../context/schema";
@@ -28,7 +28,7 @@ async function tools() {
       (
         await call("create_interaction", {
           requestId: crypto.randomUUID(),
-          contactEntityId,
+          participants: [contactEntityId],
           kind: "call",
           occurredAt: "2026-11-02T10:00:00.000Z",
           endedAt: "2026-11-02T10:30:00.000Z",
@@ -45,10 +45,10 @@ async function tools() {
   return { ...fixture, call, contact, interaction, crmOff };
 }
 
-test("contacts and interactions work without the CRM app, and accounts say why they do not", async () => {
+test("contacts, companies and interactions work without the CRM app", async () => {
   const { call, contact, interaction, crmOff } = await tools();
   const northwind = (
-    await call("create_crm_account", { requestId: crypto.randomUUID(), name: "Northwind" })
+    await call("create_company", { requestId: crypto.randomUUID(), name: "Northwind" })
   ).record.entityId;
   await crmOff();
 
@@ -60,30 +60,30 @@ test("contacts and interactions work without the CRM app, and accounts say why t
   expect((await call("list_interactions", { entityId: ada })).items).toMatchObject([
     { entityId: intro, summary: "Intro call" },
   ]);
-  expect((await call("get_contact", { entityId: ada })).record).toMatchObject({
+  expect(detail("contact", await call("get_record", { recordId: ada })).record).toMatchObject({
     profile: { displayName: "Ada Park" },
     archivedAt: null,
   });
 
-  const withAccount = await rejection(
-    call("create_contact", {
-      requestId: crypto.randomUUID(),
-      displayName: "Cy",
-      accountEntityId: northwind,
-    }),
-  );
-  expect(withAccount).toBeInstanceOf(ValidationError);
-  expect(withAccount.message).toContain("Leave accountEntityId and title out.");
-  expect((await call("list_contacts", { search: "Cy" })).items).toEqual([]);
-  expect(await rejection(call("list_interactions", { entityId: northwind }))).toBeInstanceOf(
-    AppDisabledError,
-  );
+  const withCompany = await call("create_contact", {
+    requestId: crypto.randomUUID(),
+    displayName: "Cy",
+    companyEntityId: northwind,
+    title: "Buyer",
+  });
+  expect(withCompany.record).toMatchObject({
+    affiliations: [{ affiliation: { companyEntityId: northwind, title: "Buyer" } }],
+  });
+  const cyIntro = await interaction(String(withCompany.record.entityId));
+  expect((await call("list_interactions", { entityId: northwind })).items).toMatchObject([
+    { entityId: cyIntro },
+  ]);
   expect(
-    (await call("list_activity", { entityId: ada })).items.map((item) => item.action),
+    (await call("list_activity", { recordId: ada })).items.map((item) => item.action),
   ).toContain("created");
-  expect(await rejection(call("list_activity", { entityId: northwind }))).toBeInstanceOf(
-    AppDisabledError,
-  );
+  expect(
+    (await call("list_activity", { recordId: northwind })).items.map((item) => item.action),
+  ).toContain("created");
 });
 
 test("a contact created from a message keeps its source and details while CRM is off", async () => {
@@ -157,7 +157,7 @@ test("a published interaction keeps its kind and times; only its summary changes
   const { repos, reply } = await contextConversation(f);
   const buyer = await repos.contacts.create({ displayName: "Buyer" });
   const published = await call("publish_interaction", {
-    contactEntityId: buyer.entityId,
+    participants: [buyer.entityId],
     messageId: reply.id,
     kind: "message",
     occurredAt: "2026-11-12T10:00:00Z",

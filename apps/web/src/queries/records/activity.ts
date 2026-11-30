@@ -1,18 +1,18 @@
-import type { RecordActivityCursor } from "@substrate/contracts/activity";
+import type { ActivityCursor } from "@substrate/contracts/activity";
 
 import { infiniteQueryOptions } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { getRecordActivity } from "@/api/records/activity";
+import { getActivity } from "@/api/records/activity";
 
-export const recordActivityOptions = (organizationId: string, entityId: string, contact = false) =>
-  // oxlint-disable-next-line @tanstack/query/exhaustive-deps -- The entity ID decides the record kind; contact only picks its endpoint, so both share one cache entry.
+/** Any record's activity, newest first, a page at a time. */
+export const recordActivityOptions = (organizationId: string, entityId: string) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.recordActivity(organizationId, entityId),
+    queryKey: queryKeys.activity(organizationId, entityId),
     // SAFETY: The first page has no cursor. Later pages use the server's timestamp and ID pair.
-    initialPageParam: null as RecordActivityCursor | null,
+    initialPageParam: null as ActivityCursor | null,
     queryFn: ({ signal, pageParam }) =>
-      getRecordActivity({ data: { organizationId, entityId, contact, before: pageParam }, signal }),
+      getActivity({ data: { organizationId, entityId, before: pageParam }, signal }),
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     retry: false,
   });

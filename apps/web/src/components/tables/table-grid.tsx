@@ -6,7 +6,7 @@ import { EditableCell, type SaveCell } from "./editable-cell";
 import type { DataRow, TableActor } from "./types";
 import { RowAction } from "@/components/layout/row-actions";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/table";
-import { PanelRightOpen, Table2, Trash2 } from "lucide-react";
+import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
 
 const helper = createAppColumnHelper<DataRow>();
 type GridEditing = {
@@ -37,13 +37,25 @@ function TypedValueCell({ row, column }: { row: { original: DataRow }; column: {
     />
   );
 }
-function gridColumns(columns: TableColumn[]) {
+function PrimaryHeader({ name }: { name: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <Heading1 aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="truncate">{name}</span>
+      <span className="sr-only">(row title)</span>
+    </span>
+  );
+}
+function gridColumns(columns: TableColumn[], primaryColumnId: string | null) {
   return helper.columns(
     columns.map((column) =>
       helper.accessor((row) => row.values[column.id], {
         id: column.id,
-        header: column.name,
+        header:
+          column.id === primaryColumnId ? () => <PrimaryHeader name={column.name} /> : column.name,
         meta: { width: "w-56", align: column.type === "number" ? "end" : "start" },
+        // The server does not sort record cells.
+        enableSorting: column.type !== "record",
         cell: TypedValueCell,
       }),
     ),
@@ -52,6 +64,7 @@ function gridColumns(columns: TableColumn[]) {
 
 export function TableGrid({
   columns,
+  primaryColumnId,
   rows,
   actors,
   schemaVersion,
@@ -66,6 +79,8 @@ export function TableGrid({
   pagination,
 }: {
   columns: TableColumn[];
+  /** The column whose cells title the rows; its header is marked. */
+  primaryColumnId: string | null;
   rows: DataRow[];
   actors: TableActor[];
   schemaVersion: number;
@@ -79,7 +94,10 @@ export function TableGrid({
   onRetry: () => void;
   pagination: AppTablePagination;
 }) {
-  const definitions = useMemo(() => gridColumns(columns), [columns]);
+  const definitions = useMemo(
+    () => gridColumns(columns, primaryColumnId),
+    [columns, primaryColumnId],
+  );
   return (
     <GridContext value={{ columns, actors, schemaVersion, editable, onSave }}>
       <AppTable

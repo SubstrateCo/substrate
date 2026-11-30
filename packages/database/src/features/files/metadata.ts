@@ -1,7 +1,7 @@
 import type { DatabaseExecutor } from "../../core/executor";
 import { storedFiles } from "../../core/storage/schema";
 import { messagingMessages } from "../messaging/schema";
-import { messageAttachments, taskAttachments } from "./schema";
+import { entityAttachments, messageAttachments } from "./schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 const fileMetadata = {
@@ -66,11 +66,46 @@ export async function insertMessageAttachments(
     .innerJoin(storedFiles, eq(storedFiles.id, inserted.fileId))
     .orderBy(asc(inserted.position));
 }
-export async function taskAttachmentMetadata(db: DatabaseExecutor, taskEntityId: string) {
+/**
+ * Attaches published files to a record from `position` on. A file already on the record stays
+ * where it is. The caller checks edit access and publishes the files.
+ */
+export function insertRecordAttachments(
+  db: DatabaseExecutor,
+  record: { organizationId: string; entityId: string; addedByActorEntityId: string },
+  fileIds: string[],
+  position = 0,
+) {
+  if (!fileIds.length) return Promise.resolve([]);
   return db
-    .select({ id: taskAttachments.id, position: taskAttachments.position, ...fileMetadata })
-    .from(taskAttachments)
-    .innerJoin(storedFiles, eq(storedFiles.id, taskAttachments.fileId))
-    .where(eq(taskAttachments.taskEntityId, taskEntityId))
-    .orderBy(asc(taskAttachments.position));
+    .insert(entityAttachments)
+    .values(
+      fileIds.map((fileId, index) => ({
+        ...record,
+        fileOrganizationId: record.organizationId,
+        fileId,
+        position: position + index,
+      })),
+    )
+    .onConflictDoNothing({ target: [entityAttachments.entityId, entityAttachments.fileId] })
+    .returning({ id: entityAttachments.id, fileId: entityAttachments.fileId });
+}
+
+/** A record's files in their order. The caller authorizes the record. */
+export async function recordAttachmentMetadata(
+  db: DatabaseExecutor,
+  organizationId: string,
+  entityId: string,
+) {
+  return db
+    .select({ id: entityAttachments.id, position: entityAttachments.position, ...fileMetadata })
+    .from(entityAttachments)
+    .innerJoin(storedFiles, eq(storedFiles.id, entityAttachments.fileId))
+    .where(
+      and(
+        eq(entityAttachments.organizationId, organizationId),
+        eq(entityAttachments.entityId, entityId),
+      ),
+    )
+    .orderBy(asc(entityAttachments.position));
 }

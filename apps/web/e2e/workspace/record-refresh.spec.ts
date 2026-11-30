@@ -4,7 +4,14 @@ import type { Actor } from "../test-support/fixtures";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
-type Kind = "accounts" | "deals" | "contacts";
+type Kind = "companies" | "deals" | "contacts";
+
+const detailPaths = {
+  contacts: "/api/v1/contacts/record",
+  companies: "/api/v1/contacts/company",
+  deals: "/api/v1/crm/deal",
+} as const;
+const listPaths = { companies: "/api/v1/contacts/companies", deals: "/api/v1/crm/deals" } as const;
 
 async function record(actor: Actor, kind: Kind) {
   const name = `Private ${kind} refresh`;
@@ -30,8 +37,8 @@ async function record(actor: Actor, kind: Kind) {
         ),
     };
   }
-  if (kind === "accounts") {
-    const created = await createCrm(actor, { action: "createAccount", name, summary });
+  if (kind === "companies") {
+    const created = await createCrm(actor, { action: "createCompany", name, summary });
     return {
       ...created,
       name,
@@ -39,7 +46,7 @@ async function record(actor: Actor, kind: Kind) {
       refresh: async () =>
         result(
           await writeCrm(actor, {
-            action: "updateAccount",
+            action: "updateCompany",
             entityId: created.entityId,
             name,
             summary,
@@ -49,14 +56,14 @@ async function record(actor: Actor, kind: Kind) {
   }
   const stages = await result<{ id: string }[]>(await readCrm(actor, "pipeline"));
   const customer = await createCrm(actor, {
-    action: "createAccount",
+    action: "createCompany",
     name: "Refresh deal customer",
   });
   const fields = {
     title: name,
     summary,
     stageId: stages[0]!.id,
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
   };
   const created = await createCrm(actor, { action: "createDeal", ...fields });
   let version = 1;
@@ -100,7 +107,7 @@ async function failReads(page: Page, pathname: string) {
   };
 }
 
-for (const kind of ["accounts", "deals", "contacts"] as const) {
+for (const kind of ["companies", "deals", "contacts"] as const) {
   test(`${kind} detail retries initial and cached failures, then clears data on access loss`, async ({
     account,
     client,
@@ -108,27 +115,19 @@ for (const kind of ["accounts", "deals", "contacts"] as const) {
     const saved = await record(account, kind);
     const user = await client(account);
     const { page } = user;
-    const setStatus = await failReads(
-      user.page,
-      kind === "contacts"
-        ? "/api/v1/contacts/record"
-        : `/api/v1/crm/${kind === "accounts" ? "account" : "deal"}`,
-    );
+    const setStatus = await failReads(user.page, detailPaths[kind]);
     const search = new URLSearchParams({
       workspaceId: account.organizationId,
       recordId: saved.entityId,
     });
-    if (kind !== "contacts") search.set("section", kind);
+    search.set("section", kind === "contacts" ? "people" : kind);
     const since = user.events.length;
-    await user.page.goto(`${kind === "contacts" ? "/contacts" : "/crm"}?${search}`);
-    const detail =
-      kind === "accounts"
-        ? user.page
-        : user.page.getByRole("dialog", {
-            name: kind === "contacts" ? "Contact" : "Deal",
-            exact: true,
-          });
-    const failure = kind === "contacts" ? "Couldn’t load contact" : "Couldn’t load CRM";
+    await user.page.goto(`${kind === "deals" ? "/crm" : "/contacts"}?${search}`);
+    const detail = user.page.getByRole("dialog", {
+      name: { contacts: "Contact", companies: "Company", deals: "Deal" }[kind],
+      exact: true,
+    });
+    const failure = `Couldn’t load ${{ contacts: "contact", companies: "company", deals: "records" }[kind]}`;
     await expect(detail.getByText(failure, { exact: true })).toBeVisible();
     await expect(detail.getByText(saved.name, { exact: true })).toHaveCount(0);
     setStatus(200);
@@ -160,7 +159,7 @@ for (const kind of ["accounts", "deals", "contacts"] as const) {
   });
 }
 
-for (const kind of ["accounts", "deals"] as const) {
+for (const kind of ["companies", "deals"] as const) {
   test(`${kind} collection retries initial and cached failures, then clears rows on access loss`, async ({
     account,
     client,
@@ -168,13 +167,13 @@ for (const kind of ["accounts", "deals"] as const) {
     const saved = await record(account, kind);
     const user = await client(account);
     const { page } = user;
-    const setStatus = await failReads(page, `/api/v1/crm/${kind}`);
+    const setStatus = await failReads(page, listPaths[kind]);
     const search = new URLSearchParams({
       workspaceId: account.organizationId,
       section: kind,
     });
     const since = user.events.length;
-    await page.goto(`/crm?${search}`);
+    await page.goto(`${kind === "deals" ? "/crm" : "/contacts"}?${search}`);
     await expect(page.getByText(`Couldn’t load ${kind}`, { exact: true })).toBeVisible();
     // The phone card list stays in the page beside the table, so count only what is shown.
     const name = page.getByText(saved.name, { exact: true }).filter({ visible: true });

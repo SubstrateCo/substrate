@@ -1,25 +1,25 @@
+import type { JsonValue } from "@substrate/contracts/json";
+
 import { actors } from "../actors/schema";
 import { entities } from "../entities/schema";
 import { organization } from "../organizations/schema";
-import { foreignKey, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  foreignKey,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
-export const requestOperations = [
-  "account",
-  "deal",
-  "deal_transition",
-  "crm_from_message",
-  "crm_follow_up",
-  "task_from_message",
-  "create_table",
-  "update_table",
-  "mutate_table_rows",
-  "table_access",
-  "create_interface",
-  "update_interface",
-  "interface_access",
-] as const;
-export type RequestOperation = (typeof requestOperations)[number];
-
+/**
+ * The request ledger: one row for each write that a retry with the same request ID must not
+ * repeat. An agent tool call records under its tool name and stores its result; a domain write
+ * records under an operation from `requestOperations` and stores the record it wrote. One agent
+ * call has one row: the tool layer owns it (`core/requests/once.ts`).
+ */
 export const idempotentRequests = pgTable(
   "idempotent_requests",
   {
@@ -27,10 +27,17 @@ export const idempotentRequests = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     actorEntityId: uuid("actor_entity_id").notNull(),
-    operation: text("operation").$type<RequestOperation>().notNull(),
+    /** A domain operation from `requestOperations`, or the name of an agent tool. */
+    operation: text("operation").notNull(),
     requestId: uuid("request_id").notNull(),
+    /** Hex SHA-256 of the canonical JSON of the request's input. */
     fingerprint: text("fingerprint").notNull(),
     entityId: uuid("entity_id"),
+    /** A tool call's output, or the proposal the call waits on. Null for a domain write. */
+    result: jsonb("result").$type<JsonValue>(),
+    /** The agent turn and attempt of a tool call. Core does not reference agent work. */
+    turnId: uuid("turn_id"),
+    attempt: integer("attempt"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [

@@ -44,17 +44,17 @@ async function expectSkeletonCells(table: Locator) {
   }
 }
 
-test("accounts keep their table layout while the initial list loads", async ({
+test("companies keep their table layout while the initial list loads", async ({
   account,
   client,
 }) => {
-  await createCrm(account, { action: "createAccount", name: "Skeleton customer" });
+  await createCrm(account, { action: "createCompany", name: "Skeleton customer" });
   const user = await client(account);
-  const held = await holdResponse(user.page, "**/api/v1/crm/accounts?**");
+  const held = await holdResponse(user.page, "**/api/v1/contacts/companies?**");
   try {
-    await user.page.goto(`/crm?workspaceId=${account.organizationId}&section=accounts`);
+    await user.page.goto(`/contacts?workspaceId=${account.organizationId}&section=companies`);
     await held.ready;
-    const table = user.page.getByRole("table", { name: "accounts" });
+    const table = user.page.getByRole("table", { name: "companies" });
     await expect(table).toBeVisible();
     await expectSkeletonCells(table);
     await expect(table.getByRole("columnheader").getByRole("button")).toHaveCount(0);

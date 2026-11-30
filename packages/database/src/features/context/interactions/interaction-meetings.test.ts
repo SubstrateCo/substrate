@@ -43,9 +43,10 @@ test("the calendar owner opens a meeting interaction and sees the meeting as a r
       entityId: meeting,
       entityType: "calendar_event",
       title: "Quarterly review",
-      relation: "Related record",
-      projectEntityId: null,
-      contactEntityId: null,
+      relation: "created_from",
+      direction: "outgoing",
+      archived: false,
+      location: expect.any(String),
     },
   ]);
 });
@@ -75,11 +76,14 @@ test("the owner sees no meeting link while the calendar app is disabled", async 
   expect(record.links).toEqual([]);
 });
 
-test("agent link summaries on a meeting interaction leave out the meeting", async () => {
+test("agent link summaries on a meeting interaction name the meeting it came from", async () => {
   const { interaction } = await recordedMeeting();
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const linked = await linkSummary(ctx, { userId: "alice", organizationId: f.orgA }, interaction);
-  expect(linked).toMatchObject({ records: [], recordCount: 0 });
+  expect(linked).toMatchObject({
+    records: [{ type: "calendar_event", relation: "created_from", direction: "outgoing" }],
+    recordCount: 1,
+  });
 });
 
 test("source calendar filters summaries, timelines and directories without exposing private sources", async () => {
@@ -149,7 +153,7 @@ test("several source calendars can be included, and an excluded calendar keeps o
   const owner = f.forActor(f.alice);
   const contact = await owner.contacts.create({ displayName: "Caller" });
   const manual = await owner.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-21T12:00:00Z"),
     summary: "Phone call",
@@ -200,7 +204,7 @@ test("Anyone includes agent logs, but selected calendars require a matching cale
   const owner = f.forActor(f.alice);
   const contact = await owner.contacts.create({ displayName: "Agent's contact" });
   const logged = await f.forActor(agent.actorId).contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-21T12:00:00Z"),
     summary: "Call logged by an agent",

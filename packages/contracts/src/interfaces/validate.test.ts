@@ -41,11 +41,11 @@ describe("interface definitions", () => {
       scripts: {
         load: `const calendars = await substrate.list_calendars({})
 const events = await substrate.list_calendar_events({ from: "2026-01-01T00:00:00Z", until: "2026-01-08T00:00:00Z" })
-const event = await substrate.get_calendar_event({ eventId: "${tableId}" })
+const event = (await substrate.get_record({ recordId: "${tableId}" })).detail
 const tables = await substrate.list_tables({})
-const table = await substrate.get_table({ tableId: "${tableId}" })
+const table = (await substrate.get_record({ recordId: "${tableId}" })).detail
 const rows = await substrate.query_table_rows({ tableId: "${tableId}" })
-const row = await substrate.get_table_row({ tableId: "${tableId}", rowId: "${tableId}" })
+const row = (await substrate.get_record({ recordId: "${tableId}" })).detail
 return { calendars, events, event, tables, table, rows, row }`,
         actions: {
           reload: `await substrate.mutate_table_rows({ requestId: crypto.randomUUID(), tableId: "${tableId}", expectedSchemaVersion: 1, mutations: [] })`,

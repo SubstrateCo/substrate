@@ -1,10 +1,10 @@
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { agentRequests, agentWorkItems, member, taskActivity } from "../../schema";
+import { agentRequests, agentWorkItems, member, entityActivity } from "../../schema";
 import { ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
-import { mcpFixture } from "../../testing/mcp";
+import { detail, mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
 import { expect, test } from "bun:test";
@@ -67,7 +67,7 @@ test("project reads show the archived state, the caller's level and direct membe
   const archived = await f.forActor(f.alice).projects.create({ name: "Old" });
   await f.forActor(f.alice).projects.archive(archived.entityId);
 
-  expect(await call("get_project", { projectId: shared.entityId })).toMatchObject({
+  expect(detail("project", await call("get_record", { recordId: shared.entityId }))).toMatchObject({
     archived: false,
     yourLevel: "view",
     members: expect.arrayContaining([
@@ -86,7 +86,9 @@ test("project reads show the archived state, the caller's level and direct membe
     ["Bob's", false],
     ["Old", true],
   ]);
-  expect(await call("get_project", { projectId: archived.entityId })).toMatchObject({
+  expect(
+    detail("project", await call("get_record", { recordId: archived.entityId })),
+  ).toMatchObject({
     archived: true,
   });
   for (const projectId of [archived.entityId, shared.entityId])
@@ -125,12 +127,14 @@ test("move_task moves a task with its subtasks to another project and under a ne
     parent: { id: parent.entityId },
     subtaskCount: 1,
   });
-  expect((await call("get_task", { taskId: subtask.entityId })).project.id).toBe(to.entityId);
+  expect(detail("task", await call("get_record", { recordId: subtask.entityId })).project.id).toBe(
+    to.entityId,
+  );
   const moves = await f.db
     .select()
-    .from(taskActivity)
-    .where(eq(taskActivity.taskEntityId, task.entityId));
-  expect(moves.find((row) => row.action === "Project changed")?.actorEntityId).toBe(agent.actorId);
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, task.entityId));
+  expect(moves.find((row) => row.action === "project_changed")?.actorEntityId).toBe(agent.actorId);
 
   expect(
     await rejection(
@@ -178,7 +182,9 @@ test("move_task needs edit access on the destination and an active destination",
     );
   expect(await move(readOnly.entityId)).toBeInstanceOf(AccessDeniedError);
   expect(await move(archived.entityId)).toBeInstanceOf(ValidationError);
-  expect((await call("get_task", { taskId: task.entityId })).project.id).toBe(own.entityId);
+  expect(detail("task", await call("get_record", { recordId: task.entityId })).project.id).toBe(
+    own.entityId,
+  );
 });
 
 const requestId = () => crypto.randomUUID();
@@ -197,14 +203,16 @@ test("delete_task waits for the owner: nothing is deleted until approval, then t
   const proposalId = await pending("delete_task", input);
   expect(await pending("delete_task", input)).toBe(proposalId);
   expect(await f.db.select().from(agentRequests)).toHaveLength(1);
-  expect((await call("get_task", { taskId: task.entityId })).id).toBe(task.entityId);
+  expect(detail("task", await call("get_record", { recordId: task.entityId })).id).toBe(
+    task.entityId,
+  );
   expect(await approve(proposalId)).toEqual({
     status: "executed",
-    receipt: { kind: "deleted", entityType: "task", id: task.entityId },
+    receipt: { kind: "record", entityType: "task", entityId: task.entityId, deleted: true },
     result: { deleted: true, taskId: task.entityId },
   });
   for (const id of [task.entityId, subtask.entityId])
-    expect(await rejection(call("get_task", { taskId: id }))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(call("get_record", { recordId: id }))).toBeInstanceOf(AccessDeniedError);
   const wakes = await f.db
     .select()
     .from(agentWorkItems)
@@ -224,7 +232,9 @@ test("a declined deletion runs nothing", async () => {
     taskId: task.entityId,
   });
   expect((await work.declineProposal(proposalId)).result.outcome).toEqual({ status: "declined" });
-  expect((await call("get_task", { taskId: task.entityId })).id).toBe(task.entityId);
+  expect(detail("task", await call("get_record", { recordId: task.entityId })).id).toBe(
+    task.entityId,
+  );
 });
 
 test("a project is archived, restored, archived again and deleted on approval", async () => {
@@ -236,12 +246,12 @@ test("a project is archived, restored, archived again and deleted on approval", 
   expect(await call("restore_project", input())).toMatchObject({ archived: false });
   await call("archive_project", input());
   const proposalId = await pending("delete_project", input());
-  expect((await call("get_project", { projectId: project.entityId })).archived).toBe(true);
+  expect((await call("get_record", { recordId: project.entityId })).archived).toBe(true);
   expect(await approve(proposalId)).toMatchObject({
     status: "executed",
-    receipt: { kind: "deleted", entityType: "project", id: project.entityId },
+    receipt: { kind: "record", entityType: "project", entityId: project.entityId, deleted: true },
   });
-  expect(await rejection(call("get_project", { projectId: project.entityId }))).toBeInstanceOf(
+  expect(await rejection(call("get_record", { recordId: project.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
 });

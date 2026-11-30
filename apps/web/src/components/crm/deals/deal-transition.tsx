@@ -2,11 +2,11 @@ import type { DealOutcome } from "@substrate/contracts/crm/input";
 
 import { useState } from "react";
 
-import { outcomeOptions } from "../crm-types";
-import { formText } from "../form-text";
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { formText } from "@/components/forms/form-text";
 import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
+import { outcomeOptions } from "@/components/records/record-kinds";
 
 export function DealTransition({
   stageId: initialStageId,

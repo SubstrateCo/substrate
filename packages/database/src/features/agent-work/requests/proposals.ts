@@ -1,4 +1,5 @@
 import {
+  fieldValues,
   mcpCall,
   mcpTools,
   toolApps,
@@ -16,6 +17,7 @@ import {
   type ProposalTargetBasis,
 } from "@substrate/contracts/agent-work";
 import { isOptionalApp } from "@substrate/contracts/apps";
+import type { EntityType } from "@substrate/contracts/records";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { deletableAuthors, requireInteraction } from "../../../core/contacts/access";
@@ -25,11 +27,11 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { serverToolHandlers } from "../../mcp/handlers";
+import { requireProposalTargets } from "../../mcp/targets";
 import { requireMessage } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
-import { tasks } from "../../tasks/tasks.schema";
 import { requirePlace } from "../place";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -130,6 +132,12 @@ async function precheck(
   input: ActionInput,
 ) {
   const requestId = crypto.randomUUID();
+  const parsed = parseInput(tool, input, requestId);
+  // A tool that always waits for the owner fails early on missing access. Any other proposed
+  // call is checked by its own handler when it runs, as a direct call would be.
+  const definition: ToolDefinition = mcpTools[tool];
+  if (definition.approval === "owner") await requireProposalTargets(ctx, identity, tool, parsed);
+  // Rules that the targets metadata cannot state.
   if (tool === "reply") {
     const reply = mcpTools.reply.input.parse({ ...input, requestId });
     if (!reply.to) throw new ValidationError("Reply to the turn's own place without approval.");
@@ -137,12 +145,8 @@ async function precheck(
       throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
     messageReferences(reply.body);
     await requirePlace(ctx.db, identity, reply.to);
-  } else if (tool === "delete_task") {
-    const { taskId } = mcpTools.delete_task.input.parse({ ...input, requestId });
-    await ctx.requireAccess(taskId, "edit", { type: "task" });
   } else if (tool === "delete_project") {
     const { projectId } = mcpTools.delete_project.input.parse({ ...input, requestId });
-    await ctx.requireAccess(projectId, "owner", { type: "project" });
     if (!(await projectRepository(ctx).get(projectId)).archivedAt)
       throw new ValidationError("Archive the project first.");
   } else if (tool === "delete_interaction") {
@@ -151,17 +155,11 @@ async function precheck(
     const author = interaction.createdByActorEntityId;
     if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
   } else if (tool === "delete_table_rows") {
+    // Each row must belong to the named table.
     const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
-    await ctx.requireAccess(value.tableId, "edit", { type: "table" });
     for (const mutation of value.mutations)
       await tablesRepository(ctx).getRow(value.tableId, mutation.rowId);
-  } else if (tool === "share_table") {
-    const value = mcpTools.share_table.input.parse({ ...input, requestId });
-    await ctx.requireAccess(value.tableId, "owner", { type: "table" });
-  } else if (tool === "share_interface") {
-    const value = mcpTools.share_interface.input.parse({ ...input, requestId });
-    await ctx.requireAccess(value.interfaceId, "owner", { type: "interface" });
-  } else parseInput(tool, input, requestId);
+  }
 }
 export async function checkProposalAccess(
   ctx: RepositoryContext,
@@ -223,40 +221,39 @@ async function bindTargets(ctx: RepositoryContext, basis: ProposalTargetBasis) {
     await bindConversation(ctx, id, audience);
 }
 
-const deletions = new Map<
-  ServerToolName,
-  [Extract<Receipt, { kind: "deleted" }>["entityType"], "taskId" | "projectId" | "entityId"]
->([
-  ["delete_task", ["task", "taskId"]],
-  ["delete_project", ["project", "projectId"]],
-  ["delete_interaction", ["contact_interaction", "entityId"]],
-]);
+const deletedResult = z.object({ deleted: z.literal(true) });
 
-const optionalId = z.uuid().optional().catch(undefined);
-const outputRecord = z.object({
-  record: z.object({ entityId: optionalId }).optional().catch(undefined),
-  entityId: optionalId,
-  id: optionalId,
-});
-const inputRecord = z.object({
-  entityId: optionalId,
-  taskId: optionalId,
-  projectId: optionalId,
-  contactEntityId: optionalId,
-});
+/** The record of a receipt. A deleted record that is gone takes the tool's declared type. */
+async function recordReceipt(
+  ctx: RepositoryContext,
+  entityId: string,
+  declared: EntityType | readonly EntityType[] | undefined,
+  deleted: boolean,
+): Promise<Receipt | undefined> {
+  const [record] = await ctx.db
+    .select({ entityType: entities.entityType })
+    .from(entities)
+    .where(
+      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
+    );
+  const types = declared === undefined ? [] : [declared].flat();
+  const entityType = record?.entityType ?? (deleted && types.length === 1 ? types[0] : undefined);
+  if (!entityType) return undefined;
+  return deleted
+    ? { kind: "record", entityType, entityId, deleted: true }
+    : { kind: "record", entityType, entityId };
+}
 
+/**
+ * Names what an approved call did: the message it published, the record it created, or the
+ * first record its input names, which it changed or deleted.
+ */
 async function receiptFor(
   ctx: RepositoryContext,
   tool: ServerToolName,
   input: ActionInput,
   output: z.output<ReturnType<typeof z.json>>,
 ): Promise<Receipt> {
-  const deletion = deletions.get(tool);
-  if (deletion) {
-    const [entityType, key] = deletion;
-    const id = optionalId.parse(input[key]);
-    if (id) return { kind: "deleted", entityType, id };
-  }
   const definition: ToolDefinition = mcpTools[tool];
   const message = definition.publishes?.find((entry) => entry.kind === "message");
   if (message) {
@@ -275,32 +272,15 @@ async function receiptFor(
         threadId: posted.data[message.threadId] ?? null,
       };
   }
-  const named = outputRecord.parse(output);
-  const given = inputRecord.parse(input);
-  const id =
-    named.record?.entityId ??
-    named.entityId ??
-    named.id ??
-    given.entityId ??
-    given.taskId ??
-    given.projectId ??
-    given.contactEntityId;
-  if (!id) return { kind: "done", tool };
-  const [record] = await ctx.db
-    .select({ entityType: entities.entityType, projectId: tasks.projectEntityId })
-    .from(entities)
-    .leftJoin(
-      tasks,
-      and(eq(tasks.organizationId, entities.organizationId), eq(tasks.entityId, entities.entityId)),
-    )
-    .where(and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, id)));
-  if (!record) return { kind: "done", tool };
-  const { entityType, projectId } = record;
-  if (entityType === "task" && projectId) return { kind: "task", id, projectId };
-  if (entityType === "project") return { kind: "project", id };
-  if (entityType === "contact") return { kind: "contact", id };
-  if (entityType === "account" || entityType === "deal") return { kind: "crm", entityType, id };
-  return { kind: "done", tool };
+  const { creates } = definition;
+  const created = creates && fieldValues(output, creates.field)[0];
+  if (creates && created)
+    return (await recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
+  const target = definition.targets?.find((entry) => entry.access !== "message");
+  const named = target && fieldValues(input, target.field)[0];
+  if (!target || !named) return { kind: "done", tool };
+  const deleted = deletedResult.safeParse(output).success;
+  return (await recordReceipt(ctx, named, target.type, deleted)) ?? { kind: "done", tool };
 }
 
 export async function runProposalAction(

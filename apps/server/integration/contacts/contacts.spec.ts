@@ -16,7 +16,7 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
   });
   const interaction = await createCrm(owner, {
     action: "createInteraction",
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: "2026-11-12T12:00:00.000Z",
     summary: "Private call summary",

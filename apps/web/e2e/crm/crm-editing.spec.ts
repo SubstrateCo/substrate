@@ -9,11 +9,11 @@ import { expect, type Page } from "@playwright/test";
 test.describe.configure({ timeout: 30_000 });
 
 async function customerDeal(actor: Actor, contactEntityIds: string[] = []) {
-  const customer = await createCrm(actor, { action: "createAccount", name: "Editing customer" });
+  const customer = await createCrm(actor, { action: "createCompany", name: "Editing customer" });
   const stages = await result<{ id: string; name: string }[]>(await readCrm(actor, "pipeline"));
   const fields = {
     title: "Original pursuit",
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     contactEntityIds,
     primaryContactEntityId: null,
     stageId: stages[0]!.id,
@@ -114,7 +114,7 @@ test("editing a title does not turn an unselected participant into the primary c
   });
 });
 
-test("an editor can update a deal with a restricted customer account without removing it", async ({
+test("an editor can update a shared deal without removing its workspace company", async ({
   actors,
   client,
 }) => {
@@ -135,18 +135,18 @@ test("an editor can update a deal with a restricted customer account without rem
   await visit(user, undefined, "/crm", { section: "deals", recordId: deal.entityId });
   await user.page.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = user.page.getByRole("dialog", { name: "Edit deal", exact: true });
-  await expect(editor.getByRole("combobox", { name: "Account", exact: true })).toContainText(
-    "None",
+  await expect(editor.getByRole("combobox", { name: "Company", exact: true })).toContainText(
+    "Editing customer",
   );
-  await editor.getByLabel("Title", { exact: true }).fill("Updated without private customer access");
+  await editor.getByLabel("Title", { exact: true }).fill("Updated shared deal");
   const saved = savedDeal(user.page, "updateDeal");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   expect((await saved).status()).toBe(200);
   expect(
     await result(await readCrm(actors.sender, "deal", { entityId: deal.entityId })),
   ).toMatchObject({
-    deal: { title: "Updated without private customer access" },
-    account: { entityId: customer.entityId },
+    deal: { title: "Updated shared deal" },
+    company: { entityId: customer.entityId },
   });
 });
 
@@ -196,7 +196,7 @@ test("any member can correct a published interaction, but only its author can de
   });
   await createCrm(account, {
     action: "publishInteraction",
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     messageId: message.id,
     kind: "message",
     occurredAt: "2026-11-12T12:00:00Z",

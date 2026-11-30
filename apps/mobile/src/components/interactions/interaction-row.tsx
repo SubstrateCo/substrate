@@ -42,18 +42,19 @@ export function InteractionRow({
     summary: string;
     occurredAt: string;
     endedAt: string | null;
-    contactName?: string;
+    participants: readonly { name: string }[];
     actor: { displayName: string };
   };
   showContact: boolean;
   onPress: () => void;
 }) {
   const duration = durationLabel(interaction.occurredAt, interaction.endedAt);
+  const names = interaction.participants.map((participant) => participant.name).join(", ");
   return (
     <Row
       title={interaction.summary.split("\n")[0] ?? interaction.summary}
       subtitle={[
-        showContact ? interaction.contactName : interactionKindLabels[interaction.kind],
+        showContact ? names : interactionKindLabels[interaction.kind],
         formatDateTime(interaction.occurredAt),
         duration,
         interaction.actor.displayName,

@@ -2,28 +2,28 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinActorAccount, joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
+import { headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { taskActivity } from "../activity/schema";
 import { messageEntityReferences } from "../context/schema";
-import { visibleConversationIds, visibleConversations } from "../messaging/access";
+import { visibleConversationIds } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { projects } from "../projects/schema";
+import { projectHeader } from "../projects/record";
 import { liveProjectTasks, liveTask } from "./access";
+import type { TaskRow } from "./record";
 import { tasks } from "./tasks.schema";
 import {
   and,
   asc,
   desc,
   eq,
+  getTableColumns,
   gt,
-  gte,
   inArray,
   isNull,
   lt,
-  or,
   sql,
   type SQL,
   type SQLWrapper,
@@ -39,9 +39,19 @@ interface QueryPage {
 }
 
 const assigneeDisplayName = joinedActorName();
+// These queries join the task's own `entities` row, which holds its header.
+const taskColumns = {
+  ...getTableColumns(tasks),
+  title: entities.title,
+  assigneeActorEntityId: entities.responsibleActorEntityId,
+};
+const projectOfTask = headerOn(projectHeader, {
+  organizationId: tasks.organizationId,
+  entityId: tasks.projectEntityId,
+});
+const parentHeader = headerAlias("parent_task_header");
 // Whole milliseconds, so the order and a JavaScript cursor agree on equal times.
 const updatedMs = sql`date_trunc('milliseconds', ${entities.updatedAt})`;
-const activityMs = sql`date_trunc('milliseconds', ${taskActivity.createdAt})`;
 const olderThan = (time: SQL, id: SQLWrapper, before?: { at: string; id: string }) =>
   before ? sql`(${time}, ${id}) < (${before.at}::timestamptz, ${before.id}::uuid)` : undefined;
 
@@ -65,8 +75,8 @@ export async function queryTasks(
     : and(
         eq(tasks.organizationId, ctx.scope.organizationId),
         liveTask(),
-        isNull(projects.archivedAt),
-        ctx.readable(projects.entityId, "view", "project"),
+        isNull(projectHeader.archivedAt),
+        ctx.readable(projectHeader.entityId, "view", "project"),
       );
   const afterEntityId = entityCursor(input.afterEntityId);
   if (afterEntityId && !input.ascending) throw new ValidationError("Invalid cursor.");
@@ -78,24 +88,18 @@ export async function queryTasks(
   const query = joinActorAccount(
     ctx.db
       .select({
-        task: tasks,
+        task: taskColumns,
         assignee: { id: actors.entityId, name: assigneeDisplayName, type: actors.type },
-        projectName: projects.name,
+        projectName: projectHeader.title,
         updatedAt: entities.updatedAt,
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-      .innerJoin(
-        projects,
-        and(
-          eq(projects.organizationId, tasks.organizationId),
-          eq(projects.entityId, tasks.projectEntityId),
-        ),
-      )
+      .innerJoin(projectHeader, projectOfTask)
       .leftJoin(
         actors,
         and(
-          eq(actors.entityId, tasks.assigneeActorEntityId),
+          eq(actors.entityId, entities.responsibleActorEntityId),
           eq(actors.organizationId, ctx.scope.organizationId),
         ),
       )
@@ -107,7 +111,7 @@ export async function queryTasks(
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
         input.dueBefore ? lt(tasks.dueDate, input.dueBefore) : undefined,
         input.assigneeActorEntityId
-          ? eq(tasks.assigneeActorEntityId, input.assigneeActorEntityId)
+          ? eq(entities.responsibleActorEntityId, input.assigneeActorEntityId)
           : undefined,
         parentFilter,
         afterEntityId ? gt(tasks.entityId, afterEntityId) : undefined,
@@ -123,7 +127,7 @@ export async function queryTasks(
 export async function queryTaskDetail(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  task: typeof tasks.$inferSelect,
+  task: TaskRow,
 ) {
   const { db, scope } = ctx;
   const taskId = task.entityId;
@@ -146,7 +150,7 @@ export async function queryTaskDetail(
     .where(
       and(
         eq(messagingConversations.organizationId, scope.organizationId),
-        eq(messagingConversations.taskEntityId, tasks.entityId),
+        eq(messagingConversations.subjectEntityId, tasks.entityId),
       ),
     );
   const references = and(
@@ -168,10 +172,11 @@ export async function queryTaskDetail(
     db
       .select({
         assignee: { id: actors.entityId, name: assigneeDisplayName, type: actors.type },
-        projectName: projects.name,
+        projectName: projectHeader.title,
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
-        parent: { id: parent.entityId, title: parent.title },
+        parentId: parent.entityId,
+        parentTitle: parentHeader.title,
         subtaskCount: sql<number>`(${subtaskCount})`.mapWith(Number),
         discussionConversationId: sql<string | null>`(${discussion})`,
         source: sql<{
@@ -182,11 +187,11 @@ export async function queryTaskDetail(
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-      .innerJoin(projects, eq(projects.entityId, tasks.projectEntityId))
+      .innerJoin(projectHeader, projectOfTask)
       .leftJoin(
         actors,
         and(
-          eq(actors.entityId, tasks.assigneeActorEntityId),
+          eq(actors.entityId, entities.responsibleActorEntityId),
           eq(actors.organizationId, scope.organizationId),
         ),
       )
@@ -200,49 +205,13 @@ export async function queryTaskDetail(
         liveTask(parent.entityId),
       ),
     )
+    .leftJoin(parentHeader, headerOn(parentHeader, parent))
     .where(and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, taskId)));
   if (!row) throw new AccessDeniedError();
-  const { source: sourceMessage, ...detail } = row;
+  const { source: sourceMessage, parentId, parentTitle, ...rest } = row;
+  const detail = {
+    ...rest,
+    parent: parentId && parentTitle !== null ? { id: parentId, title: parentTitle } : null,
+  };
   return { detail, source: sourceMessage ?? undefined };
-}
-
-export async function queryTaskActivity(
-  ctx: RepositoryContext,
-  identity: SessionIdentity,
-  taskEntityId: string,
-  page: QueryPage = {},
-) {
-  await ctx.requireAccess(taskEntityId, "view", { type: "task" });
-  const query = joinActorAccount(
-    ctx.db
-      .select({
-        id: taskActivity.id,
-        actor: { id: actors.entityId, name: assigneeDisplayName, type: actors.type },
-        action: taskActivity.action,
-        createdAt: taskActivity.createdAt,
-        sourceMessageId: messagingMessages.id,
-        conversationId: messagingConversations.id,
-        threadId: messagingMessages.threadId,
-      })
-      .from(taskActivity)
-      .innerJoin(actors, eq(actors.entityId, taskActivity.actorEntityId))
-      .$dynamic(),
-  )
-    .leftJoin(messagingMessages, eq(messagingMessages.id, taskActivity.sourceMessageId))
-    .leftJoin(
-      messagingConversations,
-      eq(messagingConversations.id, messagingMessages.conversationId),
-    )
-    .where(
-      and(
-        eq(taskActivity.organizationId, ctx.scope.organizationId),
-        eq(taskActivity.taskEntityId, taskEntityId),
-        or(isNull(taskActivity.sourceMessageId), visibleConversations(ctx.db, identity)),
-        page.since ? gte(taskActivity.createdAt, page.since) : undefined,
-        page.until ? lt(taskActivity.createdAt, page.until) : undefined,
-        olderThan(activityMs, taskActivity.id, page.before),
-      ),
-    )
-    .orderBy(desc(activityMs), desc(taskActivity.id));
-  return page.limit === undefined ? query : query.limit(page.limit);
 }

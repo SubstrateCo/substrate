@@ -48,8 +48,7 @@ function linksWork(query: Query, matchesId: (id: string) => boolean) {
     pages === undefined ||
     pages.some((page) =>
       page.links.some(
-        (link) =>
-          matchesId(link.entityId) || (!!link.projectEntityId && matchesId(link.projectEntityId)),
+        (link) => matchesId(link.entityId) || (!!link.location && matchesId(link.location)),
       ),
     )
   );
@@ -67,13 +66,17 @@ function discussesWork(
   matchesTask: ((id: string) => boolean) | undefined,
 ) {
   if (!Array.isArray(query.state.data)) return query.state.data === undefined;
-  // SAFETY: conversation lists have task metadata; other lists under this prefix omit task.
+  // SAFETY: conversation lists have subject metadata; other lists under this prefix omit it.
   const rows = query.state.data as {
-    task?: { taskEntityId: string; projectEntityId: string } | null;
+    subject?: { entityId: string; location: string | null } | null;
   }[];
+  // A discussion's record is the work itself, or a record in the project.
   return rows.some(
-    ({ task }) =>
-      task && (matchesTask ? matchesTask(task.taskEntityId) : task.projectEntityId === projectId),
+    ({ subject }) =>
+      subject &&
+      (matchesTask
+        ? matchesTask(subject.entityId)
+        : (subject.location ?? subject.entityId) === projectId),
   );
 }
 
@@ -177,6 +180,8 @@ function workTargets(
       { queryKey: queryKeys.projects(organizationId) },
       { queryKey: queryKeys.tasks(organizationId), withId: projectId },
       { queryKey: [...queryKeys.tasks(organizationId), "location"] },
+      // A container change may reach any of its records' files; attachment keys name only the record.
+      { queryKey: queryKeys.recordAttachments(organizationId) },
       { queryKey: queryKeys.related(organizationId, projectId) },
       { queryKey: queryKeys.activity(organizationId, projectId) },
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [projectId] },
@@ -187,7 +192,7 @@ function workTargets(
     { queryKey: queryKeys.project(organizationId, projectId) },
     ...taskIds.flatMap((taskId) => [
       { queryKey: queryKeys.taskLocation(organizationId, taskId) },
-      { queryKey: queryKeys.taskAttachments(organizationId, projectId, taskId) },
+      { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
@@ -278,6 +283,7 @@ export function domainTargets(
       return [
         { queryKey: queryKeys.crm(organizationId) },
         { queryKey: queryKeys.tasks(organizationId) },
+        { queryKey: queryKeys.recordAttachments(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },
         { queryKey: queryKeys.related(organizationId) },
         { queryKey: queryKeys.messagePages(organizationId), withLinks: true },

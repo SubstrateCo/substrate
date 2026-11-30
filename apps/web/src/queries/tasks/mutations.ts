@@ -10,22 +10,7 @@ import {
 import { invalidateWorkLabels, staleSearches } from "../context/mutations";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
-import { mutateTasks, openTaskDiscussion, type getProject } from "@/api/tasks/requests";
-
-export function useTaskDiscussion() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (data: Parameters<typeof openTaskDiscussion>[0]["data"]) =>
-      openTaskDiscussion({ data }),
-    onSuccess: (_result, input) =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.conversations(input.organizationId) }),
-        client.invalidateQueries({
-          queryKey: queryKeys.project(input.organizationId, input.projectEntityId),
-        }),
-      ]),
-  });
-}
+import { mutateTasks, type getProject } from "@/api/tasks/requests";
 
 export function useTasksMutation(organizationId: string) {
   const client = useQueryClient();
@@ -133,6 +118,8 @@ export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id:
             }),
           ]
         : [client.resetQueries({ queryKey: queryKeys.tasks(organizationId) })]),
+      client.resetQueries({ queryKey: queryKeys.recordAttachments(organizationId) }),
+      client.resetQueries({ queryKey: queryKeys.recordDiscussion(organizationId) }),
       client.resetQueries({ queryKey: queryKeys.messaging(organizationId) }),
       client.resetQueries({ queryKey: queryKeys.related(organizationId) }),
       client.resetQueries({ queryKey: queryKeys.activity(organizationId) }),

@@ -11,7 +11,12 @@ export function ContactLink({
   return (
     <Link
       to="."
-      search={(previous) => ({ ...previous, contactId: entityId })}
+      search={(previous) => ({
+        ...previous,
+        record: entityId,
+        contactId: undefined,
+        interactionId: undefined,
+      })}
       resetScroll={false}
       {...props}
     />

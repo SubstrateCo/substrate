@@ -145,7 +145,7 @@ const deleteTask: WorkspaceApiRequest = {
 const deleted = { deleted: true, taskId: crypto.randomUUID() };
 const executed: ProposalOutcome = {
   status: "executed",
-  receipt: { kind: "deleted", entityType: "task", id: deleted.taskId },
+  receipt: { kind: "record", entityType: "task", entityId: deleted.taskId, deleted: true },
   result: deleted,
 };
 

@@ -1,5 +1,6 @@
 import type { AgentSourceMessage, AgentWakeRequestDetail } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { envelopeItem, localTime, renderEnvelope, sortItems } from "./envelope.ts";
 import { expect, test } from "bun:test";
@@ -134,7 +135,10 @@ test("an approval result says what the owner decided and what happened, as the s
     status: "executed",
     payload: { type: "proposal", summary: "Create task" },
     response: null,
-    outcome: { status: "executed", receipt: { kind: "task", id: "t9", projectId: "p9" } },
+    outcome: {
+      status: "executed",
+      receipt: { kind: "record", entityType: "task", entityId: "t9" },
+    },
     anchorMessageId: null,
   };
   const body = (request: AgentWakeRequestDetail) =>
@@ -150,7 +154,7 @@ test("an approval result says what the owner decided and what happened, as the s
     body: [
       "Your owner decided on your proposal (request p1).",
       "Proposal: Create task",
-      "Outcome: approved and done. Task t9 in project p9.",
+      "Outcome: approved and done. Task t9.",
     ].join("\n"),
   });
   expect(
@@ -165,14 +169,22 @@ test("an approval result says what the owner decided and what happened, as the s
       outcome: { status: "executed", receipt: { kind: "done", tool: "share_project" } },
     })?.body,
   ).toEndWith("Outcome: approved and done. share_project ran.");
-  // A contact is core, also in a receipt stored when it still counted as a CRM record.
-  for (const receipt of [
-    { kind: "contact", id: "c9" },
-    { kind: "crm", entityType: "contact", id: "c9" },
-  ] as const)
-    expect(body({ ...proposal, outcome: { status: "executed", receipt } })?.body).toEndWith(
-      "Outcome: approved and done. Contact c9.",
-    );
+  expect(
+    body({
+      ...proposal,
+      outcome: {
+        status: "executed",
+        receipt: {
+          kind: "record",
+          entityType: "contact_interaction",
+          entityId: "i9",
+          deleted: true,
+        },
+      },
+    })?.body,
+  ).toEndWith(
+    `Outcome: approved and done. Deleted ${recordTypes.contact_interaction.label.toLowerCase()} i9.`,
+  );
 });
 
 test("an answer without the request detail still says which request it answers", () => {

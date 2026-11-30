@@ -1,40 +1,62 @@
-import { actors } from "../../core/actors/schema";
-import { idColumn } from "../../core/ids";
-import { messagingMessages } from "../messaging/schema";
-import { tasks } from "../tasks/tasks.schema";
-import { sql } from "drizzle-orm";
-import { foreignKey, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { ActivityAction, ActivityField } from "@substrate/contracts/activity";
 
-export const taskActivity = pgTable(
-  "task_activity",
+import { actors } from "../../core/actors/schema";
+import { entities } from "../../core/entities/schema";
+import { entityType } from "../../core/entities/type";
+import { idColumn } from "../../core/ids";
+import { organization } from "../../core/organizations/schema";
+import { messagingMessages } from "../messaging/schema";
+import { sql } from "drizzle-orm";
+import { foreignKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+/** The history of every record type: one row for each change an actor made. */
+export const entityActivity = pgTable(
+  "entity_activity",
   {
     id: idColumn(),
-    organizationId: text("organization_id").notNull(),
-    taskEntityId: uuid("task_entity_id").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id").notNull(),
+    entityType: entityType("entity_type").notNull(),
     actorEntityId: uuid("actor_entity_id").notNull(),
-    action: text("action").notNull(),
-    sourceMessageId: uuid("source_message_id").references(() => messagingMessages.id, {
-      onDelete: "set null",
-    }),
+    action: text("action").$type<ActivityAction>().notNull(),
+    changedFields: jsonb("changed_fields").$type<ActivityField[]>().default([]).notNull(),
+    relatedEntityId: uuid("related_entity_id"),
+    /** The message the event is about, such as the discussion a person linked. */
+    conversationId: uuid("conversation_id"),
+    messageId: uuid("message_id"),
+    /** The write request that made the change. */
+    requestId: uuid("request_id"),
+    /** Values before and after the change, for audited records such as tables. */
+    changes: jsonb("changes").$type<{ before: unknown; after: unknown }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [
+  (t) => [
     foreignKey({
-      columns: [table.organizationId, table.taskEntityId],
-      foreignColumns: [tasks.organizationId, tasks.entityId],
+      name: "entity_activity_entity_fk",
+      columns: [t.organizationId, t.entityId, t.entityType],
+      foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.actorEntityId],
+      name: "entity_activity_actor_fk",
+      columns: [t.organizationId, t.actorEntityId],
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
-    index("task_activity_timeline_idx").on(
-      table.organizationId,
-      table.taskEntityId,
-      table.createdAt,
-      table.id,
-    ),
-    index("task_activity_source_message_idx")
-      .on(table.sourceMessageId)
-      .where(sql`${table.sourceMessageId} IS NOT NULL`),
+    foreignKey({
+      name: "entity_activity_related_fk",
+      columns: [t.organizationId, t.relatedEntityId],
+      foreignColumns: [entities.organizationId, entities.entityId],
+    }),
+    foreignKey({
+      name: "entity_activity_message_fk",
+      columns: [t.conversationId, t.messageId],
+      foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
+    }).onDelete("set null"),
+    index("entity_activity_page_idx").on(t.organizationId, t.entityId, t.createdAt, t.id),
+    // A table write's retry reads the rows its request changed.
+    index("entity_activity_request_idx")
+      .on(t.organizationId, t.entityId, t.requestId)
+      .where(sql`${t.requestId} IS NOT NULL`),
   ],
 );

@@ -1,3 +1,4 @@
+import { contextTargetTypes } from "@substrate/contracts/context/input";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 import { utcTimestamp } from "@substrate/contracts/timestamps";
 
@@ -16,7 +17,8 @@ const feed = z.object({
       conversationId: z.uuid().nullable(),
       messageId: z.uuid().nullable(),
       entityId: z.uuid().nullable().default(null),
-      projectEntityId: z.uuid().nullable().default(null),
+      entityType: z.enum(contextTargetTypes).nullable(),
+      location: z.uuid().nullable(),
       title: z.string().max(500).default("New message"),
       actorName: z.string().max(500).nullable().default(null),
       excerpt: z.string().max(2000).nullable().default(null),

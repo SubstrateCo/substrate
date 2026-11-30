@@ -1,10 +1,10 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import { conversationInput, messagingLimits } from "@substrate/contracts/messaging/input";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
-import type { Conversation } from "@/lib/messaging/conversations";
 import { z } from "zod";
 
-export function createConversationDraftSchema(kind: Conversation["kind"]) {
+export function createConversationDraftSchema(kind: StartableConversationKind) {
   return z.object({
     name:
       kind === "channel"

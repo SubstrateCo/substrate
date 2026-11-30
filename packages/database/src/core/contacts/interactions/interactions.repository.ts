@@ -1,35 +1,20 @@
+import { interactionKinds } from "@substrate/contracts/context/interactions";
+
 import { AccessDeniedError } from "../../../errors";
 import { entities } from "../../entities/schema";
-import {
-  RepositoryContext,
-  pageSize,
-  type AuthorizedAccess,
-  type EntityAccess,
-} from "../../repository-context";
+import { RepositoryContext, pageSize, type EntityAccess } from "../../repository-context";
 import { deletableAuthors, requireInteraction } from "../access";
 import { parseInput } from "../inputs";
-import { contacts } from "../schema";
 import { interactionWorkspaceRepository } from "./interaction-workspace.repository";
-import { contactInteractions } from "./interactions.schema";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { contactInteractions, interactionParticipants } from "./interactions.schema";
+import { moveParticipants, participantIds } from "./participants";
+import { interactionTitle } from "./title";
+import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-const interactionInput = z
-  .object({
-    contactEntityId: z.uuid(),
-    kind: z.enum(["email", "meeting", "call", "message", "note", "other"]),
-    occurredAt: z.date(),
-    endedAt: z.date().nullable().optional(),
-    summary: z.string().trim().min(1).max(10000),
-  })
-  .refine(
-    (value) => !value.endedAt || value.endedAt >= value.occurredAt,
-    "The end must not precede the start.",
-  );
-type InteractionInput = z.input<typeof interactionInput>;
 const interactionChanges = z.object({
   summary: z.string().trim().min(1).max(10000).optional(),
-  kind: z.enum(["email", "meeting", "call", "message", "note", "other"]).optional(),
+  kind: z.enum(interactionKinds).optional(),
   occurredAt: z.date().optional(),
   endedAt: z.date().nullable().optional(),
 });
@@ -47,66 +32,43 @@ export function contactInteractionRepository(context: RepositoryContext) {
 
   return {
     ...interactionWorkspaceRepository(context),
-    async createManual(input: InteractionInput, checked?: AuthorizedAccess<"edit">) {
-      const value = parseInput(interactionInput, input);
-      return context.transaction(async (ctx) => {
-        const parent =
-          checked?.entity.entityId === value.contactEntityId
-            ? checked
-            : await ctx.requireAccess(value.contactEntityId, "edit", { type: "contact" });
-        const [contact] = await ctx.db
-          .select()
-          .from(contacts)
-          .where(
-            and(
-              eq(contacts.organizationId, scope.organizationId),
-              eq(contacts.entityId, value.contactEntityId),
-            ),
-          );
-        if (!contact) throw new AccessDeniedError();
-        const entity = await ctx.createChildEntity("contact_interaction", parent);
-        const [row] = await ctx.db
-          .insert(contactInteractions)
-          .values({
-            ...value,
-            entityId: entity.entityId,
-            entityType: "contact_interaction",
-            organizationId: scope.organizationId,
-            origin: "manual",
-            createdByActorEntityId: scope.actorEntityId,
-          })
-          .returning();
-        await ctx.touch(value.contactEntityId);
-        return row!;
-      });
-    },
     async get(entityId: string) {
       return (await requireInteraction(context, entityId)).interaction;
     },
+    /** The interactions a contact took part in, newest first. */
     async listForContact(
       contactEntityId: string,
       options: TimelineOptions = {},
       checked?: EntityAccess,
     ) {
       if (checked?.entity.entityId !== contactEntityId || checked.entity.entityType !== "contact")
-        await context.requireAccess(contactEntityId, "edit", { type: "contact" });
+        await context.requireAccess(contactEntityId, "view", { type: "contact" });
       const cursor = options.before ? parseInput(timelineCursor, options.before) : undefined;
-      const rows = await db
-        .select()
-        .from(contactInteractions)
+      return db
+        .select(getTableColumns(contactInteractions))
+        .from(interactionParticipants)
+        .innerJoin(
+          contactInteractions,
+          and(
+            eq(contactInteractions.organizationId, interactionParticipants.organizationId),
+            eq(contactInteractions.entityId, interactionParticipants.interactionEntityId),
+          ),
+        )
         .where(
           and(
-            eq(contactInteractions.organizationId, scope.organizationId),
-            eq(contactInteractions.contactEntityId, contactEntityId),
+            eq(interactionParticipants.organizationId, scope.organizationId),
+            eq(interactionParticipants.contactEntityId, contactEntityId),
             context.readable(contactInteractions.entityId, "view", "contact_interaction"),
             cursor
-              ? sql`(${contactInteractions.occurredAt}, ${contactInteractions.entityId}) < (${cursor.occurredAt.toISOString()}::timestamptz, ${cursor.entityId}::uuid)`
+              ? sql`(${interactionParticipants.occurredAt}, ${interactionParticipants.interactionEntityId}) < (${cursor.occurredAt.toISOString()}::timestamptz, ${cursor.entityId}::uuid)`
               : undefined,
           ),
         )
-        .orderBy(desc(contactInteractions.occurredAt), desc(contactInteractions.entityId))
+        .orderBy(
+          desc(interactionParticipants.occurredAt),
+          desc(interactionParticipants.interactionEntityId),
+        )
         .limit(pageSize(options.limit));
-      return rows;
     },
     /** Writes only the supplied fields. Callers check origin rules and the merged times. */
     async update(
@@ -116,26 +78,31 @@ export function contactInteractionRepository(context: RepositoryContext) {
     ) {
       const value = parseInput(interactionChanges, input);
       return context.transaction(async (ctx) => {
-        const { interaction: existing } =
-          checked?.interaction.entityId === entityId
-            ? checked
-            : await requireInteraction(ctx, entityId);
+        if (checked?.interaction.entityId !== entityId) await requireInteraction(ctx, entityId);
         const [row] = await ctx.db
           .update(contactInteractions)
           .set(value)
           .where(
             and(
               target(entityId),
-              ctx.readable(contactInteractions.entityId, "view", "contact_interaction"),
+              sql`EXISTS (
+            SELECT 1 FROM ${entities} e
+            WHERE e.organization_id = ${scope.organizationId}
+              AND e.entity_id = ${entityId} AND e.deleted_at IS NULL
+          )`,
             ),
           )
           .returning();
         if (!row) throw new AccessDeniedError();
-        await ctx.touch(entityId);
-        await ctx.touch(existing.contactEntityId);
+        if (value.occurredAt) await moveParticipants(ctx, entityId, value.occurredAt);
+        await ctx.updateHeader(
+          entityId,
+          value.summary === undefined ? {} : { title: interactionTitle(value.summary) },
+        );
         return row;
       });
     },
+    /** Deletes an interaction its author's person wrote, or any one for an admin. */
     async softDelete(entityId: string) {
       return context.transaction(async (ctx) => {
         const { interaction: existing } = await requireInteraction(ctx, entityId);
@@ -153,8 +120,7 @@ export function contactInteractionRepository(context: RepositoryContext) {
           )
           .returning({ entityId: entities.entityId });
         if (!deleted.length) throw new AccessDeniedError();
-        await ctx.touch(existing.contactEntityId);
-        return existing;
+        return { ...existing, participants: await participantIds(ctx, entityId) };
       });
     },
   };

@@ -1,8 +1,8 @@
 import { Share } from "react-native";
 
 import { recordURL } from "./record-url";
-import type { RecordTarget } from "./types";
 import type { SheetAction } from "./ui/sheet";
+import type { RecordTarget } from "@/lib/navigation";
 import { captureToast } from "@/lib/toast";
 import * as Clipboard from "expo-clipboard";
 

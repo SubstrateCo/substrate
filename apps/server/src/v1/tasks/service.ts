@@ -1,7 +1,6 @@
 import type {
   projectList,
   projectRequest,
-  taskRequest,
   taskLocationRequest,
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
@@ -32,17 +31,6 @@ export function createTasksService(deps: {
       });
       const { repositories } = scope;
       return repositories.projects.getDetail(input.projectEntityId);
-    });
-  }
-
-  function ensureDiscussion(scope: WorkspaceScope, input: z.output<typeof taskRequest>) {
-    return serviceResult(async () => {
-      const { repositories } = scope;
-      return {
-        conversationId: await publishCommitted(
-          await repositories.tasks.ensureDiscussion(input.taskEntityId, input.projectEntityId),
-        ),
-      };
     });
   }
 
@@ -119,7 +107,6 @@ export function createTasksService(deps: {
     export: exportProject,
     listProjects,
     getProject,
-    ensureDiscussion,
     getTaskLocation,
     mutateTasks,
   };

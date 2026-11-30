@@ -4,25 +4,25 @@ import { describe, expect, test } from "bun:test";
 
 const f = setupDatabase();
 describe("connected CRM", () => {
-  test("account and deal rollups reuse interactions and follow deal access", async () => {
+  test("company and deal rollups reuse interactions and follow deal access", async () => {
     const a = f.forActor(f.alice);
-    const account = await a.crm.createAccount({ name: "Customer" });
+    const account = await a.companies.createCompany({ name: "Customer" });
     const contact = await a.contacts.create({ displayName: "Buyer" });
-    await a.crm.setAffiliation({
+    await a.contacts.setAffiliation({
       contactEntityId: contact.entityId,
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       title: "Buyer",
       isPrimary: true,
     });
     const stages = await a.crm.ensurePipeline();
     const deal = await a.crm.createDeal({
       title: "Sale",
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       contactEntityIds: [contact.entityId],
       stageId: stages[0]!.id,
     });
     const interaction = await a.contactInteractions.createInteraction({
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind: "call",
       occurredAt: new Date(),
       summary: "Call",
@@ -32,14 +32,14 @@ describe("connected CRM", () => {
     expect(await a.crm.timeline(deal.entityId, { mode: "linked" })).toHaveLength(1);
     expect(await a.crm.timeline(account.entityId, { mode: "linked" })).toEqual([]);
     const structuralOnly = await a.contactInteractions.createInteraction({
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind: "note",
       occurredAt: new Date(),
       summary: "Structural only",
     });
     const advisor = await a.contacts.create({ displayName: "Advisor" });
     const linkedOnly = await a.contactInteractions.createInteraction({
-      contactEntityId: advisor.entityId,
+      participants: [advisor.entityId],
       kind: "note",
       occurredAt: new Date(),
       summary: "Linked only",
@@ -59,40 +59,49 @@ describe("connected CRM", () => {
       (await f.forActor(f.bob).crm.timeline(deal.entityId)).map((row) => row.entityId).sort(),
     ).toEqual([interaction.entityId, structuralOnly.entityId, linkedOnly.entityId].sort());
   });
-  test("keeps account access independent of its organization-wide contacts", async () => {
+  test("companies are shared with every member like contacts, and deals keep their own access", async () => {
     const a = f.forActor(f.alice);
     const b = f.forActor(f.bob);
-    const account = await a.crm.createAccount({ name: "Customer" });
-    expect(await rejection(b.crm.getAccount(account.entityId))).toMatchObject({
-      name: "AccessDeniedError",
-    });
+    const account = await a.companies.createCompany({ name: "Customer" });
     const contact = await a.contacts.create({ displayName: "Buyer" });
-    await a.crm.setAffiliation({
+    await a.contacts.setAffiliation({
       contactEntityId: contact.entityId,
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       title: "Buyer",
       isPrimary: true,
     });
-    expect((await a.crm.getAccount(account.entityId)).contacts).toHaveLength(1);
-    await a.crm.share(account.entityId, f.bob, "view");
-    expect((await b.crm.getAccount(account.entityId)).contacts).toMatchObject([
-      { contact: { entityId: contact.entityId } },
+    const stages = await a.crm.ensurePipeline();
+    const deal = await a.crm.createDeal({
+      title: "Private sale",
+      companyEntityId: account.entityId,
+      stageId: stages[0]!.id,
+    });
+    const seen = await b.companies.getCompany(account.entityId);
+    expect(seen).toMatchObject({
+      level: "edit",
+      contacts: [{ contact: { entityId: contact.entityId } }],
+    });
+    expect(seen.deals).toEqual([]);
+    expect((await a.companies.getCompany(account.entityId)).deals).toMatchObject([
+      { entityId: deal.entityId },
     ]);
+    expect((await b.companies.updateCompany(account.entityId, { name: "Renamed" })).name).toBe(
+      "Renamed",
+    );
     expect(await rejection(b.crm.share(account.entityId, f.bob, "owner"))).toMatchObject({
       name: "AccessDeniedError",
     });
-    await a.crm.revoke(account.entityId, f.bob);
-    expect(await rejection(b.crm.getAccount(account.entityId))).toMatchObject({
-      name: "AccessDeniedError",
-    });
+    expect(
+      await rejection(f.forActor(f.outsider, f.orgB).companies.getCompany(account.entityId)),
+    ).toMatchObject({ name: "AccessDeniedError" });
   });
   test("transitions once, rejects stale edits, and retains closure history after reopen", async () => {
     const a = f.forActor(f.alice);
-    const account = await a.crm.createAccount({ name: "Customer" });
+    const account = await a.companies.createCompany({ name: "Customer" });
     const stages = await a.crm.ensurePipeline();
     const deal = await a.crm.createDeal({
       title: "Sale",
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       stageId: stages[0]!.id,
     });
     const input = {
@@ -106,7 +115,9 @@ describe("connected CRM", () => {
     expect(won.closedAt).not.toBeNull();
     expect((await a.crm.transitionDeal(deal.entityId, input)).version).toBe(2);
     const stageChanges = async () =>
-      (await a.crm.activity(deal.entityId)).items.filter((item) => item.action === "stage_changed");
+      (await a.activity.list(deal.entityId)).items.filter(
+        (item) => item.action === "stage_changed",
+      );
     expect(await stageChanges()).toHaveLength(1);
     expect(
       await rejection(
@@ -124,10 +135,10 @@ describe("connected CRM", () => {
   });
   test("deal lists filter by outcome before the page limit", async () => {
     const a = f.forActor(f.alice);
-    const account = await a.crm.createAccount({ name: "Customer" });
+    const account = await a.companies.createCompany({ name: "Customer" });
     const stages = await a.crm.ensurePipeline();
     const create = (title: string) =>
-      a.crm.createDeal({ title, accountEntityId: account.entityId, stageId: stages[0]!.id });
+      a.crm.createDeal({ title, companyEntityId: account.entityId, stageId: stages[0]!.id });
     const deals = [await create("One"), await create("Two"), await create("Three")];
     const closed = deals.toSorted((x, y) => x.entityId.localeCompare(y.entityId)).slice(0, 2);
     for (const deal of closed)
@@ -149,13 +160,13 @@ describe("connected CRM", () => {
     expect(
       await rejection(a.crm.createDeal({ title: "Empty", stageId: stages[0]!.id })),
     ).toMatchObject({ name: "ValidationError" });
-    const account = await a.crm.createAccount({ name: "Customer" });
+    const account = await a.companies.createCompany({ name: "Customer" });
     expect(
       await rejection(
         a.crm.createDeal({
           title: "Bad money",
           stageId: stages[0]!.id,
-          accountEntityId: account.entityId,
+          companyEntityId: account.entityId,
           amount: "0",
         }),
       ),
@@ -176,7 +187,7 @@ describe("connected CRM", () => {
   });
   test("reports exact currency totals, unknown amounts and live closure cohorts", async () => {
     const a = f.forActor(f.alice);
-    const account = await a.crm.createAccount({ name: "Customer" });
+    const account = await a.companies.createCompany({ name: "Customer" });
     const stages = await a.crm.ensurePipeline();
     for (const fields of [
       { amount: "0", currency: "USD" },
@@ -186,7 +197,7 @@ describe("connected CRM", () => {
     ]) {
       const deal = await a.crm.createDeal({
         title: "Sale",
-        accountEntityId: account.entityId,
+        companyEntityId: account.entityId,
         stageId: stages[0]!.id,
         ...fields,
       });
@@ -214,7 +225,7 @@ describe("connected CRM", () => {
     const a = f.forActor(f.alice);
     const contact = await a.contacts.create({ displayName: "Customer" });
     const interaction = await a.contactInteractions.createInteraction({
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind: "call",
       summary: "Called",
       occurredAt: new Date(),
@@ -225,7 +236,7 @@ describe("connected CRM", () => {
     expect(
       await rejection(
         a.contactInteractions.createInteraction({
-          contactEntityId: contact.entityId,
+          participants: [contact.entityId],
           kind: "call",
           summary: "New",
           occurredAt: new Date(),

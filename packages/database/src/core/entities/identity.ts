@@ -1,6 +1,6 @@
 import { newId } from "@substrate/contracts/ids";
 
-import { entityType } from "./schema";
+import { entityType } from "./type";
 import { sql } from "drizzle-orm";
 import { text, uuid } from "drizzle-orm/pg-core";
 

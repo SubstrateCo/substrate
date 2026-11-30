@@ -1,3 +1,5 @@
+import type { RelationType } from "@substrate/contracts/records/relations";
+
 import { actors } from "../actors/schema";
 import { entities } from "../entities/schema";
 import { idColumn } from "../ids";
@@ -6,7 +8,6 @@ import {
   check,
   foreignKey,
   index,
-  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -15,9 +16,6 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const relationTypes = ["related_to", "blocks", "duplicates"] as const;
-export const relationType = pgEnum("relation_type", relationTypes);
-
 export const entityLinks = pgTable(
   "entity_links",
   {
@@ -25,7 +23,7 @@ export const entityLinks = pgTable(
     organizationId: text("organization_id").notNull(),
     sourceEntityId: uuid("source_entity_id").notNull(),
     targetEntityId: uuid("target_entity_id").notNull(),
-    relationType: relationType("relation_type").notNull(),
+    relationType: text("relation_type").$type<RelationType>().notNull(),
     createdByActorEntityId: uuid("created_by_actor_entity_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

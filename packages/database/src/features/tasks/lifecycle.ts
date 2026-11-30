@@ -3,10 +3,11 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { recordTaskActivity } from "../activity/events";
+import { recordActivity } from "../activity/activity";
 import { requireUnarchived } from "../projects/archive";
 import { workHint } from "../realtime/routing";
 import { liveTask } from "./access";
+import { taskHeader, taskHeaderOn } from "./record";
 import { tasks } from "./tasks.schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
@@ -102,8 +103,9 @@ export function taskLifecycle(context: RepositoryContext) {
         }
         if (projectId !== destinationProjectId) {
           const live = await tx
-            .select({ assignee: tasks.assigneeActorEntityId })
+            .select({ assignee: taskHeader.responsibleActorEntityId })
             .from(tasks)
+            .innerJoin(taskHeader, taskHeaderOn)
             .where(
               and(
                 eq(tasks.organizationId, scope.organizationId),
@@ -142,10 +144,13 @@ export function taskLifecycle(context: RepositoryContext) {
           task.projectEntityId !== destinationProjectId ||
           task.parentTaskEntityId !== parentTaskId
         )
-          await recordTaskActivity(
+          await recordActivity(
             ctx,
-            { entityId: taskId, projectEntityId: destinationProjectId },
-            [projectId === destinationProjectId ? "Parent changed" : "Project changed"],
+            {
+              entityId: taskId,
+              action: projectId === destinationProjectId ? "parent_changed" : "project_changed",
+            },
+            { entityId: taskId, entityType: "task", accessEntityId: destinationProjectId },
           );
       });
     },

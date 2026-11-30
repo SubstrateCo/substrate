@@ -25,6 +25,14 @@ test("self assignment and unchanged assignment emit no notification hint", async
   );
   expect(created.hints).toEqual([
     {
+      audience: realtimeKeys.entity(f.orgA, created.result.entityId),
+      domain: "records",
+      entityType: "task",
+      entityId: created.result.entityId,
+      location: project.entityId,
+      aspects: ["detail", "activity"],
+    },
+    {
       audience: realtimeKeys.entity(f.orgA, project.entityId),
       domain: "tasks",
       projectId: project.entityId,
@@ -116,7 +124,17 @@ test("project edits name only their own project", async () => {
   const renamed = await repos.transaction((tx) =>
     tx.projects.update(project.entityId, { name: "Renamed", description: "" }),
   );
-  expect(renamed.hints).toEqual([work]);
+  expect(renamed.hints).toEqual([
+    {
+      audience: realtimeKeys.entity(f.orgA, project.entityId),
+      domain: "records",
+      entityType: "project",
+      entityId: project.entityId,
+      location: null,
+      aspects: ["detail"],
+    },
+    work,
+  ]);
 });
 
 test("unverified recipients get neither assignment nor mention notification hints", async () => {

@@ -2,11 +2,7 @@ import { enabledStartupSkills } from "../skills/index.ts";
 import { leaseTools, mcpTools, type McpToolName } from "./index.ts";
 import { expect, test } from "bun:test";
 
-const calendarToolNames: McpToolName[] = [
-  "list_calendars",
-  "list_calendar_events",
-  "get_calendar_event",
-];
+const calendarToolNames: McpToolName[] = ["list_calendars", "list_calendar_events"];
 const events = mcpTools.list_calendar_events.input;
 
 test("calendar tools and skill are offered only while the calendar app is enabled", () => {

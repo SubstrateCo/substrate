@@ -1,5 +1,5 @@
 import { agentRequestResponse } from "../harness-runtime/requests.ts";
-import { conversationKind } from "../messaging/input.ts";
+import { storedConversationKind } from "../messaging/input.ts";
 import { proposalOutcome } from "./proposals.ts";
 import { agentRequestKinds, agentRequestPayload, agentRequestStatuses } from "./requests.ts";
 import { z } from "zod";
@@ -55,6 +55,7 @@ export const wakeDedupeKeys = {
   helperResult: (helperId: string) => `${sessionKeys.helper(helperId)}:result`,
   recovery: (turnId: string, attempt: number) => `recovery:${turnId}:${attempt}`,
   epoch: (sessionId: string, epoch: number) => `epoch:${sessionId}:${epoch}`,
+  recordEvent: (entityId: string, activityId: string) => `record:${entityId}:${activityId}`,
 };
 
 /**
@@ -85,7 +86,7 @@ export const agentSourceMessage = z.object({
   conversationId: ref,
   threadId: ref.nullable(),
   conversationName: z.string(),
-  conversationKind,
+  conversationKind: storedConversationKind,
   author: z.object({
     actorId: ref,
     name: z.string(),

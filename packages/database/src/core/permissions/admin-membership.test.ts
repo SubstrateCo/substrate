@@ -48,13 +48,13 @@ test("owner and admin roles never replace a project grant, including children an
 
 test("an admin's agent needs its owner's explicit resource access", async () => {
   const agent = await ownedAgent(f);
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Private account" });
+  const project = await f.forActor(f.bob).projects.create({ name: "Private project" });
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: agent.actorId });
-  expect(await rejection(ctx.requireAccess(account.entityId, "view"))).toBeInstanceOf(
+  expect(await rejection(ctx.requireAccess(project.entityId, "view"))).toBeInstanceOf(
     AccessDeniedError,
   );
   await f
     .forActor(f.bob)
-    .permissions.grant({ entityId: account.entityId, actorEntityId: f.alice, level: "edit" });
-  expect((await ctx.requireAccess(account.entityId, "edit")).level).toBe("edit");
+    .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level: "edit" });
+  expect((await ctx.requireAccess(project.entityId, "edit")).level).toBe("edit");
 });

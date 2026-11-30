@@ -1,13 +1,14 @@
 import { crmList, crmWrite } from "../../crm/input.ts";
 import { recordLinks } from "./links.ts";
-import { id, requestId } from "./shared.ts";
+import { id, requestId, type ToolTarget } from "./shared.ts";
 import { taskResult } from "./tasks.ts";
 import { z } from "zod";
 
-const kind = z.enum(["account", "contact", "deal"]);
-/** Contacts are core records with their own tools; CRM reads and archives accounts and deals. */
-const crmKind = z.enum(["account", "deal"]);
+const kind = z.enum(["company", "contact", "deal"]);
+/** Companies and contacts are core records with their own tools; CRM makes companies and deals from messages. */
+const fromMessageKind = z.enum(["company", "deal"]);
 const record = z.record(z.string(), z.json());
+export const crmRecordDetail = z.object({ record, linked: recordLinks });
 const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });
 const mutationSchemas = crmWrite.options;
 type MutationSchemas = {
@@ -17,22 +18,27 @@ type MutationSchemas = {
 const mutations = Object.fromEntries(
   mutationSchemas.map((schema) => [schema.shape.action.value, schema]),
 ) as MutationSchemas;
-const contactResult = z.object({
-  record: record.describe("The contact as get_contact returns it."),
-});
+/** The company and contacts a deal names. */
+const dealRelations: readonly ToolTarget[] = [
+  { field: "companyEntityId", access: "view", type: "company" },
+  { field: "contactEntityIds[]", access: "view", type: "contact" },
+  { field: "primaryContactEntityId", access: "view", type: "contact" },
+];
 
 export const crmTools = {
   create_crm_from_message: {
+    targets: [{ field: "messageId", access: "message" }],
+    creates: { field: "entityId" },
     title: "Create CRM record from a message",
     description:
-      "Create a confirmed new account or deal from a readable same-organization message, preserving structured provenance. For a person, use create_contact_from_message. Search for existing records first. Your owner must approve the fields and the record-reader audience before you set consentToRecordAudience; a request from your owner in this turn to create this record from this message is that approval. associate additionally links the discussion without widening access. Returns the current public record projection. Interactive turns only; no outreach or agent wakes.",
+      "Create a confirmed new company or deal from a readable same-organization message, preserving structured provenance. For a person, use create_contact_from_message. Search for existing records first. Your owner must approve the fields and the record-reader audience before you set consentToRecordAudience; a request from your owner in this turn to create this record from this message is that approval. associate additionally links the discussion without widening access. Returns the current public record projection. Interactive turns only; no outreach or agent wakes.",
     readOnly: false,
     idempotent: true,
     // One flat object: some MCP clients show no fields for a tool whose input is a union. The
     // server checks fields against the kind with crmFromMessage.
     input: z
       .object({
-        kind: crmKind,
+        kind: fromMessageKind,
         messageId: id,
         requestId,
         consentToRecordAudience: z.literal(true),
@@ -40,11 +46,11 @@ export const crmTools = {
         fields: z
           .record(z.string(), z.json())
           .describe(
-            "The new record, with the fields of the matching create tool. account: name, website, domain, summary. deal: title, stageId, accountEntityId, contactEntityIds, primaryContactEntityId, amount, currency, expectedCloseDate, summary.",
+            "The new record, with the fields of the matching create tool. company: name, website, domain, summary. deal: title, stageId, companyEntityId, contactEntityIds, primaryContactEntityId, amount, currency, expectedCloseDate, summary.",
           ),
       })
       .strict(),
-    output: z.object({ entityId: id, entityType: crmKind, record }),
+    output: z.object({ entityId: id, entityType: fromMessageKind, record }),
   },
   get_crm_settings: {
     title: "Read organization CRM defaults",
@@ -86,7 +92,15 @@ export const crmTools = {
     }),
   },
   create_crm_follow_up: {
-    publishes: [{ kind: "task", id: "id" }],
+    targets: [
+      {
+        field: "entityId",
+        access: "edit",
+        type: ["company", "contact", "deal", "contact_interaction"],
+      },
+      // The task can move to another project; a replay checks the task.
+    ],
+    creates: { field: "id", type: "task" },
     title: "Create connected CRM follow-up",
     description:
       "Create an existing-domain task from an editable CRM record, preserving structured source and contextual links. Requires an accessible project and your owner's approval of the task text for that project's readers; a request from your owner in this turn for this follow-up is that approval. dueDate is YYYY-MM-DD, not a time or reminder. Set consentToTaskAudience only with that approval. Interactive turns only; no email or calendar invite.",
@@ -98,25 +112,17 @@ export const crmTools = {
   list_crm_records: {
     title: "List and search CRM records",
     description:
-      "List or search readable customer accounts, contacts and deals. Leave kind out to search all three at once: use that to find a customer by name, or to check that nothing exists before you create records. Each item then says its kind. Deals include their stage name. A name or domain match is not identity proof. Paging needs a kind: pass nextAfterEntityId as afterEntityId with the same kind, search and archived. Read or change a contact you found with get_contact and the other contact tools.",
+      "List or search readable customer companies, contacts and deals. Leave kind out to search all three at once: use that to find a customer by name, or to check that nothing exists before you create records. Each item then says its kind. Deals include their stage name. A name or domain match is not identity proof. Paging needs a kind: pass nextAfterEntityId as afterEntityId with the same kind, search and archived. Open any result with get_record.",
     readOnly: true,
     input: crmList
       .omit({ organizationId: true })
       .extend({
         kind: kind
           .optional()
-          .describe("Omit to search accounts, contacts and deals in one call, one page of each."),
+          .describe("Omit to search companies, contacts and deals in one call, one page of each."),
       })
       .strict(),
     output: z.object({ items: z.array(record), nextAfterEntityId: id.nullable() }),
-  },
-  get_crm_record: {
-    title: "Read CRM record",
-    description:
-      "Read an account or deal, its permitted related records, and its newest linked messages and records. Read a contact with get_contact. A deal includes its stage name. The CRM can be behind team chat: for a status or a briefing, also search messages for the customer with search_content. Read the deal version before updates or transitions. Relationships never grant access to another record.",
-    readOnly: true,
-    input: z.object({ kind: crmKind, entityId: id }).strict(),
-    output: z.object({ record, linked: recordLinks }),
   },
   get_crm_pipeline: {
     title: "Read CRM pipeline",
@@ -126,45 +132,12 @@ export const crmTools = {
     input: z.object({}).strict(),
     output: z.object({ stages: z.array(record) }),
   },
-  create_crm_account: {
-    title: "Create CRM account",
-    description:
-      "Create a customer business, not a workspace organization. Search existing accounts first. Interactive turns only. Does not publish a message, notify or wake an agent.",
-    readOnly: false,
-    idempotent: true,
-    input: mutations.createAccount
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId })
-      .strict(),
-    output: recordResult,
-  },
-  update_crm_account: {
-    title: "Update CRM account",
-    description:
-      "Change only the account fields you supply; the others stay as they are. Interactive turns only; does not grant access or send outreach.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z
-      .object({
-        requestId,
-        entityId: id,
-        name: z.string().trim().min(1).max(300).optional(),
-        website: z
-          .url({ protocol: /^https?$/ })
-          .max(4000)
-          .nullable()
-          .optional(),
-        domain: z.string().trim().max(253).nullable().optional(),
-        summary: z.string().max(20000).optional(),
-      })
-      .strict(),
-    output: recordResult,
-  },
   create_crm_deal: {
+    targets: dealRelations,
+    creates: { field: "record.entityId", type: "deal" },
     title: "Create CRM deal",
     description:
-      "Create a specific sales pursuit with an account or participant contact. Read the pipeline for stageId. Call get_crm_settings only when you have an amount without a currency. Explicit currency overrides win; null default means unset, never assume USD. Keep unknown amounts and dates null; amount and currency must be supplied together. Interactive turns only.",
+      "Create a specific sales pursuit with a company or participant contact. Read the pipeline for stageId. Call get_crm_settings only when you have an amount without a currency. Explicit currency overrides win; null default means unset, never assume USD. Keep unknown amounts and dates null; amount and currency must be supplied together. Interactive turns only.",
     readOnly: false,
     idempotent: true,
     input: mutations.createDeal
@@ -174,6 +147,7 @@ export const crmTools = {
     output: recordResult,
   },
   update_crm_deal: {
+    targets: [{ field: "entityId", access: "edit", type: "deal" }, ...dealRelations],
     title: "Update CRM deal",
     description:
       "Change only the deal fields you supply; the others stay as they are. contactEntityIds, when supplied, is the whole new list of contacts. Needs the expectedVersion from a deal read or list. On conflict read again; do not overwrite blindly. Use transition_crm_deal for the stage and for outcomes. Interactive turns only.",
@@ -186,7 +160,7 @@ export const crmTools = {
         entityId: id,
         expectedVersion: z.number().int().min(1),
         title: z.string().trim().min(1).max(300).optional(),
-        accountEntityId: id.nullable().optional(),
+        companyEntityId: id.nullable().optional(),
         contactEntityIds: z
           .array(id)
           .max(100)
@@ -211,6 +185,8 @@ export const crmTools = {
     output: recordResult,
   },
   transition_crm_deal: {
+    targets: [{ field: "entityId", access: "edit", type: "deal" }],
+    shows: [{ field: "record.companyEntityId", type: "company" }],
     title: "Change CRM deal stage or outcome",
     description:
       "Move a deal, close it won/lost, or explicitly reopen it with outcome open. Use the expectedVersion from a deal read or list. Leave stageId out to keep the current stage, as when you only mark a deal won or lost; set it from get_crm_pipeline to move the deal. On conflict reread and review. Interactive turns only; does not wake an agent.",
@@ -223,52 +199,28 @@ export const crmTools = {
       .strict(),
     output: recordResult,
   },
-  set_crm_affiliation: {
-    title: "Link a contact to an account",
-    description:
-      "Record that a contact works at or represents an account, with an optional job title. isPrimary true makes this the contact's primary account. Repeating it with a new title or isPrimary updates the link. Needs edit access on the account; neither record may be archived. Interactive turns only. Returns the contact.",
-    readOnly: false,
-    idempotent: true,
-    input: mutations.setAffiliation
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId })
-      .strict(),
-    output: contactResult,
-  },
-  remove_crm_affiliation: {
-    title: "Unlink a contact from an account",
-    description:
-      "Remove the link between a contact and an account. Neither record changes otherwise. Interactive turns only. Returns the contact.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: mutations.removeAffiliation
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId })
-      .strict(),
-    output: contactResult,
-  },
   archive_crm_record: {
-    title: "Archive or restore CRM record",
+    targets: [{ field: "entityId", access: "edit", type: "deal" }],
+    title: "Archive or restore CRM deal",
     description:
-      "Archive an account or deal, or restore it with archived false. Archive a contact with archive_contact. An archived record keeps its history but takes no new links or interactions. Needs edit access. Interactive turns only. Returns the record.",
+      "Archive a deal, or restore it with archived false. Archive a company with archive_company and a contact with archive_contact. An archived deal keeps its history but takes no new links. Needs edit access. Interactive turns only. Returns the deal.",
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: z
       .object({
         requestId,
-        kind: crmKind,
         entityId: id,
-        archived: z.boolean().describe("true archives the record; false restores it."),
+        archived: z.boolean().describe("true archives the deal; false restores it."),
       })
       .strict(),
     output: z.object({ record }),
   },
   assign_crm_owner: {
-    title: "Change CRM record owner",
+    targets: [{ field: "entityId", access: "edit", type: "deal", replay: false }],
+    title: "Change CRM deal owner",
     description:
-      "Make a person responsible for an account or deal. Read the record first and pass its current ownerActorEntityId as expectedOwnerActorEntityId, and a deal's version as expectedVersion. accessDecision require_existing_access fails unless the person can already read the record; keep_restricted assigns without sharing. Only people, never agents. Interactive turns only.",
+      "Make a person responsible for a deal. Read the deal first and pass its current ownerActorEntityId as expectedOwnerActorEntityId and its version as expectedVersion. accessDecision require_existing_access fails unless the person can already read the deal; keep_restricted assigns without sharing. Only people, never agents. Interactive turns only.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -279,9 +231,10 @@ export const crmTools = {
     output: z.object({ entityId: id, ownerActorEntityId: id }),
   },
   share_crm_record: {
-    title: "Share CRM record",
+    targets: [{ field: "entityId", access: "owner", type: "deal", replay: false }],
+    title: "Share CRM deal",
     description:
-      "Give a person view, comment, edit or owner access to an account or deal, or change their level. Only people, never agents. Needs owner access. Interactive turns only.",
+      "Give a person view, comment, edit or owner access to a deal, or change their level. Everyone in the workspace already reads companies and contacts. Only people, never agents. Needs owner access. Interactive turns only.",
     readOnly: false,
     idempotent: true,
     input: mutations.share
@@ -291,9 +244,10 @@ export const crmTools = {
     output: z.object({ entityId: id }),
   },
   revoke_crm_access: {
-    title: "Remove CRM record access",
+    targets: [{ field: "entityId", access: "owner", type: "deal", replay: false }],
+    title: "Remove CRM deal access",
     description:
-      "Remove a person's direct access to an account or deal. The last owner cannot be removed. Needs owner access. Interactive turns only.",
+      "Remove a person's direct access to a deal. The last owner cannot be removed. Needs owner access. Interactive turns only.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -306,7 +260,7 @@ export const crmTools = {
   list_crm_follow_ups: {
     title: "List a CRM record's open follow-ups",
     description:
-      "List open tasks linked to an account, contact or deal that you can read, earliest due date first, with the next dated one as nextAction. Use get_task for a task in full.",
+      "List open tasks linked to a company, contact or deal that you can read, earliest due date first, with the next dated one as nextAction. Use get_record for a task in full.",
     readOnly: true,
     input: z.object({ entityId: id }).strict(),
     output: z.object({

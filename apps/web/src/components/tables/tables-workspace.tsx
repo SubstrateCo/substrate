@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { tableLink } from "@/lib/navigation/record-links";
+import { recordLink, tableLink } from "@/lib/navigation/record-links";
 import { queryKeys } from "@/queries/keys";
 import {
   tableQueryOptions,
@@ -120,7 +120,13 @@ export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: 
                   organizationId={organizationId}
                   detail={detail.data}
                   onOpenRow={(row) => {
-                    void navigate(tableLink(organizationId, row.tableEntityId, row.entityId));
+                    void navigate(
+                      recordLink(organizationId, {
+                        entityType: "table_row",
+                        entityId: row.entityId,
+                        location: row.tableEntityId,
+                      }),
+                    );
                   }}
                 />
               )}

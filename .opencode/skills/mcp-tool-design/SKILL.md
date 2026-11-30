@@ -21,8 +21,9 @@ A language model calls them for an owner who speaks loosely: no IDs, no app name
 | Tool name, description, input and output | `packages/contracts/src/agent-tools/tools/<domain>.ts` |
 | Tool registry and app gating | `packages/contracts/src/agent-tools/tools/registry.ts` |
 | Handler | `packages/database/src/features/mcp/<domain>.ts`, wired in `handlers.ts` |
-| Replay access check for a tool with `requestId` | `packages/database/src/features/mcp/tool-execution.ts` |
-| App guide and skill | `packages/contracts/src/agent-tools/skills/<app>.ts`, listed in `skills/registry.ts` |
+| Records a call names, creates or shows, for replay and proposal checks | `targets`, `creates` and `shows` on the tool definition, checked by `packages/database/src/features/mcp/targets.ts` |
+| App guide and skill | `packages/contracts/src/agent-tools/skills/<app>.ts`, listed in `packages/contracts/src/agent-tools/skills/registry.ts` |
+| Rules for every record write: approval, retries, source messages, links, deletions | `packages/contracts/src/agent-tools/skills/records.ts`. App skills cover only what their records mean |
 | Instructions for every agent | `packages/contracts/src/agent-tools/defaults.ts` |
 | Runtime policy | `packages/contracts/src/agent-tools/policy.ts` |
 | Turn input | `packages/agent-host/src/turns/envelope.ts` |
@@ -51,7 +52,7 @@ A replace-all update loses data. An agent sent `contactEntityIds: []` to change 
 Count the calls for the most common request. Each extra call costs time and is a chance to fail.
 
 - A filter instead of a loop: `list_tasks` without `projectId` reads all projects; `list_crm_records` without `kind` searches all kinds.
-- Create with its parts: `create_contact` takes email, phone, account and title.
+- Create with its parts: `create_contact` takes email, phone, company and title.
 - A default instead of a lookup: `transition_crm_deal` keeps the stage when `stageId` is left out; `move_task` defaults to top level.
 - An alias instead of an ID: an assignee is `"owner"`, `"me"` or an actor ID.
 
@@ -79,7 +80,7 @@ The agent often reads only the description and the schema.
 
 - State the purpose, the defaults, and the one thing that goes wrong.
 - Bad: "Mention records only with @[kind:uuid] tokens." Agents then wrote `@[deal:…]`, which does not exist.
-- Good: "You can mention a task, project or person as @[task:id]… Write CRM accounts, contacts and deals by name."
+- Good: "You can mention a task, project or person as @[task:id]… Write companies, contacts and deals by name."
 - If two tools overlap, say which one to use. Agents ran `search_names` and `search_content` for the same words until one description said that it covers titles too.
 - A core tool must not name a tool of an optional app. Write "the read tool of its app".
 
@@ -119,7 +120,7 @@ The agent knows only the turn input. The envelope carries the owner's local time
 
 1. Write the owner's request in spoken words. Count the calls a careful agent needs. Lower the count with rules 3 and 4.
 2. Define the tool: flat strict input, `requestId` on writes, a description by rule 6.
-3. Write the handler. Errors by rule 5. Add the replay check when the tool takes `requestId`.
+3. Write the handler. Errors by rule 5. When the tool takes `requestId`, declare `targets` (the records and messages its input names, with the access they need), `creates` (the record it makes) and `shows` (other records its output names). A replay and a proposal check them. Add a special case in `tool-execution.ts` only for a check that is not about a record.
 4. Test behaviour in `packages/database/src/features/mcp/*.test.ts` with the fixtures there.
 5. Add the tool's input to its app guide if agents use it often.
 6. If you changed `runtimePolicy`, bump `POLICY_VERSION` and update the hash in `policy.test.ts`.

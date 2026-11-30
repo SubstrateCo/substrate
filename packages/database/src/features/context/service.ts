@@ -1,44 +1,35 @@
 import { atLeast } from "@substrate/contracts/access/levels";
 import type { ContextEntityType } from "@substrate/contracts/context/input";
+import { discussionTypes } from "@substrate/contracts/records";
 
-import { joinedActorAvatar } from "../../core/actors/avatar";
-import {
-  joinActorProfile,
-  joinedActorName,
-  joinedActorPicture,
-} from "../../core/actors/joined-profile";
-import { actors } from "../../core/actors/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { recordTaskActivity } from "../activity/events";
-import { recordActivity } from "../activity/record-activity";
+import { recordActivity } from "../activity/activity";
 import { requireMessage, visibleConversations } from "../messaging/access";
+import { discussionOf, ensureDiscussion } from "../messaging/discussions";
 import { messageViews, selectMessages } from "../messaging/messages/messages";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { requireUnarchived } from "../projects/archive";
 import { referenceChangeHints } from "../realtime/routing";
-import { liveProjectTasks } from "../tasks/access";
 import type { CreateTaskInput } from "../tasks/contracts";
 import { createTaskInProject, taskRepository } from "../tasks/repository";
-import { tasks } from "../tasks/tasks.schema";
 import { requireContextTarget } from "./access";
 import { messagePeople, messageWorkLinks } from "./message-references/message-metadata";
 import { messagePage } from "./message-references/message-page";
-import { referenceArchiveIds } from "./message-references/reference-archive";
+import { requireReferenceUnarchived } from "./message-references/reference-archive";
 import { recordLabels } from "./record-labels";
+import { contextRecordLinks } from "./record-links";
+import { related, type RelatedOptions } from "./records/related";
+import { responsibleRecords, type ResponsibleOptions } from "./records/responsible";
 import { messageEntityReferences } from "./schema";
 import { contextSearch } from "./search";
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
+import { recordSource, type SourceMessage } from "./source";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
-interface ReferenceMessage {
-  messageId: string;
-  conversationId?: string;
-}
 interface ReferenceTarget {
   id: string;
   type?: ContextEntityType;
@@ -47,19 +38,20 @@ interface ReferenceTarget {
 async function referenceEndpoints(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  source: ReferenceMessage,
+  source: SourceMessage,
   target: ReferenceTarget,
   level: "view" | "edit",
 ) {
   const { message, conversation } = await requireMessage(ctx.db, scope, source.messageId);
-  if (conversation.taskEntityId) await ctx.requireAccess(conversation.taskEntityId, "comment");
+  if (conversation.subjectEntityId)
+    await ctx.requireAccess(conversation.subjectEntityId, "comment");
   if (message.deletedAt && level === "edit") throw new AccessDeniedError();
   if (source.conversationId && message.conversationId !== source.conversationId)
     throw new AccessDeniedError();
   if (conversation.organizationId !== scope.organizationId) throw new AccessDeniedError();
   const work = await requireContextTarget(ctx, target.id, level);
   if (target.type && work.entityType !== target.type) throw new AccessDeniedError();
-  await requireUnarchived(ctx, referenceArchiveIds(work.entityId, conversation.taskEntityId));
+  await requireReferenceUnarchived(ctx, work.entityId, conversation.subjectEntityId);
   return { conversation, work };
 }
 
@@ -73,23 +65,35 @@ function hintReferenceChange(
   for (const hint of referenceChangeHints(
     scope.organizationId,
     [
-      work.projectEntityId === null
-        ? {
-            entityId: work.entityId,
-            entityType: work.entityType,
-            accessEntityId: work.accessEntityId,
-          }
-        : work,
+      {
+        entityId: work.entityId,
+        entityType: work.entityType,
+        accessEntityId: work.accessEntityId,
+      },
     ],
     { id: messageId, conversationId },
   ))
     ctx.effects.hint(hint);
 }
 
+function recordReferenceActivity(
+  ctx: RepositoryContext,
+  action: "discussion_linked" | "discussion_unlinked",
+  work: Awaited<ReturnType<typeof referenceEndpoints>>["work"],
+  conversationId: string,
+  source: SourceMessage,
+) {
+  return recordActivity(
+    ctx,
+    { entityId: work.entityId, action, message: { conversationId, messageId: source.messageId } },
+    work,
+  );
+}
+
 export async function attachReference(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  source: ReferenceMessage,
+  source: SourceMessage,
   target: ReferenceTarget,
 ) {
   const { conversation, work } = await referenceEndpoints(ctx, scope, source, target, "edit");
@@ -106,10 +110,8 @@ export async function attachReference(
     })
     .onConflictDoNothing()
     .returning();
-  if (rows.length && work.entityType === "task")
-    await recordTaskActivity(ctx, work, ["Discussion linked"], source.messageId);
-  if (rows.length && ["contact", "account", "deal"].includes(work.entityType))
-    await recordActivity(ctx, { entityId: work.entityId, action: "discussion_linked" });
+  if (rows.length)
+    await recordReferenceActivity(ctx, "discussion_linked", work, conversation.id, source);
   if (rows.length) hintReferenceChange(ctx, scope, work, source.messageId, conversation.id);
   return rows.length > 0;
 }
@@ -117,7 +119,7 @@ export async function attachReference(
 export async function detachReference(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  source: ReferenceMessage,
+  source: SourceMessage,
   target: ReferenceTarget,
 ) {
   const { db } = ctx;
@@ -146,49 +148,11 @@ export async function detachReference(
       ),
     )
     .returning();
-  if (rows.length && work.entityType === "task")
-    await recordTaskActivity(ctx, work, ["Discussion unlinked"], source.messageId);
-  if (rows.length && ["contact", "account", "deal"].includes(work.entityType))
-    await recordActivity(ctx, { entityId: work.entityId, action: "discussion_unlinked" });
+  if (rows.length)
+    await recordReferenceActivity(ctx, "discussion_unlinked", work, conversation.id, source);
   if (rows.length) hintReferenceChange(ctx, scope, work, source.messageId, conversation.id);
   return rows.length > 0;
 }
-
-/** Marks a new task as created from a message. Callers have checked the message and the task. */
-export async function recordTaskSource(
-  ctx: RepositoryContext,
-  source: { messageId: string; conversationId: string },
-  task: { entityId: string; projectEntityId: string },
-) {
-  await ctx.db.insert(messageEntityReferences).values({
-    organizationId: ctx.scope.organizationId,
-    conversationId: source.conversationId,
-    messageId: source.messageId,
-    entityId: task.entityId,
-    entityType: "task",
-    purpose: "source",
-    createdByActorEntityId: ctx.scope.actorEntityId,
-  });
-  await recordTaskActivity(ctx, task, ["Created from a discussion"], source.messageId);
-  for (const hint of referenceChangeHints(ctx.scope.organizationId, [task], {
-    id: source.messageId,
-    conversationId: source.conversationId,
-  }))
-    ctx.effects.hint(hint);
-}
-
-/** Joins each message reference to its message, conversation and author actor. */
-export function joinReferenceMessages<T extends PgSelectQueryBuilder>(query: T) {
-  return query
-    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
-    .innerJoin(
-      messagingConversations,
-      eq(messagingConversations.id, messageEntityReferences.conversationId),
-    )
-    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId));
-}
-
-const relatedLimit = 100;
 
 export function createContextRepository(context: RepositoryContext, scope: SessionIdentity) {
   const { db } = context;
@@ -242,6 +206,7 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
   }
   return {
     messagePage: (messageIds: string[]) => messagePage(context, scope, messageIds),
+    ...contextRecordLinks(context),
     async createTaskFromMessage(input: CreateTaskInput & { requestId: string; messageId: string }) {
       return transaction(async (ctx) => {
         const { conversation, message } = await requireMessage(ctx.db, scope, input.messageId);
@@ -267,10 +232,11 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
         );
         if (existing) return taskRepository(ctx).get(existing);
         const task = await createTaskInProject(ctx, project, input);
-        await recordTaskSource(
+        await recordSource(
           ctx,
           { messageId: input.messageId, conversationId: conversation.id },
-          task,
+          { entityId: task.entityId, entityType: "task", accessEntityId: task.projectEntityId },
+          { conversation, message },
         );
         await recordRequest(ctx, "task_from_message", input.requestId, task.entityId);
         return task;
@@ -296,94 +262,14 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
       const { message } = await requireMessage(db, scope, messageId);
       return (await messagePeople(db, scope, [message])).get(messageId)!;
     },
-    async related(entityId: string) {
-      const entity = await requireContextTarget(context, entityId);
-      const projectTasks =
-        entity.entityType === "project"
-          ? db
-              .select({ entityId: tasks.entityId })
-              .from(tasks)
-              .where(liveProjectTasks(scope, entityId))
-          : undefined;
-      const message = {
-        messageId: messagingMessages.id,
-        conversationId: messagingConversations.id,
-        conversationName: messagingConversations.name,
-        body: sql<string>`case when ${messagingMessages.deletedAt} is null then ${messagingMessages.body} else '' end`,
-        deletedAt: messagingMessages.deletedAt,
-        threadId: messagingMessages.threadId,
-        authorName: joinedActorName(),
-        authorImage: joinedActorPicture(),
-        authorAvatar: joinedActorAvatar(),
-        authorType: actors.type,
-        createdAt: messagingMessages.createdAt,
-        replyCount: sql<number>`(select count(*)::int from ${messagingMessages} replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id}))`,
-      };
-      const references = db
-        .select({
-          ...message,
-          purpose: sql<
-            "source" | "mention" | "association" | "discussion"
-          >`${messageEntityReferences.purpose}`,
-        })
-        .from(messageEntityReferences)
-        .$dynamic();
-      const referenced = await joinActorProfile(
-        joinReferenceMessages(references),
-        scope.organizationId,
-      )
-        .where(
-          and(
-            eq(messageEntityReferences.organizationId, scope.organizationId),
-            entity.entityType !== "task" && entity.entityType !== "project"
-              ? isNull(messagingMessages.deletedAt)
-              : undefined,
-            or(
-              eq(messageEntityReferences.entityId, entityId),
-              projectTasks ? inArray(messageEntityReferences.entityId, projectTasks) : undefined,
-            ),
-            visibleConversations(db, scope),
-          ),
-        )
-        .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
-        .limit(relatedLimit);
-      const newestFirst = (a: (typeof referenced)[number], b: (typeof referenced)[number]) => {
-        const time = b.createdAt.getTime() - a.createdAt.getTime();
-        if (time !== 0 || a.messageId === b.messageId) return time;
-        return a.messageId < b.messageId ? 1 : -1;
-      };
-      const chronological = (rows: typeof referenced) =>
-        [...rows].sort(newestFirst).slice(0, relatedLimit).reverse();
-      if (!projectTasks) return chronological(referenced);
-      const taskThreads = await joinActorProfile(
-        db
-          .select({
-            ...message,
-            conversationName: tasks.title,
-            purpose: sql<"discussion">`'discussion'`,
-          })
-          .from(messagingMessages)
-          .innerJoin(
-            messagingConversations,
-            eq(messagingConversations.id, messagingMessages.conversationId),
-          )
-          .innerJoin(tasks, eq(tasks.entityId, messagingConversations.taskEntityId))
-          .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-          .$dynamic(),
-        scope.organizationId,
-      )
-        .where(
-          and(
-            eq(messagingConversations.organizationId, scope.organizationId),
-            inArray(messagingConversations.taskEntityId, projectTasks),
-            isNull(messagingMessages.threadId),
-            isNull(messagingMessages.deletedAt),
-            visibleConversations(db, scope),
-          ),
-        )
-        .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
-        .limit(relatedLimit);
-      return chronological([...referenced, ...taskThreads]);
+    related: (entityId: string, options?: RelatedOptions) =>
+      related(context, scope, entityId, options),
+    /** Opens the record's discussion on first use and returns its conversation ID. */
+    discussion: (entityId: string) => ensureDiscussion(context, entityId),
+    /** The record's discussion, or null while nobody has opened it. */
+    async findDiscussion(entityId: string) {
+      await context.requireAccess(entityId, "view", { type: discussionTypes });
+      return { conversationId: await discussionOf(context, entityId) };
     },
     messageTargets,
     async messageTarget(conversationId: string, messageId: string) {
@@ -394,6 +280,7 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
     search: (input: Parameters<typeof contextSearch>[2], signal?: AbortSignal) =>
       contextSearch(context, scope, input, signal),
     recordLabels: (ids: string[]) => recordLabels(context, scope, ids),
+    responsible: (input: ResponsibleOptions) => responsibleRecords(context, input),
   };
 }
 
@@ -406,6 +293,8 @@ export function createContextService(db: DatabaseExecutor, scope: SessionIdentit
   return {
     messagePage: (...args: Parameters<Repository["messagePage"]>) =>
       run((repo) => repo.messagePage(...args)),
+    changeRecordLink: (...args: Parameters<Repository["changeRecordLink"]>) =>
+      run((repo) => repo.changeRecordLink(...args)),
     createTaskFromMessage: (...args: Parameters<Repository["createTaskFromMessage"]>) =>
       run((repo) => repo.createTaskFromMessage(...args)),
     attach: (...args: Parameters<Repository["attach"]>) => run((repo) => repo.attach(...args)),
@@ -415,6 +304,8 @@ export function createContextService(db: DatabaseExecutor, scope: SessionIdentit
     messagePeople: (...args: Parameters<Repository["messagePeople"]>) =>
       run((repo) => repo.messagePeople(...args)),
     related: (...args: Parameters<Repository["related"]>) => run((repo) => repo.related(...args)),
+    responsible: (...args: Parameters<Repository["responsible"]>) =>
+      run((repo) => repo.responsible(...args)),
     messageTarget: (...args: Parameters<Repository["messageTarget"]>) =>
       run((repo) => repo.messageTarget(...args)),
     messageTargets: (...args: Parameters<Repository["messageTargets"]>) =>

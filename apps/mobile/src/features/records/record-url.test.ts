@@ -3,7 +3,7 @@ import { calendarRecordURL, recordURL } from "./record-url";
 import { expect, test } from "bun:test";
 
 test("shared CRM links use desktop URL fields and round-trip to the same scoped mobile record", () => {
-  for (const kind of ["account", "deal", "contact", "interaction"] as const) {
+  for (const kind of ["company", "deal", "contact", "interaction"] as const) {
     const url = recordURL("org-one", { kind, id: "record-one" }, "https://workspace.example");
     const route = mobileRouteFromUrl(url, "https://workspace.example");
     expect(route).not.toBeNull();

@@ -2,7 +2,7 @@ import type { ReferenceKind } from "@substrate/contracts/messaging/references";
 
 import type { LinkedWork, MessageContext, MessagingConversationTarget } from "../types";
 import { referenceKey } from "./reference-tokens";
-import type { RecordTarget } from "@/lib/navigation";
+import { recordTargetFor, type RecordTarget } from "@/lib/navigation";
 
 type ReferenceDestination =
   | { type: "record"; target: RecordTarget }
@@ -16,21 +16,8 @@ export type ResolvedReference = {
   destination?: ReferenceDestination;
 };
 
-const recordKinds: Partial<Record<LinkedWork["entityType"], RecordTarget["kind"]>> = {
-  task: "task",
-  project: "project",
-  contact: "contact",
-  account: "account",
-  deal: "deal",
-  contact_interaction: "interaction",
-};
-
 export function linkedWorkTarget(link: LinkedWork): RecordTarget | undefined {
-  const kind = recordKinds[link.entityType];
-  if (!kind) return undefined;
-  const target: RecordTarget = { kind, id: link.entityId };
-  if (kind === "task" && link.projectEntityId) target.projectId = link.projectEntityId;
-  return target;
+  return recordTargetFor(link.entityType, link.entityId, link.location) ?? undefined;
 }
 
 export function resolveReferences(context: MessageContext | undefined) {
@@ -49,7 +36,6 @@ export function resolveReferences(context: MessageContext | undefined) {
     });
   }
   for (const link of context.links) {
-    if (link.entityType !== "task" && link.entityType !== "project") continue;
     const target = linkedWorkTarget(link);
     add({
       kind: link.entityType,

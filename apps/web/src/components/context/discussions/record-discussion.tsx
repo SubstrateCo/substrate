@@ -1,0 +1,105 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
+import { Button } from "@/components/ui/button";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { messageLink, type RecordLink } from "@/lib/navigation/record-links";
+import { resourceState } from "@/lib/resource-state";
+import { useRecordDiscussion } from "@/queries/context/link-mutations";
+import { recordDiscussionOptions } from "@/queries/context/links";
+import { messagesQueryOptions } from "@/queries/messaging/options";
+import { ArrowUpRight, MessageCircle } from "lucide-react";
+import { toast } from "sonner";
+
+/**
+ * A record's own discussion: its newest messages and a link to the full conversation, which opens
+ * the discussion on first use. `conversationId` skips the lookup when the record's read has it.
+ */
+export function RecordDiscussion({
+  entityId,
+  visible = true,
+  archived = false,
+  conversationId: known,
+}: {
+  entityId: string;
+  visible?: boolean;
+  archived?: boolean;
+  conversationId?: string | null;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const discussion = useRecordDiscussion(organizationId);
+  const navigate = useNavigate();
+  const lookup = useQuery({
+    ...recordDiscussionOptions(organizationId, entityId),
+    enabled: visible && known === undefined,
+  });
+  const conversationId = known === undefined ? (lookup.data?.conversationId ?? null) : known;
+  const messages = useQuery({
+    ...messagesQueryOptions(organizationId, conversationId),
+    enabled: visible,
+  });
+  return (
+    <DiscussionPreview
+      messages={resourceState(messages).data ?? []}
+      loading={
+        (known === undefined && lookup.isPending) || (!!conversationId && messages.isPending)
+      }
+      error={lookup.error ?? messages.error}
+      onRetry={() => void (lookup.error ? lookup.refetch() : messages.refetch())}
+      conversationLink={
+        <DiscussionLink
+          link={conversationId ? messageLink(organizationId, conversationId) : undefined}
+          archived={archived}
+          pending={discussion.isPending || (known === undefined && lookup.isPending)}
+          onStart={() =>
+            discussion.mutate(entityId, {
+              onSuccess: ({ conversationId }) =>
+                void navigate(messageLink(organizationId, conversationId)),
+              onError: (error) =>
+                toast.error(actionErrorMessage(error, "Couldn’t open this discussion. Try again.")),
+            })
+          }
+        />
+      }
+    />
+  );
+}
+
+function DiscussionLink({
+  link,
+  archived,
+  pending,
+  onStart,
+}: {
+  link?: RecordLink;
+  archived: boolean;
+  pending: boolean;
+  onStart: () => void;
+}) {
+  if (link)
+    return (
+      <Button asChild variant="link" size="xs" className="-ml-2 w-fit">
+        <Link {...link}>
+          View full conversation
+          <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+        </Link>
+      </Button>
+    );
+  if (archived) return null;
+  return (
+    <Button
+      role="link"
+      variant="link"
+      size="xs"
+      className="-mx-2 w-fit"
+      disabled={pending}
+      onClick={onStart}
+    >
+      <MessageCircle aria-hidden="true" />
+      <span className="underline">View full conversation</span>
+      <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+    </Button>
+  );
+}

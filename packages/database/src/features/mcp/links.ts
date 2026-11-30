@@ -3,6 +3,7 @@ import {
   type linkKinds,
   type McpInput,
   type McpOutput,
+  type RecordDetail,
 } from "@substrate/contracts/agent-tools/tools";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 
@@ -13,8 +14,8 @@ import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { requireContextTarget } from "../context/access";
+import { joinReferenceMessages } from "../context/records/related";
 import { messageEntityReferences } from "../context/schema";
-import { joinReferenceMessages } from "../context/service";
 import { contextTargetsOf } from "../context/target-page";
 import { visibleConversationIds, visibleConversations } from "../messaging/access";
 import { messagingMessages } from "../messaging/schema";
@@ -25,7 +26,7 @@ import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm
 
 type LinkKind = (typeof linkKinds)[number];
 type Purpose = (typeof messageEntityReferences.$inferSelect)["purpose"];
-type RecordLinks = McpOutput<"get_project">["linked"];
+type RecordLinks = RecordDetail<"project">["linked"];
 type MessageRecord = McpOutput<"read_thread">["root"]["records"][number];
 const kinds: Record<Purpose, LinkKind> = {
   source: "origin",

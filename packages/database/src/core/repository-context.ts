@@ -1,6 +1,7 @@
-import type { EntityType } from "@substrate/contracts/access/entity-rules";
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
+import { recordHint } from "@substrate/contracts/realtime";
+import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../errors";
 import { activeActorCondition, permissionActorEntityId } from "./actors/access";
@@ -26,6 +27,19 @@ import { alias, PgTransaction } from "drizzle-orm/pg-core";
 export interface ActorScope {
   organizationId: string;
   actorEntityId: string;
+  /** The agent turn whose tool call runs in this context. Records it creates name the turn. */
+  turnId?: string;
+  /**
+   * The agent tool call that claimed its request ID in the request ledger. A domain write with
+   * the same request ID records on that row instead of claiming a second one.
+   */
+  toolCall?: { tool: string; requestId: string };
+}
+
+/** The record header that every entity type stores on `entities`. */
+export interface EntityHeader {
+  title?: string;
+  responsibleActorEntityId?: string | null;
 }
 
 export type PermissionLevel = (typeof permissionLevel.enumValues)[number];
@@ -68,6 +82,20 @@ export class RepositoryContext {
       organizationId: scope.organizationId,
       actorEntityId: scope.actorEntityId,
     });
+  }
+
+  /** The same context, for a tool call of one live agent turn. */
+  forTurn(turnId: string, toolCall?: ActorScope["toolCall"]) {
+    return new RepositoryContext(this.db, { ...this.scope, turnId, toolCall });
+  }
+
+  private headerValues(header: EntityHeader) {
+    return {
+      title: header.title ?? "",
+      responsibleActorEntityId: header.responsibleActorEntityId ?? null,
+      createdByActorEntityId: this.scope.actorEntityId,
+      originTurnId: this.scope.turnId ?? null,
+    };
   }
 
   get effects() {
@@ -285,12 +313,15 @@ export class RepositoryContext {
     );
   }
 
-  async createEntity(entityType: EntityType) {
+  async createEntity(entityType: EntityType, header: EntityHeader = {}) {
     await requireAppsEnabled(this, requiredAppsForEntityType(entityType));
     await this.requireActiveActor();
     const [entity] = await this.db
       .insert(entities)
-      .values(rootEntityValues(this.scope.organizationId, entityType))
+      .values({
+        ...rootEntityValues(this.scope.organizationId, entityType),
+        ...this.headerValues(header),
+      })
       .returning();
     if (isMemberEdited(entityType)) return entity!;
     await this.db.insert(entityGrants).values({
@@ -302,7 +333,14 @@ export class RepositoryContext {
     return entity!;
   }
 
-  async createChildEntity(entityType: EntityType, parent: AuthorizedAccess<"edit">) {
+  async createChildEntity(
+    entityType: EntityType,
+    parent: AuthorizedAccess<"edit">,
+    header: EntityHeader = {},
+  ) {
+    const rule: RecordType = recordTypes[entityType];
+    if (rule.parent !== parent.entity.entityType)
+      throw new ValidationError(`A ${entityType} cannot belong to a ${parent.entity.entityType}.`);
     const parentApps = requiredAppsForEntityType(parent.entity.entityType);
     await requireAppsEnabled(
       this,
@@ -314,6 +352,7 @@ export class RepositoryContext {
         organizationId: this.scope.organizationId,
         entityType,
         accessEntityId: sql`(SELECT access_entity_id FROM ${entities} WHERE organization_id = ${this.scope.organizationId} AND entity_id = ${parent.entity.entityId})`,
+        ...this.headerValues(header),
       })
       .returning();
     return entity!;
@@ -337,15 +376,31 @@ export class RepositoryContext {
   }
 
   async touch(entityId: string) {
-    await this.db
+    await this.updateHeader(entityId, {});
+  }
+
+  /** Changes the header fields that are set and marks the entity as updated. */
+  async updateHeader(entityId: string, header: EntityHeader) {
+    const [record] = await this.db
       .update(entities)
-      .set({ updatedAt: new Date() })
+      // Drizzle leaves out fields that are undefined, so only the supplied ones change.
+      .set({
+        updatedAt: new Date(),
+        title: header.title,
+        responsibleActorEntityId: header.responsibleActorEntityId,
+      })
       .where(
         and(
           eq(entities.organizationId, this.scope.organizationId),
           eq(entities.entityId, entityId),
         ),
-      );
+      )
+      .returning({
+        entityId: entities.entityId,
+        entityType: entities.entityType,
+        accessEntityId: entities.accessEntityId,
+      });
+    if (record) this.effects.hint(recordHint(this.scope.organizationId, record, ["detail"]));
   }
 }
 

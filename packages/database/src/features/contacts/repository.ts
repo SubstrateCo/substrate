@@ -1,12 +1,14 @@
-import type { RecordActivityOptions } from "@substrate/contracts/activity";
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordHint } from "@substrate/contracts/realtime";
 
+import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
 import { contactDetailRows } from "../../core/contacts/profile";
+import { contactHeader, contactHeaderOn, contactRecord } from "../../core/contacts/record";
+import { companyHeader, companyHeaderOn, companyRecord } from "../../core/contacts/record";
 import { contactRepository } from "../../core/contacts/repository";
 import { contacts } from "../../core/contacts/schema";
-import { appEnabledCondition } from "../../core/permissions/app-visibility";
+import { archiveFilter, setArchived } from "../../core/entities/archive";
 import {
   entityCursor,
   pageSize,
@@ -14,19 +16,22 @@ import {
   type RepositoryContext,
 } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
-import { listRecordActivity, recordActivity } from "../activity/record-activity";
-import { crmAccounts, crmAffiliations } from "../crm/schema";
+import { recordActivity } from "../activity/activity";
+import { affiliationRepository } from "./affiliations";
 import { mutateContactDetail } from "./contact-detail-actions";
-import { and, asc, eq, gt, ilike, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, sql } from "drizzle-orm";
 
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
   function changed(ctx: RepositoryContext, id: string) {
-    ctx.effects.hint({ audience: realtimeKeys.entity(org, id), domain: "context" });
+    ctx.effects.hint(
+      recordHint(org, { entityId: id, entityType: "contact" }, ["detail", "activity", "related"]),
+    );
   }
   return {
     ...contactRepository(context),
+    ...affiliationRepository(context),
     mutateContactDetail: (input: Parameters<typeof mutateContactDetail>[1]) =>
       mutateContactDetail(context, input),
     createContact: (input: ContactInput) =>
@@ -68,39 +73,33 @@ export function contactApplicationRepository(context: RepositoryContext) {
       } = {},
     ) {
       const afterEntityId = entityCursor(options.afterEntityId);
-      let archiveFilter;
-      if (options.archived !== "all")
-        archiveFilter =
-          options.archived === "archived"
-            ? isNotNull(contacts.archivedAt)
-            : isNull(contacts.archivedAt);
       return db
-        .select({ contact: contacts, archivedAt: contacts.archivedAt })
+        .select({ contact: contactRecord, archivedAt: contactHeader.archivedAt })
         .from(contacts)
+        .innerJoin(contactHeader, contactHeaderOn)
         .where(
           and(
             eq(contacts.organizationId, org),
             context.readable(contacts.entityId, "view", "contact"),
             afterEntityId ? gt(contacts.entityId, afterEntityId) : undefined,
             options.search
-              ? ilike(contacts.displayName, `%${options.search.replace(/[\\%_]/g, "\\$&")}%`)
+              ? ilike(contactHeader.title, `%${options.search.replace(/[\\%_]/g, "\\$&")}%`)
               : undefined,
-            archiveFilter,
+            archiveFilter(contactHeader, options.archived),
           ),
         )
         .orderBy(asc(contacts.entityId))
         .limit(pageSize(options.limit));
     },
-    activity: (id: string, options?: RecordActivityOptions) =>
-      listRecordActivity(context, id, options, ["contact"]),
     async getContact(id: string) {
       const [row] = await db
         .select({
-          profile: contacts,
+          profile: contactRecord,
           level: sql<PermissionLevel>`${context.accessLevel(contacts.entityId)}`,
-          archivedAt: contacts.archivedAt,
+          archivedAt: contactHeader.archivedAt,
         })
         .from(contacts)
+        .innerJoin(contactHeader, contactHeaderOn)
         .where(
           and(
             eq(contacts.organizationId, org),
@@ -117,22 +116,21 @@ export function contactApplicationRepository(context: RepositoryContext) {
       ]);
       const detail = { profile: row.profile, identifiers, addresses, urls };
       const affiliations = await db
-        .select({ affiliation: crmAffiliations, account: crmAccounts })
-        .from(crmAffiliations)
+        .select({ affiliation: contactAffiliations, company: companyRecord })
+        .from(contactAffiliations)
         .innerJoin(
-          crmAccounts,
+          companies,
           and(
-            eq(crmAccounts.organizationId, crmAffiliations.organizationId),
-            eq(crmAccounts.entityId, crmAffiliations.accountEntityId),
+            eq(companies.organizationId, contactAffiliations.organizationId),
+            eq(companies.entityId, contactAffiliations.companyEntityId),
           ),
         )
+        .innerJoin(companyHeader, companyHeaderOn)
         .where(
           and(
-            eq(crmAffiliations.organizationId, org),
-            eq(crmAffiliations.contactEntityId, id),
-            context.readable(crmAccounts.entityId),
-            // Accounts belong to the CRM app; without it a contact shows no employer.
-            appEnabledCondition(org, "crm"),
+            eq(contactAffiliations.organizationId, org),
+            eq(contactAffiliations.contactEntityId, id),
+            context.readable(companies.entityId, "view", "company"),
           ),
         );
       return {
@@ -144,21 +142,11 @@ export function contactApplicationRepository(context: RepositoryContext) {
     },
     archive(id: string, archived: boolean) {
       return context.transaction(async (ctx) => {
-        await ctx.requireAccess(id, "edit", { type: "contact" });
-        const written = await ctx.db
-          .update(contacts)
-          .set({ archivedAt: archived ? new Date() : null })
-          .where(
-            and(
-              eq(contacts.organizationId, org),
-              eq(contacts.entityId, id),
-              archived ? isNull(contacts.archivedAt) : isNotNull(contacts.archivedAt),
-            ),
-          )
-          .returning({ entityId: contacts.entityId });
+        const access = await ctx.requireAccess(id, "edit", { type: "contact" });
+        const written = await setArchived(ctx, access, archived);
         await ctx.touch(id);
         changed(ctx, id);
-        if (written.length)
+        if (written)
           await recordActivity(ctx, {
             entityId: id,
             action: archived ? "archived" : "restored",

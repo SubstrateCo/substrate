@@ -1,4 +1,4 @@
-import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { createConversationDraftSchema } from "./create-conversation-validation";
@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 
 const person = (email: string) => ({ email });
 type Draft = { name?: string; recipients?: PickedRecipient[] };
-const messages = (kind: ConversationKind, draft: Draft) =>
+const messages = (kind: StartableConversationKind, draft: Draft) =>
   createConversationDraftSchema(kind)
     .safeParse({ name: "", recipients: [], isPrivate: false, ...draft })
     .error?.issues.map((issue) => issue.message) ?? [];

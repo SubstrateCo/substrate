@@ -3,7 +3,7 @@ import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
-import { recordTaskSource } from "../context/service";
+import { recordSource } from "../context/source";
 import { requireMessage } from "../messaging/access";
 import { sendMessageAs } from "../messaging/messages/messages";
 import { projectRepository } from "../projects/repository";
@@ -31,10 +31,11 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         assigneeActorEntityId: await resolveActor(ctx, identity, value.assigneeActorId),
       });
       if (source)
-        await recordTaskSource(
+        await recordSource(
           ctx,
           { messageId: source.message.id, conversationId: source.conversation.id },
-          task,
+          { entityId: task.entityId, entityType: "task", accessEntityId: task.projectEntityId },
+          source,
         );
       return task;
     },

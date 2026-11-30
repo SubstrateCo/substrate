@@ -11,7 +11,7 @@ export const contactIdentifierSearch = contactsWorkspace.extend({
   countryCode: z.string().length(2).optional(),
 });
 export const contactFields = z.object({
-  displayName: z.string().trim().min(1).max(1000),
+  displayName: z.string().trim().min(1).max(500),
   givenName: z.string().trim().min(1).max(1000).nullable().optional(),
   familyName: z.string().trim().min(1).max(1000).nullable().optional(),
   notes: z.string().max(50000).nullable().optional(),
@@ -77,8 +77,37 @@ export const contactWrite = z.discriminatedUnion("action", [
   }),
   contactReference.extend({ action: z.literal("removeUrl"), id: z.uuid() }),
   contactsRecord.extend({ action: z.literal("archive"), archived: z.boolean() }),
+  contactReference.extend({
+    action: z.literal("setAffiliation"),
+    companyEntityId: z.uuid(),
+    title: z.string().max(300).default(""),
+    isPrimary: z.boolean().default(false),
+  }),
+  contactReference.extend({ action: z.literal("removeAffiliation"), companyEntityId: z.uuid() }),
 ]);
 export type ContactWrite = z.output<typeof contactWrite>;
+
+/** A customer business. Its name is the entity title. */
+export const companyFields = z.object({
+  name: z.string().trim().min(1).max(300),
+  website: z
+    .url({ protocol: /^https?$/ })
+    .max(4000)
+    .nullable()
+    .default(null),
+  domain: z.string().trim().max(253).nullable().default(null),
+  summary: z.string().max(20000).default(""),
+});
+export const companyWrite = z.discriminatedUnion("action", [
+  contactsWorkspace.extend({
+    action: z.literal("createCompany"),
+    requestId: z.uuid().optional(),
+    ...companyFields.shape,
+  }),
+  contactsRecord.extend({ action: z.literal("updateCompany"), ...companyFields.shape }),
+  contactsRecord.extend({ action: z.literal("archive"), archived: z.boolean() }),
+]);
+export type CompanyWrite = z.output<typeof companyWrite>;
 
 /** A record created from a message keeps the message as its source. */
 export const messageRecordSource = contactsWorkspace.extend({

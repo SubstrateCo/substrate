@@ -327,6 +327,7 @@
     "tooling/architecture-lint": {
       "name": "@substrate/architecture-lint",
       "devDependencies": {
+        "@substrate/contracts": "workspace:*",
         "@types/node": "catalog:tooling",
         "oxlint": "catalog:tooling",
       },

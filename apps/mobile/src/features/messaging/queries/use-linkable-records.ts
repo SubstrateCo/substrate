@@ -14,7 +14,7 @@ import { refreshRecords } from "@/features/records/invalidation";
 
 function detail(result: SearchResult) {
   return (
-    [result.projectName, result.status && taskStatusLabels[result.status]]
+    [result.locationTitle, result.status && taskStatusLabels[result.status]]
       .filter(Boolean)
       .join(" · ") || undefined
   );

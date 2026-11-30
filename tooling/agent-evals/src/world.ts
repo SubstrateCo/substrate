@@ -235,7 +235,7 @@ export async function seedWorld(db: Database) {
   const contacts: Record<string, string> = {};
   const deals: Record<string, string> = {};
   const account = async (key: string, name: string, domain: string, summary: string) => {
-    const { result: created } = await owner.crm.createAccount({
+    const { result: created } = await owner.companies.createCompany({
       name,
       domain,
       website: `https://${domain}`,
@@ -275,9 +275,9 @@ export async function seedWorld(db: Database) {
         isPrimary: true,
       });
     if (affiliation)
-      await owner.crm.setAffiliation({
+      await owner.contacts.setAffiliation({
         contactEntityId: created.entityId,
-        accountEntityId: accounts[affiliation.account]!,
+        companyEntityId: accounts[affiliation.account]!,
         title: affiliation.title,
         isPrimary: affiliation.primary ?? false,
       });
@@ -356,7 +356,7 @@ export async function seedWorld(db: Database) {
   ) => {
     const { result: created } = await owner.crm.createDeal({
       title: input.title,
-      accountEntityId: accounts[input.account]!,
+      companyEntityId: accounts[input.account]!,
       contactEntityIds: [contacts[input.contact]!],
       primaryContactEntityId: contacts[input.contact]!,
       stageId: stages[input.stage]!,
@@ -413,7 +413,7 @@ export async function seedWorld(db: Database) {
     occurredAt.setUTCDate(occurredAt.getUTCDate() - daysAgo);
     occurredAt.setUTCHours(15, 0, 0, 0);
     await owner.contactInteractions.createInteraction({
-      contactEntityId: contacts[contactKey]!,
+      participants: [contacts[contactKey]!],
       kind,
       summary,
       occurredAt,

@@ -1,4 +1,5 @@
-import { referenceTokenPattern } from "@/lib/messaging/reference-token";
+import { referenceTokenPattern } from "@substrate/contracts/messaging/references";
+
 import { getTextBetween, type JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 

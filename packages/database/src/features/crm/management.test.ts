@@ -9,6 +9,14 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+/** Deals are the CRM roots that people share; companies and contacts are workspace-wide. */
+async function newDeal(actor: string, title: string) {
+  const repos = f.forActor(actor);
+  const contact = await repos.contacts.createContact({ displayName: "Buyer" });
+  const [stage] = await repos.crm.ensurePipeline();
+  return repos.crm.createDeal({ title, contactEntityIds: [contact.entityId], stageId: stage!.id });
+}
 test("CRM people are canonical active same-organization humans, never inferred or agent identities", async () => {
   const agent = await ownedAgent(f, "alice", "Private sales assistant");
   const people = await f.forActor(f.bob).crm.people();
@@ -44,7 +52,7 @@ test("the people directory omits disabled, deleted and removed humans", async ()
 test("only a CRM root owner can list its explicit human grants", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await newDeal(f.alice, "Business");
   await a.crm.share(account.entityId, f.bob, "view");
   expect(await a.crm.grants(account.entityId)).toEqual(
     [
@@ -68,7 +76,7 @@ test("only a CRM root owner can list its explicit human grants", async () => {
   });
   const contact = await a.contacts.createContact({ displayName: "Customer" });
   const interaction = await a.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     summary: "Call",
     occurredAt: new Date(),
@@ -78,15 +86,15 @@ test("only a CRM root owner can list its explicit human grants", async () => {
   });
 });
 
-test("a view grant on a deal gives read access until it is revoked; contacts cannot be shared", async () => {
+test("a view grant on a deal gives read access until it is revoked; contacts and companies cannot be shared", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
   const contact = await a.contacts.createContact({ displayName: "Customer" });
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await a.companies.createCompany({ name: "Business" });
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
   const read = () => b.crm.getDeal(deal.entityId);
@@ -103,13 +111,15 @@ test("a view grant on a deal gives read access until it is revoked; contacts can
     () => a.crm.share(contact.entityId, f.bob, "view"),
     () => a.crm.revoke(contact.entityId, f.bob),
     () => a.crm.grants(contact.entityId),
+    () => a.crm.share(account.entityId, f.bob, "view"),
+    () => a.crm.grants(account.entityId),
   ])
     expect(await rejection(work())).toMatchObject({ name: "AccessDeniedError" });
 });
 
 test("grant lists omit inactive members and do not fabricate implicit administrator grants", async () => {
   const a = f.forActor(f.alice);
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Business" });
+  const account = await newDeal(f.bob, "Business");
   expect(await rejection(a.crm.grants(account.entityId))).toBeInstanceOf(AccessDeniedError);
   await f.forActor(f.bob).crm.share(account.entityId, f.alice, "owner");
   const ownGrant = { actorEntityId: f.alice, level: "owner" as const };
@@ -126,9 +136,9 @@ test("grant lists omit inactive members and do not fabricate implicit administra
   expect(await a.crm.grants(account.entityId)).toEqual([ownGrant]);
 });
 
-test("an archived account or deal cannot be shared or unshared until it is restored", async () => {
+test("an archived deal cannot be shared or unshared until it is restored", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Dormant" });
+  const account = await newDeal(f.alice, "Dormant");
   await a.crm.share(account.entityId, f.bob, "view");
   await a.crm.archive(account.entityId, true);
   for (const change of [
@@ -142,4 +152,18 @@ test("an archived account or deal cannot be shared or unshared until it is resto
   });
   await a.crm.archive(account.entityId, false);
   await a.crm.share(account.entityId, f.bob, "edit");
+});
+
+test("an archived company cannot be edited until it is restored", async () => {
+  const a = f.forActor(f.alice);
+  const account = await a.companies.createCompany({ name: "Dormant" });
+  await a.companies.archiveCompany(account.entityId, true);
+  expect(
+    await rejection(a.companies.updateCompany(account.entityId, { name: "Woken" })),
+  ).toMatchObject({
+    name: "ValidationError",
+  });
+  expect((await a.companies.getCompany(account.entityId)).company.name).toBe("Dormant");
+  await a.companies.archiveCompany(account.entityId, false);
+  expect((await a.companies.updateCompany(account.entityId, { name: "Woken" })).name).toBe("Woken");
 });

@@ -138,12 +138,5 @@ export const calendarTools = {
         ),
     }),
   },
-  get_calendar_event: {
-    title: "Get calendar event",
-    description:
-      "Read one event in full: description, attendees with their responses and matched contacts, and the contact interactions recorded from it. Use an entityId from list_calendar_events.",
-    readOnly: true,
-    input: z.strictObject({ eventId: id }),
-    output: eventDetail,
-  },
 } as const;
+export { eventDetail as calendarEventDetail };

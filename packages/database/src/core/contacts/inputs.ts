@@ -1,10 +1,11 @@
 import { ValidationError } from "../../errors";
+import { normalizeEmail } from "./email";
 import { isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js";
 import { z } from "zod";
 
 const optionalText = z.string().trim().min(1).max(1000).nullable().optional();
 export const contactProfileInput = z.object({
-  displayName: z.string().trim().min(1).max(1000),
+  displayName: z.string().trim().min(1).max(500),
   givenName: optionalText,
   middleName: optionalText,
   familyName: optionalText,
@@ -70,11 +71,7 @@ export function normalizedIdentifier(input: z.input<typeof identifierInput>) {
     if (value.extension) throw new ValidationError("Only phone numbers can have extensions.");
     if (!z.email().safeParse(value.value).success)
       throw new ValidationError("Enter a valid email address.");
-    const at = value.value.lastIndexOf("@");
-    return {
-      ...value,
-      normalizedValue: value.value.slice(0, at) + value.value.slice(at).toLowerCase(),
-    };
+    return { ...value, normalizedValue: normalizeEmail(value.value) };
   }
   if (countryCode && !isSupportedCountry(countryCode))
     throw new ValidationError("Enter a supported phone country code.");

@@ -1,10 +1,10 @@
 import {
   managedResourceActions,
-  resourceTypeLabels,
   resourceActionLabels,
   type ManagedResource,
   type ResourceAction,
 } from "@substrate/contracts/organizations/resources";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
@@ -25,7 +25,7 @@ const columns = column.columns([
       </span>
     ),
   }),
-  column.accessor((row) => resourceTypeLabels[row.type], {
+  column.accessor((row) => recordTypes[row.type].label, {
     id: "type",
     header: "Type",
     meta: { width: "w-36" },
@@ -95,7 +95,7 @@ export function ManagedResourcesView({
               <RowActions label={`${row.name} actions`}>{actions(row)}</RowActions>
             </div>
             <span className="text-sm text-muted-foreground">
-              {resourceTypeLabels[row.type]} · {row.archived ? "Archived" : "Active"}
+              {recordTypes[row.type].label} · {row.archived ? "Archived" : "Active"}
             </span>
           </>
         )}

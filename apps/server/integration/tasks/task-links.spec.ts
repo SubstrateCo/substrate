@@ -84,33 +84,29 @@ test("task discussions use shared messages, references and task access", async (
   request: anonymous,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const { open, closed, visible, secret, memberActor } = await setup(owner, member);
+  const { open, visible, secret, memberActor } = await setup(owner, member);
   const second = await created(owner, {
     action: "createTask",
     projectEntityId: open,
     title: "Second task",
   });
-  const resolve = (
-    actor: Actor,
-    projectEntityId = open,
-    taskEntityId = second,
-    origin = appOrigin,
-  ) =>
-    actor.request.post("/api/v1/tasks/discussion", {
+  const resolve = (actor: Actor, entityId = second, origin = appOrigin) =>
+    actor.request.post("/api/v1/context/discussion", {
       headers: { origin },
-      data: { organizationId: actor.organizationId, projectEntityId, taskEntityId },
+      data: { organizationId: actor.organizationId, entityId },
     });
   const { conversationId } = await result<{ conversationId: string }>(await resolve(member));
   expect(await result(await resolve(owner))).toEqual({ conversationId });
-  expect((await resolve(owner, open, second, "https://untrusted.example.test")).status()).toBe(403);
-  await rejected(await resolve(member, closed, secret), ["Undisclosed acquisition"]);
-  await rejected(await resolve(owner, closed, second));
+  expect((await resolve(owner, second, "https://untrusted.example.test")).status()).toBe(403);
+  await rejected(await resolve(member, secret), ["Undisclosed acquisition"]);
+  // A project is a container: its tasks have discussions, it has none.
+  await rejected(await resolve(owner, open));
   await rejected(await resolve(outsider));
   expect(
     (
-      await anonymous.post("/api/v1/tasks/discussion", {
+      await anonymous.post("/api/v1/context/discussion", {
         headers: { origin: appOrigin },
-        data: { organizationId: owner.organizationId, projectEntityId: open, taskEntityId: second },
+        data: { organizationId: owner.organizationId, entityId: second },
       })
     ).status(),
   ).toBe(401);
@@ -142,9 +138,9 @@ test("task discussions use shared messages, references and task access", async (
   const related = await member.request.get("/api/v1/context/related", {
     params: { organizationId: member.organizationId, entityId: visible },
   });
-  expect(await result<{ messageId: string }[]>(related)).toEqual(
-    expect.arrayContaining([expect.objectContaining({ messageId: sent.id })]),
-  );
+  expect(
+    (await result<{ messages: { items: { messageId: string }[] } }>(related)).messages.items,
+  ).toEqual(expect.arrayContaining([expect.objectContaining({ messageId: sent.id })]));
   const feed = await member.request.get("/api/v1/context/notifications/groups", {
     params: { organizationId: member.organizationId },
   });
@@ -188,14 +184,14 @@ test("task discussions use shared messages, references and task access", async (
   expect(await result(await resolve(member))).toEqual({ conversationId });
   expect(await result<{ id: string }[]>(await messages(member))).toMatchObject([{ id: sent.id }]);
   await rejected(await send(member, "Read-only viewer"));
-  const conversations = await result<{ id: string; canPost: boolean; task: unknown }[]>(
+  const conversations = await result<{ id: string; canPost: boolean; subject: unknown }[]>(
     await member.request.get("/api/v1/messaging/conversations", {
       params: { organizationId: member.organizationId, conversationId },
     }),
   );
   expect(conversations.find((conversation) => conversation.id === conversationId)).toMatchObject({
     canPost: false,
-    task: { taskEntityId: second, projectEntityId: open, title: "Second task" },
+    subject: { entityType: "task", entityId: second, location: open, title: "Second task" },
   });
   await result(
     await write(owner, {

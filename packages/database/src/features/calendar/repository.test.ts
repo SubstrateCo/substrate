@@ -1,5 +1,3 @@
-import { contactInteractionRepository } from "../../core/contacts/interactions/interactions.repository";
-import { relatedPair } from "../../core/links/repository";
 import { RepositoryContext } from "../../core/repository-context";
 import {
   calendarEvents,
@@ -18,6 +16,7 @@ import {
 } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
+import { contextContactInteractionRepository } from "../context/interactions/contact-interactions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -528,18 +527,19 @@ test("event outcome follows qualification, then the recorded interactions", asyn
   expect(await outcome("past")).toEqual({ state: "skipped", reason: "no_external_attendees" });
 
   const contact = await contactWithEmail("Jane", "jane@customer.com");
-  const interaction = await contactInteractionRepository(
+  const interaction = await contextContactInteractionRepository(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
-  ).createManual({
-    contactEntityId: contact.entityId,
+  ).createInteraction({
+    participants: [contact.entityId],
     kind: "meeting",
     occurredAt: new Date("2026-01-01T10:00:00.000Z"),
     summary: "Meeting",
   });
   await f.db.insert(entityLinks).values({
     organizationId: f.orgA,
-    ...relatedPair(past, interaction.entityId),
-    relationType: "related_to",
+    sourceEntityId: interaction.entityId,
+    targetEntityId: past,
+    relationType: "created_from",
     createdByActorEntityId: f.alice,
   });
   const detail = await alice.calendar.event(past);

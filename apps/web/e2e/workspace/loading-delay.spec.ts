@@ -111,14 +111,14 @@ for (const view of ["pipeline", "detail"] as const) {
       client,
     }) => {
       const customer = await createCrm(account, {
-        action: "createAccount",
+        action: "createCompany",
         name: "Loading customer",
       });
       const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
       const title = `${speed} deal`;
       await createCrm(account, {
         action: "createDeal",
-        accountEntityId: customer.entityId,
+        companyEntityId: customer.entityId,
         stageId: stages[0]!.id,
         title,
       });

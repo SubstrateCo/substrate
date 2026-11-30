@@ -1,4 +1,11 @@
-import { columnDefinition, columnTypes, type TableColumn } from "@substrate/contracts/tables/input";
+import { recordTypes } from "@substrate/contracts/records";
+import {
+  columnDefinition,
+  columnTypes,
+  referenceableTypes,
+  type ReferenceableType,
+  type TableColumn,
+} from "@substrate/contracts/tables/input";
 
 import { useState } from "react";
 
@@ -8,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 
 const labels = {
   text: "Text",
@@ -19,6 +27,7 @@ const labels = {
   select: "Select",
   multi_select: "Multi-select",
   url: "URL",
+  record: "Records",
 };
 
 export function ColumnForm({
@@ -40,7 +49,16 @@ export function ColumnForm({
     column?.type === "number" ? (column.currency ?? "USD") : "USD",
   );
   const [decimals, setDecimals] = useState(column?.type === "number" ? column.decimals : 2);
-  const [multiple, setMultiple] = useState(column?.type === "actor" && column.multiple);
+  const [multiple, setMultiple] = useState(
+    (column?.type === "actor" || column?.type === "record") && column.multiple,
+  );
+  const apps = useOrganizationApps();
+  const savedTypes: readonly ReferenceableType[] = column?.type === "record" ? column.types : [];
+  // A type whose app is off stays listed while the column already allows it.
+  const typeChoices = referenceableTypes.filter(
+    (type) => apps.entityEnabled(type) || savedTypes.includes(type),
+  );
+  const [types, setTypes] = useState<ReferenceableType[]>([...savedTypes]);
   const [multiline, setMultiline] = useState(column?.type === "text" && column.multiline);
   const [optionsText, setOptionsText] = useState(
     column?.type === "select" || column?.type === "multi_select"
@@ -65,6 +83,8 @@ export function ColumnForm({
               return { format, currency: format === "currency" ? currency : undefined, decimals };
             case "actor":
               return { multiple };
+            case "record":
+              return { multiple, types };
             case "text":
               return { multiline };
             case "select":
@@ -182,6 +202,38 @@ export function ColumnForm({
             />
             Allow multiple people and agents
           </Label>
+        )}
+        {type === "record" && (
+          <>
+            <div role="group" aria-label="Record types" className="grid gap-3">
+              <p className="text-sm font-medium">Record types</p>
+              {typeChoices.map((option) => (
+                <Label key={option}>
+                  <Checkbox
+                    checked={types.includes(option)}
+                    onCheckedChange={(checked) =>
+                      setTypes(
+                        checked ? [...types, option] : types.filter((item) => item !== option),
+                      )
+                    }
+                  />
+                  {recordTypes[option].plural}
+                </Label>
+              ))}
+            </div>
+            <Label>
+              <Checkbox
+                checked={multiple}
+                disabled={column?.type === "record" && column.multiple}
+                onCheckedChange={(value) => setMultiple(value === true)}
+              />
+              Allow multiple records
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              A cell shows only the records each reader can open. Referencing a record does not
+              share it.
+            </p>
+          </>
         )}
         {type === "text" && (
           <Label>

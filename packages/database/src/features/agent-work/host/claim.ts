@@ -196,16 +196,6 @@ export async function claimTurns(
         handoff: Boolean(rotation),
         resetGeneration: group.session.resetGeneration,
         resumesTurnId: recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
-        requestAnchors: batch.flatMap((item) =>
-          item.sourceRef.source === "answer" || item.sourceRef.source === "approval_result"
-            ? [
-                {
-                  requestId: item.sourceRef.requestId,
-                  anchorMessageId: item.sourceRef.anchorMessageId,
-                },
-              ]
-            : [],
-        ),
         leaseDeviceId: identity.deviceId,
         leaseExpiresAt: leaseUntil(now),
         createdAt: now,

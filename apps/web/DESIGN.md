@@ -68,12 +68,13 @@ flowchart LR
 
 ### Record sheets
 
-- Use `PageSheet` (`layout/page-sheet.tsx`) for temporary contact, task, deal, and interaction details, and `PageAside` for persistent split panes, including threads. Contacts and interactions open over any workspace app through `ContactLink` and `InteractionLink`; the `/contacts?recordId=…` target stays the shareable route, and each detail checks its own access. Features own queries, access, URL selection, and unsaved-change guards. Sheets have no footer.
+- Use `PageSheet` (`layout/page-sheet.tsx`) for temporary record details, and `PageAside` for persistent split panes, including threads. `recordLink`, `ContactLink`, and `InteractionLink` open `?record=<entityId>` over the current app; existing app-specific deep links still work, and each detail checks its own access. Features own queries, access, URL selection, and unsaved-change guards. Sheets have no footer.
 - **Header tools**, in order: the primary edit (`Pencil`), Copy link, open elsewhere (`ArrowUpRight`), one `Ellipsis` "More actions" menu, then Close. The header title names the kind or location; the record name is the body's `Heading variant="record"`.
 - **Body order**: the name, the summary, properties, structural sections (subtasks, contacts, accounts, methods), work (follow-ups, attachments), context (interactions, meetings, discussions), and Activity last.
 - **Sections** use `RecordSection`. Its one action is `RecordSectionAction` (`Plus` to create, add, or link); Attachments uses `AttachFilesButton iconOnly`; a choice is a `SegmentedControl` there.
 - **Properties** use `PropertyList` + `Property`, with no card or border. Editable values are `Button variant="property"` or `SelectTrigger variant="ghost"`; unset values are `NotSet`.
-- **Rows** in sections use `recordRows` and `Item size="xs"`, with no border or `divide-y`. Task and CRM activity is `TaskActivity`.
+- **Record presentation** lives in `components/records`: `RecordDetailLayout` owns sheet/page framing, `RecordTitle` and `RecordDescription` own the heading and markdown body, and `RelatedPanel` pages structural and contextual neighbors.
+- **Rows** in sections use `recordRows` and `Item size="xs"`, with no border or `divide-y`. Record activity is `RecordActivity`.
 
 ### People
 

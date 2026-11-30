@@ -6,6 +6,7 @@ import {
   type HostTrigger,
   type MessageFacts,
   type MessageTrigger,
+  type RecordTrigger,
   type RequestTrigger,
   type ThreadTurnFacts,
 } from "./admission";
@@ -289,4 +290,52 @@ test("host items are admitted only from the agent's home device", () => {
     source: "recovery",
     dedupeKey: wakeDedupeKeys.recovery("t1", 2),
   });
+});
+
+const assigned = (changedBy: RecordTrigger["changedBy"]): RecordTrigger => ({
+  type: "record",
+  organizationId: "o1",
+  entity: { id: "t1", type: "task" },
+  activityId: "e1",
+  changedBy,
+  responsible: agent,
+});
+const ownerDm = { conversationId: "c1", threadId: null };
+
+test.each([
+  [
+    "the agent's own change never gives it work",
+    assigned({ kind: "agent", actorEntityId: "a1" }),
+    { type: "deny", reason: "own_change" },
+  ],
+  [
+    "another agent's change never gives it work",
+    assigned({ kind: "agent", actorEntityId: "a2" }),
+    { type: "deny", reason: "agent_author" },
+  ],
+  [
+    "another person's change never gives it work",
+    assigned({ kind: "human", userId: "bob" }),
+    { type: "deny", reason: "not_owner" },
+  ],
+] satisfies [string, RecordTrigger, AdmissionDecision][])("%s", (_, trigger, decision) => {
+  expect(decideAdmission({ type: "record", trigger, facts: { agent, place: ownerDm } })).toEqual(
+    decision,
+  );
+});
+
+test("the owner making their agent responsible for a record gives it work in their DM, once per event", () => {
+  expect(
+    decideAdmission({ type: "record", trigger: assigned(owner), facts: { agent, place: ownerDm } }),
+  ).toEqual({
+    type: "admit",
+    source: "record_event",
+    sourceRef: { source: "record_event", entityId: "t1", activityId: "e1" },
+    session: { key: dm, kind: "dm", origin: ownerDm },
+    dedupeKey: wakeDedupeKeys.recordEvent("t1", "e1"),
+    body: "Your owner made you the assignee of task t1.",
+  });
+  expect(
+    decideAdmission({ type: "record", trigger: assigned(owner), facts: { agent, place: null } }),
+  ).toEqual({ type: "deny", reason: "invalid_session" });
 });

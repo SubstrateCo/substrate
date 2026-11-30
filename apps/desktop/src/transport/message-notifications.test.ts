@@ -14,7 +14,8 @@ const notice = (id: string, overrides: Partial<MessageNotice> = {}): MessageNoti
   messageId: id,
   conversationId: "conversation",
   entityId: null,
-  projectEntityId: null,
+  entityType: null,
+  location: null,
   kind: "message",
   readAt: null,
   alert: true,
@@ -275,15 +276,16 @@ test("assignments open their task", async () => {
       conversationId: null,
       messageId: null,
       entityId: "t1",
-      projectEntityId: "p1",
+      entityType: "task",
+      location: "p1",
       title: "Ship",
     }),
   ];
   await notifications.reconcile();
-  expect(state.shown[0]!.alert.title).toBe("Task assigned to you");
+  expect(state.shown[0]!.alert.title).toBe("Record assigned to you");
   await state.shown[0]!.click();
   expect(state.opened).toEqual([
-    { kind: "task", organizationId: "org", projectEntityId: "p1", taskEntityId: "t1" },
+    { kind: "record", organizationId: "org", entityType: "task", location: "p1", entityId: "t1" },
   ]);
 });
 

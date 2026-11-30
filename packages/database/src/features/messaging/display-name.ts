@@ -1,7 +1,7 @@
 import { joinActorAccount, joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
+import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import { tasks } from "../tasks/tasks.schema";
 import { approvedParticipant } from "./access";
 import { messagingConversations, messagingParticipants } from "./schema";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
@@ -36,7 +36,8 @@ export function conversationDisplayName(
       viewer.excludeActorId ? ne(actors.entityId, viewer.excludeActorId) : undefined,
     ),
   );
-  return sql<string>`coalesce((select ${tasks.title} from ${tasks}
-    where ${tasks.entityId} = ${conversation.taskEntityId} and ${tasks.organizationId} = ${conversation.organizationId}),
+  // A record discussion is named after its record.
+  return sql<string>`coalesce((select ${entities.title} from ${entities}
+    where ${entities.entityId} = ${conversation.subjectEntityId} and ${entities.organizationId} = ${conversation.organizationId}),
     ${conversation.name}, ${others}, 'Direct conversation')`;
 }

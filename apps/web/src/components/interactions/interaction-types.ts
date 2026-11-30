@@ -12,9 +12,9 @@ export type InteractionSection =
   | "dashboard"
   | "timeline"
   | "people"
-  | "accounts"
+  | "companies"
   | "person"
-  | "account";
+  | "company";
 
 export const interactionOrigins = {
   manual: { tag: "Manual", short: "Manual", long: "Logged manually" },
@@ -26,7 +26,6 @@ export const interactionOrigins = {
   calendar_event: { tag: "From meeting", short: "Meeting", long: "Recorded from meeting" },
 } satisfies Record<InteractionRow["origin"], { tag: string; short: string; long: string }>;
 
-export const interactionKinds = ["email", "meeting", "call", "message", "note", "other"] as const;
 export const interactionTypes = {
   email: {
     label: "Email",

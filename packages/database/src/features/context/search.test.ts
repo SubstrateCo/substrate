@@ -32,7 +32,7 @@ test("entity transfer is globally capped unless kinds request separate pages", a
     recorded.queries.length = 0;
     recorded.parameters.length = 0;
     const result = await context.search(input);
-    const index = recorded.queries.findIndex((query) => query.includes('FROM "tasks"'));
+    const index = recorded.queries.findIndex((query) => query.includes("FROM entities rec"));
     const transferred =
       index < 0
         ? []
@@ -171,30 +171,23 @@ test("task, project and combined work search each run one statement", async () =
     );
   const { db, queries } = recordQueries();
   const context = createContextService(db, { userId: "alice", organizationId: f.orgA });
-  const work = (query: string) => /FROM "(tasks|projects)"/.test(query);
+  const work = (query: string) => query.includes("FROM entities rec");
   const taskRows = tasks
     .sort((a, b) => a.entityId.localeCompare(b.entityId))
     .map((task) => ({
       id: task.entityId,
       title: task.title,
       kind: "task" as const,
-      projectEntityId: project.entityId,
-      projectName: project.name,
+      location: project.entityId,
+      locationTitle: project.name,
       status: "not_started" as const,
     }));
-  const projectRow = {
-    id: project.entityId,
-    title: project.name,
-    kind: "project" as const,
-    projectEntityId: project.entityId,
-  };
+  const projectRow = { id: project.entityId, title: project.name, kind: "project" as const };
   expect(await context.search({ query: "Search", kind: "task" })).toEqual(taskRows);
   expect(queries).toHaveLength(2);
-  expect(queries[1]).not.toContain('FROM "projects"');
   queries.length = 0;
   expect(await context.search({ query: "Search", kind: "project" })).toEqual([projectRow]);
   expect(queries).toHaveLength(2);
-  expect(queries[1]).not.toContain('FROM "tasks"');
   queries.length = 0;
   const all = await context.search({ query: "Search", limit: 100 });
   expect(all.filter((row) => row.kind === "task" || row.kind === "project")).toEqual(
@@ -202,8 +195,6 @@ test("task, project and combined work search each run one statement", async () =
   );
   const workQueries = queries.filter(work);
   expect(workQueries).toHaveLength(1);
-  expect(workQueries[0]).toContain('FROM "tasks"');
-  expect(workQueries[0]).toContain('FROM "projects"');
 });
 
 test("work and CRM search share one statement and keep each type's filters and access", async () => {
@@ -215,17 +206,17 @@ test("work and CRM search share one statement and keep each type's filters and a
     title: "Pipeline task",
   });
   const contact = await alice.contacts.createContact({ displayName: "Pipeline buyer" });
-  const account = await alice.crm.createAccount({ name: "Pipeline account" });
-  const archived = await alice.crm.createAccount({ name: "Pipeline archived" });
-  await alice.crm.archive(archived.entityId, true);
+  const account = await alice.companies.createCompany({ name: "Pipeline account" });
+  const archived = await alice.companies.createCompany({ name: "Pipeline archived" });
+  await alice.companies.archiveCompany(archived.entityId, true);
   const stages = await alice.crm.ensurePipeline();
   const deal = await alice.crm.createDeal({
     title: "Pipeline deal",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
-  const interaction = await alice.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const interaction = await alice.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date(),
     summary: "Pipeline call",
@@ -235,27 +226,25 @@ test("work and CRM search share one statement and keep each type's filters and a
     userId: string,
     input: Parameters<ReturnType<typeof createContextService>["search"]>[0],
   ) => createContextService(db, { userId, organizationId: f.orgA }).search(input);
-  const entityStatements = () =>
-    queries.filter((query) =>
-      /FROM "(tasks|projects|contacts|crm_accounts|crm_deals|contact_interactions)"/.test(query),
-    );
-  const accountRow = { id: account.entityId, title: account.name, kind: "account" as const };
+  const entityStatements = () => queries.filter((query) => query.includes("FROM entities rec"));
+  const accountRow = { id: account.entityId, title: account.name, kind: "company" as const };
   const dealRow = { id: deal.entityId, title: deal.title, kind: "deal" as const };
+  const archivedRow = {
+    id: archived.entityId,
+    title: archived.name,
+    kind: "company" as const,
+    archived: true,
+  };
   const expected = [
     {
       id: task.entityId,
       title: task.title,
       kind: "task" as const,
-      projectEntityId: project.entityId,
-      projectName: project.name,
+      location: project.entityId,
+      locationTitle: project.name,
       status: "not_started" as const,
     },
-    {
-      id: project.entityId,
-      title: project.name,
-      kind: "project" as const,
-      projectEntityId: project.entityId,
-    },
+    { id: project.entityId, title: project.name, kind: "project" as const },
     { id: contact.entityId, title: contact.displayName, kind: "contact" as const },
     accountRow,
     dealRow,
@@ -263,31 +252,33 @@ test("work and CRM search share one statement and keep each type's filters and a
       id: interaction.entityId,
       title: "Pipeline call",
       kind: "contact_interaction" as const,
-      contactEntityId: contact.entityId,
     },
   ].sort((a, b) => a.id.localeCompare(b.id));
-  expect(await search("alice", { query: "Pipeline", limit: 100 })).toEqual(expected);
+  // Archived records are found, marked archived, but not offered where a record must take edits.
+  const withArchived = [...expected, archivedRow].sort((a, b) => a.id.localeCompare(b.id));
+  expect(await search("alice", { query: "Pipeline", limit: 100 })).toEqual(withArchived);
   expect(entityStatements()).toHaveLength(1);
-  for (const table of ["tasks", "projects", "contacts", "crm_accounts", "crm_deals"])
-    expect(entityStatements()[0]).toContain(`FROM "${table}"`);
-  expect(await search("alice", { query: "Pipeline", limit: 2 })).toEqual(expected.slice(0, 2));
+  expect(await search("alice", { query: "Pipeline", limit: 100, editable: true })).toEqual(
+    expected,
+  );
+  expect(await search("alice", { query: "Pipeline", limit: 2 })).toEqual(withArchived.slice(0, 2));
   for (const row of expected) {
     queries.length = 0;
-    expect(await search("alice", { query: "Pipeline", kind: row.kind })).toEqual([row]);
+    expect(await search("alice", { query: "Pipeline", kind: row.kind, editable: true })).toEqual([
+      row,
+    ]);
     expect(entityStatements()).toHaveLength(1);
   }
+  // Contacts, companies and interactions are shared with every member.
   const shared = expected.filter(
-    (row) => row.kind === "contact" || row.kind === "contact_interaction",
+    (row) => row.kind === "contact" || row.kind === "company" || row.kind === "contact_interaction",
   );
-  expect(await search("bob", { query: "Pipeline" })).toEqual(shared);
-  await alice.permissions.grant({
-    entityId: account.entityId,
-    actorEntityId: f.bob,
-    level: "view",
-  });
+  expect(await search("bob", { query: "Pipeline" })).toEqual(
+    [...shared, archivedRow].sort((a, b) => a.id.localeCompare(b.id)),
+  );
   await alice.permissions.grant({ entityId: deal.entityId, actorEntityId: f.bob, level: "edit" });
   expect(await search("bob", { query: "Pipeline" })).toEqual(
-    [...shared, accountRow, dealRow].sort((a, b) => a.id.localeCompare(b.id)),
+    [...shared, archivedRow, dealRow].sort((a, b) => a.id.localeCompare(b.id)),
   );
   expect(await search("bob", { query: "Pipeline", editable: true })).toEqual(
     [...shared, dealRow].sort((a, b) => a.id.localeCompare(b.id)),
@@ -321,7 +312,7 @@ test("searching several kinds returns each kind's first page in the requested or
       limit: 2,
     }),
   ).toEqual(expected);
-  expect(queries.filter((query) => /FROM "(tasks|projects)"/.test(query))).toHaveLength(1);
+  expect(queries.filter((query) => query.includes("FROM entities rec"))).toHaveLength(1);
 });
 
 test("a several-kind search with text ranks matches before limiting and puts the strongest kind first", async () => {

@@ -2,10 +2,11 @@ import { ensureHumanActor } from "../../core/actors/provisioning";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
 import { member } from "../../core/organizations/schema";
+import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import {
   entities,
-  taskActivity,
+  entityActivity,
   messagingParticipants,
   messagingMessages,
   userAgents,
@@ -15,6 +16,7 @@ import { setupDatabase } from "../../testing/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
+import { listActivity } from "../activity/activity";
 import { createContextService } from "../context/service";
 import { notifications } from "./schema";
 import { createFeedService } from "./service";
@@ -23,6 +25,8 @@ import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const feed = (userId: string) => createFeedService(f.db, { userId, organizationId: f.orgA });
+const activity = async (userId: string, entityId: string, limit?: number) =>
+  (await (await f.forSession(userId)).activity.list(entityId, { limit })).items;
 
 test("type filters match underlying events before paging and show the matching preview", async () => {
   const { chat, channel } = await setup();
@@ -64,19 +68,20 @@ test("type filters match underlying events before paging and show the matching p
   );
 });
 
-test("joined notification and activity projections show agent avatars to every recipient", async () => {
+test("joined notification projections show agent avatars to every recipient", async () => {
   const { alice, project } = await setup();
   const agent = await ownedAgent(f);
   const avatar = "131005";
   await f.db.update(userAgents).set({ avatarCode: avatar }).where(eq(userAgents.id, agent.agentId));
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Agent work" });
   const [event] = await f.db
-    .insert(taskActivity)
+    .insert(entityActivity)
     .values({
       organizationId: f.orgA,
-      taskEntityId: task.entityId,
+      entityId: task.entityId,
+      entityType: "task",
       actorEntityId: agent.actorId,
-      action: "Agent assignment",
+      action: "assignee_changed",
     })
     .returning();
   await f.db.insert(notifications).values(
@@ -89,12 +94,8 @@ test("joined notification and activity projections show agent avatars to every r
     })),
   );
   const shown = { actorName: "Research", actorImage: null, actorAvatar: avatar };
-  for (const userId of ["alice", "bob"]) {
+  for (const userId of ["alice", "bob"])
     expect((await feed(userId).list())[0]).toMatchObject(shown);
-    expect(
-      (await feed(userId).activity(task.entityId)).find((row) => row.id === event!.id),
-    ).toMatchObject(shown);
-  }
 });
 
 test("marking one notification read uses one mutation statement and no-op retries send no hints", async () => {
@@ -247,6 +248,22 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
 
 test("the unread indicator ignores readable targets that the feed cannot show", async () => {
   await setup();
+  await f.db.delete(notifications);
+  await f.db.insert(notifications).values({
+    organizationId: f.orgA,
+    recipientActorEntityId: f.alice,
+    entityId: f.alice,
+    kind: "mention",
+    eventKey: "actor-mention",
+  });
+  const service = feed("alice");
+  expect(await service.list()).toEqual([]);
+  expect((await service.groups({ limit: 20, filter: "all" })).items).toEqual([]);
+  expect(await service.hasUnread()).toBe(false);
+});
+
+test("the unread indicator includes readable records outside tasks when the feed can show them", async () => {
+  await setup();
   const contact = await f.forActor(f.alice).contacts.create({ displayName: "Buyer" });
   await f.db.delete(notifications);
   await f.db.insert(notifications).values({
@@ -257,9 +274,13 @@ test("the unread indicator ignores readable targets that the feed cannot show", 
     eventKey: "contact-mention",
   });
   const service = feed("alice");
-  expect(await service.list()).toEqual([]);
-  expect((await service.groups({ limit: 20, filter: "all" })).items).toEqual([]);
-  expect(await service.hasUnread()).toBe(false);
+  expect(await service.list()).toMatchObject([
+    { entityId: contact.entityId, entityType: "contact", title: "Buyer" },
+  ]);
+  expect((await service.groups({ limit: 20, filter: "unread" })).items).toMatchObject([
+    { entityId: contact.entityId, unreadCount: 1 },
+  ]);
+  expect(await service.hasUnread()).toBe(true);
 });
 
 test("groups retain microsecond boundaries and mixed read history and do not enrich the unread indicator", async () => {
@@ -514,7 +535,7 @@ test("feed fills readable pages and keeps tied timestamp ID order across hidden 
   ]);
 });
 
-test("activity batches repeated and distinct source visibility and rechecks it after removal", async () => {
+test("activity filters repeated and distinct message sources in its one query and rechecks them after removal", async () => {
   const { alice, project, chat, channel } = await setup();
   await chat.addMembers(channel.id, ["bob@example.com"]);
   const sources = [
@@ -522,23 +543,27 @@ test("activity batches repeated and distinct source visibility and rechecks it a
     await chat.sendMessage(channel.id, "Two"),
   ];
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Work" });
-  await f.db.insert(taskActivity).values(
+  await f.db.insert(entityActivity).values(
     Array.from({ length: 90 }, (_, index) => ({
       organizationId: f.orgA,
-      taskEntityId: task.entityId,
+      entityId: task.entityId,
+      entityType: "task" as const,
       actorEntityId: f.alice,
-      action: `Source ${index}`,
-      sourceMessageId: sources[index % 2]!.id,
+      action: "discussion_linked" as const,
+      conversationId: channel.id,
+      messageId: sources[index % 2]!.id,
     })),
   );
   const { db, queries } = recordQueries();
-  const service = createFeedService(db, { userId: "bob", organizationId: f.orgA });
-  expect(await service.activity(task.entityId)).toHaveLength(91);
-  expect(queries.filter((query) => query.includes('from "messaging_messages"'))).toHaveLength(1);
+  const bob = new RepositoryContext(db, {
+    organizationId: f.orgA,
+    actorEntityId: f.bob,
+    userId: "bob",
+  });
+  expect((await listActivity(bob, task.entityId, { limit: 100 })).items).toHaveLength(91);
+  expect(queries.filter((query) => query.includes('from "entity_activity"'))).toHaveLength(1);
   await f.db.delete(messagingParticipants).where(eq(messagingParticipants.actorEntityId, f.bob));
-  expect((await service.activity(task.entityId)).map((row) => row.action)).toEqual([
-    "Task created",
-  ]);
+  expect((await activity("bob", task.entityId)).map((row) => row.action)).toEqual(["created"]);
 });
 async function setup() {
   await f.db.update(user).set({ emailVerified: true });
@@ -578,9 +603,7 @@ test("assignment notifications exclude self and unchanged assignments; read stat
   expect((await feed("bob").list())[0]!.readAt).not.toBeNull();
   await alice.tasks.update(task.entityId, { assigneeActorEntityId: f.bob, title: "Ship" });
   expect(await feed("bob").list()).toHaveLength(1);
-  expect((await feed("bob").activity(task.entityId)).map((event) => event.action)).toEqual([
-    "Task created",
-  ]);
+  expect((await activity("bob", task.entityId)).map((event) => event.action)).toEqual(["created"]);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
   expect(await feed("bob").list()).toEqual([]);
 });
@@ -645,18 +668,23 @@ test("notices name the actor and place, and excerpts name only references the re
     entityId: shared.entityId,
     actorName: "Alice",
     actorImage: image,
-    source: { kind: "project", name: "Shared work" },
+    source: { kind: "record", name: "Task" },
     excerpt: null,
   });
   const recording = recordQueries();
   const recordedFeed = createFeedService(recording.db, { userId: "bob", organizationId: f.orgA });
   await recordedFeed.list();
-  expect((await recordedFeed.activity(shared.entityId))[0]).toMatchObject({
-    actorName: "Alice",
-    actorImage: image,
+  const reader = new RepositoryContext(recording.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.bob,
+  });
+  expect((await listActivity(reader, shared.entityId)).items[0]?.actor).toEqual({
+    type: "human",
+    displayName: "Alice",
+    image,
   });
   const projections = recording.queries.filter(
-    (query) => query.includes('from "notifications"') || query.includes('from "task_activity"'),
+    (query) => query.includes('from "notifications"') || query.includes('from "entity_activity"'),
   );
   expect(projections).toHaveLength(2);
   for (const query of projections) {
@@ -665,7 +693,7 @@ test("notices name the actor and place, and excerpts name only references the re
     expect(query).not.toMatch(/dn_user|dn_agent|picture_user|picture_agent|picture_member/);
   }
   expect(projections.find((query) => query.includes('from "notifications"'))).toContain(
-    'left join "projects" "notice_project"',
+    'left join "entities" "notice_entity"',
   );
 });
 
@@ -682,7 +710,9 @@ test("message, task discussion and project actor pictures use existing reads and
   expect((await context.messageTarget(channel.id, message.id)).message).toMatchObject({
     authorImage: image,
   });
-  expect((await context.related(project.entityId))[0]).toMatchObject({ authorImage: image });
+  expect((await context.related(project.entityId)).messages!.items[0]).toMatchObject({
+    authorImage: image,
+  });
   expect((await chat.listMessages(conversationId))[0]).toMatchObject({
     authorImage: image,
   });
@@ -705,18 +735,15 @@ test("private source activity is filtered independently from ordinary task activ
     projectEntityId: project.entityId,
     title: "Work",
   });
-  expect(await feed("alice").activity(task.entityId)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        action: "Created from a discussion",
-        source: { messageId: source.id, conversationId: channel.id, conversationName: "Private" },
-      }),
-      expect.objectContaining({ action: "Task created", source: null }),
-    ]),
-  );
-  expect((await feed("bob").activity(task.entityId)).map((event) => event.action)).toEqual([
-    "Task created",
-  ]);
+  const events = await activity("alice", task.entityId);
+  expect(events.find((event) => event.action === "created_from_message")?.source).toEqual({
+    messageId: source.id,
+    conversationId: channel.id,
+    threadId: null,
+    conversationName: "Private",
+  });
+  expect(events.find((event) => event.action === "created")?.source).toBeUndefined();
+  expect((await activity("bob", task.entityId)).map((event) => event.action)).toEqual(["created"]);
 });
 
 test("mark all read covers more than one page, preserves read timestamps, and isolates recipients and workspaces", async () => {

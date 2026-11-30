@@ -83,7 +83,7 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   await expect(sender.page.getByText(body, { exact: true })).toBeVisible();
   await visit(member, undefined, "/tasks", { projectId: created.entityId, taskId: target.id });
   await member.page.getByRole("link", { name: "View full conversation", exact: true }).click();
-  await expect(member.page.getByText(body, { exact: true })).toBeVisible();
+  await expect(member.page.getByRole("article").getByText(body, { exact: true })).toBeVisible();
   await expect(
     member.page.getByText(
       "Can view this discussion. Comment access is required to send messages.",
@@ -195,7 +195,7 @@ test("task discussion mentions notify people and backlink referenced tasks throu
     .getByRole("link", { name: new RegExp(`Release notes ${created.entityId}`) })
     .click();
   await expect
-    .poll(() => new URL(sender.page.url()).searchParams.get("taskId"))
+    .poll(() => new URL(sender.page.url()).searchParams.get("record"))
     .toBe(referenced.id);
   const related = sender.page.getByRole("region", { name: "Related discussions", exact: true });
   const backlink = related.locator(`a[href*="messageId=${message.id}"]`);

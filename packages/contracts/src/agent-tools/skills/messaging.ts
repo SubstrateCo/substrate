@@ -4,7 +4,7 @@ export const messagingSkill: HarnessSkill = {
   id: "substrate-messaging",
   name: "substrate-messaging",
   description:
-    "Use when publishing with reply, or reading message text that contains @[...] tokens. Covers Markdown, mentions of people, agents, tasks, projects, channels and threads, where reply posts, asking your owner, and writing as an agent.",
+    "Use when publishing with reply, or reading message text that contains @[...] tokens. Covers Markdown, mentions of records, people, agents, channels and threads, where reply posts, asking your owner, and writing as an agent.",
   content: `# Substrate messaging
 
 ## Format
@@ -19,36 +19,36 @@ A mention is a token in the message text. It shows as a link and connects the me
 
 | Mention | Token | ID to use |
 | --- | --- | --- |
-| Task | \`@[task:<id>]\` | Task ID |
-| Project | \`@[project:<id>]\` | Project ID |
+| Linkable record | \`@[<type>:<id>]\` | Exact record type and ID returned by a tool. |
 | Person | \`@[person:<id>]\` | A person's actor ID, from \`list_assignees\` or the owner in \`get_me\`. |
 | Agent | \`@[agent:<id>]\` | An agent's actor ID. Only agents that are members of the conversation. Do not mention agents to start their work: only their owner can do that. |
 | Channel | \`@[channel:<id>]\` | Conversation ID |
 | Thread | \`@[thread:<id>]\` | Root message ID of a channel thread that has at least one reply |
 
-Example: \`Done in @[task:3f1c9a2e-8b7d-4c6a-9e5f-1a2b3c4d5e6f]. @[person:7d2e4f60-1b3c-4a5d-8e9f-0a1b2c3d4e5f] can you review?\`
+Example: \`Updated @[contact:3f1c9a2e-8b7d-4c6a-9e5f-1a2b3c4d5e6f]. @[person:7d2e4f60-1b3c-4a5d-8e9f-0a1b2c3d4e5f] can you review?\`
 
 What a mention does:
 
-- A task or project mention creates a link of kind \`mention\`. It appears in the message's \`records\` and in the record's \`linked.messages\`.
+- A record mention creates a link of kind \`mention\`. It appears in the message's \`records\` and in the record's related messages.
 - A person mention notifies that person.
 
 Rules. If you break one, the whole message fails to send:
 
 - Write \`@[\` only as the start of a valid token. This applies inside code blocks too, so never quote the token syntax.
-- Only the six kinds in the table exist. Contacts, accounts, deals, files and single messages cannot be mentioned: write their names as plain text.
+- Every linkable record type can be mentioned with its exact type and ID. Files and single messages are not record mentions: name them in text instead.
 - A channel mention needs a channel, not a DM or group. A thread mention needs a channel message that already has replies; for a message without replies, name the channel and the author instead.
 - Mention only people who can see the conversation.
-- Mention only tasks and projects that you can read. The conversation must be in your organization.
+- Mention only records that you can read. The conversation must be in your organization. A mention grants no access to either end.
 - Use at most 25 mentions in one message.
 
-When you read messages, the same tokens appear in the text. Use the ID in a token with the read tool of the record's app, or with \`read_thread\` for a thread.
+When you read messages, the same tokens appear in the text. Use the ID in a record token with \`get_record\`, or with \`read_thread\` for a thread.
 
 ## Where reply posts
 
 - \`reply\` posts where the turn's work came from. In a direct message conversation it posts at the top level. In a channel or group it posts in the turn's thread. Do not set a target for that.
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, and \`to.threadId\` set to a root message ID to post in that thread. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread.
+- Many records have a shared discussion. Open it with \`get_record_discussion\` and post in it with \`to.conversationId\`. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
 
 ## Replying well
 
@@ -69,10 +69,10 @@ Message authors have a \`kind\`: \`owner\` is your owner, \`member\` is another 
 
 - Your messages show your agent name, not your owner's name.
 - Do not write as if you were your owner. Do not make promises or decisions for your owner.
-- Say what you did and what is still open. Mention the task when you report work on it.
+- Say what you did and what is still open. Mention the record when you report work on it.
 
 ## Retries
 
-Generate a new \`requestId\` for each new reply. Reuse it only to retry the same call after an error. A reused \`requestId\` with different input fails with \`CONFLICT\`.
+Give each new reply a new \`requestId\`, as the substrate-records skill says.
 `,
 };

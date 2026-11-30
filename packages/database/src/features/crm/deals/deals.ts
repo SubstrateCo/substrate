@@ -1,16 +1,26 @@
-import type { RecordActivityInput } from "@substrate/contracts/activity";
+import type { ActivityInput } from "@substrate/contracts/activity";
 import { dealFields, crmWrite } from "@substrate/contracts/crm/input";
 
 import { requireAppEnabled } from "../../../core/apps/access";
+import { companies } from "../../../core/contacts/companies.schema";
 import { parseInput } from "../../../core/contacts/inputs";
+import {
+  companyHeader,
+  companyHeaderOn,
+  companyRecord,
+  contactHeader,
+  contactHeaderOn,
+  contactRecord,
+} from "../../../core/contacts/record";
 import { contacts } from "../../../core/contacts/schema";
 import { RepositoryContext, pageSize } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { recordActivity } from "../../activity/record-activity";
+import { recordActivity } from "../../activity/activity";
 import { crmRecordAccess, type ListOptions } from "../access/record-access";
 import { createOnce } from "../creation";
-import { crmAccounts, crmStages, crmDeals, crmDealContacts } from "../schema";
+import { dealHeader, dealHeaderOn, dealRecord, type DealRow } from "../record";
+import { crmStages, crmDeals, crmDealContacts } from "../schema";
 import { requireDealRelations } from "./deal-relations";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -20,18 +30,22 @@ type Transition = Extract<z.output<typeof crmWrite>, { action: "transitionDeal" 
 export function crmDealsRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
-  const { changed, target, requireType, owner, listWhere } = crmRecordAccess(context);
+  const { changed, target, requireDeal, owner, listWhere } = crmRecordAccess(context);
+  const companyTarget = (id: string) =>
+    and(eq(companies.organizationId, org), eq(companies.entityId, id));
+  const readableCompany = (ctx: RepositoryContext) =>
+    ctx.readable(companies.entityId, "view", "company");
   async function validateDeal(
     ctx: RepositoryContext,
     value: z.output<typeof dealFields>,
     options: { hasRetainedRelationships?: boolean; requireActiveStage?: boolean } = {},
   ) {
     if (
-      !value.accountEntityId &&
+      !value.companyEntityId &&
       !value.contactEntityIds.length &&
       !options.hasRetainedRelationships
     )
-      throw new ValidationError("Choose an account or contact.");
+      throw new ValidationError("Choose a company or contact.");
     if ((value.amount === null) !== (value.currency === null))
       throw new ValidationError("Amount and currency must be supplied together.");
     if (value.currency && !Intl.supportedValuesOf("currency").includes(value.currency))
@@ -46,13 +60,13 @@ export function crmDealsRepository(context: RepositoryContext) {
     await requireDealRelations(ctx, value);
     if (options.requireActiveStage !== false) await requireStage(ctx, value.stageId);
   }
-  async function presentDeal(ctx: RepositoryContext, row: typeof crmDeals.$inferSelect) {
-    if (!row.accountEntityId) return row;
-    const [account] = await ctx.db
-      .select({ id: crmAccounts.entityId })
-      .from(crmAccounts)
-      .where(and(target(crmAccounts, row.accountEntityId), ctx.readable(crmAccounts.entityId)));
-    return { ...row, accountEntityId: account?.id ?? null };
+  async function presentDeal(ctx: RepositoryContext, row: DealRow) {
+    if (!row.companyEntityId) return row;
+    const [company] = await ctx.db
+      .select({ id: companies.entityId })
+      .from(companies)
+      .where(and(companyTarget(row.companyEntityId), readableCompany(ctx)));
+    return { ...row, companyEntityId: company?.id ?? null };
   }
   async function requireStage(ctx: RepositoryContext, id: string) {
     const [stage] = await ctx.db
@@ -91,7 +105,11 @@ export function crmDealsRepository(context: RepositoryContext) {
       ]);
   }
   async function currentDeal(ctx: RepositoryContext, id: string, version: number) {
-    const [deal] = await ctx.db.select().from(crmDeals).where(target(crmDeals, id));
+    const [deal] = await ctx.db
+      .select(dealRecord)
+      .from(crmDeals)
+      .innerJoin(dealHeader, dealHeaderOn)
+      .where(target(crmDeals, id));
     if (!deal) throw new AccessDeniedError();
     if (deal.version !== version)
       throw new ConflictError("The deal changed. Reload and try again.");
@@ -106,14 +124,17 @@ export function crmDealsRepository(context: RepositoryContext) {
       const value = parseInput(dealFields, input);
       return createOnce(
         context,
-        "deal",
+        "crm_deal",
         input.requestId,
         { ...value, contactEntityIds: [...value.contactEntityIds].sort() },
         async (ctx) => {
           const ownerActorEntityId = await owner(ctx);
           await validateDeal(ctx, value);
-          const entity = await ctx.createEntity("deal");
-          const { contactEntityIds: _, primaryContactEntityId: __, ...fields } = value;
+          const { contactEntityIds: _, primaryContactEntityId: __, title, ...fields } = value;
+          const entity = await ctx.createEntity("deal", {
+            title,
+            responsibleActorEntityId: ownerActorEntityId,
+          });
           const [row] = await ctx.db
             .insert(crmDeals)
             .values({
@@ -121,13 +142,13 @@ export function crmDealsRepository(context: RepositoryContext) {
               entityType: "deal",
               organizationId: org,
               entityId: entity.entityId,
-              ownerActorEntityId,
             })
             .returning();
           await participants(ctx, entity.entityId, value, [], true);
-          changed(ctx, entity.entityId);
+          changed(ctx, entity);
           await recordActivity(ctx, { entityId: entity.entityId, action: "created" });
-          return row!;
+          const deal: DealRow = { ...row!, title, ownerActorEntityId, archivedAt: null };
+          return deal;
         },
         async (ctx, id) => (await crmDealsRepository(ctx).getDeal(id)).deal,
       );
@@ -135,7 +156,7 @@ export function crmDealsRepository(context: RepositoryContext) {
     async updateDeal(id: string, expectedVersion: number, input: DealInput) {
       const value = parseInput(dealFields, input);
       return context.transaction(async (ctx) => {
-        const access = await requireType(ctx, id, "deal", true);
+        const access = await requireDeal(ctx, id, true);
         const previous = await currentDeal(ctx, id, expectedVersion);
         if (previous.stageId !== value.stageId)
           throw new ValidationError("Use a stage transition to change stage.");
@@ -156,26 +177,21 @@ export function crmDealsRepository(context: RepositoryContext) {
         const retained = previousParticipants.flatMap(({ readable, ...row }) =>
           readable ? [] : [row],
         );
-        const [visibleAccount] = previous.accountEntityId
+        const [visibleCompany] = previous.companyEntityId
           ? await ctx.db
-              .select({ id: crmAccounts.entityId })
-              .from(crmAccounts)
-              .where(
-                and(
-                  target(crmAccounts, previous.accountEntityId),
-                  ctx.readable(crmAccounts.entityId),
-                ),
-              )
+              .select({ id: companies.entityId })
+              .from(companies)
+              .where(and(companyTarget(previous.companyEntityId), readableCompany(ctx)))
           : [];
-        const retainedAccountId =
-          previous.accountEntityId && !visibleAccount && !value.accountEntityId
-            ? previous.accountEntityId
+        const retainedCompanyId =
+          previous.companyEntityId && !visibleCompany && !value.companyEntityId
+            ? previous.companyEntityId
             : null;
         await validateDeal(ctx, value, {
-          hasRetainedRelationships: !!retainedAccountId || retained.length > 0,
+          hasRetainedRelationships: !!retainedCompanyId || retained.length > 0,
           requireActiveStage: false,
         });
-        const { contactEntityIds: _, primaryContactEntityId: __, ...fields } = value;
+        const { contactEntityIds: _, primaryContactEntityId: __, title, ...fields } = value;
         const nextParticipants = [
           ...value.contactEntityIds.map((contactEntityId) => ({
             contactEntityId,
@@ -186,30 +202,30 @@ export function crmDealsRepository(context: RepositoryContext) {
             isPrimary: value.primaryContactEntityId ? false : row.isPrimary,
           })),
         ];
-        const changedFields: NonNullable<RecordActivityInput["changedFields"]> = (
+        const changedFields: NonNullable<ActivityInput["changedFields"]> = (
           ["title", "currency", "expectedCloseDate", "summary"] as const
         ).filter((key) => previous[key] !== value[key]);
-        if (previous.accountEntityId !== (retainedAccountId ?? fields.accountEntityId))
-          changedFields.push("account");
+        if (previous.companyEntityId !== (retainedCompanyId ?? fields.companyEntityId))
+          changedFields.push("company");
         if (moneyKey(previous.amount) !== moneyKey(value.amount)) changedFields.push("amount");
         if (participantKey(priorParticipants) !== participantKey(nextParticipants))
           changedFields.push("contacts");
-        await ctx.touch(id);
+        await ctx.updateHeader(id, { title });
         const [row] = await ctx.db
           .update(crmDeals)
           .set({
             ...fields,
-            accountEntityId: retainedAccountId ?? fields.accountEntityId,
+            companyEntityId: retainedCompanyId ?? fields.companyEntityId,
             version: previous.version + 1,
           })
           .where(dealAt(id, previous.version))
           .returning();
         if (!row) throw dealChanged();
         await participants(ctx, id, value, retained);
-        changed(ctx, id);
+        changed(ctx, access.entity);
         if (changedFields.length)
           await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
-        return presentDeal(ctx, row);
+        return presentDeal(ctx, { ...previous, ...row, title });
       });
     },
     async transitionDeal(
@@ -217,7 +233,7 @@ export function crmDealsRepository(context: RepositoryContext) {
       input: Omit<Transition, "action" | "organizationId" | "entityId">,
     ) {
       return context.transaction(async (ctx) => {
-        const access = await requireType(ctx, id, "deal", true);
+        const access = await requireDeal(ctx, id, true);
         const fingerprint = requestFingerprint([
           id,
           input.expectedVersion,
@@ -226,8 +242,12 @@ export function crmDealsRepository(context: RepositoryContext) {
           input.lostReason ?? null,
         ]);
         if (await previousRequest(ctx, "deal_transition", input.requestId, fingerprint)) {
-          const [row] = await ctx.db.select().from(crmDeals).where(target(crmDeals, id));
-          changed(ctx, id);
+          const [row] = await ctx.db
+            .select(dealRecord)
+            .from(crmDeals)
+            .innerJoin(dealHeader, dealHeaderOn)
+            .where(target(crmDeals, id));
+          changed(ctx, access.entity);
           return presentDeal(ctx, row!);
         }
         const previous = await currentDeal(ctx, id, input.expectedVersion);
@@ -250,8 +270,8 @@ export function crmDealsRepository(context: RepositoryContext) {
           .returning();
         if (!row) throw dealChanged();
         await recordRequest(ctx, "deal_transition", input.requestId, id);
-        changed(ctx, id);
-        const changedFields: NonNullable<RecordActivityInput["changedFields"]> = [];
+        changed(ctx, access.entity);
+        const changedFields: NonNullable<ActivityInput["changedFields"]> = [];
         if (previous.stageId !== input.stageId) changedFields.push("stage");
         if (previous.outcome !== input.outcome) changedFields.push("outcome");
         if (previous.lostReason !== row.lostReason) changedFields.push("lostReason");
@@ -261,60 +281,66 @@ export function crmDealsRepository(context: RepositoryContext) {
             { entityId: id, action: "stage_changed", changedFields },
             access,
           );
-        return presentDeal(ctx, row);
+        return presentDeal(ctx, { ...previous, ...row });
       });
     },
     async listDeals(options: ListOptions = {}) {
       await requireAppEnabled(context, "crm");
       const rows = await db
-        .select()
+        .select(dealRecord)
         .from(crmDeals)
+        .innerJoin(dealHeader, dealHeaderOn)
         .where(
           and(
-            listWhere(crmDeals, options),
+            listWhere(crmDeals, dealHeader, options),
             options.outcome ? eq(crmDeals.outcome, options.outcome) : undefined,
           ),
         )
         .orderBy(asc(crmDeals.entityId))
         .limit(pageSize(options.limit));
-      const accountIds = [
-        ...new Set(rows.flatMap((row) => (row.accountEntityId ? [row.accountEntityId] : []))),
+      const companyIds = [
+        ...new Set(rows.flatMap((row) => (row.companyEntityId ? [row.companyEntityId] : []))),
       ];
-      const accounts = accountIds.length
+      const readable = companyIds.length
         ? await db
-            .select({ id: crmAccounts.entityId })
-            .from(crmAccounts)
+            .select({ id: companies.entityId })
+            .from(companies)
             .where(
               and(
-                eq(crmAccounts.organizationId, org),
-                inArray(crmAccounts.entityId, accountIds),
-                context.readable(crmAccounts.entityId),
+                eq(companies.organizationId, org),
+                inArray(companies.entityId, companyIds),
+                readableCompany(context),
               ),
             )
         : [];
-      const readableAccounts = new Set(accounts.map((account) => account.id));
+      const readableCompanies = new Set(readable.map((company) => company.id));
       return rows.map((row) => ({
         ...row,
-        accountEntityId:
-          row.accountEntityId && readableAccounts.has(row.accountEntityId)
-            ? row.accountEntityId
+        companyEntityId:
+          row.companyEntityId && readableCompanies.has(row.companyEntityId)
+            ? row.companyEntityId
             : null,
       }));
     },
     async getDeal(id: string) {
-      const access = await requireType(context, id, "deal");
-      const [raw] = await db.select().from(crmDeals).where(target(crmDeals, id));
+      const access = await requireDeal(context, id);
+      const [raw] = await db
+        .select(dealRecord)
+        .from(crmDeals)
+        .innerJoin(dealHeader, dealHeaderOn)
+        .where(target(crmDeals, id));
       if (!raw) throw new AccessDeniedError();
-      const [account] = raw.accountEntityId
-        ? await db
-            .select()
-            .from(crmAccounts)
-            .where(
-              and(target(crmAccounts, raw.accountEntityId), context.readable(crmAccounts.entityId)),
-            )
-        : [];
+      const company = raw.companyEntityId
+        ? (
+            await db
+              .select(companyRecord)
+              .from(companies)
+              .innerJoin(companyHeader, companyHeaderOn)
+              .where(and(companyTarget(raw.companyEntityId), readableCompany(context)))
+          ).at(0)
+        : undefined;
       const people = await db
-        .select({ contact: contacts, isPrimary: crmDealContacts.isPrimary })
+        .select({ contact: contactRecord, isPrimary: crmDealContacts.isPrimary })
         .from(crmDealContacts)
         .innerJoin(
           contacts,
@@ -323,6 +349,7 @@ export function crmDealsRepository(context: RepositoryContext) {
             eq(contacts.entityId, crmDealContacts.contactEntityId),
           ),
         )
+        .innerJoin(contactHeader, contactHeaderOn)
         .where(
           and(
             eq(crmDealContacts.organizationId, org),
@@ -331,8 +358,8 @@ export function crmDealsRepository(context: RepositoryContext) {
           ),
         );
       return {
-        deal: { ...raw, accountEntityId: account?.entityId ?? null },
-        account: account ?? null,
+        deal: { ...raw, companyEntityId: company?.entityId ?? null },
+        company: company ?? null,
         contacts: people,
         level: access.level,
       };

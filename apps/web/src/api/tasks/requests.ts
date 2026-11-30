@@ -2,7 +2,6 @@ import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   projectList,
   projectRequest,
-  taskRequest,
   taskLocationRequest,
   TasksWrite,
 } from "@substrate/contracts/tasks/input";
@@ -17,8 +16,6 @@ export const getProject = ({ data, signal }: ApiInput<z.input<typeof projectRequ
   readResult(api.tasks.project.$get({ query: data }, { init: { signal } }));
 export const getTaskLocation = ({ data, signal }: ApiInput<z.input<typeof taskLocationRequest>>) =>
   readResult(api.tasks["task-location"].$get({ query: data }, { init: { signal } }));
-export const openTaskDiscussion = ({ data, signal }: ApiInput<z.input<typeof taskRequest>>) =>
-  readResult(api.tasks.discussion.$post({ json: data }, { init: { signal } }));
 export const mutateTasks = ({ data, signal }: ApiInput<TasksWrite>) =>
   readResult(api.tasks.mutations.$post({ json: data }, { init: { signal } }));
 

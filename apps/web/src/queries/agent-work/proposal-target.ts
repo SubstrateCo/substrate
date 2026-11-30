@@ -36,7 +36,7 @@ export function useProposalTarget(
 
   const taskId = action && proposalDetailTask(action);
   const taskLabel = taskId ? labels.get(taskId) : undefined;
-  const projectId = taskLabel?.type === "task" ? (taskLabel.projectId ?? undefined) : undefined;
+  const projectId = taskLabel?.type === "task" ? (taskLabel.location ?? undefined) : undefined;
   const detail = useQuery(projectQueryOptions(organizationId, projectId));
   if (!action) return null;
 

@@ -1,4 +1,6 @@
-import { conversationKind } from "../messaging/input.ts";
+import { canonicalJson } from "../json.ts";
+import { storedConversationKind } from "../messaging/input.ts";
+import { entityTypes } from "../records/registry.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { z } from "zod";
 
@@ -26,7 +28,10 @@ const version = utcTimestamp;
  */
 export const proposalTargetBasis = z.strictObject({
   entities: z.record(id, version),
-  conversations: z.record(id, z.strictObject({ kind: conversationKind, private: z.boolean() })),
+  conversations: z.record(
+    id,
+    z.strictObject({ kind: storedConversationKind, private: z.boolean() }),
+  ),
 });
 export type ProposalTargetBasis = z.infer<typeof proposalTargetBasis>;
 
@@ -34,37 +39,33 @@ export const staleProposalError =
   "The target changed after this was proposed. Ask the agent to try again.";
 
 /**
- * What happened after the owner decided. The receipt links forward to the created or changed
- * record. A deleted record has nothing to open, so its receipt only names it. done is a call
- * whose result names no single record.
+ * What the approved call did. record links forward to the record it created or changed; a
+ * deleted record has nothing to open, so its receipt only names it. done is a call whose result
+ * names no single record.
  */
+export const proposalReceipt = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("message"),
+    id,
+    conversationId: id,
+    threadId: id.nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal("record"),
+    entityType: z.enum(entityTypes),
+    entityId: id,
+    deleted: z.literal(true).optional(),
+  }),
+  z.strictObject({ kind: z.literal("done"), tool: z.string() }),
+]);
+export type ProposalReceipt = z.infer<typeof proposalReceipt>;
+
+/** What happened after the owner decided. */
 export const proposalOutcome = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("declined") }),
   z.strictObject({
     status: z.literal("executed"),
-    receipt: z.discriminatedUnion("kind", [
-      z.strictObject({
-        kind: z.literal("message"),
-        id,
-        conversationId: id,
-        threadId: id.nullable(),
-      }),
-      z.strictObject({ kind: z.literal("task"), id, projectId: id }),
-      z.strictObject({ kind: z.literal("project"), id }),
-      z.strictObject({ kind: z.literal("contact"), id }),
-      z.strictObject({
-        kind: z.literal("crm"),
-        // Receipts stored before contacts became core name a contact as a CRM record.
-        entityType: z.enum(["account", "contact", "deal"]),
-        id,
-      }),
-      z.strictObject({
-        kind: z.literal("deleted"),
-        entityType: z.enum(["task", "project", "contact_interaction"]),
-        id,
-      }),
-      z.strictObject({ kind: z.literal("done"), tool: z.string() }),
-    ]),
+    receipt: proposalReceipt,
     /**
      * The tool's own output, as the call would have returned it. The home desktop gives it to
      * the agent when the owner approves while the call still waits.
@@ -77,32 +78,6 @@ export type ProposalOutcome = z.infer<typeof proposalOutcome>;
 
 /** The error code a tool call returns when it waits for the owner's approval. */
 export const approvalPendingCode = "APPROVAL_PENDING";
-
-export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue | undefined };
-
-/**
- * JSON with object keys sorted by UTF-16 code units at every level and no whitespace.
- * Undefined object fields are left out, so equal parsed values always produce equal text.
- */
-export function canonicalJson(value: JsonValue): string {
-  const keys = new Set<string>();
-  JSON.stringify(value, (key, field: JsonValue | undefined) => {
-    if (field === Infinity || field === -Infinity || Number.isNaN(field))
-      throw new TypeError("canonicalJson accepts finite numbers only");
-    // A property list reads keys through the prototype, so `__proto__` would appear in every object.
-    if (key === "__proto__") throw new TypeError("canonicalJson does not accept __proto__ keys");
-    keys.add(key);
-    return field;
-  });
-  // A property list writes each object's own keys in list order and leaves arrays unchanged.
-  return JSON.stringify(value, [...keys].sort());
-}
 
 /** Hex SHA-256 of the canonical JSON of a parsed action. Stored as agent_requests.action_hash. */
 export async function proposalActionHash(action: ProposalAction) {

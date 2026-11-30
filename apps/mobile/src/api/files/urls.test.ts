@@ -24,7 +24,7 @@ test("private file helpers reject storage URLs and redirect-based content endpoi
   ])
     expect(() => attachmentDownloadURL(value, base)).toThrow();
   expect(() => pictureBytesURL("https://storage.example.com/picture", base)).toThrow();
-  expect(attachmentDownloadURL("/api/v1/files/attachments/tasks/content?taskId=one", base)).toBe(
-    `${base}/api/mobile/files/attachments/tasks/content?taskId=one`,
-  );
+  expect(
+    attachmentDownloadURL("/api/v1/files/attachments/records/one/content?attachmentId=two", base),
+  ).toBe(`${base}/api/mobile/files/attachments/records/one/content?attachmentId=two`);
 });

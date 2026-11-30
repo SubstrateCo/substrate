@@ -145,8 +145,11 @@ test("send hints come from the write itself and describe only what the message c
     content(referenced),
     {
       audience: realtimeKeys.entity(fixture.orgA, project.entityId),
-      domain: "context",
-      projectId: project.entityId,
+      domain: "records",
+      entityType: "project",
+      entityId: project.entityId,
+      location: null,
+      aspects: ["related", "activity"],
     },
   ]);
 });
@@ -195,20 +198,23 @@ test("edits refresh related lists of the work referenced before and after, for i
     expect.arrayContaining([
       {
         audience: realtimeKeys.entity(fixture.orgA, before.entityId),
-        domain: "context",
-        projectId: before.entityId,
+        domain: "records",
+        entityType: "project",
+        entityId: before.entityId,
+        location: null,
+        aspects: ["related", "activity"],
       },
       {
-        audience: realtimeKeys.entity(fixture.orgA, after.entityId),
-        domain: "context",
-        projectId: after.entityId,
-        taskIds: [task.entityId],
+        audience: realtimeKeys.entity(fixture.orgA, task.entityId),
+        domain: "records",
+        entityType: "task",
+        entityId: task.entityId,
+        location: after.entityId,
+        aspects: ["related", "activity"],
       },
     ]),
   );
-  expect(
-    edited.hints.filter((hint) => hint.audience[0] === "organization" && hint.domain === "context"),
-  ).toEqual([]);
+  expect(edited.hints.filter((hint) => hint.audience[0] === "organization")).toEqual([]);
 });
 
 test("message pages load their summaries in one statement after scope resolution", async () => {

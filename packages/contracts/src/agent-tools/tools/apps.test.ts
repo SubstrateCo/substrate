@@ -6,12 +6,13 @@ for (const kind of ["main", "helper"] as const) {
     const tools = leaseTools(kind);
     expect(tools).toContain("read_thread");
     expect(tools).toContain("search_content");
-    expect(tools).not.toContain("get_task");
-    expect(tools).not.toContain("get_crm_record");
+    expect(tools).not.toContain("list_tasks");
+    expect(tools).not.toContain("list_crm_records");
     // Contacts and interactions are core records, so they need no optional app.
     for (const name of [
       "list_contacts",
-      "get_contact",
+      "get_record",
+      "list_related",
       "create_interaction",
       "update_interaction",
       "create_contact_from_message",
@@ -19,7 +20,7 @@ for (const kind of ["main", "helper"] as const) {
     ] as const)
       expect(tools).toContain(name);
     const crmOnly = leaseTools(kind, ["crm"]);
-    expect(crmOnly).toContain("get_crm_record");
+    expect(crmOnly).toContain("list_crm_records");
     expect(crmOnly).not.toContain("create_crm_follow_up");
     expect(leaseTools(kind, ["crm", "tasks"])).toContain("create_crm_follow_up");
   });

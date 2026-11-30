@@ -1,5 +1,5 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
-import type { PermissionLevel } from "@substrate/contracts/tasks";
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { projectPermissionOptions, type ProjectDetail } from "../../types";
 import { OptionSelect } from "@/components/forms/option-select";

@@ -327,7 +327,9 @@ for (const viewport of [
     await user.page.setViewportSize(viewport);
     await visit(user, undefined, "/tables", { tableId: table.entityId });
     const page = user.page;
-    await expect(page.getByRole("columnheader", { name: "Field 1", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: "Field 1 (row title)", exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Row", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeInViewport();
     const results = page.getByRole("region", { name: "table rows results", exact: true });
@@ -372,7 +374,7 @@ test("source messages show the table and exact row, and row details link back", 
   await expect(
     user.page.getByText("Track this launch review in the table.", { exact: true }),
   ).toBeVisible();
-  const created = await write<{ rows: Row[] }>(account, {
+  await write<{ rows: Row[] }>(account, {
     action: "mutateRows",
     tableId: fixture.table.entityId,
     expectedSchemaVersion: 1,
@@ -385,11 +387,11 @@ test("source messages show the table and exact row, and row details link back", 
       },
     ],
   });
-  const row = created.rows[0]!;
   const links = user.page.getByLabel("Linked tables and rows");
   await expect(links.getByRole("link", { name: fixture.table.name, exact: true })).toBeVisible();
   const rowLink = links.getByRole("link", {
-    name: `${fixture.table.name} → Row · ${row.entityId.slice(-8)}`,
+    // The first text column titles the row.
+    name: `${fixture.table.name} → Source-backed row`,
     exact: true,
   });
   await expect(rowLink).toBeVisible();
@@ -398,7 +400,68 @@ test("source messages show the table and exact row, and row details link back", 
   const sheet = user.page.getByRole("dialog", { name: "Table row", exact: true });
   await expect(sheet.getByRole("link", { name: fixture.table.name, exact: true })).toBeVisible();
   await expect(
+    sheet.getByRole("heading", { name: "Source-backed row", exact: true }),
+  ).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("region", { name: "Activity", exact: true })).toBeVisible();
+  await expect(
     sheet.getByText("Track this launch review in the table.", { exact: true }),
   ).toBeVisible();
   await captureScreenshot(user.page, "tables-source-row-details");
+  expect(new URL(user.page.url()).pathname).toBe("/messages");
+  expect(new URL(user.page.url()).searchParams.get("record")).toBeTruthy();
+  await sheet.getByRole("button", { name: "Close table row", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(new URL(user.page.url()).searchParams.has("record")).toBe(false);
+  await expect(rowLink).toBeFocused();
+});
+
+test("row details keep data after a failed refresh, but redact it after access is lost", async ({
+  account,
+  client,
+}) => {
+  const fixture = await seeded(account, 1);
+  const user = await client(account);
+  await visit(user, undefined, "/tables", {
+    tableId: fixture.table.entityId,
+    rowId: fixture.row.entityId,
+  });
+  const sheet = user.page.getByRole("dialog", { name: "Table row", exact: true });
+  await expect(
+    sheet.getByRole("heading", { name: "Review onboarding", exact: true }),
+  ).toBeVisible();
+  let status = 500;
+  await user.page.route("**/api/v1/tables/row?*", (route) =>
+    route.fulfill({
+      status,
+      json: {
+        success: false,
+        error: { code: status === 500 ? "INTERNAL_ERROR" : "FORBIDDEN", message: "Unavailable" },
+      },
+    }),
+  );
+  await write(account, {
+    action: "mutateRows",
+    tableId: fixture.table.entityId,
+    requestId: randomUUID(),
+    expectedSchemaVersion: 1,
+    mutations: [
+      {
+        action: "update",
+        rowId: fixture.row.entityId,
+        expectedVersion: fixture.row.version,
+        set: { [fixture.text]: "Review onboarding" },
+      },
+    ],
+  });
+  await expect(sheet.getByText("Could not refresh row", { exact: true })).toBeVisible();
+  await expect(
+    sheet.getByRole("heading", { name: "Review onboarding", exact: true }),
+  ).toBeVisible();
+  status = 403;
+  await sheet.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(sheet.getByRole("heading", { name: "Review onboarding", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(sheet.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
 });

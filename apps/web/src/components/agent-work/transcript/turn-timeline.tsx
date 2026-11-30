@@ -6,11 +6,10 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Skeleton } from "@/components/ui/skeleton";
+import { outputLabel } from "@/lib/agent-work/links";
 import type { TranscriptEntry } from "@/lib/agent-work/transcript";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { Bot, Check, CornerDownRight, Hand, MessageSquarePlus, RotateCcw, X } from "lucide-react";
-
-const outputLabels = { message: "Posted a message", task: "Changed a task", request: "Asked you" };
 
 function TimelineText({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
@@ -104,10 +103,10 @@ export function TurnTimeline({
                 <CornerDownRight aria-hidden="true" className="size-3.5 shrink-0" />
                 {link ? (
                   <Link {...link} className="font-medium text-primary hover:underline">
-                    {outputLabels[entry.output.kind]}
+                    {outputLabel(entry.output)}
                   </Link>
                 ) : (
-                  outputLabels[entry.output.kind]
+                  outputLabel(entry.output)
                 )}
               </li>
             );

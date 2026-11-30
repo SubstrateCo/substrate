@@ -1,8 +1,5 @@
 import type { contextSourceTask } from "@substrate/contracts/context/input";
-import type {
-  taskAttachmentTarget,
-  taskAttachmentRequest,
-} from "@substrate/contracts/files/attachments";
+import type { RecordAttachmentTarget } from "@substrate/contracts/files/attachments";
 import { projectIcon } from "@substrate/contracts/files/pictures";
 import { readResult } from "@substrate/contracts/http-result";
 
@@ -15,7 +12,7 @@ import { type UploadFile } from "@/api/files/uploads";
 import { File } from "expo-file-system";
 import { z } from "zod";
 
-export type TaskTarget = z.input<typeof taskAttachmentTarget>;
+const recordAttachments = api.files.attachments.records[":entityId"];
 const pictureResult = z.object({ url: projectIcon.unwrap() });
 type NativeFileForm = FormData & {
   append(name: string, file: File, filename?: string): void;
@@ -31,13 +28,21 @@ function acceptsNativeFile(form: FormData): form is NativeFileForm {
 export const taskApi = {
   fromMessage: (json: z.input<typeof contextSourceTask>) =>
     readResult(api.context["source-tasks"].$post({ json })),
-  discussion: (json: TaskTarget) => readResult(api.tasks.discussion.$post({ json })),
-  attachments: (query: TaskTarget, signal?: AbortSignal) =>
-    readResult(api.files.attachments.tasks.$get({ query }, { init: { signal } })),
-  attach: (json: TaskTarget & { attachmentFileIds: string[] }) =>
-    readResult(api.files.attachments.tasks.$post({ json })),
-  remove: (json: z.input<typeof taskAttachmentRequest>) =>
-    readResult(api.files.attachments.tasks.$delete({ json })),
+  attachments: ({ organizationId, entityId }: RecordAttachmentTarget, signal?: AbortSignal) =>
+    readResult(
+      recordAttachments.$get(
+        { param: { entityId }, query: { organizationId } },
+        { init: { signal } },
+      ),
+    ),
+  attach: ({ organizationId, entityId }: RecordAttachmentTarget, attachmentFileIds: string[]) =>
+    readResult(
+      recordAttachments.$post({ param: { entityId }, json: { organizationId, attachmentFileIds } }),
+    ),
+  remove: ({ organizationId, entityId }: RecordAttachmentTarget, attachmentId: string) =>
+    readResult(
+      recordAttachments.$delete({ param: { entityId }, json: { organizationId, attachmentId } }),
+    ),
   picture: async (organizationId: string, projectEntityId: string, picked: UploadFile) => {
     const form = new FormData();
     if (Platform.OS === "web") {
@@ -58,12 +63,16 @@ export const taskApi = {
   },
 };
 
-export async function saveTaskAttachment(
-  query: z.input<typeof taskAttachmentRequest>,
+export async function saveRecordAttachment(
+  { organizationId, entityId }: RecordAttachmentTarget,
+  attachmentId: string,
   filename: string,
 ) {
   const save = await prepareTaskDownload(safeTaskFilename(filename));
-  const response = await api.files.attachments.tasks.content.$get({ query });
+  const response = await recordAttachments.content.$get({
+    param: { entityId },
+    query: { organizationId, attachmentId },
+  });
   if (!response.ok) throw new Error("Could not download this attachment. Check your access.");
   await save(response);
 }

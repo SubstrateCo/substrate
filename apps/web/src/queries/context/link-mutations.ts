@@ -1,9 +1,26 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { queryKeys } from "../keys";
 import { invalidateMessageWork } from "./mutations";
-import { attachWork } from "@/api/context/links";
+import { attachWork, openRecordDiscussion } from "@/api/context/links";
 
-export function useAttachMessageWork<T extends { id: string; projectEntityId: string | null }>(
+/** Opens a record's own discussion, creating it on first use. */
+export function useRecordDiscussion(organizationId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (entityId: string) => openRecordDiscussion({ data: { organizationId, entityId } }),
+    onSuccess: (_result, entityId) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
+        client.invalidateQueries({
+          queryKey: queryKeys.recordDiscussion(organizationId, entityId),
+        }),
+        client.invalidateQueries({ queryKey: queryKeys.projectDetails(organizationId) }),
+      ]),
+  });
+}
+
+export function useAttachMessageWork<T extends { id: string; location: string | null }>(
   organizationId: string,
   messageId: string,
 ) {
@@ -19,7 +36,7 @@ export function useAttachMessageWork<T extends { id: string; projectEntityId: st
         const result = settled[index]!;
         if (result.status === "fulfilled")
           refreshes.push(
-            invalidateMessageWork(client, organizationId, messageId, item.id, item.projectEntityId),
+            invalidateMessageWork(client, organizationId, messageId, item.id, item.location),
           );
         else
           failures.push({

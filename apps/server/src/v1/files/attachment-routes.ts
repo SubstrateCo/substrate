@@ -1,7 +1,9 @@
 import {
-  addTaskAttachments,
+  addRecordAttachments,
+  recordAttachmentParam,
+  recordAttachmentRequest,
+  recordAttachmentWorkspace,
   taskAttachmentTarget,
-  taskAttachmentRequest,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
 import type { ServiceResult } from "@substrate/contracts/result";
@@ -26,27 +28,64 @@ function downloadResponse(
 
 export function createAttachmentRoutes(services: AttachmentService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/tasks", v("query", taskAttachmentTarget), scopes.workspace("query"), async (c) =>
-      respond(c, await services.listTaskAttachments(c.var.scope, c.req.valid("query"))),
+    .get(
+      "/records/:entityId",
+      v("param", recordAttachmentParam),
+      v("query", recordAttachmentWorkspace),
+      scopes.workspace("query"),
+      async (c) =>
+        respond(
+          c,
+          await services.listRecordAttachments(c.var.scope, c.req.valid("param").entityId),
+        ),
     )
-    .post("/tasks", v("json", addTaskAttachments), scopes.workspace("json"), async (c) =>
-      respond(c, await services.attachTaskFiles(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/records/:entityId",
+      v("param", recordAttachmentParam),
+      v("json", addRecordAttachments),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(
+          c,
+          await services.attachRecordFiles(
+            c.var.scope,
+            c.req.valid("param").entityId,
+            c.req.valid("json"),
+          ),
+        ),
     )
-    .delete("/tasks", v("json", taskAttachmentRequest), scopes.workspace("json"), async (c) =>
-      respond(c, await services.removeTaskAttachment(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/tasks/source", v("query", taskAttachmentTarget), scopes.workspace("query"), async (c) =>
-      respond(c, await services.listTaskSourceAttachments(c.var.scope, c.req.valid("query"))),
+    .delete(
+      "/records/:entityId",
+      v("param", recordAttachmentParam),
+      v("json", recordAttachmentRequest),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(
+          c,
+          await services.removeRecordAttachment(
+            c.var.scope,
+            c.req.valid("param").entityId,
+            c.req.valid("json"),
+          ),
+        ),
     )
     .get(
-      "/tasks/content",
-      v("query", taskAttachmentRequest),
+      "/records/:entityId/content",
+      v("param", recordAttachmentParam),
+      v("query", recordAttachmentRequest),
       scopes.workspace("query"),
       async (c) =>
         downloadResponse(
           c,
-          await services.taskAttachmentContent(c.var.scope, c.req.valid("query")),
+          await services.recordAttachmentContent(
+            c.var.scope,
+            c.req.valid("param").entityId,
+            c.req.valid("query"),
+          ),
         ),
+    )
+    .get("/tasks/source", v("query", taskAttachmentTarget), scopes.workspace("query"), async (c) =>
+      respond(c, await services.listTaskSourceAttachments(c.var.scope, c.req.valid("query"))),
     )
     .get(
       "/messages/preview",

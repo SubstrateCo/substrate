@@ -21,12 +21,12 @@ const label = (
   id: string,
   type: RecordLabel["type"],
   title: string,
-  place: { projectId?: string | null; conversationId?: string | null } = {},
+  place: { location?: string | null; conversationId?: string | null } = {},
 ): RecordLabel => ({
   id,
   type,
   title,
-  projectId: place.projectId ?? null,
+  location: place.location ?? null,
   conversationId: place.conversationId ?? null,
 });
 
@@ -48,10 +48,7 @@ export async function recordLabels(
   const missing = () => [...new Set(ids)].filter((id) => !found.has(id));
 
   for (const [id, target] of await readableTargetsOf(ctx, ids))
-    found.set(
-      id,
-      label(id, target.entityType, target.title, { projectId: target.projectEntityId }),
-    );
+    found.set(id, label(id, target.entityType, target.title, { location: target.location }));
 
   if (missing().length) {
     const people = await ctx.db
@@ -154,9 +151,7 @@ export async function recordLabels(
           link.id,
           "task_link",
           `${source.title} ${link.relation.replace("_", " ")} ${target.title}`,
-          {
-            projectId: source.projectEntityId,
-          },
+          { location: source.location },
         ),
       );
     }

@@ -78,10 +78,7 @@ test("project editors can update projects but viewers and organization admins ha
 test("project references enforce entity type and organization alignment", async () => {
   expect(
     await rejection(
-      f.db
-        .insert(projects)
-        .values({ entityId: f.alice, organizationId: f.orgA, name: "Wrong type" })
-        .execute(),
+      f.db.insert(projects).values({ entityId: f.alice, organizationId: f.orgA }).execute(),
     ),
   ).toMatchObject({ cause: { code: "23503" } });
   const project = await f.forActor(f.alice).projects.create({ name: "Private" });
@@ -107,7 +104,13 @@ test("project sharing claims the project once and keeps grant rules", async () =
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Child" });
-  const account = await alice.crm.createAccount({ name: "Not a project" });
+  const buyer = await alice.contacts.createContact({ displayName: "Buyer" });
+  const [stage] = await alice.crm.ensurePipeline();
+  const account = await alice.crm.createDeal({
+    title: "Not a project",
+    contactEntityIds: [buyer.entityId],
+    stageId: stage!.id,
+  });
   const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const shared = await repos.transaction((tx) =>

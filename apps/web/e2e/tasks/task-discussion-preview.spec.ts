@@ -22,10 +22,9 @@ test("task discussion previews only the latest five root messages and opens the 
   await visit(owner, undefined, "/tasks", { projectId: created.id, taskId: target.id });
   const preview = owner.page.getByRole("region", { name: "Discussion", exact: true });
   await expect(preview.getByText("No messages yet", { exact: true })).toBeVisible();
-  const { conversationId } = await post<{ conversationId: string }>(actor, "tasks/discussion", {
+  const { conversationId } = await post<{ conversationId: string }>(actor, "context/discussion", {
     organizationId: actor.organizationId,
-    projectEntityId: created.id,
-    taskEntityId: target.id,
+    entityId: target.id,
   });
   const bodies = [
     "Earlier planning notes.",
@@ -84,10 +83,9 @@ test("task discussion preview shows message references by name", async ({ actors
       }),
     ),
   );
-  const { conversationId } = await post<{ conversationId: string }>(actor, "tasks/discussion", {
+  const { conversationId } = await post<{ conversationId: string }>(actor, "context/discussion", {
     organizationId: actor.organizationId,
-    projectEntityId: created.id,
-    taskEntityId: target!.id,
+    entityId: target!.id,
   });
   await post(actor, "messaging/messages", {
     organizationId: actor.organizationId,

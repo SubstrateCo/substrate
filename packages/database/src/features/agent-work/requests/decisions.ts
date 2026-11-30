@@ -137,8 +137,9 @@ export async function approveProposalInTransaction(
     try {
       const result = await tx.transaction(async (sp) => {
         const { context, actor, userName } = await workspaceContext(sp, agent);
+        // Records the approved action creates name the turn that proposed it.
         return runProposalAction(
-          context,
+          context.forTurn(claimed.turnId),
           agent,
           { ...actor, userName },
           {

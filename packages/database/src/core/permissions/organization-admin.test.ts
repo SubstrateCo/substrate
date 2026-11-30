@@ -19,19 +19,19 @@ async function promote(userId: string, role: string) {
 }
 
 test("organization roles do not grant access to unshared records", async () => {
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
+  const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });
   expect(
-    await rejection(context(f.outsider, f.orgB).requireAccess(account.entityId, "view")),
+    await rejection(context(f.outsider, f.orgB).requireAccess(project.entityId, "view")),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(context(f.alice).requireAccess(account.entityId, "view"))).toBeInstanceOf(
+  expect(await rejection(context(f.alice).requireAccess(project.entityId, "view"))).toBeInstanceOf(
     AccessDeniedError,
   );
   await promote("alice", "member");
-  expect(await rejection(context(f.alice).requireAccess(account.entityId, "view"))).toBeInstanceOf(
+  expect(await rejection(context(f.alice).requireAccess(project.entityId, "view"))).toBeInstanceOf(
     AccessDeniedError,
   );
   await promote("alice", "member,admin");
-  expect(await rejection(context(f.alice).requireAccess(account.entityId, "view"))).toBeInstanceOf(
+  expect(await rejection(context(f.alice).requireAccess(project.entityId, "view"))).toBeInstanceOf(
     AccessDeniedError,
   );
 });
@@ -90,22 +90,22 @@ test("an admin's agent follows live grants, independently of role changes", asyn
     userId: "alice",
     userAgentId: agent!.id,
   });
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
+  const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });
   await f
     .forActor(f.bob)
-    .permissions.grant({ entityId: account.entityId, actorEntityId: f.alice, level: "edit" });
-  expect((await context(actor.entityId).requireAccess(account.entityId, "edit")).level).toBe(
+    .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level: "edit" });
+  expect((await context(actor.entityId).requireAccess(project.entityId, "edit")).level).toBe(
     "edit",
   );
   await promote("alice", "member");
-  expect((await context(actor.entityId).requireAccess(account.entityId, "edit")).level).toBe(
+  expect((await context(actor.entityId).requireAccess(project.entityId, "edit")).level).toBe(
     "edit",
   );
   await f
     .forActor(f.bob)
-    .permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice });
+    .permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
   expect(
-    await rejection(context(actor.entityId).requireAccess(account.entityId, "view")),
+    await rejection(context(actor.entityId).requireAccess(project.entityId, "view")),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
@@ -140,13 +140,13 @@ test("admins inherit explicit container grants, not access from the child's own 
 });
 
 test("readable entities include granted records regardless of organization role", async () => {
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Bob's account" });
-  const ids = async () => (await f.forActor(f.alice).crm.listAccounts()).map((row) => row.entityId);
+  const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });
+  const ids = async () => (await f.forActor(f.alice).projects.list()).map((row) => row.entityId);
   expect(await ids()).toEqual([]);
   await f
     .forActor(f.bob)
-    .permissions.grant({ entityId: account.entityId, actorEntityId: f.alice, level: "view" });
-  expect(await ids()).toEqual([account.entityId]);
+    .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level: "view" });
+  expect(await ids()).toEqual([project.entityId]);
   await promote("alice", "member");
-  expect(await ids()).toEqual([account.entityId]);
+  expect(await ids()).toEqual([project.entityId]);
 });

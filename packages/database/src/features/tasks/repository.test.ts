@@ -234,8 +234,8 @@ describe("projects and tasks", () => {
           .insert(messagingConversations)
           .values({
             organizationId: fixture.orgB,
-            taskEntityId: task.entityId,
-            kind: "group",
+            subjectEntityId: task.entityId,
+            kind: "discussion",
             createdBy: "outsider",
           })
           .execute(),
@@ -293,18 +293,12 @@ test("task create checks the project once and update batches activity with one a
   expect(statements).toHaveLength(7);
   const activity = await fixture.db
     .select()
-    .from(schema.taskActivity)
-    .where(eq(schema.taskActivity.taskEntityId, task.entityId));
-  expect(activity.map((event) => event.action).sort()).toEqual(
-    [
-      "Assignee changed",
-      "Priority changed",
-      "Status changed",
-      "Task created",
-      "Title changed",
-    ].sort(),
+    .from(schema.entityActivity)
+    .where(eq(schema.entityActivity.entityId, task.entityId));
+  expect(activity.map((event): string => event.action).sort()).toEqual(
+    ["assignee_changed", "priority_changed", "status_changed", "created", "title_changed"].sort(),
   );
-  const assigned = activity.find((event) => event.action === "Assignee changed")!;
+  const assigned = activity.find((event) => event.action === "assignee_changed")!;
   expect(
     (await fixture.db.select().from(schema.notifications)).map((row) => ({
       recipient: row.recipientActorEntityId,
@@ -329,7 +323,9 @@ test("task writes deny non-project parents and mismatched projects without writi
   expect(
     await rejection(alice.tasks.ensureDiscussion(task.entityId, other.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await fixture.db.select().from(tasks)).toEqual([task]);
+  const { title: _, assigneeActorEntityId: __, ...row } = task;
+  expect(await fixture.db.select().from(tasks)).toEqual([row]);
+  expect((await alice.tasks.get(task.entityId)).title).toBe("Ship");
   expect(await fixture.db.select().from(messagingConversations)).toEqual([]);
   expect(
     (await alice.tasks.update(task.entityId, { title: "Renamed" }, project.entityId)).title,

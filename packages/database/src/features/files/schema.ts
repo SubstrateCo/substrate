@@ -1,8 +1,8 @@
 import { actors } from "../../core/actors/schema";
+import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
 import { storedFiles } from "../../core/storage/schema";
 import { messagingMessages } from "../messaging/schema";
-import { tasks } from "../tasks/tasks.schema";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -25,31 +25,35 @@ const fields = () => ({
   position: integer("position").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
-export const taskAttachments = pgTable(
-  "task_attachments",
+/** Files attached to a record of a type with `attach`. Its readers open them. */
+export const entityAttachments = pgTable(
+  "entity_attachments",
   {
     ...fields(),
     organizationId: text("organization_id").notNull(),
-    taskEntityId: uuid("task_entity_id").notNull(),
+    entityId: uuid("entity_id").notNull(),
   },
   (t) => [
     foreignKey({
-      columns: [t.organizationId, t.taskEntityId],
-      foreignColumns: [tasks.organizationId, tasks.entityId],
+      name: "entity_attachment_entity_fk",
+      columns: [t.organizationId, t.entityId],
+      foreignColumns: [entities.organizationId, entities.entityId],
     }).onDelete("cascade"),
     foreignKey({
+      name: "entity_attachment_file_fk",
       columns: [t.fileOrganizationId, t.fileId, t.filePurpose],
       foreignColumns: [storedFiles.organizationId, storedFiles.id, storedFiles.purpose],
     }),
     foreignKey({
+      name: "entity_attachment_actor_fk",
       columns: [t.fileOrganizationId, t.addedByActorEntityId],
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
-    check("task_attachment_organization", sql`${t.organizationId} = ${t.fileOrganizationId}`),
-    check("task_attachment_purpose", sql`${t.filePurpose} = 'file'`),
-    check("task_attachment_position", sql`${t.position} >= 0`),
-    unique("task_attachment_file_unique").on(t.taskEntityId, t.fileId),
-    index("task_attachment_file_idx").on(t.fileId),
+    check("entity_attachment_organization", sql`${t.organizationId} = ${t.fileOrganizationId}`),
+    check("entity_attachment_purpose", sql`${t.filePurpose} = 'file'`),
+    check("entity_attachment_position", sql`${t.position} >= 0`),
+    unique("entity_attachment_file_unique").on(t.entityId, t.fileId),
+    index("entity_attachment_file_idx").on(t.fileId),
   ],
 );
 export const messageAttachments = pgTable(

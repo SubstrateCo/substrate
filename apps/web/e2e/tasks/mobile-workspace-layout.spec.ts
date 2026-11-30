@@ -155,17 +155,17 @@ test("phone CRM and Interactions expose their collections, records, editors, and
   client,
 }) => {
   test.setTimeout(90_000);
-  const customer = await createCrm(account, { action: "createAccount", name: "Northstar Labs" });
+  const customer = await createCrm(account, { action: "createCompany", name: "Northstar Labs" });
   const contact = await createCrm(account, { action: "createContact", displayName: "Maya Chen" });
   await createCrm(account, {
     action: "setAffiliation",
     contactEntityId: contact.entityId,
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     isPrimary: true,
   });
   const interaction = await createCrm(account, {
     action: "createInteraction",
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date().toISOString(),
     summary: "Reviewed the launch plan and agreed on next steps.",
@@ -174,7 +174,7 @@ test("phone CRM and Interactions expose their collections, records, editors, and
   const deal = await createCrm(account, {
     action: "createDeal",
     title: "Workspace rollout",
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     stageId: stages[0]!.id,
   });
   const user = await client(account);
@@ -206,24 +206,6 @@ test("phone CRM and Interactions expose their collections, records, editors, and
   await capturePhone(page, "mobile-crm-deal-edit");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Close deal", exact: true }).click();
-  await chooseSection(page, "CRM sections", "Accounts");
-  await expect(page.getByRole("link", { name: "Northstar Labs", exact: true })).toBeVisible();
-  await capturePhone(page, "mobile-crm-accounts");
-  await page.setViewportSize({ width: 320, height: 844 });
-  await expect(page.getByRole("link", { name: "Northstar Labs", exact: true })).toBeVisible();
-  await capturePhone(page, "mobile-crm-accounts-320");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "New account", exact: true }).first().click();
-  await expect(page.getByRole("dialog", { name: "New account", exact: true })).toBeVisible();
-  await capturePhone(page, "mobile-crm-account-create");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await visit(user, undefined, "/crm", { section: "accounts", recordId: customer.entityId });
-  await expect(page.getByRole("heading", { name: "Northstar Labs", exact: true })).toBeVisible();
-  await capturePhone(page, "mobile-crm-account-detail");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Edit account", exact: true })).toBeVisible();
-  await capturePhone(page, "mobile-crm-account-edit");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await chooseSection(page, "CRM sections", "Settings");
   await expect(page.getByRole("heading", { name: "CRM settings", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toBeVisible();
@@ -231,6 +213,24 @@ test("phone CRM and Interactions expose their collections, records, editors, and
     "Qualification",
   );
   await capturePhone(page, "mobile-crm-settings");
+  await visit(user, undefined, "/contacts", { section: "companies" });
+  await expect(page.getByRole("link", { name: "Northstar Labs", exact: true })).toBeVisible();
+  await capturePhone(page, "mobile-contacts-companies");
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(page.getByRole("link", { name: "Northstar Labs", exact: true })).toBeVisible();
+  await capturePhone(page, "mobile-contacts-companies-320");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "New company", exact: true }).first().click();
+  await expect(page.getByRole("dialog", { name: "New company", exact: true })).toBeVisible();
+  await capturePhone(page, "mobile-contacts-company-create");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await visit(user, undefined, "/contacts", { section: "companies", recordId: customer.entityId });
+  await expect(page.getByRole("heading", { name: "Northstar Labs", exact: true })).toBeVisible();
+  await capturePhone(page, "mobile-contacts-company-detail");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit company", exact: true })).toBeVisible();
+  await capturePhone(page, "mobile-contacts-company-edit");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await visit(user, undefined, "/interactions", {
     section: "dashboard",
     loggedBy: "anyone",
@@ -239,7 +239,7 @@ test("phone CRM and Interactions expose their collections, records, editors, and
     ["dashboard", "Interaction dashboard", "Dashboard"],
     ["timeline", "Interaction timeline", "Timeline"],
     ["people", "People", "People"],
-    ["accounts", "Organizations", "Organizations"],
+    ["companies", "Companies", "Companies"],
   ] as const) {
     await chooseSection(page, "Interactions views", destination);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
@@ -249,7 +249,7 @@ test("phone CRM and Interactions expose their collections, records, editors, and
         exact: true,
       }),
       people: page.getByRole("link", { name: "Maya Chen", exact: true }),
-      accounts: page.getByRole("link", { name: "Northstar Labs", exact: true }),
+      companies: page.getByRole("link", { name: "Northstar Labs", exact: true }),
     }[section];
     await expect(ready).toBeVisible();
     await capturePhone(page, `mobile-interactions-${section}`);
@@ -257,7 +257,7 @@ test("phone CRM and Interactions expose their collections, records, editors, and
       await captureSectionMenu(page, "Interactions views", "mobile-interactions-section-menu");
     await page.setViewportSize({ width: 320, height: 844 });
     await expect(ready).toBeVisible();
-    if (section === "people" || section === "accounts") {
+    if (section === "people" || section === "companies") {
       expect(
         (await ready.boundingBox())!.y,
         "directory records start near the top of the phone",
@@ -268,7 +268,7 @@ test("phone CRM and Interactions expose their collections, records, editors, and
   }
   for (const [section, profileId, title] of [
     ["person", contact.entityId, "Maya Chen"],
-    ["account", customer.entityId, "Northstar Labs"],
+    ["company", customer.entityId, "Northstar Labs"],
   ] as const) {
     await visit(user, undefined, "/interactions", { section, profileId, days: "all" });
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();

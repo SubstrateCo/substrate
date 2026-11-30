@@ -26,7 +26,7 @@ export function SourceMessageActionSheet({
   onOpenRecord: (record: RecordTarget) => void;
   onOpenConversation: (conversationId: string, messageId?: string) => void;
 }) {
-  const [crmKind, setCrmKind] = useState<"account" | "contact" | "deal">();
+  const [crmKind, setCrmKind] = useState<"company" | "contact" | "deal">();
   function created(record: RecordTarget) {
     onClose();
     onOpenRecord(record);
@@ -82,7 +82,7 @@ export function SourceMessageActionSheet({
           <Button variant="outline" onPress={() => setCrmKind("contact")}>
             <Text>Contact</Text>
           </Button>
-          <Button variant="outline" onPress={() => setCrmKind("account")}>
+          <Button variant="outline" onPress={() => setCrmKind("company")}>
             <Text>Account</Text>
           </Button>
           <Button variant="outline" onPress={() => setCrmKind("deal")}>

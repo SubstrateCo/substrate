@@ -10,7 +10,7 @@ export function crmToolbarActions({
   admin: boolean;
 }) {
   return {
-    export: admin && (section === "contacts" || section === "accounts" || section === "deals"),
+    export: admin && (section === "contacts" || section === "companies" || section === "deals"),
     editStages: admin && section === "pipeline",
     settings: crm && section !== "pipeline",
   };

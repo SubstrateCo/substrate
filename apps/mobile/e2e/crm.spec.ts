@@ -25,14 +25,14 @@ test("Expo web preview: CRM lists, pipeline settings, and interaction details", 
   ).toBeVisible();
   await expect(page.getByText("No archived contacts", { exact: true })).toBeVisible();
   await captureScreenshot(page, info, "crm-archived-contacts");
-  await page.getByRole("tab", { name: "Accounts", exact: true }).click();
+  await page.getByRole("tab", { name: "Companies", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Northstar Studio · synthetic", exact: true }),
   ).toBeVisible();
-  await captureScreenshot(page, info, "crm-accounts");
+  await captureScreenshot(page, info, "crm-companies");
   await page.getByTestId("crm-create").click();
-  await expect(page.getByRole("heading", { name: "New account", exact: true })).toBeVisible();
-  await captureScreenshot(page, info, "crm-new-account");
+  await expect(page.getByRole("heading", { name: "New company", exact: true })).toBeVisible();
+  await captureScreenshot(page, info, "crm-new-company");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("tab", { name: "Deals", exact: true }).click();
   await expect(

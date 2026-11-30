@@ -1,21 +1,26 @@
-import { entityTypes } from "@substrate/contracts/access/entity-rules";
-
+import { actors } from "../actors/schema";
 import { idColumn } from "../ids";
 import { organization } from "../organizations/schema";
+import { trigramKey } from "../search/indexing";
+import { entityType } from "./type";
+import { sql } from "drizzle-orm";
 import {
+  check,
   foreignKey,
   integer,
-  pgEnum,
   pgTable,
   text,
   timestamp,
   unique,
   uuid,
   index,
+  type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 
-export const entityType = pgEnum("entity_type", entityTypes);
-
+/**
+ * One row for every record. Besides identity and access, it holds the record header that every
+ * type shares: its title, archive state, creator, origin turn and responsible actor.
+ */
 export const entities = pgTable(
   "entities",
   {
@@ -26,11 +31,23 @@ export const entities = pgTable(
     entityType: entityType("entity_type").notNull(),
     accessEntityId: uuid("access_entity_id").notNull(),
     accessVersion: integer("access_version").default(0).notNull(),
+    /** The record's label. Each type's input validation sets its own length rule. */
+    title: text("title").default("").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** Null when the archive predates this column and no activity names who archived it. */
+    archivedByActorEntityId: uuid("archived_by_actor_entity_id"),
+    /** Null for actors and for records whose creator is unknown. */
+    createdByActorEntityId: uuid("created_by_actor_entity_id"),
+    /** The agent turn that created the record. Core does not reference agent work. */
+    originTurnId: uuid("origin_turn_id"),
+    /** The actor responsible for the record, such as a task's assignee or a deal's owner. */
+    responsibleActorEntityId: uuid("responsible_actor_entity_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (table) => [
+  // The return type is written out because `actors` also references `entities`.
+  (table): PgTableExtraConfigValue[] => [
     unique("entities_organization_entity_unique").on(table.organizationId, table.entityId),
     unique("entities_organization_entity_type_unique").on(
       table.organizationId,
@@ -46,6 +63,34 @@ export const entities = pgTable(
       columns: [table.organizationId, table.accessEntityId],
       foreignColumns: [table.organizationId, table.entityId],
     }),
+    foreignKey({
+      name: "entities_archived_by_fk",
+      columns: [table.organizationId, table.archivedByActorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }),
+    foreignKey({
+      name: "entities_created_by_fk",
+      columns: [table.organizationId, table.createdByActorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }),
+    foreignKey({
+      name: "entities_responsible_fk",
+      columns: [table.organizationId, table.responsibleActorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }),
+    check("entities_title_check", sql`length(${table.title}) <= 500`),
+    check(
+      "entities_archive_check",
+      sql`${table.archivedByActorEntityId} IS NULL OR ${table.archivedAt} IS NOT NULL`,
+    ),
     index("entities_organization_access_idx").on(table.organizationId, table.accessEntityId),
+    index("entities_title_trgm_idx").using("gin", sql`${trigramKey(table.title)} gin_trgm_ops`),
+    // Owner turn views list the records each turn created.
+    index("entities_origin_turn_idx")
+      .on(table.originTurnId)
+      .where(sql`${table.originTurnId} IS NOT NULL`),
+    index("entities_responsible_idx")
+      .on(table.organizationId, table.responsibleActorEntityId)
+      .where(sql`${table.responsibleActorEntityId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
   ],
 );

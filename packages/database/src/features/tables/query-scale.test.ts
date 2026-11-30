@@ -47,6 +47,9 @@ test("wide 10,000-row tables filter, sort and hydrate bounded pages without losi
       CASE WHEN source.position % 5 = 0 THEN (${values}) - ${sortColumn.id} ELSE ${values} END
     FROM source JOIN inserted ON inserted.entity_id = source.id
   `);
+  // Statistics from before the bulk load say every access container is unique. Foreign-key checks
+  // then probe 10,000 rows by their shared container, and the next reset can pass the test timeout.
+  await f.db.execute(sql`ANALYZE ${entities}, ${tableRows}`);
   await f.db
     .update(dataTables)
     .set({ rowCount: 10_000 })

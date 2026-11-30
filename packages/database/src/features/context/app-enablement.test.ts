@@ -6,7 +6,6 @@ import {
   messageEntityReferences,
   notifications,
   storedFiles,
-  tasks,
 } from "../../schema";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
@@ -57,9 +56,8 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
       sha256: "a".repeat(64),
     })
     .returning();
-  const target = { projectEntityId: project.entityId, taskEntityId: task.entityId };
-  await session.files.addTask({ ...target, attachmentFileIds: [file!.id] });
-  const [attachment] = await session.files.listTask(target);
+  await session.files.add(task.entityId, [file!.id]);
+  const [attachment] = await session.files.list(task.entityId);
   await f.db.insert(notifications).values({
     organizationId: f.orgA,
     recipientActorEntityId: f.alice,
@@ -77,8 +75,8 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
     () => a.entities.get(task.entityId),
     () => a.tasks.get(task.entityId),
     () => a.projects.get(project.entityId),
-    () => session.files.listTask(target),
-    () => session.files.taskContent({ ...target, attachmentId: attachment!.id }),
+    () => session.files.list(task.entityId),
+    () => session.files.content(task.entityId, attachment!.id),
     () => a.tasks.update(task.entityId, { title: "Changed" }),
   ])
     expect(await rejection(operation())).toBeInstanceOf(AppDisabledError);
@@ -104,9 +102,9 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
   );
   expect(await f.db.select().from(entityLinks)).toEqual(linksBefore);
   expect(await f.db.select().from(messageEntityReferences)).toEqual(referencesBefore);
-  expect((await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId)))[0]?.title).toBe(
-    task.title,
-  );
+  expect(
+    (await f.db.select().from(entities).where(eq(entities.entityId, task.entityId)))[0]?.title,
+  ).toBe(task.title);
   expect(
     (await f.db.select().from(entities).where(eq(entities.entityId, task.entityId)))[0]?.deletedAt,
   ).toBeNull();
@@ -118,13 +116,13 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
 
 test("CRM is independent of Tasks, but follow-ups need both apps and retain record access checks", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const account = await a.companies.createCompany({ name: "Customer" });
   const project = await a.projects.create({ name: "Follow-ups" });
   await setApp("tasks", false);
   const stages = await a.crm.ensurePipeline();
   const deal = await a.crm.createDeal({
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
   expect((await a.crm.getDeal(deal.entityId)).deal.title).toBe("Sale");
@@ -147,16 +145,17 @@ test("CRM is independent of Tasks, but follow-ups need both apps and retain reco
   expect((await a.projects.get(project.entityId)).name).toBe("Follow-ups");
   expect(await rejection(a.entities.get(deal.entityId))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(a.crm.pipeline())).toBeInstanceOf(AppDisabledError);
-  expect(await rejection(a.crm.createAccount({ name: "Denied" }))).toBeInstanceOf(AppDisabledError);
+  // Companies are core: they do not need the CRM app.
+  expect((await a.companies.createCompany({ name: "Allowed" })).name).toBe("Allowed");
 });
 
-test("shared contacts keep their archive state while account backlinks are hidden", async () => {
+test("contacts keep their archive state and companies while CRM is off", async () => {
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
-  const account = await a.crm.createAccount({ name: "Private company" });
-  await a.crm.setAffiliation({
+  const account = await a.companies.createCompany({ name: "Workspace company" });
+  await a.contacts.setAffiliation({
     contactEntityId: contact.entityId,
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     title: "CEO",
     isPrimary: true,
   });
@@ -164,7 +163,7 @@ test("shared contacts keep their archive state while account backlinks are hidde
   await setApp("crm", false);
   expect(await a.contacts.getContact(contact.entityId)).toMatchObject({
     profile: { displayName: "Buyer" },
-    affiliations: [],
+    affiliations: [{ company: { entityId: account.entityId }, affiliation: { title: "CEO" } }],
     archivedAt: expect.any(Date),
   });
   expect(await a.contacts.listContacts({ archived: "archived" })).toMatchObject([
@@ -180,7 +179,10 @@ test("shared contacts keep their archive state while account backlinks are hidde
     (await a.contacts.updateContact(contact.entityId, { displayName: "Updated buyer" }))
       .displayName,
   ).toBe("Updated buyer");
-  expect(await rejection(a.crm.activity(account.entityId))).toBeInstanceOf(AppDisabledError);
+  expect((await a.activity.list(account.entityId)).items.map((item) => item.action)).toEqual([
+    "context_linked",
+    "created",
+  ]);
 });
 
 test("contact activity, timeline and creation from a message work while CRM is off", async () => {
@@ -188,8 +190,8 @@ test("contact activity, timeline and creation from a message work while CRM is o
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
   await a.contacts.updateContact(contact.entityId, { notes: "Prefers email" });
-  await a.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  await a.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "call",
     summary: "Intro call",
     occurredAt: new Date("2026-01-02T10:00:00.000Z"),
@@ -197,7 +199,8 @@ test("contact activity, timeline and creation from a message work while CRM is o
   await setApp("crm", false);
   const identity = { userId: "alice", organizationId: f.orgA };
 
-  expect((await a.contacts.activity(contact.entityId)).items.map((item) => item.action)).toEqual([
+  expect((await a.activity.list(contact.entityId)).items.map((item) => item.action)).toEqual([
+    "interaction_created",
     "updated",
     "created",
   ]);
@@ -216,13 +219,26 @@ test("contact activity, timeline and creation from a message work while CRM is o
   expect((await a.contacts.getContact(created.result.entityId)).profile.displayName).toBe(
     "Lead from chat",
   );
+  const company = await createCrmFromMessage(f.db, identity, {
+    ...source,
+    requestId: crypto.randomUUID(),
+    kind: "company",
+    fields: { name: "Company from chat" },
+  });
+  expect((await a.companies.getCompany(company.result.entityId)).company.name).toBe(
+    "Company from chat",
+  );
   expect(
     await rejection(
       createCrmFromMessage(f.db, identity, {
         ...source,
         requestId: crypto.randomUUID(),
-        kind: "account",
-        fields: { name: "Company" },
+        kind: "deal",
+        fields: {
+          title: "Deal",
+          stageId: crypto.randomUUID(),
+          contactEntityIds: [contact.entityId],
+        },
       }),
     ),
   ).toBeInstanceOf(AppDisabledError);
@@ -231,22 +247,25 @@ test("contact activity, timeline and creation from a message work while CRM is o
 test("disabled CRM associations lose metadata in generic message context while ordinary messages and edges remain", async () => {
   await f.verifyEmails();
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Secret company" });
   const contact = await a.contacts.create({ displayName: "Shared buyer" });
+  const [stage] = await a.crm.ensurePipeline();
+  const account = await a.crm.createDeal({
+    title: "Secret deal",
+    contactEntityIds: [contact.entityId],
+    stageId: stage!.id,
+  });
   await a.links.create({ entityId: contact.entityId, otherEntityId: account.entityId });
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "Shared" });
   const message = await chat.sendMessage(channel.id, "Ordinary discussion");
   const session = await f.forSession("alice");
   await session.context.attach(message.id, account.entityId);
-  expect(await session.context.messageLinks(message.id)).toMatchObject([
-    { title: "Secret company" },
-  ]);
+  expect(await session.context.messageLinks(message.id)).toMatchObject([{ title: "Secret deal" }]);
   const edges = await f.db.select().from(messageEntityReferences);
   await setApp("crm", false);
   expect(await session.context.messageLinks(message.id)).toEqual([]);
   expect(await session.context.messagePage([message.id])).toMatchObject([{ links: [] }]);
-  expect(await session.context.search({ query: "Secret", kind: "account" })).toEqual([]);
+  expect(await session.context.search({ query: "Secret", kind: "deal" })).toEqual([]);
   expect(await a.links.list(contact.entityId)).toEqual([]);
   expect((await chat.listMessages(channel.id))[0]?.body).toBe("Ordinary discussion");
   expect(await rejection(session.context.related(account.entityId))).toBeInstanceOf(

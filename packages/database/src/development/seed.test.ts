@@ -75,7 +75,7 @@ describe("development seed", () => {
         .where(
           and(
             eq(schema.messagingConversations.organizationId, organizationId),
-            isNotNull(schema.messagingConversations.taskEntityId),
+            isNotNull(schema.messagingConversations.subjectEntityId),
           ),
         );
       expect(new Set(references.map((reference) => reference.entityType))).toEqual(
@@ -225,9 +225,9 @@ describe("development seed", () => {
 
     const [task] = await fixture.db.select().from(schema.tasks);
     await fixture.db
-      .update(schema.tasks)
+      .update(schema.entities)
       .set({ title: "My edited task" })
-      .where(eq(schema.tasks.entityId, task!.entityId));
+      .where(eq(schema.entities.entityId, task!.entityId));
     const before = await fixture.db.select().from(schema.messagingMessages);
     const workBefore = await fixture.db.select().from(schema.entityLinks);
     const [interaction] = await fixture.db.select().from(schema.contactInteractions);
@@ -250,8 +250,8 @@ describe("development seed", () => {
       (
         await fixture.db
           .select()
-          .from(schema.tasks)
-          .where(eq(schema.tasks.entityId, task!.entityId))
+          .from(schema.entities)
+          .where(eq(schema.entities.entityId, task!.entityId))
       )[0]!.title,
     ).toBe("My edited task");
     expect(
@@ -294,7 +294,7 @@ describe("development seed", () => {
           expect(history).toHaveLength(5);
           for (const interaction of history) {
             const entity = await repos.entities.get(interaction.entityId);
-            expect(entity.accessEntityId).toBe(contact.entityId);
+            expect(entity.accessEntityId).toBe(interaction.entityId);
           }
           const publication = history.find(
             (interaction) => interaction.origin === "message_publication",

@@ -1,11 +1,11 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { setArchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { workHint } from "../realtime/routing";
-import { projects } from "./schema";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 /** Call after claiming structural ownership or organization cleanup authority, in that transaction. */
 export async function setProjectArchived(
@@ -13,23 +13,18 @@ export async function setProjectArchived(
   entityId: string,
   archived: boolean,
 ) {
-  const [changed] = await ctx.db
-    .update(projects)
-    .set(
-      archived
-        ? { archivedAt: new Date(), archivedByActorEntityId: ctx.scope.actorEntityId }
-        : { archivedAt: null, archivedByActorEntityId: null },
-    )
+  const [entity] = await ctx.db
+    .select()
+    .from(entities)
     .where(
       and(
-        eq(projects.organizationId, ctx.scope.organizationId),
-        eq(projects.entityId, entityId),
-        archived ? isNull(projects.archivedAt) : isNotNull(projects.archivedAt),
+        eq(entities.organizationId, ctx.scope.organizationId),
+        eq(entities.entityId, entityId),
+        eq(entities.entityType, "project"),
       ),
-    )
-    .returning();
-  if (!changed) return;
-  await ctx.touch(entityId);
+    );
+  if (!entity) throw new AccessDeniedError();
+  if (!(await setArchived(ctx, { entity }, archived))) return;
   ctx.effects.hint(workHint(ctx.scope.organizationId, entityId));
   ctx.effects.hint(workHint(ctx.scope.organizationId, entityId, [], "context"));
 }
@@ -37,10 +32,14 @@ export async function setProjectArchived(
 /** The archive-first rule applies to resource owners and organization cleanup alike. */
 export async function deleteArchivedProject(ctx: RepositoryContext, entityId: string) {
   const [project] = await ctx.db
-    .select({ archivedAt: projects.archivedAt })
-    .from(projects)
+    .select({ archivedAt: entities.archivedAt })
+    .from(entities)
     .where(
-      and(eq(projects.organizationId, ctx.scope.organizationId), eq(projects.entityId, entityId)),
+      and(
+        eq(entities.organizationId, ctx.scope.organizationId),
+        eq(entities.entityId, entityId),
+        eq(entities.entityType, "project"),
+      ),
     );
   if (!project) throw new AccessDeniedError();
   if (!project.archivedAt) throw new ValidationError("Archive the project first.");

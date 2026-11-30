@@ -1,5 +1,8 @@
-import type { recordActivityList } from "@substrate/contracts/activity";
-import type { contactFromMessage, ContactWrite } from "@substrate/contracts/contacts/input";
+import type {
+  CompanyWrite,
+  contactFromMessage,
+  ContactWrite,
+} from "@substrate/contracts/contacts/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope-types";
@@ -16,16 +19,6 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
     ) => serviceResult(() => scope.repositories.contacts.listContacts(input)),
     get: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contacts.getContact(id)),
-    activity: (scope: WorkspaceScope, input: z.output<typeof recordActivityList>) =>
-      serviceResult(() =>
-        scope.repositories.contacts.activity(input.entityId, {
-          limit: input.limit,
-          before:
-            input.beforeCreatedAt && input.beforeId
-              ? { createdAt: input.beforeCreatedAt, id: input.beforeId }
-              : undefined,
-        }),
-      ),
     fromMessage: (scope: WorkspaceScope, input: z.output<typeof contactFromMessage>) =>
       serviceResult(async () =>
         deps.publish(
@@ -59,6 +52,35 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
               case "updateUrl":
               case "removeUrl":
                 return repos.contacts.mutateContactDetail(input);
+              case "setAffiliation":
+                return repos.contacts.setAffiliation(input);
+              case "removeAffiliation":
+                await repos.contacts.removeAffiliation(
+                  input.contactEntityId,
+                  input.companyEntityId,
+                );
+                return { entityId: input.contactEntityId };
+            }
+          }),
+        ),
+      ),
+    listCompanies: (
+      scope: WorkspaceScope,
+      input: Parameters<WorkspaceScope["repositories"]["companies"]["listCompanies"]>[0],
+    ) => serviceResult(() => scope.repositories.companies.listCompanies(input)),
+    getCompany: (scope: WorkspaceScope, id: string) =>
+      serviceResult(() => scope.repositories.companies.getCompany(id)),
+    mutateCompany: (scope: WorkspaceScope, input: CompanyWrite) =>
+      serviceResult(async () =>
+        deps.publish(
+          await scope.repositories.transaction(async (repos) => {
+            switch (input.action) {
+              case "createCompany":
+                return repos.companies.createCompany(input);
+              case "updateCompany":
+                return repos.companies.updateCompany(input.entityId, input);
+              case "archive":
+                return repos.companies.archiveCompany(input.entityId, input.archived);
             }
           }),
         ),

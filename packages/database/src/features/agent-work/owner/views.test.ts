@@ -1,17 +1,25 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentTurns, agentWorkItems, desktopDevices, userAgents } from "../../../schema";
+import {
+  agentRequests,
+  agentTurns,
+  agentWorkItems,
+  desktopDevices,
+  userAgents,
+} from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { insertTurn } from "../../../testing/turns";
 import { executeAgentTool } from "../../mcp/execution";
+import { recordTurnSources } from "../turn-sources";
 import { activityPageSize } from "./views";
 import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
+import { z } from "zod";
 
 const f = setupDatabase();
 
@@ -205,6 +213,99 @@ test("a turn's outputs are the replies and requests it made; the conversation sh
   );
 });
 
+test("a turn's outputs list every record it created, of any type, and not the ones it changed", async () => {
+  const x = await views();
+  await x.alice.sendMessage(x.dm.id, "Plan the launch");
+  const [claimed] = await x.claim();
+  const host = await hostWork(f.db, x.agent.identity);
+  await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  const call = async (
+    tool: "create_project" | "create_task" | "update_task",
+    input: Parameters<typeof executeAgentTool>[3],
+  ) => {
+    const { result } = await executeAgentTool(
+      f.db,
+      { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+      tool,
+      input,
+      { turnId: claimed!.turn.id, attempt: 1 },
+    );
+    if ("pending" in result) throw new Error(`${tool} waits for approval.`);
+    return z.object({ id: z.uuid() }).parse(result.output);
+  };
+  const project = await call("create_project", { requestId: crypto.randomUUID(), name: "Launch" });
+  const task = await call("create_task", {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    title: "Draft the announcement",
+  });
+  await call("update_task", {
+    requestId: crypto.randomUUID(),
+    taskId: task.id,
+    changes: { priority: "high" },
+  });
+  // A record that an earlier turn or a person created is not this turn's output.
+  await f.forActor(f.alice).projects.create({ name: "Other" });
+
+  const turn = await x.owner.turn(claimed!.turn.id);
+  expect(turn.outputs).toEqual([
+    { kind: "record", entityType: "project", id: project.id, createdAt: expect.any(String) },
+    { kind: "record", entityType: "task", id: task.id, createdAt: expect.any(String) },
+  ]);
+});
+
+test("a turn shows the source messages its host reported first, and the requests its items answer", async () => {
+  const x = await views();
+  const first = await x.alice.sendMessage(x.dm.id, "Ask me which week");
+  const [claimed] = await x.claim();
+  const host = await hostWork(f.db, x.agent.identity);
+  await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  const other = await x.alice.sendMessage(x.dm.id, "Another message");
+  const source = (message: typeof first, conversationId = x.dm.id) => ({
+    messageId: message.id,
+    conversationId,
+    threadId: null,
+    createdAt: message.createdAt.toISOString(),
+  });
+  await host.progress(claimed!.turn.id, {
+    attempt: 1,
+    consumedItemIds: [],
+    // A message the host names in another conversation is not kept.
+    sourceMessages: [source(first), source(other, crypto.randomUUID())],
+  });
+  // The first report wins.
+  await host.progress(claimed!.turn.id, {
+    attempt: 1,
+    consumedItemIds: [],
+    sourceMessages: [source(other)],
+  });
+  expect((await x.owner.turn(claimed!.turn.id)).sourceMessages).toEqual([source(first)]);
+
+  const reply = await executeAgentTool(
+    f.db,
+    { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
+    { turnId: claimed!.turn.id, attempt: 1 },
+  );
+  if ("pending" in reply.result) throw new Error("The reply waits for approval.");
+  const questionId = reply.result.output.questionId!;
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed", leaseDeviceId: null, leaseExpiresAt: null })
+    .where(eq(agentTurns.id, claimed!.turn.id));
+  await x.owner.respondToRequest(questionId, { type: "questions", answers: { answer: ["Next"] } });
+  const [answered] = await x.claim();
+  const [request] = await f.db
+    .select({ anchorMessageId: agentRequests.anchorMessageId })
+    .from(agentRequests)
+    .where(eq(agentRequests.id, questionId));
+  expect((await x.owner.turn(answered!.turn.id)).requestAnchors).toEqual([
+    { requestId: questionId, anchorMessageId: request!.anchorMessageId },
+  ]);
+  expect((await x.owner.turn(claimed!.turn.id)).requestAnchors).toEqual([]);
+});
+
 test("activity pages through the agent's turns, newest first; the first page has its sessions", async () => {
   const x = await views();
   const spec = { key: sessionKeys.dm(x.dm.id), kind: "interactive" as const, origin: null };
@@ -255,12 +356,11 @@ test("work in a place the owner cannot open keeps its state but hides its place 
   });
   await f.db
     .update(agentTurns)
-    .set({
-      activity: "Reading the secret plan",
-      error: "Quoted: secret plan",
-      sourceMessages: [{ ...place, messageId: root.id, createdAt: root.createdAt.toISOString() }],
-    })
+    .set({ activity: "Reading the secret plan", error: "Quoted: secret plan" })
     .where(eq(agentTurns.id, turn.id));
+  await recordTurnSources(f.db, { id: turn.id, organizationId: f.orgA }, [
+    { conversationId: hidden.id, messageId: root.id },
+  ]);
   const activity = await x.owner.agentActivity(x.agent.agentId);
   expect(activity.sessions).toEqual([
     expect.objectContaining({ key: null, origin: null, placeVisible: false, kind: "thread" }),

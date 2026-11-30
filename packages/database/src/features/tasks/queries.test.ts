@@ -5,9 +5,10 @@ import { RepositoryContext } from "../../core/repository-context";
 import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
-import { taskActivity } from "../activity/schema";
+import { listActivity } from "../activity/activity";
+import { entityActivity } from "../activity/schema";
 import { messageEntityReferences } from "../context/schema";
-import { queryTaskActivity, queryTaskDetail, queryTasks } from "./queries";
+import { queryTaskDetail, queryTasks } from "./queries";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -44,16 +45,17 @@ test("task export pages use stable IDs and exclude deleted tasks and other proje
   expect(f.forActor(f.bob).tasks.exportPage(project.entityId)).rejects.toThrow();
 });
 
-test("task activity uses joined current human and agent names", async () => {
+test("task activity shows current person names and agents on behalf of their owner", async () => {
   const agent = await ownedAgent(f);
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Labels" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Target" });
-  await f.db.insert(taskActivity).values({
+  await f.db.insert(entityActivity).values({
     organizationId: f.orgA,
-    taskEntityId: task.entityId,
+    entityId: task.entityId,
+    entityType: "task",
     actorEntityId: agent.actorId,
-    action: "Agent event",
+    action: "status_changed",
   });
   await f.db.update(user).set({ name: "New human name" }).where(eq(user.id, "alice"));
   await f.db
@@ -61,21 +63,15 @@ test("task activity uses joined current human and agent names", async () => {
     .set({ name: "New agent name" })
     .where(eq(userAgents.id, agent.agentId));
   const { db, queries } = recordQueries();
-  const activity = await queryTaskActivity(
-    new RepositoryContext(db, {
-      organizationId: f.orgA,
-      actorEntityId: f.alice,
-    }),
-    { organizationId: f.orgA, userId: "alice" },
+  const activity = await listActivity(
+    new RepositoryContext(db, { organizationId: f.orgA, actorEntityId: f.alice }),
     task.entityId,
   );
-  expect(activity.find((row) => row.actor.id === agent.actorId)?.actor.name).toBe("New agent name");
-  expect(activity.find((row) => row.actor.id === f.alice)?.actor.name).toBe("New human name");
-  const metadata = queries.filter(
-    (query) => query.includes('left join "user"') && query.includes('left join "user_agents"'),
-  );
-  expect(metadata).toHaveLength(1);
-  expect(metadata[0]).not.toMatch(/select\s+dn_(?:user|agent)\./i);
+  const actor = (id: string) => activity.items.find((row) => row.actorEntityId === id)?.actor;
+  expect(actor(agent.actorId)?.displayName).toBe("Agent on behalf of New human name");
+  expect(actor(f.alice)?.displayName).toBe("New human name");
+  expect(JSON.stringify(activity)).not.toContain("New agent name");
+  expect(queries.filter((query) => query.includes('from "entity_activity"'))).toHaveLength(1);
 });
 
 test("task lists join current assignee names without per-task identity subplans", async () => {

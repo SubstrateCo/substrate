@@ -12,6 +12,7 @@ export interface TestAttendee {
   responseStatus?: AttendeeResponseStatus;
   isSelf?: boolean;
   isResource?: boolean;
+  isOrganizer?: boolean;
 }
 
 export async function enableCalendar(f: Fixture, organizationId = f.orgA) {
@@ -34,7 +35,9 @@ export async function insertCalendar(
 ) {
   const owner = options.owner ?? { userId: "alice", actorEntityId: f.alice };
   const entity = rootEntityValues(f.orgA, "calendar");
-  await f.db.insert(schema.entities).values(entity);
+  await f.db
+    .insert(schema.entities)
+    .values({ ...entity, title: "Alice", createdByActorEntityId: owner.actorEntityId });
   await f.db.insert(schema.entityGrants).values({
     organizationId: f.orgA,
     entityId: entity.entityId,
@@ -50,7 +53,6 @@ export async function insertCalendar(
     ownerUserId: owner.userId,
     provider: "google",
     providerCalendarId: options.providerCalendarId ?? `primary-${entity.entityId}`,
-    name: "Alice",
     recordsInteractions: options.recordsInteractions ?? true,
     interactionsFrom: start,
     syncWindowStart: start,
@@ -83,6 +85,7 @@ export async function insertMeeting(
     organizationId: f.orgA,
     entityType: "calendar_event",
     accessEntityId: calendarEntityId,
+    title: options.title ?? "Quarterly review",
   });
   const endsAt = options.endsAt ?? new Date("2026-11-10T10:30:00Z");
   await f.db.insert(schema.calendarEvents).values({
@@ -94,7 +97,6 @@ export async function insertMeeting(
     icalUid: options.icalUid ?? null,
     kind: options.kind ?? "default",
     status: "confirmed",
-    title: options.title ?? "Quarterly review",
     visibility: options.visibility ?? "default",
     startsAt: options.startsAt ?? new Date(endsAt.getTime() - 30 * 60_000),
     endsAt,
@@ -116,6 +118,7 @@ export async function insertMeeting(
       responseStatus: attendee.responseStatus ?? "accepted",
       isSelf: attendee.isSelf ?? false,
       isResource: attendee.isResource ?? false,
+      isOrganizer: attendee.isOrganizer ?? false,
     })),
   );
   return entityId;

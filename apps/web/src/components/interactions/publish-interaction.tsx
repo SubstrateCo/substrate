@@ -6,11 +6,12 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { interactionTypes } from "./interaction-types";
-import { CrmResourceBoundary } from "@/components/crm/crm-resource-state";
-import { formText } from "@/components/crm/form-text";
+import { ParticipantsField, type ParticipantChoice } from "./participants-field";
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { formText } from "@/components/forms/form-text";
 import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
+import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
@@ -21,30 +22,30 @@ import { resourceState } from "@/lib/resource-state";
 import { useInteractionMutation } from "@/queries/context/interactions";
 import { relatedContextOptions } from "@/queries/context/links";
 
-export function PublishInteraction({ contactEntityId }: { contactEntityId: string }) {
+/** Records a linked message as an interaction with this contact and anyone else in it. */
+export function PublishInteraction({ contact }: { contact: ParticipantChoice }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         Record from discussion
       </Button>
-      {open && (
-        <PublicationEditor contactEntityId={contactEntityId} onClose={() => setOpen(false)} />
-      )}
+      {open && <PublicationEditor contact={contact} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 function PublicationEditor({
-  contactEntityId,
+  contact,
   onClose,
 }: {
-  contactEntityId: string;
+  contact: ParticipantChoice;
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const related = useQuery(relatedContextOptions(organizationId, contactEntityId));
+  const related = useQuery(relatedContextOptions(organizationId, contact.contactEntityId));
   const mutation = useInteractionMutation(organizationId);
+  const [participants, setParticipants] = useState([contact]);
   const [messageId, setMessageId] = useState("");
   const [kind, setKind] = useState<InteractionKind>("message");
   const [consent, setConsent] = useState(false);
@@ -56,25 +57,26 @@ function PublicationEditor({
     return true;
   });
   const source = sources.find((row) => row.messageId === messageId);
+  const ready = !!source && consent && participants.length > 0 && !related.error;
   return (
     <FormDialog
       title="Record interaction from discussion"
-      description="Choose a linked message you can read. Confirm that this interaction belongs to this contact; a message author is not automatically a customer identity."
+      description="Choose a linked message you can read. Confirm who this interaction was with; a message author is not automatically a customer identity."
       size="lg"
       saveLabel="Create interaction"
       nativeValidation
-      disabled={!source || !consent || !!related.error}
+      disabled={!ready}
       pending={mutation.isPending}
       error={mutation.error}
       errorDescription="Couldn’t publish this interaction. Check your source access, then try again."
       onClose={onClose}
       onSubmit={(form) => {
-        if (!source || !consent || related.error) return;
+        if (!ready) return;
         mutation.mutate(
           {
             action: "publishInteraction",
             organizationId,
-            contactEntityId,
+            participants: participants.map((participant) => participant.contactEntityId),
             messageId: source.messageId,
             kind,
             occurredAt: new Date(formText(form, "occurredAt")).toISOString(),
@@ -110,6 +112,7 @@ function PublicationEditor({
           </>
         )}
       </CrmResourceBoundary>
+      <ParticipantsField value={participants} onChange={setParticipants} />
       <SelectField label="Kind" value={kind} onChange={setKind} options={publicationKinds} />
       <NativeField
         id="publication-occurred"

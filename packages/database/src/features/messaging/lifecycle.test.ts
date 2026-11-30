@@ -1,7 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { member, notifications, taskActivity, user } from "../../schema";
+import { member, notifications, entityActivity, user } from "../../schema";
 import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
@@ -241,18 +241,17 @@ test("deleting a conversation keeps task history and removes links, references a
   ).toEqual([]);
   const history = await f.db
     .select()
-    .from(taskActivity)
-    .where(eq(taskActivity.taskEntityId, task.entityId));
-  expect(history.find((row) => row.action === "Created from a discussion")).toMatchObject({
-    sourceMessageId: null,
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, task.entityId));
+  expect(history.find((row) => row.action === "created_from_message")).toMatchObject({
+    conversationId: null,
+    messageId: null,
   });
   expect(
-    (
-      await createFeedService(f.db, { userId: "alice", organizationId: f.orgA }).activity(
-        task.entityId,
-      )
-    ).map((row) => row.action),
-  ).toContain("Created from a discussion");
+    (await (await f.forSession("alice")).activity.list(task.entityId)).items.map(
+      (row) => row.action,
+    ),
+  ).toContain("created_from_message");
 });
 
 test("delete impact counts only linked work the caller can read", async () => {

@@ -5,7 +5,7 @@ import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
 import { mcpSearchQueries } from "./search";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -110,6 +110,26 @@ test("pages break equal times by ID and do not repeat a record that changes betw
       .toSorted()
       .toReversed(),
   );
+});
+
+test("search leaves out tasks and projects while the tasks app is off", async () => {
+  const { repos, project, chat } = await contextConversation(f);
+  const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Gamma task" });
+  const channel = await chat.createConversation({ kind: "channel", name: "Gamma room" });
+  await chat.sendMessage(channel.id, "Gamma notes");
+  await f.db.execute(sql`UPDATE organization_apps SET enabled = false WHERE app_id = 'tasks'`);
+  const search = searchAs("alice");
+  expect((await search.names({ query: "Gamma", limit: 20 })).items).toMatchObject([
+    { type: "conversation", id: channel.id },
+  ]);
+  expect(
+    (await search.content({ query: "Gamma", limit: 20 })).items.map((item) => item.type),
+  ).toEqual(["message"]);
+  expect((await search.names({ query: "Gamma", type: "task", limit: 20 })).items).toEqual([]);
+  await f.db.execute(sql`UPDATE organization_apps SET enabled = true WHERE app_id = 'tasks'`);
+  expect(ids(await search.names({ query: "Gamma", type: "task", limit: 20 }))).toEqual([
+    task.entityId,
+  ]);
 });
 
 test("search leaves out records, conversations and messages the reader cannot see", async () => {

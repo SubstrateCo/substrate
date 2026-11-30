@@ -11,7 +11,14 @@ export interface TriggerDefinition {
   canStartTurn: boolean;
   /** owner_source: the owner must still see the message. */
   recheck: "owner_source" | "none";
-  envelope: "message" | "decision" | "helper_task" | "helper_result" | "routine" | "system";
+  envelope:
+    | "message"
+    | "decision"
+    | "helper_task"
+    | "helper_result"
+    | "routine"
+    | "record"
+    | "system";
 }
 
 export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
@@ -104,5 +111,16 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     canStartTurn: false,
     recheck: "owner_source",
     envelope: "message",
+  },
+  /** The owner made the agent responsible for a record. It runs in the owner's DM with the agent. */
+  record_event: {
+    origin: "server",
+    principal: "owner",
+    lane: "owner",
+    turnMode: "interactive",
+    steerable: true,
+    canStartTurn: true,
+    recheck: "none",
+    envelope: "record",
   },
 };

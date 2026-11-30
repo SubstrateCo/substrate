@@ -8,7 +8,7 @@ import type {
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { invalidateRecordWrite } from "../records/invalidation";
+import { invalidateRecord, invalidateRecordWrite } from "../records/invalidation";
 import {
   getInteractionActivity,
   getInteractionTimeline,
@@ -53,7 +53,7 @@ export const interactionRecordOptions = (organizationId: string, entityId: strin
 export const interactionProfileOptions = (
   organizationId: string,
   entityId: string,
-  type: "person" | "account",
+  type: "person" | "company",
 ) =>
   queryOptions({
     queryKey: [...queryKeys.contactInteractions(organizationId), "profile", entityId, type],
@@ -65,6 +65,9 @@ export function useInteractionMutation(organizationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (data: InteractionWrite) => mutateInteraction({ data }),
-    onSuccess: () => invalidateRecordWrite(client, organizationId),
+    onSuccess: (_record, data) =>
+      "entityId" in data
+        ? invalidateRecord(client, organizationId, "contact_interaction", data.entityId)
+        : invalidateRecordWrite(client, organizationId),
   });
 }

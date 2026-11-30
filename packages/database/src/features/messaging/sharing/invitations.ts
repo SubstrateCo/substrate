@@ -7,6 +7,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { ensureHumanActor } from "../../../core/actors/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
+import { normalizeEmail } from "../../../core/contacts/email";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member, organization } from "../../../core/organizations/schema";
@@ -54,7 +55,7 @@ export async function queueSharingInvitations(
   const emails = [
     ...new Set(
       input.emails.map((email) => {
-        const parsed = sharingInviteInput.shape.email.safeParse(email.trim().toLowerCase());
+        const parsed = sharingInviteInput.shape.email.safeParse(normalizeEmail(email));
         if (!parsed.success) throw new ValidationError("An exact email address is required.");
         return parsed.data;
       }),

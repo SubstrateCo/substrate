@@ -42,14 +42,20 @@ test("interface tools cannot need an agent turn, owner approval or agent publish
     expect(tool.agentOnly).toBeUndefined();
     expect(tool.liveTurnOnly).toBeUndefined();
     expect(tool.ownWork).toBeUndefined();
-    expect(
-      tool.publishes?.filter((entry) => entry.kind === "message" || entry.kind === "request") ?? [],
-    ).toEqual([]);
+    expect(tool.publishes ?? []).toEqual([]);
   }
 });
 
 test("workspace reads and ordinary writes work without interface opt-in", () => {
-  for (const tool of ["list_calendars", "get_table", "create_table", "create_contact"] as const) {
+  for (const tool of [
+    "list_calendars",
+    "get_record",
+    "list_related",
+    "search_names",
+    "search_content",
+    "create_table",
+    "create_contact",
+  ] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("allow");
     expect(toolCallPolicy(tool, "interface")).toBe("allow");
   }

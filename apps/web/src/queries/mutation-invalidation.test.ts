@@ -56,7 +56,9 @@ test("project deletion and task moves clear cached work and references without t
     const keys = [
       queryKeys.project("org", "source"),
       queryKeys.project("org", "destination"),
-      queryKeys.taskAttachments("org", "source", taskId),
+      queryKeys.recordAttachments("org", taskId),
+      queryKeys.taskSourceAttachments("org", "source", taskId),
+      queryKeys.recordDiscussion("org", taskId),
       queryKeys.taskLocation("org", taskId),
       queryKeys.conversations("org"),
       queryKeys.conversationList("org", "discussion"),
@@ -68,8 +70,13 @@ test("project deletion and task moves clear cached work and references without t
       ...queryKeys.searches("org").map((key) => [...key, "private task"]),
     ];
     for (const key of keys) client.setQueryData(key, { title: "Private task" });
-    const foreign = queryKeys.project("foreign", "project");
-    client.setQueryData(foreign, { title: "Other organization" });
+    const foreign = [
+      queryKeys.project("foreign", "project"),
+      queryKeys.recordAttachments("foreign", taskId),
+      queryKeys.taskSourceAttachments("foreign", "source", taskId),
+      queryKeys.recordDiscussion("foreign", taskId),
+    ];
+    for (const key of foreign) client.setQueryData(key, { title: "Other organization" });
     try {
       await invalidateTasksWrite(
         client,
@@ -84,7 +91,8 @@ test("project deletion and task moves clear cached work and references without t
         taskId,
       );
       for (const key of keys) expect(client.getQueryData(key)).toBeUndefined();
-      expect(client.getQueryData(foreign)).toEqual({ title: "Other organization" });
+      for (const key of foreign)
+        expect(client.getQueryData(key)).toEqual({ title: "Other organization" });
     } finally {
       client.clear();
     }
@@ -120,7 +128,8 @@ test("task deletion preserves projects while removing its subtree and clearing p
   client.setQueryData(otherKey, { title: "Other project" });
   client.setQueryData(foreignKey, { title: "Other organization" });
   const references = [
-    queryKeys.taskAttachments("org", "source", taskId),
+    queryKeys.recordAttachments("org", taskId),
+    queryKeys.recordDiscussion("org", taskId),
     queryKeys.taskLocation("org", taskId),
     queryKeys.messages("org", "discussion"),
     queryKeys.related("org", taskId),
@@ -375,7 +384,7 @@ test("task edits refresh the affected project, labels, activity and notification
     search: { key: [...context, "search", "term"] },
     messaging: {
       key: queryKeys.conversationList("org", "discussion"),
-      data: [{ task: { taskEntityId: taskId, projectEntityId: "project" } }],
+      data: [{ subject: { entityId: taskId, location: "project" } }],
     },
     ordinaryMessaging: { key: queryKeys.conversations("org"), data: [{ task: null }] },
   });

@@ -1,3 +1,4 @@
+export { canonicalJson, type JsonValue } from "../json.ts";
 export { knownTimeZone } from "../timestamps.ts";
 export * from "./device-input.ts";
 export * from "./envelope.ts";

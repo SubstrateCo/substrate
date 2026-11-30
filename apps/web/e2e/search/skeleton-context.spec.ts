@@ -8,7 +8,7 @@ test("search shows inert loading rows until real results can be opened", async (
   client,
 }) => {
   const title = "Skeleton Search Customer";
-  await createCrm(account, { action: "createAccount", name: title });
+  await createCrm(account, { action: "createCompany", name: title });
   const user = await client(account);
   const { page } = user;
   await visit(user);
@@ -44,7 +44,7 @@ test("search shows inert loading rows until real results can be opened", async (
     await delivered.promise;
   }
 
-  await expect(panel.getByRole("link", { name: `Account: ${title}`, exact: true })).toBeVisible();
+  await expect(panel.getByRole("link", { name: `Company: ${title}`, exact: true })).toBeVisible();
   await input.press("Enter");
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await expect(panel).toBeHidden();

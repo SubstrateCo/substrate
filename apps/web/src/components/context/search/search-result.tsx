@@ -1,3 +1,4 @@
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
@@ -22,7 +23,8 @@ export type SearchResultItem = {
   kind: string;
   title: string;
   link: RecordLink;
-  projectName?: string;
+  /** The title of a child record's container, such as a task's project. */
+  locationTitle?: string;
   status?: TaskStatus;
   conversationKind?: ConversationKind;
   conversationName?: string;
@@ -72,25 +74,22 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return parts;
 }
 
-const recordKinds = ["project", "contact", "account", "deal", "contact_interaction"] as const;
-
 function describe(item: SearchResultItem) {
   const icon = (Icon: LucideIcon) => (
     <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
   );
-  if (item.kind === "task")
-    return {
-      icon: item.status ? <TaskStatusIcon status={item.status} /> : icon(entityKinds.task.icon),
-      title: item.title,
-      kind: entityKinds.task.label,
-      detail: [item.projectName, item.status && taskStatusLabels[item.status]]
-        .filter(Boolean)
-        .join(" · "),
-    };
-  const recordKind = recordKinds.find((kind) => kind === item.kind);
+  const recordKind = contextEntityTypes.find((kind) => kind === item.kind);
   if (recordKind) {
     const { icon: Icon, label } = entityKinds[recordKind];
-    return { icon: icon(Icon), title: item.title, kind: label, detail: label };
+    const detail = [item.locationTitle, item.status && taskStatusLabels[item.status]]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      icon: item.status ? <TaskStatusIcon status={item.status} /> : icon(Icon),
+      title: item.title,
+      kind: label,
+      detail: detail || label,
+    };
   }
   if (item.kind === "message")
     return {

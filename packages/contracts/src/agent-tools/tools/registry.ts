@@ -2,6 +2,7 @@ import { appEnabled, type AppId } from "../../apps/index.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
 import { calendarTools } from "./calendar.ts";
+import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
@@ -10,6 +11,7 @@ import { interfaceTools } from "./interfaces.ts";
 import { linkTools } from "./links.ts";
 import { localTools as hostTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
+import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { tableTools } from "./tables.ts";
 import { taskTools } from "./tasks.ts";
@@ -23,7 +25,9 @@ const crmTaskTools: ReadonlySet<string> = new Set(["create_crm_follow_up", "list
 const serverTools = {
   ...required(crmTools, ["crm"]),
   ...contactTools,
+  ...companyTools,
   ...contextTools,
+  ...recordTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),
   ...required(interfaceTools, ["interfaces"]),

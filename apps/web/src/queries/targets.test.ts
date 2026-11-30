@@ -13,11 +13,9 @@ test("multiple task IDs refresh their linked messages and discussions, not other
   const privateConversation = queryKeys.conversationList("org", "channel");
   client.setQueryData(linked, [{ links: [{ entityId: "second", projectEntityId: "project" }] }]);
   client.setQueryData(other, [{ links: [{ entityId: "other", projectEntityId: "project" }] }]);
-  client.setQueryData(discussion, [
-    { task: { taskEntityId: "first", projectEntityId: "project" } },
-  ]);
+  client.setQueryData(discussion, [{ subject: { entityId: "first", location: "project" } }]);
   client.setQueryData(privateConversation, [
-    { task: { taskEntityId: "other", projectEntityId: "project" } },
+    { subject: { entityId: "other", location: "project" } },
   ]);
 
   await invalidateTargets(

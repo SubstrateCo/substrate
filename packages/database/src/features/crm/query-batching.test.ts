@@ -3,8 +3,8 @@ import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { recordActivities } from "../activity/record-activity";
-import { recordActivityEvents } from "../activity/record-activity.schema";
+import { recordActivities } from "../activity/activity";
+import { entityActivity } from "../activity/schema";
 import { mcpCrmTools } from "../mcp/crm";
 import { requireDealRelations } from "./deals/deal-relations";
 import { expect, test } from "bun:test";
@@ -17,13 +17,11 @@ test("CRM creation and deal updates avoid duplicate authorization and participan
   const a = new ActorRepositories(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const [stage] = await a.crm.ensurePipeline();
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
-  tracked.queries.length = 0;
-  const account = await a.crm.createAccount({ name: "Customer" });
-  const accountCount = tracked.queries.length;
+  const account = await a.companies.createCompany({ name: "Customer" });
   tracked.queries.length = 0;
   const input = {
     title: "Sale",
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
     stageId: stage!.id,
@@ -36,26 +34,25 @@ test("CRM creation and deal updates avoid duplicate authorization and participan
     title: "Edited",
   });
   const updateCount = tracked.queries.length;
-  expect([accountCount, dealCount, updateCount]).toEqual([8, 12, 12]);
-  expect(account.ownerActorEntityId).toBe(f.alice);
+  expect([dealCount, updateCount]).toEqual([12, 12]);
   expect(deal.ownerActorEntityId).toBe(f.alice);
   expect(updated.title).toBe("Edited");
-  expect((await a.crm.activity(account.entityId)).items).toMatchObject([{ action: "created" }]);
-  expect((await a.crm.activity(deal.entityId)).items).toMatchObject([
+  expect((await a.activity.list(account.entityId)).items).toMatchObject([{ action: "created" }]);
+  expect((await a.activity.list(deal.entityId)).items).toMatchObject([
     { action: "updated", changedFields: ["title"] },
     { action: "created" },
   ]);
 });
 
-test("deal lists batch account visibility and keep unreadable accounts redacted", async () => {
+test("deal lists batch company visibility; members read every company", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const account = await a.companies.createCompany({ name: "Customer" });
   const [stage] = await a.crm.ensurePipeline();
   const deals = [];
   for (let index = 0; index < 4; index++) {
     const deal = await a.crm.createDeal({
       title: `Sale ${index}`,
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       stageId: stage!.id,
     });
     await a.crm.share(deal.entityId, f.bob, "view");
@@ -72,12 +69,8 @@ test("deal lists batch account visibility and keep unreadable accounts redacted"
   const page = await b.crm.listDeals({ limit: 4 });
   expect(tracked.queries.length).toBe(singleCount);
   expect(page).toHaveLength(4);
-  expect(page.map((row) => row.accountEntityId)).toEqual([null, null, null, null]);
+  expect(page.map((row) => row.companyEntityId)).toEqual(deals.map(() => account.entityId));
   expect(first[0]?.entityId).toBe(page[0]?.entityId);
-  await a.crm.share(account.entityId, f.bob, "view");
-  expect((await b.crm.listDeals()).map((row) => row.accountEntityId)).toEqual(
-    deals.map(() => account.entityId),
-  );
 });
 
 test("deal relation checks batch contacts and preserve archive and access rules", async () => {
@@ -113,7 +106,7 @@ test("deal relation checks batch contacts and preserve archive and access rules"
     requestId: crypto.randomUUID(),
     title: "Replay",
     stageId: stage!.id,
-    accountEntityId: null,
+    companyEntityId: null,
     primaryContactEntityId: null,
     amount: null,
     currency: null,
@@ -179,8 +172,8 @@ test("stage configuration uses constant queries and keeps retire, rename, and or
     ["New three", 6],
   ]);
   expect(result.filter((stage) => stage.retired).map((stage) => stage.id)).toEqual([third!.id]);
-  const account = await a.crm.createAccount({ name: "Customer" });
-  await a.crm.createDeal({ title: "Open", accountEntityId: account.entityId, stageId: second!.id });
+  const account = await a.companies.createCompany({ name: "Customer" });
+  await a.crm.createDeal({ title: "Open", companyEntityId: account.entityId, stageId: second!.id });
   const before = await a.crm.pipeline();
   expect(
     await rejection(a.crm.configureStages([{ id: first!.id, name: "Only first" }])),
@@ -191,7 +184,10 @@ test("stage configuration uses constant queries and keeps retire, rename, and or
 test("CRM activities record many rows with one access lookup and one insert", async () => {
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const [stage] = await a.crm.ensurePipeline();
+  const deal = (title: string) =>
+    a.crm.createDeal({ title, contactEntityIds: [contact.entityId], stageId: stage!.id });
+  const account = await deal("Customer");
   const tracked = recordQueries();
   const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
   expect(await recordActivities(ctx, [])).toEqual([]);
@@ -213,10 +209,10 @@ test("CRM activities record many rows with one access lookup and one insert", as
   expect(tracked.queries.length).toBe(singleCount);
   const rows = await f.db
     .select()
-    .from(recordActivityEvents)
+    .from(entityActivity)
     .where(
       inArray(
-        recordActivityEvents.id,
+        entityActivity.id,
         written.map((row) => row.id),
       ),
     );
@@ -232,17 +228,17 @@ test("CRM activities record many rows with one access lookup and one insert", as
     },
     {
       entityId: account.entityId,
-      entityType: "account",
+      entityType: "deal",
       action: "context_linked",
       changedFields: [],
       relatedEntityId: contact.entityId,
     },
-    { entityId: account.entityId, entityType: "account", action: "updated", relatedEntityId: null },
+    { entityId: account.entityId, entityType: "deal", action: "updated", relatedEntityId: null },
   ]);
-  const hidden = await a.crm.createAccount({ name: "Hidden" });
+  const hidden = await deal("Hidden");
   await a.crm.share(account.entityId, f.bob, "view");
   const bob = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
-  const count = async () => (await f.db.select().from(recordActivityEvents)).length;
+  const count = async () => (await f.db.select().from(entityActivity)).length;
   const total = await count();
   for (const inputs of [
     [{ entityId: crypto.randomUUID(), action: "updated" as const }],
@@ -269,15 +265,6 @@ test("CRM activities record many rows with one access lookup and one insert", as
     expect(await rejection(recordActivities(bob, inputs))).toMatchObject({
       name: "AccessDeniedError",
     });
-  const project = await ctx.createEntity("project");
-  expect(
-    await rejection(
-      recordActivities(ctx, [
-        { entityId: contact.entityId, action: "updated" },
-        { entityId: project.entityId, action: "updated" },
-      ]),
-    ),
-  ).toMatchObject({ name: "ValidationError" });
   expect(await count()).toBe(total);
   await recordActivities(bob, [
     { entityId: contact.entityId, action: "updated" },
@@ -289,27 +276,26 @@ test("CRM activities record many rows with one access lookup and one insert", as
 test("affiliation changes write paired activity in one insert", async () => {
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const account = await a.companies.createCompany({ name: "Customer" });
   const tracked = recordQueries();
   const repos = new ActorRepositories(tracked.db, {
     organizationId: f.orgA,
     actorEntityId: f.alice,
   });
   const inserts = () =>
-    tracked.queries.filter((query) => query.startsWith('insert into "record_activity_events"'))
-      .length;
-  await repos.crm.setAffiliation({
+    tracked.queries.filter((query) => query.startsWith('insert into "entity_activity"')).length;
+  await repos.contacts.setAffiliation({
     contactEntityId: contact.entityId,
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     title: "Buyer",
     isPrimary: true,
   });
   expect(inserts()).toBe(1);
   tracked.queries.length = 0;
-  await repos.crm.removeAffiliation(contact.entityId, account.entityId);
+  await repos.contacts.removeAffiliation(contact.entityId, account.entityId);
   expect(inserts()).toBe(1);
   const pairs = async (entityId: string) =>
-    (await a.crm.activity(entityId)).items.map((item) => [item.action, item.relatedEntityId]);
+    (await a.activity.list(entityId)).items.map((item) => [item.action, item.relatedEntityId]);
   expect(await pairs(contact.entityId)).toEqual([
     ["context_unlinked", account.entityId],
     ["context_linked", account.entityId],

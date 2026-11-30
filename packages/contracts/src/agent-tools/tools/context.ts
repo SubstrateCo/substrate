@@ -1,16 +1,18 @@
 import {
-  recordActivityActions,
-  recordActivityCursor,
-  recordActivityFields,
-  recordActivityOptions,
-} from "../../activity/record-activity.ts";
-import { conversationKind } from "../../messaging/input.ts";
+  activityActions,
+  activityCursor,
+  activityFields,
+  activityPageOptions,
+} from "../../activity/activity.ts";
+import { contextTargetTypes } from "../../context/input.ts";
+import { storedConversationKind } from "../../messaging/input.ts";
+import { entityTypes, recordTypesWith } from "../../records/registry.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { messageRecord } from "./links.ts";
 import { actor, author, excerpt, id, page, timestamp } from "./shared.ts";
 import { z } from "zod";
 
-const searchInput = <T extends readonly [string, ...string[]]>(types: T) =>
+const searchInput = <T extends readonly string[]>(types: T) =>
   z
     .object({
       query: z
@@ -51,15 +53,47 @@ const projectHit = z.object({
   archived: z.boolean().describe("An archived project is read-only: new work does not go there."),
   updatedAt: timestamp,
 });
+const searchableRecordTypes = recordTypesWith("search", true);
+const recordHit = z.object({
+  type: z.enum(searchableRecordTypes.filter((type) => type !== "task" && type !== "project")),
+  id,
+  title: z.string(),
+  archived: z.boolean(),
+  location: id.nullable(),
+  locationTitle: z.string().nullable(),
+  updatedAt: timestamp,
+});
 
 const notificationKind = z.enum(["mention", "reply", "message", "assignment"]);
 
 export const contextTools = {
+  list_responsible_records: {
+    title: "List records you are responsible for",
+    description:
+      "Read your current work across enabled apps, grouped by record type. Returns only readable, active records assigned to you, not your owner. Each group has its own nextCursor: pass it as after with that entityType to continue. Open records with the read tool of their app.",
+    readOnly: true,
+    input: z
+      .object({
+        entityType: z.enum(entityTypes).optional(),
+        after: id.optional(),
+        limit: z.number().int().min(1).max(100).default(20),
+      })
+      .strict(),
+    output: z.object({
+      groups: z.array(
+        z.object({
+          entityType: z.enum(entityTypes),
+          items: z.array(z.object({ entityId: id, title: z.string(), location: id.nullable() })),
+          nextCursor: id.nullable(),
+        }),
+      ),
+    }),
+  },
   list_notifications: {
     agentOnly: true,
     title: "List your owner's notifications",
     description:
-      "Read your owner's notifications, newest first, one item per thread or task: mentions, replies, new messages and task assignments. By default only what your owner has not seen yet. Use it when your owner asks what they missed or what needs them. Reading never marks anything as read. These are your owner's notifications, so some come from conversations you cannot open: agentCanOpen false. Use those only to inform your owner, and never quote them in a message other people can read. Open an item with agentCanOpen true with read_thread, or the read tool of its app for a task or project. Pass nextCursor as after to continue.",
+      "Read your owner's notifications, newest first, one item per thread or record: mentions, replies, new messages and assignments. By default only what your owner has not seen yet. Use it when your owner asks what they missed or what needs them. Reading never marks anything as read. These are your owner's notifications, so some come from sources you cannot open: agentCanOpen false. Use those only to inform your owner, and never quote them in a message other people can read. Open an item with agentCanOpen true with read_thread, or the read tool of its app for a record. Pass nextCursor as after to continue.",
     readOnly: true,
     input: z
       .object({
@@ -88,20 +122,21 @@ export const contextTools = {
           title: z.string(),
           createdAt: timestamp,
           read: z.boolean().describe("Whether your owner has seen the newest event."),
-          count: z.number().int().describe("Events in this thread or task."),
+          count: z.number().int().describe("Events in this thread or record."),
           unreadCount: z.number().int(),
           actorName: z.string().nullable().describe("Who acted, for the newest event."),
           excerpt: z.string().nullable().describe("The newest message, shortened."),
           source: z.object({
-            kind: z.string().describe("project, or the conversation kind."),
+            kind: z.string().describe("record, or the conversation kind."),
             name: z.string(),
             private: z.boolean().optional(),
           }),
           conversationId: id.nullable(),
           messageId: id.nullable(),
           threadId: id.nullable().describe("Root message of a thread reply."),
-          entityId: id.nullable().describe("The task or project of a work notification."),
-          projectId: id.nullable().describe("The project of that task or project."),
+          entityId: id.nullable().describe("The record of a notification."),
+          entityType: z.enum(contextTargetTypes).nullable(),
+          location: id.nullable().describe("The container of a child record."),
           agentCanOpen: z
             .boolean()
             .describe("false: you cannot open the source. Do not quote it to others."),
@@ -113,24 +148,24 @@ export const contextTools = {
   list_activity: {
     title: "Read a record's change history",
     description:
-      "Read who created, changed, linked, shared or archived a contact or another record that keeps a change history, newest first. These are internal changes by people and agents, not customer-contact history: for calls, meetings, emails and notes with a contact use list_interactions. An agent appears under a safe label, not its private name or ID. Pass nextCursor as before to continue.",
+      "Read internal record changes by people and agents, newest first. Works for every record kind that keeps change history. This is not a history of communications with a person. An agent appears under a safe label, not its private name or ID. Pass nextCursor as before to continue.",
     readOnly: true,
-    input: recordActivityOptions.extend({ entityId: id }).strict(),
+    input: activityPageOptions.extend({ recordId: id }).strict(),
     output: z.object({
       items: z.array(
         z
           .object({
             id,
             entityId: id,
-            action: z.enum(recordActivityActions),
-            changedFields: z.array(z.enum(recordActivityFields)),
+            action: z.enum(activityActions),
+            changedFields: z.array(z.enum(activityFields)),
             createdAt: timestamp,
             actor: z.object({ type: z.enum(["human", "agent"]), displayName: z.string() }).strict(),
             relatedEntityId: id.optional(),
           })
           .strict(),
       ),
-      nextCursor: recordActivityCursor.nullable(),
+      nextCursor: activityCursor.nullable(),
     }),
   },
   get_me: {
@@ -149,18 +184,19 @@ export const contextTools = {
   search_names: {
     title: "Search by name",
     description:
-      'Find a channel, project or task by part of its name, ignoring case: "launch" finds "Q3 Launch plan". Newest activity first. Use it to find a channel, or a record whose name you know. search_content also matches task and project titles, so do not run both searches for the same words. Use list_conversations with activeSince to catch up on recent activity. This does not find people. DMs and group chats often have no name: use list_conversations to find them by person.',
+      "Find any searchable record or named conversation by part of its name, ignoring case. Only enabled apps and readable records are searched. Newest activity first. Open a record with get_record. search_content covers record titles too; do not run both for the same words. Use list_conversations for recent activity or unnamed chats, and list_assignees for people and agents.",
     readOnly: true,
-    input: searchInput(["task", "project", "conversation"] as const),
+    input: searchInput([...searchableRecordTypes, "conversation"] as const),
     output: page(
       z.discriminatedUnion("type", [
         taskHit,
         projectHit,
+        recordHit,
         z.object({
           type: z.literal("conversation"),
           id,
           title: z.string(),
-          kind: conversationKind,
+          kind: storedConversationKind,
           lastActivityAt: timestamp,
         }),
       ]),
@@ -169,13 +205,14 @@ export const contextTools = {
   search_content: {
     title: "Search by content",
     description:
-      'Find tasks, projects and messages by words in their text: task and project titles and descriptions, and message bodies. One call covers titles too, so it is the only search you need for a task. A task hit shows its status, priority, due date and project, so you often need no further read. Every word must appear, as a whole word or the start of one: "deplo fail" finds "the deploy failed". Not semantic: use words that literally appear in the text, not a description of it. Newest first. Each message lists the records it references; use read_thread to read it in full, and the read tool of its app to open a record. Use list_conversations with activeSince, not this tool, to catch up on recent activity.',
+      'Find all searchable record kinds and messages by literal words in their content or titles. Only enabled apps and readable sources are searched. One call covers titles too. Every content word must appear as a whole word or its start: "deplo fail" finds "the deploy failed". Not semantic. Newest first. A task hit includes work status and location. Message hits include referenced records; use read_thread for messages and get_record for records. Use list_conversations with activeSince to catch up on activity.',
     readOnly: true,
-    input: searchInput(["task", "project", "message"] as const),
+    input: searchInput([...searchableRecordTypes, "message"] as const),
     output: page(
       z.discriminatedUnion("type", [
         taskHit,
         projectHit,
+        recordHit,
         z.object({
           type: z.literal("message"),
           id,

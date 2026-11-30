@@ -17,7 +17,7 @@ test("pages fit the screen; page turns and loading keep the table frame and page
         });
         await createCrm(account, {
           action: "createInteraction",
-          contactEntityId: contact.entityId,
+          participants: [contact.entityId],
           kind: "note",
           occurredAt: new Date().toISOString(),
           summary: "Discussed the next steps.",

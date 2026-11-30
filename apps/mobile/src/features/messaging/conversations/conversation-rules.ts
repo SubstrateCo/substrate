@@ -2,10 +2,10 @@ import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
 import type { Conversation, ConversationMember } from "../types";
 
-type Named = Pick<Conversation, "name" | "kind"> & { task?: Conversation["task"] };
+type Named = Pick<Conversation, "name" | "kind"> & { subject?: Conversation["subject"] };
 
 export function conversationName(conversation: Named): string {
-  if (conversation.task) return conversation.task.title;
+  if (conversation.subject) return conversation.subject.title;
   return conversation.name || (conversation.kind === "channel" ? "Untitled channel" : "Only you");
 }
 
@@ -22,7 +22,7 @@ export function sidebarSections(
   unread: readonly UnreadRow[] = [],
 ) {
   const rows: SidebarConversation[] = conversations.flatMap((conversation) => {
-    if (!conversation.joined || conversation.task) return [];
+    if (!conversation.joined || conversation.kind === "discussion") return [];
     const counts = unread.find((row) => row.conversationId === conversation.id);
     return [
       {
@@ -41,7 +41,7 @@ export function sidebarSections(
 
 export function browsableChannels(conversations: readonly Conversation[]) {
   return conversations.filter(
-    (conversation) => conversation.kind === "channel" && !conversation.joined && !conversation.task,
+    (conversation) => conversation.kind === "channel" && !conversation.joined,
   );
 }
 

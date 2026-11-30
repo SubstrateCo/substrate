@@ -18,13 +18,13 @@ flowchart BT
     Foundation["Shared foundations<br/>Identity · Organizations · Entities<br/>Permissions · Links"]
 
     Messaging["Messaging"]
-    Contacts["Contacts & interactions"]
+    Contacts["Contacts · Companies & interactions"]
     Files["Files & storage"]
     Tasks["Projects & tasks"]
 
     Chat["Chat"]
     Agents["Agent conversations"]
-    CRM["CRM<br/>Accounts · Deals · Pipeline"]
+    CRM["CRM<br/>Deals · Pipeline"]
 
     Foundation --> Messaging
     Foundation --> Contacts
@@ -34,7 +34,7 @@ flowchart BT
 
     Messaging --> Chat
     Messaging --> Agents
-    Messaging -->|"Task discussions"| Tasks
+    Messaging -->|"Record discussions"| Tasks
     Messaging -->|"Source context"| CRM
 
     Contacts -->|"Contacts & timelines"| CRM
@@ -67,7 +67,7 @@ Load the `database-table-design` skill before you add or change a table, relatio
   1. **Structure:** a domain foreign key or join table, when the relationship defines where a record belongs, who is responsible for it, or has its own fields.
   2. **Record context:** `entity_links`, when two entities are related but neither one belongs to the other.
   3. **Message context:** `message_entity_references`, when one end is a message. Messages are not entities.
-- Do not add a table for provenance, retries, history, or derived references. Use the `source` message reference or a `related_to` link, `core/requests/once.ts`, the domain's activity table, and the content itself.
+- Do not add a table for provenance, retries, history, or derived references. Use `recordSource` for a record made from a message, a `created_from` link (`recordCreatedFrom`) for a record made from another record, `core/requests/once.ts`, `recordActivity` into `entity_activity`, and the content itself.
 - Do not copy a structural relationship into `entity_links`.
 - Writing a link needs edit access on the record being changed and view access on the other record. Linking does not grant access or send notifications. Readers see a link only when they can read both ends.
 - An entity-type enum value is not an implemented domain. Do not create placeholder entities for unsupported feature types.
@@ -75,13 +75,13 @@ Load the `database-table-design` skill before you add or change a table, relatio
 ## Agent work
 
 - The server owns agent control data: `agent_sessions`, `agent_work_items` (the queue), `agent_turns` (lifecycle, lease, summary), `agent_helpers` and `agent_routines`. Hosts keep native sessions, transcripts and handoffs. Status and turn outputs are derived on read; do not store them.
-- Create every work item through `admit()` in `features/agent-work/admission/admission.ts`, and put every rule in the pure `decideAdmission`, including passive `thread_context` and host-submitted items. `routeMessage` is the entry point inside the transaction that inserts the message. Items hold references and server-owned text only, never message bodies; the host reads bodies through the visibility-checked sources query. The trigger registry alone chooses an item's lane.
+- Create every work item through `admit()` in `features/agent-work/admission/admission.ts`, and put every rule in the pure `decideAdmission`, including passive `thread_context` and host-submitted items. `routeMessage` is the entry point inside the transaction that inserts the message. The activity writer admits `record_event` items when a record's creation or responsible change names an agent (`features/agent-work/admission/record-events.ts`); the type's `responsible.changed` action in the record registry marks that change. Items hold references and server-owned text only, never message bodies; the host reads bodies through the visibility-checked sources query. The trigger registry alone chooses an item's lane.
 - Change session, item, turn and helper statuses only through a machine event's compare-and-set. `SKIP LOCKED` is used only to claim queued items; the live-folder unique index arbitrates concurrent claims.
 - A claim leases each turn to the claiming device. Host calls on a turn require the live turn, its attempt, and the lease of the calling device. Reach an agent's home only through `homeDeviceOf` and the homed-agent queries in `device.ts`.
 - MCP calls load the server turn named by `TurnContext` (`features/mcp/turn.ts`). Origin, destination, session key, mode and handoff come from the turn and session rows, never from the caller.
-- Routine and helper tools are server tools (`features/mcp/agent-work.ts`). Routine writes run only in interactive turns. A routine fires only while `approved_revision = revision`: the owner's save approves it, and an agent's create or revising change waits for the owner. The scheduler (`routines/scheduler.ts`) fires due routines through `admit()`. Helper tools are the agent's own work (`ownWork`): they never wait for approval. At most `maxLiveHelpers` run per agent, helpers cannot start helpers, and only a helper turn can call `finish_helper`.
-- Owner commands (`owner/commands.ts`) change turns, items and sessions with the same machine events as the host, and hint the owner's audience, which also reaches the home host. Retry and start-fresh lease the turn to the agent's home device. Start-fresh and new-topic grow `agent_sessions.reset_generation`; steered input never joins a turn from an older generation.
-- Owner views (`owner/views.ts`) hide the place, key, references, activity, errors and helper text of work whose conversation the owner cannot open now. Turn outputs are derived from `messaging_messages.origin_turn_id`, `agent_requests.turn_id` and task receipts in `agent_tool_requests`.
+- Routine and helper tools are server tools (`features/mcp/agent-work.ts`). Routine writes run only in interactive turns. A routine fires only while `approved_revision = revision`: the owner's save approves it, and an agent's create or revising change waits for the owner. The scheduler (`features/agent-work/routines/scheduler.ts`) fires due routines through `admit()`. Helper tools are the agent's own work (`ownWork`): they never wait for approval. At most `maxLiveHelpers` run per agent, helpers cannot start helpers, and only a helper turn can call `finish_helper`.
+- Owner commands (`features/agent-work/owner/commands.ts`) change turns, items and sessions with the same machine events as the host, and hint the owner's audience, which also reaches the home host. Retry and start-fresh lease the turn to the agent's home device. Start-fresh and new-topic grow `agent_sessions.reset_generation`; steered input never joins a turn from an older generation.
+- Owner views (`features/agent-work/owner/views.ts`) hide the place, key, references, activity, errors and helper text of work whose conversation the owner cannot open now. Turn outputs are derived from `messaging_messages.origin_turn_id`, `agent_requests.turn_id` and `entities.origin_turn_id`, which every record type writes. A turn's source messages are rows in `agent_turn_source_messages`, and its request anchors come from its work items and their requests (`features/agent-work/turn-sources.ts`).
 - Disabling an agent ends its live turns; deleting it also drops its queue and stops its helpers and routines (`stop.ts`).
 - Answer requests with compare-and-set: the first answer wins.
 - Execute a proposal exactly once. Bind it to its action hash and the target state recorded when it was proposed, and check both in the transaction that runs the action.

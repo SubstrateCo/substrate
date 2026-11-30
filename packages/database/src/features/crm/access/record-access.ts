@@ -1,5 +1,6 @@
 import type { DealOutcome, RecordArchiveFilter } from "@substrate/contracts/crm/input";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordHint } from "@substrate/contracts/realtime";
+import type { EntityType } from "@substrate/contracts/records";
 
 import {
   activeActorCondition,
@@ -7,11 +8,13 @@ import {
   viewerActorJoins,
 } from "../../../core/actors/access";
 import { actors } from "../../../core/actors/schema";
+import { archiveFilter } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext, entityCursor } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { crmAccounts, crmDeals } from "../schema";
-import { and, eq, gt, ilike, isNull, isNotNull } from "drizzle-orm";
+import type { dealHeader } from "../record";
+import type { crmDeals } from "../schema";
+import { and, eq, gt, ilike, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export type ListOptions = {
@@ -23,33 +26,19 @@ export type ListOptions = {
   outcome?: DealOutcome;
 };
 
-export const archivedRecordMessage = "Restore the archived record first.";
-
-/** Rejects a structural change to an archived account or deal. Check access first. */
-export async function requireUnarchivedRecord(
-  ctx: RepositoryContext,
-  entity: { entityId: string; entityType: string },
-) {
-  const table = entity.entityType === "deal" ? crmDeals : crmAccounts;
-  const [row] = await ctx.db
-    .select({ archivedAt: table.archivedAt })
-    .from(table)
-    .where(
-      and(eq(table.organizationId, ctx.scope.organizationId), eq(table.entityId, entity.entityId)),
-    );
-  if (row?.archivedAt) throw new ValidationError(archivedRecordMessage);
-}
-
 export function crmRecordAccess(context: RepositoryContext) {
   const { scope } = context;
   const org = scope.organizationId;
-  function changed(ctx: RepositoryContext, id: string) {
-    ctx.effects.hint({ audience: realtimeKeys.entity(org, id), domain: "context" });
+  function changed(
+    ctx: RepositoryContext,
+    record: { entityId: string; entityType: EntityType; accessEntityId?: string },
+  ) {
+    ctx.effects.hint(recordHint(org, record, ["detail", "activity", "related"]));
   }
-  const target = (table: typeof crmAccounts | typeof crmDeals, id: string) =>
+  const target = (table: typeof crmDeals, id: string) =>
     and(eq(table.organizationId, org), eq(table.entityId, id));
-  function requireType(ctx: RepositoryContext, id: string, type: "account" | "deal", edit = false) {
-    return ctx.requireAccess(id, edit ? "edit" : "view", { type });
+  function requireDeal(ctx: RepositoryContext, id: string, edit = false) {
+    return ctx.requireAccess(id, edit ? "edit" : "view", { type: "deal" });
   }
   async function owner(ctx: RepositoryContext) {
     const viewer = viewerActorJoins(ctx.scope, "crm_creator_entity");
@@ -81,24 +70,18 @@ export function crmRecordAccess(context: RepositoryContext) {
       throw new ValidationError("CRM records require a human responsible owner.");
     return actor.entityId;
   }
-  function listWhere(table: typeof crmAccounts | typeof crmDeals, options: ListOptions) {
+  /** Filters deals joined to `header`, their header alias. */
+  function listWhere(table: typeof crmDeals, header: typeof dealHeader, options: ListOptions) {
     const afterEntityId = entityCursor(options.afterEntityId);
-    let archiveFilter;
-    if (options.archived !== "all")
-      archiveFilter =
-        options.archived === "archived" ? isNotNull(table.archivedAt) : isNull(table.archivedAt);
     return and(
       eq(table.organizationId, org),
       context.readable(table.entityId),
       afterEntityId ? gt(table.entityId, afterEntityId) : undefined,
-      archiveFilter,
+      archiveFilter(header, options.archived),
       options.search
-        ? ilike(
-            "name" in table ? table.name : table.title,
-            `%${options.search.replace(/[\\%_]/g, "\\$&")}%`,
-          )
+        ? ilike(header.title, `%${options.search.replace(/[\\%_]/g, "\\$&")}%`)
         : undefined,
     );
   }
-  return { changed, target, requireType, owner, listWhere };
+  return { changed, target, requireDeal, owner, listWhere };
 }

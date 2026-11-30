@@ -18,7 +18,12 @@ export function InteractionLink({
   return (
     <Link
       to="."
-      search={(previous) => ({ ...previous, interactionId: entityId })}
+      search={(previous) => ({
+        ...previous,
+        record: entityId,
+        contactId: undefined,
+        interactionId: undefined,
+      })}
       resetScroll={false}
       className={className}
       aria-label={label}

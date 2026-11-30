@@ -7,6 +7,8 @@ export {
   realtimeTaskLimit,
   realtimeEvent,
   realtimeEventChannel,
+  recordHint,
+  recordAspects,
 } from "./protocol.ts";
 export { realtimeConnectInput, channel as realtimeChannel } from "./ipc.ts";
 export { realtimeConnectionMachine } from "./connection-machine.ts";
@@ -22,4 +24,6 @@ export type {
   RealtimeStatus,
   RealtimeUpdate,
   RealtimeAPI,
+  RecordAspect,
+  RecordDetail,
 } from "./protocol.ts";

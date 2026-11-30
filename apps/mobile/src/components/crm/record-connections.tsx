@@ -6,15 +6,18 @@ import { View } from "react-native";
 import { crmQueries } from "@/features/records/crm/crm-queries";
 import { refreshRecords } from "@/features/records/invalidation";
 import { recordRequests } from "@/features/records/requests";
-import { targetForEntity, type OnOpenRecord } from "@/features/records/types";
+import type { OnOpenRecord } from "@/features/records/types";
 import { SelectField, TextField } from "@/features/records/ui/fields";
 import { useDebounced } from "@/features/records/ui/layout";
 import { DetailSection, Row } from "@/features/records/ui/rows";
 import { ActionSheet, ConfirmSheet, FormSheet } from "@/features/records/ui/sheet";
 import { SectionQuery, MutationError } from "@/features/records/ui/states";
+import { recordTargetFor } from "@/lib/navigation";
 import type { QueryScope } from "@/queries/keys";
 
-type LinkedRecord = Awaited<ReturnType<typeof recordRequests.recordLinks>>[number];
+type LinkedRecord = NonNullable<
+  Awaited<ReturnType<typeof recordRequests.related>>["links"]
+>["items"][number];
 
 export function RecordConnections({
   scope,
@@ -44,9 +47,9 @@ export function RecordConnections({
       return refreshRecords(client, scope);
     },
   });
-  const rows = query.data ?? [];
+  const rows = query.data?.links?.items ?? [];
   const open = (row: LinkedRecord) => {
-    const target = targetForEntity(row.entityType, row.entityId, row.projectEntityId);
+    const target = recordTargetFor(row.entityType, row.entityId, row.location);
     if (target) onOpenRecord(target);
   };
   return (
@@ -65,11 +68,14 @@ export function RecordConnections({
         >
           {rows.map((row) => (
             <Row
-              key={row.id}
+              key={`${row.relation}:${row.entityId}`}
               title={row.title}
               subtitle={row.entityType.replaceAll("_", " ")}
               chevron
-              onPress={() => (editable ? setSelected(row) : open(row))}
+              onPress={() =>
+                // People change only their own related_to links here.
+                editable && row.relation === "related_to" ? setSelected(row) : open(row)
+              }
             />
           ))}
         </SectionQuery>

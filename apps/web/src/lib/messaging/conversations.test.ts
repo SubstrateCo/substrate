@@ -6,12 +6,12 @@ import {
 } from "./conversations";
 import { expect, test } from "bun:test";
 
-test("a task discussion uses its task title instead of unnamed group fallback", () => {
+test("a record discussion uses its record's title instead of the unnamed fallback", () => {
   expect(
     conversationName({
-      kind: "group",
+      kind: "discussion",
       name: null,
-      task: { taskEntityId: "task", projectEntityId: "project", title: "Ship the launch" },
+      subject: { entityType: "deal", entityId: "deal", location: null, title: "Ship the launch" },
     }),
   ).toBe("Ship the launch");
 });

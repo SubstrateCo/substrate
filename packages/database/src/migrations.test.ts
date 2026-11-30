@@ -4,7 +4,6 @@ import { createInterface } from "@substrate/contracts/interfaces/definition";
 
 import {
   agentRequests,
-  agentToolRequests,
   interfaces,
   interfaceVersions,
   organizationApps,
@@ -14,7 +13,7 @@ import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work";
 import { setupDatabase } from "./testing/database";
 import { dmTurn } from "./testing/turns";
 import { expect, test } from "bun:test";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, TransactionRollbackError } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 
 const f = setupDatabase();
@@ -35,8 +34,8 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
   const fixture = await agentWorkFixture(f);
   const alice = f.forActor(f.alice);
   const ada = await alice.contacts.create({ displayName: "Ada Park" });
-  const interaction = await alice.contactInteractions.createManual({
-    contactEntityId: ada.entityId,
+  const interaction = await alice.contactInteractions.createInteraction({
+    participants: [ada.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-12T10:00:00Z"),
     summary: "Intro call",
@@ -52,13 +51,6 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
     .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })
     .where(eq(agentRequests.id, proposalId));
   const requestId = crypto.randomUUID();
-  await f.db.insert(agentToolRequests).values({
-    organizationId: f.orgA,
-    actorEntityId: fixture.agent.actorId,
-    tool: "create_crm_interaction",
-    requestId,
-    fingerprint: "{}",
-  });
   const load = "return await substrate.list_crm_interactions({ entityId: input.contactId })";
   await f.db
     .insert(organizationApps)
@@ -90,32 +82,57 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
     .set({ definition: { ...saved!.definition, scripts: { ...saved!.definition.scripts, load } } })
     .where(eq(interfaceVersions.interfaceEntityId, page.entityId));
 
-  for (const statement of renames) await f.db.execute(sql.raw(statement));
+  let receipts: { tool: string }[] = [];
+  let outcome: unknown;
+  let current: { version: number }[] = [];
+  let versions: { load?: string }[] = [];
+  // The request ledger replaced agent_tool_requests, so the test runs in a transaction that
+  // recreates it and rolls back.
+  await f.db
+    .transaction(async (tx) => {
+      await tx.execute(sql`CREATE TABLE agent_tool_requests (organization_id text,
+        actor_entity_id uuid, tool text, request_id uuid, fingerprint text)`);
+      await tx.execute(sql`INSERT INTO agent_tool_requests VALUES (${f.orgA},
+        ${fixture.agent.actorId}, 'create_crm_interaction', ${requestId}, '{}')`);
+      for (const statement of renames) await tx.execute(sql.raw(statement));
+      receipts = [
+        ...(await tx.execute<{ tool: string }>(
+          sql`SELECT tool FROM agent_tool_requests WHERE request_id = ${requestId}`,
+        )),
+      ];
+      const work = await ownerAgentWork(tx, fixture.owner);
+      outcome = (await work.approveProposal(proposalId)).result.outcome;
+      current = await tx
+        .select({ version: interfaces.currentVersion })
+        .from(interfaces)
+        .where(eq(interfaces.entityId, page.entityId));
+      versions = (
+        await tx
+          .select({ definition: interfaceVersions.definition })
+          .from(interfaceVersions)
+          .where(eq(interfaceVersions.interfaceEntityId, page.entityId))
+          .orderBy(interfaceVersions.version)
+      ).map((row) => ({ load: row.definition.scripts.load }));
+      tx.rollback();
+    })
+    .catch((error: Error) => {
+      if (!(error instanceof TransactionRollbackError)) throw error;
+    });
 
-  expect(
-    await f.db
-      .select({ tool: agentToolRequests.tool })
-      .from(agentToolRequests)
-      .where(eq(agentToolRequests.requestId, requestId)),
-  ).toEqual([{ tool: "create_interaction" }]);
-  const work = await ownerAgentWork(f.db, fixture.owner);
-  expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
+  expect(receipts).toEqual([{ tool: "create_interaction" }]);
+  expect(outcome).toMatchObject({
     status: "executed",
-    receipt: { kind: "deleted", entityType: "contact_interaction", id: interaction.entityId },
+    receipt: {
+      kind: "record",
+      entityType: "contact_interaction",
+      entityId: interaction.entityId,
+      deleted: true,
+    },
   });
-  const [current] = await f.db
-    .select({ version: interfaces.currentVersion })
-    .from(interfaces)
-    .where(eq(interfaces.entityId, page.entityId));
-  expect(current?.version).toBe(2);
-  const versions = await f.db
-    .select({ version: interfaceVersions.version, definition: interfaceVersions.definition })
-    .from(interfaceVersions)
-    .where(eq(interfaceVersions.interfaceEntityId, page.entityId))
-    .orderBy(interfaceVersions.version);
-  expect(versions.map((row) => row.definition.scripts.load)).toEqual([
-    load,
-    "return await substrate.list_interactions({ entityId: input.contactId })",
+  expect(current).toEqual([{ version: 2 }]);
+  expect(versions).toEqual([
+    { load },
+    { load: "return await substrate.list_interactions({ entityId: input.contactId })" },
   ]);
 });
 

@@ -15,7 +15,7 @@ test("interaction workspace reads are organization-wide, isolated from outsiders
   });
   const interaction = await createCrm(owner, {
     action: "createInteraction",
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "meeting",
     occurredAt: "2026-11-10T12:00:00.000Z",
     endedAt: "2026-11-10T12:30:00.000Z",
@@ -37,7 +37,9 @@ test("interaction workspace reads are organization-wide, isolated from outsiders
     expect(await result(await read(reader, "timeline"))).toMatchObject({
       items: [
         {
-          contactName: "Workspace customer",
+          participants: [
+            { contactEntityId: contact.entityId, name: "Workspace customer", role: "participant" },
+          ],
           summary: "Confidential pilot discussion",
           actor: { displayName: owner.name },
         },

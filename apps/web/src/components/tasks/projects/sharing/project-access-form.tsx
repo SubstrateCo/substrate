@@ -1,4 +1,4 @@
-import type { PermissionLevel } from "@substrate/contracts/tasks";
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { grantCandidates, type ProjectGrant } from "@substrate/contracts/tasks/project-access";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";

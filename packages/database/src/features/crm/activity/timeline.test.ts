@@ -6,25 +6,25 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test("an account timeline page filters by its contacts before loading interactions", async () => {
+test("a company timeline page filters by its contacts' participation before loading interactions", async () => {
   const repo = f.forActor(f.alice);
-  const account = await repo.crm.createAccount({ name: "Customer" });
+  const account = await repo.companies.createCompany({ name: "Customer" });
   const buyer = await repo.contacts.create({ displayName: "Buyer" });
-  await repo.crm.setAffiliation({
-    accountEntityId: account.entityId,
+  await repo.contacts.setAffiliation({
+    companyEntityId: account.entityId,
     contactEntityId: buyer.entityId,
     title: "Buyer",
     isPrimary: true,
   });
-  const call = await repo.contactInteractions.createManual({
-    contactEntityId: buyer.entityId,
+  const call = await repo.contactInteractions.createInteraction({
+    participants: [buyer.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-10T12:00:00Z"),
     summary: "Kickoff",
   });
   const unrelated = await repo.contacts.create({ displayName: "Unrelated" });
-  await repo.contactInteractions.createManual({
-    contactEntityId: unrelated.entityId,
+  await repo.contactInteractions.createInteraction({
+    participants: [unrelated.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-11T12:00:00Z"),
     summary: "Another customer",
@@ -38,8 +38,8 @@ test("an account timeline page filters by its contacts before loading interactio
   expect(rows.map((row) => row.entityId)).toEqual([call.entityId]);
   const { query, parameters } = pageStatement(recorded, "contact_interactions");
   expect(query).not.toContain('"entity_links"');
-  expect(query).not.toContain('"crm_affiliations"');
-  expect(query).toContain('"contact_interactions"."contact_entity_id"');
+  expect(query).not.toContain('"contact_affiliations"');
+  expect(query).toContain('"interaction_participants"."contact_entity_id" in');
   expect(parameters).toContain(buyer.entityId);
   expect(parameters).not.toContain(unrelated.entityId);
 });

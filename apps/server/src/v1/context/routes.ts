@@ -1,6 +1,9 @@
+import { activityList } from "@substrate/contracts/activity";
 import {
   contextWorkspace,
+  contextResponsible,
   contextEntity,
+  contextRelated,
   contextMessage,
   contextMessagePage,
   contextTarget,
@@ -17,6 +20,7 @@ import {
   notificationGroupEventsInput,
   notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
+import { contextRecordLink } from "@substrate/contracts/context/record-links";
 
 import { respond, respondCancellable, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope";
@@ -25,6 +29,9 @@ import { Hono } from "hono";
 
 export function createContextRoutes(services: ContextService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
+    .get("/responsible", v("query", contextResponsible), scopes.workspace("query"), async (c) =>
+      respond(c, await services.getResponsible(c.var.scope, c.req.valid("query"))),
+    )
     .post("/message-page", v("json", contextMessagePage), scopes.workspace("json"), async (c) =>
       respond(c, await services.getMessagePage(c.var.scope, c.req.valid("json"))),
     )
@@ -34,8 +41,20 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     .get("/message-people", v("query", contextMessage), scopes.workspace("query"), async (c) =>
       respond(c, await services.getMessagePeople(c.var.scope, c.req.valid("query"))),
     )
-    .get("/related", v("query", contextEntity), scopes.workspace("query"), async (c) =>
+    .get("/related", v("query", contextRelated), scopes.workspace("query"), async (c) =>
       respond(c, await services.getRelatedContext(c.var.scope, c.req.valid("query"))),
+    )
+    .post("/record-links", v("json", contextRecordLink), scopes.workspace("json"), async (c) =>
+      respond(c, await services.changeRecordLink(c.var.scope, c.req.valid("json"), false)),
+    )
+    .delete("/record-links", v("json", contextRecordLink), scopes.workspace("json"), async (c) =>
+      respond(c, await services.changeRecordLink(c.var.scope, c.req.valid("json"), true)),
+    )
+    .get("/discussion", v("query", contextEntity), scopes.workspace("query"), async (c) =>
+      respond(c, await services.getDiscussion(c.var.scope, c.req.valid("query"))),
+    )
+    .post("/discussion", v("json", contextEntity), scopes.workspace("json"), async (c) =>
+      respond(c, await services.openDiscussion(c.var.scope, c.req.valid("json"))),
     )
     .get("/message-target", v("query", contextTarget), scopes.workspace("query"), async (c) =>
       respond(c, await services.getMessageTarget(c.var.scope, c.req.valid("query"))),
@@ -60,7 +79,7 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     .delete("/links", v("json", contextLink), scopes.workspace("json"), async (c) =>
       respond(c, await services.detachWork(c.var.scope, c.req.valid("json"))),
     )
-    .get("/activity", v("query", contextEntity), scopes.workspace("query"), async (c) =>
+    .get("/activity", v("query", activityList), scopes.workspace("query"), async (c) =>
       respond(c, await services.getActivity(c.var.scope, c.req.valid("query"))),
     )
     .get("/notifications", v("query", contextWorkspace), scopes.workspace("query"), async (c) =>

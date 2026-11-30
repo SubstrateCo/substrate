@@ -1,3 +1,6 @@
+import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ReferenceEntityKind } from "@substrate/contracts/messaging/references";
+
 import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -16,39 +19,39 @@ import {
 } from "../../messaging/schema";
 import { notify } from "../../notifications/effects";
 import { notificationWorkspacePreferences } from "../../notifications/preferences.schema";
-import { readableWorkTargets } from "../../notifications/targets";
 import { messageEntityReferences } from "../schema";
+import { contextTargetsOf } from "../target-page";
 import { checkMessagingReferences } from "./messaging-references";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+
+type ReferencedRecord = { entityId: string; entityType: ContextTargetType; accessEntityId: string };
 
 export async function applyMessageEffects(
   ctx: RepositoryContext,
   scope: SessionIdentity,
   message: typeof messagingMessages.$inferSelect,
-  conversation: Pick<typeof messagingConversations.$inferSelect, "organizationId" | "kind"> & {
-    taskEntityId?: string | null;
-  },
+  conversation: Pick<typeof messagingConversations.$inferSelect, "organizationId" | "kind">,
   options: { delivery?: boolean; seenBy?: string[] } = {},
 ): Promise<{
   referenced: boolean;
-  work: { entityId: string; projectEntityId: string }[];
+  work: ReferencedRecord[];
   notified: { organizationId: string; actorId: string }[];
 }> {
   const { db } = ctx;
   const { organizationId: conversationOrganizationId } = conversation;
-  const work: { entityId: string; projectEntityId: string }[] = [];
+  const work: ReferencedRecord[] = [];
   if (message.deletedAt) return { referenced: false, work, notified: [] };
   const recipients = new Map<string, "mention" | "reply" | "message">();
   const personIds: string[] = [];
   const agentIds: string[] = [];
-  const workReferences: { id: string; kind: "task" | "project" }[] = [];
+  const recordReferences: { id: string; kind: ReferenceEntityKind }[] = [];
   const messagingReferences: { id: string; kind: "channel" | "thread" }[] = [];
   for (const reference of messageReferences(message.body)) {
     if (reference.kind === "channel" || reference.kind === "thread")
       messagingReferences.push({ id: reference.id, kind: reference.kind });
     else if (reference.kind === "person") personIds.push(reference.id);
     else if (reference.kind === "agent") agentIds.push(reference.id);
-    else workReferences.push({ id: reference.id, kind: reference.kind });
+    else recordReferences.push({ id: reference.id, kind: reference.kind });
   }
   await checkMessagingReferences(db, scope, conversationOrganizationId, messagingReferences);
   let referenced = messagingReferences.length > 0;
@@ -90,21 +93,26 @@ export async function applyMessageEffects(
     if (people.length !== personIds.length) throw new AccessDeniedError();
     for (const person of people) recipients.set(person.userId, "mention");
   }
-  if (workReferences.length) {
+  if (recordReferences.length) {
     if (conversationOrganizationId !== scope.organizationId) throw new AccessDeniedError();
-    const targets = await readableWorkTargets(
+    // A mention may name any linkable record the author can open, of an app that is on.
+    const targets = await contextTargetsOf(
       ctx,
-      workReferences.map((reference) => reference.id),
+      recordReferences.map((reference) => reference.id),
     );
-    for (const reference of workReferences) {
+    for (const reference of recordReferences) {
       const target = targets.get(reference.id);
       if (target?.entityType !== reference.kind) throw new AccessDeniedError();
-      work.push({ entityId: reference.id, projectEntityId: target.projectEntityId });
+      work.push({
+        entityId: reference.id,
+        entityType: target.entityType,
+        accessEntityId: target.location ?? reference.id,
+      });
     }
     await db
       .insert(messageEntityReferences)
       .values(
-        workReferences.map((reference) => ({
+        recordReferences.map((reference) => ({
           organizationId: scope.organizationId,
           conversationId: message.conversationId,
           messageId: message.id,
@@ -118,7 +126,9 @@ export async function applyMessageEffects(
     referenced = true;
   }
   if (options.delivery === false) return { referenced, work, notified: [] };
-  if (message.threadId && !conversation.taskEntityId) {
+  // A record discussion notifies only the people its messages mention.
+  const discussion = conversation.kind === "discussion";
+  if (message.threadId && !discussion) {
     const authors = await db
       .selectDistinct({ userId: actors.userId })
       .from(messagingMessages)
@@ -146,7 +156,7 @@ export async function applyMessageEffects(
   }
   const channel = conversation.kind === "channel";
   const ordinaryRecipients =
-    conversation.taskEntityId || (message.threadId && (channel || conversation.kind === "group"))
+    discussion || (message.threadId && (channel || conversation.kind === "group"))
       ? []
       : await db
           .selectDistinct({ userId: actors.userId })

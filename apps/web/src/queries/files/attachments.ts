@@ -1,21 +1,18 @@
+import type { RecordAttachmentTarget } from "@substrate/contracts/files/attachments";
+
 import { queryOptions } from "@tanstack/react-query";
 
 import {
-  listTaskAttachments,
+  listRecordAttachments,
   listTaskSourceAttachments,
   type TaskAttachmentTarget,
 } from "@/api/files/attachments";
 import { queryKeys } from "@/queries/keys";
 
-export const taskAttachmentsOptions = ({
-  organizationId,
-  projectEntityId,
-  taskEntityId,
-}: TaskAttachmentTarget) =>
+export const recordAttachmentsOptions = ({ organizationId, entityId }: RecordAttachmentTarget) =>
   queryOptions({
-    queryKey: queryKeys.taskAttachments(organizationId, projectEntityId, taskEntityId),
-    queryFn: ({ signal }) =>
-      listTaskAttachments({ organizationId, projectEntityId, taskEntityId }, signal),
+    queryKey: queryKeys.recordAttachments(organizationId, entityId),
+    queryFn: ({ signal }) => listRecordAttachments({ organizationId, entityId }, signal),
   });
 
 export const taskSourceAttachmentsOptions = ({

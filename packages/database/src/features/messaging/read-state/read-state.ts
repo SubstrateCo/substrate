@@ -81,7 +81,7 @@ export function readOperations(
       and(
         liveApprovedParticipant(db),
         visibleConversations(db, scope),
-        isNull(messagingConversations.taskEntityId),
+        isNull(messagingConversations.subjectEntityId),
         ne(messagingMessages.authorActorEntityId, actor.entityId),
         notInArray(
           messagingMessages.authorActorEntityId,

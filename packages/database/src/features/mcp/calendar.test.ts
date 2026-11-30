@@ -53,12 +53,12 @@ test("the agent reads its owner's calendars and events, not another member's", a
   expect(events.items.map((item) => item.title)).toEqual(["Standup"]);
   expect(events.nextCursor).toBeNull();
 
-  const standup = await fixture.call(
-    "get_calendar_event",
-    { eventId: events.items[0]!.entityId },
-    turn,
-  );
-  expect(standup).toMatchObject({ title: "Standup", calendarEntityId: alice.entityId });
+  const standup = await fixture.call("get_record", { recordId: events.items[0]!.entityId }, turn);
+  expect(standup).toMatchObject({
+    type: "calendar_event",
+    title: "Standup",
+    detail: { calendarEntityId: alice.entityId },
+  });
 });
 
 test("an event of another member is denied, as if it did not exist", async () => {
@@ -71,10 +71,10 @@ test("an event of another member is denied, as if it did not exist", async () =>
   ).calendar.events({ from: week.from, until: week.until });
   expect(bobs).toHaveLength(1);
   expect(
-    await rejection(fixture.call("get_calendar_event", { eventId: bobs[0]!.entityId }, turn)),
+    await rejection(fixture.call("get_record", { recordId: bobs[0]!.entityId }, turn)),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await rejection(fixture.call("get_calendar_event", { eventId: crypto.randomUUID() }, turn)),
+    await rejection(fixture.call("get_record", { recordId: crypto.randomUUID() }, turn)),
   ).toBeInstanceOf(AccessDeniedError);
 });
 

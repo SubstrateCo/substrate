@@ -6,7 +6,6 @@ type ConversationFacts = {
   createdBy: string;
   joined?: boolean;
   canManage?: boolean;
-  task?: unknown;
 };
 
 type MemberFacts = {
@@ -19,17 +18,16 @@ type MemberFacts = {
 
 /** Public channels can be joined; private conversations need an invitation, discussions inherit access. */
 export function canJoin(conversation: ConversationFacts & { private?: boolean }) {
-  return (
-    conversation.kind === "channel" &&
-    conversation.private === false &&
-    !conversation.joined &&
-    !conversation.task
-  );
+  return conversation.kind === "channel" && conversation.private === false && !conversation.joined;
 }
 
-/** A member leaves anywhere but a DM or a task discussion. */
+/** A member leaves anywhere but a DM or a record discussion. */
 export function canLeave(conversation: ConversationFacts) {
-  return !!conversation.joined && !isDirectConversation(conversation.kind) && !conversation.task;
+  return (
+    !!conversation.joined &&
+    !isDirectConversation(conversation.kind) &&
+    conversation.kind !== "discussion"
+  );
 }
 
 /** A member adds and removes their own agents wherever they may leave. */

@@ -4,6 +4,7 @@ import { requireAppEnabled } from "../../../core/apps/access";
 import { parseInput } from "../../../core/contacts/inputs";
 import { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
+import { dealHeader, dealHeaderOn, dealRecord } from "../record";
 import { crmDeals } from "../schema";
 import { reportQuery, type ReportFilters } from "./report-queries";
 import { and, asc, eq, gt, gte, lt, sql } from "drizzle-orm";
@@ -41,16 +42,18 @@ async function reportRows(
   const open = await db
     .select({
       stageId: crmDeals.stageId,
-      ownerActorEntityId: crmDeals.ownerActorEntityId,
+      ownerActorEntityId: dealRecord.ownerActorEntityId,
       currency: crmDeals.currency,
       ...totals,
     })
     .from(crmDeals)
+    .innerJoin(dealHeader, dealHeaderOn)
     .where(and(common, eq(crmDeals.outcome, "open")))
-    .groupBy(crmDeals.stageId, crmDeals.ownerActorEntityId, crmDeals.currency);
+    .groupBy(crmDeals.stageId, dealHeader.responsibleActorEntityId, crmDeals.currency);
   const closed = await db
     .select({ outcome: crmDeals.outcome, currency: crmDeals.currency, ...totals })
     .from(crmDeals)
+    .innerJoin(dealHeader, dealHeaderOn)
     .where(and(common, gte(crmDeals.closedAt, from), lt(crmDeals.closedAt, to)))
     .groupBy(crmDeals.outcome, crmDeals.currency);
   const won = closed
@@ -62,7 +65,7 @@ async function reportRows(
   const deals = await db
     .select({
       entityId: crmDeals.entityId,
-      title: crmDeals.title,
+      title: dealHeader.title,
       stageId: crmDeals.stageId,
       outcome: crmDeals.outcome,
       amount: crmDeals.amount,
@@ -70,6 +73,7 @@ async function reportRows(
       closedAt: crmDeals.closedAt,
     })
     .from(crmDeals)
+    .innerJoin(dealHeader, dealHeaderOn)
     .where(and(common, gte(crmDeals.closedAt, from), lt(crmDeals.closedAt, to)))
     .orderBy(asc(crmDeals.entityId))
     .limit(100);
@@ -81,6 +85,7 @@ async function reportRows(
       stale: sql<number>`count(*) filter (where ${query.cohorts.stale})::int`,
     })
     .from(crmDeals)
+    .innerJoin(dealHeader, dealHeaderOn)
     .where(common);
   return {
     open,
@@ -132,13 +137,14 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
       const [total] = await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(crmDeals)
+        .innerJoin(dealHeader, dealHeaderOn)
         .where(where);
       const rows = await tx
         .select({
           entityId: crmDeals.entityId,
-          title: crmDeals.title,
+          title: dealHeader.title,
           stageId: crmDeals.stageId,
-          ownerActorEntityId: crmDeals.ownerActorEntityId,
+          ownerActorEntityId: dealRecord.ownerActorEntityId,
           outcome: crmDeals.outcome,
           amount: crmDeals.amount,
           currency: crmDeals.currency,
@@ -147,6 +153,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
           lastMeaningfulInteractionAt: query.lastMeaningfulInteractionAt,
         })
         .from(crmDeals)
+        .innerJoin(dealHeader, dealHeaderOn)
         .where(
           and(where, value.afterEntityId ? gt(crmDeals.entityId, value.afterEntityId) : undefined),
         )

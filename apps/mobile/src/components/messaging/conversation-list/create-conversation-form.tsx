@@ -26,7 +26,7 @@ export function CreateConversationForm({
   onSubmit,
   onClose,
 }: {
-  kind: Exclude<ConversationKind, "agent_dm">;
+  kind: Exclude<ConversationKind, "agent_dm" | "discussion">;
   people: readonly PickerPerson[];
   pending: boolean;
   error: unknown;

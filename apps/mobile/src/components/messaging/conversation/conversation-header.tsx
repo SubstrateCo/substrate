@@ -1,3 +1,5 @@
+import { recordTypes } from "@substrate/contracts/records";
+
 import { View } from "react-native";
 
 import { AgentFace } from "../shared/agent-face";
@@ -18,17 +20,19 @@ export function ConversationHeader({
   conversation,
   viewerId,
   onDetails,
-  onOpenTask,
+  onOpenSubject,
 }: {
   conversation: Conversation;
   viewerId: string;
   onDetails?: () => void;
-  onOpenTask?: () => void;
+  /** Opens the record a discussion belongs to. */
+  onOpenSubject?: () => void;
 }) {
   const partner = directPartner(conversation, viewerId);
   const partners = conversation.organizations.filter((org) => !org.own).map((org) => org.name);
-  let subtitle = conversation.task
-    ? "Task discussion"
+  const subject = conversation.subject;
+  let subtitle = subject
+    ? `${recordTypes[subject.entityType].label} discussion`
     : [
         conversation.kind !== "dm"
           ? countLabel(conversation.members.length, "member", "members")
@@ -39,7 +43,7 @@ export function ConversationHeader({
         .join(" · ");
   if (conversation.kind === "agent_dm") subtitle = "Agent DM";
   const name = conversationName(conversation);
-  const press = conversation.task ? onOpenTask : onDetails;
+  const press = subject ? onOpenSubject : onDetails;
   let leading = <ConversationKindIcon conversation={conversation} />;
   if (partner?.type === "agent")
     leading = <AgentFace name={partner.name} code={partner.avatar} size="sm" ambient="subtle" />;
@@ -49,7 +53,9 @@ export function ConversationHeader({
       variant="ghost"
       accessibilityRole={press ? "button" : "header"}
       accessibilityLabel={
-        press ? `${name}, ${conversation.task ? "open task" : "conversation details"}` : name
+        press
+          ? `${name}, ${subject ? `open ${recordTypes[subject.entityType].label.toLowerCase()}` : "conversation details"}`
+          : name
       }
       disabled={!press}
       onPress={press}
@@ -67,9 +73,7 @@ export function ConversationHeader({
           </Text>
         ) : null}
       </View>
-      {press && !conversation.task ? (
-        <Icon as={Info} className="size-4 text-muted-foreground" />
-      ) : null}
+      {press && !subject ? <Icon as={Info} className="size-4 text-muted-foreground" /> : null}
     </Button>
   );
 }

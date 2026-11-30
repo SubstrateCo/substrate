@@ -67,7 +67,7 @@ test("a preference hint refreshes every notification setting of this user only",
 
 test("a task hint during an in-flight read stays stale when its panel becomes hidden", async () => {
   const client = new QueryClient();
-  const key = queryKeys.taskAttachments("org", "project", "task");
+  const key = queryKeys.recordAttachments("org", "task");
   const first = Promise.withResolvers<string[]>();
   let reads = 0;
   const read = async () => (++reads === 1 ? first.promise : ["fresh"]);
@@ -141,7 +141,7 @@ for (const domain of ["context", "profile"] as const) {
 
 test("access resets clear hidden task data without issuing hidden reads", async () => {
   const client = new QueryClient();
-  const key = queryKeys.taskAttachments("org", "project", "task");
+  const key = queryKeys.recordAttachments("org", "task");
   let reads = 0;
   const read = async () => {
     reads++;
@@ -491,12 +491,12 @@ test("a task hint refreshes that task's records and its project's detail, nothin
   client.setQueryData(unlinked, [{ links: [{ entityId: "other", projectEntityId: "elsewhere" }] }]);
   const event = { ...change("tasks"), projectId: "project", taskIds: ["task"] };
   client.setQueryData(queryKeys.conversationList("org", "discussion"), [
-    { task: { taskEntityId: "task", projectEntityId: "project" } },
+    { subject: { entityId: "task", location: "project" } },
   ]);
   const refreshed = [
     queryKeys.project("org", "project"),
     queryKeys.taskLocation("org", "task"),
-    queryKeys.taskAttachments("org", "project", "task"),
+    queryKeys.recordAttachments("org", "task"),
     queryKeys.activity("org", "task"),
     queryKeys.conversationList("org", "discussion"),
     queryKeys.notificationGroups("org", "all"),
@@ -507,7 +507,7 @@ test("a task hint refreshes that task's records and its project's detail, nothin
     queryKeys.projects("org"),
     queryKeys.project("org", "other-project"),
     queryKeys.taskLocation("org", "other"),
-    queryKeys.taskAttachments("org", "project", "other"),
+    queryKeys.recordAttachments("org", "other"),
     queryKeys.activity("org", "other"),
     queryKeys.related("org", "task"),
     queryKeys.related("org", "project"),
@@ -539,20 +539,19 @@ test("a project hint refreshes the project's records and lists, not other projec
   const refreshed = [
     queryKeys.projects("org"),
     queryKeys.project("org", "launch"),
-    queryKeys.taskAttachments("org", "launch", "task"),
+    queryKeys.recordAttachments("org", "task"),
     queryKeys.taskLocation("org", "task"),
     queryKeys.related("org", "launch"),
     queryKeys.notificationUnread("org"),
   ];
   const untouched = [
     queryKeys.project("org", "roadmap"),
-    queryKeys.taskAttachments("org", "roadmap", "task"),
     queryKeys.related("org", "roadmap"),
     queryKeys.organizationSummary("org"),
     queryKeys.agentWorkStatus("user", "org"),
   ];
   expect(matchedKeys(event, [...refreshed, ...untouched])).toEqual(refreshed);
-  expect(matchedKeys(change("tasks"), untouched.slice(0, 3))).toEqual(untouched.slice(0, 3));
+  expect(matchedKeys(change("tasks"), untouched.slice(0, 2))).toEqual(untouched.slice(0, 2));
 });
 
 test("task metadata hints refresh discussion titles and backlinks, not ordinary conversation lists", () => {
@@ -567,7 +566,7 @@ test("task metadata hints refresh discussion titles and backlinks, not ordinary 
     client.setQueryData(queryKeys.conversations("org"), [{ task: null }]);
     client.setQueryData(key, [{ task: null }]);
     expect(matches("project", ["task"])).toBe(false);
-    client.setQueryData(key, [{ task: { taskEntityId: "task", projectEntityId: "project" } }]);
+    client.setQueryData(key, [{ subject: { entityId: "task", location: "project" } }]);
     expect(matches("project", ["task"])).toBe(true);
     expect(matches("project", ["other"])).toBe(false);
     expect(matches("destination", ["task"])).toBe(true);
@@ -584,12 +583,8 @@ test("selected discussion caches stay separate and a task hint refreshes only it
   const second = queryKeys.conversationList("org", "second");
   const normal = queryKeys.conversationList("org");
   try {
-    client.setQueryData(first, [
-      { task: { taskEntityId: "first-task", projectEntityId: "project" } },
-    ]);
-    client.setQueryData(second, [
-      { task: { taskEntityId: "second-task", projectEntityId: "project" } },
-    ]);
+    client.setQueryData(first, [{ subject: { entityId: "first-task", location: "project" } }]);
+    client.setQueryData(second, [{ subject: { entityId: "second-task", location: "project" } }]);
     client.setQueryData(normal, [{ task: null }]);
     const matched = realtimeQueryTargets(
       { ...change("tasks"), projectId: "project", taskIds: ["first-task"] },
@@ -599,10 +594,10 @@ test("selected discussion caches stay separate and a task hint refreshes only it
       .map((query) => query.queryKey);
     expect(matched).toEqual([first]);
     expect(client.getQueryData(first)).toEqual([
-      { task: { taskEntityId: "first-task", projectEntityId: "project" } },
+      { subject: { entityId: "first-task", location: "project" } },
     ]);
     expect(client.getQueryData(second)).toEqual([
-      { task: { taskEntityId: "second-task", projectEntityId: "project" } },
+      { subject: { entityId: "second-task", location: "project" } },
     ]);
   } finally {
     client.clear();

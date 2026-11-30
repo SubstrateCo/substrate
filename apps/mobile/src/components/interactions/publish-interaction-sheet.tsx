@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { RecordPickerField } from "@/components/crm/record-picker";
+import { ParticipantsField, type ParticipantChoice } from "./participants-field";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { publicationSources } from "@/features/records/crm/crm-management";
@@ -44,7 +44,7 @@ export function PublishInteractionSheet({
 }: PublishInteractionSheetProps) {
   const scope = useRecordScope(organizationId);
   const write = usePublishInteraction(scope);
-  const [contactId, setContactId] = useState<string | null>(contact?.entityId ?? null);
+  const [participants, setParticipants] = useState<ParticipantChoice[]>(contact ? [contact] : []);
   const [messageId, setMessageId] = useState<string | null>(fixedMessageId ?? null);
   const [kind, setKind] = useState<InteractionKind>("message");
   const [date, setDate] = useState(todayDate);
@@ -52,11 +52,12 @@ export function PublishInteractionSheet({
   const [summary, setSummary] = useState("");
   const [consent, setConsent] = useState(false);
   const occurredAt = localInstant(date, time);
-  const ready = [contactId, messageId, occurredAt, summary.trim(), consent].every(Boolean);
+  const ready =
+    participants.length > 0 && [messageId, occurredAt, summary.trim(), consent].every(Boolean);
   return (
     <FormSheet
       title="Record interaction from discussion"
-      description="A message author is not automatically a customer identity. Confirm this interaction belongs to this contact."
+      description="A message author is not automatically a customer identity. Confirm who this interaction was with."
       saveLabel="Publish"
       dirty={!!summary || consent}
       pending={write.isPending}
@@ -65,10 +66,10 @@ export function PublishInteractionSheet({
       onClose={onClose}
       onSave={() => {
         if (!ready) return;
-        if (!contactId || !messageId || !occurredAt) return;
+        if (!messageId || !occurredAt) return;
         write.mutate(
           {
-            contactEntityId: contactId,
+            participants: participants.map((participant) => participant.entityId),
             messageId,
             kind,
             occurredAt: occurredAt.toISOString(),
@@ -84,16 +85,7 @@ export function PublishInteractionSheet({
         );
       }}
     >
-      {contact ? null : (
-        <RecordPickerField
-          scope={scope}
-          kind="contacts"
-          label="Contact"
-          value={contactId}
-          allowNone={false}
-          onChange={(value) => setContactId(value)}
-        />
-      )}
+      <ParticipantsField scope={scope} value={participants} onChange={setParticipants} />
       {!fixedMessageId && contact ? (
         <SourcePicker
           scope={scope}

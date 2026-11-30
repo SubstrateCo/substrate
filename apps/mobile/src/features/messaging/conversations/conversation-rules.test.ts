@@ -13,7 +13,7 @@ function conversation(overrides: Partial<Conversation>): Conversation {
     createdBy: "owner",
     joined: true,
     partner: false,
-    task: null,
+    subject: null,
     canManage: true,
     members: [],
     ...overrides,
@@ -21,7 +21,7 @@ function conversation(overrides: Partial<Conversation>): Conversation {
 }
 
 describe("conversation rules", () => {
-  test("the sidebar lists joined conversations by section and skips task discussions", () => {
+  test("the sidebar lists joined conversations by section and skips record discussions", () => {
     const sections = sidebarSections(
       [
         conversation({ id: "a" }),
@@ -30,7 +30,8 @@ describe("conversation rules", () => {
         conversation({ id: "d", joined: false }),
         conversation({
           id: "e",
-          task: { taskEntityId: "t", projectEntityId: "p", title: "Task" },
+          kind: "discussion",
+          subject: { entityType: "task", entityId: "t", location: "p", title: "Task" },
         }),
       ],
       [{ conversationId: "c", unreadCount: 2, mentionCount: 1 }],

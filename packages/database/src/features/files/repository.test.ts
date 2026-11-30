@@ -12,7 +12,7 @@ import { createContextService } from "../context/service";
 import { messagingMessages } from "../messaging/schema";
 import { createMessagingService } from "../messaging/service";
 import { attachmentReferences } from "./repository";
-import { messageAttachments, taskAttachments } from "./schema";
+import { entityAttachments, messageAttachments } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -22,30 +22,20 @@ beforeEach(async () => {
   await f.verifyEmails();
 });
 const repositories = (identity: SessionIdentity) => createRepositories(f.db).forSession(identity);
+/** The record attachment calls, with the task as the record. */
+type Task = { taskEntityId: string };
 const files = () => ({
-  async addTask(
-    identity: SessionIdentity,
-    input: { taskEntityId: string; projectEntityId: string; attachmentFileIds: string[] },
-  ) {
-    return (await createRepositories(f.db).forSession(identity)).files.addTask(input);
+  async add(identity: SessionIdentity, input: Task & { attachmentFileIds: string[] }) {
+    return (await repositories(identity)).files.add(input.taskEntityId, input.attachmentFileIds);
   },
-  async listTask(
-    identity: SessionIdentity,
-    input: { taskEntityId: string; projectEntityId: string },
-  ) {
-    return (await createRepositories(f.db).forSession(identity)).files.listTask(input);
+  async list(identity: SessionIdentity, input: Task) {
+    return (await repositories(identity)).files.list(input.taskEntityId);
   },
-  async removeTask(
-    identity: SessionIdentity,
-    input: { taskEntityId: string; projectEntityId: string; attachmentId: string },
-  ) {
-    return (await createRepositories(f.db).forSession(identity)).files.removeTask(input);
+  async remove(identity: SessionIdentity, input: Task & { attachmentId: string }) {
+    return (await repositories(identity)).files.remove(input.taskEntityId, input.attachmentId);
   },
-  async taskContent(
-    identity: SessionIdentity,
-    input: { taskEntityId: string; projectEntityId: string; attachmentId: string },
-  ) {
-    return (await createRepositories(f.db).forSession(identity)).files.taskContent(input);
+  async content(identity: SessionIdentity, input: Task & { attachmentId: string }) {
+    return (await repositories(identity)).files.content(input.taskEntityId, input.attachmentId);
   },
   async messageContent(
     identity: SessionIdentity,
@@ -82,43 +72,43 @@ async function task() {
 test("task attachments inherit access, reject uploader backdoors, and block blob deletion", async () => {
   const target = await task();
   const file = await staged();
-  await files().addTask(scope(), { ...target, attachmentFileIds: [file.id] });
-  await files().addTask(scope(), { ...target, attachmentFileIds: [file.id] });
+  await files().add(scope(), { ...target, attachmentFileIds: [file.id] });
+  await files().add(scope(), { ...target, attachmentFileIds: [file.id] });
   const second = await staged();
-  await files().addTask(scope(), { ...target, attachmentFileIds: [file.id, second.id] });
-  expect(await files().listTask(scope(), target)).toHaveLength(2);
-  const [attachment, secondAttachment] = await files().listTask(scope(), target);
+  await files().add(scope(), { ...target, attachmentFileIds: [file.id, second.id] });
+  expect(await files().list(scope(), target)).toHaveLength(2);
+  const [attachment, secondAttachment] = await files().list(scope(), target);
   expect(secondAttachment).toMatchObject({ fileId: second.id });
-  await files().removeTask(scope(), { ...target, attachmentId: secondAttachment!.id });
-  expect(await files().listTask(scope(), target)).toHaveLength(1);
+  await files().remove(scope(), { ...target, attachmentId: secondAttachment!.id });
+  expect(await files().list(scope(), target)).toHaveLength(1);
   expect(attachment).toMatchObject({ fileId: file.id, filename: "launch.txt" });
+  expect(await files().content(scope(), { ...target, attachmentId: attachment!.id })).toMatchObject(
+    { id: file.id },
+  );
   expect(
-    await files().taskContent(scope(), { ...target, attachmentId: attachment!.id }),
-  ).toMatchObject({ id: file.id });
-  expect(
-    await rejection(files().listTask({ userId: "bob", organizationId: f.orgA }, target)),
+    await rejection(files().list({ userId: "bob", organizationId: f.orgA }, target)),
   ).toBeInstanceOf(AccessDeniedError);
   await f
     .forActor(f.alice)
     .permissions.grant({ entityId: target.projectEntityId, actorEntityId: f.bob, level: "view" });
   const viewer = { userId: "bob", organizationId: f.orgA };
-  expect((await files().listTask(viewer, target))[0]!.fileId).toBe(file.id);
+  expect((await files().list(viewer, target))[0]!.fileId).toBe(file.id);
   expect(
-    await rejection(files().removeTask(viewer, { ...target, attachmentId: attachment!.id })),
+    await rejection(files().remove(viewer, { ...target, attachmentId: attachment!.id })),
   ).toBeInstanceOf(AccessDeniedError);
   await f
     .forActor(f.alice)
     .permissions.revoke({ entityId: target.projectEntityId, actorEntityId: f.bob });
   expect(
-    await rejection(files().taskContent(viewer, { ...target, attachmentId: attachment!.id })),
+    await rejection(files().content(viewer, { ...target, attachmentId: attachment!.id })),
   ).toBeInstanceOf(AccessDeniedError);
   const storage = createStorageRepository(f.db, attachmentReferences);
   expect(await storage.getReadable(scope(), file.id)).toBeNull();
   expect(await rejection(storage.deleteFile(scope(), file.id))).toBeInstanceOf(ConflictError);
-  await files().removeTask(scope(), { ...target, attachmentId: attachment!.id });
-  expect(await files().listTask(scope(), target)).toEqual([]);
+  await files().remove(scope(), { ...target, attachmentId: attachment!.id });
+  expect(await files().list(scope(), target)).toEqual([]);
   expect(
-    await rejection(files().taskContent(scope(), { ...target, attachmentId: attachment!.id })),
+    await rejection(files().content(scope(), { ...target, attachmentId: attachment!.id })),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
@@ -154,18 +144,18 @@ test.each(["delete", "prune"] as const)(
   },
 );
 
-test("attaching task files does not reload metadata discarded by the HTTP mutation", async () => {
+test("attaching record files does not reload metadata discarded by the HTTP mutation", async () => {
   const target = await task();
   const file = await staged();
   const { db, queries } = recordQueries();
   const repositories = await createRepositories(db).forSession(scope());
-  await repositories.files.addTask({ ...target, attachmentFileIds: [file.id] });
+  await repositories.files.add(target.taskEntityId, [file.id]);
   const insertedAt = queries.findIndex((query) =>
-    query.startsWith('insert into "task_attachments"'),
+    query.startsWith('insert into "entity_attachments"'),
   );
   expect(insertedAt).toBeGreaterThanOrEqual(0);
   expect(queries.slice(insertedAt + 1).filter((query) => query.startsWith("select"))).toEqual([]);
-  expect(await repositories.files.listTask(target)).toMatchObject([
+  expect(await repositories.files.list(target.taskEntityId)).toMatchObject([
     { fileId: file.id, filename: file.filename },
   ]);
 });
@@ -175,16 +165,14 @@ test("invalid files roll back the full attachment batch and cannot cross organiz
   const file = await staged();
   const foreign = await staged("outsider", f.orgB);
   expect(
-    await rejection(
-      files().addTask(scope(), { ...target, attachmentFileIds: [file.id, foreign.id] }),
-    ),
+    await rejection(files().add(scope(), { ...target, attachmentFileIds: [file.id, foreign.id] })),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await files().listTask(scope(), target)).toEqual([]);
+  expect(await files().list(scope(), target)).toEqual([]);
   const [unchanged] = await f.db.select().from(storedFiles).where(eq(storedFiles.id, file.id));
   expect(unchanged!.publishedAt).toBeNull();
   expect(
     await rejection(
-      files().addTask(
+      files().add(
         { userId: "bob", organizationId: f.orgA },
         { ...target, attachmentFileIds: [file.id] },
       ),
@@ -343,7 +331,7 @@ test("cleanup retains published references after uploader deletion and collects 
   const target = await task();
   const file = await staged();
   const abandoned = await staged();
-  await files().addTask(scope(), { ...target, attachmentFileIds: [file.id] });
+  await files().add(scope(), { ...target, attachmentFileIds: [file.id] });
   await f.db.update(storedFiles).set({ createdAt: new Date(0), uploadedBy: null });
   const storage = createStorageRepository(f.db, attachmentReferences);
   await storage.pruneUnusedFiles(new Date());
@@ -351,8 +339,8 @@ test("cleanup retains published references after uploader deletion and collects 
   expect((await storage.cleanupCandidates(new Date())).map((row) => row.objectKey)).toContain(
     abandoned.objectKey,
   );
-  const [attachment] = await files().listTask(scope(), target);
-  await files().removeTask(scope(), { ...target, attachmentId: attachment!.id });
+  const [attachment] = await files().list(scope(), target);
+  await files().remove(scope(), { ...target, attachmentId: attachment!.id });
   await storage.pruneUnusedFiles(new Date());
   expect(await f.db.select().from(storedFiles)).toEqual([]);
 });
@@ -365,12 +353,7 @@ test("creating a task and its files is atomic, and a published file cannot be re
     title: "With file",
     attachmentFileIds: [file.id],
   });
-  expect(
-    await files().listTask(scope(), {
-      projectEntityId: project.entityId,
-      taskEntityId: created.entityId,
-    }),
-  ).toHaveLength(1);
+  expect(await files().list(scope(), { taskEntityId: created.entityId })).toHaveLength(1);
   expect(
     await rejection(
       f.forActor(f.alice).tasks.create({
@@ -396,7 +379,7 @@ test("cleanup that overlaps a publication cannot remove the published attachment
   const release = Promise.withResolvers<void>();
   const publishing = f.db.transaction(async (tx) => {
     const workspace = await createRepositories(tx).forSession(scope());
-    await workspace.files.addTask({ ...target, attachmentFileIds: [file.id] });
+    await workspace.files.add(target.taskEntityId, [file.id]);
     published.resolve();
     await release.promise;
   });
@@ -408,7 +391,7 @@ test("cleanup that overlaps a publication cannot remove the published attachment
   await Promise.all([publishing, pruning]);
   expect((await f.db.select().from(storedFiles)).map((row) => row.id)).toEqual([file.id]);
   await storage.pruneUnusedFiles(new Date());
-  expect((await files().listTask(scope(), target))[0]!.fileId).toBe(file.id);
+  expect((await files().list(scope(), target))[0]!.fileId).toBe(file.id);
   expect((await f.db.select().from(storedFiles)).map((row) => row.id)).toEqual([file.id]);
 });
 
@@ -417,12 +400,12 @@ test("concurrent publication and deletion have exactly one winner", async () => 
   const storage = createStorageRepository(f.db, attachmentReferences);
   for (let attempt = 0; attempt < 8; attempt++) {
     const file = await staged();
-    const publish = () => files().addTask(scope(), { ...target, attachmentFileIds: [file.id] });
+    const publish = () => files().add(scope(), { ...target, attachmentFileIds: [file.id] });
     const remove = () => storage.deleteFile(scope(), file.id);
     const operations = attempt % 2 === 0 ? [publish(), remove()] : [remove(), publish()];
     const outcomes = await Promise.allSettled(operations);
     expect(outcomes.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    const attachments = (await files().listTask(scope(), target)).filter(
+    const attachments = (await files().list(scope(), target)).filter(
       (item) => item.fileId === file.id,
     );
     const remaining = await f.db.select().from(storedFiles).where(eq(storedFiles.id, file.id));
@@ -436,15 +419,15 @@ test("concurrent publication and deletion have exactly one winner", async () => 
   }
 });
 
-test("database constraints reject wrong task organizations and empty messages after final attachment removal", async () => {
+test("database constraints reject wrong record organizations and empty messages after final attachment removal", async () => {
   const target = await task();
   const foreign = await staged("outsider", f.orgB);
   await rejection(
     f.db
-      .insert(taskAttachments)
+      .insert(entityAttachments)
       .values({
         organizationId: f.orgA,
-        taskEntityId: target.taskEntityId,
+        entityId: target.taskEntityId,
         fileOrganizationId: f.orgB,
         fileId: foreign.id,
         addedByActorEntityId: f.outsider,
@@ -551,17 +534,21 @@ test("source message files follow message access, not task access", async () => 
     source: null,
     attachments: [],
   });
-  const share = { ...target, messageId: report.id, attachmentId: report.attachments[0]!.id };
+  const share = {
+    entityId: task.entityId,
+    messageId: report.id,
+    attachmentId: report.attachments[0]!.id,
+  };
   await f
     .forActor(f.alice)
     .permissions.grant({ entityId: project.entityId, actorEntityId: f.bob, level: "edit" });
-  expect(await rejection((await repositories(bob)).files.addTaskFromMessage(share))).toBeInstanceOf(
+  expect(await rejection((await repositories(bob)).files.addFromMessage(share))).toBeInstanceOf(
     AccessDeniedError,
   );
   const attach = async () =>
-    (await (await repositories(scope())).files.addTaskFromMessage(share)).result.changed;
+    (await (await repositories(scope())).files.addFromMessage(share)).result.changed;
   expect([await attach(), await attach()]).toEqual([true, false]);
-  expect((await files().listTask(bob, target)).map((item) => item.fileId)).toEqual([file.id]);
+  expect((await files().list(bob, target)).map((item) => item.fileId)).toEqual([file.id]);
 
   await chat.deleteMessage(report.id);
   expect((await source()).attachments).toEqual([]);
@@ -588,12 +575,12 @@ test("a partner organization's message file cannot be shared to a task", async (
   const target = await task();
   expect(
     await rejection(
-      (await repositories(scope())).files.addTaskFromMessage({
-        ...target,
+      (await repositories(scope())).files.addFromMessage({
+        entityId: target.taskEntityId,
         messageId: sent.id,
         attachmentId: sent.attachments[0]!.id,
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await files().listTask(scope(), target)).toEqual([]);
+  expect(await files().list(scope(), target)).toEqual([]);
 });

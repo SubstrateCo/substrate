@@ -15,7 +15,8 @@ import { AddPeopleButton, type HeaderMember } from "./conversation-header";
 import {
   ConversationRecordSheet,
   ConversationSource,
-  RecordSheetLink,
+  DiscussionSubjectIcon,
+  DiscussionSubjectLink,
 } from "./conversation-source";
 import { EmptyConversation } from "./empty-conversation";
 import { LeftChannelNotice } from "./left-channel-notice";
@@ -65,7 +66,7 @@ export function ConversationPane({
     onNavigate,
   );
   const { join } = useConversationManagement(organizationId);
-  const task = conversation.task;
+  const { subject } = conversation;
   const target = useMessageTarget(organizationId, conversation.id, messageId);
   const [addingMembers, setAddingMembers] = useState(false);
   const [removingMember, setRemovingMember] = useState<HeaderMember | null>(null);
@@ -86,7 +87,14 @@ export function ConversationPane({
         header={header}
         conversation={resource.status === "unavailable" ? null : conversation}
         viewerId={userId}
-        taskLink={task && <RecordSheetLink>{task.title}</RecordSheetLink>}
+        subject={
+          subject
+            ? {
+                icon: <DiscussionSubjectIcon subject={subject} />,
+                link: <DiscussionSubjectLink subject={subject} />,
+              }
+            : undefined
+        }
         source={source && <ConversationSource source={source} />}
         sheet={
           <ConversationRecordSheet

@@ -13,7 +13,7 @@ export function subscribeDraftAccess(
   const listPrefix = queryKeys.conversations(organizationId);
   const discussions = new Set<string>();
   const rememberDiscussions = (rows: Conversation[]) => {
-    for (const row of rows) if (row.task) discussions.add(row.id);
+    for (const row of rows) if (row.kind === "discussion") discussions.add(row.id);
   };
   for (const [key, rows] of client.getQueriesData<Conversation[]>({ queryKey: listPrefix }))
     if ((key.length === listPrefix.length || key[listPrefix.length] === "selected") && rows)

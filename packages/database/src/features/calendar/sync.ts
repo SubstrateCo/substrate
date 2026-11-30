@@ -6,15 +6,18 @@ import {
   type ProviderSyncResult,
 } from "@substrate/contracts/calendar";
 import { newId } from "@substrate/contracts/ids";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordHint } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
+import { normalizeEmail } from "../../core/contacts/email";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { appEnabledCondition } from "../../core/permissions/app-visibility";
+import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
+import { recordActivities } from "../activity/activity";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
 import {
   and,
@@ -56,7 +59,6 @@ const updatedEventFields = [
   "recurringEventId",
   "kind",
   "status",
-  "title",
   "description",
   "location",
   "conferenceUrl",
@@ -70,8 +72,9 @@ const updatedEventFields = [
   "syncGeneration",
 ] as const satisfies readonly (keyof typeof calendarEvents.$inferInsert)[];
 
-export function normalizeAttendeeEmail(email: string) {
-  return email.trim().toLowerCase();
+/** Entity titles hold at most 500 characters; providers allow longer event titles. */
+function eventTitle(event: ProviderCalendarEvent) {
+  return Array.from(event.title).slice(0, 500).join("");
 }
 
 function chunks<T>(values: T[]) {
@@ -86,10 +89,9 @@ function excluded(column: AnyColumn) {
 }
 
 function calendarChanged(db: DatabaseExecutor, organizationId: string, calendarEntityId: string) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.entity(organizationId, calendarEntityId),
-    domain: "context",
-  });
+  effectsFor(db).hint(
+    recordHint(organizationId, { entityId: calendarEntityId, entityType: "calendar" }, ["detail"]),
+  );
 }
 
 function leaseHeld(claim: CalendarSyncClaim, now: Date) {
@@ -178,7 +180,11 @@ export async function claimCalendarSync(
       leaseToken,
     },
     // Open calendar views show that this calendar is syncing now.
-    hints: [{ audience: realtimeKeys.entity(row.organizationId, row.entityId), domain: "context" }],
+    hints: [
+      recordHint(row.organizationId, { entityId: row.entityId, entityType: "calendar" }, [
+        "detail",
+      ]),
+    ],
   };
 }
 
@@ -203,7 +209,6 @@ function eventValues(
     recurringEventId: event.recurringEventId,
     kind: event.kind,
     status: event.status,
-    title: event.title,
     description: event.description,
     location: event.location,
     conferenceUrl: event.conferenceUrl,
@@ -226,7 +231,7 @@ function attendeeValues(
 ): (typeof calendarEventAttendees.$inferInsert)[] {
   const rows = new Map<string, typeof calendarEventAttendees.$inferInsert>();
   for (const attendee of attendees) {
-    const normalizedEmail = normalizeAttendeeEmail(attendee.email);
+    const normalizedEmail = normalizeEmail(attendee.email);
     if (!normalizedEmail || rows.has(normalizedEmail)) continue;
     rows.set(normalizedEmail, {
       organizationId,
@@ -291,13 +296,43 @@ async function writeCalendarSync(
   );
   for (const rows of chunks(created))
     await db.insert(entities).values(
-      rows.map(([, entityId]) => ({
+      rows.map(([providerEventId, entityId]) => ({
         entityId,
         organizationId,
         entityType: "calendar_event" as const,
         accessEntityId: calendarEntityId,
+        title: eventTitle(incoming.get(providerEventId)!),
+        createdByActorEntityId: claim.ownerActorEntityId,
       })),
     );
+  // The calendar's owner adds each new event through the sync.
+  const owner = new RepositoryContext(db, {
+    organizationId,
+    actorEntityId: claim.ownerActorEntityId,
+  });
+  for (const rows of chunks(created))
+    await recordActivities(
+      owner,
+      rows.map(([, entityId]) => ({ entityId, action: "created" as const })),
+      rows.map(([, entityId]) => ({
+        entityId,
+        entityType: "calendar_event" as const,
+        accessEntityId: calendarEntityId,
+      })),
+    );
+  // An event's title lives on its entity; the provider may rename an event we already hold.
+  for (const rows of chunks([...existing]))
+    await db.execute(sql`
+      UPDATE ${entities} AS e SET title = v.title
+      FROM (VALUES ${sql.join(
+        rows.map(
+          ([providerEventId, entityId]) =>
+            sql`(${entityId}::uuid, ${eventTitle(incoming.get(providerEventId)!)})`,
+        ),
+        sql`, `,
+      )}) AS v (entity_id, title)
+      WHERE e.organization_id = ${organizationId} AND e.entity_id = v.entity_id
+        AND e.title IS DISTINCT FROM v.title`);
   const entityIds = new Map([...existing, ...created]);
 
   const values = [...incoming.values()].map((event) =>

@@ -1,3 +1,4 @@
+import { permissionLevels } from "../../access/levels.ts";
 import {
   createInterface,
   interfaceDefinition,
@@ -7,7 +8,7 @@ import {
 import { id, type ToolDefinition } from "./shared.ts";
 import { z } from "zod";
 
-const level = z.enum(["view", "comment", "edit", "owner"]);
+const level = z.enum(permissionLevels);
 const summary = z.object({
   entityId: id,
   name: z.string(),
@@ -20,6 +21,7 @@ const detail = summary.extend({
   level,
   members: z.array(z.object({ actorEntityId: id, level })),
 });
+export { detail as interfaceRecordDetail };
 
 export const interfaceTools = {
   list_interfaces: {
@@ -30,15 +32,8 @@ export const interfaceTools = {
     input: z.strictObject({}),
     output: z.object({ interfaces: z.array(summary) }),
   },
-  get_interface: {
-    title: "Read interface",
-    description:
-      "Read an interface's full definition (spec, scripts, network hosts), its version and its members. Read it before update_interface.",
-    readOnly: true,
-    input: z.strictObject({ interfaceId: id }),
-    output: detail,
-  },
   create_interface: {
+    creates: { field: "entityId", type: "interface" },
     title: "Create interface",
     description:
       "Build an interactive view over workspace data, such as a dashboard, board, tracker or form. The definition is a component spec plus optional scripts; follow the interfaces skill. The server checks the whole definition and lists every problem without saving. Reuse requestId only to retry the same input.",
@@ -48,15 +43,17 @@ export const interfaceTools = {
     output: detail,
   },
   update_interface: {
+    targets: [{ field: "interfaceId", access: "edit", type: "interface" }],
     title: "Update interface",
     description:
-      "Publish a new version of an interface. Omitted fields stay unchanged; a supplied definition replaces the whole definition, so start from get_interface. Supply expectedVersion; a stale version fails without changes.",
+      "Publish a new version of an interface. Omitted fields stay unchanged; a supplied definition replaces the whole definition, so start from get_record detail.definition. Supply expectedVersion; a stale version fails without changes.",
     readOnly: false,
     idempotent: true,
     input: updateInterface,
     output: detail,
   },
   share_interface: {
+    targets: [{ field: "interfaceId", access: "owner", type: "interface" }],
     title: "Change interface access",
     description:
       "Grant or revoke a person's access to an interface. Viewers still see only the data their own access allows. Find the person's actor ID with list_assignees, without a project; null level revokes a direct grant. The server requests owner approval.",

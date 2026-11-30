@@ -7,7 +7,7 @@ test("record lists can scroll to the last row of a long page", async ({ account,
   await Promise.all(
     Array.from({ length: 40 }, (_, index) =>
       createCrm(account, {
-        action: "createAccount",
+        action: "createCompany",
         name: `Scroll account ${String(index).padStart(2, "0")}`,
       }),
     ),
@@ -15,8 +15,8 @@ test("record lists can scroll to the last row of a long page", async ({ account,
   const user = await client(account);
   const { page } = user;
   await page.setViewportSize({ width: 1440, height: 720 });
-  await visit(user, undefined, "/crm", { section: "accounts" });
-  const table = page.getByRole("table", { name: "accounts", exact: true });
+  await visit(user, undefined, "/contacts", { section: "companies" });
+  const table = page.getByRole("table", { name: "companies", exact: true });
   await expect(table.getByRole("row")).toHaveCount(41);
   const lastContact = table.getByRole("link").last();
   const lastName = await lastContact.innerText();

@@ -21,7 +21,7 @@ export function InteractionRollup({
 }: {
   scope: QueryScope;
   entityId: string;
-  kind: "account" | "deal";
+  kind: "company" | "deal";
   onOpenRecord: OnOpenRecord;
 }) {
   const [mode, setMode] = useState<CrmTimelineMode>(kind === "deal" ? "linked" : "participants");

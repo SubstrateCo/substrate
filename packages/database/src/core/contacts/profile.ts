@@ -1,13 +1,15 @@
 import { AccessDeniedError } from "../../errors";
 import type { RepositoryContext } from "../repository-context";
 import { contactAddresses, contactUrls } from "./details.schema";
+import { contactHeader, contactHeaderOn, contactRecord } from "./record";
 import { contactIdentifiers, contacts } from "./schema";
 import { and, asc, eq } from "drizzle-orm";
 
 export async function readContactProfile(ctx: RepositoryContext, contactId: string) {
   const [profile] = await ctx.db
-    .select()
+    .select(contactRecord)
     .from(contacts)
+    .innerJoin(contactHeader, contactHeaderOn)
     .where(
       and(
         eq(contacts.organizationId, ctx.scope.organizationId),

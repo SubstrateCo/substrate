@@ -16,8 +16,8 @@ test("people interaction counts support editable comparisons and inclusive range
   for (const count of [1, 2, 3]) {
     const contact = await repo.contacts.create({ displayName: `Contact ${count}` });
     for (let index = 0; index < count; index++)
-      await repo.contactInteractions.createManual({
-        contactEntityId: contact.entityId,
+      await repo.contactInteractions.createInteraction({
+        participants: [contact.entityId],
         kind: "note",
         occurredAt: new Date("2026-11-10T12:00:00Z"),
         summary: "Follow up",
@@ -65,77 +65,69 @@ test("people interaction counts support editable comparisons and inclusive range
     );
 });
 
-test("interaction directories and profiles use readable affiliations and do not duplicate explicit links", async () => {
+test("interaction directories and profiles show workspace companies and do not duplicate explicit links", async () => {
   const owner = f.forActor(f.alice),
     member = f.forActor(f.bob);
-  const account = await owner.crm.createAccount({ name: "Northstar" });
+  const account = await owner.companies.createCompany({ name: "Northstar" });
   const contact = await owner.contacts.create({ displayName: "Maya Chen" });
-  await owner.crm.setAffiliation({
-    accountEntityId: account.entityId,
+  await owner.contacts.setAffiliation({
+    companyEntityId: account.entityId,
     contactEntityId: contact.entityId,
     title: "Founder",
     isPrimary: true,
   });
-  const interaction = await owner.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const interaction = await owner.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-10T12:00:00Z"),
     summary: "Pilot",
   });
   await owner.links.create({ entityId: interaction.entityId, otherEntityId: account.entityId });
   expect(
-    (await owner.contactInteractions.workspaceDirectory({ ...period, type: "accounts" })).items,
+    (await owner.contactInteractions.workspaceDirectory({ ...period, type: "companies" })).items,
   ).toMatchObject([{ name: "Northstar", count: 1, contacts: 1 }]);
   expect(
     (await member.contactInteractions.workspaceDirectory({ ...period, type: "people" })).items,
   ).toMatchObject([{ name: "Maya Chen", count: 1 }]);
+  // Companies are shared with every member, like contacts.
   expect(
-    (await member.contactInteractions.workspaceDirectory({ ...period, type: "accounts" })).items,
-  ).toEqual([]);
-  expect(
-    (await member.contactInteractions.workspaceProfile(contact.entityId, "person")).connections,
-  ).toEqual([]);
-  expect((await member.contactInteractions.workspaceRecord(interaction.entityId)).links).toEqual(
-    [],
-  );
-  await rejection(
-    member.contactInteractions.workspaceTimeline({ ...period, accountEntityId: account.entityId }),
-  );
-  await owner.crm.share(account.entityId, f.bob, "view");
+    (await member.contactInteractions.workspaceDirectory({ ...period, type: "companies" })).items,
+  ).toMatchObject([{ name: "Northstar", count: 1, contacts: 1 }]);
   expect(
     (await member.contactInteractions.workspaceProfile(contact.entityId, "person")).connections,
   ).toMatchObject([{ entityId: account.entityId, title: "Northstar" }]);
   expect((await member.contactInteractions.workspaceRecord(interaction.entityId)).links).toEqual([
     {
       entityId: account.entityId,
-      entityType: "account",
+      entityType: "company",
       title: "Northstar",
-      relation: "Related record",
-      projectEntityId: null,
-      contactEntityId: null,
+      relation: "related_to",
+      direction: "none",
+      archived: false,
+      location: null,
     },
   ]);
   expect(
     (
       await member.contactInteractions.workspaceTimeline({
         ...period,
-        accountEntityId: account.entityId,
+        companyEntityId: account.entityId,
       })
     ).items,
   ).toHaveLength(1);
 });
 
-test("linked interaction records retain parent IDs and link order without extra fields", async () => {
+test("linked interaction records carry their location and come newest first", async () => {
   const repo = f.forActor(f.alice);
   const contact = await repo.contacts.create({ displayName: "Buyer" });
-  const interaction = await repo.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const interaction = await repo.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "note",
     occurredAt: new Date("2026-11-10T12:00:00Z"),
     summary: "Original",
   });
-  const other = await repo.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const other = await repo.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date("2026-11-11T12:00:00Z"),
     summary: "Follow-up",
@@ -145,40 +137,40 @@ test("linked interaction records retain parent IDs and link order without extra 
   await repo.links.create({ entityId: interaction.entityId, otherEntityId: task.entityId });
   await repo.links.create({ entityId: interaction.entityId, otherEntityId: other.entityId });
   const links = (await repo.contactInteractions.workspaceRecord(interaction.entityId)).links;
-  expect(links.map((row) => row.entityId)).toEqual(
-    (await repo.links.list(interaction.entityId)).map((row) =>
-      row.sourceEntityId === interaction.entityId ? row.targetEntityId : row.sourceEntityId,
-    ),
-  );
+  // The newest link comes first.
+  expect(links.map((row) => row.entityId)).toEqual([other.entityId, task.entityId]);
   expect([...links].sort((a, b) => a.entityId.localeCompare(b.entityId))).toEqual(
     [
       {
         entityId: task.entityId,
         entityType: "task" as const,
         title: "Ship",
-        relation: "Related record",
-        projectEntityId: project.entityId,
-        contactEntityId: null,
+        relation: "related_to",
+        direction: "none" as const,
+        archived: false,
+        location: project.entityId,
       },
       {
         entityId: other.entityId,
         entityType: "contact_interaction" as const,
         title: "Follow-up",
-        relation: "Related record",
-        projectEntityId: null,
-        contactEntityId: contact.entityId,
+        relation: "related_to",
+        direction: "none" as const,
+        archived: false,
+        // An interaction is a root record: no contact holds it.
+        location: null,
       },
     ].sort((a, b) => a.entityId.localeCompare(b.entityId)),
   );
 });
 
-test("account interaction scope combines affiliations and links once and supports linked-only", async () => {
+test("company interaction scope combines affiliations and links once and supports linked-only", async () => {
   const repo = f.forActor(f.alice);
-  const account = await repo.crm.createAccount({ name: "Customer" });
+  const account = await repo.companies.createCompany({ name: "Customer" });
   const affiliated = await repo.contacts.create({ displayName: "Buyer" });
   const other = await repo.contacts.create({ displayName: "Advisor" });
-  await repo.crm.setAffiliation({
-    accountEntityId: account.entityId,
+  await repo.contacts.setAffiliation({
+    companyEntityId: account.entityId,
     contactEntityId: affiliated.entityId,
     title: "Buyer",
     isPrimary: true,
@@ -191,8 +183,8 @@ test("account interaction scope combines affiliations and links once and support
     other.entityId,
   ]) {
     records.push(
-      await repo.contactInteractions.createManual({
-        contactEntityId,
+      await repo.contactInteractions.createInteraction({
+        participants: [contactEntityId],
         kind: "note",
         occurredAt: new Date("2026-11-10T12:00:00Z"),
         summary: "Context",
@@ -205,7 +197,7 @@ test("account interaction scope combines affiliations and links once and support
     .slice(0, 3)
     .map((row) => row.entityId)
     .sort();
-  const input = { ...period, accountEntityId: account.entityId };
+  const input = { ...period, companyEntityId: account.entityId };
   expect(
     (await repo.contactInteractions.workspaceTimeline(input)).items
       .map((row) => row.entityId)
@@ -229,7 +221,7 @@ test("account interaction scope combines affiliations and links once and support
       .sort(),
   ).toEqual(linked);
   expect(
-    (await repo.contactInteractions.workspaceDirectory({ ...period, type: "accounts" })).items,
+    (await repo.contactInteractions.workspaceDirectory({ ...period, type: "companies" })).items,
   ).toMatchObject([{ entityId: account.entityId, count: 3, contacts: 2 }]);
 });
 
@@ -237,8 +229,8 @@ test("all-time timeline and repeat directory include older records but profile I
   const repo = f.forActor(f.bob);
   const contact = await repo.contacts.create({ displayName: "Alex" });
   for (const occurredAt of ["2026-10-01T12:00:00Z", "2026-11-10T12:00:00Z"])
-    await repo.contactInteractions.createManual({
-      contactEntityId: contact.entityId,
+    await repo.contactInteractions.createInteraction({
+      participants: [contact.entityId],
       kind: "note",
       occurredAt: new Date(occurredAt),
       summary: "Context",
@@ -271,7 +263,7 @@ test("all-time timeline and repeat directory include older records but profile I
       })
     ).items,
   ).toHaveLength(2);
-  await rejection(repo.contactInteractions.workspaceProfile(contact.entityId, "account"));
+  await rejection(repo.contactInteractions.workspaceProfile(contact.entityId, "company"));
   await rejection(
     f.forActor(f.outsider, f.orgB).contactInteractions.workspaceProfile(contact.entityId, "person"),
   );
@@ -281,8 +273,8 @@ test("published interactions are counted and filtered by their origin", async ()
   const { repos, reply } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Maya Chen" });
   const occurredAt = "2026-11-12T12:00:00.000Z";
-  const manual = await repos.contactInteractions.createManual({
-    contactEntityId: contact.entityId,
+  const manual = await repos.contactInteractions.createInteraction({
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date(occurredAt),
     summary: "Manual call",
@@ -290,7 +282,7 @@ test("published interactions are counted and filtered by their origin", async ()
   const published = await (
     await f.forSession("alice")
   ).contactInteractions.publishInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "message",
     summary: "Published summary",
     occurredAt,
@@ -313,8 +305,8 @@ test("directory pagination has a stable tie break and filters before paging", as
   const repo = f.forActor(f.bob);
   for (const displayName of ["Alice", "Maya", "Zoe"]) {
     const contact = await repo.contacts.create({ displayName });
-    await repo.contactInteractions.createManual({
-      contactEntityId: contact.entityId,
+    await repo.contactInteractions.createInteraction({
+      participants: [contact.entityId],
       kind: "note",
       occurredAt: new Date("2026-11-10T12:00:00Z"),
       summary: "Context",

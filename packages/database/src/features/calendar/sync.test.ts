@@ -22,7 +22,7 @@ import { receivesChange } from "../../testing/realtime";
 import { rejection } from "../../testing/rejection";
 import { claimCalendarSync, commitCalendarSync, failCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, getTableColumns } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -35,8 +35,9 @@ async function calendarRow(entityId: string) {
 
 async function eventRows(calendarEntityId: string) {
   return f.db
-    .select()
+    .select({ ...getTableColumns(calendarEvents), title: entities.title })
     .from(calendarEvents)
+    .innerJoin(entities, eq(entities.entityId, calendarEvents.entityId))
     .where(eq(calendarEvents.calendarEntityId, calendarEntityId))
     .orderBy(calendarEvents.providerEventId);
 }
@@ -55,7 +56,14 @@ test("a claim leases one due calendar until the lease expires", async () => {
     syncCursor: null,
   });
   expect(hints).toEqual([
-    { audience: realtimeKeys.entity(f.orgA, calendar.entityId), domain: "context" },
+    {
+      audience: realtimeKeys.entity(f.orgA, calendar.entityId),
+      domain: "records",
+      entityId: calendar.entityId,
+      entityType: "calendar",
+      location: null,
+      aspects: ["detail"],
+    },
   ]);
   const alice = await f.forSession("alice", f.orgA);
   const [account] = (await alice.calendar.settings()).accounts;
@@ -177,7 +185,14 @@ test("a commit stores events and the cursor, clears the lease, and hints only th
   ]);
 
   const audience = realtimeKeys.entity(f.orgA, calendar.entityId);
-  expect(committed.hints).toEqual([{ audience, domain: "context" }]);
+  expect(committed.hints).toContainEqual({
+    audience,
+    domain: "records",
+    entityId: calendar.entityId,
+    entityType: "calendar",
+    location: null,
+    aspects: ["detail"],
+  });
   await f.verifyEmails();
   expect(await receivesChange(f.db, { userId: "alice", organizationId: f.orgA }, audience)).toBe(
     true,

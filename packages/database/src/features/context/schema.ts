@@ -1,7 +1,8 @@
 import type { ContextEntityType } from "@substrate/contracts/context/input";
 
 import { actors } from "../../core/actors/schema";
-import { entities, entityType } from "../../core/entities/schema";
+import { entities } from "../../core/entities/schema";
+import { entityType } from "../../core/entities/type";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 

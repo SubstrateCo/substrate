@@ -6,7 +6,8 @@ export function ConversationKindIcon({
   private: locked,
   ...props
 }: ConversationVisibility & LucideProps) {
-  if (kind === "dm") return <MessageCircle aria-hidden="true" {...props} />;
+  if (kind === "dm" || kind === "discussion")
+    return <MessageCircle aria-hidden="true" {...props} />;
   if (kind === "agent_dm") return <Bot aria-hidden="true" {...props} />;
   if (kind === "group") return <Users aria-hidden="true" {...props} />;
   return locked ? (

@@ -23,7 +23,10 @@ export const crmQueries = {
     queryOptions({
       queryKey: [...queryKeys.detail(scope, "crm", entityId), "record-links"],
       queryFn: ({ signal }) =>
-        recordRequests.recordLinks({ organizationId: scope.organizationId, entityId }, { signal }),
+        recordRequests.related(
+          { organizationId: scope.organizationId, entityId, group: "links" },
+          { signal },
+        ),
       retry: false,
     }),
   linkTargets: (scope: QueryScope, search: string) =>

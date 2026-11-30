@@ -21,8 +21,7 @@ export function ReferencePicker({
   onPick: (option: ReferenceOption) => void;
 }) {
   const apps = useMessagingApps(organizationId);
-  const tasks = apps.enabled("tasks");
-  const tabs = referenceTabs(query.trigger, tasks);
+  const tabs = referenceTabs(query.trigger, apps.entityEnabled);
   const [choice, setChoice] = useState<{ prefix: ReferenceTab; tab: ReferenceTab }>({
     prefix: query.kind,
     tab: query.kind,
@@ -34,7 +33,7 @@ export function ReferencePicker({
     conversationId,
     query: query.query,
     tab,
-    tasks,
+    entityEnabled: apps.entityEnabled,
     enabled: apps.ready,
   });
   return (

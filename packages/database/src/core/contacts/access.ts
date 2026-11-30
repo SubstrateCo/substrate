@@ -1,39 +1,25 @@
 import { AccessDeniedError } from "../../errors";
 import { permissionActorEntityId } from "../actors/access";
 import { actors } from "../actors/schema";
-import { entities } from "../entities/schema";
 import { organizationAdminCondition } from "../permissions/visibility";
-import type { AuthorizedAccess, RepositoryContext } from "../repository-context";
+import type { RepositoryContext } from "../repository-context";
 import { contactInteractions } from "./interactions/interactions.schema";
-import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
 
+/** An interaction the actor can edit. Interactions are shared with every member. */
 export async function requireInteraction(ctx: RepositoryContext, id: string) {
   const access = await ctx.requireAccess(id, "edit", { type: "contact_interaction" });
-  const contact = alias(entities, "interaction_contact");
-  const [row] = await ctx.db
-    .select({ interaction: contactInteractions, contact })
+  const [interaction] = await ctx.db
+    .select()
     .from(contactInteractions)
-    .innerJoin(
-      contact,
-      and(
-        eq(contact.organizationId, contactInteractions.organizationId),
-        eq(contact.entityId, contactInteractions.contactEntityId),
-        isNull(contact.deletedAt),
-      ),
-    )
     .where(
       and(
         eq(contactInteractions.organizationId, ctx.scope.organizationId),
         eq(contactInteractions.entityId, id),
       ),
     );
-  if (!row) throw new AccessDeniedError();
-  return {
-    interaction: row.interaction,
-    // SAFETY: the interaction uses its contact's container, so the contact has the same level.
-    contact: { entity: row.contact, level: access.level } as AuthorizedAccess<"edit">,
-  };
+  if (!interaction) throw new AccessDeniedError();
+  return { interaction, access };
 }
 
 export function deletableAuthorCondition(ctx: RepositoryContext, authorEntityId: SQLWrapper) {

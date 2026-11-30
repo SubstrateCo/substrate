@@ -9,7 +9,8 @@ import type {
 
 import { actors } from "../../core/actors/schema";
 import { account } from "../../core/authentication/schema";
-import { entities, entityType } from "../../core/entities/schema";
+import { entities } from "../../core/entities/schema";
+import { entityType } from "../../core/entities/type";
 import { idColumn } from "../../core/ids";
 import { sql } from "drizzle-orm";
 import {
@@ -39,7 +40,6 @@ export const calendars = pgTable(
       onDelete: "set null",
     }),
     providerCalendarId: text("provider_calendar_id").notNull(),
-    name: text("name").notNull(),
     color: text("color"),
     timeZone: text("time_zone"),
     isPrimary: boolean("is_primary").default(false).notNull(),
@@ -72,7 +72,6 @@ export const calendars = pgTable(
       table.providerCalendarId,
     ),
     check("calendars_type_check", sql`${table.entityType}::text = 'calendar'`),
-    check("calendars_name_check", sql`length(trim(${table.name})) BETWEEN 1 AND 500`),
     check(
       "calendars_lease_check",
       sql`(${table.syncLeaseToken} IS NULL) = (${table.syncLeaseExpiresAt} IS NULL)`,
@@ -95,7 +94,6 @@ export const calendarEvents = pgTable(
     recurringEventId: text("recurring_event_id"),
     kind: text("kind").$type<CalendarEventKind>().notNull(),
     status: text("status").$type<CalendarEventStatus>().notNull(),
-    title: text("title").default("").notNull(),
     description: text("description"),
     location: text("location"),
     conferenceUrl: text("conference_url"),

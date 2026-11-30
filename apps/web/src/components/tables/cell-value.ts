@@ -1,11 +1,34 @@
-import type { CellValue, TableColumn } from "@substrate/contracts/tables/input";
+import { recordTypes } from "@substrate/contracts/records";
+import {
+  cellReferences,
+  writtenCellValue,
+  type CellValue,
+  type ReadCellValue,
+  type RecordReference,
+  type TableColumn,
+} from "@substrate/contracts/tables/input";
 
 import type { TableActor } from "./types";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 
+/** A reference's label. A record the reader cannot open shows its type, never its name. */
+export function referenceLabel(reference: RecordReference) {
+  return reference.title ?? `${recordTypes[reference.entityType].label} you can't open`;
+}
+
 export function cellText(
   column: TableColumn,
+  value: ReadCellValue | undefined,
+  actors: TableActor[],
+): string {
+  if (column.type === "record")
+    return cellReferences(value).map(referenceLabel).join(", ") || "Not set";
+  return storedCellText(column, writtenCellValue(value), actors);
+}
+
+function storedCellText(
+  column: Exclude<TableColumn, { type: "record" }>,
   value: CellValue | undefined,
   actors: TableActor[],
 ): string {
@@ -32,6 +55,7 @@ export function cellText(
             })
             .join(", ") || "Not set"
         : "Not set";
+
     case "select":
       return column.options.find((option) => option.id === value)?.name ?? "Not set";
     case "multi_select":

@@ -1,3 +1,4 @@
+import { entityTypes, type EntityType } from "../records/registry.ts";
 import type { RealtimeMethods } from "./ipc.ts";
 import { z } from "zod";
 
@@ -26,6 +27,7 @@ export const realtimeDomain = z.enum([
   "messaging",
   "tasks",
   "context",
+  "records",
   "notifications",
   "notification-preferences",
   "access",
@@ -44,6 +46,20 @@ export const realtimeScope = z.enum([...messagingScopes, ...agentWorkScopes]);
 export type RealtimeScope = z.infer<typeof realtimeScope>;
 
 export const realtimeTaskLimit = 50;
+export const recordAspects = [
+  "detail",
+  "activity",
+  "related",
+  "discussion",
+  "attachments",
+] as const;
+export type RecordAspect = (typeof recordAspects)[number];
+export interface RecordDetail {
+  entityType: EntityType;
+  entityId: string;
+  location: string | null;
+  aspects: RecordAspect[];
+}
 
 export const realtimeDetail = {
   scope: realtimeScope.optional(),
@@ -51,6 +67,10 @@ export const realtimeDetail = {
   threadId: identifier.nullable().optional(),
   projectId: identifier.optional(),
   taskIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
+  entityType: z.enum(entityTypes).optional(),
+  entityId: identifier.optional(),
+  location: identifier.nullable().optional(),
+  aspects: z.array(z.enum(recordAspects)).min(1).max(recordAspects.length).optional(),
 };
 
 interface MessagingDetail {
@@ -74,9 +94,10 @@ export type RealtimeHint =
   | (Audience & { domain: "messaging" } & MessagingDetail)
   | (Audience & { domain: "tasks"; scope?: never } & WorkDetail)
   | (Audience & { domain: "context"; scope?: never; messageId?: string } & WorkDetail)
+  | (Audience & { domain: "records"; scope?: never } & RecordDetail)
   | (Audience & { domain: "agent-work"; scope?: (typeof agentWorkScopes)[number] })
   | (Audience & {
-      domain: Exclude<RealtimeDomain, "messaging" | "tasks" | "context" | "agent-work">;
+      domain: Exclude<RealtimeDomain, "messaging" | "tasks" | "context" | "agent-work" | "records">;
       scope?: never;
     });
 
@@ -93,6 +114,25 @@ export const realtimeEvent = z.discriminatedUnion("type", [
   }),
 ]);
 export type RealtimeEvent = z.infer<typeof realtimeEvent>;
+
+/** A record hint is scoped to the record, never to an app or an assumed project. */
+export function recordHint(
+  organizationId: string,
+  record: { entityId: string; entityType: EntityType; accessEntityId?: string },
+  aspects: RecordAspect[],
+): Extract<RealtimeHint, { domain: "records" }> {
+  return {
+    audience: realtimeKeys.entity(organizationId, record.entityId),
+    domain: "records",
+    entityId: record.entityId,
+    entityType: record.entityType,
+    location:
+      record.accessEntityId && record.accessEntityId !== record.entityId
+        ? record.accessEntityId
+        : null,
+    aspects,
+  };
+}
 export type RealtimeStatus = "connecting" | "connected" | "disconnected" | "forbidden";
 export type RealtimeUpdate = RealtimeEvent | { type: "status"; status: RealtimeStatus };
 

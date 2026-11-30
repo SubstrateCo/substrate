@@ -1,8 +1,8 @@
 import { taskChanges } from "./changes";
-import type { tasks } from "./tasks.schema";
+import type { TaskRow } from "./record";
 import { expect, test } from "bun:test";
 
-const task: typeof tasks.$inferSelect = {
+const task: TaskRow = {
   organizationId: "org",
   entityId: "task",
   entityType: "task",
@@ -27,12 +27,12 @@ test("each changed field records one activity entry, in a fixed order", () => {
       status: "in_progress",
     }),
   ).toEqual([
-    "Status changed",
-    "Assignee changed",
-    "Title changed",
-    "Description changed",
-    "Priority changed",
-    "Due date changed",
+    "status_changed",
+    "assignee_changed",
+    "title_changed",
+    "description_changed",
+    "priority_changed",
+    "due_date_changed",
   ]);
 });
 
@@ -43,5 +43,5 @@ test("unchanged, omitted and whitespace-only title edits record nothing", () => 
   ).toEqual([]);
   expect(
     taskChanges({ ...task, assigneeActorEntityId: "bob" }, { assigneeActorEntityId: null }),
-  ).toEqual(["Assignee changed"]);
+  ).toEqual(["assignee_changed"]);
 });

@@ -40,7 +40,7 @@ async function sampleInteractions(actor: Actor) {
     const duration = { meeting: 30, call: 15, email: 0, message: 0, note: 0, other: 0 }[kind];
     return {
       action: "createInteraction" as const,
-      contactEntityId: contacts[i % contacts.length]!.entityId,
+      participants: [contacts[i % contacts.length]!.entityId],
       kind,
       occurredAt: occurredAt.toISOString(),
       endedAt: duration ? new Date(+occurredAt + duration * 60000).toISOString() : null,
@@ -104,7 +104,7 @@ test("source calendar and editable people interaction counts filter real records
       account,
       Array.from({ length: count }, () => ({
         action: "createInteraction",
-        contactEntityId: contact.entityId,
+        participants: [contact.entityId],
         kind: "note",
         occurredAt: new Date().toISOString(),
         summary: "Discussed the rollout plan.",
@@ -374,7 +374,7 @@ test("dashboard selects today, browses day-specific pages, and handles empty day
     [51, 2, 1].flatMap((count, offset) =>
       Array.from({ length: count }, (_, i) => ({
         action: "createInteraction" as const,
-        contactEntityId: contact.entityId,
+        participants: [contact.entityId],
         kind: "message",
         occurredAt: timestamps[offset]!,
         summary: `${["Today", "Yesterday", "Earlier"][offset]} interaction ${i + 1}`,
@@ -498,7 +498,7 @@ test("day table cells keep their content inside their columns", async ({ account
     account,
     kinds.map((kind, i) => ({
       action: "createInteraction" as const,
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind,
       occurredAt: new Date(+yesterday + i * 1000).toISOString(),
       summary: summaries[kind],
@@ -559,11 +559,11 @@ test("create interactions, browse directories and profiles, and inspect source c
     action: "createContact",
     displayName: "Morgan Stone",
   });
-  const customer = await createCrm(account, { action: "createAccount", name: "Northstar Labs" });
+  const customer = await createCrm(account, { action: "createCompany", name: "Northstar Labs" });
   await createCrm(account, {
     action: "setAffiliation",
     contactEntityId: contact.entityId,
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
     title: "Founder",
     isPrimary: true,
   });
@@ -578,6 +578,13 @@ test("create interactions, browse directories and profiles, and inspect source c
   ).toBeDisabled();
   await dialog.getByRole("combobox", { name: "Contact", exact: true }).click();
   await page.getByRole("option", { name: "Morgan Stone", exact: true }).click();
+  // The chosen contact is a participant, and another one can be added.
+  await expect(
+    dialog
+      .getByRole("list", { name: "Participants", exact: true })
+      .getByRole("button", { name: "Remove Morgan Stone", exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Add contact", exact: true })).toBeVisible();
   const date = new Date();
   const localDay = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   await dialog.getByLabel("Occurred at", { exact: true }).fill(`${localDay}T10:00`);
@@ -625,7 +632,7 @@ test("create interactions, browse directories and profiles, and inspect source c
       .getByRole("region", { name: "Relationship map", exact: true })
       .getByRole("link", { name: "Northstar Labs", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Organizations", exact: true }).click();
+  await page.getByRole("link", { name: "Companies", exact: true }).click();
   await page
     .getByRole("table", { name: "Organization directory", exact: true })
     .getByRole("link", { name: "Northstar Labs", exact: true })
@@ -706,18 +713,18 @@ test("people and organization tables paginate and reset after filtering", async 
           displayName: `Person ${suffix}`,
         });
         const customer = await createCrm(account, {
-          action: "createAccount",
+          action: "createCompany",
           name: `Company ${suffix}`,
         });
         await createCrm(account, {
           action: "setAffiliation",
           contactEntityId: contact.entityId,
-          accountEntityId: customer.entityId,
+          companyEntityId: customer.entityId,
           title: "Founder",
         });
         await createCrm(account, {
           action: "createInteraction",
-          contactEntityId: contact.entityId,
+          participants: [contact.entityId],
           kind: "note",
           occurredAt: new Date(+now + i).toISOString(),
           summary: "Introduced the workspace.",
@@ -729,9 +736,9 @@ test("people and organization tables paginate and reset after filtering", async 
     { page } = user;
   await page.emulateMedia({ colorScheme: "dark" });
   await visit(user, undefined, "/interactions", { section: "people", days: "all" });
-  for (const type of ["people", "accounts"] as const) {
-    if (type === "accounts")
-      await page.getByRole("link", { name: "Organizations", exact: true }).click();
+  for (const type of ["people", "companies"] as const) {
+    if (type === "companies")
+      await page.getByRole("link", { name: "Companies", exact: true }).click();
     await page.getByRole("button", { name: /^Sort: / }).click();
     await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
     const table = page.getByRole("table", {

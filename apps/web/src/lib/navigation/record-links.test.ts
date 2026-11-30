@@ -1,54 +1,93 @@
+import type { ContextTargetType } from "@substrate/contracts/context/input";
+
 import {
   calendarLink,
   contactLink,
   interactionLink,
-  linkedWorkLink,
+  interfaceLink,
   messageLink,
+  recordLink,
+  tableLink,
+  taskLink,
   workLink,
 } from "./record-links";
 import { expect, test } from "bun:test";
-test("linked work opens a task in its project and a project by itself", () => {
-  const project = { projectEntityId: "project", entityId: "project" };
-  expect(linkedWorkLink("team", { ...project, entityType: "task", entityId: "task" })).toEqual(
-    workLink("team", "project", "task"),
-  );
-  expect(linkedWorkLink("team", { ...project, entityType: "project" })).toEqual(
+
+test("temporary records open the exact record over the current app and preserve its state", () => {
+  const kinds: ContextTargetType[] = [
+    "task",
+    "company",
+    "contact",
+    "deal",
+    "contact_interaction",
+    "calendar_event",
+    "table_row",
+  ];
+  for (const entityType of kinds) {
+    const link = recordLink("team", { entityType, entityId: "record", location: "parent" });
+    expect(link.to).toBe(".");
+    // oxlint-disable-next-line deslop/no-runtime-typeof -- Narrow the router's search union so the test can verify our state-preserving reducer.
+    if (typeof link.search !== "function") throw new Error("Expected an overlay search reducer");
+    expect(
+      link.search({
+        workspaceId: "team",
+        projectId: "project",
+        taskId: "underlying-task",
+        contactId: "old-contact",
+        interactionId: "old-interaction",
+      }),
+    ).toMatchObject({
+      workspaceId: "team",
+      projectId: "project",
+      taskId: "underlying-task",
+      record: "record",
+      contactId: undefined,
+      interactionId: undefined,
+    });
+  }
+});
+
+test("containers still open their own app", () => {
+  expect(recordLink("team", { entityType: "project", entityId: "project" })).toEqual(
     workLink("team", "project"),
   );
+  expect(recordLink("team", { entityType: "table", entityId: "table" })).toEqual(
+    tableLink("team", "table"),
+  );
+  expect(recordLink("team", { entityType: "interface", entityId: "ui" })).toEqual(
+    interfaceLink("team", "ui"),
+  );
 });
-test("links preserve workspace and exact task or message targets", () => {
+
+test("app deep links preserve their original workspace and exact targets", () => {
   expect(workLink("team", "project", "task")).toEqual({
     to: "/tasks",
     search: { workspaceId: "team", projectId: "project", taskId: "task" },
+  });
+  expect(taskLink("team", "task").search).toEqual({ workspaceId: "team", taskId: "task" });
+  expect(contactLink("team", "maya").search).toMatchObject({
+    workspaceId: "team",
+    recordId: "maya",
+  });
+  expect(interactionLink("team", "call").search).toEqual({ workspaceId: "team", recordId: "call" });
+  expect(calendarLink("team", "meeting", "2026-09-28").search).toEqual({
+    workspaceId: "team",
+    eventId: "meeting",
+    date: "2026-09-28",
+  });
+  expect(tableLink("team", "table", "row").search).toEqual({
+    workspaceId: "team",
+    tableId: "table",
+    rowId: "row",
   });
   expect(messageLink("team", "conversation", "reply")).toEqual({
     to: "/messages",
     search: { workspaceId: "team", conversationId: "conversation", messageId: "reply" },
   });
 });
-test("a conversation opened from a CRM record keeps that record", () => {
+
+test("a conversation opened from a CRM record keeps that source", () => {
   expect(
     messageLink("team", "conversation", undefined, { type: "deal", entityId: "renewal" }).search,
   ).toMatchObject({ conversationId: "conversation", sourceType: "deal", sourceId: "renewal" });
-});
-test("a linked person, or an interaction with its person, opens the contact", () => {
-  const none = { projectEntityId: null };
-  expect(linkedWorkLink("team", { ...none, entityType: "contact", entityId: "maya" })).toEqual(
-    contactLink("team", "maya"),
-  );
-  const call = { ...none, entityType: "contact_interaction" as const, entityId: "call" };
-  expect(linkedWorkLink("team", { ...call, contactEntityId: "maya" })).toEqual(
-    contactLink("team", "maya"),
-  );
-  expect(linkedWorkLink("team", call)).toEqual(interactionLink("team", "call"));
-});
-test("a linked meeting opens in the calendar, on its day when known", () => {
-  const meeting = { projectEntityId: null, entityType: "calendar_event" as const, entityId: "m" };
-  expect(linkedWorkLink("team", { ...meeting, date: "2026-09-28" })).toEqual(
-    calendarLink("team", "m", "2026-09-28"),
-  );
-  expect(linkedWorkLink("team", meeting)).toEqual({
-    to: "/calendar",
-    search: { workspaceId: "team", eventId: "m", date: undefined },
-  });
 });

@@ -266,7 +266,7 @@ test("a task proposal's receipt names the task's project", async () => {
   const [task] = await f.db.select().from(tasks).where(eq(tasks.projectEntityId, project.entityId));
   expect(outcome).toMatchObject({
     status: "executed",
-    receipt: { kind: "task", id: task!.entityId, projectId: project.entityId },
+    receipt: { kind: "record", entityType: "task", entityId: task!.entityId },
   });
 });
 
@@ -497,8 +497,10 @@ test("an approval fails when the target changes after its last check, before its
   } finally {
     spy.mockRestore();
   }
-  const [row] = await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId));
-  expect(row).toMatchObject({ title: "Draft", priority: "high" });
+  expect(await f.forActor(f.alice).tasks.get(task.entityId)).toMatchObject({
+    title: "Draft",
+    priority: "high",
+  });
 });
 
 test("a request in a conversation the owner left shows no name or ID", async () => {

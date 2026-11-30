@@ -1,9 +1,11 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { ConversationPane } from "../conversations/conversation-pane";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -94,7 +96,7 @@ export function MessagingWorkspace({
   const resource = resourceState(conversations);
   const visibleConversations = resource.data ?? [];
   const sidebarConversations = visibleConversations
-    .filter((conversation) => conversation.joined && !conversation.task)
+    .filter((conversation) => conversation.joined && conversation.kind !== "discussion")
     .map((conversation) => {
       const row = !unread.error
         ? unread.data?.find((item) => item.conversationId === conversation.id)
@@ -122,7 +124,7 @@ export function MessagingWorkspace({
         resetScroll: false,
       });
   }, [conversationId, navigate, selectedId]);
-  // Only a sidebar conversation is reopened, so a linked task discussion is not remembered.
+  // Only a sidebar conversation is reopened, so a linked record discussion is not remembered.
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
   useEffect(() => {
@@ -200,7 +202,7 @@ function WorkspaceSelection({
   sheet?: boolean;
   missing: boolean;
   loading: boolean;
-  onCreate: (kind: Conversation["kind"]) => void;
+  onCreate: (kind: StartableConversationKind) => void;
 }) {
   if (selected) {
     const pane = (
@@ -213,8 +215,12 @@ function WorkspaceSelection({
         sheet={sheet}
       />
     );
-    if (selected.task) return <AppAvailability app="tasks">{pane}</AppAvailability>;
-    return pane;
+    // A record discussion needs the apps of its record.
+    const apps = selected.subject ? recordTypes[selected.subject.entityType].apps : [];
+    return apps.reduce<ReactNode>(
+      (content, app) => <AppAvailability app={app}>{content}</AppAvailability>,
+      pane,
+    );
   }
   if (missing)
     return (

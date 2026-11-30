@@ -10,6 +10,22 @@ import { callerOf, type TurnSpec } from "./turns";
 type Fixture = ReturnType<typeof setupDatabase>;
 type AgentFixture = Awaited<ReturnType<typeof agentWorkFixture>>;
 
+type RecordDetails = {
+  [Type in McpOutput<"get_record">["type"]]: Extract<
+    McpOutput<"get_record">,
+    { type: Type }
+  >["detail"];
+};
+/** Narrow a generic read while checking that the server resolved the expected record kind. */
+export function detail<Type extends keyof RecordDetails>(
+  type: Type,
+  record: McpOutput<"get_record">,
+): RecordDetails[Type] {
+  if (record.type !== type) throw new Error(`Expected ${type}, received ${record.type}`);
+  // SAFETY: the discriminant was checked above; execution parsed this type's detail schema.
+  return record.detail as RecordDetails[Type];
+}
+
 function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
   const execute = async (
     tool: ServerToolName,

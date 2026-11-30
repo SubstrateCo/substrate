@@ -1,10 +1,7 @@
-import { AccountDetail } from "./account-detail";
 import { DealDetail } from "./deals/deal-detail";
 import { PageSheet } from "@/components/layout/page-sheet";
 
-export type CrmSheetRecord = { kind: "deal" | "account"; entityId: string };
-
-const labels = { deal: "Deal", account: "Account" } as const;
+export type CrmSheetRecord = { kind: "deal"; entityId: string };
 
 export function CrmRecordSheet({
   record,
@@ -16,15 +13,12 @@ export function CrmRecordSheet({
   return (
     <PageSheet
       open={!!record}
-      label={labels[record?.kind ?? "deal"]}
+      label="Deal"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      {record?.kind === "deal" && <DealDetail key={record.entityId} entityId={record.entityId} />}
-      {record?.kind === "account" && (
-        <AccountDetail key={record.entityId} entityId={record.entityId} />
-      )}
+      {record && <DealDetail key={record.entityId} entityId={record.entityId} />}
     </PageSheet>
   );
 }

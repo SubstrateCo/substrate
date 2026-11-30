@@ -20,8 +20,8 @@ import { type OnOpenConversation, type OnOpenRecord } from "@/features/records/t
 import { DetailHeader } from "@/features/records/ui/layout";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";
 import { ConfirmSheet } from "@/features/records/ui/sheet";
-import { ErrorState, LoadingRows, MutationError, Notice } from "@/features/records/ui/states";
-import { Archive, Link2, MessagesSquare } from "lucide-react-native";
+import { ErrorState, LoadingRows, MutationError } from "@/features/records/ui/states";
+import { Link2, MessagesSquare } from "lucide-react-native";
 
 export function InteractionDetailView({
   organizationId,
@@ -66,16 +66,17 @@ export function InteractionDetailView({
       </View>
     );
 
-  const { interaction, level, archived, links, source } = query.data;
+  const { interaction, level, links, source } = query.data;
   const calendarLinks = links.filter((link) => link.entityType === "calendar_event");
-  const editable = entityCapabilities({ level, archived }).canEdit;
+  const editable = entityCapabilities({ level, archived: false }).canEdit;
+  const names = interaction.participants.map((participant) => participant.name).join(", ");
   const duration = durationLabel(interaction.occurredAt, interaction.endedAt);
   const kind = interactionKindLabels[interaction.kind];
 
   return (
     <View className="flex-1 bg-surface" testID="interaction-detail">
       <DetailHeader
-        kind={`${kind} · ${interaction.contactName}`}
+        kind={names ? `${kind} · ${names}` : kind}
         title={interaction.summary.split("\n")[0] ?? kind}
         icon={interactionIcons[interaction.kind]}
         onClose={onClose}
@@ -87,9 +88,6 @@ export function InteractionDetailView({
             : []),
         ]}
       />
-      {archived ? (
-        <Notice icon={Archive}>This contact is archived. Restore it to change interactions.</Notice>
-      ) : null}
       <ScrollView
         refreshControl={
           <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
@@ -101,11 +99,14 @@ export function InteractionDetailView({
           </View>
         ) : null}
         <View className="mt-2 border-t border-border">
-          <Property
-            label="Contact"
-            value={interaction.contactName}
-            onPress={() => onOpenRecord({ kind: "contact", id: interaction.contactEntityId })}
-          />
+          {interaction.participants.map((participant) => (
+            <Property
+              key={participant.contactEntityId}
+              label={participant.role === "organizer" ? "Organizer" : "Contact"}
+              value={participant.name}
+              onPress={() => onOpenRecord({ kind: "contact", id: participant.contactEntityId })}
+            />
+          ))}
           <Property label="Type" value={kind} />
           <Property label="When" value={formatDateTime(interaction.occurredAt)} />
           {duration ? <Property label="Duration" value={duration} /> : null}

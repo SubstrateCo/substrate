@@ -11,34 +11,51 @@ export function workLink(organizationId: string, projectEntityId: string, taskEn
     search: { workspaceId: organizationId, projectId: projectEntityId, taskId: taskEntityId },
   });
 }
-export function linkedWorkLink(
-  organizationId: string,
-  link: {
-    projectEntityId: string | null;
-    contactEntityId?: string | null;
-    entityType: ContextTargetType;
-    entityId: string;
-    date?: string;
-  },
-) {
-  if (link.entityType === "account") return crmLink(organizationId, "accounts", link.entityId);
-  if (link.entityType === "table") return tableLink(organizationId, link.entityId);
-  if (link.entityType === "table_row") return tableLink(organizationId, undefined, link.entityId);
-  if (link.entityType === "deal") return crmLink(organizationId, "deals", link.entityId);
-  if (link.entityType === "contact") return contactLink(organizationId, link.entityId);
-  if (link.entityType === "contact_interaction")
-    return link.contactEntityId
-      ? contactLink(organizationId, link.contactEntityId)
-      : interactionLink(organizationId, link.entityId);
-  if (link.entityType === "calendar_event")
-    return calendarLink(organizationId, link.entityId, link.date);
-  return workLink(
-    organizationId,
-    link.projectEntityId ?? link.entityId,
-    link.entityType === "task" ? link.entityId : undefined,
-  );
+/**
+ * A record to open. `location` is the container of a child record, such as a task's project or a
+ * row's table, when the caller knows it. `date` is a calendar event's day.
+ */
+export type RecordTarget = {
+  entityType: ContextTargetType;
+  entityId: string;
+  location?: string | null;
+  date?: string;
+};
+
+const recordLinks = {
+  task: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  project: (organizationId, { entityId }) => workLink(organizationId, entityId),
+  contact: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  contact_interaction: (organizationId, { entityId }) =>
+    recordOverlayLink(organizationId, entityId),
+  company: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  deal: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  table: (organizationId, { entityId }) => tableLink(organizationId, entityId),
+  table_row: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  calendar_event: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  interface: (organizationId, { entityId }) => interfaceLink(organizationId, entityId),
+} satisfies Record<ContextTargetType, (organizationId: string, record: RecordTarget) => RecordLink>;
+
+/** The page that opens a record of any context type. */
+export function recordLink(organizationId: string, record: RecordTarget): RecordLink {
+  return recordLinks[record.entityType](organizationId, record);
 }
-export type MessageSource = { type: "deal" | "account" | "contact"; entityId: string };
+
+/** Open a temporary record without losing the current app's location or filters. */
+export function recordOverlayLink(organizationId: string, entityId: string) {
+  return linkOptions({
+    to: ".",
+    search: (previous) => ({
+      ...previous,
+      workspaceId: organizationId,
+      record: entityId,
+      contactId: undefined,
+      interactionId: undefined,
+    }),
+    resetScroll: false,
+  });
+}
+export type MessageSource = { type: "deal" | "company" | "contact"; entityId: string };
 
 export function messageLink(
   organizationId: string,
@@ -98,12 +115,14 @@ export function calendarSettingsLink(organizationId: string) {
 }
 
 export type RecordLink =
+  | ReturnType<typeof recordOverlayLink>
   | ReturnType<typeof tableLink>
   | ReturnType<typeof interfaceLink>
   | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
   | ReturnType<typeof crmLink>
   | ReturnType<typeof contactLink>
+  | ReturnType<typeof companyLink>
   | ReturnType<typeof workLink>
   | ReturnType<typeof messageLink>
   | ReturnType<typeof agentLink>
@@ -126,16 +145,27 @@ export function taskLink(organizationId: string, taskId: string) {
   return linkOptions({ to: "/tasks", search: { workspaceId: organizationId, taskId } });
 }
 
-export function crmLink(organizationId: string, section: "accounts" | "deals", recordId?: string) {
+export function crmLink(organizationId: string, section: "deals", recordId?: string) {
   return linkOptions({ to: "/crm", search: { workspaceId: organizationId, section, recordId } });
 }
 
 export function contactLink(organizationId: string, recordId?: string) {
-  return linkOptions({ to: "/contacts", search: { workspaceId: organizationId, recordId } });
+  return linkOptions({
+    to: "/contacts",
+    search: { workspaceId: organizationId, section: "people", recordId },
+  });
 }
 
-export function recordLink(organizationId: string, kind: CrmExport["kind"], recordId?: string) {
-  return kind === "contacts"
-    ? contactLink(organizationId, recordId)
-    : crmLink(organizationId, kind, recordId);
+export function companyLink(organizationId: string, recordId?: string) {
+  return linkOptions({
+    to: "/contacts",
+    search: { workspaceId: organizationId, section: "companies", recordId },
+  });
+}
+
+/** A contact, company or deal list, or one record in it. */
+export function directoryLink(organizationId: string, kind: CrmExport["kind"], recordId?: string) {
+  if (kind === "contacts") return contactLink(organizationId, recordId);
+  if (kind === "companies") return companyLink(organizationId, recordId);
+  return crmLink(organizationId, kind, recordId);
 }

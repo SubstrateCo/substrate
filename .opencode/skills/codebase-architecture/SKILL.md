@@ -79,10 +79,10 @@ middleware to identity and scope.
 In this repository:
 - **Middleware:** `apps/server/src/shared/scope.ts`.
 - **Central access layer:** `RepositoryContext` in `packages/database/src/core/repository-context.ts`, which builds on `core/permissions/`.
-- **Domain rules:** `packages/contracts/src/<domain>/access.ts`, composed by `packages/contracts/src/access/entity-rules.ts`.
+- **Domain rules:** `packages/contracts/src/<domain>/records.ts`, composed by `packages/contracts/src/records/registry.ts`.
 - **Shared helpers:** `packages/contracts/src/access/` for capabilities and `packages/contracts/src/auth/roles.ts` for role policy.
-- **Cleanup:** `features/resources/repository.ts` lists only root identity, type, name and archived state. Writes use `RepositoryContext.requireResourceManagement(id, type)` in the transaction; project and CRM actions reuse domain lifecycle functions. This claim advances the container version, but returns no content permission. Contacts are workspace-wide and retain admin management; calendars, people, DMs and agent DMs are not cleanup resources.
-- **Separate models:** messaging reads use public visibility or live approved membership; task discussions inherit project access. `canManage` means resource ownership; `canCleanUp` permits host-admin deletion without reading. Cross-organization approval remains separate from individual membership. Agents use their owner's resource grants and never organization cleanup.
+- **Cleanup:** `packages/database/src/features/resources/repository.ts` lists only root identity, type, name and archived state. Writes use `RepositoryContext.requireResourceManagement(id, type)` in the transaction; project and CRM actions reuse domain lifecycle functions. This claim advances the container version, but returns no content permission. Contacts are workspace-wide and retain admin management; calendars, people, DMs and agent DMs are not cleanup resources.
+- **Separate models:** messaging reads use public visibility or live approved membership; record discussions inherit their record's access. `canManage` means resource ownership; `canCleanUp` permits host-admin deletion without reading. Cross-organization approval remains separate from individual membership. Agents use their owner's resource grants and never organization cleanup.
 - **Join UI:** use `canJoin` from messaging contracts. Only unjoined public channels offer self-join. Mentions are references, not invitations.
 
 Judge permission frames against the P rules in

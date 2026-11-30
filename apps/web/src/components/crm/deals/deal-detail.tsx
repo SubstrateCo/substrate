@@ -2,28 +2,27 @@ import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities"
 import { permissionLabels } from "@substrate/contracts/access/levels";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import { useState, type ComponentProps } from "react";
 
-import { crmResource } from "../crm-resource";
-import { dealAmount, outcomeLabel } from "../crm-types";
-import { FollowUps } from "../follow-ups";
-import { InteractionRollup } from "../interaction-rollup";
-import type { RecordChangeDialog } from "../record-change-dialog";
-import { RecordChangeDialogs } from "../record-change-dialogs";
-import { RecordDetailView, RecordDetailLoading } from "../record-detail-view";
 import { DealTransition } from "./deal-transition";
 import type { getDeal } from "@/api/crm/requests";
-import { ContactLink } from "@/components/contacts/contact-link";
+import { RecordAttachments } from "@/components/attachments/record-attachments";
+import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { Tag } from "@/components/feedback/tag";
+import { InteractionRollup } from "@/components/interactions/interaction-rollup";
 import { NotSet, Property } from "@/components/layout/record-section";
+import { DateProperty } from "@/components/records/date-property";
+import { FollowUps } from "@/components/records/follow-ups";
 import { RecordActivity } from "@/components/records/record-activity";
+import type { RecordChangeDialog } from "@/components/records/record-change-dialog";
+import { RecordChangeDialogs } from "@/components/records/record-change-dialogs";
+import { RecordDetailView, RecordDetailLoading } from "@/components/records/record-detail-view";
+import { dealAmount, outcomeLabel } from "@/components/records/record-kinds";
+import { crmResource } from "@/components/records/record-resource";
+import { RelatedPanel } from "@/components/records/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { formatDueDate } from "@/lib/format/date";
-import { crmLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { dealOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
@@ -80,8 +79,21 @@ export function DealDetail({ entityId }: { entityId: string }) {
         }
         properties={<DealProperties data={data} stage={stageName(deal.stageId)} />}
       >
+        <RelatedPanel
+          entityId={entityId}
+          canEdit={capabilities.canEdit}
+          renderStructureDescription={(record) =>
+            data.contacts.find(
+              ({ contact, isPrimary }) => contact.entityId === record.entityId && isPrimary,
+            )
+              ? "Primary contact"
+              : undefined
+          }
+        />
         <FollowUps entityId={entityId} canCreate={capabilities.canEdit} />
-        <InteractionRollup entityId={entityId} kind="deal" />
+        <InteractionRollup entityId={entityId} initialMode="linked" />
+        <RecordAttachments entityType="deal" entityId={entityId} canEdit={capabilities.canEdit} />
+        <RecordDiscussion entityId={entityId} archived={archived} />
         <WorkDiscussions entityId={entityId} sourceType="deal" />
         <RecordActivity entityId={entityId} />
       </RecordDetailView>
@@ -98,7 +110,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
 
 function DealDialogs({
   dialog,
-  data: { deal, account, contacts: participants },
+  data: { deal, company, contacts: participants },
   stages,
   mutation,
   onClose,
@@ -148,7 +160,7 @@ function DealDialogs({
       archived={!!deal.archivedAt}
       record={{
         ...deal,
-        accountName: deal.accountEntityId ? account.name : undefined,
+        companyName: company?.name,
         contactEntityIds: participants.map(({ contact }) => contact.entityId),
         primaryContactEntityId: primaryContact?.entityId ?? null,
         primaryContactName: primaryContact?.displayName,
@@ -159,13 +171,12 @@ function DealDialogs({
 }
 
 function DealProperties({
-  data: { deal, account, contacts, level },
+  data: { deal, level },
   stage,
 }: {
   data: Awaited<ReturnType<typeof getDeal>>;
   stage: string;
 }) {
-  const { organizationId } = useWorkspaceScope();
   return (
     <>
       <Property label="Stage">{stage}</Property>
@@ -174,7 +185,7 @@ function DealProperties({
         {deal.amount === null ? <NotSet /> : dealAmount(deal.amount, deal.currency)}
       </Property>
       <Property label="Expected close">
-        {deal.expectedCloseDate ? formatDueDate(deal.expectedCloseDate)?.label : <NotSet />}
+        <DateProperty label="Expected close" value={deal.expectedCloseDate} />
       </Property>
       {deal.closedAt && (
         <Property label="Actual close">
@@ -182,33 +193,6 @@ function DealProperties({
         </Property>
       )}
       {deal.lostReason && <Property label="Lost reason">{deal.lostReason}</Property>}
-      {deal.accountEntityId && (
-        <Property label="Account">
-          <Link
-            {...crmLink(organizationId, "accounts", account.entityId)}
-            className="underline-offset-4 hover:underline"
-          >
-            {account.name}
-          </Link>
-        </Property>
-      )}
-      {contacts.length > 0 && (
-        <Property label="Contacts">
-          <ul className="grid gap-1 py-1.5">
-            {contacts.map(({ contact, isPrimary }) => (
-              <li key={contact.entityId} className="flex min-w-0 flex-wrap items-center gap-2">
-                <ContactLink
-                  entityId={contact.entityId}
-                  className="underline-offset-4 hover:underline"
-                >
-                  {contact.displayName}
-                </ContactLink>
-                {isPrimary && <Tag size="sm">Primary</Tag>}
-              </li>
-            ))}
-          </ul>
-        </Property>
-      )}
       <Property label="Access">{permissionLabels[level]}</Property>
     </>
   );

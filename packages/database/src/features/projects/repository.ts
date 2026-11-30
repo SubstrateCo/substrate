@@ -24,16 +24,19 @@ import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
 import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
 import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { requireUnassignedProjectActor } from "../tasks/assignment";
 import { firstTaskExportPage } from "../tasks/export-query";
 import { projectTaskLinkRows, toLinkView } from "../tasks/links";
+import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { tasks } from "../tasks/tasks.schema";
 import { requireUnarchived } from "./archive";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { queryProjects } from "./queries";
+import { projectHeader, projectHeaderOn, projectRecord } from "./record";
 import { projects } from "./schema";
 import { and, count, eq, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 import { type SelectedFields } from "drizzle-orm/pg-core";
@@ -53,9 +56,19 @@ export function projectRepository(context: RepositoryContext) {
   function selectWithLevel<T extends SelectedFields>(entityId: string, fields: T) {
     const level = sql<PermissionLevel | null>`${context.accessLevel(projects.entityId)}`;
     return db
-      .select({ ...fields, project: projects, level })
+      .select({ ...fields, project: projectRecord, level })
       .from(projects)
+      .innerJoin(projectHeader, projectHeaderOn)
       .where(and(projectWhere(entityId), sql`${level} IS NOT NULL`));
+  }
+  async function readProject(ctx: RepositoryContext, entityId: string) {
+    const [project] = await ctx.db
+      .select(projectRecord)
+      .from(projects)
+      .innerJoin(projectHeader, projectHeaderOn)
+      .where(projectWhere(entityId));
+    if (!project) throw new AccessDeniedError();
+    return project;
   }
   async function get(entityId: string) {
     const [row] = await selectWithLevel(entityId, {});
@@ -114,8 +127,9 @@ export function projectRepository(context: RepositoryContext) {
       sql`${permissionActorEntityId({ organizationId: scope.organizationId, actorEntityId: actors.entityId })} IN (${entityReaders(scope.organizationId, projectEntityId)})`,
     );
     const assignedAgents = db
-      .select({ id: tasks.assigneeActorEntityId })
+      .select({ id: taskHeader.responsibleActorEntityId })
       .from(tasks)
+      .innerJoin(taskHeader, taskHeaderOn)
       .where(liveProjectTasks(scope, projectEntityId));
     return db
       .select({
@@ -155,7 +169,7 @@ export function projectRepository(context: RepositoryContext) {
       .select({
         items: sql<
           (Pick<
-            typeof tasks.$inferSelect,
+            TaskRow,
             | "entityId"
             | "projectEntityId"
             | "parentTaskEntityId"
@@ -170,21 +184,22 @@ export function projectRepository(context: RepositoryContext) {
           entityId: tasks.entityId,
           projectEntityId: tasks.projectEntityId,
           parentTaskEntityId: tasks.parentTaskEntityId,
-          title: tasks.title,
+          title: taskHeader.title,
           description: tasks.description,
           status: tasks.status,
           priority: tasks.priority,
-          assigneeActorEntityId: tasks.assigneeActorEntityId,
+          assigneeActorEntityId: taskHeader.responsibleActorEntityId,
           dueDate: tasks.dueDate,
           discussionConversationId: messagingConversations.id,
         })}) ORDER BY ${tasks.entityId}), '[]'::json)`,
       })
       .from(tasks)
+      .innerJoin(taskHeader, taskHeaderOn)
       .leftJoin(
         messagingConversations,
         and(
           eq(messagingConversations.organizationId, tasks.organizationId),
-          eq(messagingConversations.taskEntityId, tasks.entityId),
+          eq(messagingConversations.subjectEntityId, tasks.entityId),
         ),
       )
       .where(liveProjectTasks(scope, projectEntityId));
@@ -297,7 +312,7 @@ export function projectRepository(context: RepositoryContext) {
         if (!project) throw new AccessDeniedError();
         await ctx.touch(entityId);
         ctx.effects.hint(workHint(scope.organizationId, entityId));
-        return project;
+        return readProject(ctx, entityId);
       });
     },
     /** Actors the caller may assign in this project, under the same policy as getDetail. */
@@ -338,18 +353,18 @@ export function projectRepository(context: RepositoryContext) {
       const name = requiredText(input.name, 200);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const entity = await ctx.createEntity("project");
+        const entity = await ctx.createEntity("project", { title: name });
         const [project] = await tx
           .insert(projects)
           .values({
             entityId: entity.entityId,
             organizationId: scope.organizationId,
-            name,
             description: input.description ?? "",
           })
           .returning();
+        await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
-        return project!;
+        return { ...project!, name, archivedAt: null, archivedByActorEntityId: null };
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */
@@ -364,13 +379,13 @@ export function projectRepository(context: RepositoryContext) {
         await requireUnarchived(ctx, [entityId]);
         const [project] = await tx
           .update(projects)
-          .set({ name, description: input.description })
+          .set({ description: input.description })
           .where(projectWhere(entityId))
           .returning();
         if (!project) throw new AccessDeniedError();
-        await ctx.touch(entityId);
+        await ctx.updateHeader(entityId, { title: name });
         ctx.effects.hint(workHint(scope.organizationId, entityId));
-        return project;
+        return readProject(ctx, entityId);
       });
     },
   };

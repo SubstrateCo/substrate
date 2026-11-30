@@ -7,7 +7,7 @@ import { StaleNotice } from "@/components/feedback/stale-notice";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import {
   ConversationHeader,
-  TaskDiscussionHeader,
+  DiscussionHeader,
 } from "@/components/messaging/conversations/conversation-header";
 import type { HeaderMember } from "@/components/messaging/conversations/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -19,7 +19,8 @@ type ConversationPaneProps = {
   actions?: ReactNode;
   leftNotice?: ReactNode;
   renderMemberAction?: (member: HeaderMember) => ReactNode;
-  taskLink?: ReactNode;
+  /** A record discussion's record: its icon and a link that opens it. */
+  subject?: { icon: ReactNode; link: ReactNode };
   source?: ReactNode;
   sheet?: ReactNode;
   conversation: Conversation | null;
@@ -34,10 +35,10 @@ type ConversationPaneProps = {
 };
 
 export function ConversationPane(props: ConversationPaneProps) {
-  const { conversation, state, taskLink } = props;
+  const { conversation, state, subject } = props;
   if (state === "error" || state === "unavailable" || !conversation)
     return <BlockedConversationPane {...props} />;
-  if (taskLink) return <TaskDiscussionPane {...props} conversation={conversation} />;
+  if (subject) return <DiscussionPane {...props} conversation={conversation} subject={subject} />;
   return <OpenConversationPane {...props} conversation={conversation} />;
 }
 
@@ -75,17 +76,20 @@ function BlockedConversationPane({
   );
 }
 
-function TaskDiscussionPane({
+function DiscussionPane({
   conversation,
-  taskLink,
+  subject,
   header,
   ...props
-}: ConversationPaneProps & { conversation: Conversation }) {
+}: ConversationPaneProps & {
+  conversation: Conversation;
+  subject: NonNullable<ConversationPaneProps["subject"]>;
+}) {
   return (
     <ConversationPaneLayout
       title={conversationName(conversation)}
       header={header}
-      defaultHeader={<TaskDiscussionHeader taskLink={taskLink} />}
+      defaultHeader={<DiscussionHeader icon={subject.icon} link={subject.link} />}
       composer={props.composer}
       thread={props.thread}
       sheet={props.sheet}

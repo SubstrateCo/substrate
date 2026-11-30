@@ -17,11 +17,11 @@ test("currency defaults are unset, tenant scoped, admin managed, and do not rewr
   expect((await b.crm.settings()).defaultCurrency).toBe("EUR");
   expect((await f.forActor(f.outsider, f.orgB).crm.settings()).defaultCurrency).toBeNull();
   const stages = await a.crm.ensurePipeline();
-  const account = await a.crm.createAccount({ name: "Customer" });
+  const account = await a.companies.createCompany({ name: "Customer" });
   const deal = await a.crm.createDeal({
     title: "Sale",
     stageId: stages[0]!.id,
-    accountEntityId: account.entityId,
+    companyEntityId: account.entityId,
     amount: "10",
     currency: "USD",
   });

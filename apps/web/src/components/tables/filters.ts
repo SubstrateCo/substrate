@@ -4,66 +4,77 @@ import type { TableActor } from "./types";
 import type { FilterClause, FilterField, FilterValue } from "@/components/filters/types";
 import { CalendarDays, Check, Hash, ListFilter, Type, Users } from "lucide-react";
 
+/**
+ * The filter bar's fields. Record columns have no field: their filters need record IDs, so a
+ * saved view's record filter stays an advanced filter.
+ */
 export function tableFilterFields(columns: TableColumn[], actors: TableActor[]): FilterField[] {
-  return columns.map((column): FilterField => {
-    const base = { id: column.id, label: column.name };
-    switch (column.type) {
-      case "number":
-        return {
-          ...base,
-          icon: Hash,
-          kind: "number",
-          numeric: "decimal",
-          operators: ["equal to", "less than", "greater than"],
-        };
-      case "date":
-        return {
-          ...base,
-          icon: CalendarDays,
-          kind: "date",
-          operators: ["is", "is before", "is after"],
-        };
-      case "checkbox":
-        return {
-          ...base,
-          icon: Check,
-          kind: "option",
-          operators: ["is", "is not"],
-          options: [
-            { value: "true", label: "Checked" },
-            { value: "false", label: "Unchecked" },
-          ],
-        };
-      case "actor":
-        return {
-          ...base,
-          icon: Users,
-          kind: "option",
-          multiple: true,
-          operators: ["is", "is not"],
-          options: actors.map((actor) => ({
-            value: actor.entityId,
-            label: actor.name,
-            group: actor.type === "agent" ? "Agents" : "People",
-          })),
-        };
-      case "select":
-      case "multi_select":
-        return {
-          ...base,
-          icon: ListFilter,
-          kind: "option",
-          multiple: true,
-          operators: ["is", "is not"],
-          options: column.options.map((option) => ({ value: option.id, label: option.name })),
-        };
-      case "datetime":
-        return { ...base, icon: CalendarDays, kind: "text", operators: ["is", "is not"] };
-      case "text":
-      case "url":
-        return { ...base, icon: Type, kind: "text" };
-    }
+  return columns.flatMap((column) => {
+    const field = filterField(column, actors);
+    return field ? [field] : [];
   });
+}
+
+function filterField(column: TableColumn, actors: TableActor[]): FilterField | undefined {
+  const base = { id: column.id, label: column.name };
+  switch (column.type) {
+    case "record":
+      return undefined;
+    case "number":
+      return {
+        ...base,
+        icon: Hash,
+        kind: "number",
+        numeric: "decimal",
+        operators: ["equal to", "less than", "greater than"],
+      };
+    case "date":
+      return {
+        ...base,
+        icon: CalendarDays,
+        kind: "date",
+        operators: ["is", "is before", "is after"],
+      };
+    case "checkbox":
+      return {
+        ...base,
+        icon: Check,
+        kind: "option",
+        operators: ["is", "is not"],
+        options: [
+          { value: "true", label: "Checked" },
+          { value: "false", label: "Unchecked" },
+        ],
+      };
+    case "actor":
+      return {
+        ...base,
+        icon: Users,
+        kind: "option",
+        multiple: true,
+        operators: ["is", "is not"],
+        options: actors.map((actor) => ({
+          value: actor.entityId,
+          label: actor.name,
+          group: actor.type === "agent" ? "Agents" : "People",
+        })),
+      };
+    case "select":
+    case "multi_select":
+      return {
+        ...base,
+        icon: ListFilter,
+        kind: "option",
+        multiple: true,
+        operators: ["is", "is not"],
+        options: column.options.map((option) => ({ value: option.id, label: option.name })),
+      };
+    case "datetime":
+      return { ...base, icon: CalendarDays, kind: "text", operators: ["is", "is not"] };
+    case "text":
+    case "url":
+      return { ...base, icon: Type, kind: "text" };
+  }
 }
 
 export function toTableFilters(columns: TableColumn[], value: FilterValue): TableFilter[] {
@@ -112,9 +123,9 @@ export function fromTableFilters(columns: TableColumn[], filters: TableFilter[])
       additional.push(filter);
       continue;
     }
-    const field = tableFilterFields([column], [])[0];
+    const field = filterField(column, []);
     const supported =
-      !field.operators || field.operators.some((candidate) => candidate === operator);
+      !!field && (!field.operators || field.operators.some((candidate) => candidate === operator));
     if (!supported || (column.type === "number" && filter.operator === "neq")) {
       additional.push(filter);
       continue;

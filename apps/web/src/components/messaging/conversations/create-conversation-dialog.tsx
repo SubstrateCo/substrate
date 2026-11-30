@@ -1,8 +1,9 @@
+import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { CreateConversationDialog as CreateConversationDialogView } from "@/components/messaging/conversations/create-conversation-dialog-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import type { Conversation } from "@/lib/messaging/conversations";
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useCreateConversation } from "@/queries/messaging/conversations";
@@ -14,7 +15,7 @@ export function CreateConversationDialog({
   onClose,
   onRestoreFocus,
 }: {
-  kind: Conversation["kind"];
+  kind: StartableConversationKind;
   onCreated: (id: string) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;

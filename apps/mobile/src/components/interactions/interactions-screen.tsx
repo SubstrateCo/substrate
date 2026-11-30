@@ -29,7 +29,7 @@ export function InteractionsScreen({
   const setView = (next: InteractionView) => router.setParams({ interactionView: next });
   const apps = useWorkspaceApps(scope);
   const write = useCreateInteraction(scope);
-  const current = view === "accounts" && !apps.enabled("crm") ? "people" : view;
+  const current = view === "companies" && !apps.enabled("crm") ? "people" : view;
   return (
     <View className="flex-1">
       <Segments
@@ -40,7 +40,7 @@ export function InteractionsScreen({
           { value: "timeline", label: "Timeline" },
           { value: "activity", label: "Activity" },
           { value: "people", label: "People" },
-          ...(apps.enabled("crm") ? [{ value: "accounts" as const, label: "Organizations" }] : []),
+          ...(apps.enabled("crm") ? [{ value: "companies" as const, label: "Organizations" }] : []),
         ]}
       />
       {current === "timeline" ? (
@@ -49,7 +49,7 @@ export function InteractionsScreen({
       {current === "activity" ? (
         <InteractionActivity scope={scope} onOpenRecord={onOpenRecord} />
       ) : null}
-      {current === "people" || current === "accounts" ? (
+      {current === "people" || current === "companies" ? (
         <InteractionDirectory
           key={current}
           scope={scope}

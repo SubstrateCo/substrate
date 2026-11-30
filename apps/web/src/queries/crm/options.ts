@@ -4,31 +4,14 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import {
-  getAccount,
   getDeal,
   getPipeline,
-  listAccounts,
   listDeals,
   getFollowUps,
   getCrmSettings,
   getCrmTimeline,
 } from "@/api/crm/requests";
 
-export const accountsOptions = (
-  organizationId: string,
-  search = "",
-  archived = false,
-  afterEntityId?: string,
-) =>
-  queryOptions({
-    queryKey: queryKeys.crmList(organizationId, "accounts", search, archived, afterEntityId),
-    queryFn: ({ signal }) =>
-      listAccounts({
-        data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
-        signal,
-      }),
-    retry: false,
-  });
 export const dealsOptions = (
   organizationId: string,
   search = "",
@@ -63,12 +46,6 @@ export const pipelineDealsOptions = (organizationId: string, search = "") =>
           return { deals, truncated: page.length === 100 };
       }
     },
-    retry: false,
-  });
-export const accountOptions = (organizationId: string, entityId: string) =>
-  queryOptions({
-    queryKey: queryKeys.crmRecord(organizationId, "accounts", entityId),
-    queryFn: ({ signal }) => getAccount({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
 export const dealOptions = (organizationId: string, entityId: string) =>

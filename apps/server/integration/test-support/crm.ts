@@ -1,4 +1,4 @@
-import type { contactWrite } from "@substrate/contracts/contacts/input";
+import type { companyWrite, contactWrite } from "@substrate/contracts/contacts/input";
 import type { interactionWrite } from "@substrate/contracts/context/interactions";
 import type { crmWrite } from "@substrate/contracts/crm/input";
 
@@ -9,6 +9,7 @@ import type { z } from "zod";
 
 type Input =
   | z.input<typeof crmWrite>
+  | z.input<typeof companyWrite>
   | z.input<typeof contactWrite>
   | z.input<typeof interactionWrite>;
 export type CrmMutation<T = Input> = T extends Input ? Omit<T, "organizationId"> : never;
@@ -33,7 +34,12 @@ export function recordMutationPath(action: Input["action"]) {
     case "addUrl":
     case "updateUrl":
     case "removeUrl":
+    case "setAffiliation":
+    case "removeAffiliation":
       return "/api/v1/contacts/mutations";
+    case "createCompany":
+    case "updateCompany":
+      return "/api/v1/contacts/companies/mutations";
     case "createInteraction":
     case "updateInteraction":
     case "deleteInteraction":
@@ -42,15 +48,11 @@ export function recordMutationPath(action: Input["action"]) {
     case "archive":
     case "assignOwner":
     case "configureStages":
-    case "createAccount":
     case "createDeal":
     case "createFollowUp":
-    case "removeAffiliation":
     case "revoke":
-    case "setAffiliation":
     case "share":
     case "transitionDeal":
-    case "updateAccount":
     case "updateDeal":
     case "updateSettings":
       return "/api/v1/crm/mutations";
@@ -66,10 +68,10 @@ export async function createCrm(actor: WorkspaceClient, data: CrmMutation) {
 export function readCrm(
   actor: WorkspaceClient,
   path:
-    | "accounts"
+    | "companies"
     | "contacts"
     | "deals"
-    | "account"
+    | "company"
     | "contact"
     | "deal"
     | "pipeline"
@@ -78,7 +80,9 @@ export function readCrm(
   params: Record<string, string> = {},
 ) {
   let endpoint = `/api/v1/crm/${path}`;
-  if (path === "contacts") endpoint = "/api/v1/contacts";
+  if (path === "companies") endpoint = "/api/v1/contacts/companies";
+  else if (path === "company") endpoint = "/api/v1/contacts/company";
+  else if (path === "contacts") endpoint = "/api/v1/contacts";
   else if (path === "contact") endpoint = "/api/v1/contacts/record";
   else if (path === "interactions") endpoint = "/api/v1/context/interactions";
   return actor.request.get(endpoint, {

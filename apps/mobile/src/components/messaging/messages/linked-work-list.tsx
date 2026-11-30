@@ -3,29 +3,10 @@ import { View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { recordIcons } from "@/features/messaging/references/record-icons";
 import type { LinkedWork } from "@/features/messaging/types";
 import type { RecordTarget } from "@/lib/navigation";
-import {
-  Building2,
-  CheckSquare,
-  FolderKanban,
-  Handshake,
-  MessagesSquare,
-  Unlink,
-  User,
-  Table2,
-} from "lucide-react-native";
-
-const icons = {
-  table: Table2,
-  table_row: Table2,
-  task: CheckSquare,
-  project: FolderKanban,
-  contact: User,
-  account: Building2,
-  deal: Handshake,
-  contact_interaction: MessagesSquare,
-} as const;
+import { Unlink } from "lucide-react-native";
 
 export function LinkedWorkList({
   links,
@@ -48,9 +29,7 @@ export function LinkedWorkList({
         const detail = [
           link.purpose === "source" ? "Created here" : "Linked",
           link.statusName,
-          link.entityType === "table" || link.entityType === "table_row"
-            ? "Open in the desktop app"
-            : undefined,
+          target ? undefined : "Open in the desktop app",
         ]
           .filter(Boolean)
           .join(" · ");
@@ -67,7 +46,7 @@ export function LinkedWorkList({
               onPress={() => target && onOpen(target)}
               className="min-h-12 flex-1 flex-row items-center justify-start gap-2 px-3 py-0 active:bg-accent"
             >
-              <Icon as={icons[link.entityType]} className="size-4 text-muted-foreground" />
+              <Icon as={recordIcons[link.entityType]} className="size-4 text-muted-foreground" />
               <View className="min-w-0 flex-1">
                 <Text className="text-sm" numberOfLines={1}>
                   {link.title}

@@ -3,6 +3,7 @@ import { messagingLimits } from "@substrate/contracts/messaging/input";
 import { ensureHumanActors, ensureOwnedAgentActors } from "../../../core/actors/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
+import { normalizeEmail } from "../../../core/contacts/email";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -10,8 +11,8 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import type { MemberActor } from "./members";
 import { and, eq, inArray } from "drizzle-orm";
 
-function normalizeEmail(email: string) {
-  const normalized = email.trim().toLowerCase();
+function recipientEmail(email: string) {
+  const normalized = normalizeEmail(email);
   if (!normalized || !normalized.includes("@"))
     throw new ValidationError("An exact email address is required.");
   return normalized;
@@ -25,7 +26,7 @@ function normalizeEmail(email: string) {
 export async function recipients(db: DatabaseExecutor, scope: SessionIdentity, emails: string[]) {
   if (emails.length > messagingLimits.recipients)
     throw new ValidationError(`At most ${messagingLimits.recipients} recipients are allowed.`);
-  const normalized = [...new Set(emails.map(normalizeEmail))];
+  const normalized = [...new Set(emails.map(recipientEmail))];
   if (!normalized.length) return { people: [], external: [] };
   const matches = await db
     .select({

@@ -6,6 +6,7 @@ import { entityAccessLevel } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { liveTask } from "./access";
+import { taskHeader, taskHeaderOn } from "./record";
 import { tasks } from "./tasks.schema";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -75,11 +76,12 @@ export async function requireUnassignedProjectActor(
   const [assigned] = await db
     .select({ id: tasks.entityId })
     .from(tasks)
+    .innerJoin(taskHeader, taskHeaderOn)
     .innerJoin(
       actors,
       and(
         eq(actors.organizationId, tasks.organizationId),
-        eq(actors.entityId, tasks.assigneeActorEntityId),
+        eq(actors.entityId, taskHeader.responsibleActorEntityId),
       ),
     )
     .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))

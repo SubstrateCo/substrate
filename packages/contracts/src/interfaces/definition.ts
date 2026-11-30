@@ -1,3 +1,4 @@
+import { permissionLevels } from "../access/levels.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
@@ -117,7 +118,7 @@ export const shareInterface = z.strictObject({
   requestId: z.uuid(),
   interfaceId: z.uuid(),
   actorEntityId: z.uuid(),
-  level: z.enum(["view", "comment", "edit", "owner"]).nullable(),
+  level: z.enum(permissionLevels).nullable(),
 });
 export type ShareInterface = z.output<typeof shareInterface>;
 

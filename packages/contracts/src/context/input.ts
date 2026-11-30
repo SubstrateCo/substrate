@@ -1,9 +1,20 @@
+import { entityTypes, recordTypesWith } from "../records/registry.ts";
 import { createTaskFields } from "../tasks/input.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const contextWorkspace = z.object({ organizationId });
 export const contextEntity = contextWorkspace.extend({ entityId: z.uuid() });
+export const contextResponsible = contextWorkspace
+  .extend({
+    entityType: z.enum(entityTypes).optional(),
+    after: z.uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine((input) => !input.after || input.entityType, {
+    message: "Name entityType to page one group.",
+    path: ["entityType"],
+  });
 export const contextMessage = contextWorkspace.extend({ messageId: z.uuid() });
 export const contextMessagePage = contextWorkspace.extend({
   messageIds: z.array(z.uuid()).max(50),
@@ -16,33 +27,35 @@ export const contextTargets = contextWorkspace.extend({
     .max(contextTargetsLimit),
 });
 export const contextLink = contextMessage.extend({ entityId: z.uuid() });
-export const contextEntityTypes = [
-  "task",
-  "project",
-  "contact",
-  "account",
-  "deal",
-  "contact_interaction",
-  "table",
-  "table_row",
-] as const;
+/** Records that people link to messages and reference from them. */
+export const contextEntityTypes = recordTypesWith("context", "link");
 export type ContextEntityType = (typeof contextEntityTypes)[number];
 /**
- * Records that context views show as related, such as an interaction's linked records. A calendar
- * event is only a readable target: people cannot link it by hand or reference it from a message.
+ * Records that context views show as related, such as an interaction's linked records. A type with
+ * `context: "target"` is shown but cannot be linked by hand or referenced from a message.
  */
-export const contextTargetTypes = [...contextEntityTypes, "calendar_event"] as const;
+export const contextTargetTypes = recordTypesWith("context", "link", "target");
 export type ContextTargetType = (typeof contextTargetTypes)[number];
+/**
+ * The groups of a record's related context: structural records (such as a task's project), linked
+ * records (`entity_links`), and messages that reference or discuss it.
+ */
+export const relatedGroups = ["structure", "links", "messages"] as const;
+export type RelatedGroup = (typeof relatedGroups)[number];
+/** GET /context/related: one page of each group, or the next page of one group. */
+export const contextRelated = contextEntity
+  .extend({
+    group: z.enum(relatedGroups).optional(),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .refine((input) => !input.cursor || input.group, {
+    message: "A cursor pages one group: name the group.",
+    path: ["cursor"],
+  });
 export const contextSearchKinds = [
   "all",
-  "task",
-  "project",
-  "contact",
-  "account",
-  "deal",
-  "contact_interaction",
-  "table",
-  "table_row",
+  ...recordTypesWith("search", true),
   "message",
   "conversation",
   "person",
@@ -87,12 +100,15 @@ export const recordLabelTypes = [
   "contact_detail",
 ] as const;
 export type RecordLabelType = (typeof recordLabelTypes)[number];
-/** A record the reader can open. projectId is a task's project; conversationId is a message's. */
+/**
+ * A record the reader can open. location is a child record's container, such as a task's project;
+ * conversationId is a message's.
+ */
 export interface RecordLabel {
   id: string;
   type: RecordLabelType;
   title: string;
-  projectId: string | null;
+  location: string | null;
   conversationId: string | null;
 }
 export const contextSourceTask = contextMessage.extend({

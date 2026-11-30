@@ -1,11 +1,12 @@
-import type {
-  InteractionKind,
-  InteractionDirectory,
-  InteractionPeriod,
-  InteractionTimeline,
+import {
+  interactionKinds,
+  interactionOrigins,
+  type InteractionKind,
+  type InteractionDirectory,
+  type InteractionPeriod,
+  type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
 
-import { interactionKinds } from "./interaction-types";
 import { withClause, type FilterValue } from "@/components/filters";
 
 type FilterClause = NonNullable<FilterValue[string]>;
@@ -45,7 +46,6 @@ export type InteractionFilters = {
 
 const interactionDays = ["7", "30", "all"] as const;
 const interactionLoggedBy = ["me", "anyone"] as const;
-const interactionOriginValues = ["manual", "message_publication", "calendar_event"] as const;
 const interactionScopes = ["related", "linked"] as const;
 const countOperators = ["less than", "equal to", "greater than", "between"] as const;
 
@@ -93,7 +93,7 @@ export function interactionFiltersFrom(
     days: choice(value, "period", interactionDays) ?? current.days,
     loggedBy: choice(value, "loggedBy", interactionLoggedBy) ?? current.loggedBy,
     kind: choice(value, "type", interactionKinds),
-    origin: choice(value, "origin", interactionOriginValues),
+    origin: choice(value, "origin", interactionOrigins),
     repeat: value.frequency?.values[0] === "repeat",
     scope: choice(value, "scope", interactionScopes) ?? current.scope,
     sourceCalendars: sourceCalendarsFrom(value.sourceCalendar),

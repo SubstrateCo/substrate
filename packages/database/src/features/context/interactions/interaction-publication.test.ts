@@ -13,7 +13,7 @@ test("publication is consented, idempotent, organization-visible, and cannot rev
   const contact = await repos.contacts.create({ displayName: "Customer" });
   const alice = await f.forSession("alice");
   const input = {
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "message" as const,
     summary: "Approved summary",
     occurredAt: "2026-11-12T12:00:00.000Z",
@@ -58,7 +58,7 @@ test("publication rejects a member without message access and false audience con
   const contact = await repos.contacts.create({ displayName: "Customer" });
   const bob = await f.forSession("bob");
   const input = {
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "message" as const,
     summary: "Approved",
     occurredAt: "2026-11-12T12:00:00.000Z",

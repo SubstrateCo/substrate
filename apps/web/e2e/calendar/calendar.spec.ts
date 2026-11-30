@@ -245,7 +245,9 @@ test("an event opens beside the calendar from its link and shows what it recorde
   await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
   const panel = page.getByRole("dialog", { name: "Event", exact: true });
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  const selectedRow = page.getByRole("link", { name: /Pricing review/ });
+  const selectedRow = page.getByRole("link", { name: /Pricing review/ }).filter({
+    has: page.getByText("Customer meetings", { exact: true }),
+  });
   await page.getByRole("heading", { name: "Pricing review", exact: true }).hover();
   const selectedBackground = await selectedRow.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
@@ -269,10 +271,10 @@ test("an event opens beside the calendar from its link and shows what it recorde
   await expect(interaction.getByRole("heading", { name: /with Jordan Lee$/ })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/calendar");
   expect(new URL(page.url()).searchParams.get("eventId")).toBe(saved.eventId);
-  expect(new URL(page.url()).searchParams.get("interactionId")).toBeTruthy();
+  expect(new URL(page.url()).searchParams.get("record")).toBeTruthy();
   await interaction.getByRole("button", { name: "Close interaction", exact: true }).click();
   await expect(interaction).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.has("interactionId")).toBe(false);
+  expect(new URL(page.url()).searchParams.has("record")).toBe(false);
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Close event", exact: true }).click();
   await expect(page).not.toHaveURL(/eventId=/);

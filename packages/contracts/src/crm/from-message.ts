@@ -1,10 +1,10 @@
-import { contactFields, messageRecordSource } from "../contacts/input.ts";
-import { accountFields, dealFields } from "./input.ts";
+import { companyFields, contactFields, messageRecordSource } from "../contacts/input.ts";
+import { dealFields } from "./input.ts";
 import { z } from "zod";
 
 export const crmFromMessage = z.discriminatedUnion("kind", [
   messageRecordSource
-    .extend({ kind: z.literal("account"), fields: accountFields.strict() })
+    .extend({ kind: z.literal("company"), fields: companyFields.strict() })
     .strict(),
   messageRecordSource
     .extend({ kind: z.literal("contact"), fields: contactFields.strict() })
@@ -16,5 +16,5 @@ export type CrmFromMessageInput = z.input<typeof crmFromMessage>;
 
 export interface CrmFromMessageResult {
   entityId: string;
-  entityType: "account" | "contact" | "deal";
+  entityType: CrmFromMessage["kind"];
 }

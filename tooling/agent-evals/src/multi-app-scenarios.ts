@@ -427,7 +427,7 @@ export const multiAppScenarios: Scenario[] = [
         ),
         check(
           "reads the deal from the CRM",
-          /substrate\.(get_crm_record|list_crm_records)/.test(load) && made.types.has("Metric"),
+          /substrate\.(get_record|list_crm_records)/.test(load) && made.types.has("Metric"),
         ),
         check(
           "reads the meetings from the calendar, from the day it is opened",

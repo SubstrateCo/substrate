@@ -1,0 +1,102 @@
+import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { useState } from "react";
+
+import { RecordAttachments } from "@/components/attachments/record-attachments";
+import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
+import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
+import { InteractionRollup } from "@/components/interactions/interaction-rollup";
+import { NotSet, Property } from "@/components/layout/record-section";
+import { FollowUps } from "@/components/records/follow-ups";
+import { RecordActivity } from "@/components/records/record-activity";
+import type { RecordChangeDialog } from "@/components/records/record-change-dialog";
+import { RecordChangeDialogs } from "@/components/records/record-change-dialogs";
+import { RecordDetailView, RecordDetailLoading } from "@/components/records/record-detail-view";
+import { crmResource } from "@/components/records/record-resource";
+import { RelatedPanel } from "@/components/records/related-panel";
+import { TextLink } from "@/components/ui/text-link";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { companyOptions } from "@/queries/contacts/options";
+
+/** A customer business. Every member reads and edits it, like a contact. */
+export function CompanyDetail({ entityId }: { entityId: string }) {
+  const { organizationId } = useWorkspaceScope();
+  const query = useQuery(companyOptions(organizationId, entityId));
+  const [dialog, setDialog] = useState<RecordChangeDialog | null>(null);
+  const { data, fallback, staleNotice } = crmResource(
+    query,
+    <RecordDetailLoading kind="companies" />,
+    "company",
+  );
+  if (!data) return fallback;
+  const { company, contacts, level } = data;
+  const archived = !!company.archivedAt;
+  const capabilities = crmRecordCapabilities({ level, archived });
+  return (
+    <>
+      <RecordDetailView
+        entityId={entityId}
+        kind="companies"
+        notice={staleNotice}
+        name={company.name}
+        summary={company.summary}
+        archived={archived}
+        capabilities={capabilities}
+        onEdit={() => setDialog("edit")}
+        onArchive={() => setDialog("archive")}
+        properties={
+          <>
+            <Property label="Domain">{company.domain || <NotSet />}</Property>
+            <Property label="Website">
+              {company.website ? (
+                <TextLink variant="quiet" href={company.website} className="min-w-0 truncate">
+                  {company.website}
+                </TextLink>
+              ) : (
+                <NotSet />
+              )}
+            </Property>
+          </>
+        }
+      >
+        <RelatedPanel
+          entityId={entityId}
+          canEdit={capabilities.canEdit}
+          renderStructureDescription={(record) => {
+            const entry = contacts.find(({ contact }) => contact.entityId === record.entityId);
+            return (
+              (entry &&
+                [entry.affiliation.title, entry.affiliation.isPrimary ? "Primary company" : ""]
+                  .filter(Boolean)
+                  .join(" · ")) ||
+              undefined
+            );
+          }}
+        />
+        <FollowUps entityId={entityId} canCreate={capabilities.canEdit} />
+        <InteractionRollup entityId={entityId} initialMode="participants" />
+        <RecordAttachments
+          entityType="company"
+          entityId={entityId}
+          canEdit={capabilities.canEdit}
+        />
+        <RecordDiscussion entityId={entityId} archived={archived} />
+        <WorkDiscussions entityId={entityId} sourceType="company" />
+        <RecordActivity entityId={entityId} />
+      </RecordDetailView>
+      {dialog && (
+        <RecordChangeDialogs
+          dialog={dialog}
+          kind="companies"
+          entityId={entityId}
+          name={company.name}
+          archived={archived}
+          record={company}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  );
+}

@@ -21,7 +21,7 @@ export function RecordPickerField({
   description,
 }: {
   scope: QueryScope;
-  kind: "accounts" | "contacts";
+  kind: "companies" | "contacts";
   label: string;
   value: string | null;
   initialLabel?: string;
@@ -34,15 +34,15 @@ export function RecordPickerField({
   const term = useDebounced(search.trim());
   const [selectedLabel, setSelectedLabel] = useState(initialLabel);
   const accounts = useInfiniteQuery({
-    ...recordQueries.accounts(scope, term),
-    enabled: kind === "accounts",
+    ...recordQueries.companies(scope, term),
+    enabled: kind === "companies",
   });
   const contacts = useInfiniteQuery({
     ...recordQueries.contacts(scope, term),
     enabled: kind === "contacts",
   });
   const options =
-    kind === "accounts"
+    kind === "companies"
       ? (accounts.data?.pages.flat() ?? []).map((row) => ({ value: row.entityId, label: row.name }))
       : (contacts.data?.pages.flat() ?? []).map((row) => ({
           value: row.contact.entityId,
@@ -55,14 +55,14 @@ export function RecordPickerField({
       : []),
     ...options,
   ];
-  const query = kind === "accounts" ? accounts : contacts;
+  const query = kind === "companies" ? accounts : contacts;
   return (
     <SelectField
       label={label}
       value={value ?? (allowNone ? none : null)}
       choices={choices}
       placeholder={
-        allowNone ? "None" : `Choose ${kind === "accounts" ? "an account" : "a contact"}`
+        allowNone ? "None" : `Choose ${kind === "companies" ? "a company" : "a contact"}`
       }
       disabled={disabled}
       description={description}

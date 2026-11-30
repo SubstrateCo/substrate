@@ -6,11 +6,13 @@ import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
+import { dealHeader } from "../record";
 import { crmDeals } from "../schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 export type ReportFilters = z.input<typeof crmReportFilters>;
+/** `common` reads the deal header: join `dealHeader` in every query that uses it. */
 export function reportQuery(context: RepositoryContext, input: ReportFilters = {}) {
   const value = parseInput(crmReportFilters, input);
   const asOf = value.asOf ?? new Date().toISOString();
@@ -21,7 +23,8 @@ export function reportQuery(context: RepositoryContext, input: ReportFilters = {
     where ${tasks.organizationId} = ${org} and ${tasks.status} not in ('completed','canceled')
       and ${context.readable(tasks.entityId)} and exists (
         select 1 from ${entityLinks} where ${entityLinks.organizationId} = ${org}
-          and ${entityLinks.relationType} = 'related_to' and (
+          -- A follow-up task is created_from the deal; other tasks are related to it.
+          and ${entityLinks.relationType} in ('related_to', 'created_from') and (
             (${entityLinks.sourceEntityId} = ${crmDeals.entityId} and ${entityLinks.targetEntityId} = ${tasks.entityId}) or
             (${entityLinks.targetEntityId} = ${crmDeals.entityId} and ${entityLinks.sourceEntityId} = ${tasks.entityId}))))`;
   const lastMeaningfulInteraction = sql`(select max(${contactInteractions.occurredAt}) from ${contactInteractions}
@@ -44,11 +47,11 @@ export function reportQuery(context: RepositoryContext, input: ReportFilters = {
         : eq(crmDeals.currency, value.currency);
   const common = and(
     eq(crmDeals.organizationId, org),
-    isNull(crmDeals.archivedAt),
+    isNull(dealHeader.archivedAt),
     context.readable(crmDeals.entityId),
     value.stageId ? eq(crmDeals.stageId, value.stageId) : undefined,
     value.ownerActorEntityId
-      ? eq(crmDeals.ownerActorEntityId, value.ownerActorEntityId)
+      ? eq(dealHeader.responsibleActorEntityId, value.ownerActorEntityId)
       : undefined,
     value.outcome ? eq(crmDeals.outcome, value.outcome) : undefined,
     currencyFilter,

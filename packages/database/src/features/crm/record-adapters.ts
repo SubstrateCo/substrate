@@ -1,0 +1,44 @@
+import type { RecordAdapter, RecordAdapters } from "../context/records/adapter";
+import { crmDealContacts, crmDeals } from "./schema";
+import { sql } from "drizzle-orm";
+
+export const crmRecordAdapters = {
+  deal: {
+    structure: [
+      {
+        relation: "company",
+        ids: ({ organizationId, entityId }) => sql`SELECT ${crmDeals.companyEntityId} AS id
+          FROM ${crmDeals} WHERE ${crmDeals.organizationId} = ${organizationId}
+            AND ${crmDeals.entityId} = ${entityId}`,
+      },
+      {
+        relation: "deal_contact",
+        ids: ({ organizationId, entityId }) => sql`SELECT ${crmDealContacts.contactEntityId} AS id
+          FROM ${crmDealContacts} WHERE ${crmDealContacts.organizationId} = ${organizationId}
+            AND ${crmDealContacts.dealEntityId} = ${entityId}`,
+      },
+    ],
+  },
+} as const satisfies Partial<RecordAdapters>;
+
+/**
+ * The contact side of the CRM's structure. Contacts are core, so the contact adapter adds these
+ * edges from the CRM, which owns the tables.
+ */
+export const crmContactEdges = [
+  {
+    relation: "deal",
+    ids: ({ organizationId, entityId }) => sql`SELECT ${crmDealContacts.dealEntityId} AS id
+      FROM ${crmDealContacts} WHERE ${crmDealContacts.organizationId} = ${organizationId}
+        AND ${crmDealContacts.contactEntityId} = ${entityId}`,
+  },
+] as const satisfies RecordAdapter["structure"];
+
+/** The company side of the CRM's structure: the deals with the company. */
+export const crmCompanyEdges = [
+  {
+    relation: "deal",
+    ids: ({ organizationId, entityId }) => sql`SELECT ${crmDeals.entityId} AS id FROM ${crmDeals}
+      WHERE ${crmDeals.organizationId} = ${organizationId} AND ${crmDeals.companyEntityId} = ${entityId}`,
+  },
+] as const satisfies RecordAdapter["structure"];

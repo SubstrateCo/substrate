@@ -7,8 +7,15 @@ export const messagingLimits = { recipients: 30, agents: 20, body: 20_000, emoji
 
 const id = z.uuid();
 const emails = z.array(z.email().max(320)).max(messagingLimits.recipients);
+/** The kinds of conversation people start. */
 export const conversationKind = z.enum(["dm", "agent_dm", "group", "channel"]);
-export type ConversationKind = z.infer<typeof conversationKind>;
+export type StartableConversationKind = z.infer<typeof conversationKind>;
+/**
+ * Every stored conversation kind. A `discussion` is a record's own thread: the server opens it for
+ * the record, and the record's readers read it.
+ */
+export const storedConversationKind = z.enum([...conversationKind.options, "discussion"]);
+export type ConversationKind = z.infer<typeof storedConversationKind>;
 
 export const isDirectConversation = (kind: ConversationKind) =>
   kind === "dm" || kind === "agent_dm";

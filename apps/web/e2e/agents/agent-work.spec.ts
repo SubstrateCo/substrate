@@ -113,8 +113,8 @@ test("agent messages and task activity retain attribution and source links", asy
       exact: true,
     }),
   ).toBeVisible();
-  const discussion = await callTool(owner, turn, "get_task_discussion", {
-    taskId: task.id,
+  const discussion = await callTool(owner, turn, "get_record_discussion", {
+    recordId: task.id,
   });
   await callTool(owner, turn, "reply", {
     body: "Agent investigation notes",

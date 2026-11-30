@@ -31,7 +31,7 @@ import {
   MutationError,
   Notice,
 } from "@/features/records/ui/states";
-import type { RecordTarget } from "@/lib/navigation";
+import { recordTargetFor, type RecordTarget } from "@/lib/navigation";
 import { MessagesSquare, Unlink } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -139,6 +139,10 @@ function OpenConversation({
     else setProfile(actorId);
   };
   const label = `Message ${conversationLabel(conversation)}`;
+  const subject = conversation.subject;
+  const subjectTarget = subject
+    ? recordTargetFor(subject.entityType, subject.entityId, subject.location)
+    : null;
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-surface"
@@ -150,16 +154,7 @@ function OpenConversation({
         conversation={conversation}
         viewerId={viewerId}
         onDetails={() => setDetails(true)}
-        onOpenTask={
-          conversation.task
-            ? () =>
-                onOpenRecord({
-                  kind: "task",
-                  id: conversation.task!.taskEntityId,
-                  projectId: conversation.task!.projectEntityId,
-                })
-            : undefined
-        }
+        onOpenSubject={subjectTarget ? () => onOpenRecord(subjectTarget) : undefined}
       />
       {target.error ? <Notice>The linked message isn&apos;t available.</Notice> : null}
       <MessageTimeline

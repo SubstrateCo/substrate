@@ -5,7 +5,7 @@ import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 
 import type { ChangeSink, RuntimeTimers } from "../ports.ts";
 import { createLocalTools } from "../tools/local-tools.ts";
-import { toolOutputs } from "../turns/tool-results.ts";
+import { outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
 import { createEpochs } from "./epochs.ts";
 import { createRequestBridge } from "./requests.ts";
@@ -221,16 +221,7 @@ export function createAgentWorkRuntime(
         state,
         found.outputs.map((output) => ({
           kind: "output" as const,
-          data:
-            output.kind === "message"
-              ? {
-                  kind: "message" as const,
-                  id: output.id,
-                  conversationId: output.conversationId,
-                  threadId: output.threadId,
-                  createdAt,
-                }
-              : { kind: output.kind, id: output.id, createdAt },
+          data: outputView(output, createdAt),
         })),
       );
       context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });

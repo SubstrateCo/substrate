@@ -51,7 +51,7 @@ An interface is a view that you build for people. It runs on each viewer's devic
 1. Read the data first with your own read tools, so that you know the real IDs, fields and columns.
 2. Call create_interface with a name, a short description and the definition. The server checks the whole definition and lists every problem. Fix all of them in one new call.
 3. In your reply, give the interface's name and say what it shows.
-4. To change it, call get_interface, edit the definition and call update_interface with expectedVersion.
+4. To change it, call get_record with its recordId, edit detail.definition and call update_interface with expectedVersion from detail.version.
 
 ## Definition
 
@@ -81,6 +81,7 @@ ${builtInActionReference()}
 Scripts are plain JavaScript program bodies (no TypeScript, imports, timers or eval). Each run has:
 - \`state\`: the current state, read-only. \`params\`: the action's resolved params ({} for load).
 - \`substrate.<tool>(input)\`: calls a workspace tool by the same name and with the same input as when you call it. The result is the tool's output. Workspace tools are available automatically, but tools that require owner approval, an agent turn or the agent's device are denied, not proposed. The server names the allowed tools if you use another one. Each tool's app must be enabled and the viewer must have access. Writes need a new \`requestId\`: use \`crypto.randomUUID()\`.
+- Generic reads are available in scripts: \`substrate.get_record({ recordId })\` returns a header and full type-specific \`detail\`; \`substrate.list_related({ recordId, group?, cursor? })\` pages structure, links and messages. \`substrate.search_names({ query, type? })\` and \`substrate.search_content({ query, type? })\` search every searchable record kind in enabled apps. Read the returned detail, not the wrapper, when using type-specific fields.
 - \`http.fetch(url, { method?, headers?, body? })\`: an HTTPS request to a host in network.hosts. It returns \`{ status, ok, headers, body }\` where body is text; use \`JSON.parse(response.body)\`. Never put secrets in an interface; every viewer can read the definition.
 - \`console.log\` for debugging.
 - \`Intl\` is not available. Return raw numbers and ISO dates, and let components format them: Metric and DataTable columns take format "currency" (with currency), "percent", "date" or "datetime", so values align and read like the rest of the app.
@@ -115,7 +116,7 @@ export const interfacesGuide: AppGuide = {
   rules: [
     "Interfaces store no data. Keep their data in workspace records and read or change it from scripts.",
     "Never put secrets or tokens in an interface definition. Every viewer can read it.",
-    "Name an interface in a message by its name. It cannot be mentioned with @[...].",
+    "Mention an interface as @[interface:id]. A mention or link grants no access.",
   ],
   inputs: [
     "create_interface { requestId, name, description?, definition: { spec: { root, elements, state? }, scripts?: { load?, actions? }, network?: { hosts } } }",

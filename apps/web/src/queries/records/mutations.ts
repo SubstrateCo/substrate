@@ -1,16 +1,17 @@
-import type { ContactWrite } from "@substrate/contracts/contacts/input";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import type { InteractionWrite } from "@substrate/contracts/context/interactions";
 import type { CrmExport } from "@substrate/contracts/crm/export";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
+import type { EntityType } from "@substrate/contracts/records";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { invalidateRecordWrite } from "./invalidation";
-import { mutateContact } from "@/api/contacts/requests";
+import { invalidateRecord, invalidateRecordWrite } from "./invalidation";
+import { mutateCompany, mutateContact } from "@/api/contacts/requests";
 import { mutateInteraction } from "@/api/context/interactions";
 import { mutateCrm } from "@/api/crm/requests";
 
-export type RecordWrite = ContactWrite | CrmWrite | InteractionWrite;
+export type RecordWrite = CompanyWrite | ContactWrite | CrmWrite | InteractionWrite;
 
 export function useRecordMutation(organizationId: string, kind: CrmExport["kind"]) {
   const client = useQueryClient();
@@ -28,30 +29,44 @@ export function useRecordMutation(organizationId: string, kind: CrmExport["kind"
         case "addUrl":
         case "updateUrl":
         case "removeUrl":
+        case "setAffiliation":
+        case "removeAffiliation":
           return mutateContact({ data });
+        case "createCompany":
+        case "updateCompany":
+          return mutateCompany({ data });
         case "createInteraction":
         case "updateInteraction":
         case "deleteInteraction":
         case "publishInteraction":
           return mutateInteraction({ data });
         case "archive":
-          return kind === "contacts" ? mutateContact({ data }) : mutateCrm({ data });
+          if (kind === "contacts") return mutateContact({ data });
+          if (kind === "companies") return mutateCompany({ data });
+          return mutateCrm({ data });
         case "assignOwner":
         case "configureStages":
-        case "createAccount":
         case "createDeal":
         case "createFollowUp":
-        case "removeAffiliation":
         case "revoke":
-        case "setAffiliation":
         case "share":
         case "transitionDeal":
-        case "updateAccount":
         case "updateDeal":
         case "updateSettings":
           return mutateCrm({ data });
       }
     },
-    onSuccess: () => invalidateRecordWrite(client, organizationId),
+    onSuccess: (_result, data) => {
+      let entityId: string | undefined;
+      if ("entityId" in data) entityId = data.entityId;
+      else if ("contactEntityId" in data && !data.action.includes("Interaction"))
+        entityId = data.contactEntityId;
+      if (!entityId) return invalidateRecordWrite(client, organizationId);
+      let entityType: EntityType = "deal";
+      if (data.action.includes("Interaction")) entityType = "contact_interaction";
+      else if (kind === "contacts") entityType = "contact";
+      else if (kind === "companies") entityType = "company";
+      return invalidateRecord(client, organizationId, entityType, entityId);
+    },
   });
 }

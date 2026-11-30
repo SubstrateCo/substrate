@@ -1,13 +1,12 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { ProposalAction } from "@substrate/contracts/agent-work";
-import type { RecordLabel, RecordLabelType } from "@substrate/contracts/context/input";
-
 import {
-  linkedWorkLink,
-  messageLink,
-  workLink,
-  type RecordLink,
-} from "@/lib/navigation/record-links";
+  contextTargetTypes,
+  type RecordLabel,
+  type RecordLabelType,
+} from "@substrate/contracts/context/input";
+
+import { messageLink, recordLink, workLink, type RecordLink } from "@/lib/navigation/record-links";
 import { z } from "zod";
 
 export type ProposalRecord =
@@ -129,33 +128,16 @@ function resolve<T>(value: T | null | undefined, visible: (value: T) => Proposal
 
 function labelLink(lookups: ProposalLookups, label: RecordLabel): RecordLink | undefined {
   const { organizationId } = lookups;
-  switch (label.type) {
-    case "conversation":
-      return messageLink(organizationId, label.id);
-    case "message":
-      return label.conversationId
-        ? messageLink(organizationId, label.conversationId, label.id)
-        : undefined;
-    case "task":
-    case "project":
-    case "account":
-    case "contact":
-    case "deal":
-    case "contact_interaction":
-    case "calendar_event":
-    case "table":
-    case "table_row":
-      return linkedWorkLink(organizationId, {
-        projectEntityId: label.projectId,
-        entityType: label.type,
-        entityId: label.id,
-      });
-    case "actor":
-    case "pipeline_stage":
-    case "task_link":
-    case "contact_detail":
-      return undefined;
-  }
+  if (label.type === "conversation") return messageLink(organizationId, label.id);
+  if (label.type === "message")
+    return label.conversationId
+      ? messageLink(organizationId, label.conversationId, label.id)
+      : undefined;
+  // People, pipeline stages, task links and contact details have no page of their own.
+  const entityType = contextTargetTypes.find((type) => type === label.type);
+  return entityType
+    ? recordLink(organizationId, { entityType, entityId: label.id, location: label.location })
+    : undefined;
 }
 
 function labelRecord(
@@ -191,7 +173,7 @@ function parentRecord(organizationId: string, detail: ProposalProject, taskId: s
 function taskProject(lookups: ProposalLookups, taskId: string) {
   const label = lookups.label(taskId);
   if (label === undefined) return undefined;
-  return label?.type === "task" && label.projectId ? lookups.project(label.projectId) : null;
+  return label?.type === "task" && label.location ? lookups.project(label.location) : null;
 }
 
 type Json = ProposalAction["input"][string];
@@ -326,7 +308,10 @@ function toolTitle(tool: string) {
 
 const person = (lookups: ProposalLookups, actorId: string) =>
   labelRecord(lookups, actorId, ["actor"]);
-const grantTypes: readonly RecordLabelType[] = ["account", "deal"];
+/** The record types whose access the sharing tools change, from the tool's own targets. */
+const grantTypes: readonly RecordLabelType[] = mcpTools.share_crm_record.targets.flatMap(
+  (target) => target.type,
+);
 
 function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTarget {
   const { organizationId } = lookups;
@@ -354,7 +339,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       const project = labelRecord(lookups, projectId, ["project"]);
       const parent = (id: string) =>
         resolve(lookups.label(id), (label) =>
-          label.type === "task" && label.projectId === projectId && project.access !== "hidden"
+          label.type === "task" && label.location === projectId && project.access !== "hidden"
             ? labelRecord(lookups, id)
             : hidden,
         );
@@ -407,7 +392,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       return {
         type: "archive_crm_record",
         input: action.input,
-        record: labelRecord(lookups, action.input.entityId, [action.input.kind]),
+        record: labelRecord(lookups, action.input.entityId, ["deal"]),
       };
     case "archive_contact":
       return {

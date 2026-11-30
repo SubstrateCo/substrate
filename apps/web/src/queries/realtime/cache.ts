@@ -19,6 +19,7 @@ import {
   replyCountUpdate,
   type MessageLocation,
 } from "../messaging/new-messages";
+import { recordTargets } from "../records/targets";
 import {
   domainTargets,
   markStaleAfterInflight,
@@ -110,6 +111,18 @@ export function realtimeQueryTargets(
       if (organizationId)
         targets.push(
           ...domainTargets(event.domain, organizationId, event.conversationId, event.scope, event),
+        );
+      break;
+    case "records":
+      if (!organizationId) break;
+      if (event.entityType && event.entityId && event.aspects)
+        targets.push(
+          ...recordTargets(organizationId, {
+            entityType: event.entityType,
+            entityId: event.entityId,
+            location: event.location ?? null,
+            aspects: event.aspects,
+          }),
         );
       break;
   }
@@ -448,7 +461,8 @@ export function createRealtimeCache({
       }
       if (isDisposed()) return;
       let targets = realtimeQueryTargets(event, userId);
-      if (event.scope !== "activity") targets.push({ queryKey: queryKeys.attention(userId) });
+      if (event.scope !== "activity" && event.domain !== "records")
+        targets.push({ queryKey: queryKeys.attention(userId) });
       const at = ++clock;
       const epoch = generation;
       const location = newMessageLocation(event);

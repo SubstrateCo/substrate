@@ -28,7 +28,7 @@ import type { ConversationKind } from "@/features/messaging/types";
 
 type Panel =
   | { kind: "new" }
-  | { kind: "create"; conversation: Exclude<ConversationKind, "agent_dm"> }
+  | { kind: "create"; conversation: Exclude<ConversationKind, "agent_dm" | "discussion"> }
   | { kind: "browse" }
   | { kind: "manage" }
   | { kind: "invitations" };

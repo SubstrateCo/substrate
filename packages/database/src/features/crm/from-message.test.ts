@@ -1,3 +1,4 @@
+import { companies } from "../../core/contacts/companies.schema";
 import { commit } from "../../core/effects";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../errors";
@@ -6,15 +7,17 @@ import { ownedAgent } from "../../testing/agents";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { recordActivityEvents } from "../activity/record-activity.schema";
+import { entityActivity } from "../activity/schema";
 import { messageEntityReferences } from "../context/schema";
 import { messagingParticipants } from "../messaging/schema";
 import { createCrmFromMessage, createCrmFromMessageInContext } from "./from-message";
-import { crmAccounts } from "./schema";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 const f = setupDatabase();
+// The conversation fixture creates a project, which records its own activity.
+const crmActivity = () =>
+  f.db.select().from(entityActivity).where(ne(entityActivity.entityType, "project")).$dynamic();
 const identity = () => ({ userId: "alice", organizationId: f.orgA });
 function input(messageId: string) {
   return {
@@ -22,7 +25,7 @@ function input(messageId: string) {
     messageId,
     requestId: crypto.randomUUID(),
     consentToRecordAudience: true as const,
-    kind: "account" as const,
+    kind: "company" as const,
     fields: { name: "Reviewed company" },
   };
 }
@@ -36,32 +39,39 @@ test("concurrent replay creates one independent root, source, request, and activ
   ]);
   expect(a.result).toEqual(b.result);
   expect(Object.keys(a.result).sort()).toEqual(["entityId", "entityType"]);
-  const [account] = await f.db.select().from(crmAccounts);
-  expect(account).toMatchObject({
-    entityId: a.result.entityId,
-    name: "Reviewed company",
-    summary: "",
-  });
+  const [account] = await f.db.select().from(companies);
+  expect(account).toMatchObject({ entityId: a.result.entityId, summary: "" });
   const [entity] = await f.db
     .select()
     .from(entities)
     .where(eq(entities.entityId, a.result.entityId));
-  expect(entity?.accessEntityId).toBe(a.result.entityId);
+  expect(entity).toMatchObject({ accessEntityId: a.result.entityId, title: "Reviewed company" });
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     {
       messageId: reply.id,
       entityId: a.result.entityId,
-      entityType: "account",
+      entityType: "company",
       purpose: "source",
       createdByActorEntityId: f.alice,
     },
   ]);
   expect(await f.db.select().from(idempotentRequests)).toHaveLength(1);
-  expect(await f.db.select().from(recordActivityEvents)).toHaveLength(1);
-  expect(await f.db.select().from(crmAccounts)).toHaveLength(1);
-  expect(await f.accessLevel(f.alice, a.result.entityId)).toBe("owner");
-  expect(await rejection(f.forActor(f.bob).crm.getAccount(a.result.entityId))).toBeInstanceOf(
-    AccessDeniedError,
+  expect(
+    (await crmActivity().orderBy(entityActivity.action)).map((event) => [
+      event.action,
+      event.messageId,
+    ]),
+  ).toEqual([
+    ["created", null],
+    ["created_from_message", reply.id],
+  ]);
+  expect(await f.db.select().from(companies)).toHaveLength(1);
+  // Companies are shared with every member, so the source's audience is the whole workspace.
+  expect(
+    await f.db.select().from(entityGrants).where(eq(entityGrants.entityId, a.result.entityId)),
+  ).toEqual([]);
+  expect((await f.forActor(f.bob).companies.getCompany(a.result.entityId)).company.name).toBe(
+    "Reviewed company",
   );
   expect(
     await rejection(
@@ -86,7 +96,7 @@ test("concurrent replay creates one independent root, source, request, and activ
 });
 
 test("optional association can be removed without removing provenance; CRM readers cannot see the source", async () => {
-  const { reply, repos } = await contextConversation(f);
+  const { reply } = await contextConversation(f);
   const created = await createCrmFromMessage(f.db, identity(), {
     ...input(reply.id),
     associate: true,
@@ -94,15 +104,10 @@ test("optional association can be removed without removing provenance; CRM reade
   });
   await f.context().detach(reply.id, created.result.entityId);
   expect(await f.context().messageLinks(reply.id)).toMatchObject([{ purpose: "source" }]);
-  await repos.permissions.grant({
-    entityId: created.result.entityId,
-    actorEntityId: f.bob,
-    level: "view",
-  });
-  expect((await f.forActor(f.bob).crm.getAccount(created.result.entityId)).account.summary).toBe(
-    "Approved fact",
-  );
-  expect(await f.context("bob").related(created.result.entityId)).toEqual([]);
+  expect(
+    (await f.forActor(f.bob).companies.getCompany(created.result.entityId)).company.summary,
+  ).toBe("Approved fact");
+  expect((await f.context("bob").related(created.result.entityId)).messages!.items).toEqual([]);
   expect(await rejection(f.context("bob").messageLinks(reply.id))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -130,7 +135,7 @@ test("source must be readable in its host tenant, including for admins and cross
       createCrmFromMessage(f.db, identity(), { ...input(reply.id), organizationId: f.orgB }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await f.db.select().from(crmAccounts)).toEqual([]);
+  expect(await f.db.select().from(companies)).toEqual([]);
   expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
@@ -138,7 +143,7 @@ test("replay preserves current record edits and does not recreate removed source
   const { reply, repos } = await contextConversation(f);
   const request = input(reply.id);
   const created = await createCrmFromMessage(f.db, identity(), request);
-  await repos.crm.updateAccount(created.result.entityId, {
+  await repos.companies.updateCompany(created.result.entityId, {
     name: "Later edit",
     summary: "Retained",
   });
@@ -146,12 +151,12 @@ test("replay preserves current record edits and does not recreate removed source
     .delete(messageEntityReferences)
     .where(eq(messageEntityReferences.entityId, created.result.entityId));
   expect((await createCrmFromMessage(f.db, identity(), request)).result).toEqual(created.result);
-  expect((await repos.crm.getAccount(created.result.entityId)).account).toMatchObject({
+  expect((await repos.companies.getCompany(created.result.entityId)).company).toMatchObject({
     name: "Later edit",
     summary: "Retained",
   });
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
-  expect(await f.db.select().from(crmAccounts)).toHaveLength(1);
+  expect(await f.db.select().from(companies)).toHaveLength(1);
 });
 
 test("replay after source deletion or revoked membership never recreates provenance or records", async () => {
@@ -176,7 +181,7 @@ test("replay after source deletion or revoked membership never recreates provena
   expect(await rejection(createCrmFromMessage(f.db, identity(), revoked))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await f.db.select().from(crmAccounts)).toHaveLength(2);
+  expect(await f.db.select().from(companies)).toHaveLength(2);
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(2);
 });
 
@@ -196,7 +201,7 @@ test("caller rollback removes root, grants, source, activity, and retry identity
   expect(await f.db.select().from(entities)).toEqual(beforeEntities);
   expect(await f.db.select().from(entityGrants)).toEqual(beforeGrants);
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
-  expect(await f.db.select().from(recordActivityEvents)).toEqual([]);
+  expect(await crmActivity()).toEqual([]);
   expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
@@ -207,12 +212,11 @@ test("contact creation uses the canonical CRM wrapper and deal creation retains 
     kind: "contact",
     fields: { displayName: "Buyer" },
   });
-  expect(await f.db.select().from(contacts)).toMatchObject([
-    { entityId: contact.result.entityId, displayName: "Buyer" },
-  ]);
-  expect((await repos.contacts.getContact(contact.result.entityId)).profile.entityId).toBe(
-    contact.result.entityId,
-  );
+  expect(await f.db.select().from(contacts)).toMatchObject([{ entityId: contact.result.entityId }]);
+  expect((await repos.contacts.getContact(contact.result.entityId)).profile).toMatchObject({
+    entityId: contact.result.entityId,
+    displayName: "Buyer",
+  });
   const stages = await repos.crm.ensurePipeline();
   const deal = await createCrmFromMessage(f.db, identity(), {
     ...input(reply.id),
@@ -270,10 +274,10 @@ test("task-discussion sources require independent task access and retain the rev
   expect(await rejection(createCrmFromMessage(f.db, bob, request))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect((await f.forActor(f.bob).crm.getAccount(created.result.entityId)).account.name).toBe(
+  expect((await f.forActor(f.bob).companies.getCompany(created.result.entityId)).company.name).toBe(
     "Reviewed company",
   );
-  expect(await f.context("bob").related(created.result.entityId)).toEqual([]);
+  expect((await f.context("bob").related(created.result.entityId)).messages!.items).toEqual([]);
 });
 
 test("trusted agent context is retained in source, activity, and request attribution", async () => {
@@ -287,9 +291,17 @@ test("trusted agent context is retained in source, activity, and request attribu
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     { entityId: created.result.entityId, createdByActorEntityId: agent.actorId, purpose: "source" },
   ]);
-  expect(await f.db.select().from(recordActivityEvents)).toMatchObject([
-    { entityId: created.result.entityId, actorEntityId: agent.actorId, action: "created" },
-  ]);
+  expect(
+    (await crmActivity().orderBy(entityActivity.action)).map(
+      ({ entityId, actorEntityId, action }) => ({ entityId, actorEntityId, action }),
+    ),
+  ).toEqual(
+    (["created", "created_from_message"] as const).map((action) => ({
+      entityId: created.result.entityId,
+      actorEntityId: agent.actorId,
+      action,
+    })),
+  );
   expect(await f.db.select().from(idempotentRequests)).toMatchObject([
     { entityId: created.result.entityId, actorEntityId: agent.actorId },
   ]);
@@ -304,5 +316,5 @@ test("trusted agent context is retained in source, activity, and request attribu
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await f.db.select().from(crmAccounts)).toHaveLength(1);
+  expect(await f.db.select().from(companies)).toHaveLength(1);
 });

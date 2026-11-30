@@ -1,5 +1,11 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { ReferenceKind, ReferenceTab } from "@substrate/contracts/messaging/references";
+import {
+  isReferenceEntityKind,
+  referenceToken,
+  type ReferenceKind,
+  type ReferenceTab,
+} from "@substrate/contracts/messaging/references";
+import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { useContext, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
@@ -14,23 +20,26 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
 
-const kindLabels: Record<ReferenceTab, string> = {
+const tabLabels = {
   all: "All",
   person: "People",
   agent: "Agents",
-  task: "Tasks",
-  project: "Projects",
   channel: "Channels",
   thread: "Threads",
 };
 
+/** A tab's label: a record type's plural, or the name of a non-record tab. */
+function kindLabel(tab: ReferenceTab) {
+  return isReferenceEntityKind(tab) ? recordTypes[tab].plural : tabLabels[tab];
+}
+
 function optionDescription(item: {
   conversationName?: string;
-  projectName?: string;
+  locationTitle?: string;
   status?: TaskStatus;
 }) {
   if (item.conversationName) return `In ${item.conversationName}`;
-  const parts = [item.projectName, item.status && taskStatusLabels[item.status]];
+  const parts = [item.locationTitle, item.status && taskStatusLabels[item.status]];
   return parts.filter(Boolean).join(" · ") || undefined;
 }
 
@@ -92,7 +101,7 @@ export function ReferencePickerView({
     image?: string | null;
     avatar?: AgentAvatarCode | null;
     conversationName?: string;
-    projectName?: string;
+    locationTitle?: string;
     status?: TaskStatus;
   }[];
   loading?: boolean;
@@ -131,7 +140,7 @@ export function ReferencePickerView({
     if (noMatches && query.includes(" ")) onDismiss?.();
   }, [noMatches, query, onDismiss]);
   const insert = (item: (typeof results)[number]) =>
-    onInsert(`@[${item.kind}:${item.id}]`, {
+    onInsert(referenceToken(item.kind, item.id), {
       id: item.id,
       kind: item.kind,
       label: item.title,
@@ -200,7 +209,7 @@ export function ReferencePickerView({
                 value={type}
                 focusStyle={type === "channel" || type === "thread" ? "none" : "ring"}
               >
-                {kindLabels[type]}
+                {kindLabel(type)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -243,7 +252,7 @@ export function ReferencePickerView({
                               aria-hidden="true"
                               className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-1 text-xs text-muted-foreground"
                             >
-                              <span className="font-medium">{kindLabels[group.kind]}</span>
+                              <span className="font-medium">{kindLabel(group.kind)}</span>
                               {truncatedKinds.includes(group.kind) && <span>Top matches</span>}
                             </div>
                             {group.rows.map(renderOption)}

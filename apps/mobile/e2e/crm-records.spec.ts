@@ -3,7 +3,7 @@ import { mutation, test } from "./test-support/fixtures";
 import { signIn } from "./test-support/navigation";
 import { expect } from "@playwright/test";
 
-test("Expo web preview: account relationships, deal forms, and persisted deal outcome", async ({
+test("Expo web preview: company relationships, deal forms, and persisted deal outcome", async ({
   page,
   workspace,
 }, info) => {
@@ -11,19 +11,19 @@ test("Expo web preview: account relationships, deal forms, and persisted deal ou
   await page.goto(
     `/?${new URLSearchParams({
       tab: "crm",
-      record: JSON.stringify({ kind: "account", id: workspace.accountId }),
+      record: JSON.stringify({ kind: "company", id: workspace.companyId }),
     })}`,
   );
-  await expect(page.getByTestId("account-detail")).toBeVisible();
-  await captureScreenshot(page, info, "account-detail");
-  await page.getByRole("button", { name: "Edit Account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Edit account", exact: true })).toBeVisible();
+  await expect(page.getByTestId("company-detail")).toBeVisible();
+  await captureScreenshot(page, info, "company-detail");
+  await page.getByRole("button", { name: "Edit Company", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit company", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "account-edit");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "More Account actions", exact: true }).click();
+  await page.getByRole("button", { name: "More Company actions", exact: true }).click();
   await captureScreenshot(page, info, "account-actions");
-  await page.getByRole("button", { name: "Archive account", exact: true }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Archive this account?");
+  await page.getByRole("button", { name: "Archive company", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Archive this company?");
   await captureScreenshot(page, info, "account-archive-confirmation");
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Add person", exact: true }).click();
@@ -45,7 +45,7 @@ test("Expo web preview: account relationships, deal forms, and persisted deal ou
   await expect(page.getByRole("heading", { name: "New deal", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "deal-new");
   for (const [label, expected] of [
-    ["Account", "Northstar Studio · synthetic"],
+    ["Company", "Northstar Studio · synthetic"],
     ["Primary contact", "Jordan Lee · test contact"],
   ]) {
     await page.getByRole("button", { name: new RegExp(`^${label}:`) }).click();
@@ -104,10 +104,10 @@ test("Expo web preview: affiliation edits, deal participants, and scoped interac
   await page.goto(
     `/?${new URLSearchParams({
       tab: "crm",
-      record: JSON.stringify({ kind: "account", id: workspace.accountId }),
+      record: JSON.stringify({ kind: "company", id: workspace.companyId }),
     })}`,
   );
-  const account = page.getByTestId("account-detail");
+  const account = page.getByTestId("company-detail");
   await account.getByRole("button", { name: "Jordan Lee · test contact", exact: true }).click();
   await page.getByRole("button", { name: "Edit affiliation", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Edit affiliation", exact: true })).toBeVisible();
@@ -207,18 +207,18 @@ test("Expo web preview: contextual record links persist, navigate, and can be re
   await signIn(page, info, workspace);
   const location = `/?${new URLSearchParams({
     tab: "crm",
-    record: JSON.stringify({ kind: "account", id: workspace.accountId }),
+    record: JSON.stringify({ kind: "company", id: workspace.companyId }),
   })}`;
   await page.goto(location);
-  const account = page.getByTestId("account-detail");
+  const account = page.getByTestId("company-detail");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "More Account actions", exact: true }).click();
+  await page.getByRole("button", { name: "More Company actions", exact: true }).click();
   await page.getByRole("button", { name: "Copy record link", exact: true }).click();
   await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
   await captureScreenshot(page, info, "crm-record-link-copied");
   const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
   expect(copied.searchParams.get("workspaceId")).toBe(workspace.organizationId);
-  expect(copied.searchParams.get("recordId")).toBe(workspace.accountId);
+  expect(copied.searchParams.get("recordId")).toBe(workspace.companyId);
   expect(copied.searchParams.has("token")).toBe(false);
   await account.getByRole("button", { name: "Link record", exact: true }).click();
   await page.getByLabel("Search records", { exact: true }).fill("Mobile launch");
@@ -320,8 +320,8 @@ test("Expo web preview: existing CRM reports, interaction directories, activity 
     page.getByRole("button", { name: "Northstar Studio · synthetic", exact: true }),
   ).toBeVisible();
   await captureScreenshot(page, info, "crm-interaction-organizations-directory");
-  await page.getByRole("tab", { name: "Accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Export accounts", exact: true }).click();
+  await page.getByRole("tab", { name: "Companies", exact: true }).click();
+  await page.getByRole("button", { name: "Export companies", exact: true }).click();
   await page.getByRole("button", { name: /^Format:/ }).click();
   await page.getByRole("button", { name: "JSON", exact: true }).click();
   await page.getByRole("switch", { name: "Save private workspace data", exact: true }).click();
@@ -329,11 +329,11 @@ test("Expo web preview: existing CRM reports, interaction directories, activity 
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const download = await pending;
-  expect(download.suggestedFilename()).toBe("accounts.json");
+  expect(download.suggestedFilename()).toBe("companies.json");
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk);
   expect(JSON.parse(Buffer.concat(chunks).toString("utf8"))).toMatchObject([
-    { entityId: workspace.accountId, name: "Northstar Studio · synthetic" },
+    { entityId: workspace.companyId, name: "Northstar Studio · synthetic" },
   ]);
 });

@@ -1,5 +1,5 @@
 import { AccessDeniedError, ConflictError } from "../../../errors";
-import { member, notifications, taskActivity, user } from "../../../schema";
+import { member, notifications, entityActivity, user } from "../../../schema";
 import { ownedAgent } from "../../../testing/agents";
 import { setupDatabase } from "../../../testing/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
@@ -293,9 +293,9 @@ test("deleted roots and replies erase content, retain thread links and task prov
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     { messageId: root.id, entityId: task.entityId, purpose: "source" },
   ]);
-  expect(await f.db.select().from(taskActivity)).toEqual(
+  expect(await f.db.select().from(entityActivity)).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ sourceMessageId: root.id, action: "Created from a discussion" }),
+      expect.objectContaining({ messageId: root.id, action: "created_from_message" }),
     ]),
   );
   expect((await f.messaging("alice").listMessages(channel.id))[0]).toMatchObject({

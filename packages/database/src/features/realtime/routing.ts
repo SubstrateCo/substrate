@@ -1,5 +1,11 @@
-import { realtimeKeys, realtimeTaskLimit } from "@substrate/contracts/realtime";
+import {
+  realtimeKeys,
+  realtimeTaskLimit,
+  recordHint,
+  type RecordAspect,
+} from "@substrate/contracts/realtime";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
+import type { EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -132,14 +138,26 @@ export function workHint(
   return hint;
 }
 
+/**
+ * A record's own discussion or attachments changed: its readers refresh the record, through its
+ * container, in the work and context views.
+ */
+export function recordChangeHints(
+  organizationId: string,
+  record: { entityId: string; entityType: EntityType; accessEntityId: string },
+  aspects: RecordAspect[] = ["attachments", "activity"],
+): RealtimeHint[] {
+  return [recordHint(organizationId, record, aspects)];
+}
+
 interface WorkRecord {
   entityId: string;
   projectEntityId: string;
 }
 
-interface CrmContextRecord {
+interface ContextRecord {
   entityId: string;
-  entityType: "contact" | "account" | "deal" | "contact_interaction" | "table" | "table_row";
+  entityType: EntityType;
   accessEntityId: string;
 }
 
@@ -172,6 +190,7 @@ export async function workChangeHints(
       and(
         eq(entities.organizationId, organizationId),
         inArray(entities.entityId, [...new Set(entityIds)]),
+        or(eq(entities.entityType, "task"), eq(entities.entityType, "project")),
       ),
     );
   return projectHints(organizationId, rows, "tasks");
@@ -179,7 +198,7 @@ export async function workChangeHints(
 
 export function referenceChangeHints(
   organizationId: string,
-  work: (WorkRecord | CrmContextRecord)[],
+  records: ContextRecord[],
   message?: { id: string; conversationId: string },
 ): RealtimeHint[] {
   return [
@@ -192,21 +211,7 @@ export function referenceChangeHints(
           },
         ]
       : []),
-    ...projectHints(
-      organizationId,
-      work.filter((record): record is WorkRecord => "projectEntityId" in record),
-      "context",
-    ),
-    ...work.flatMap((record) =>
-      "projectEntityId" in record
-        ? []
-        : [
-            {
-              audience: realtimeKeys.entity(organizationId, record.accessEntityId),
-              domain: "context" as const,
-            },
-          ],
-    ),
+    ...records.map((record) => recordHint(organizationId, record, ["related", "activity"])),
   ];
 }
 
@@ -276,7 +281,7 @@ export async function withRemovalHints<T>(
   tx: DatabaseExecutor,
   conversations: { id: string; organizationId: string }[],
   mutate: () => Promise<T>,
-  options: { domain?: Exclude<RealtimeHint["domain"], "messaging"> } = {},
+  options: { domain?: Exclude<RealtimeHint["domain"], "messaging" | "records"> } = {},
 ): Promise<T> {
   const hints = await conversationRemovalHints(tx, conversations);
   const result = await mutate();
@@ -366,7 +371,7 @@ export function messageChangeHints(
   },
   effects: {
     joined: boolean;
-    work?: WorkRecord[];
+    work?: ContextRecord[];
   },
 ): RealtimeHint[] {
   const conversation: RealtimeHint = {

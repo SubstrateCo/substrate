@@ -6,10 +6,10 @@ import { TaskForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import type { TaskDraft } from "../types";
 import { TaskActions } from "./task-actions";
-import { TaskDiscussion } from "./task-discussion";
 import { TaskInspectorActive } from "./task-inspector-context";
-import { TaskAttachments } from "@/components/attachments/task-attachments";
+import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { TaskSourceAttachments } from "@/components/attachments/task-source-attachments";
+import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { useRegisterDraft } from "@/components/feedback/unsaved-drafts-context";
@@ -96,7 +96,7 @@ export function TaskDetail({
             {capabilities.canEdit && <TaskActions task={task} />}
           </>
         }
-        links={<TaskLinks task={task} onSelectTask={onSelectTask} />}
+        links={<TaskLinks task={task} />}
         renderEditor={(onDone) => (
           <TaskForm
             projectEntityId={projectEntityId}
@@ -113,21 +113,16 @@ export function TaskDetail({
           />
         )}
       >
-        <TaskDiscussion
-          conversationId={task.discussionConversationId ?? null}
+        <RecordDiscussion
           visible={visible}
-          projectEntityId={detail.project.entityId}
-          taskEntityId={task.entityId}
+          entityId={task.entityId}
           archived={!!detail.project.archivedAt}
         />
-        <TaskAttachments
+        <RecordAttachments
           key={`${organizationId}:${task.entityId}`}
-          target={{
-            organizationId,
-            projectEntityId: detail.project.entityId,
-            taskEntityId: task.entityId,
-          }}
-          canEdit={capabilities.canEdit}
+          entityType="task"
+          entityId={task.entityId}
+          canEdit={capabilities.canEdit && !detail.project.archivedAt}
           visible={visible}
         />
         <TaskSourceAttachments

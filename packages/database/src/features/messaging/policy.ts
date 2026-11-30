@@ -15,7 +15,6 @@ export interface Viewer {
 }
 
 interface ConversationFacts {
-  taskEntityId?: string | null;
   kind: ConversationKind;
   organizationId: string;
   createdBy: string;
@@ -43,14 +42,14 @@ const owns = (conversation: ConversationFacts, viewer: Viewer) =>
  * Only resource owners manage membership and ownership. Organization roles do not grant it.
  */
 export const canManage = (conversation: ConversationFacts, viewer: Viewer) =>
-  !conversation.taskEntityId &&
+  conversation.kind !== "discussion" &&
   !viewer.agent &&
   !isDirectConversation(conversation.kind) &&
   owns(conversation, viewer);
 
 /** Organization cleanup never grants membership management or private message access. */
 export const canCleanUp = (conversation: ConversationFacts, viewer: Viewer) =>
-  !conversation.taskEntityId &&
+  conversation.kind !== "discussion" &&
   !viewer.agent &&
   !isDirectConversation(conversation.kind) &&
   (owns(conversation, viewer) || (viewer.admin && hosts(conversation, viewer)));
@@ -65,7 +64,8 @@ export function canShare(
   viewer: Viewer,
   partner: { connected: boolean; visible: boolean },
 ) {
-  if (viewer.agent || conversation.taskEntityId || conversation.kind === "agent_dm") return false;
+  if (viewer.agent || conversation.kind === "discussion" || conversation.kind === "agent_dm")
+    return false;
   if (hosts(conversation, viewer)) {
     return owns(conversation, viewer) && (conversation.kind !== "channel" || viewer.admin);
   }
@@ -132,7 +132,7 @@ export function leavePlan(
   viewer: Viewer,
   newOwnerUserId?: string,
 ): "leave" | "transfer" | "blocked" {
-  if (viewer.agent || isDirectConversation(conversation.kind) || conversation.taskEntityId)
+  if (viewer.agent || isDirectConversation(conversation.kind) || conversation.kind === "discussion")
     throw new AccessDeniedError();
   if (!owns(conversation, viewer)) return "leave";
   return newOwnerUserId && newOwnerUserId !== viewer.userId ? "transfer" : "blocked";

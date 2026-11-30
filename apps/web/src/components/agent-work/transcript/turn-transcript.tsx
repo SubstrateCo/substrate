@@ -143,7 +143,7 @@ export function TurnTranscript({
           <TurnTimeline
             entries={transcriptEntries(events.data, live)}
             outputLink={({ output }) =>
-              output.kind === "message" && canOpenConversation(output.conversationId)
+              output.kind !== "message" || canOpenConversation(output.conversationId)
                 ? outputLink(organizationId, output)
                 : undefined
             }

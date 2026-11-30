@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { CrmResourceBoundary } from "../crm-resource-state";
 import { PipelineSettings, PipelineSettingsLoading } from "./pipeline-settings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
@@ -15,6 +14,7 @@ import {
   SettingsFooter,
   SettingsSection,
 } from "@/components/layout/settings-section";
+import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useCrmMutation } from "@/queries/crm/mutations";

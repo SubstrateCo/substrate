@@ -87,6 +87,11 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   await page.clock.runFor(200);
   const held = await holdSearch(page, "");
   await page.getByRole("button", { name: "Link a task", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Link a task", exact: true })
+    .getByRole("combobox", { name: "Task", exact: true })
+    .click();
+  await page.clock.runFor(200);
   const request = await held.ready;
   try {
     const aborted = page.waitForEvent("requestfailed", {
@@ -97,7 +102,7 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   } finally {
     await held.close();
   }
-  await expect(page.getByRole("combobox", { name: "Search tasks to link" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Link a task", exact: true })).toHaveCount(0);
 });
 
 test("CRM search waits for typing to settle and aborts the old request immediately", async ({
@@ -106,20 +111,20 @@ test("CRM search waits for typing to settle and aborts the old request immediate
 }) => {
   const user = await client(account);
   const { page } = user;
-  await visit(user, undefined, "/crm", { section: "accounts" });
-  const input = page.getByRole("searchbox", { name: "Search accounts", exact: true });
+  await visit(user, undefined, "/contacts", { section: "companies" });
+  const input = page.getByRole("searchbox", { name: "Search companies", exact: true });
   await expect(input).toBeEditable();
   await pauseClock(page);
   const requests: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
     const search = url.searchParams.get("search");
-    if (url.pathname === "/api/v1/crm/accounts" && search) requests.push(search);
+    if (url.pathname === "/api/v1/contacts/companies" && search) requests.push(search);
   });
   const release = Promise.withResolvers<void>();
   const ready = Promise.withResolvers<Request>();
   const delivered = Promise.withResolvers<void>();
-  await page.route("**/api/v1/crm/accounts?**", async (route) => {
+  await page.route("**/api/v1/contacts/companies?**", async (route) => {
     if (new URL(route.request().url()).searchParams.get("search") !== "North")
       return route.continue();
     const response = await route.fetch();
@@ -154,7 +159,9 @@ test("CRM search waits for typing to settle and aborts the old request immediate
   }
   const settled = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/v1/crm/accounts" && url.searchParams.get("search") === "South";
+    return (
+      url.pathname === "/api/v1/contacts/companies" && url.searchParams.get("search") === "South"
+    );
   });
   await page.clock.runFor(200);
   expect((await settled).ok()).toBe(true);

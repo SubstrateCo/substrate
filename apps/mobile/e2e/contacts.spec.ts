@@ -65,11 +65,11 @@ test("Expo web preview: contact methods, affiliations, interactions, and linked 
     await captureScreenshot(page, info, name);
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
   }
-  await page.getByRole("button", { name: "Add to account", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Add to account", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add to company", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add to company", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "contact-add-to-account");
-  await page.getByRole("button", { name: /^Account:/ }).click();
-  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Company:/ }).click();
+  await expect(page.getByRole("heading", { name: "Company", exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Northstar Studio · synthetic", exact: true }),
   ).toBeVisible();
@@ -77,7 +77,7 @@ test("Expo web preview: contact methods, affiliations, interactions, and linked 
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Northstar Studio · synthetic", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Open account", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open company", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "contact-affiliation-actions");
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
 

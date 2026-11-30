@@ -8,10 +8,12 @@ import type {
 import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
 import { actorDisplayName } from "../../core/actors/display-name";
 import { actors } from "../../core/actors/schema";
+import { entities } from "../../core/entities/schema";
+import { entityAppsEnabled } from "../../core/permissions/app-visibility";
 import type { ActorScope } from "../../core/repository-context";
 import { requestFingerprint } from "../../core/requests/once";
 import { ValidationError } from "../../errors";
-import { tableRowActors, tableRows } from "./schema";
+import { tableRowActors, tableRowReferences, tableRows } from "./schema";
 import { and, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
@@ -39,6 +41,10 @@ function columnExpression(column: TableColumn) {
         AND ta.row_entity_id = ${tableRows.entityId} AND ta.column_id = ${column.id})`;
     case "multi_select":
       return sql`(${tableRows.values} -> ${column.id})::text COLLATE "C"`;
+    case "record":
+      throw new ValidationError(
+        "Record columns cannot be sorted or compared. Filter them with any_of, none_of, is_empty or is_not_empty.",
+      );
     case "text":
     case "url":
     case "select":
@@ -104,7 +110,45 @@ function arrayValue(filter: TableFilter) {
   return filter.value;
 }
 
+/**
+ * Whether the row's record cell references a live record of an enabled app, or one of `ids`. A filter by ID tells
+ * the reader nothing new: rows show the IDs of referenced records, even ones they cannot open.
+ */
+function referencesRecord(column: TableColumn, ids?: string[]) {
+  return sql`EXISTS (SELECT 1 FROM ${tableRowReferences}
+    JOIN ${entities} ON ${entities.organizationId} = ${tableRowReferences.organizationId}
+      AND ${entities.entityId} = ${tableRowReferences.referencedEntityId} AND ${entities.deletedAt} IS NULL
+      AND ${entityAppsEnabled(tableRows.organizationId, entities.entityType)}
+    WHERE ${tableRowReferences.organizationId} = ${tableRows.organizationId}
+      AND ${tableRowReferences.tableEntityId} = ${tableRows.tableEntityId}
+      AND ${tableRowReferences.rowEntityId} = ${tableRows.entityId}
+      AND ${tableRowReferences.columnId} = ${column.id}
+      ${ids ? sql`AND ${tableRowReferences.referencedEntityId} = ANY(${textArray(ids)}::uuid[])` : sql``})`;
+}
+
 function compileFilter(column: TableColumn, filter: TableFilter): SQL {
+  if (column.type === "record") {
+    switch (filter.operator) {
+      case "is_empty":
+        return sql`NOT ${referencesRecord(column)}`;
+      case "is_not_empty":
+        return referencesRecord(column);
+      case "any_of":
+        return referencesRecord(column, arrayValue(filter));
+      case "none_of":
+        return sql`NOT ${referencesRecord(column, arrayValue(filter))}`;
+      case "eq":
+      case "neq":
+      case "contains":
+      case "gt":
+      case "gte":
+      case "lt":
+      case "lte":
+        throw new ValidationError(
+          "Filter a record column with any_of or none_of and record IDs, or with is_empty or is_not_empty.",
+        );
+    }
+  }
   const expression = columnExpression(column);
   const raw = sql`(${tableRows.values} -> ${column.id})`;
   if (filter.operator === "is_empty" || filter.operator === "is_not_empty") {

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { ContactProfileLink, InteractionRecordLink } from "./interaction-link";
+import { InteractionRecordLink } from "./interaction-link";
 import {
   emptySources,
   interactionOrigins,
@@ -8,6 +8,8 @@ import {
   type InteractionRow,
   type InteractionSources,
 } from "./interaction-types";
+import { ParticipantLinks } from "./participant-links";
+import { participantNames } from "./participant-names";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import {
   AppTable,
@@ -31,17 +33,17 @@ function interactionColumns(sources: InteractionSources) {
         </span>
       ),
     }),
-    column.accessor("contactName", {
-      header: "Contact",
+    column.accessor((row) => participantNames(row.participants), {
+      id: "contacts",
+      header: "Contacts",
       meta: { width: "w-36" },
       cell: ({ row }) => (
-        <ContactProfileLink
-          contactEntityId={row.original.contactEntityId}
-          className="block truncate text-muted-foreground underline-offset-4 hover:underline"
-          title={row.original.contactName}
-        >
-          {row.original.contactName}
-        </ContactProfileLink>
+        <span className="block truncate text-muted-foreground">
+          <ParticipantLinks
+            participants={row.original.participants}
+            className="underline-offset-4 hover:underline"
+          />
+        </span>
       ),
     }),
     column.accessor("summary", {

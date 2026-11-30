@@ -1,0 +1,42 @@
+import { CopyButton } from "@/components/feedback/copy-button";
+import { actionRow, RowActions } from "@/components/layout/row-actions";
+import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
+import { Pressable } from "@/components/ui/pressable";
+import { cn } from "cn";
+
+export function RecordDescription({
+  description,
+  onAdd,
+}: {
+  description?: string | null;
+  onAdd?: () => void;
+}) {
+  if (description)
+    return (
+      <div className={cn(actionRow, "relative min-w-0 wrap-anywhere")}>
+        <MessageMarkdown body={description} />
+        <RowActions
+          label="Description actions"
+          className="absolute top-0 right-0 rounded-md bg-background"
+        >
+          <CopyButton
+            size="icon-sm"
+            grouped
+            label="Copy description"
+            onCopy={() => navigator.clipboard.writeText(description)}
+            successMessage="Description copied"
+            errorMessage="Couldn’t copy description"
+          />
+        </RowActions>
+      </div>
+    );
+  if (!onAdd) return null;
+  return (
+    <Pressable
+      className="-mx-1 w-fit px-1 text-left text-sm text-muted-foreground hover:text-foreground"
+      onClick={onAdd}
+    >
+      Add a description
+    </Pressable>
+  );
+}

@@ -1,5 +1,5 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { taskActivity } from "../../features/activity/schema";
+import { entityActivity } from "../../features/activity/schema";
 import { createRepositories } from "../../repositories";
 import { actors, entities, entityGrants, member, userAgents } from "../../schema";
 import { setupDatabase } from "../../testing/database";
@@ -33,15 +33,15 @@ async function assistant() {
 test("agents use their owner's live access, not grants of their own", async () => {
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const { repositories: agent, actor } = await assistant();
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Shared" });
-  expect(await rejection(agent.crm.getAccount(account.entityId))).toBeInstanceOf(AccessDeniedError);
+  const project = await f.forActor(f.bob).projects.create({ name: "Shared" });
+  expect(await rejection(agent.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(
     await rejection(
       f.db
         .insert(entityGrants)
         .values({
           organizationId: f.orgA,
-          entityId: account.entityId,
+          entityId: project.entityId,
           actorEntityId: actor.entityId,
           level: "owner",
         })
@@ -51,35 +51,35 @@ test("agents use their owner's live access, not grants of their own", async () =
   for (const level of ["view", "comment", "edit", "owner"] as const) {
     await f
       .forActor(f.bob)
-      .permissions.grant({ entityId: account.entityId, actorEntityId: f.alice, level });
-    expect(await f.accessLevel(actor.entityId, account.entityId)).toBe(level);
-    expect((await agent.crm.listAccounts()).map((item) => item.entityId)).toContain(
-      account.entityId,
-    );
+      .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level });
+    expect(await f.accessLevel(actor.entityId, project.entityId)).toBe(level);
+    expect((await agent.projects.list()).map((item) => item.entityId)).toContain(project.entityId);
     if (level === "view" || level === "comment") {
       expect(
-        await rejection(agent.crm.updateAccount(account.entityId, { name: "Changed" })),
+        await rejection(
+          agent.projects.update(project.entityId, { name: "Changed", description: "" }),
+        ),
       ).toBeInstanceOf(AccessDeniedError);
     } else {
-      expect((await agent.crm.updateAccount(account.entityId, { name: "Changed" })).name).toBe(
-        "Changed",
-      );
+      expect(
+        (await agent.projects.update(project.entityId, { name: "Changed", description: "" })).name,
+      ).toBe("Changed");
     }
   }
   await f
     .forActor(f.bob)
-    .permissions.revoke({ entityId: account.entityId, actorEntityId: f.alice });
-  expect(await agent.crm.listAccounts()).toEqual([]);
-  expect(await rejection(agent.crm.getAccount(account.entityId))).toBeInstanceOf(AccessDeniedError);
+    .permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
+  expect(await agent.projects.list()).toEqual([]);
+  expect(await rejection(agent.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("agents cannot receive grants", async () => {
   const { actor } = await assistant();
-  const account = await f.forActor(f.bob).crm.createAccount({ name: "Shared" });
+  const project = await f.forActor(f.bob).projects.create({ name: "Shared" });
   expect(
     await rejection(
       f.forActor(f.bob).permissions.grant({
-        entityId: account.entityId,
+        entityId: project.entityId,
         actorEntityId: actor.entityId,
         level: "view",
       }),
@@ -115,8 +115,8 @@ test("agent-created records belong to the owner and keep agent activity attribut
   expect((await agent.tasks.get(task.entityId)).assigneeActorEntityId).toBe(actor.entityId);
   const [event] = await f.db
     .select()
-    .from(taskActivity)
-    .where(eq(taskActivity.taskEntityId, task.entityId));
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, task.entityId));
   expect(event?.actorEntityId).toBe(actor.entityId);
 });
 

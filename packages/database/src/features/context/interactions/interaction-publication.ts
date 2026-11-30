@@ -1,16 +1,14 @@
 import { interactionFields } from "@substrate/contracts/context/interactions";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { contactArchivedAt } from "../../../core/contacts/archive";
 import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import type { RepositoryContext } from "../../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../../errors";
-import { recordActivity } from "../../activity/record-activity";
-import { presentInteraction } from "../../crm/activity/actor-views";
+import { AccessDeniedError } from "../../../errors";
 import { requireMessage } from "../../messaging/access";
 import { messageEntityReferences } from "../schema";
+import { createInteraction } from "./create-interaction";
+import { presentInteraction } from "./present";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -18,6 +16,11 @@ const publicationInput = interactionFields.extend({
   messageId: z.uuid(),
   consentToContactAudience: z.literal(true),
 });
+
+/**
+ * Publishes an approved summary of a message as one interaction with its participants. A message
+ * makes at most one interaction: a retry returns it as it is now.
+ */
 export async function publishInteraction(
   context: RepositoryContext,
   input: z.input<typeof publicationInput>,
@@ -27,17 +30,9 @@ export async function publishInteraction(
   if (!scope.userId) throw new AccessDeniedError();
   const identity = { userId: scope.userId, organizationId: scope.organizationId };
   return context.transaction(async (ctx) => {
-    const { message, conversation } = await requireMessage(ctx.db, identity, value.messageId);
-    if (conversation.organizationId !== scope.organizationId || message.deletedAt)
+    const read = await requireMessage(ctx.db, identity, value.messageId);
+    if (read.conversation.organizationId !== scope.organizationId || read.message.deletedAt)
       throw new AccessDeniedError();
-    const parent = await ctx.requireAccess(value.contactEntityId, "edit", { type: "contact" });
-    if (await contactArchivedAt(ctx, value.contactEntityId))
-      throw new ValidationError("Restore the contact first.");
-    const occurredAt = new Date(value.occurredAt);
-    const endedAt = value.endedAt ? new Date(value.endedAt) : null;
-    if (endedAt && endedAt < occurredAt)
-      throw new ValidationError("The end must not precede the start.");
-    await ctx.requireStructuralAccess(value.contactEntityId, "edit");
     const [existing] = await ctx.db
       .select({ entityId: contactInteractions.entityId })
       .from(contactInteractions)
@@ -50,57 +45,20 @@ export async function publishInteraction(
           eq(messageEntityReferences.purpose, "source"),
         ),
       )
-      .where(
-        and(
-          eq(contactInteractions.organizationId, scope.organizationId),
-          eq(contactInteractions.contactEntityId, value.contactEntityId),
-        ),
-      );
+      .where(eq(contactInteractions.organizationId, scope.organizationId));
     if (existing)
       return presentInteraction(
         ctx,
         await contactInteractionRepository(ctx).get(existing.entityId),
       );
-    const entity = await ctx.createChildEntity("contact_interaction", parent);
-    const [interaction] = await ctx.db
-      .insert(contactInteractions)
-      .values({
-        entityId: entity.entityId,
-        organizationId: scope.organizationId,
-        entityType: "contact_interaction",
-        contactEntityId: value.contactEntityId,
-        kind: value.kind,
-        occurredAt,
-        endedAt,
-        summary: value.summary,
-        origin: "message_publication",
-        createdByActorEntityId: scope.actorEntityId,
-      })
-      .returning();
-    await ctx.db.insert(messageEntityReferences).values({
-      organizationId: scope.organizationId,
-      conversationId: conversation.id,
-      messageId: value.messageId,
-      entityId: entity.entityId,
-      entityType: "contact_interaction",
-      purpose: "source",
-      createdByActorEntityId: scope.actorEntityId,
+    const interaction = await createInteraction(ctx, {
+      participants: value.participants.map((contactEntityId) => ({ contactEntityId })),
+      kind: value.kind,
+      occurredAt: new Date(value.occurredAt),
+      endedAt: value.endedAt ? new Date(value.endedAt) : null,
+      summary: value.summary,
+      source: { origin: "message_publication", read },
     });
-    await ctx.touch(value.contactEntityId);
-    await recordActivity(ctx, {
-      entityId: value.contactEntityId,
-      action: "interaction_created",
-      relatedEntityId: entity.entityId,
-    });
-    ctx.effects.hint({
-      audience: realtimeKeys.entity(scope.organizationId, value.contactEntityId),
-      domain: "context",
-    });
-    ctx.effects.hint({
-      audience: realtimeKeys.conversation(conversation.id),
-      domain: "context",
-      messageId: message.id,
-    });
-    return presentInteraction(ctx, interaction!);
+    return presentInteraction(ctx, interaction);
   });
 }

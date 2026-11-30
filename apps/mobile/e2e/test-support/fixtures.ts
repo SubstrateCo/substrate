@@ -144,21 +144,21 @@ async function provision(
   });
   await write("context/interactions/mutations", {
     action: "createInteraction",
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "meeting",
     occurredAt: new Date().toISOString(),
     summary: "Discussed launch scope and the next design review.",
   });
-  const crmAccount = await write<{ entityId: string }>("crm/mutations", {
-    action: "createAccount",
+  const company = await write<{ entityId: string }>("contacts/companies/mutations", {
+    action: "createCompany",
     name: "Northstar Studio · synthetic",
-    summary: "Synthetic partner account for mobile review.",
+    summary: "Synthetic partner company for mobile review.",
     website: "https://example.test",
   });
-  await write("crm/mutations", {
+  await write("contacts/mutations", {
     action: "setAffiliation",
     contactEntityId: contact.entityId,
-    accountEntityId: crmAccount.entityId,
+    companyEntityId: company.entityId,
     title: "Design partner",
     isPrimary: true,
   });
@@ -174,7 +174,7 @@ async function provision(
     action: "createDeal",
     title: "Mobile design partnership · synthetic",
     stageId: stage.id,
-    accountEntityId: crmAccount.entityId,
+    companyEntityId: company.entityId,
     contactEntityIds: [contact.entityId],
     primaryContactEntityId: contact.entityId,
     amount: "12000",
@@ -232,7 +232,7 @@ async function provision(
     projectId: project.id,
     taskId: task.id,
     contactId: contact.entityId,
-    accountId: crmAccount.entityId,
+    companyId: company.entityId,
     dealId: deal.entityId,
     conversationId: channel.id,
     conversationName: channel.name,

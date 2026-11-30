@@ -12,7 +12,7 @@ test("a customer's touch refreshes only the deal it explicitly references", asyn
   const asOf = new Date(Date.now() + 40 * 86400000).toISOString();
   const recent = new Date(+new Date(asOf) - 86400000);
   const linked = await a.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: recent,
     summary: "Call about pursuit A",
@@ -26,7 +26,7 @@ test("a customer's touch refreshes only the deal it explicitly references", asyn
   expect(stale.items[0]!.lastMeaningfulInteractionAt).toBeNull();
 
   await a.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "meeting",
     occurredAt: new Date(+recent + 3600000),
     summary: "General customer meeting with no selected deal",
@@ -48,7 +48,7 @@ test("a customer's touch refreshes only the deal it explicitly references", asyn
 test("follow-up exceptions use readable tasks and meaningful touches with matching cursor drilldowns", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await a.companies.createCompany({ name: "Business" });
   const project = await a.projects.create({ name: "Private follow-ups" });
   const contact = await a.contacts.create({ displayName: "Buyer" });
   const stages = await a.crm.ensurePipeline();
@@ -59,7 +59,7 @@ test("follow-up exceptions use readable tasks and meaningful touches with matchi
   for (let i = 0; i < 3; i++) {
     const deal = await a.crm.createDeal({
       title: `Sale ${i}`,
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       stageId: stages[0]!.id,
     });
     deals.push(deal);
@@ -74,14 +74,14 @@ test("follow-up exceptions use readable tasks and meaningful touches with matchi
     });
   }
   const interaction = await a.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date(+new Date(asOf) - 86400000),
     summary: "Customer call",
   });
   await a.links.create({ entityId: interaction.entityId, otherEntityId: deals[0]!.entityId });
   const note = await a.contactInteractions.createInteraction({
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "note",
     occurredAt: new Date(+new Date(asOf) - 86400000),
     summary: "Internal planning",
@@ -114,12 +114,12 @@ test("follow-up exceptions use readable tasks and meaningful touches with matchi
 
 test("closed-currency cohort drilldowns match report totals without truncating later pages", async () => {
   const a = f.forActor(f.alice);
-  const account = await a.crm.createAccount({ name: "Business" });
+  const account = await a.companies.createCompany({ name: "Business" });
   const stages = await a.crm.ensurePipeline();
   for (let i = 0; i < 3; i++) {
     const deal = await a.crm.createDeal({
       title: `Sale ${i}`,
-      accountEntityId: account.entityId,
+      companyEntityId: account.entityId,
       stageId: stages[0]!.id,
       amount: "0",
       currency: "USD",

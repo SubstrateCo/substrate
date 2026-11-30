@@ -68,7 +68,7 @@ export function DealDetailView({
   const access = crmRecordCapabilities({ level: detail.level, archived });
   const editable = access.canEdit;
   const stage = stages.data?.find((row) => row.id === deal.stageId);
-  const accountId = deal.accountEntityId;
+  const companyId = deal.companyEntityId;
 
   return (
     <View className="flex-1 bg-surface" testID="deal-detail">
@@ -134,10 +134,10 @@ export function DealDetailView({
           {deal.closedAt ? <Property label="Closed" value={formatDate(deal.closedAt)} /> : null}
           {deal.lostReason ? <Property label="Lost reason" value={deal.lostReason} /> : null}
           <Property
-            label="Account"
-            value={accountId ? detail.account.name : null}
-            placeholder="No account you can open"
-            onPress={accountId ? () => onOpenRecord({ kind: "account", id: accountId }) : undefined}
+            label="Company"
+            value={detail.company?.name ?? null}
+            placeholder="No company you can open"
+            onPress={companyId ? () => onOpenRecord({ kind: "company", id: companyId }) : undefined}
           />
         </View>
         <DetailSection title="Summary">

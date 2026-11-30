@@ -191,7 +191,7 @@ test("nested interactions return to their contact and remain reachable with Forw
   });
   await createCrm(account, {
     action: "createInteraction",
-    contactEntityId: contact.entityId,
+    participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date().toISOString(),
     summary: "History call",
@@ -298,12 +298,12 @@ test("the default CRM section is a stable background for deal history", async ({
   client,
 }) => {
   const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
-  const customer = await createCrm(account, { action: "createAccount", name: "History customer" });
+  const customer = await createCrm(account, { action: "createCompany", name: "History customer" });
   await createCrm(account, {
     action: "createDeal",
     title: "History deal",
     stageId: stages[0]!.id,
-    accountEntityId: customer.entityId,
+    companyEntityId: customer.entityId,
   });
   const user = await client(account);
   const { page } = user;

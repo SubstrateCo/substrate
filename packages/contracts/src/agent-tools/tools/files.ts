@@ -1,4 +1,6 @@
-import { id, page, pageInput, timestamp } from "./shared.ts";
+import { MAX_ATTACHMENTS } from "../../files/attachments.ts";
+import { attachmentTypes } from "../../records/registry.ts";
+import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 /** Characters of text read_file returns per call. */
@@ -6,12 +8,12 @@ export const fileTextPage = 20_000;
 
 /**
  * Where a file is attached. A file ID alone grants nothing: every read checks access to the
- * message or task the file is attached to.
+ * message or record the file is attached to.
  */
 export const fileLocator = z
   .discriminatedUnion("type", [
     z.object({ type: z.literal("message_attachment"), messageId: id, attachmentId: id }).strict(),
-    z.object({ type: z.literal("task_attachment"), taskId: id, attachmentId: id }).strict(),
+    z.object({ type: z.literal("record_attachment"), recordId: id, attachmentId: id }).strict(),
   ])
   .describe("Where the file is attached. Copy it from a file in a tool result.");
 
@@ -58,16 +60,16 @@ export const fileTools = {
   list_files: {
     title: "List files",
     description:
-      "List files attached to messages and tasks you can open, newest first. Filter by words in the filename, media type or where they are attached. The tools that read a message or a task already list its files.",
+      "List files attached to messages and records you can open, newest first. Filter by words in the filename, media type or where they are attached. The tools that read a message or a record already list its files.",
     readOnly: true,
     input: z
       .object({
         query: z.string().trim().min(1).max(200).optional().describe("Words in the filename."),
         mediaType: mediaType.optional(),
         attachedTo: z
-          .enum(["message", "task"])
+          .enum(["message", "record"])
           .optional()
-          .describe("Only files attached to messages, or only files attached to tasks."),
+          .describe("Only files attached to messages, or only files attached to records."),
         ...pageInput,
       })
       .strict(),
@@ -94,9 +96,28 @@ export const fileTools = {
   download_file: {
     title: "Download file",
     description:
-      "Save the original bytes of a file you can access into your working folder, so your own tools can open it. Returns the saved path. Do not share the bytes with people who cannot open the file's message or task.",
+      "Save the original bytes of a file you can access into your working folder, so your own tools can open it. Returns the saved path. Do not share the bytes with people who cannot open the file's message or record.",
     readOnly: true,
     input: z.object({ file: fileLocator }).strict(),
     output: fileRef.extend({ data: z.string().describe("Base64 of the original bytes.") }),
+  },
+  attach_file: {
+    targets: [
+      { field: "recordId", access: "edit", type: attachmentTypes },
+      { field: "file.messageId", access: "message" },
+    ],
+    title: "Attach file",
+    description: `Attach a file from a message to a record, such as a task, contact, deal or table row. Everyone who can open the record can then open the file, also people who cannot open the message. Use it only when your owner asks you to share the file with the record. A record keeps up to ${MAX_ATTACHMENTS} files. Needs edit access to the record and access to the message. Interactive turns only. Returns the record's attachment; repeating the call changes nothing.`,
+    readOnly: false,
+    idempotent: true,
+    liveTurnOnly: true,
+    input: z
+      .object({
+        requestId,
+        recordId: id,
+        file: fileLocator.options[0].describe("A message attachment."),
+      })
+      .strict(),
+    output: fileRef.extend({ changed: z.boolean() }),
   },
 } as const;

@@ -15,7 +15,7 @@ export function createContactsExportRoutes(service: ContactsService, scopes: Sco
       const input = c.req.valid("query");
       const result = await service.export(c.var.scope, input);
       if (!result.success) return respond(c, result);
-      return exportResponse(c, result.data, input.format ?? "csv", "contacts");
+      return exportResponse(c, result.data, input.format ?? "csv", input.kind);
     },
   );
 }

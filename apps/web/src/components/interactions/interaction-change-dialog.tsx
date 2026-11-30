@@ -3,9 +3,10 @@ import type { InteractionKind } from "@substrate/contracts/context/interactions"
 import { useState } from "react";
 
 import { interactionTypes } from "./interaction-types";
-import { formText } from "@/components/crm/form-text";
+import { ParticipantsField, type ParticipantChoice } from "./participants-field";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { formText } from "@/components/forms/form-text";
 import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -15,11 +16,12 @@ export type InteractionChange = {
   entityId: string;
   summary: string;
   action: "edit" | "delete";
-  /** A manual interaction can also change its kind and times. */
+  /** A manual interaction can also change its participants, kind and times. */
   origin?: string;
   kind?: InteractionKind;
   occurredAt?: string | Date;
   endedAt?: string | Date | null;
+  participants?: ParticipantChoice[];
 };
 
 /** The value of a datetime-local field, in the viewer's time zone. */
@@ -47,6 +49,8 @@ export function InteractionChangeDialog({
   const mutation = useInteractionMutation(organizationId);
   const manual = change.origin === "manual" && change.kind !== undefined && !!change.occurredAt;
   const [kind, setKind] = useState<InteractionKind>(change.kind ?? "call");
+  const [participants, setParticipants] = useState(change.participants ?? []);
+  const editsParticipants = manual && !!change.participants;
   if (change.action === "edit")
     return (
       <FormDialog
@@ -54,6 +58,7 @@ export function InteractionChangeDialog({
         description="The summary remains visible to everyone in the workspace."
         saveLabel="Save"
         nativeValidation
+        disabled={editsParticipants && !participants.length}
         pending={mutation.isPending}
         error={mutation.error}
         errorDescription="Couldn’t update this interaction. Check the times and try again."
@@ -72,11 +77,15 @@ export function InteractionChangeDialog({
                   ? new Date(formText(form, "endedAt")).toISOString()
                   : null,
               }),
+              ...(editsParticipants && {
+                participants: participants.map((participant) => participant.contactEntityId),
+              }),
             },
             { onSuccess: onDone },
           )
         }
       >
+        {editsParticipants && <ParticipantsField value={participants} onChange={setParticipants} />}
         {manual && (
           <>
             <SelectField label="Kind" value={kind} onChange={setKind} options={kinds} />

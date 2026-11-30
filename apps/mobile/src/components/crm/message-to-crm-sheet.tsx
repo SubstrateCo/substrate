@@ -1,19 +1,19 @@
 import { useState } from "react";
 
-import { AccountForm } from "./account-form";
+import { CompanyForm } from "./company-form";
 import { DealForm } from "./deal-form";
 import { ContactForm } from "@/components/contacts/contact-form";
 import type { MessageRecordDraft } from "@/features/records/crm/crm-management";
 import { useCrmFromMessage } from "@/features/records/crm/crm-queries";
 import { newRequestId } from "@/features/records/format";
 import { useRecordScope } from "@/features/records/queries";
-import type { RecordTarget } from "@/features/records/types";
 import { ConfirmSheet } from "@/features/records/ui/sheet";
+import type { RecordTarget } from "@/lib/navigation";
 
 export type MessageToCrmSheetProps = {
   organizationId: string;
   messageId: string;
-  kind: "account" | "contact" | "deal";
+  kind: "company" | "contact" | "deal";
   onClose: () => void;
   onCreated: (target: RecordTarget) => void;
 };
@@ -30,13 +30,13 @@ export function MessageToCrmSheet({
   const [requestId] = useState(newRequestId);
   const [draft, setDraft] = useState<MessageRecordDraft | null>(null);
   let form;
-  if (kind === "account")
+  if (kind === "company")
     form = (
-      <AccountForm
+      <CompanyForm
         pending={false}
         error={null}
         onClose={onClose}
-        onSubmit={(fields) => setDraft({ kind: "account", fields })}
+        onSubmit={(fields) => setDraft({ kind: "company", fields })}
       />
     );
   else if (kind === "contact")

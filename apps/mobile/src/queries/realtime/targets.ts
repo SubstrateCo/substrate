@@ -151,6 +151,9 @@ export function realtimeTargets(
       return scope ? taskTargets(scope, event) : [];
     case "context":
       return scope ? contextTargets(scope, event) : [];
+    case "records":
+      // Mobile record views still use domain keys; reconcile safely until they share record keys.
+      return scope ? [{ queryKey: queryKeys.workspace(scope) }] : [];
     case "notifications":
     case "notification-preferences":
     case "session":

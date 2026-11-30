@@ -19,7 +19,7 @@ const base: FeedRow = {
 };
 
 test("work notices take the current work title and project, and hide unreadable work", () => {
-  const work = { title: "Ship", projectEntityId: "p1", projectName: "Launch" };
+  const work = { title: "Ship", entityType: "task" as const, location: "p1" };
   expect(toFeedItem({ ...base, entityId: "t1", work })).toEqual({
     id: "n1",
     kind: "assignment",
@@ -31,14 +31,29 @@ test("work notices take the current work title and project, and hide unreadable 
     alert: true,
     title: "Ship",
     entityId: "t1",
-    projectEntityId: "p1",
+    entityType: "task",
+    location: "p1",
     conversationId: null,
     messageId: null,
     threadId: null,
-    source: { kind: "project", name: "Launch" },
+    source: { kind: "record", name: "Task" },
     excerpt: null,
   });
   expect(toFeedItem({ ...base, entityId: "t1" })).toBeNull();
+});
+
+test("assignment notices render records outside tasks", () => {
+  expect(
+    toFeedItem({
+      ...base,
+      entityId: "deal-1",
+      work: { title: "Renewal", entityType: "deal", location: null },
+    }),
+  ).toMatchObject({
+    title: "Renewal",
+    entityType: "deal",
+    source: { kind: "record", name: "Deal" },
+  });
 });
 
 test("message notices are titled by kind, carry their place and excerpt, and hide without a visible conversation", () => {

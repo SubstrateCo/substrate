@@ -3,7 +3,7 @@ import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-type Label = { id: string; type: string; title: string; projectId: string | null };
+type Label = { id: string; type: string; title: string; location: string | null };
 
 const labels = (
   actor: Actor,
@@ -50,8 +50,8 @@ test("record labels name only records the caller can open, in their own workspac
 
   const shown = await result<{ items: Label[] }>(await labels(member, ids));
   expect(shown.items).toEqual([
-    { id: open, type: "project", title: "Open work", projectId: null, conversationId: null },
-    { id: visible, type: "task", title: "Visible task", projectId: open, conversationId: null },
+    { id: open, type: "project", title: "Open work", location: null, conversationId: null },
+    { id: visible, type: "task", title: "Visible task", location: open, conversationId: null },
   ]);
   expect(JSON.stringify(shown)).not.toContain("Undisclosed acquisition");
   expect(JSON.stringify(shown)).not.toContain(closed);

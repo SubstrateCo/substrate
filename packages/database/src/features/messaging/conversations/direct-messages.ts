@@ -1,5 +1,6 @@
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
+import { normalizeEmail } from "../../../core/contacts/email";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { approvedParticipant } from "../access";
@@ -17,12 +18,7 @@ export function directMessageKey(
 }
 
 export function externalDirectMessageKey(scope: SessionIdentity, email: string) {
-  return JSON.stringify([
-    "dm-email",
-    scope.organizationId,
-    scope.userId,
-    email.trim().toLowerCase(),
-  ]);
+  return JSON.stringify(["dm-email", scope.organizationId, scope.userId, normalizeEmail(email)]);
 }
 
 /**

@@ -41,7 +41,7 @@ test("a new organization uses contacts and interactions with no optional app ena
     });
     const interaction = await createCrm(owner, {
       action: "createInteraction",
-      contactEntityId: contact.entityId,
+      participants: [contact.entityId],
       kind: "call",
       occurredAt: "2026-11-12T12:00:00.000Z",
       summary: "Intro call",
@@ -61,7 +61,7 @@ test("a new organization uses contacts and interactions with no optional app ena
       ),
     ).toMatchObject([{ entityId: contact.entityId }]);
     const activity = await result<{ items: { action: string }[] }>(
-      await owner.request.get("/api/v1/contacts/activity", {
+      await owner.request.get("/api/v1/context/activity", {
         params: { organizationId, entityId: contact.entityId },
       }),
     );
@@ -101,8 +101,14 @@ test("a new organization uses contacts and interactions with no optional app ena
       profile: { displayName: "Ben Ode" },
     });
 
-    // Accounts belong to the CRM app, which this organization has off.
-    await rejected(await post("/api/v1/crm/mutations", { action: "createAccount", name: "Co" }));
+    // Companies are core; deals belong to the CRM app, which this organization has off.
+    const company = await result<{ entityId: string }>(
+      await post("/api/v1/contacts/companies/mutations", { action: "createCompany", name: "Co" }),
+    );
+    expect(
+      await result(await readCrm(owner, "company", { entityId: company.entityId })),
+    ).toMatchObject({ company: { name: "Co" } });
+    await rejected(await readCrm(owner, "pipeline"));
   } finally {
     const activated = await sharedOwner.request.post("/api/auth/organization/set-active", {
       headers: { origin: appOrigin },

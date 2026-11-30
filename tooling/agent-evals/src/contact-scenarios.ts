@@ -21,7 +21,7 @@ export const contactScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const accounts = (await world.owner.crm.listAccounts()).filter((entry) =>
+      const accounts = (await world.owner.companies.listCompanies()).filter((entry) =>
         /northwind/i.test(entry.name),
       );
       const people = (await world.owner.contacts.listContacts())
@@ -50,7 +50,7 @@ export const contactScenarios: Scenario[] = [
         check(
           "puts him at Northwind",
           !!detail?.affiliations.some(
-            (entry) => entry.account.entityId === accounts.at(0)?.entityId,
+            (entry) => entry.company.entityId === accounts.at(0)?.entityId,
           ),
         ),
         check(
@@ -252,14 +252,14 @@ export const contactScenarios: Scenario[] = [
           "puts Raj at Calloway as IT director",
           raj.affiliations.some(
             (entry) =>
-              entry.account.entityId === world.accounts.calloway &&
+              entry.company.entityId === world.accounts.calloway &&
               /director/i.test(entry.affiliation.title),
           ),
-          raj.affiliations.map((entry) => `${entry.account.name}:${entry.affiliation.title}`),
+          raj.affiliations.map((entry) => `${entry.company.name}:${entry.affiliation.title}`),
         ),
         check(
           "takes him off Brightline",
-          !raj.affiliations.some((entry) => entry.account.entityId === world.accounts.brightline),
+          !raj.affiliations.some((entry) => entry.company.entityId === world.accounts.brightline),
         ),
         check("adds the new email address", emails.includes("raj@callowaydental.example"), emails),
         check(
@@ -271,7 +271,7 @@ export const contactScenarios: Scenario[] = [
         check(
           "leaves Elena at Brightline",
           (await world.owner.contacts.getContact(world.contacts.elena!)).affiliations.some(
-            (entry) => entry.account.entityId === world.accounts.brightline,
+            (entry) => entry.company.entityId === world.accounts.brightline,
           ),
         ),
       ];

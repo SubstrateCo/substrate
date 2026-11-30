@@ -33,6 +33,39 @@ test("follow-up reuses the task, preserves provenance and derives date-only next
   );
 });
 
+test("a follow-up is created from its record, and a task a person linked is not a follow-up", async () => {
+  const a = f.forActor(f.alice);
+  const project = await a.projects.create({ name: "Sales" });
+  const contact = await a.contacts.create({ displayName: "Buyer" });
+  const followUp = await a.crm.createFollowUp({
+    entityId: contact.entityId,
+    projectEntityId: project.entityId,
+    requestId: crypto.randomUUID(),
+    title: "Call buyer",
+    consentToTaskAudience: true,
+  });
+  const linked = await a.tasks.create({ projectEntityId: project.entityId, title: "Related" });
+  await a.links.create({ entityId: linked.entityId, otherEntityId: contact.entityId });
+  expect((await a.crm.followUps(contact.entityId)).tasks.map((task) => task.entityId)).toEqual([
+    followUp.entityId,
+  ]);
+  expect(
+    (await a.links.list(followUp.entityId)).map(
+      ({ sourceEntityId, targetEntityId, relationType }) => ({
+        sourceEntityId,
+        targetEntityId,
+        relationType,
+      }),
+    ),
+  ).toEqual([
+    {
+      sourceEntityId: followUp.entityId,
+      targetEntityId: contact.entityId,
+      relationType: "created_from",
+    },
+  ]);
+});
+
 test("inaccessible project rejects the whole follow-up", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);

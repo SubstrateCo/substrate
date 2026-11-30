@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
     conversationId: z.uuid().optional(),
     messageId: z.uuid().optional(),
     turnId: z.uuid().optional(),
-    sourceType: z.enum(["deal", "account", "contact"]).optional(),
+    sourceType: z.enum(["deal", "company", "contact"]).optional(),
     sourceId: z.uuid().optional(),
     sheet: z.boolean().optional(),
   }),

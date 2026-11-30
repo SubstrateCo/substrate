@@ -1,7 +1,7 @@
+import { entities } from "../../core/entities/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { projects } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -9,9 +9,9 @@ const f = setupDatabase();
 
 async function archivedState(projectEntityId: string) {
   const [row] = await f.db
-    .select({ at: projects.archivedAt, by: projects.archivedByActorEntityId })
-    .from(projects)
-    .where(eq(projects.entityId, projectEntityId));
+    .select({ at: entities.archivedAt, by: entities.archivedByActorEntityId })
+    .from(entities)
+    .where(eq(entities.entityId, projectEntityId));
   return row!;
 }
 

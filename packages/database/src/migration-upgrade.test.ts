@@ -1,0 +1,355 @@
+import { proposalOutcome } from "@substrate/contracts/agent-work";
+
+import { seedMigrationUpgrade, taskActions } from "./testing/migration-seed";
+import { withMigrationUpgrade } from "./testing/migration-upgrade";
+import { expect, test } from "bun:test";
+
+test("0010 databases upgrade to the record platform without losing data or stored calls", async () => {
+  await withMigrationUpgrade(async (sql, upgrade) => {
+    const s = await seedMigrationUpgrade(sql);
+    const definition = {
+      spec: {
+        root: "heading",
+        elements: { heading: { type: "Heading", props: { text: "Records" } } },
+      },
+      scripts: { load: "return {}", actions: { refresh: "return {}" } },
+    };
+    const load = [
+      'const label = "substrate.get_task(input)";',
+      "const pattern = /substrate.get_task(input)/;",
+      "const template = `keep substrate.get_task(input)`;",
+      "// substrate.get_project(input)",
+      "const task = await substrate.get_task({ taskId: state.taskId });",
+      "const project = await substrate.get_project(input);",
+      "const deal = await substrate.get_crm_record(input);",
+      "const contact = await substrate.get_contact(input);",
+      "const company = await substrate.get_company(input);",
+      "const interaction = await substrate.get_interaction(input);",
+      "const table = await substrate.get_table(input);",
+      "const view = await substrate.get_interface(input);",
+      "const event = await substrate.get_calendar_event(input);",
+      "return { task, project, deal, contact, company, interaction, table, view, event };",
+    ].join("\n");
+    const oldDefinition = {
+      ...definition,
+      scripts: {
+        load,
+        actions: {
+          refresh: "return await substrate . get_table_row(input)",
+          history: "return substrate.list_activity(input)",
+        },
+      },
+    };
+    const pages = [];
+    for (const [name, body] of [
+      ["Old reads", oldDefinition],
+      ["Unchanged", definition],
+      [
+        "Account writes",
+        { ...definition, scripts: { load: "return substrate.create_crm_account(input)" } },
+      ],
+    ] as const) {
+      const id = await s.entity("interface");
+      await sql`INSERT INTO interfaces (entity_id, organization_id, name) VALUES (${id}, ${s.org}, ${name})`;
+      await sql`INSERT INTO interface_versions
+        (organization_id, interface_entity_id, version, definition, actor_entity_id)
+        VALUES (${s.org}, ${id}, 1, ${sql.json(body)}, ${s.alice})`;
+      pages.push(id);
+    }
+
+    await upgrade();
+
+    expect([
+      ...(await sql`SELECT contact_entity_id, value, normalized_value, is_primary
+      FROM contact_identifiers ORDER BY created_at`),
+    ]).toEqual([
+      {
+        contact_entity_id: s.bo,
+        value: "Ada@Example.com",
+        normalized_value: "ada@example.com",
+        is_primary: true,
+      },
+      {
+        contact_entity_id: s.ada,
+        value: "JOHN@acme.com",
+        normalized_value: "john@acme.com",
+        is_primary: true,
+      },
+      {
+        contact_entity_id: s.bo,
+        value: "AdaWork@example.com",
+        normalized_value: "adawork@example.com",
+        is_primary: false,
+      },
+    ]);
+    const headers = await sql`SELECT entity_id, title, archived_at, archived_by_actor_entity_id,
+      created_by_actor_entity_id, responsible_actor_entity_id FROM entities`;
+    const header = (id: string) => headers.find((row) => row.entity_id === id);
+    expect(header(s.project)).toMatchObject({
+      title: "Launch",
+      archived_at: new Date(s.date),
+      archived_by_actor_entity_id: s.bob,
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.task)).toMatchObject({
+      title: "Ship",
+      responsible_actor_entity_id: s.bob,
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.ada)).toMatchObject({
+      title: "Ada Park",
+      archived_at: new Date(s.date),
+      archived_by_actor_entity_id: s.bob,
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.kept)).toMatchObject({
+      title: "Intro call",
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.company)).toMatchObject({
+      title: "Northwind",
+      archived_at: new Date(s.date),
+      archived_by_actor_entity_id: s.alice,
+      responsible_actor_entity_id: null,
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.deal)).toMatchObject({
+      title: "Renewal",
+      archived_at: null,
+      archived_by_actor_entity_id: null,
+      responsible_actor_entity_id: s.bob,
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.calendar)).toMatchObject({
+      title: "Work",
+      created_by_actor_entity_id: s.alice,
+    });
+    expect(header(s.event)).toMatchObject({ title: "Review", created_by_actor_entity_id: s.alice });
+    expect(header(s.table)).toMatchObject({ title: "Leads", created_by_actor_entity_id: s.alice });
+    expect(header(pages[0]!)).toMatchObject({
+      title: "Old reads",
+      created_by_actor_entity_id: s.alice,
+    });
+
+    const activity = await sql`SELECT * FROM entity_activity`;
+    const byId = new Map(activity.map((row) => [row.id, row]));
+    for (const event of s.taskEvents) {
+      // SAFETY: The seed creates these events from Object.keys(taskActions).
+      expect(byId.get(event.id)).toMatchObject({
+        entity_id: s.task,
+        entity_type: "task",
+        action: taskActions[event.action as keyof typeof taskActions],
+        message_id: event.fromMessage ? s.message : null,
+        conversation_id: event.fromMessage ? s.discussion : null,
+      });
+    }
+    const linkEvent = (action: string) =>
+      byId.get(s.taskEvents.find((event) => event.action === action)!.id);
+    expect(linkEvent("Link added: Is blocked by")?.changed_fields).toEqual(["blocked_by"]);
+    expect(linkEvent("Link removed: Relates to")?.changed_fields).toEqual(["related_to"]);
+    expect(byId.get(s.contactEvent)).toMatchObject({
+      action: "updated",
+      changed_fields: ["notes"],
+    });
+    expect(byId.get(s.tableEvents[0])).toMatchObject({
+      entity_id: s.table,
+      action: "created",
+      changes: { before: null, after: { name: "Leads" } },
+    });
+    expect(byId.get(s.tableEvents[1])).toMatchObject({
+      action: "row_created",
+      related_entity_id: s.row,
+    });
+    expect(byId.get(s.tableEvents[2])?.action).toBe("shared");
+    expect(byId.get(s.tableEvents[3])?.action).toBe("unshared");
+    expect([
+      ...(await sql`SELECT a.id, a.action FROM notifications n JOIN entity_activity a
+      ON n.event_key = 'task_activity:' || a.id::text WHERE n.entity_id = ${s.task}`),
+    ]).toEqual([
+      {
+        id: s.taskEvents.find((event) => event.action === "Assignee changed")!.id,
+        action: "assignee_changed",
+      },
+    ]);
+    expect([
+      ...(await sql`SELECT source_entity_id, target_entity_id FROM entity_links
+      WHERE relation_type = 'created_from' ORDER BY source_entity_id`),
+    ]).toEqual(
+      [
+        { source_entity_id: s.task, target_entity_id: s.ada },
+        { source_entity_id: s.kept, target_entity_id: s.event },
+      ].sort((a, b) => a.source_entity_id.localeCompare(b.source_entity_id)),
+    );
+    const relatedPair = (left: string, right: string) => {
+      const [source_entity_id, target_entity_id] = [left, right].sort();
+      return { source_entity_id, target_entity_id };
+    };
+    expect([
+      ...(await sql`SELECT source_entity_id, target_entity_id FROM entity_links
+      WHERE relation_type = 'related_to'`),
+    ]).toEqual(
+      expect.arrayContaining([relatedPair(s.task, s.company), relatedPair(s.kept, s.project)]),
+    );
+    expect([
+      ...(await sql`SELECT entity_id, primary_column_id FROM data_tables ORDER BY entity_id`),
+    ]).toEqual(
+      [
+        { entity_id: s.table, primary_column_id: s.columns[1] },
+        { entity_id: s.numbers, primary_column_id: null },
+      ].sort((a, b) => a.entity_id.localeCompare(b.entity_id)),
+    );
+    expect(header(s.row)?.title).toBe("y".repeat(500));
+    expect(header(s.blank)?.title).toBe("");
+
+    const ledger = await sql`SELECT * FROM idempotent_requests`;
+    const receipt = (requestId: string) => ledger.find((row) => row.request_id === requestId);
+    expect(receipt(s.requestIds.table!)).toMatchObject({
+      operation: "create_table",
+      fingerprint: "tool input",
+      entity_id: s.table,
+      result: { entityId: s.table },
+      turn_id: s.turn,
+      attempt: 1,
+    });
+    expect(receipt(s.requestIds.reply!)).toMatchObject({
+      operation: "reply",
+      fingerprint: "tool input",
+      entity_id: null,
+      result: { messageId: s.message },
+      turn_id: s.turn,
+      attempt: 2,
+    });
+    expect(receipt(s.requestIds.account!)).toMatchObject({
+      operation: "company",
+      fingerprint: "domain input",
+      entity_id: s.company,
+      result: null,
+      turn_id: null,
+      attempt: null,
+    });
+    expect(receipt(s.requestIds.affiliation!)?.operation).toBe("set_contact_affiliation");
+    expect(receipt(s.requestIds.interaction!)?.entity_id).toBe(s.kept);
+    const requests = await sql`SELECT id, outcome, proposed_action FROM agent_requests`;
+    for (const { id, after } of s.receipts) {
+      const stored = requests.find((row) => row.id === id)?.outcome;
+      expect(stored).toEqual({ status: "executed", receipt: after, result: { kept: true } });
+      expect(proposalOutcome.safeParse(stored).success).toBe(true);
+    }
+    expect(requests.find((row) => row.id === s.companyRequest)).toMatchObject({
+      proposed_action: {
+        tool: "set_contact_affiliation",
+        input: { contactEntityId: s.ada, companyEntityId: s.company },
+      },
+      outcome: { receipt: { kind: "record", entityType: "company", entityId: s.company } },
+    });
+    expect(requests.find((row) => row.id === s.mergedRequest)).toMatchObject({
+      proposed_action: { input: { entityId: s.kept } },
+      outcome: { receipt: { entityId: s.kept, deleted: true } },
+    });
+    expect([
+      ...(await sql`SELECT turn_id, conversation_id, message_id FROM agent_turn_source_messages`),
+    ]).toEqual([{ turn_id: s.turn, conversation_id: s.discussion, message_id: s.message }]);
+    expect([
+      ...(await sql`SELECT id, kind, subject_entity_id FROM messaging_conversations ORDER BY name`),
+    ]).toEqual([
+      { id: s.discussion, kind: "discussion", subject_entity_id: s.task },
+      { id: s.group, kind: "group", subject_entity_id: null },
+    ]);
+    expect([...(await sql`SELECT * FROM entity_attachments`)]).toEqual([
+      {
+        id: s.attachment,
+        file_organization_id: s.org,
+        file_id: s.file,
+        file_purpose: "file",
+        added_by_actor_entity_id: s.alice,
+        position: 3,
+        created_at: new Date(s.date),
+        organization_id: s.org,
+        entity_id: s.task,
+      },
+    ]);
+    expect([
+      ...(await sql`SELECT entity_id FROM entity_grants WHERE entity_id = ${s.company}`),
+    ]).toEqual([]);
+    expect([...(await sql`SELECT entity_id, entity_type FROM companies`)]).toEqual([
+      { entity_id: s.company, entity_type: "company" },
+    ]);
+    expect([
+      ...(await sql`SELECT company_entity_id, contact_entity_id FROM contact_affiliations`),
+    ]).toEqual([{ company_entity_id: s.company, contact_entity_id: s.ada }]);
+    expect([...(await sql`SELECT company_entity_id FROM crm_deals`)]).toEqual([
+      { company_entity_id: s.company },
+    ]);
+    expect(
+      activity.find((row) => row.entity_id === s.deal && row.action === "updated")?.changed_fields,
+    ).toEqual(["title", "company", "amount"]);
+    expect([...(await sql`SELECT entity_id FROM contact_interactions ORDER BY entity_id`)]).toEqual(
+      [s.kept, s.single].sort().map((entity_id) => ({ entity_id })),
+    );
+    const participants =
+      await sql`SELECT interaction_entity_id, contact_entity_id FROM interaction_participants`;
+    expect([...participants]).toEqual(
+      expect.arrayContaining([
+        { interaction_entity_id: s.kept, contact_entity_id: s.ada },
+        { interaction_entity_id: s.kept, contact_entity_id: s.bo },
+        { interaction_entity_id: s.single, contact_entity_id: s.cy },
+      ]),
+    );
+    expect(participants).toHaveLength(3);
+    expect([
+      ...(await sql`SELECT entity_id FROM entities WHERE entity_type = 'contact_interaction'
+      AND access_entity_id <> entity_id`),
+    ]).toEqual([]);
+    expect(
+      activity
+        .filter((row) => row.action === "interaction_created")
+        .map((row) => row.related_entity_id),
+    ).toEqual([s.kept]);
+    expect([
+      ...(await sql`SELECT entity_id, entity_type FROM message_entity_references ORDER BY entity_id`),
+    ]).toEqual(
+      [
+        { entity_id: s.kept, entity_type: "contact_interaction" },
+        { entity_id: s.company, entity_type: "company" },
+      ].sort((a, b) => a.entity_id.localeCompare(b.entity_id)),
+    );
+    expect([
+      ...(await sql`SELECT entity_id FROM notifications WHERE event_key = 'interaction'`),
+    ]).toEqual([{ entity_id: s.kept }]);
+    expect([...(await sql`SELECT entity_id FROM entities WHERE entity_id = ${s.copy}`)]).toEqual(
+      [],
+    );
+
+    const versions = await sql`SELECT definition FROM interface_versions
+      WHERE interface_entity_id = ${pages[0]!} ORDER BY version`;
+    expect(versions).toHaveLength(2);
+    expect(versions[0]!.definition).toEqual(oldDefinition);
+    const scripts = versions[1]!.definition.scripts;
+    for (const preserved of load.split("\n").slice(0, 4)) expect(scripts.load).toContain(preserved);
+    expect(scripts.load).toContain(
+      "const task = await ((input) => substrate.get_record({ recordId: input.taskId }).then(record => record.detail))({ taskId: state.taskId });",
+    );
+    for (const field of ["projectId", "entityId", "tableId", "interfaceId", "eventId"])
+      expect(scripts.load).toContain(`recordId: input.${field}`);
+    expect(scripts.actions.refresh).toBe(
+      "return await ((input) => substrate.get_record({ recordId: input.rowId }).then(record => record.detail))(input)",
+    );
+    expect(scripts.actions.history).toContain("recordId: input.recordId ?? entityId");
+    expect([
+      ...(await sql`SELECT current_version FROM interfaces WHERE entity_id = ${pages[0]!}`),
+    ]).toEqual([{ current_version: 2 }]);
+    expect([
+      ...(await sql`SELECT current_version FROM interfaces WHERE entity_id = ${pages[1]!}`),
+    ]).toEqual([{ current_version: 1 }]);
+    expect([
+      ...(await sql`SELECT definition FROM interface_versions WHERE interface_entity_id = ${pages[1]!}`),
+    ]).toEqual([{ definition }]);
+    expect([
+      ...(await sql`SELECT definition->'scripts'->>'load' AS load FROM interface_versions
+      WHERE interface_entity_id = ${pages[2]!} ORDER BY version`),
+    ]).toEqual([
+      { load: "return substrate.create_crm_account(input)" },
+      { load: "return substrate.create_company(input)" },
+    ]);
+  });
+}, 60_000);

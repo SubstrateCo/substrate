@@ -1,5 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { Link } from "@tanstack/react-router";
 
@@ -24,6 +25,8 @@ export type Discussion = {
   link: RecordLink;
   conversationName: string | null;
   conversationKind?: ConversationKind;
+  /** The type of the record whose own discussion holds the message. */
+  discussionType?: EntityType | null;
   private?: boolean;
   authorName: string | null;
   authorImage?: string | null;
@@ -38,19 +41,21 @@ export type Discussion = {
 export function DiscussionItem({ item }: { item: Discussion }) {
   const descriptionId = useId();
   const conversation = discussionConversationName(item);
+  // A record's own discussion is named after its record type, such as "Deal discussion".
+  const record = item.discussionType ? recordTypes[item.discussionType].label : "Record";
   const title = `${
     {
       source: "Created from a discussion",
       mention: "Related discussion",
       association: "Related discussion",
-      discussion: "Task discussion",
+      discussion: `${record} discussion`,
     }[item.purpose]
   } · ${conversation}`;
   const relationship = {
     source: "Created from this discussion",
     mention: "Linked through a reference",
     association: "Linked work",
-    discussion: "Discussed on a task",
+    discussion: `Discussed on a ${record.toLowerCase()}`,
   }[item.purpose];
   const author = actorIdentity({
     type: item.authorType,

@@ -197,9 +197,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
     case "archive_crm_record":
       return (
         <PreviewFields>
-          <Field label="Action">
-            {target.input.archived ? "Archive" : "Restore"} {crmKindLabels[target.input.kind]}
-          </Field>
+          <Field label="Action">{target.input.archived ? "Archive" : "Restore"} a deal</Field>
           <RecordField label="Record" record={target.record} kind="record" />
         </PreviewFields>
       );
@@ -283,8 +281,6 @@ function CrmAccessPreview({
     </PreviewFields>
   );
 }
-
-const crmKindLabels = { account: "an account", contact: "a contact", deal: "a deal" };
 
 const crmAccessLabels = {
   assign_crm_owner: "Make someone responsible for a record",

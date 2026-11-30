@@ -1,4 +1,9 @@
-import type { ReferenceKind, ReferenceTab } from "@substrate/contracts/messaging/references";
+import {
+  isReferenceEntityKind,
+  type ReferenceKind,
+  type ReferenceTab,
+} from "@substrate/contracts/messaging/references";
+import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { ActivityIndicator, ScrollView, View } from "react-native";
@@ -6,35 +11,28 @@ import { ActivityIndicator, ScrollView, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { recordIcons } from "@/features/messaging/references/record-icons";
 import { ErrorState } from "@/features/records/ui/states";
 import { cn } from "@/lib/utils";
-import {
-  AtSign,
-  Bot,
-  CheckSquare,
-  FolderKanban,
-  Hash,
-  MessageSquareReply,
-} from "lucide-react-native";
+import { AtSign, Bot, Hash, MessageSquareReply } from "lucide-react-native";
 
-const tabLabels: Record<ReferenceTab, string> = {
+const otherLabels = {
   all: "All",
   person: "People",
   agent: "Agents",
-  task: "Tasks",
-  project: "Projects",
   channel: "Channels",
   thread: "Threads",
 };
+const otherIcons = { person: AtSign, agent: Bot, channel: Hash, thread: MessageSquareReply };
 
-const kindIcons = {
-  person: AtSign,
-  agent: Bot,
-  task: CheckSquare,
-  project: FolderKanban,
-  channel: Hash,
-  thread: MessageSquareReply,
-};
+/** A tab's label: a record type's plural, or the name of a non-record tab. */
+function tabLabel(tab: ReferenceTab) {
+  return isReferenceEntityKind(tab) ? recordTypes[tab].plural : otherLabels[tab];
+}
+
+function kindIcon(kind: ReferenceKind) {
+  return isReferenceEntityKind(kind) ? recordIcons[kind] : otherIcons[kind];
+}
 
 export type ReferenceOption = {
   id: string;
@@ -104,7 +102,7 @@ export function ReferencePickerView({
                 item === tab ? "font-medium text-foreground" : "text-muted-foreground",
               )}
             >
-              {tabLabels[item]}
+              {tabLabel(item)}
             </Text>
           </Button>
         ))}
@@ -140,7 +138,7 @@ export function ReferencePickerView({
                   onPress={() => onPick(option)}
                   className="min-h-12 flex-row items-center justify-start gap-3 rounded-none px-4 py-0 active:bg-accent"
                 >
-                  <Icon as={kindIcons[option.kind]} className="size-4 text-muted-foreground" />
+                  <Icon as={kindIcon(option.kind)} className="size-4 text-muted-foreground" />
                   <View className="min-w-0 flex-1">
                     <Text className="text-[15px]" numberOfLines={1}>
                       {option.title}
