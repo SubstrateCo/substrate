@@ -374,19 +374,13 @@ async function writeCalendarSync(
       .set({ status: "cancelled", syncGeneration: generation })
       .where(and(ofCalendar, inArray(calendarEvents.providerEventId, ids)));
 
+  // A full sync omits cancelled and deleted events. Cancel them as an incremental sync does, so
+  // their discussions, links and activity stay.
   if (result.fullSync)
-    await db.delete(entities).where(
-      and(
-        eq(entities.organizationId, organizationId),
-        inArray(
-          entities.entityId,
-          db
-            .select({ entityId: calendarEvents.entityId })
-            .from(calendarEvents)
-            .where(and(ofCalendar, lt(calendarEvents.syncGeneration, generation))),
-        ),
-      ),
-    );
+    await db
+      .update(calendarEvents)
+      .set({ status: "cancelled", syncGeneration: generation })
+      .where(and(ofCalendar, lt(calendarEvents.syncGeneration, generation)));
 
   calendarChanged(db, organizationId, calendarEntityId);
   return { committed: true };

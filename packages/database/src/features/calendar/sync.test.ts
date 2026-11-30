@@ -233,26 +233,37 @@ test("a sync updates events in place, replaces attendees, and keeps a recorded m
   expect(attendees).toEqual([{ email: "new@example.com" }]);
 });
 
-test("a full sync deletes events from older generations; an incremental sync keeps them", async () => {
+test("a full sync cancels events it no longer sees and keeps their records", async () => {
   const { calendar } = await connectAlice();
   await syncCalendarEvents(f.db, calendar.entityId, [
     providerEvent({ providerEventId: "a" }),
     providerEvent({ providerEventId: "b" }),
   ]);
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "c" })]);
-  expect((await eventRows(calendar.entityId)).map((row) => row.providerEventId)).toEqual([
-    "a",
-    "b",
-    "c",
+  const statuses = async () =>
+    (await eventRows(calendar.entityId)).map((row) => [row.providerEventId, row.status]);
+  expect(await statuses()).toEqual([
+    ["a", "confirmed"],
+    ["b", "confirmed"],
+    ["c", "confirmed"],
   ]);
   const [stale] = await eventRows(calendar.entityId);
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "b" })], {
     fullSync: true,
   });
-  expect((await eventRows(calendar.entityId)).map((row) => row.providerEventId)).toEqual(["b"]);
-  expect(await f.db.select().from(entities).where(eq(entities.entityId, stale!.entityId))).toEqual(
-    [],
-  );
+  expect(await statuses()).toEqual([
+    ["a", "cancelled"],
+    ["b", "confirmed"],
+    ["c", "cancelled"],
+  ]);
+  const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, stale!.entityId));
+  expect(entity?.deletedAt).toBeNull();
+
+  await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
+  expect((await eventRows(calendar.entityId))[0]).toMatchObject({
+    entityId: stale!.entityId,
+    status: "confirmed",
+  });
 });
 
 test("cancelled event IDs mark existing events cancelled", async () => {
