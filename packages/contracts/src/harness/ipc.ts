@@ -93,6 +93,8 @@ export const rendererMcpSchemas = {
   signIn: z.strictObject({ id: connectionId }),
   cancelSignIn: z.strictObject({ id: connectionId }),
   signOut: z.strictObject({ id: connectionId }),
+  /** The catalog's logos as data URIs, by catalog ID. Main downloads them. */
+  catalogLogos: z.strictObject({}),
 };
 export const methods = {
   status: {
@@ -136,6 +138,10 @@ export const methods = {
   "mcp.signIn": { input: rendererMcpSchemas.signIn },
   "mcp.cancelSignIn": { input: rendererMcpSchemas.cancelSignIn },
   "mcp.signOut": { input: rendererMcpSchemas.signOut },
+  "mcp.catalogLogos": {
+    input: rendererMcpSchemas.catalogLogos,
+    output: z.record(z.string(), z.string()),
+  },
   chooseWorkspace: { input: rendererLocalSchemas.chooseWorkspace },
   clearWorkspace: { input: rendererLocalSchemas.clearWorkspace },
   signIn: { input: rendererSignInSchemas.signIn, output: bridgeOutput<HarnessSignInState>() },

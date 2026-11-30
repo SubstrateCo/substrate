@@ -22,10 +22,12 @@ const card =
 
 function CatalogCard({
   entry,
+  logo,
   added,
   onSelect,
 }: {
   entry: McpCatalogEntry;
+  logo?: string;
   added: boolean;
   onSelect: () => void;
 }) {
@@ -37,7 +39,7 @@ function CatalogCard({
         disabled={added}
         onClick={onSelect}
       >
-        <ConnectionBadge entry={entry} transport={entry.transport} />
+        <ConnectionBadge entry={entry} transport={entry.transport} icon={logo} />
         <span className="grid min-w-0 flex-1 gap-1">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="font-medium wrap-anywhere">{entry.name}</span>
@@ -76,6 +78,7 @@ export function CatalogBrowser({
   category,
   onCategory,
   addedIds,
+  logos,
   onSelect,
   onCustom,
 }: {
@@ -84,6 +87,8 @@ export function CatalogBrowser({
   category: CatalogCategory;
   onCategory: (value: CatalogCategory) => void;
   addedIds: ReadonlySet<string>;
+  /** Catalog logos as data URIs, by catalog ID. */
+  logos?: Readonly<Record<string, string>>;
   onSelect: (entry: McpCatalogEntry) => void;
   onCustom: () => void;
 }) {
@@ -122,6 +127,7 @@ export function CatalogBrowser({
           <CatalogCard
             key={entry.id}
             entry={entry}
+            logo={logos?.[entry.id]}
             added={addedIds.has(entry.id)}
             onSelect={() => onSelect(entry)}
           />

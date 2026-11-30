@@ -21,6 +21,17 @@ export const mcpConnectionsOptions = (
     queryFn: controller ? () => controller.list() : skipToken,
   });
 
+/** Catalog logos don't change while the app runs. A failed download is tried on the next open. */
+export const mcpCatalogLogosOptions = (
+  userId: string,
+  controller: McpConnectionsController | undefined,
+) =>
+  queryOptions({
+    queryKey: queryKeys.mcpCatalogLogos(userId),
+    queryFn: controller ? () => controller.catalogLogos() : skipToken,
+    staleTime: 5 * 60_000,
+  });
+
 /** Each open of the test dialog runs a new test. */
 export const mcpConnectionTestOptions = (
   userId: string,

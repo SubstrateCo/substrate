@@ -108,12 +108,15 @@ function MethodFields({
 export function CatalogSetup({
   id,
   entry,
+  logo,
   values,
   errors,
   onChange,
 }: {
   id: string;
   entry: McpCatalogEntry;
+  /** The entry's logo as a data URI. */
+  logo?: string;
   values: CatalogSetupValues;
   errors?: CatalogSetupErrors;
   onChange: (change: Partial<CatalogSetupValues>) => void;
@@ -126,7 +129,12 @@ export function CatalogSetup({
   return (
     <div className="grid min-w-0 gap-4">
       <div className="flex min-w-0 items-start gap-3">
-        <ConnectionBadge entry={entry} transport={entry.transport} className="size-10" />
+        <ConnectionBadge
+          entry={entry}
+          transport={entry.transport}
+          icon={logo}
+          className="size-10"
+        />
         <div className="grid min-w-0 gap-1">
           <p className="text-sm text-muted-foreground">{entry.description}</p>
           <p className="text-xs text-muted-foreground">

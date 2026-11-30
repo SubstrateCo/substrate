@@ -27,6 +27,7 @@ function EmptyRow({ children }: { children: ReactNode }) {
 export function McpConnectionsSection({
   agentId,
   views,
+  logos,
   available,
   status,
   busy,
@@ -36,6 +37,8 @@ export function McpConnectionsSection({
   agentId: string;
   /** Undefined until the desktop lists its connections. */
   views: readonly McpConnectionView[] | undefined;
+  /** Catalog logos as data URIs, by catalog ID. */
+  logos?: Readonly<Record<string, string>>;
   available: boolean;
   status: ReactNode;
   busy: boolean;
@@ -58,6 +61,7 @@ export function McpConnectionsSection({
     <ConnectionRow
       key={view.connection.id}
       view={view}
+      logo={view.connection.catalogId ? logos?.[view.connection.catalogId] : undefined}
       used={isUsed}
       busy={busy}
       full={full}

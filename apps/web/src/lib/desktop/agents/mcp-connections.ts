@@ -30,6 +30,8 @@ export interface McpConnectionsController {
   signIn(id: string): Promise<void>;
   cancelSignIn(id: string): Promise<void>;
   signOut(id: string): Promise<void>;
+  /** The catalog's logos as data URIs, by catalog ID. */
+  catalogLogos(): Promise<Record<string, string>>;
 }
 
 /** The desktop's MCP connections for one organization. Only the home desktop has them. */
@@ -48,5 +50,6 @@ export function desktopMcpConnections(
     signIn: (id) => call((mcp) => mcp.signIn({ id })),
     cancelSignIn: (id) => call((mcp) => mcp.cancelSignIn({ id })),
     signOut: (id) => call((mcp) => mcp.signOut({ id })),
+    catalogLogos: () => call((mcp) => mcp.catalogLogos({})),
   };
 }

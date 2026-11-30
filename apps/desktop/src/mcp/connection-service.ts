@@ -3,6 +3,7 @@ import { oauthStateKey } from "@substrate/client-storage/agent-work";
 import type { AgentCatalog } from "@substrate/contracts/agents";
 import {
   harnessIdSchema,
+  mcpCatalog,
   mcpConnectionSchema,
   mcpCredentialRequestSchema,
   oauthClientSecretKey,
@@ -89,6 +90,8 @@ export function createMcpConnectionService(options: {
   const now = options.now ?? (() => Date.now());
   const probe = options.probe ?? probeConnection;
   const signIns = new Map<string, AbortController>();
+  /** Catalog logos downloaded in this run, by catalog ID. A failed one is tried again later. */
+  const catalogLogos = new Map<string, string>();
   /** OAuth state changes run one at a time per connection, so refreshes don't race. */
   const locks = new Map<string, Promise<unknown>>();
   function locked<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -258,6 +261,18 @@ export function createMcpConnectionService(options: {
   }
 
   return {
+    /** Servers name their icon only after sign-in, so the catalog brings its own logos. */
+    async catalogLogos(): Promise<Record<string, string>> {
+      await Promise.all(
+        mcpCatalog
+          .filter((entry) => !catalogLogos.has(entry.id))
+          .map(async (entry) => {
+            const uri = await iconDataUri({ src: entry.logoUrl }, options.fetchIcon);
+            if (uri) catalogLogos.set(entry.id, uri);
+          }),
+      );
+      return Object.fromEntries(catalogLogos);
+    },
     async list(): Promise<McpConnectionView[]> {
       const { organizationId, store } = await scope();
       const stored = await store.list(organizationId);

@@ -1,6 +1,10 @@
 import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
 import type { AgentCatalog } from "@substrate/contracts/agents";
-import { oauthClientSecretKey } from "@substrate/contracts/harness-runtime";
+import {
+  mcpCatalog,
+  mcpCatalogEntry,
+  oauthClientSecretKey,
+} from "@substrate/contracts/harness-runtime";
 
 import type { ProbeTarget } from "./connection-probe.ts";
 import { connectionId, createMcpConnectionService } from "./connection-service.ts";
@@ -230,6 +234,32 @@ test("a server's own light icon is kept after a test, and a local command is not
     connection: { id: "files", name: "Files", transport: "stdio", command: "other" },
   });
   expect((await mcp.list())[0]?.icon).toBeNull();
+});
+
+test("catalog logos are downloaded once as data URIs, and a failed one is tried again", async () => {
+  const requested: string[] = [];
+  let linearUp = false;
+  const linearLogo = mcpCatalogEntry("linear")!.logoUrl;
+  const mcp = createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async () => store.mcpConnections,
+    cipher,
+    openBrowser: () => {},
+    fetchIcon: async (url) => {
+      requested.push(url);
+      if (url === linearLogo && !linearUp) return new Response("down", { status: 503 });
+      return new Response("png-bytes", { headers: { "content-type": "image/png" } });
+    },
+  });
+  const first = await mcp.catalogLogos();
+  expect(first.notion).toBe(pngIcon);
+  expect(first.linear).toBeUndefined();
+  expect(requested).toHaveLength(mcpCatalog.length);
+  linearUp = true;
+  const second = await mcp.catalogLogos();
+  expect(second.linear).toBe(pngIcon);
+  expect(Object.keys(second)).toHaveLength(mcpCatalog.length);
+  expect(requested.slice(mcpCatalog.length)).toEqual([linearLogo]);
 });
 
 test("a remote server is asked for its icon when it is saved", async () => {

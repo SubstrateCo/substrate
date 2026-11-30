@@ -18,6 +18,7 @@ import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { McpConnectionsController } from "@/lib/desktop/agents/mcp-connections";
 import {
+  mcpCatalogLogosOptions,
   mcpConnectionsController,
   mcpConnectionsOptions,
   mcpConnectionTestOptions,
@@ -78,6 +79,7 @@ export function McpConnections({
   const controller = mcpConnectionsController(organizationId, !!agentId && !!homeDevice?.current);
   const available = !!controller && !!agentId;
   const list = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
+  const logos = useQuery(mcpCatalogLogosOptions(userId, available ? controller : undefined)).data;
   const mutations = useMcpConnectionMutations(userId, organizationId, controller);
   const container = useRef<HTMLDivElement>(null);
   const { value: dialog, open, close, restoreFocus } = useStateDialog<McpDialog>(container);
@@ -166,6 +168,7 @@ export function McpConnections({
       <McpConnectionsSection
         agentId={agentId ?? ""}
         views={available ? list.data : undefined}
+        logos={logos}
         available={available}
         status={status}
         busy={
@@ -183,6 +186,7 @@ export function McpConnections({
               ),
             )
           }
+          logos={logos}
           saving={mutations.save.isPending}
           saveError={mutations.save.error}
           signIn={signIn}

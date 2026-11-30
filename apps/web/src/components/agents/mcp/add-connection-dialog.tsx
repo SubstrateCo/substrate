@@ -57,6 +57,7 @@ function stepCopy(step: Step) {
 /** Pick a catalog entry, set it up and sign in, all in one dialog. */
 export function AddConnectionDialog({
   addedCatalogIds,
+  logos,
   saving,
   saveError,
   signIn,
@@ -69,6 +70,8 @@ export function AddConnectionDialog({
   onRestoreFocus,
 }: {
   addedCatalogIds: ReadonlySet<string>;
+  /** Catalog logos as data URIs, by catalog ID. */
+  logos?: Readonly<Record<string, string>>;
   saving: boolean;
   saveError: Error | null;
   signIn: SignInState;
@@ -122,6 +125,7 @@ export function AddConnectionDialog({
               category={category}
               onCategory={setCategory}
               addedIds={addedCatalogIds}
+              logos={logos}
               onCustom={onCustom}
               onSelect={(next) => {
                 setValues(emptyCatalogSetup());
@@ -145,6 +149,7 @@ export function AddConnectionDialog({
                 <CatalogSetup
                   id={id}
                   entry={step.entry}
+                  logo={logos?.[step.entry.id]}
                   values={values}
                   errors={result?.errors}
                   onChange={(change) => setValues((current) => ({ ...current, ...change }))}

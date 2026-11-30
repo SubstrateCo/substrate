@@ -47,8 +47,13 @@ export interface McpCatalogEntry {
   publisher: string;
   description: string;
   category: McpCatalogCategory;
-  /** A brand-like color for the entry's badge. */
+  /** A brand-like color for the entry's badge when its logo can't be shown. */
   color: string;
+  /**
+   * The provider's own logo, for the entry's badge before it is connected. Servers name their
+   * icon only after sign-in. HTTPS, and a PNG, JPEG, WebP or SVG of 100 KB or less.
+   */
+  logoUrl: string;
   transport: "http" | "sse";
   url: string;
   /** The first way is the default. */
@@ -76,6 +81,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Find, create and update issues, projects and comments.",
     category: "Projects",
     color: "#5E6AD2",
+    logoUrl: "https://linear.app/static/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.linear.app/mcp",
     auth: [
@@ -97,6 +103,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search, read and edit pages and databases.",
     category: "Docs and knowledge",
     color: "#191919",
+    logoUrl: "https://www.notion.com/front-static/logo-ios.png",
     transport: "http",
     url: "https://mcp.notion.com/mcp",
     auth: [oauth],
@@ -109,6 +116,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Work with Jira issues and Confluence pages.",
     category: "Projects",
     color: "#0C66E4",
+    logoUrl: "https://www.atlassian.com/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.atlassian.com/v2/mcp",
     auth: [oauth],
@@ -122,6 +130,8 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Read and update tasks, projects and goals.",
     category: "Projects",
     color: "#F06A6A",
+    logoUrl:
+      "https://d3ki9tyy5l5ruj.cloudfront.net/obj/df5bcec7e9873dddebdd1328901c287f0f069750/asana-logo-favicon@3x.png",
     transport: "http",
     url: "https://mcp.asana.com/v2/mcp",
     auth: [oauth],
@@ -134,6 +144,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Manage tasks, docs and spaces.",
     category: "Projects",
     color: "#7B68EE",
+    logoUrl: "https://clickup.com/favicons/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.clickup.com/mcp",
     auth: [oauth],
@@ -146,6 +157,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Add, find and complete tasks.",
     category: "Projects",
     color: "#E44332",
+    logoUrl: "https://app.todoist.com/apple-touch-icon.png",
     transport: "http",
     url: "https://ai.todoist.net/mcp",
     auth: [oauth],
@@ -158,6 +170,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Read and write records in your bases.",
     category: "Projects",
     color: "#18BFFF",
+    logoUrl: "https://static.airtable.com/images/favicon/baymax/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.airtable.com/mcp",
     auth: [oauth],
@@ -170,6 +183,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search messages and channels, and post replies.",
     category: "Communication",
     color: "#4A154B",
+    logoUrl: "https://a.slack-edge.com/80588/img/icons/app-256.png",
     transport: "http",
     url: "https://mcp.slack.com/mcp",
     auth: [
@@ -189,6 +203,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search conversations, contacts and help articles.",
     category: "Sales and support",
     color: "#1F8DED",
+    logoUrl: "https://www.intercom.com/intercom-marketing-site/favicons/favicon-32x32.png",
     transport: "http",
     url: "https://mcp.intercom.com/mcp",
     auth: [oauth],
@@ -201,6 +216,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Read and update contacts, companies and deals.",
     category: "Sales and support",
     color: "#FF7A59",
+    logoUrl: "https://www.hubspot.com/hubfs/HubSpot_Logos/HubSpot-Inversed-Favicon.png",
     transport: "http",
     url: "https://mcp.hubspot.com/",
     auth: [
@@ -222,6 +238,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Work with repositories, issues and pull requests.",
     category: "Engineering",
     color: "#24292F",
+    logoUrl: "https://github.githubassets.com/favicons/favicon.svg",
     transport: "http",
     url: "https://api.githubcopilot.com/mcp/",
     auth: [
@@ -247,6 +264,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Look up issues, errors and releases.",
     category: "Engineering",
     color: "#362D59",
+    logoUrl: "https://mcp.sentry.dev/sentry-icon.png",
     transport: "http",
     url: "https://mcp.sentry.dev/mcp",
     auth: [oauth],
@@ -259,6 +277,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search and read files in Drive.",
     category: "Files",
     color: "#1A73E8",
+    logoUrl: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
     transport: "http",
     url: "https://drivemcp.googleapis.com/mcp/v1",
     auth: [
@@ -279,6 +298,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search and read mail, and draft replies.",
     category: "Communication",
     color: "#EA4335",
+    logoUrl: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
     transport: "http",
     url: "https://gmailmcp.googleapis.com/mcp/v1",
     auth: [
@@ -299,6 +319,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Read and schedule events.",
     category: "Meetings",
     color: "#188038",
+    logoUrl: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
     transport: "http",
     url: "https://calendarmcp.googleapis.com/mcp/v1",
     auth: [
@@ -319,6 +340,8 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Find, read and organize files.",
     category: "Files",
     color: "#0061FE",
+    logoUrl:
+      "https://cfl.dropboxstatic.com/static/metaserver/static/images/logo_catalog/dropbox_webclip_152_m1.png",
     transport: "http",
     url: "https://mcp.dropbox.com/mcp",
     auth: [
@@ -337,6 +360,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search and read content in Box.",
     category: "Files",
     color: "#0061D5",
+    logoUrl: "https://www.box.com/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.box.com",
     auth: [
@@ -356,6 +380,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search meeting notes and transcripts.",
     category: "Meetings",
     color: "#2F6B3B",
+    logoUrl: "https://www.granola.ai/favicon/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.granola.ai/mcp",
     auth: [oauth],
@@ -368,6 +393,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Search meeting transcripts and summaries.",
     category: "Meetings",
     color: "#7B3FE4",
+    logoUrl: "https://fireflies.ai/apple-icon.png",
     transport: "http",
     url: "https://api.fireflies.ai/mcp",
     auth: [
@@ -389,6 +415,7 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Find meetings, recordings and summaries.",
     category: "Meetings",
     color: "#0B5CFF",
+    logoUrl: "https://zoom.us/apple-touch-icon.png",
     transport: "http",
     url: "https://mcp.zoom.us/mcp/zoom/streamable",
     auth: [
@@ -408,6 +435,8 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     description: "Look up customers, payments and invoices.",
     category: "Finance",
     color: "#635BFF",
+    logoUrl:
+      "https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=180&h=180",
     transport: "http",
     url: "https://mcp.stripe.com",
     auth: [oauth],

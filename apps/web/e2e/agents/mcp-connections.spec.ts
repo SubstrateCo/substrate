@@ -18,6 +18,11 @@ const serverIcon = `data:image/svg+xml;base64,${Buffer.from(
   "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='#fff' stroke='#111' stroke-width='2'/><path d='M7 17V7l10 10V7' fill='none' stroke='#111' stroke-width='2.4' stroke-linejoin='round'/></svg>",
 ).toString("base64")}`;
 
+/** A catalog logo, as the desktop downloads it. */
+const catalogLogo = `data:image/svg+xml;base64,${Buffer.from(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='#5E6AD2'/></svg>",
+).toString("base64")}`;
+
 test("MCP connections are added from the catalog, signed in, tested and shared between agents", async ({
   account,
   client,
@@ -33,7 +38,7 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
   // Browser-only native boundary fixture. The vault, OAuth and the harness proxy are covered by
   // desktop and runtime tests; this checks the renderer workflow against the bridge contract.
   await user.page.addInitScript(
-    ({ organizationId, agentId, notionIcon }) => {
+    ({ organizationId, agentId, notionIcon, logo }) => {
       const views: McpConnectionView[] = [
         {
           connection: {
@@ -155,18 +160,25 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
           },
           cancelSignIn: async () => {},
           signOut: async () => {},
+          catalogLogos: async () => ({ github: logo, linear: logo }),
         },
       } satisfies Partial<HarnessAPI>;
       Object.defineProperty(window, "substrateHarness", { value: bridge });
     },
-    { organizationId: account.organizationId, agentId: agent.id, notionIcon: serverIcon },
+    {
+      organizationId: account.organizationId,
+      agentId: agent.id,
+      notionIcon: serverIcon,
+      logo: catalogLogo,
+    },
   );
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "mcps" });
   const sheet = user.page.getByRole("dialog", { name: "Agent settings", exact: true });
   await expect(sheet.getByText("Local files", { exact: true })).toBeVisible();
   await expect(sheet.getByText("GitHub", { exact: true })).toBeVisible();
-  // The server's own icon replaces the catalog badge.
+  // The server's own icon comes first. GitHub names none, so its catalog logo shows.
   await expect(sheet.locator(`img[src="${serverIcon}"]`)).toHaveCount(1);
+  await expect(sheet.locator(`img[src="${catalogLogo}"]`)).toHaveCount(1);
   await captureScreenshot(user.page, "mcp-connections-desktop");
 
   // Another agent's connection is used here without setting it up again.
@@ -176,6 +188,10 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
   await sheet.getByRole("button", { name: "Add connection", exact: true }).click();
   const add = user.page.getByRole("dialog", { name: "Add a connection", exact: true });
   await expect(add.getByRole("list", { name: "MCP servers" })).toBeVisible();
+  // Entries not connected yet show the catalog's logo, not just an initial.
+  await expect(
+    add.getByRole("button", { name: /Linear/ }).locator(`img[src="${catalogLogo}"]`),
+  ).toHaveCount(1);
   await captureScreenshot(user.page, "mcp-catalog-browse-desktop");
   await add.getByRole("searchbox", { name: "Search MCP servers" }).fill("slack");
   await add.getByRole("button", { name: /Slack/ }).click();

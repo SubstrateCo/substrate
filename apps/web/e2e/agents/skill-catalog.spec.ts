@@ -139,6 +139,7 @@ test("catalog settings show native package state and save an update frequency", 
           signIn: async () => {},
           cancelSignIn: async () => {},
           signOut: async () => {},
+          catalogLogos: async () => ({}),
         },
       } satisfies Partial<HarnessAPI>;
       Object.defineProperty(window, "substrateHarness", { value: bridge });

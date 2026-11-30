@@ -40,8 +40,8 @@ function FallbackBadge({
 }
 
 /**
- * The server's own icon when it names one in its serverInfo, else the fallback badge. The icon
- * is a data URI from the desktop, so the renderer never loads a server's image itself.
+ * The server's own icon or its catalog logo, else the fallback badge. The icon is a data URI from
+ * the desktop, so the renderer never loads a server's image itself.
  */
 export function ConnectionBadge({
   entry,

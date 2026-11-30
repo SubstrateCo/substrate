@@ -40,12 +40,15 @@ export interface ConnectionRowActions {
 
 export function ConnectionRow({
   view,
+  logo,
   used,
   busy,
   full,
   actions,
 }: {
   view: McpConnectionView;
+  /** The catalog entry's logo, for a server that names no icon of its own. */
+  logo?: string;
   /** The agent uses this connection. */
   used: boolean;
   busy: boolean;
@@ -64,7 +67,7 @@ export function ConnectionRow({
           <ConnectionBadge
             entry={catalogEntryOf(connection)}
             transport={connection.transport}
-            icon={view.icon}
+            icon={view.icon ?? logo}
           />
         </ItemMedia>
         <ItemContent className="min-w-0 basis-48">

@@ -71,6 +71,7 @@ export const queryKeys = {
   allMcpConnections: (userId: string) => [...queryKeys.user(userId), "mcp-connections"] as const,
   mcpConnections: (userId: string, organizationId: string) =>
     [...queryKeys.allMcpConnections(userId), organizationId] as const,
+  mcpCatalogLogos: (userId: string) => [...queryKeys.user(userId), "mcp-catalog-logos"] as const,
   allMcpConnectionTests: (userId: string) =>
     [...queryKeys.user(userId), "mcp-connection-test"] as const,
   mcpConnectionTest: (userId: string, organizationId: string, connectionId: string) =>
