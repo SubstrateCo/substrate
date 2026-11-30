@@ -1,9 +1,10 @@
 import { permissionLevels } from "../../access/levels.ts";
+import { contextTargetTypes } from "../../context/input.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
-import { actor, id, messageRef, page, pageInput, requestId, timed, timestamp } from "./shared.ts";
+import { actor, id, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 const status = z
@@ -127,7 +128,7 @@ export const taskTools = {
     creates: { field: "id", type: "project" },
     title: "Create project",
     description:
-      "Create a project as yourself. Your owner becomes its owner and can share it. Before you create one, look for an existing project with search_names. Returns the new project.",
+      "Create a project as yourself; your owner becomes its owner. Look for an existing project first with search, type project. Returns the new project.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -143,7 +144,7 @@ export const taskTools = {
     targets: [{ field: "projectId", access: "edit", type: "project" }],
     title: "Update project",
     description:
-      "Change a project's name or description. Only the fields you supply change; a description replaces the whole text. Needs edit access on a project that is not archived. Returns the updated project.",
+      "Change a project's name or description. Only the fields you supply change; a description replaces the whole text. Returns the updated project.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -160,70 +161,10 @@ export const taskTools = {
       .strict(),
     output: projectResult,
   },
-  archive_project: {
-    targets: [{ field: "projectId", access: "owner", type: "project" }],
-    title: "Archive project",
-    description:
-      "Archive a project. It and its tasks become read-only until restored. Needs owner access. Interactive turns only. Returns the project.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z.object({ requestId, projectId: id }).strict(),
-    output: projectResult,
-  },
-  restore_project: {
-    targets: [{ field: "projectId", access: "owner", type: "project" }],
-    title: "Restore project",
-    description:
-      "Restore an archived project so it and its tasks can change again. Needs owner access. Interactive turns only. Returns the project.",
-    readOnly: false,
-    idempotent: true,
-    input: z.object({ requestId, projectId: id }).strict(),
-    output: projectResult,
-  },
-  delete_project: {
-    targets: [{ field: "projectId", access: "owner", type: "project" }],
-    title: "Delete project",
-    description:
-      "Delete an archived project with all its tasks. Archive it first with archive_project. Needs owner access. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it.",
-    readOnly: false,
-    destructive: true,
-    approval: "owner",
-    input: z.object({ requestId, projectId: id }).strict(),
-    output: z.object({ deleted: z.literal(true), projectId: id }),
-  },
-  share_project: {
-    targets: [{ field: "projectId", access: "owner", type: "project" }],
-    title: "Share project",
-    description:
-      "Give a person view, comment, edit or owner access to a project, or change their level. Share only with people, never with agents. Find a person's actor ID with list_assignees: it also lists people who cannot open the project yet. Needs owner access. Interactive turns only. Returns the project.",
-    readOnly: false,
-    idempotent: true,
-    input: z
-      .object({
-        requestId,
-        projectId: id,
-        actorId: id.describe("A person's actor ID."),
-        level,
-      })
-      .strict(),
-    output: projectResult,
-  },
-  revoke_project_access: {
-    targets: [{ field: "projectId", access: "owner", type: "project" }],
-    title: "Remove project access",
-    description:
-      "Remove a person's direct access to a project. Someone assigned to one of its tasks keeps access until reassigned. The last owner cannot be removed. Needs owner access. Interactive turns only. Returns the project.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z.object({ requestId, projectId: id, actorId: id }).strict(),
-    output: projectResult,
-  },
   list_tasks: {
     title: "List tasks",
     description:
-      'List task summaries, most recently updated first. Set projectId for one project, or leave it out to search every active project you can open in one call. Filter by status, assignee ("owner" for your owner, "me" for yourself, or an actor ID), due date or parent task. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review. parentTaskId null returns only top-level tasks.',
+      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Filter by status, assignee, due date, parent task, or the record a follow-up task was created from. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review.",
     readOnly: true,
     input: z
       .object({
@@ -243,6 +184,11 @@ export const taskTools = {
           .nullable()
           .optional()
           .describe("A task ID returns its subtasks. Null returns top-level tasks. Omit for all."),
+        sourceRecordId: id
+          .optional()
+          .describe(
+            "Only follow-up tasks created from this record with create_task sourceRecordId.",
+          ),
         ...pageInput,
       })
       .strict(),
@@ -254,11 +200,15 @@ export const taskTools = {
       { field: "projectId", access: "edit", type: "project", replay: false },
       { field: "parentTaskId", access: "edit", type: "task", replay: false },
       { field: "sourceMessageId", access: "message" },
+      // The follow-up handler accepts only customer records and names them when it refuses one.
+      { field: "sourceRecordId", access: "edit", type: contextTargetTypes, replay: false },
     ],
     creates: { field: "id", type: "task" },
+    // A replay names the project the task was created in; the agent must still be able to open it.
+    shows: [{ field: "project.id", type: "project" }],
     title: "Create task",
     description:
-      "Create a task as yourself. If the work comes from a message in a channel, group or thread, set sourceMessageId to that message so the task links back to it. Defaults: status not_started, priority none. Returns the new task.",
+      "Create a task as yourself. If the work comes from a message in a channel, group or thread, set sourceMessageId so the task links back to it. For a follow-up on a customer record (a contact, company, deal or interaction), set sourceRecordId instead: the task shows as that record's follow-up. dueDate is a date, not a reminder: nothing is sent. Defaults: status not_started, priority none. Returns the new task.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -273,15 +223,25 @@ export const taskTools = {
           .describe(
             "The message that describes the work, such as a teammate's channel message your owner pointed you to. When your owner only asks you in a direct message, without pointing to another message, leave it out.",
           ),
+        sourceRecordId: id
+          .optional()
+          .describe(
+            "The contact, company, deal or interaction this task follows up on. Needs edit access to it. Not with sourceMessageId or parentTaskId.",
+          ),
       })
       .strict(),
     output: taskResult,
   },
   update_task: {
-    targets: [{ field: "taskId", access: "edit", type: "task" }],
-    title: "Update task",
+    targets: [
+      { field: "taskId", access: "edit", type: "task" },
+      // The task can move again; a replay checks the task itself.
+      { field: "changes.projectId", access: "edit", type: "project", replay: false },
+      { field: "changes.parentTaskId", access: "edit", type: "task", replay: false },
+    ],
+    title: "Update or move task",
     description:
-      "Change only the fields you supply. Null clears the assignee or due date. Use move_task to change the project or parent. Returns the updated task.",
+      "Change only the fields you supply. Null clears the assignee or due date. To move the task with all its subtasks, set projectId, parentTaskId or both: parentTaskId null makes it a top-level task, and a parent must be in the destination project. Moving needs edit access on both projects, and every assignee must be able to open the destination. Returns the updated task.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -290,88 +250,20 @@ export const taskTools = {
         requestId,
         taskId: id,
         changes: z
-          .object(taskFields)
+          .object({
+            ...taskFields,
+            projectId: id.describe("Move the task to this project."),
+            parentTaskId: id
+              .nullable()
+              .describe(
+                "Move the task under this parent task. Null makes it top level. Leave both projectId and parentTaskId out to keep its place.",
+              ),
+          })
           .partial()
           .strict()
           .refine((value) => Object.keys(value).length > 0, "Supply at least one change"),
       })
       .strict(),
     output: taskResult,
-  },
-  move_task: {
-    targets: [
-      { field: "taskId", access: "edit", type: "task" },
-      // The task can move again; a replay checks the task itself.
-      { field: "projectId", access: "edit", type: "project", replay: false },
-      { field: "parentTaskId", access: "edit", type: "task", replay: false },
-    ],
-    title: "Move task",
-    description:
-      "Move a task, with all its subtasks, to another project or under another parent. Set projectId to the task's own project to change only the parent. parentTaskId null makes it a top-level task; a parent must be in the destination project and cannot be the task or one of its subtasks. Needs edit access on both projects, and every assignee must be able to access the destination. Returns the moved task.",
-    readOnly: false,
-    idempotent: true,
-    input: z
-      .object({
-        requestId,
-        taskId: id,
-        projectId: id.describe("The destination project."),
-        parentTaskId: id
-          .nullable()
-          .default(null)
-          .describe("The new parent task in the destination project. Omit or null for top level."),
-      })
-      .strict(),
-    output: taskResult,
-  },
-  delete_task: {
-    targets: [{ field: "taskId", access: "edit", type: "task" }],
-    title: "Delete task",
-    description:
-      "Delete a task with all its subtasks. Needs edit access on a project that is not archived. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it.",
-    readOnly: false,
-    destructive: true,
-    approval: "owner",
-    input: z.object({ requestId, taskId: id }).strict(),
-    output: z.object({ deleted: z.literal(true), taskId: id }),
-  },
-  add_task_link: {
-    targets: [
-      { field: "taskId", access: "edit", type: "task" },
-      { field: "otherTaskId", access: "view", type: "task" },
-    ],
-    title: "Add task link",
-    description:
-      "Link a task to another task as yourself. The relation reads from taskId to otherTaskId: blocked_by means otherTaskId must finish first. A link never changes a status. Returns the task with its links.",
-    readOnly: false,
-    idempotent: true,
-    input: z.object({ requestId, taskId: id, relation, otherTaskId: id }).strict(),
-    output: taskResult,
-  },
-  remove_task_link: {
-    targets: [{ field: "taskId", access: "edit", type: "task" }],
-    title: "Remove task link",
-    description:
-      "Remove a link from a task. Use a link id from the task's links. Returns the task with its remaining links.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z.object({ requestId, taskId: id, linkId: id }).strict(),
-    output: taskResult,
-  },
-  list_task_activity: {
-    title: "List task activity",
-    description:
-      "List a task's change history, newest first, showing who made each change. An event may link to the message that caused it.",
-    readOnly: true,
-    input: timed({ taskId: id, ...pageInput }),
-    output: page(
-      z.object({
-        id,
-        actor,
-        action: z.string(),
-        createdAt: timestamp,
-        source: messageRef.nullable(),
-      }),
-    ),
   },
 } as const;

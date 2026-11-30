@@ -67,6 +67,10 @@ export type RecordType = {
   discuss: boolean;
   /** People with edit access attach files to the record. Like `discuss`, work records only. */
   attach: boolean;
+  /** Owners give a person a direct grant on the record, or take it away. */
+  share: boolean;
+  /** People and agents delete the record for good. An agent's deletion waits for its owner. */
+  delete: boolean;
   /**
    * One actor is responsible for the record. `label` names the role, such as "Owner". `changed`
    * is the activity action the type records when the responsible actor changes.
@@ -92,6 +96,8 @@ const coreRecordTypes = {
     archive: false,
     discuss: false,
     attach: false,
+    share: false,
+    delete: false,
   },
 } as const satisfies RecordTypes<"actor">;
 
@@ -116,7 +122,16 @@ export const recordTypes = {
 } as const satisfies RecordTypes;
 
 type Registry = typeof recordTypes;
-type RecordFlag = "context" | "search" | "managed" | "interfaceLink" | "discuss" | "attach";
+type RecordFlag =
+  | "context"
+  | "search"
+  | "managed"
+  | "interfaceLink"
+  | "archive"
+  | "discuss"
+  | "attach"
+  | "share"
+  | "delete";
 
 /** The record types whose `Flag` is one of `Value`. */
 export type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {

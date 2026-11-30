@@ -1,4 +1,12 @@
-import { leaseTools, localToolCall, mcpCall, mcpTools, type ToolDefinition } from "./index.ts";
+import {
+  leaseTools,
+  localToolCall,
+  mcpCall,
+  mcpTools,
+  retiredToolHint,
+  retiredTools,
+  type ToolDefinition,
+} from "./index.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
 
@@ -11,6 +19,16 @@ test("retired mail tools are not accepted by either tool endpoint", () => {
     expect(localToolCall.safeParse({ ...scope, tool, sessionId: "s" }).success).toBe(false);
     expect(leaseTools("main", ["tasks", "crm"])).not.toContain(tool);
   }
+});
+
+test("a retired tool is gone from both endpoints, and its hint names a current tool", () => {
+  for (const [tool, replacement] of Object.entries(retiredTools)) {
+    expect(mcpCall.safeParse({ ...scope, tool }).success).toBe(false);
+    expect(Object.hasOwn(mcpTools, tool)).toBe(false);
+    expect(Object.hasOwn(mcpTools, replacement.split(" ")[0]!)).toBe(true);
+    expect(retiredToolHint(tool)).toContain(replacement);
+  }
+  expect(retiredToolHint("list_tasks")).toBeUndefined();
 });
 
 test("local tools never reach the server and server calls need a turn", () => {

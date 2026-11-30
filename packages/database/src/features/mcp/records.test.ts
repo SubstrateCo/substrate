@@ -4,11 +4,13 @@ import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
+import { entityGrants } from "../../schema";
 import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
+import { mcpRecordTools } from "./records";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -56,18 +58,22 @@ test("generic reads and search respect disabled apps", async () => {
   expect(
     await rejection(fixture.call("get_record", { recordId: made.entityId }, turn)),
   ).toBeInstanceOf(AppDisabledError);
-  for (const tool of ["search_names", "search_content"] as const) {
-    const result = await fixture.call(tool, { query: made.title, type: "table" }, turn);
+  for (const match of ["name", "content"] as const) {
+    const result = await fixture.call("search", { query: made.title, match, type: "table" }, turn);
     expect(result.items).toEqual([]);
   }
 });
 
 for (const type of recordTypesWith("search", true)) {
-  test(`both agent searches find ${type} through the shared search`, async () => {
+  test(`both search matches find ${type} through the shared search`, async () => {
     const fixture = await mcpFixture(f);
     const made = await recordFixtures[type](ownerContext());
-    for (const tool of ["search_names", "search_content"] as const) {
-      const result = await fixture.call(tool, { query: made.title, type }, dmTurn(fixture.dm.id));
+    for (const match of ["name", "content"] as const) {
+      const result = await fixture.call(
+        "search",
+        { query: made.title, match, type },
+        dmTurn(fixture.dm.id),
+      );
       expect(result.items).toContainEqual(
         expect.objectContaining({
           type,
@@ -150,6 +156,106 @@ test("related links need edit on the anchor, view on the other end, and grant no
     (await fixture.call("list_related", { recordId: left.entityId, group: "links" }, turn)).links
       ?.items,
   ).toEqual([]);
+});
+
+test("generic verbs reject a record type they do not cover and name the types they do", async () => {
+  const ctx = ownerContext();
+  const tools = mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA });
+  const task = await recordFixtures.task(ctx);
+  const contact = await recordFixtures.contact(ctx);
+  const requestId = crypto.randomUUID();
+  const cases = [
+    [
+      () => tools.archive({ requestId, recordId: task.entityId, archived: true }),
+      "archive_record does not work for a task. It works for project, contact, company, deal.",
+    ],
+    [
+      () => tools.delete({ requestId, recordId: contact.entityId }),
+      "delete_record does not work for a contact. It works for task, project, contact_interaction.",
+    ],
+    [
+      () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
+      "share_record does not work for a contact. It works for project, deal, table, interface.",
+    ],
+  ] as const;
+  for (const [call, message] of cases) {
+    const error = await rejection(call());
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toBe(message);
+  }
+  const [stored] = await f.db.select().from(entities).where(eq(entities.entityId, task.entityId));
+  expect(stored!.archivedAt).toBeNull();
+});
+
+test("archive_record archives and restores CRM records at once", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const ctx = ownerContext();
+  const archivedAt = async (entityId: string) =>
+    (await f.db.select().from(entities).where(eq(entities.entityId, entityId)))[0]!.archivedAt;
+  for (const type of ["company", "contact"] as const) {
+    const made = await recordFixtures[type](ctx);
+    const archive = (archived: boolean) =>
+      fixture.call(
+        "archive_record",
+        { requestId: crypto.randomUUID(), recordId: made.entityId, archived },
+        turn,
+      );
+    expect(await archive(true)).toEqual({ recordId: made.entityId, type, archived: true });
+    expect(await archivedAt(made.entityId)).not.toBeNull();
+    expect(await archive(false)).toEqual({ recordId: made.entityId, type, archived: false });
+    expect(await archivedAt(made.entityId)).toBeNull();
+  }
+});
+
+test("share_record grants and revokes a person's access to a deal", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const deal = await recordFixtures.deal(ownerContext());
+  const level = async () =>
+    (
+      await f.db
+        .select({ level: entityGrants.level })
+        .from(entityGrants)
+        .where(and(eq(entityGrants.entityId, deal.entityId), eq(entityGrants.actorEntityId, f.bob)))
+    )[0]?.level;
+  const share = (value: "view" | null) =>
+    fixture.call(
+      "share_record",
+      { requestId: crypto.randomUUID(), recordId: deal.entityId, actorId: f.bob, level: value },
+      turn,
+    );
+  expect(await share("view")).toEqual({ recordId: deal.entityId, actorId: f.bob, level: "view" });
+  expect(await level()).toBe("view");
+  expect(await share(null)).toEqual({ recordId: deal.entityId, actorId: f.bob, level: null });
+  expect(await level()).toBeUndefined();
+});
+
+test("blocks links two tasks only", async () => {
+  const fixture = await mcpFixture(f);
+  const ctx = ownerContext();
+  const task = await recordFixtures.task(ctx);
+  const project = await recordFixtures.project(ctx);
+  const turn = dmTurn(fixture.dm.id);
+  for (const [recordId, otherRecordId] of [
+    [task.entityId, project.entityId],
+    [project.entityId, task.entityId],
+  ] as const)
+    expect(
+      await rejection(
+        fixture.call(
+          "link_records",
+          { requestId: crypto.randomUUID(), recordId, otherRecordId, relation: "blocks" },
+          turn,
+        ),
+      ),
+    ).toBeInstanceOf(ValidationError);
+  const related = await fixture.call(
+    "list_related",
+    { recordId: task.entityId, group: "links" },
+    turn,
+  );
+  expect(related.links?.items).toEqual([]);
 });
 
 test("related cursors name their group and generic activity returns record changes", async () => {

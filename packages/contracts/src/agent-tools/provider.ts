@@ -11,17 +11,15 @@ import {
   type ToolDefinition,
 } from "./tools/index.ts";
 import { turnContextSchema, type TurnContext } from "./turn-context.ts";
-import type { z } from "zod";
+import { z, ZodObject } from "zod";
 
 const server = {
   name: substrateMcpServerId,
   version: "1.0.0",
   instructions:
-    "Substrate connects workspace search, messages, and the workspace apps that are enabled. Apps are optional, and each one adds its own tools. " +
-    "Use your harness's tool discovery to discover relevant operations when their schemas are not loaded, and load a tool's schema before its first call instead of guessing arguments; " +
-    "do not assume a capability is unavailable just because its tool is not listed in context. " +
-    "Load the relevant domain skills for workflow guidance. Only tools offered to this session are available; " +
-    "discovery does not grant record access or permission to write.",
+    "Substrate holds workspace search, messages and the records of the enabled workspace apps. " +
+    "Tools may load on demand: discover them with your harness's tool discovery, and load a tool's schema before its first call instead of guessing arguments. " +
+    "The substrate-* skills explain multi-step workflows. Only tools offered to this session are available.",
 };
 
 // oxlint-disable-next-line deslop/prefer-literal-union -- Workspace errors use an open string code; unknown codes need the default hint.
@@ -82,6 +80,36 @@ function imageBlock(read: z.output<typeof mcpTools.read_file.output>): ToolCallR
   };
 }
 
+/** The runtime turns these results into a saved file or an image, so they differ from output. */
+const fileResultTools: ReadonlySet<McpToolName> = new Set(["download_file", "read_file"]);
+
+/**
+ * The same schema with a shorter JSON Schema. A format such as uuid or date-time says enough, so
+ * its regular expression goes, and so do length limits: both only cost context in every session.
+ * Calls are still checked against the full schema.
+ */
+function published<Schema extends z.ZodType>(schema: Schema, io: "input" | "output"): Schema {
+  const { $schema: _, ...json } = z.toJSONSchema(schema, {
+    io,
+    unrepresentable: "any",
+    override({ jsonSchema }) {
+      if (jsonSchema.format) delete jsonSchema.pattern;
+      delete jsonSchema.maxLength;
+      delete jsonSchema.maxItems;
+      if (jsonSchema.minLength === 1) delete jsonSchema.minLength;
+      if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
+    },
+  });
+  return schema.meta(json);
+}
+
+/** The output schema code-mode harnesses see. MCP requires an object, so a union is left out. */
+function publishedOutput(name: McpToolName, output: z.ZodType) {
+  return output instanceof ZodObject && !fileResultTools.has(name)
+    ? published(output, "output")
+    : undefined;
+}
+
 export interface AgentToolHandlers {
   /** Receives server tool calls. */
   workspace?: WorkspaceApiProxy;
@@ -93,14 +121,15 @@ export interface AgentToolHandlers {
 export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvider<TurnContext> {
   return {
     server,
-    pagingFields: ["nextCursor", "nextBefore", "nextAfterEntityId"],
+    pagingFields: ["nextCursor"],
     describe(name) {
       if (!isToolName(name)) return undefined;
       const tool: ToolDefinition = mcpTools[name];
       return {
         title: tool.title,
         description: tool.description,
-        input: name === "upload_file" ? uploadFilePathInput : tool.input,
+        input: published(name === "upload_file" ? uploadFilePathInput : tool.input, "input"),
+        output: publishedOutput(name, tool.output),
         readOnly: tool.readOnly,
         destructive: tool.destructive ?? false,
         idempotent: tool.readOnly || (tool.idempotent ?? false),

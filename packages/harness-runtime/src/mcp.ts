@@ -73,6 +73,8 @@ function mcpToolConfig(tool: ToolDescriptor) {
     title: tool.title,
     description: tool.description,
     inputSchema: tool.input,
+    // Undefined publishes no output schema.
+    outputSchema: tool.output,
     annotations: {
       title: tool.title,
       readOnlyHint: tool.readOnly,
@@ -187,8 +189,13 @@ async function callTool<Binding>(
       policy === "offload"
         ? await offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
         : undefined;
-    if (offloaded) lease.outputs.set(name, sequence);
-    return jsonResult(offloaded ?? data);
+    if (!offloaded) return jsonResult(data);
+    lease.outputs.set(name, sequence);
+    // Code that calls the tool reads the whole result; a model reading text gets the summary.
+    return {
+      structuredContent: data,
+      content: [{ type: "text", text: JSON.stringify(offloaded) }],
+    };
   } catch {
     return unavailable;
   }

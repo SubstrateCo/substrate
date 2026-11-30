@@ -1,12 +1,13 @@
 import { organizationApps } from "../../core/apps/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { ownerAgentWork } from "../../testing/agent-work";
+import { agentRequests } from "../../schema";
 import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
 import { messageEntityReferences } from "../context/schema";
 import { messagingMessages } from "../messaging/schema";
+import { needsLiveTurn } from "./handlers";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -98,7 +99,15 @@ test("an interface cannot be created from an inaccessible or foreign source mess
       ),
     ).toBeInstanceOf(AccessDeniedError);
   }
-  expect((await fixture.call("list_interfaces", {}, dmTurn(fixture.dm.id))).interfaces).toEqual([]);
+  expect(
+    (
+      await fixture.call(
+        "search",
+        { query: "Launch board", match: "name", type: "interface" },
+        dmTurn(fixture.dm.id),
+      )
+    ).items,
+  ).toEqual([]);
 });
 
 test("an agent builds an interface that its owner owns, and edits it by version", async () => {
@@ -108,8 +117,12 @@ test("an agent builds an interface that its owner owns, and edits it by version"
   const created = await fixture.call("create_interface", input, turn);
   expect(await fixture.call("create_interface", input, turn)).toEqual(created);
   expect(await f.accessLevel(f.alice, created.entityId)).toBe("owner");
-  const listed = await fixture.call("list_interfaces", {}, turn);
-  expect(listed.interfaces.map((item) => item.entityId)).toEqual([created.entityId]);
+  const listed = await fixture.call(
+    "search",
+    { query: "Launch board", match: "name", type: "interface" },
+    turn,
+  );
+  expect(listed.items.map((item) => item.id)).toEqual([created.entityId]);
   const updated = await fixture.call(
     "update_interface",
     {
@@ -151,7 +164,7 @@ test("an invalid definition tells the agent each element to fix", async () => {
   expect(error.message).toContain('spec.elements.page.on.press: Unknown action "ship"');
 });
 
-test("sharing an interface waits for the owner's approval", async () => {
+test("sharing an interface runs at once in a live turn and never in a background turn", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const board = await fixture.call(
@@ -159,17 +172,20 @@ test("sharing an interface waits for the owner's approval", async () => {
     { requestId: crypto.randomUUID(), name: "Launch board", definition },
     turn,
   );
-  const approval = await fixture.pending(
-    "share_interface",
-    {
-      requestId: crypto.randomUUID(),
-      interfaceId: board.entityId,
-      actorEntityId: f.bob,
-      level: "view",
-    },
-    turn,
+  const share = { recordId: board.entityId, actorId: f.bob, level: "view" as const };
+  const background = await rejection(
+    fixture.call(
+      "share_record",
+      { requestId: crypto.randomUUID(), ...share },
+      dmTurn(fixture.dm.id, "unattended"),
+    ),
   );
+  expect(background).toBeInstanceOf(ValidationError);
+  expect(background.message).toBe(needsLiveTurn);
   expect(await rejection(f.accessLevel(f.bob, board.entityId))).toBeDefined();
-  await (await ownerAgentWork(f.db, fixture.owner)).approveProposal(approval);
+  expect(
+    await fixture.call("share_record", { requestId: crypto.randomUUID(), ...share }, turn),
+  ).toEqual(share);
   expect(await f.accessLevel(f.bob, board.entityId)).toBe("view");
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
 });

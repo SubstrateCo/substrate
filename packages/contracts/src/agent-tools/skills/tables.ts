@@ -4,8 +4,9 @@ export const tablesGuide: AppGuide = {
   app: "tables",
   title: "Tables",
   purpose:
-    "User-defined tables, trackers, spreadsheets and lists with typed columns, saved views and people or agent assignments.",
+    'Tables that your owner defines: trackers and spreadsheets with typed columns, saved views and people or agent assignments. "Make a table", "start a tracker" and "a spreadsheet of" are about tables. One thing to do or remember is not: a to-do list is not a table.',
   rules: [
+    'Create a table only when your owner asks for a table, tracker or spreadsheet to be made, or gives you many rows of structured data to keep. "Give me a list" or "show it as a table" asks for the format of your reply: answer there and create nothing.',
     "A row's title is its primary column cell and may be blank. Never identify a row for mutation by its title alone; use its ID.",
     "Read column definitions before writing cells. A percentage is a fraction (0.25 means 25%). Currency is a number format with an explicit currency code.",
     "Patch only the cells the owner asked to change. An omitted cell stays unchanged; clear explicitly removes it. Assignments neither share records nor notify actors.",
@@ -36,8 +37,8 @@ Queries filter, sort and paginate on the server. Filters are ANDed, one per colu
 
 Writes follow the substrate-records skill for requestId and approval. Read schemaVersion and row version from results. Send only changed cells in set; remove cells with clear. A stale version fails the entire batch. Read the current row and compare before trying another edit. Do not discard someone else's edits.
 
-update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Row deletion uses delete_table_rows and waits for server-managed owner approval. share_table changes direct human grants on the table and all rows; agents use their owner's access. Sharing waits for server-managed owner approval.
+update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Row deletion uses delete_table_rows and waits for server-managed owner approval. share_record with the table ID changes direct human grants on the table and all rows; agents use their owner's access. Sharing runs at once, only in an interactive turn, when your owner asks for it.
 
-Use list_table_activity to inspect who changed values. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
+Use list_activity with the table ID to inspect who changed values; each change names its row in relatedEntityId and its values before and after. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
   },
 };

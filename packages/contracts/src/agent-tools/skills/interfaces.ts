@@ -81,7 +81,7 @@ ${builtInActionReference()}
 Scripts are plain JavaScript program bodies (no TypeScript, imports, timers or eval). Each run has:
 - \`state\`: the current state, read-only. \`params\`: the action's resolved params ({} for load).
 - \`substrate.<tool>(input)\`: calls a workspace tool by the same name and with the same input as when you call it. The result is the tool's output. Workspace tools are available automatically, but tools that require owner approval, an agent turn or the agent's device are denied, not proposed. The server names the allowed tools if you use another one. Each tool's app must be enabled and the viewer must have access. Writes need a new \`requestId\`: use \`crypto.randomUUID()\`.
-- Generic reads are available in scripts: \`substrate.get_record({ recordId })\` returns a header and full type-specific \`detail\`; \`substrate.list_related({ recordId, group?, cursor? })\` pages structure, links and messages. \`substrate.search_names({ query, type? })\` and \`substrate.search_content({ query, type? })\` search every searchable record kind in enabled apps. Read the returned detail, not the wrapper, when using type-specific fields.
+- Generic reads are available in scripts: \`substrate.get_record({ recordId })\` returns a header and full type-specific \`detail\`; \`substrate.list_related({ recordId, group?, cursor? })\` pages structure, links and messages. \`substrate.search({ query, type?, match? })\` searches every searchable record kind in enabled apps. Every list pages the same way: pass \`nextCursor\` as \`cursor\` until it is null. Read the returned detail, not the wrapper, when using type-specific fields.
 - \`http.fetch(url, { method?, headers?, body? })\`: an HTTPS request to a host in network.hosts. It returns \`{ status, ok, headers, body }\` where body is text; use \`JSON.parse(response.body)\`. Never put secrets in an interface; every viewer can read the definition.
 - \`console.log\` for debugging.
 - \`Intl\` is not available. Return raw numbers and ISO dates, and let components format them: Metric and DataTable columns take format "currency" (with currency), "percent", "date" or "datetime", so values align and read like the rest of the app.
@@ -114,6 +114,7 @@ export const interfacesGuide: AppGuide = {
   purpose:
     'Interactive views that you build for people over workspace data: dashboards, boards, trackers, forms, calculators and small tools. "Make me a dashboard", "build a page that shows", "give me a view of" and "an app for" are about interfaces.',
   rules: [
+    "Build an interface only when your owner asks for a page, dashboard, board, form or tool. A question gets its answer in your reply, not an interface.",
     "Interfaces store no data. Keep their data in workspace records and read or change it from scripts.",
     "Never put secrets or tokens in an interface definition. Every viewer can read it.",
     "Mention an interface as @[interface:id]. A mention or link grants no access.",

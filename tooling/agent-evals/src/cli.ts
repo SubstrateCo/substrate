@@ -1,3 +1,4 @@
+import { coreScenarios } from "./core.ts";
 import { createEvalDatabase } from "./database.ts";
 import { grade, markdown, summarize, type GradedRun, type ModelSummary } from "./report.ts";
 import { runDirectory, runScenario, type ModelTarget } from "./runner.ts";
@@ -22,6 +23,7 @@ const { values } = parseArgs({
     models: { type: "string", default: targets.map((target) => target.label).join(",") },
     scenarios: { type: "string" },
     areas: { type: "string" },
+    core: { type: "boolean", default: false },
     concurrency: { type: "string", default: "6" },
     repeat: { type: "string", default: "1" },
     compare: { type: "string" },
@@ -35,7 +37,9 @@ const picked = values.models.split(",").map((name) => {
   if (!target) throw new Error(`Unknown model ${name}. Known: ${known}.`);
   return target;
 });
-const wanted = values.scenarios?.split(",").map((id) => id.trim());
+const wanted = values.core ? coreScenarios : values.scenarios?.split(",").map((id) => id.trim());
+for (const id of wanted ?? [])
+  if (!scenarios.some((entry) => entry.id === id)) throw new Error(`Unknown scenario ${id}.`);
 const parts = values.areas?.split(",").map((name) => name.trim());
 for (const name of parts ?? [])
   if (!areas.some((area) => area === name))

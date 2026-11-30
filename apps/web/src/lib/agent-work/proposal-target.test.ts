@@ -139,6 +139,7 @@ describe("replies to another conversation", () => {
     expect(target).toMatchObject({
       type: "reply",
       input: { body: "Yes" },
+      discussion: false,
       conversation: {
         access: "visible",
         label: "General",
@@ -179,6 +180,27 @@ describe("replies to another conversation", () => {
       lookups,
     );
     expect(target).toMatchObject({ conversation: { label: "General" }, thread: hidden });
+  });
+
+  test("a reply to a record's discussion names the record", () => {
+    const target = proposalTarget(
+      call("reply", { body: "Done", to: { recordId: ids.copy } }),
+      lookups,
+    );
+    expect(target).toMatchObject({
+      type: "reply",
+      discussion: true,
+      conversation: { access: "visible", label: "Write copy" },
+      thread: null,
+    });
+    if (target.type !== "reply") throw new Error("Expected a reply preview");
+    expectOverlayRecord(target.conversation, ids.copy);
+    const secret = proposalTarget(
+      call("reply", { body: "Done", to: { recordId: ids.secretTask } }),
+      lookups,
+    );
+    expect(secret).toMatchObject({ discussion: true, conversation: hidden });
+    expect(proposalTargetHidden(secret)).toBe(true);
   });
 
   test("a reply in the turn's own place shows its fields instead", () => {
@@ -256,7 +278,29 @@ describe("update-task calls", () => {
       project: { access: "visible", label: "Launch" },
       parentTask: { access: "visible", label: "Write copy" },
       assignee: null,
+      destination: null,
     });
+  });
+
+  test("a move names the destination project, and a hidden one blocks approval", () => {
+    const move = proposalTarget(
+      call("update_task", {
+        taskId: ids.headline,
+        changes: { projectId: ids.launch, parentTaskId: null },
+      }),
+      lookups,
+    );
+    expect(move).toMatchObject({
+      task: { label: "Headline" },
+      destination: { access: "visible", label: "Launch" },
+    });
+    expect(proposalTargetHidden(move)).toBe(false);
+    const secret = proposalTarget(
+      call("update_task", { taskId: ids.headline, changes: { projectId: ids.secretProject } }),
+      lookups,
+    );
+    expect(secret).toMatchObject({ destination: hidden });
+    expect(proposalTargetHidden(secret)).toBe(true);
   });
 
   test("an unreadable parent is hidden, not named", () => {
@@ -288,12 +332,15 @@ describe("update-task calls", () => {
   });
 });
 
-describe("delete-task calls", () => {
-  test("find the task and its project", () => {
-    const target = proposalTarget(call("delete_task", { taskId: ids.headline }), lookups);
+describe("delete-record calls", () => {
+  test("a task names itself and its project", () => {
+    const action = call("delete_record", { recordId: ids.headline });
+    expect(proposalDetailTask(action)).toBe(ids.headline);
+    const target = proposalTarget(action, lookups);
     expect(target).toEqual({
-      type: "delete_task",
-      task: {
+      type: "delete_record",
+      kind: "task",
+      record: {
         access: "visible",
         label: "Headline",
         link: {
@@ -311,102 +358,138 @@ describe("delete-task calls", () => {
         },
       },
     });
-    if (target.type !== "delete_task") throw new Error("Expected a delete-task preview");
-    expectOverlayRecord(target.task, ids.headline);
+    if (target.type !== "delete_record") throw new Error("Expected a delete-record preview");
+    expectOverlayRecord(target.record, ids.headline);
   });
 
-  test("a task the viewer can't open blocks approval", () => {
-    const target = proposalTarget(call("delete_task", { taskId: ids.secretTask }), lookups);
-    expect(target).toEqual({ type: "delete_task", task: hidden, project: hidden });
+  test("a record the viewer can't open blocks approval", () => {
+    const task = proposalTarget(call("delete_record", { recordId: ids.secretTask }), lookups);
+    expect(task).toEqual({ type: "delete_record", kind: null, record: hidden, project: null });
+    expect(proposalTargetHidden(task)).toBe(true);
+    const project = proposalTarget(call("delete_record", { recordId: ids.secretProject }), lookups);
+    expect(proposalTargetHidden(project)).toBe(true);
+  });
+
+  test("a project and an interaction name themselves, without a project", () => {
+    const project = proposalTarget(call("delete_record", { recordId: ids.launch }), lookups);
+    expect(project).toMatchObject({
+      kind: "project",
+      record: { access: "visible", label: "Launch" },
+      project: null,
+    });
+    const interaction = proposalTarget(call("delete_record", { recordId: ids.intro }), lookups);
+    expect(interaction).toMatchObject({
+      kind: "interaction",
+      record: { access: "visible", label: "Ada Park: Intro call", link: { to: "." } },
+      project: null,
+    });
+  });
+
+  test("a record of a type the tool cannot delete is hidden", () => {
+    const target = proposalTarget(call("delete_record", { recordId: ids.renewal }), lookups);
+    expect(target).toMatchObject({ kind: "record", record: hidden });
+    expect(proposalTargetHidden(target)).toBe(true);
+  });
+
+  test("the task's project loads after its label, and approval waits", () => {
+    const target = proposalTarget(call("delete_record", { recordId: ids.copy }), {
+      ...lookups,
+      project: () => undefined,
+    });
+    expect(target).toMatchObject({
+      kind: "task",
+      record: { label: "Write copy" },
+      project: loading,
+    });
+    expect(proposalTargetLoading(target)).toBe(true);
+  });
+});
+
+describe("archive-record calls", () => {
+  test("name the record and link it", () => {
+    const project = proposalTarget(
+      call("archive_record", { recordId: ids.launch, archived: true }),
+      lookups,
+    );
+    expect(project).toMatchObject({
+      type: "archive_record",
+      input: { archived: true },
+      kind: "project",
+      record: { access: "visible", label: "Launch", link: { to: "/tasks" } },
+    });
+    expect(proposalTargetHidden(project)).toBe(false);
+    const deal = proposalTarget(
+      call("archive_record", { recordId: ids.renewal, archived: true }),
+      lookups,
+    );
+    const contact = proposalTarget(
+      call("archive_record", { recordId: ids.ada, archived: false }),
+      lookups,
+    );
+    expect(deal).toMatchObject({
+      kind: "record",
+      record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
+    });
+    expect(contact).toMatchObject({
+      input: { archived: false },
+      record: { access: "visible", label: "Ada Park", link: { to: "." } },
+    });
+  });
+
+  test("a record of a type the tool cannot archive is hidden", () => {
+    const target = proposalTarget(
+      call("archive_record", { recordId: ids.intro, archived: true }),
+      lookups,
+    );
+    expect(target).toMatchObject({ type: "archive_record", kind: "interaction", record: hidden });
     expect(proposalTargetHidden(target)).toBe(true);
   });
 });
 
-describe("project calls", () => {
-  test("name the project to archive", () => {
-    const target = proposalTarget(call("archive_project", { projectId: ids.launch }), lookups);
-    expect(target).toMatchObject({
-      type: "archive_project",
-      project: { access: "visible", label: "Launch" },
-    });
-    expect(proposalTargetHidden(target)).toBe(false);
-  });
-
-  test("a project the viewer can't open blocks deletion", () => {
-    const target = proposalTarget(
-      call("delete_project", { projectId: ids.secretProject }),
-      lookups,
-    );
-    expect(target).toEqual({ type: "delete_project", project: hidden });
-    expect(proposalTargetHidden(target)).toBe(true);
-  });
-
-  test("sharing and revoking name the person", () => {
+describe("share-record calls", () => {
+  test("sharing and removing access name the record and the person", () => {
     const share = proposalTarget(
-      call("share_project", { projectId: ids.launch, actorId: ids.dana, level: "edit" }),
+      call("share_record", { recordId: ids.launch, actorId: ids.dana, level: "edit" }),
       lookups,
     );
     const revoke = proposalTarget(
-      call("revoke_project_access", { projectId: ids.launch, actorId: ids.lee }),
+      call("share_record", { recordId: ids.renewal, actorId: ids.lee, level: null }),
       lookups,
     );
     expect(share).toMatchObject({
-      type: "share_project",
+      type: "share_record",
       input: { level: "edit" },
+      record: { access: "visible", label: "Launch" },
       person: { access: "visible", label: "Dana" },
     });
-    expect(revoke).toMatchObject({ person: { access: "visible", label: "Lee" } });
+    expect(revoke).toMatchObject({
+      input: { level: null },
+      record: { access: "visible", label: "Northwind renewal" },
+      person: { access: "visible", label: "Lee" },
+    });
   });
 
   test("a person the viewer can't see is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("share_project", { projectId: ids.launch, actorId: ids.stranger, level: "view" }),
+      call("share_record", { recordId: ids.launch, actorId: ids.stranger, level: "view" }),
       lookups,
     );
     expect(target).toMatchObject({ person: hidden });
     expect(proposalTargetHidden(target)).toBe(true);
   });
-});
 
-describe("CRM calls", () => {
-  test("archiving names the record and links it in the workspace overlay", () => {
-    const deal = proposalTarget(
-      call("archive_crm_record", { entityId: ids.renewal, archived: true }),
-      lookups,
-    );
-    const contact = proposalTarget(
-      call("archive_contact", { entityId: ids.ada, archived: false }),
-      lookups,
-    );
-    expect(deal).toMatchObject({
-      record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
-    });
-    expect(contact).toMatchObject({
-      record: { access: "visible", label: "Ada Park", link: { to: "." } },
-    });
-  });
-
-  test("a record of another kind than the call names is hidden", () => {
+  test("a record of a type the tool cannot share is hidden", () => {
     const target = proposalTarget(
-      call("archive_crm_record", { entityId: ids.northwind, archived: true }),
+      call("share_record", { recordId: ids.ada, actorId: ids.lee, level: "view" }),
       lookups,
     );
-    expect(target).toMatchObject({ type: "archive_crm_record", record: hidden });
+    expect(target).toMatchObject({ type: "share_record", record: hidden });
     expect(proposalTargetHidden(target)).toBe(true);
   });
+});
 
-  test("deleting an interaction names it", () => {
-    const target = proposalTarget(call("delete_interaction", { entityId: ids.intro }), lookups);
-    expect(target).toMatchObject({
-      interaction: {
-        access: "visible",
-        label: "Ada Park: Intro call",
-        link: { to: "." },
-      },
-    });
-  });
-
-  test("ownership and sharing name the deal and the person", () => {
+describe("CRM ownership calls", () => {
+  test("name the deal and the person", () => {
     const assign = proposalTarget(
       call("assign_crm_owner", {
         entityId: ids.renewal,
@@ -421,31 +504,25 @@ describe("CRM calls", () => {
       record: { access: "visible", label: "Northwind renewal" },
       person: { access: "visible", label: "Lee" },
     });
-    const contact = proposalTarget(
-      call("share_crm_record", { entityId: ids.ada, actorEntityId: ids.lee, level: "view" }),
-      lookups,
-    );
-    expect(contact).toMatchObject({ type: "share_crm_record", record: hidden });
-    const stranger = proposalTarget(
-      call("revoke_crm_access", { entityId: ids.renewal, actorEntityId: ids.stranger }),
-      lookups,
-    );
-    expect(proposalTargetHidden(stranger)).toBe(true);
   });
 });
 
 describe("calls without a typed preview", () => {
   test("show the tool's title and every field, with record IDs named and linked by type", () => {
     const target = proposalTarget(
-      call("move_task", { taskId: ids.headline, projectId: ids.launch, parentTaskId: null }),
+      call("link_records", {
+        recordId: ids.headline,
+        otherRecordId: ids.launch,
+        relation: "related_to",
+      }),
       lookups,
     );
     expect(target).toEqual({
       type: "generic",
-      title: "Move task",
+      title: "Link records",
       fields: [
         {
-          label: "Task",
+          label: "Record",
           kind: "record",
           recordKind: "record",
           record: {
@@ -459,7 +536,7 @@ describe("calls without a typed preview", () => {
           },
         },
         {
-          label: "Project",
+          label: "Other record",
           kind: "record",
           recordKind: "record",
           record: {
@@ -471,7 +548,7 @@ describe("calls without a typed preview", () => {
             },
           },
         },
-        { label: "Parent task", kind: "text", text: "None", markdown: false },
+        { label: "Relation", kind: "text", text: "related_to", markdown: false },
       ],
     });
     if (target.type !== "generic") throw new Error("Expected generic fields");
@@ -497,6 +574,7 @@ describe("calls without a typed preview", () => {
         { label: "Name", kind: "text", text: "Launch v2" },
       ],
     });
+    // A proposal stored before its tool was retired still shows its fields under the tool's name.
     const attach = proposalTarget(
       call("attach_message", {
         messageId: ids.question,
@@ -505,6 +583,7 @@ describe("calls without a typed preview", () => {
       lookups,
     );
     expect(attach).toMatchObject({
+      title: "attach_message",
       fields: [
         {
           label: "Message",
@@ -524,7 +603,7 @@ describe("calls without a typed preview", () => {
 
   test("a record with no page is named without a link", () => {
     const target = proposalTarget(
-      call("transition_crm_deal", {
+      call("update_crm_deal", {
         entityId: ids.renewal,
         expectedVersion: 2,
         stageId: ids.stage,
@@ -543,14 +622,18 @@ describe("calls without a typed preview", () => {
 
   test("a record ID the viewer can't open is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("add_task_link", { taskId: ids.copy, relation: "blocks", otherTaskId: ids.secretTask }),
+      call("link_records", {
+        recordId: ids.copy,
+        otherRecordId: ids.secretTask,
+        relation: "blocks",
+      }),
       lookups,
     );
     expect(target).toMatchObject({
       fields: [
-        { label: "Task", record: { access: "visible" } },
+        { label: "Record", record: { access: "visible" } },
+        { label: "Other record", record: hidden, recordKind: "record" },
         { label: "Relation", text: "blocks" },
-        { label: "Other task", record: hidden, recordKind: "record" },
       ],
     });
     expect(proposalTargetHidden(target)).toBe(true);
@@ -558,7 +641,7 @@ describe("calls without a typed preview", () => {
 
   test("approval waits while labels load", () => {
     const target = proposalTarget(
-      call("move_task", { taskId: ids.copy, projectId: ids.launch, parentTaskId: null }),
+      call("link_records", { recordId: ids.copy, otherRecordId: ids.launch }),
       { ...lookups, label: () => undefined },
     );
     expect(proposalTargetLoading(target)).toBe(true);
@@ -567,13 +650,21 @@ describe("calls without a typed preview", () => {
   test("every record ID in the call is read once, at any depth", () => {
     expect(
       proposalRecordIds(
-        call("attach_message", {
-          messageId: ids.question,
-          target: { type: "task", id: ids.copy },
-          notes: ["plain", ids.question],
+        call("update_task", {
+          taskId: ids.copy,
+          changes: { title: "plain", projectId: ids.launch, parentTaskId: ids.copy },
         }),
       ),
-    ).toEqual([ids.question, ids.copy]);
-    expect(proposalDetailTask(call("move_task", { taskId: ids.copy }))).toBeUndefined();
+    ).toEqual([ids.copy, ids.launch]);
+    expect(
+      proposalRecordIds(
+        call("move_messages", {
+          messageIds: [ids.question, ids.otherQuestion],
+          to: "thread",
+          threadId: ids.question,
+        }),
+      ),
+    ).toEqual([ids.question, ids.otherQuestion]);
+    expect(proposalDetailTask(call("link_records", { recordId: ids.copy }))).toBeUndefined();
   });
 });

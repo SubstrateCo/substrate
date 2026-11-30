@@ -1,7 +1,6 @@
 import {
   linkPreview,
   type linkKinds,
-  type McpInput,
   type McpOutput,
   type RecordDetail,
 } from "@substrate/contracts/agent-tools/tools";
@@ -12,8 +11,6 @@ import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
-import { AccessDeniedError } from "../../errors";
-import { requireContextTarget } from "../context/access";
 import { joinReferenceMessages } from "../context/records/related";
 import { messageEntityReferences } from "../context/schema";
 import { contextTargetsOf } from "../context/target-page";
@@ -21,7 +18,6 @@ import { visibleConversationIds, visibleConversations } from "../messaging/acces
 import { messagingMessages } from "../messaging/schema";
 import { actorSelection } from "./authors";
 import { excerpt, iso, messageRef } from "./formatting";
-import { pagination } from "./pagination";
 import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 type LinkKind = (typeof linkKinds)[number];
@@ -230,16 +226,4 @@ export async function linkSummary(
     records: await records.rows(linkPreview.records),
     recordCount: await records.count(),
   };
-}
-
-export async function listLinkedMessages(
-  ctx: RepositoryContext,
-  identity: SessionIdentity,
-  input: McpInput<"list_linked_messages">,
-): Promise<McpOutput<"list_linked_messages">> {
-  const target = await requireContextTarget(ctx, input.target.id);
-  if (target.entityType !== input.target.type) throw new AccessDeniedError();
-  const p = pagination(ctx.scope, "list_linked_messages", input);
-  const links = messageLinks(ctx, identity, input.target.id, input.kind);
-  return p.page(await links.rows(p.offset, p.take));
 }

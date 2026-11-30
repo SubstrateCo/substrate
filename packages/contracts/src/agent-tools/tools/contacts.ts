@@ -27,10 +27,10 @@ const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.js
 const contactResult = z.object({
   record: record.describe("The full contact record."),
 });
-const interactionCursor = z.object({ occurredAt: timestamp, entityId: id }).strict();
 const interactionItems = z.object({
   items: z.array(record),
-  nextBefore: interactionCursor
+  nextCursor: z
+    .string()
     .nullable()
     .describe("Continuation when more interactions follow; null on the last page."),
 });
@@ -61,61 +61,51 @@ export const contactTools = {
   list_contacts: {
     title: "List and search contacts",
     description:
-      "List or search readable customer contacts by part of their name, ignoring case. A name match is a candidate, not proof of identity. Use it to find a contact before you log an interaction or create a contact. Pass nextAfterEntityId as afterEntityId with the same search and archived to continue.",
+      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. With email or phone, items carry only contact.entityId and contact.displayName, on one page.",
     readOnly: true,
-    input: contactsList.omit({ organizationId: true }).strict(),
-    output: z.object({ items: z.array(record), nextAfterEntityId: id.nullable() }),
-  },
-  find_contacts: {
-    title: "Find contacts by email or phone",
-    description:
-      "Find contacts that have this exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. Use before creating a contact or adding a detail.",
-    readOnly: true,
-    input: contactIdentifierSearch.omit({ organizationId: true }).strict(),
-    output: z.object({ items: z.array(z.object({ entityId: id, displayName: z.string() })) }),
+    input: contactsList
+      .omit({ organizationId: true, afterEntityId: true })
+      .extend({
+        email: z.string().trim().min(1).max(1000).optional().describe("An exact email address."),
+        phone: z.string().trim().min(1).max(1000).optional().describe("A phone number."),
+        countryCode: contactIdentifierSearch.shape.countryCode.describe(
+          "Two letters, such as US, for a phone number without a + prefix.",
+        ),
+        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+      })
+      .strict(),
+    output: z.object({ items: z.array(record), nextCursor: z.string().nullable() }),
   },
   create_contact: {
-    targets: [{ field: "companyEntityId", access: "edit", type: "company", replay: false }],
+    targets: [
+      { field: "companyEntityId", access: "edit", type: "company", replay: false },
+      { field: "sourceMessageId", access: "message" },
+    ],
     creates: { field: "record.entityId", type: "contact" },
     title: "Create contact",
     description:
-      "Create a canonical customer contact, not a user or messaging actor. In the same call you can add a stated email and phone, and link the contact to a company with a job title. Later detail changes use change_contact_detail. Search with list_contacts or find_contacts first; never invent contact details or merge on a name match. Interactive turns only.",
-    readOnly: false,
-    idempotent: true,
-    input: mutations.createContact
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId, ...contactCreateExtras })
-      .strict(),
-    output: recordResult,
-  },
-  create_contact_from_message: {
-    targets: [
-      { field: "messageId", access: "message" },
-      { field: "companyEntityId", access: "edit", type: "company", replay: false },
-    ],
-    creates: { field: "entityId", type: "contact" },
-    title: "Create contact from a message",
-    description:
-      "Create a confirmed new contact for a person a readable message names or wrote about, and keep that message as the contact's source. Takes the same fields as create_contact. Search with list_contacts or find_contacts first. Everyone in the workspace can read contacts: set consentToContactAudience only when your owner asked for this contact, which is the approval, or approved its fields. associate also links the discussion to the contact. Interactive turns only; no outreach or wakes.",
+      "Create a customer contact, not a user or messaging actor. The same call takes a stated email and phone, and a company with a job title. When the person comes from a message, set sourceMessageId to keep that message as the contact's source; everyone in the workspace can read contacts, and your owner's request in this turn to add this person is the approval. Search with list_contacts first; never invent contact details or merge on a name match.",
     readOnly: false,
     idempotent: true,
     input: mutations.createContact
       .omit({ organizationId: true, action: true })
       .extend({
-        messageId: id.describe("The message the contact comes from."),
         requestId,
-        consentToContactAudience: z.literal(true),
-        associate: z.boolean().default(false).describe("Also link the discussion to the contact."),
         ...contactCreateExtras,
+        sourceMessageId: id.optional().describe("The message the contact comes from."),
+        associate: z
+          .boolean()
+          .default(false)
+          .describe("With sourceMessageId: also link the message's discussion to the contact."),
       })
       .strict(),
-    output: z.object({ entityId: id, record }),
+    output: recordResult,
   },
   update_contact: {
     targets: [{ field: "entityId", access: "edit", type: "contact" }],
     title: "Update contact",
     description:
-      "Change only supplied contact fields. Read first; notes replace the existing notes. Interactive turns only.",
+      "Change only the contact fields you supply. notes replace the existing notes, so read them first.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -129,7 +119,7 @@ export const contactTools = {
     targets: [{ field: "contactEntityId", access: "edit", type: "contact" }],
     title: "Change contact email, phone, address or URL",
     description:
-      "Add, update or remove one email or phone (identifier), postal address or web URL on a contact. Update and remove take a detail ID from get_record's contact payload. An update replaces the detail's fields. A phone number needs its country: set countryCode, such as US, or write the number with its + prefix. isPrimary true makes it the primary of its kind. Never invent details; record only what a person or message states. Interactive turns only. Returns the contact.",
+      "Add, update or remove one email or phone (identifier), postal address or web URL on a contact. Update and remove take the detail's ID from get_record. An update replaces the detail's fields. A phone number needs its country: set countryCode, such as US, or write the number with its + prefix. isPrimary true makes it the primary of its kind. Record only what a person or message states. Returns the contact.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -185,58 +175,35 @@ export const contactTools = {
       .strict(),
     output: contactResult,
   },
-  archive_contact: {
-    targets: [{ field: "entityId", access: "edit", type: "contact" }],
-    title: "Archive or restore contact",
-    description:
-      "Archive a contact, or restore it with archived false. An archived contact keeps its history but takes no new links or interactions. Needs edit access. Interactive turns only. Returns the contact.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z
-      .object({
-        requestId,
-        entityId: id,
-        archived: z.boolean().describe("true archives the contact; false restores it."),
-      })
-      .strict(),
-    output: contactResult,
-  },
   list_interactions: {
-    title: "Read a record's interactions",
+    title: "List interactions",
     description:
-      "Read the interaction history of a contact, newest occurrence first with entity ID as the tie-break. A company also works, and a deal when the workspace keeps deals: it covers its affiliated or participant contacts and interactions linked to it; set linkedOnly to keep only the linked ones. Pass nextBefore as before to continue. A manual note is not proof of customer contact. Private sources retain their separate access rules.",
+      "Read customer interactions, newest occurrence first. Set entityId for the history of a contact, or of a company or deal, which covers its contacts and the interactions linked to it (linkedOnly keeps only the linked ones); no other filter applies then. To filter by period, kind, origin or words in a participant's name or the summary, leave entityId out and set contactEntityId or companyEntityId, or neither for the whole workspace. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. A manual note is not proof of customer contact.",
     readOnly: true,
     input: z
       .object({
-        entityId: id.describe("A contact, a company or a deal."),
+        entityId: id
+          .optional()
+          .describe("A contact, a company or a deal. Omit to search the whole workspace."),
         linkedOnly: z
           .boolean()
           .default(false)
-          .describe("Companies and deals only: just interactions linked to the record."),
-        limit: z.number().int().min(1).max(100).default(50),
-        before: interactionCursor.optional(),
-      })
-      .strict(),
-    output: interactionItems,
-  },
-  search_interactions: {
-    title: "Search interactions",
-    description:
-      "Find interactions across the workspace, newest first, 50 per page. Filter by period, participant contact, company, kind, origin or words in a participant's name or the summary. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. Pass nextBefore as before to continue with the same filters.",
-    readOnly: true,
-    input: z
-      .object({
-        from: timestamp.optional(),
-        until: timestamp.optional(),
-        contactEntityId: id.optional().describe("Interactions this contact took part in."),
+          .describe("With a company or deal entityId: only interactions linked to the record."),
+        from: timestamp.optional().describe("Workspace search only: start of the period."),
+        until: timestamp.optional().describe("Workspace search only: end of the period."),
+        contactEntityId: id
+          .optional()
+          .describe("Workspace search only: interactions this contact took part in."),
         companyEntityId: id
           .optional()
-          .describe("Interactions with the company's affiliated contacts and linked to it."),
+          .describe(
+            "Workspace search only: interactions with the company's affiliated contacts and linked to it.",
+          ),
         kind: interactionFields.shape.kind.optional(),
         origin: z.enum(interactionOrigins).optional().describe(interactionOrigins.join(" | ")),
         search: z.string().trim().min(1).max(200).optional(),
-        before: interactionCursor.optional(),
+        limit: z.number().int().min(1).max(100).default(50),
+        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
       })
       .strict()
       .refine((value) => !value.from === !value.until, "Supply both from and until, or neither.")
@@ -251,16 +218,22 @@ export const contactTools = {
     output: interactionItems,
   },
   create_interaction: {
-    targets: [{ field: "participants", access: "edit", type: "contact" }],
+    targets: [
+      { field: "participants", access: "edit", type: "contact" },
+      { field: "sourceMessageId", access: "message" },
+    ],
     creates: { field: "record.entityId", type: "contact_interaction" },
-    title: "Record manual interaction",
+    title: "Record interaction",
     description:
-      "Record an observed manual customer interaction and occurrence time. Use it when your owner tells you about a call, meeting, email or note; their request is the approval, so record it without asking again. List every contact who took part in participants: one meeting with three people is one interaction, not three. Do not copy private messages through this tool: it does not preserve message provenance or publication consent. Interactive turns only; no notifications or wakes.",
+      "Record a customer interaction and when it occurred. Use it when your owner tells you about a call, meeting, email or note; their request is the approval, so record it without asking again. Put every contact who took part in participants: one meeting with three people is one interaction, not three. To record a workspace message as an interaction, set sourceMessageId: the summary keeps the message as provenance, everyone in the workspace can read it even after source access changes, and one message makes one interaction, so a repeat returns the existing one. Do not copy a private message into a summary without sourceMessageId.",
     readOnly: false,
     idempotent: true,
     input: mutations.createInteraction
       .omit({ organizationId: true, action: true })
-      .extend({ requestId })
+      .extend({
+        requestId,
+        sourceMessageId: id.optional().describe("The message this interaction records."),
+      })
       .strict(),
     output: recordResult,
   },
@@ -268,7 +241,7 @@ export const contactTools = {
     targets: [{ field: "entityId", access: "edit", type: "contact_interaction" }],
     title: "Update interaction",
     description:
-      "Change only the fields you supply: participants, summary, kind, occurredAt or endedAt. participants replaces the whole list. Participants, kind and times change only on a manual interaction; a meeting or published message keeps them, and only its summary can change. Read it first with get_record. Interactive turns only; no notifications or wakes.",
+      "Change only the fields you supply. participants replaces the whole list. Participants, kind and times change only on a manual interaction; a meeting or a published message keeps them, and only its summary can change.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -277,30 +250,5 @@ export const contactTools = {
       .extend({ requestId })
       .strict(),
     output: recordResult,
-  },
-  publish_interaction: {
-    targets: [
-      { field: "participants", access: "edit", type: "contact" },
-      { field: "messageId", access: "message" },
-    ],
-    creates: { field: "record.entityId", type: "contact_interaction" },
-    title: "Publish message as interaction",
-    description:
-      "Publish an owner-approved summary from a readable message with structured provenance. Your owner must approve the summary and its audience, everyone in the workspace, who can retain the summary after source access changes. A request from your owner in this turn to record this message is that approval. Set consentToContactAudience only with that approval. One message makes one interaction: a retry returns it and preserves later summary edits. Interactive turns only; does not wake agents.",
-    readOnly: false,
-    idempotent: true,
-    input: mutations.publishInteraction.omit({ organizationId: true, action: true }).strict(),
-    output: recordResult,
-  },
-  delete_interaction: {
-    targets: [{ field: "entityId", access: "view", type: "contact_interaction" }],
-    title: "Delete interaction",
-    description:
-      "Delete an interaction. You can delete interactions your owner wrote, or any interaction if your owner is an organization admin. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it.",
-    readOnly: false,
-    destructive: true,
-    approval: "owner",
-    input: z.object({ requestId, entityId: id }).strict(),
-    output: z.object({ deleted: z.literal(true), entityId: id }),
   },
 } as const;

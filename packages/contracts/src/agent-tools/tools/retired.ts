@@ -1,0 +1,53 @@
+/**
+ * Tools that were merged into others, with what to call instead. Stored calls to them are not
+ * rewritten: a saved interface script or a stale proposal fails with this hint.
+ */
+export const retiredTools = {
+  archive_project: "archive_record",
+  restore_project: "archive_record with archived false",
+  archive_crm_record: "archive_record",
+  archive_contact: "archive_record",
+  archive_company: "archive_record",
+  delete_project: "delete_record",
+  delete_task: "delete_record",
+  delete_interaction: "delete_record",
+  share_project: "share_record",
+  revoke_project_access: "share_record with level null",
+  share_crm_record: "share_record",
+  revoke_crm_access: "share_record with level null",
+  share_table: "share_record",
+  share_interface: "share_record",
+  list_task_activity: "list_activity",
+  list_table_activity: "list_activity",
+  create_contact_from_message: "create_contact with sourceMessageId",
+  create_crm_from_message: "create_company or create_crm_deal with sourceMessageId",
+  publish_interaction: "create_interaction with sourceMessageId",
+  create_crm_follow_up: "create_task with sourceRecordId",
+  list_crm_follow_ups: "list_tasks with sourceRecordId",
+  search_names: 'search with match "name"',
+  search_content: "search",
+  list_linked_messages: "list_related with group messages",
+  search_interactions: "list_interactions without entityId",
+  find_contacts: "list_contacts with email or phone",
+  get_crm_settings: "get_crm_setup",
+  get_crm_pipeline: "get_crm_setup",
+  list_interfaces: 'search with type "interface"',
+  move_task: "update_task with changes.projectId or changes.parentTaskId",
+  transition_crm_deal: "update_crm_deal with stageId or outcome",
+  add_task_link: "link_records with a relation",
+  remove_task_link: "unlink_records with a relation",
+  get_record_discussion: "reply with to.recordId, and list_related to read it",
+  attach_message: "link_records with messageId",
+  detach_message: "unlink_records with messageId",
+} as const satisfies Record<string, string>;
+
+type RetiredTool = keyof typeof retiredTools;
+
+function isRetired(name: string): name is RetiredTool {
+  return Object.hasOwn(retiredTools, name);
+}
+
+/** A sentence for a call to a retired tool, or undefined for any other name. */
+export function retiredToolHint(name: string) {
+  return isRetired(name) ? `${name} was replaced: use ${retiredTools[name]}.` : undefined;
+}

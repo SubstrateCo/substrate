@@ -4,16 +4,16 @@ export const searchSkill: HarnessSkill = {
   id: "substrate-search",
   name: "substrate-search",
   description:
-    "Use when finding records, messages or conversations in Substrate, or gathering workspace context before answering or acting. Covers choosing between name and content search, catching up on recent activity, following links, and access limits.",
+    "Use when a search finds nothing, to catch up on recent activity, or to read, download and send files. Covers how search matches, name search, following links from a result, files and access limits. One plain search needs no skill.",
   content: `# Substrate search
 
 ## Choose the right tool
 
 | Goal | Tool |
 | --- | --- |
-| Find a channel by name | \`search_names\` |
-| Find any searchable record by title or content | \`search_content\` (it matches titles too; do not also run \`search_names\`) |
-| Find words in messages | \`search_content\` |
+| Find any searchable record by title or content | \`search { query }\` (it matches titles too) |
+| Find words in messages | \`search { query }\`, or with \`type: "message"\` |
+| Find a channel or record by part of its name | \`search { query, match: "name" }\` |
 | See what happened recently | \`list_conversations\` with \`activeSince\`, then \`read_conversation\` with \`since\` |
 | List or filter the records of one app | That app's list tool; see the app's skill |
 | Find a person to assign | \`list_assignees\` |
@@ -25,10 +25,10 @@ export const searchSkill: HarnessSkill = {
 
 ## How search matches
 
-- \`search_names\` matches the whole query as any part of a searchable record title or conversation name, ignoring case.
-- \`search_content\` matches record titles too, and words in each record kind's content and message text. Content words match as whole words or the start of one. Both searches cover every searchable record kind in enabled apps.
-- Both are keyword searches, not semantic searches. Use words that literally appear in what you want, not a description of it.
-- DMs and group chats often have no name, so neither search finds them by person. Use \`list_conversations\` with \`kind: "dm"\` or \`kind: "group"\`.
+- By default (\`match: "content"\`), \`search\` matches record titles, words in each record kind's content, and message text. Words match as whole words or the start of one.
+- \`match: "name"\` matches the whole query as any part of a record title or conversation name, ignoring case. Only it finds conversations; only the default finds messages.
+- Both cover every searchable record kind in enabled apps. They are keyword searches, not semantic searches. Use words that literally appear in what you want, not a description of it.
+- DMs and group chats often have no name, so search does not find them by person. Use \`list_conversations\` with \`kind: "dm"\` or \`kind: "group"\`.
 - Results are newest first, not ranked by relevance. Read several results before you decide which one is right.
 - A query can have at most 200 characters.
 
@@ -37,7 +37,7 @@ export const searchSkill: HarnessSkill = {
 1. Start with one to three distinctive words.
 2. Leave \`type\` out unless the request clearly names one type. Keep it on follow-up searches.
 3. Searches find contact records, not workspace actor identities. If you need a person to assign work to, use \`list_assignees\`; use \`list_conversations\` to find their chats.
-4. If you get no results, try a shorter word or a synonym, then the other search, then a list tool.
+4. If you get no results, try a shorter word or a synonym, then \`match: "name"\`, then a list tool.
 5. Make several small searches instead of one long query.
 
 ## After a result
@@ -70,6 +70,6 @@ export const searchSkill: HarnessSkill = {
 
 ## Pages
 
-When \`nextCursor\` is not null, pass it as \`cursor\` with the same other inputs to get the next page. If you change any input, start again without a cursor.
+Every list tool pages the same way. When \`nextCursor\` is not null, pass it as \`cursor\` with the same other inputs to get the next page. If you change any input, start again without a cursor.
 `,
 };

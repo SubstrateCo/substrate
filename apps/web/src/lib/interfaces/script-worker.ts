@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { retiredToolHint } from "@substrate/contracts/agent-tools/tools";
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 import { interfaceTools, isInterfaceTool } from "@substrate/contracts/interfaces/calls";
 import { interfaceRunLimits } from "@substrate/contracts/interfaces/runtime";
@@ -55,7 +56,7 @@ const runtime = Runtime.make({
         const tool = path.join(".");
         if (!isInterfaceTool(tool))
           return Host.missing(
-            `substrate.${tool} is not available to interfaces.`,
+            retiredToolHint(tool) ?? `substrate.${tool} is not available to interfaces.`,
             interfaceTools.map((name) => `substrate.${name}`),
           );
         return Host.fn(

@@ -40,18 +40,10 @@ const typedInputs = {
   move_messages: mcpTools.move_messages.input.omit({ requestId: true }),
   create_task: mcpTools.create_task.input.omit({ requestId: true }),
   update_task: mcpTools.update_task.input.omit({ requestId: true }),
-  delete_task: mcpTools.delete_task.input.omit({ requestId: true }),
-  archive_project: mcpTools.archive_project.input.omit({ requestId: true }),
-  restore_project: mcpTools.restore_project.input.omit({ requestId: true }),
-  delete_project: mcpTools.delete_project.input.omit({ requestId: true }),
-  share_project: mcpTools.share_project.input.omit({ requestId: true }),
-  revoke_project_access: mcpTools.revoke_project_access.input.omit({ requestId: true }),
-  archive_crm_record: mcpTools.archive_crm_record.input.omit({ requestId: true }),
-  archive_contact: mcpTools.archive_contact.input.omit({ requestId: true }),
-  delete_interaction: mcpTools.delete_interaction.input.omit({ requestId: true }),
+  delete_record: mcpTools.delete_record.input.omit({ requestId: true }),
+  archive_record: mcpTools.archive_record.input.omit({ requestId: true }),
+  share_record: mcpTools.share_record.input.omit({ requestId: true }),
   assign_crm_owner: mcpTools.assign_crm_owner.input.omit({ requestId: true }),
-  share_crm_record: mcpTools.share_crm_record.input.omit({ requestId: true }),
-  revoke_crm_access: mcpTools.revoke_crm_access.input.omit({ requestId: true }),
 };
 type TypedTool = keyof typeof typedInputs;
 type Input<K extends TypedTool> = z.output<(typeof typedInputs)[K]>;
@@ -72,14 +64,16 @@ export type ProposalField =
   | { label: string; kind: "text"; text: string; markdown: boolean }
   | { label: string; kind: "record"; record: ProposalRecord; recordKind: RecordKind };
 
-type ProjectTool = "archive_project" | "restore_project" | "delete_project";
-type CrmPersonTool = "assign_crm_owner" | "share_crm_record" | "revoke_crm_access";
+/** What a generic record verb acts on, once its record's label is known. */
+export type RecordVerbKind = "task" | "project" | "interaction" | "record";
 
 export type ProposalTarget =
   | {
       type: "reply";
       input: Input<"reply">;
+      /** The conversation, or the record whose discussion gets the post. */
       conversation: ProposalRecord;
+      discussion: boolean;
       thread: ProposalRecord | null;
     }
   | {
@@ -103,22 +97,31 @@ export type ProposalTarget =
       project: ProposalRecord;
       parentTask: ProposalRecord | null;
       assignee: ProposalRecord | null;
+      /** The project a move takes the task to, when it changes project. */
+      destination: ProposalRecord | null;
     }
-  | { type: "delete_task"; task: ProposalRecord; project: ProposalRecord }
-  | { type: ProjectTool; project: ProposalRecord }
   | {
-      type: "share_project";
-      input: Input<"share_project">;
-      project: ProposalRecord;
+      type: "delete_record";
+      kind: RecordVerbKind | null;
+      record: ProposalRecord;
+      /** A task's project. */
+      project: ProposalRecord | null;
+    }
+  | {
+      type: "archive_record";
+      input: Input<"archive_record">;
+      kind: RecordVerbKind | null;
+      record: ProposalRecord;
+    }
+  | {
+      type: "share_record";
+      input: Input<"share_record">;
+      record: ProposalRecord;
       person: ProposalRecord;
     }
-  | { type: "revoke_project_access"; project: ProposalRecord; person: ProposalRecord }
-  | { type: "archive_crm_record"; input: Input<"archive_crm_record">; record: ProposalRecord }
-  | { type: "archive_contact"; input: Input<"archive_contact">; record: ProposalRecord }
-  | { type: "delete_interaction"; interaction: ProposalRecord }
   | {
-      type: CrmPersonTool;
-      action: Extract<TypedAction, { tool: CrmPersonTool }>;
+      type: "assign_crm_owner";
+      input: Input<"assign_crm_owner">;
       record: ProposalRecord;
       person: ProposalRecord;
     }
@@ -262,11 +265,11 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   return [...ids];
 }
 
+/** The task whose project the preview needs, for a task change or a task deletion. */
 export function proposalDetailTask(action: ProposalAction): string | undefined {
   const typed = typedAction(action);
-  return typed?.tool === "update_task" || typed?.tool === "delete_task"
-    ? typed.input.taskId
-    : undefined;
+  if (typed?.tool === "update_task") return typed.input.taskId;
+  return typed?.tool === "delete_record" ? typed.input.recordId : undefined;
 }
 
 function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
@@ -278,24 +281,13 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
     case "create_task":
       return [target.project, target.parentTask, target.sourceMessage, target.assignee];
     case "update_task":
-      return [target.task, target.project, target.parentTask, target.assignee];
-    case "delete_task":
-      return [target.task, target.project];
-    case "share_project":
-    case "revoke_project_access":
-      return [target.project, target.person];
-    case "archive_project":
-    case "restore_project":
-    case "delete_project":
-      return [target.project];
-    case "archive_crm_record":
-    case "archive_contact":
+      return [target.task, target.project, target.parentTask, target.assignee, target.destination];
+    case "delete_record":
+      return [target.record, target.project];
+    case "archive_record":
       return [target.record];
-    case "delete_interaction":
-      return [target.interaction];
+    case "share_record":
     case "assign_crm_owner":
-    case "share_crm_record":
-    case "revoke_crm_access":
       return [target.record, target.person];
     case "generic":
       return target.fields.flatMap((field) => (field.kind === "record" ? [field.record] : []));
@@ -318,15 +310,34 @@ function toolTitle(tool: string) {
 const person = (lookups: ProposalLookups, actorId: string) =>
   labelRecord(lookups, actorId, ["actor"]);
 /** The record types whose access the sharing tools change, from the tool's own targets. */
-const grantTypes: readonly RecordLabelType[] = mcpTools.share_crm_record.targets.flatMap(
+const grantTypes: readonly RecordLabelType[] = mcpTools.share_record.targets.flatMap(
   (target) => target.type,
 );
+const ownerTypes: readonly RecordLabelType[] = mcpTools.assign_crm_owner.targets.flatMap(
+  (target) => target.type,
+);
+
+/** What a record verb acts on: undefined while its label loads, null when it is hidden. */
+function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null | undefined {
+  const label = lookups.label(id);
+  if (!label) return label;
+  if (label.type === "task" || label.type === "project") return label.type;
+  return label.type === "contact_interaction" ? "interaction" : "record";
+}
 
 function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTarget {
   const { organizationId } = lookups;
   switch (action.tool) {
     case "reply": {
-      const { conversationId, threadId } = action.input.to ?? { conversationId: "" };
+      const { conversationId = "", recordId, threadId } = action.input.to ?? {};
+      if (recordId)
+        return {
+          type: "reply",
+          input: action.input,
+          conversation: labelRecord(lookups, recordId),
+          discussion: true,
+          thread: null,
+        };
       const conversation = labelRecord(lookups, conversationId, ["conversation"]);
       const thread = (id: string) => {
         if (conversation.access === "hidden") return hidden;
@@ -340,6 +351,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         type: "reply",
         input: action.input,
         conversation,
+        discussion: false,
         thread: threadId ? thread(threadId) : null,
       };
     }
@@ -382,62 +394,50 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         project: resolve(detail, (project) => projectRecord(organizationId, project)),
         parentTask: detail && parentId ? parentRecord(organizationId, detail, parentId) : null,
         assignee: changes.assigneeActorId ? person(lookups, changes.assigneeActorId) : null,
+        destination: changes.projectId
+          ? labelRecord(lookups, changes.projectId, ["project"])
+          : null,
       };
     }
-    case "delete_task": {
-      const detail = taskProject(lookups, action.input.taskId);
+    case "delete_record": {
+      const { recordId: id } = action.input;
+      const kind = verbKind(lookups, id);
+      const detail = kind === "task" ? taskProject(lookups, id) : null;
       return {
-        type: "delete_task",
-        task: labelRecord(lookups, action.input.taskId, ["task"]),
-        project: resolve(detail, (project) => projectRecord(organizationId, project)),
+        type: "delete_record",
+        kind: kind ?? null,
+        record: labelRecord(lookups, id, mcpTools.delete_record.targets[0].type),
+        project:
+          kind === "task"
+            ? resolve(detail, (project) => projectRecord(organizationId, project))
+            : null,
       };
     }
-    case "archive_project":
-    case "restore_project":
-    case "delete_project":
+    case "archive_record":
       return {
-        type: action.tool,
-        project: labelRecord(lookups, action.input.projectId, ["project"]),
-      };
-    case "share_project":
-    case "revoke_project_access": {
-      const project = labelRecord(lookups, action.input.projectId, ["project"]);
-      const member = person(lookups, action.input.actorId);
-      return action.tool === "share_project"
-        ? { type: "share_project", input: action.input, project, person: member }
-        : { type: "revoke_project_access", project, person: member };
-    }
-    case "archive_crm_record":
-      return {
-        type: "archive_crm_record",
+        type: "archive_record",
         input: action.input,
-        record: labelRecord(lookups, action.input.entityId, ["deal"]),
+        kind: verbKind(lookups, action.input.recordId) ?? null,
+        record: labelRecord(
+          lookups,
+          action.input.recordId,
+          mcpTools.archive_record.targets[0].type,
+        ),
       };
-    case "archive_contact":
+    case "share_record":
       return {
-        type: "archive_contact",
+        type: "share_record",
         input: action.input,
-        record: labelRecord(lookups, action.input.entityId, ["contact"]),
-      };
-    case "delete_interaction":
-      return {
-        type: "delete_interaction",
-        interaction: labelRecord(lookups, action.input.entityId, ["contact_interaction"]),
+        record: labelRecord(lookups, action.input.recordId, grantTypes),
+        person: person(lookups, action.input.actorId),
       };
     case "assign_crm_owner":
-    case "share_crm_record":
-    case "revoke_crm_access": {
-      const personId =
-        action.tool === "assign_crm_owner"
-          ? action.input.ownerActorEntityId
-          : action.input.actorEntityId;
       return {
-        type: action.tool,
-        action,
-        record: labelRecord(lookups, action.input.entityId, grantTypes),
-        person: person(lookups, personId),
+        type: "assign_crm_owner",
+        input: action.input,
+        record: labelRecord(lookups, action.input.entityId, ownerTypes),
+        person: person(lookups, action.input.ownerActorEntityId),
       };
-    }
   }
 }
 

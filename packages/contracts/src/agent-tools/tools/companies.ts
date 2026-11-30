@@ -23,29 +23,41 @@ export const companyTools = {
   list_companies: {
     title: "List and search companies",
     description:
-      "List or search readable customer companies by part of their name, ignoring case. A name or domain match is a candidate, not proof of identity. Search before you create a company. Pass nextAfterEntityId as afterEntityId with the same search and archived to continue.",
+      "List or search customer companies by part of their name, ignoring case. A name or domain match is a candidate, not proof of identity. Search before you create a company.",
     readOnly: true,
-    input: contactsList.omit({ organizationId: true }).strict(),
-    output: z.object({ items: z.array(record), nextAfterEntityId: id.nullable() }),
+    input: contactsList
+      .omit({ organizationId: true, afterEntityId: true })
+      .extend({
+        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+      })
+      .strict(),
+    output: z.object({ items: z.array(record), nextCursor: z.string().nullable() }),
   },
   create_company: {
+    targets: [{ field: "sourceMessageId", access: "message" }],
     creates: { field: "record.entityId", type: "company" },
     title: "Create company",
     description:
-      "Create a customer business, not a workspace organization. Everyone in the workspace can read and edit companies. Search with list_companies first. Interactive turns only. Does not publish a message, notify or wake an agent.",
+      "Create a customer business, not a workspace organization. Everyone in the workspace can read and edit companies. When the company comes from a message, set sourceMessageId to keep that message as its source; your owner's request in this turn to add it is the approval. Search with list_companies first.",
     readOnly: false,
     idempotent: true,
     input: mutations.createCompany
       .omit({ organizationId: true, action: true })
-      .extend({ requestId })
+      .extend({
+        requestId,
+        sourceMessageId: id.optional().describe("The message the company comes from."),
+        associate: z
+          .boolean()
+          .default(false)
+          .describe("With sourceMessageId: also link the message's discussion to the company."),
+      })
       .strict(),
     output: recordResult,
   },
   update_company: {
     targets: [{ field: "entityId", access: "edit", type: "company" }],
     title: "Update company",
-    description:
-      "Change only the company fields you supply; the others stay as they are. Interactive turns only; does not send outreach.",
+    description: "Change only the company fields you supply.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -65,23 +77,6 @@ export const companyTools = {
       .strict(),
     output: recordResult,
   },
-  archive_company: {
-    targets: [{ field: "entityId", access: "edit", type: "company" }],
-    title: "Archive or restore company",
-    description:
-      "Archive a company, or restore it with archived false. An archived company keeps its history but takes no new links or affiliations. Needs edit access. Interactive turns only. Returns the company.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z
-      .object({
-        requestId,
-        entityId: id,
-        archived: z.boolean().describe("true archives the company; false restores it."),
-      })
-      .strict(),
-    output: z.object({ record }),
-  },
   set_contact_affiliation: {
     targets: [
       { field: "contactEntityId", access: "edit", type: "contact" },
@@ -89,7 +84,7 @@ export const companyTools = {
     ],
     title: "Link a contact to a company",
     description:
-      "Record that a contact works at or represents a company, with an optional job title. isPrimary true makes this the contact's primary company. Repeating it with a new title or isPrimary updates the link. Neither record may be archived. Interactive turns only. Returns the contact.",
+      "Record that a contact works at or represents a company, with an optional job title. isPrimary true makes this the contact's primary company. Repeating it with a new title or isPrimary updates the link. Neither record may be archived. Returns the contact.",
     readOnly: false,
     idempotent: true,
     input: mutations.setAffiliation
@@ -104,8 +99,7 @@ export const companyTools = {
       { field: "companyEntityId", access: "edit", type: "company" },
     ],
     title: "Unlink a contact from a company",
-    description:
-      "Remove the link between a contact and a company. Neither record changes otherwise. Interactive turns only. Returns the contact.",
+    description: "Remove the link between a contact and a company. Returns the contact.",
     readOnly: false,
     idempotent: true,
     destructive: true,

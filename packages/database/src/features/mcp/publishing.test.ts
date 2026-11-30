@@ -168,7 +168,7 @@ test("only a turn leased by the agent's home desktop, called from that desktop, 
     ).toBeInstanceOf(AccessDeniedError);
     expect(
       await rejection(
-        pending("delete_task", { requestId: crypto.randomUUID(), taskId: task.entityId }, turn),
+        pending("delete_record", { requestId: crypto.randomUUID(), recordId: task.entityId }, turn),
       ),
     ).toBeInstanceOf(AccessDeniedError);
     expect(await rejection(call("list_projects", {}, turn))).toBeInstanceOf(AccessDeniedError);
@@ -263,21 +263,21 @@ test("a call that waits stores the exact call once", async () => {
   const tasks = f.forActor(f.alice).tasks;
   const task = await tasks.create({ projectEntityId: project.entityId, title: "Plan" });
   const other = await tasks.create({ projectEntityId: project.entityId, title: "Other" });
-  const input = { requestId: crypto.randomUUID(), taskId: task.entityId };
-  const requestId = await pending("delete_task", input, turn);
+  const input = { requestId: crypto.randomUUID(), recordId: task.entityId };
+  const requestId = await pending("delete_record", input, turn);
   const requests = await f.db.select().from(agentRequests);
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({
     id: requestId,
     kind: "proposal",
     mode: "async",
-    proposedAction: { tool: "delete_task", input: { taskId: task.entityId } },
-    payload: { type: "proposal", summary: "Delete task" },
+    proposedAction: { tool: "delete_record", input: { recordId: task.entityId } },
+    payload: { type: "proposal", summary: "Delete a record" },
     conversationId: dm.id,
   });
   expect(requests[0]!.actionHash).toMatch(/^[0-9a-f]{64}$/);
   expect(
-    await rejection(pending("delete_task", { ...input, taskId: other.entityId }, turn)),
+    await rejection(pending("delete_record", { ...input, recordId: other.entityId }, turn)),
   ).toBeInstanceOf(ConflictError);
 });
 

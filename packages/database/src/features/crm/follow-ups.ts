@@ -37,7 +37,9 @@ export async function createFollowUp(
     const previous = await previousRequest(ctx, "crm_follow_up", input.requestId, fingerprint);
     const { entity } = await ctx.requireAccess(input.entityId, "edit");
     if (!["contact", "company", "deal", "contact_interaction"].includes(entity.entityType))
-      throw new ValidationError("Choose a CRM source.");
+      throw new ValidationError(
+        "A follow-up's source must be a contact, company, deal or interaction. Use sourceMessageId for a message, or link_records for any other record.",
+      );
     if (previous) return taskRepository(ctx).get(previous);
     requireUnarchived(entity, "Restore the CRM record first.");
     const task = await taskRepository(ctx).create(input);

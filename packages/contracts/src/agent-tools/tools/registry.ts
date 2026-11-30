@@ -8,7 +8,6 @@ import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
 import { fileTools } from "./files.ts";
 import { interfaceTools } from "./interfaces.ts";
-import { linkTools } from "./links.ts";
 import { localTools as hostTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { recordTools } from "./records.ts";
@@ -19,8 +18,6 @@ import { z } from "zod";
 
 /** server: the workspace API executes the call. local: the home desktop handles it. */
 export type ToolScope = "server" | "local";
-
-const crmTaskTools: ReadonlySet<string> = new Set(["create_crm_follow_up", "list_crm_follow_ups"]);
 
 const serverTools = {
   ...required(crmTools, ["crm"]),
@@ -34,17 +31,13 @@ const serverTools = {
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,
-  ...linkTools,
   ...agentWorkTools,
 } as const satisfies Record<string, ToolDefinition>;
 
 function required<T extends Record<string, ToolDefinition>>(tools: T, apps: readonly AppId[]) {
   // SAFETY: this adds app metadata without changing any tool's schemas.
   return Object.fromEntries(
-    Object.entries(tools).map(([name, tool]) => [
-      name,
-      { ...tool, requiredApps: crmTaskTools.has(name) ? ["crm", "tasks"] : apps },
-    ]),
+    Object.entries(tools).map(([name, tool]) => [name, { ...tool, requiredApps: apps }]),
   ) as { [K in keyof T]: T[K] & { requiredApps: readonly AppId[] } };
 }
 

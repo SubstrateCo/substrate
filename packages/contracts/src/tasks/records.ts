@@ -13,6 +13,8 @@ export const taskRecordTypes = {
     archive: true,
     discuss: false,
     attach: false,
+    share: true,
+    delete: true,
   },
   task: {
     label: "Task",
@@ -26,6 +28,8 @@ export const taskRecordTypes = {
     archive: false,
     discuss: true,
     attach: true,
+    share: false,
+    delete: true,
     responsible: { label: "Assignee", changed: "assignee_changed" },
   },
 } as const satisfies RecordTypes<"project" | "task">;

@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 test("the built-in CRM workflow ships once and refers only to registered tools", () => {
   expect(startupSkills.filter((skill) => skill.id === "substrate-crm")).toEqual([crmSkill]);
   const references = [...crmSkill.content.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((match) => match[1]);
-  expect(references).toContain("transition_crm_deal");
+  expect(references).toContain("update_crm_deal");
   expect(references).toContain("list_interactions");
   for (const name of references) expect(name! in mcpTools).toBe(true);
 });
@@ -36,7 +36,7 @@ test("message-backed creation requires approved fields and a separate destinatio
     "Linking an existing record and creating one from a message are different actions.",
   );
   expect(crmSkill.content).toContain(
-    "Obtain explicit approval of those exact fields and that destination audience before setting consentToRecordAudience.",
+    "Obtain explicit approval of those exact fields and that destination audience before setting sourceMessageId",
   );
   expect(crmSkill.content).toContain("Message access is not consent to copy its contents");
   expect(crmSkill.content).toContain("never use it as an entity ID or substitute a pasted quote");

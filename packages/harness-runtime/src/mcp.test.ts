@@ -35,7 +35,7 @@ function leaseOptions(overrides: Partial<McpLeaseOptions> = {}): McpLeaseOptions
     sessionId: "session-a",
     tools: [
       "list_projects",
-      "delete_project",
+      "delete_record",
       "read_file",
       "download_file",
       "read_private",
@@ -94,7 +94,7 @@ test("initialization uses the provider's identity and offers only the lease's to
       openWorldHint: false,
     });
     mcp.lease.bind(turn);
-    expect((await mcp.client.callTool({ name: "delete_project", arguments: {} })).isError).toBe(
+    expect((await mcp.client.callTool({ name: "delete_record", arguments: {} })).isError).toBe(
       true,
     );
     expect(mcp.calls).toEqual([]);
@@ -175,13 +175,31 @@ const items = Array.from({ length: 200 }, (_, index) => ({
   name: `Project ${index} ${"x".repeat(40)}`,
 }));
 
-test("results above the offload limit are written inside the folder and returned as a reference", async () => {
+test("tools publish an output schema only when the provider describes their output", async () => {
+  const mcp = await connected();
+  try {
+    const tools = new Map((await mcp.client.listTools()).tools.map((tool) => [tool.name, tool]));
+    expect(tools.get("list_projects")?.outputSchema).toMatchObject({
+      type: "object",
+      properties: { items: { type: "array" }, nextCursor: {} },
+      required: ["items", "nextCursor"],
+    });
+    expect(tools.get("read_archive")?.outputSchema).toBeUndefined();
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("results above the offload limit are written inside the folder and the text names the file", async () => {
   const mcp = await connected(answer({ success: true, data: { items, nextCursor: null } }));
   try {
     mcp.lease.bind(turn);
     const result = await mcp.client.callTool({ name: "list_projects", arguments: {} });
     const path = `.substrate/outputs/${binding.turnId}/list_projects-1.json`;
-    expect(result.structuredContent).toMatchObject({ truncated: true, path });
+    // Code reads the whole result; a model reading the text gets the summary and the path.
+    expect(result.structuredContent).toEqual({ items, nextCursor: null });
+    expect(JSON.parse(text(result))).toMatchObject({ truncated: true, path });
+    expect(text(result)).not.toContain(items.at(-1)!.id);
     expect(JSON.parse(await readFile(join(folder, path), "utf8"))).toEqual({
       items,
       nextCursor: null,
@@ -285,8 +303,8 @@ test("provider errors reach the agent with their fields and the provider's hint"
   try {
     mcp.lease.bind(turn);
     const result = await mcp.client.callTool({
-      name: "delete_project",
-      arguments: { projectId: "p" },
+      name: "delete_record",
+      arguments: { recordId: "p" },
     });
     expect(result.isError).toBe(true);
     expect(JSON.parse(text(result))).toEqual({
@@ -296,7 +314,7 @@ test("provider errors reach the agent with their fields and the provider's hint"
       hint: testHint("APPROVAL_PENDING"),
     });
     const tools = new Map((await mcp.client.listTools()).tools.map((tool) => [tool.name, tool]));
-    expect(tools.get("delete_project")?.annotations).toMatchObject({
+    expect(tools.get("delete_record")?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
     });

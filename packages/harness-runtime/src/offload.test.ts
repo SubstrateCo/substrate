@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 let root: string;
-const pagingFields = ["nextCursor", "nextBefore"];
+const pagingFields = ["nextCursor"];
 const offloadOutput = (
   folder: string,
   turnId: string,

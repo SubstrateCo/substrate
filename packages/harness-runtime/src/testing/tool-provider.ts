@@ -14,11 +14,12 @@ export type TestBinding = z.infer<typeof testBinding>;
 const tool = (
   title: string,
   input: z.ZodType<JsonObject>,
-  flags: { readOnly?: boolean; destructive?: boolean } = {},
+  flags: { readOnly?: boolean; destructive?: boolean; output?: z.ZodObject } = {},
 ) => ({
   title,
   description: `${title}.`,
   input,
+  output: flags.output,
   readOnly: flags.readOnly ?? false,
   destructive: flags.destructive ?? false,
   idempotent: flags.readOnly ?? false,
@@ -28,9 +29,15 @@ const tools = {
   list_projects: tool(
     "List projects",
     z.strictObject({ limit: z.number().int().max(100).default(25) }),
-    { readOnly: true },
+    {
+      readOnly: true,
+      output: z.object({
+        items: z.array(z.object({ id: z.string(), name: z.string() })),
+        nextCursor: z.string().nullable(),
+      }),
+    },
   ),
-  delete_project: tool("Delete project", z.strictObject({ projectId: z.string() }), {
+  delete_record: tool("Delete record", z.strictObject({ recordId: z.string() }), {
     destructive: true,
   }),
   read_file: tool("Read file", z.strictObject({ file: z.string() }), { readOnly: true }),
@@ -58,7 +65,7 @@ export function testToolProvider(
   const calls: ToolCall<TestBinding>[] = [];
   const provider: ToolProvider<TestBinding> = {
     server: testServer,
-    pagingFields: ["nextCursor", "nextBefore"],
+    pagingFields: ["nextCursor"],
     describe: (name) => catalog.get(name),
     bind(context, turnId) {
       const binding = testBinding.parse(context);

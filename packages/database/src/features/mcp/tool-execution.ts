@@ -25,13 +25,11 @@ import { requireHelper } from "../agent-work/helpers";
 import { proposalInput } from "../agent-work/requests/proposals";
 import { requireMessage } from "../messaging/access";
 import { messageChangeHints } from "../realtime/routing";
-import { mcpContactTools } from "./contacts";
 import { mcpCrmTools } from "./crm";
 import type { FileContentReader } from "./files";
 import { serverToolHandlers } from "./handlers";
 import { proposeToolCall } from "./proposals";
 import { requireReplayTargets } from "./targets";
-import { mcpTaskQueries } from "./tasks";
 import { requireLiveTurn, requireTurnPlaces } from "./turn";
 import { approvalNeeded, writeGate } from "./write-gate";
 import { and, eq } from "drizzle-orm";
@@ -86,7 +84,13 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
 ): Promise<Extract<AgentToolExecution, { tool: K }> | PendingToolCall> {
   const definition = mcpTools[tool];
   const { context: workspace, actor: agent, userName } = await workspaceContext(tx, identity);
-  await requireAppsEnabled(workspace, toolApps(tool).filter(isOptionalApp));
+  // A follow-up task also needs the CRM app, also when a replay returns its stored result.
+  const followUp =
+    tool === "create_task" && !!mcpTools.create_task.input.parse(input).sourceRecordId;
+  await requireAppsEnabled(workspace, [
+    ...toolApps(tool).filter(isOptionalApp),
+    ...(followUp ? (["crm"] as const) : []),
+  ]);
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const live = await requireLiveTurn(tx, identity, turn, identity.installationId);
   const requestId = requestIdOf(input);
@@ -107,9 +111,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     await requireTurnPlaces(tx, identity, live);
   }
   const { userAgentId } = live;
-  const queries = mcpTaskQueries(ctx, identity);
   const crm = () => mcpCrmTools(ctx, identity);
-  const contacts = () => mcpContactTools(ctx, identity);
   const handlers = serverToolHandlers(
     ctx,
     identity,
@@ -134,7 +136,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   // SAFETY: the handler for `tool` takes McpInput<K>.
   const handler = handlers[tool] as (input: McpInput<K>) => Promise<object>;
   // SAFETY: `definition` is the registry entry for `tool`, so its schema produces McpOutput<K>.
-  let result = definition.output.parse(
+  const result = definition.output.parse(
     existing ? existing.result : JSON.parse(JSON.stringify(await handler(input))),
   ) as McpOutput<K>;
   if (existing) {
@@ -158,26 +160,6 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
           ),
         );
       if (!file) throw new AccessDeniedError();
-    }
-    // These outputs show the record as it is now, not as it was created.
-    if (tool === "create_crm_from_message") {
-      const previous = mcpTools.create_crm_from_message.output.parse(result);
-      const current = await crm().fromMessageView(previous);
-      // SAFETY: rebuild the current public projection, then cross the same output boundary.
-      result = definition.output.parse(JSON.parse(JSON.stringify(current))) as McpOutput<K>;
-    }
-    if (tool === "create_contact_from_message") {
-      const previous = mcpTools.create_contact_from_message.output.parse(result);
-      const record = await contacts().get({ entityId: previous.entityId });
-      // SAFETY: the current contact crosses the same tool-specific output schema as a new result.
-      result = definition.output.parse(
-        JSON.parse(JSON.stringify({ entityId: previous.entityId, record: record.record })),
-      ) as McpOutput<K>;
-    }
-    if (tool === "create_crm_follow_up") {
-      const previous = mcpTools.create_crm_follow_up.output.parse(result);
-      // SAFETY: the refreshed task crosses the same tool-specific output schema as a new result.
-      result = definition.output.parse(await queries.getTask(previous.id)) as McpOutput<K>;
     }
     if (tool === "reply") {
       // SAFETY: `result` was parsed with the reply tool's output schema.

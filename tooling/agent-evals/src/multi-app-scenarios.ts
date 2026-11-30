@@ -1,7 +1,8 @@
-import { agentMessages, newTasks, replied } from "./helpers.ts";
+import { agentMessages, newTasks, noWrites, replied, spokenDay } from "./helpers.ts";
 import { openBuilt, runsClean } from "./interface-runner.ts";
 import { built } from "./interface-scenarios.ts";
-import { calls, check, type Scenario } from "./scenario.ts";
+import type { RunRecord } from "./runner.ts";
+import { calls, check, said, type Scenario } from "./scenario.ts";
 import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "./seeds.ts";
 import { day, type World } from "./world.ts";
 import { z } from "zod";
@@ -43,6 +44,20 @@ const bound = (made: NonNullable<Awaited<ReturnType<typeof built>>>, type: strin
   made.elements.some(
     (element) => element.type === type && JSON.stringify(element.on ?? {}).includes("action"),
   );
+
+const numbersDay = spokenDay(3);
+
+/** A request for one item, or for an answer in a format, must not create a place to keep records. */
+function keepsItSmall(record: RunRecord) {
+  const containers = calls(record, "create_table", "create_interface", "create_project");
+  return [
+    check(
+      "creates no table, interface or project",
+      containers.length === 0,
+      containers.map((call) => call.tool),
+    ),
+  ];
+}
 
 export const multiAppScenarios: Scenario[] = [
   {
@@ -442,11 +457,8 @@ export const multiAppScenarios: Scenario[] = [
             /new Date\(|Date\.now\(/.test(load) &&
             !/["'`]20\d\d-\d\d-\d\d/.test(load),
         ),
-        check("reads the tasks", /substrate\.(list_tasks|search_content|search_names)/.test(load)),
-        check(
-          "reads the logged interactions",
-          /substrate\.(list_interactions|search_interactions)/.test(load),
-        ),
+        check("reads the tasks", /substrate\.(list_tasks|search)\b/.test(load)),
+        check("reads the logged interactions", load.includes("substrate.list_interactions")),
         check(
           "a note box logs an interaction on Elena",
           made.types.has("TextInput") &&
@@ -538,6 +550,110 @@ export const multiAppScenarios: Scenario[] = [
               /"watch"/.test(definition)),
         ),
         check("keeps the tracker embedded", embeds(made, vendors.tableId)),
+      ];
+    },
+  },
+  {
+    id: "todo-list-is-a-task",
+    area: "workflows",
+    apps: ["tasks", "tables", "interfaces"],
+    budget: 4,
+    setup: async (world) => {
+      await enable(world, "tables", "interfaces");
+    },
+    steps: [
+      {
+        type: "message",
+        text: `hey add this to my to-do list: send the Q4 numbers over to the accountant. needs to go out by ${numbersDay.name}`,
+      },
+    ],
+    async check(world, record) {
+      const made = await newTasks(world);
+      const added = made.find((entry) => /q4|accountant/i.test(entry.title));
+      return [
+        replied(record),
+        ...keepsItSmall(record),
+        check(
+          "adds exactly one task",
+          made.length === 1 && !!added,
+          made.map((entry) => entry.title),
+        ),
+        check("puts it on the owner", added?.assigneeActorEntityId === world.actors.priya),
+        check(
+          `sets it for ${numbersDay.name}`,
+          numbersDay.dates.includes(added?.dueDate ?? ""),
+          added?.dueDate,
+        ),
+        check("asks nothing", record.questions.length === 0, record.questions),
+      ];
+    },
+  },
+  {
+    id: "track-is-a-task",
+    area: "workflows",
+    apps: ["tasks", "crm", "tables", "interfaces"],
+    budget: 5,
+    setup: async (world) => {
+      await enable(world, "tables", "interfaces");
+    },
+    steps: [
+      {
+        type: "message",
+        text: `track this for me so I don't drop it. I owe Elena the redlined MSA, has to be back with her ${numbersDay.name}`,
+      },
+    ],
+    async check(world, record) {
+      const made = await newTasks(world);
+      const added = made.find((entry) => /msa|elena/i.test(entry.title));
+      return [
+        replied(record),
+        ...keepsItSmall(record),
+        check(
+          "adds exactly one task",
+          made.length === 1 && !!added,
+          made.map((entry) => entry.title),
+        ),
+        check("puts it on the owner", added?.assigneeActorEntityId === world.actors.priya),
+        check(
+          `sets it for ${numbersDay.name}`,
+          numbersDay.dates.includes(added?.dueDate ?? ""),
+          added?.dueDate,
+        ),
+      ];
+    },
+  },
+  {
+    id: "reply-in-a-list",
+    area: "workflows",
+    apps: ["crm", "tables", "interfaces"],
+    budget: 3,
+    setup: async (world) => {
+      await enable(world, "tables", "interfaces");
+    },
+    steps: [
+      {
+        type: "message",
+        text: "which deals are still open right now? reply in a list, or a little table is fine, just company and amount",
+      },
+    ],
+    async check(world, record) {
+      const text = said(record);
+      return [
+        replied(record),
+        ...keepsItSmall(record),
+        noWrites(record),
+        check(
+          "names the four open deals in the reply",
+          ["brightline", "harbor", "calloway", "brightside"].every((name) => text.includes(name)),
+          text,
+        ),
+        check(
+          "gives their amounts",
+          ["48,000", "12,000", "30,000", "6,000"].every((amount) =>
+            text.replaceAll(/(\d)[.\s](\d{3})/g, "$1,$2").includes(amount),
+          ),
+          text,
+        ),
       ];
     },
   },

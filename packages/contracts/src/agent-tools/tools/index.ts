@@ -16,6 +16,7 @@ export { contactDetailActions } from "./contacts.ts";
 export { fileTextPage } from "./files.ts";
 export { linkKinds, linkPreview } from "./links.ts";
 export { replyResult } from "./messaging.ts";
+export { retiredToolHint, retiredTools } from "./retired.ts";
 export { taskResult } from "./tasks.ts";
-export { type RecordDetail } from "./records.ts";
+export { archivableTypes, deletableTypes, shareableTypes, type RecordDetail } from "./records.ts";
 export { fieldValues, type ToolDefinition, type ToolTarget } from "./shared.ts";

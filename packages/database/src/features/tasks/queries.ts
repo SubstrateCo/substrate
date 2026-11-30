@@ -4,6 +4,8 @@ import { joinActorAccount, joinedActorName } from "../../core/actors/joined-prof
 import { actors } from "../../core/actors/schema";
 import { headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
+import { createdFromLink } from "../../core/links/repository";
+import { entityLinks } from "../../core/links/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -19,6 +21,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   inArray,
@@ -65,11 +68,14 @@ export async function queryTasks(
     parentTaskEntityId?: string | null;
     /** Only tasks due before this day (YYYY-MM-DD). */
     dueBefore?: string;
+    /** Only follow-up tasks created from this record. */
+    createdFromEntityId?: string;
     afterEntityId?: string;
   },
 ) {
   if (input.projectEntityId)
     await ctx.requireAccess(input.projectEntityId, "view", { type: "project" });
+  if (input.createdFromEntityId) await ctx.requireAccess(input.createdFromEntityId, "view");
   const inScope = input.projectEntityId
     ? liveProjectTasks(ctx.scope, input.projectEntityId)
     : and(
@@ -114,6 +120,19 @@ export async function queryTasks(
           ? eq(entities.responsibleActorEntityId, input.assigneeActorEntityId)
           : undefined,
         parentFilter,
+        input.createdFromEntityId
+          ? exists(
+              ctx.db
+                .select({ id: entityLinks.id })
+                .from(entityLinks)
+                .where(
+                  and(
+                    eq(entityLinks.organizationId, ctx.scope.organizationId),
+                    createdFromLink(tasks.entityId, input.createdFromEntityId),
+                  ),
+                ),
+            )
+          : undefined,
         afterEntityId ? gt(tasks.entityId, afterEntityId) : undefined,
         olderThan(updatedMs, tasks.entityId, input.before),
       ),

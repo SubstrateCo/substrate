@@ -28,6 +28,11 @@ export interface ToolDescriptor {
   description: string;
   /** Both MCP servers validate call input with it before the provider receives the call. */
   input: z.ZodType<JsonObject>;
+  /**
+   * The result data, published as the tool's output schema so that code-mode harnesses can type
+   * it. Leave it out when a result is not this object, such as a saved file or an image.
+   */
+  output?: z.ZodObject;
   readOnly: boolean;
   destructive: boolean;
   idempotent: boolean;

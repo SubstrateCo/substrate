@@ -71,10 +71,11 @@ test("contact details are added, updated and removed, and contacts are found by 
   expect(withAddress.urls.map((row) => row.url)).toEqual(["https://northwind.test/ada"]);
   expect(withAddress.addresses.map((row) => row.city)).toEqual(["Lisbon"]);
 
-  expect(
-    (await call("find_contacts", { type: "email", value: "ada@northwind.test" })).items,
-  ).toEqual([{ entityId: ada, displayName: "Ada Park" }]);
-  expect((await call("find_contacts", { type: "email", value: "x@y.test" })).items).toEqual([]);
+  expect(await call("list_contacts", { email: "ada@northwind.test" })).toEqual({
+    items: [{ contact: { entityId: ada, displayName: "Ada Park" } }],
+    nextCursor: null,
+  });
+  expect((await call("list_contacts", { email: "x@y.test" })).items).toEqual([]);
 
   const [email] = withAddress.identifiers;
   const updated = await change({
@@ -161,18 +162,18 @@ test("interactions are read by company, searched by period and words, read and c
   ).toEqual([]);
 
   const ids = async (input: WorkspaceApiRequest["input"]) =>
-    (await call("search_interactions", input)).items.map((row) => row.entityId);
+    (await call("list_interactions", input)).items.map((row) => row.entityId);
   const november = { from: "2026-11-01T00:00:00Z", until: "2026-12-01T00:00:00Z" };
   expect(await ids(november)).toEqual([other, intro]);
   expect(await ids({ ...november, search: "renewal" })).toEqual([intro]);
   expect(await ids({ ...november, companyEntityId: northwind })).toEqual([intro]);
   expect((await ids({ search: "Kickoff" })).length).toBe(1);
-  expect(await rejection(call("search_interactions", { from: november.from }))).toBeInstanceOf(
+  expect(await rejection(call("list_interactions", { from: november.from }))).toBeInstanceOf(
     ZodError,
   );
   expect(
     await rejection(
-      call("search_interactions", { from: "2026-09-01T00:00:00Z", until: november.until }),
+      call("list_interactions", { from: "2026-09-01T00:00:00Z", until: november.until }),
     ),
   ).toBeInstanceOf(ZodError);
 
@@ -197,29 +198,36 @@ test("interactions are read by company, searched by period and words, read and c
   });
 });
 
-test("a record's open follow-ups list its linked tasks", async () => {
+test("a record's open follow-ups are listed by their source record", async () => {
   const { call, account } = await tools();
   const northwind = await account("Northwind");
   const project = await f.forActor(f.alice).projects.create({ name: "Sales" });
-  const follow = await call("create_crm_follow_up", {
+  const follow = await call("create_task", {
     requestId: crypto.randomUUID(),
-    entityId: northwind,
-    projectEntityId: project.entityId,
+    projectId: project.entityId,
     title: "Send renewal quote",
     dueDate: "2026-12-01",
-    consentToTaskAudience: true,
+    sourceRecordId: northwind,
   });
-  const listed = await call("list_crm_follow_ups", { entityId: northwind });
-  expect(listed.tasks).toMatchObject([
-    { entityId: follow.id, title: "Send renewal quote", dueDate: "2026-12-01" },
+  await call("create_task", {
+    requestId: crypto.randomUUID(),
+    projectId: project.entityId,
+    title: "Unrelated",
+  });
+  const open = () =>
+    call("list_tasks", {
+      sourceRecordId: northwind,
+      statuses: ["not_started", "in_progress", "in_review"],
+    });
+  expect((await open()).items).toMatchObject([
+    { id: follow.id, title: "Send renewal quote", dueDate: "2026-12-01" },
   ]);
-  expect(listed.nextAction).toMatchObject({ entityId: follow.id });
   await call("update_task", {
     requestId: crypto.randomUUID(),
     taskId: follow.id,
     changes: { status: "completed" },
   });
-  expect((await call("list_crm_follow_ups", { entityId: northwind })).tasks).toEqual([]);
+  expect((await open()).items).toEqual([]);
 });
 
 test("archived records refuse new affiliations", async () => {
@@ -238,31 +246,31 @@ test("archived records refuse new affiliations", async () => {
   ).toBeInstanceOf(ValidationError);
 });
 
-test("companies and contacts are archived and restored with their own tools; CRM archives deals", async () => {
-  const { call, contact, account } = await tools();
+test("archive_record archives and restores companies and contacts, and refuses other types", async () => {
+  const { call, contact, account, interaction } = await tools();
   const northwind = await account("Northwind");
   const ada = await contact("Ada Park");
-  const archive = (entityId: string, archived: boolean) =>
-    call("archive_company", { requestId: crypto.randomUUID(), entityId, archived });
-  expect((await archive(northwind, true)).record).toMatchObject({
-    company: { archivedAt: expect.any(String) },
+  const archive = (recordId: string, archived: boolean) =>
+    call("archive_record", { requestId: crypto.randomUUID(), recordId, archived });
+  const archived = async (recordId: string) => (await call("get_record", { recordId })).archived;
+  expect(await archive(northwind, true)).toEqual({
+    recordId: northwind,
+    type: "company",
+    archived: true,
   });
-  expect((await archive(northwind, false)).record).toMatchObject({
-    company: { archivedAt: null },
+  expect(await archived(northwind)).toBe(true);
+  expect(await archive(northwind, false)).toEqual({
+    recordId: northwind,
+    type: "company",
+    archived: false,
   });
-  expect(
-    (
-      await call("archive_contact", {
-        requestId: crypto.randomUUID(),
-        entityId: ada,
-        archived: true,
-      })
-    ).record,
-  ).toMatchObject({ archivedAt: expect.any(String) });
-  const archiveDeal = (input: WorkspaceApiRequest["input"]) =>
-    call("archive_crm_record", { requestId: crypto.randomUUID(), archived: true, ...input });
-  expect(await rejection(archiveDeal({ entityId: northwind }))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(archiveDeal({ kind: "contact", entityId: ada }))).toBeInstanceOf(ZodError);
+  expect(await archived(northwind)).toBe(false);
+  expect(await archive(ada, true)).toEqual({ recordId: ada, type: "contact", archived: true });
+  expect(await archived(ada)).toBe(true);
+  const note = await interaction(await contact("Ben Ode"), "Note", "2026-11-12T10:00:00Z");
+  const refused = await rejection(archive(note, true));
+  expect(refused).toBeInstanceOf(ValidationError);
+  expect(refused.message).toStartWith("archive_record does not work for a contact_interaction.");
 });
 
 test("an interaction is deleted on approval, only when the owner could delete it", async () => {
@@ -276,7 +284,7 @@ test("an interaction is deleted on approval, only when the owner could delete it
     summary: "Bob's",
   });
   const remove = (entityId: string) =>
-    pending("delete_interaction", { requestId: crypto.randomUUID(), entityId }, dmTurn(dm.id));
+    pending("delete_record", { requestId: crypto.randomUUID(), recordId: entityId }, dmTurn(dm.id));
   const proposalId = await remove(own);
   expect(detail("contact_interaction", await call("get_record", { recordId: own }))).toMatchObject({
     interaction: { entityId: own },
@@ -286,7 +294,7 @@ test("an interaction is deleted on approval, only when the owner could delete it
   expect(outcome).toEqual({
     status: "executed",
     receipt: { kind: "record", entityType: "contact_interaction", entityId: own, deleted: true },
-    result: { deleted: true, entityId: own },
+    result: { deleted: true, recordId: own },
   });
   expect(await rejection(call("get_record", { recordId: own }))).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
@@ -328,21 +336,15 @@ test("deal responsibility moves to a person from the owner the agent read, and s
   expect(await rejection(assign(f.alice, owner, 2))).toBeInstanceOf(ConflictError);
   expect(await rejection(assign(agent.actorId, f.bob, 2))).toBeInstanceOf(ValidationError);
 
-  const share = (entityId: string) =>
-    call("share_crm_record", {
+  const share = (recordId: string, level: "view" | null = "view") =>
+    call("share_record", {
       requestId: crypto.randomUUID(),
-      entityId,
-      actorEntityId: f.bob,
-      level: "view",
+      recordId,
+      actorId: f.bob,
+      level,
     });
-  expect(await share(renewal)).toEqual({ entityId: renewal });
-  expect(
-    await call("revoke_crm_access", {
-      requestId: crypto.randomUUID(),
-      entityId: renewal,
-      actorEntityId: f.bob,
-    }),
-  ).toEqual({ entityId: renewal });
+  expect(await share(renewal)).toEqual({ recordId: renewal, actorId: f.bob, level: "view" });
+  expect(await share(renewal, null)).toEqual({ recordId: renewal, actorId: f.bob, level: null });
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const bobs = await f.forActor(f.bob).crm.createDeal({
     title: "Contoso",
@@ -351,7 +353,7 @@ test("deal responsibility moves to a person from the owner the agent read, and s
   });
   await f.forActor(f.bob).crm.share(bobs.entityId, f.alice, "edit");
   expect(await rejection(share(bobs.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(share(await account("Shared")))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(share(await account("Shared")))).toBeInstanceOf(ValidationError);
 });
 
 test("an approved stored CRM write runs as the agent", async () => {
@@ -418,10 +420,9 @@ test("a contact created from a message takes its email and company in the same c
     "New lead: Jordan Ames, jordan@pinecrest.example",
   );
   const companyEntityId = await account("Pinecrest Clinics");
-  const created = await call("create_contact_from_message", {
-    messageId: lead.id,
+  const created = await call("create_contact", {
+    sourceMessageId: lead.id,
     requestId: crypto.randomUUID(),
-    consentToContactAudience: true,
     displayName: "Jordan Ames",
     email: "jordan@pinecrest.example",
     companyEntityId,

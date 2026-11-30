@@ -40,15 +40,23 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         );
       return task;
     },
+    /** Changes the supplied fields first, then moves the task when projectId or parentTaskId is set. */
     async updateTask({ taskId, changes }: Pick<McpInput<"update_task">, "taskId" | "changes">) {
-      return tasks.update(taskId, {
-        ...changes,
-        assigneeActorEntityId: await resolveActor(ctx, identity, changes.assigneeActorId),
-      });
-    },
-    async moveTask({ taskId, projectId, parentTaskId }: Omit<McpInput<"move_task">, "requestId">) {
-      const task = await tasks.get(taskId);
-      await tasks.move(taskId, task.projectEntityId, projectId, parentTaskId);
+      const { projectId, parentTaskId, ...fields } = changes;
+      const task =
+        Object.keys(fields).length > 0
+          ? await tasks.update(taskId, {
+              ...fields,
+              assigneeActorEntityId: await resolveActor(ctx, identity, fields.assigneeActorId),
+            })
+          : await tasks.get(taskId);
+      if (projectId === undefined && parentTaskId === undefined) return task;
+      const destination = projectId ?? task.projectEntityId;
+      // A task that changes project leaves its old parent behind unless a new one is named.
+      let parent = parentTaskId;
+      if (parent === undefined)
+        parent = destination === task.projectEntityId ? task.parentTaskEntityId : null;
+      await tasks.move(taskId, task.projectEntityId, destination, parent);
       return tasks.get(taskId);
     },
     createProject({ name, description }: Omit<McpInput<"create_project">, "requestId">) {

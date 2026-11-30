@@ -13,6 +13,8 @@ export const crmRecordTypes = {
     archive: true,
     discuss: true,
     attach: true,
+    share: true,
+    delete: false,
     responsible: { label: "Owner", changed: "owner_changed" },
   },
 } as const satisfies RecordTypes<"deal">;

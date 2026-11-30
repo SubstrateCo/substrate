@@ -1,4 +1,5 @@
 import {
+  deletableTypes,
   fieldValues,
   mcpCall,
   mcpTools,
@@ -126,6 +127,24 @@ async function namedTargets(
   return basis;
 }
 
+/** The access each record type needs before its deletion can wait for the owner. */
+async function requireDeletable(ctx: RepositoryContext, recordId: string) {
+  const { entity } = await ctx.requireAccess(recordId, "view");
+  if (entity.entityType === "task") await ctx.requireAccess(recordId, "edit", { type: "task" });
+  else if (entity.entityType === "project") {
+    const project = await projectRepository(ctx).get(recordId);
+    await ctx.requireAccess(recordId, "owner", { type: "project" });
+    if (!project.archivedAt) throw new ValidationError("Archive the project first.");
+  } else if (entity.entityType === "contact_interaction") {
+    const { interaction } = await requireInteraction(ctx, recordId);
+    const author = interaction.createdByActorEntityId;
+    if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+  } else
+    throw new ValidationError(
+      `delete_record does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
+    );
+}
+
 async function precheck(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -134,6 +153,12 @@ async function precheck(
 ) {
   const requestId = crypto.randomUUID();
   const parsed = parseInput(tool, input, requestId);
+  // A record type the tool does not delete gets the error that names the supported types.
+  if (tool === "delete_record")
+    await requireDeletable(
+      ctx,
+      mcpTools.delete_record.input.parse({ ...input, requestId }).recordId,
+    );
   // A tool that always waits for the owner fails early on missing access. Any other proposed
   // call is checked by its own handler when it runs, as a direct call would be.
   const definition: ToolDefinition = mcpTools[tool];
@@ -146,15 +171,6 @@ async function precheck(
       throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
     messageReferences(reply.body);
     await requirePlace(ctx.db, identity, reply.to);
-  } else if (tool === "delete_project") {
-    const { projectId } = mcpTools.delete_project.input.parse({ ...input, requestId });
-    if (!(await projectRepository(ctx).get(projectId)).archivedAt)
-      throw new ValidationError("Archive the project first.");
-  } else if (tool === "delete_interaction") {
-    const { entityId } = mcpTools.delete_interaction.input.parse({ ...input, requestId });
-    const { interaction } = await requireInteraction(ctx, entityId);
-    const author = interaction.createdByActorEntityId;
-    if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
   } else if (tool === "move_messages") {
     await planMessageMove(
       ctx,
@@ -288,6 +304,8 @@ async function receiptFor(
   tool: ServerToolName,
   input: ActionInput,
   output: z.output<ReturnType<typeof z.json>>,
+  /** The type of the record the call names, read before a deletion removes it. */
+  namedType?: EntityType,
 ): Promise<Receipt> {
   const definition: ToolDefinition = mcpTools[tool];
   const message = definition.publishes?.find((entry) => entry.kind === "message");
@@ -324,7 +342,24 @@ async function receiptFor(
   const named = target && fieldValues(input, target.field)[0];
   if (!target || !named) return { kind: "done", tool };
   const deleted = deletedResult.safeParse(output).success;
-  return (await recordReceipt(ctx, named, target.type, deleted)) ?? { kind: "done", tool };
+  return (
+    (await recordReceipt(ctx, named, namedType ?? target.type, deleted)) ?? { kind: "done", tool }
+  );
+}
+
+/** The type of the first record a call's input names, while it still exists. */
+async function namedRecordType(ctx: RepositoryContext, tool: ServerToolName, input: ActionInput) {
+  const definition: ToolDefinition = mcpTools[tool];
+  const target = definition.targets?.find((entry) => entry.access !== "message");
+  const named = target && fieldValues(input, target.field)[0];
+  if (!named) return undefined;
+  const [record] = await ctx.db
+    .select({ entityType: entities.entityType })
+    .from(entities)
+    .where(
+      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, named)),
+    );
+  return record?.entityType;
 }
 
 export async function runProposalAction(
@@ -348,11 +383,12 @@ export async function runProposalAction(
   });
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.
   const handler = handlers[tool] as (input: McpInput<ServerToolName>) => Promise<object>;
+  const namedType = await namedRecordType(ctx, tool, action.input);
   const result = await handler(parseInput(tool, action.input, proposal.id));
   const output = z
     .json()
     .parse(
       JSON.parse(JSON.stringify(mcpTools[tool].output.parse(JSON.parse(JSON.stringify(result))))),
     );
-  return { receipt: await receiptFor(ctx, tool, action.input, output), output };
+  return { receipt: await receiptFor(ctx, tool, action.input, output, namedType), output };
 }

@@ -2,9 +2,10 @@ import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
+import { ValidationError } from "../../errors";
 import { agentActions } from "../agent-work/actions";
-import { projectRepository } from "../projects/repository";
-import { taskRepository } from "../tasks/repository";
+import { resolveActor } from "../agent-work/actor-alias";
+import { crmRepository } from "../crm/repository";
 import { mcpTaskQueries } from "./tasks";
 
 export function agentWrites(
@@ -14,17 +15,26 @@ export function agentWrites(
 ) {
   const actions = agentActions(ctx, identity, agent);
   const queries = mcpTaskQueries(ctx, identity);
-  const tasks = taskRepository(ctx);
-  const projects = projectRepository(ctx);
   return {
-    async createTask(input: Parameters<typeof actions.createTask>[0]) {
-      return queries.getTask((await actions.createTask(input)).entityId);
+    async createTask(input: McpInput<"create_task">) {
+      if (!input.sourceRecordId) return queries.getTask((await actions.createTask(input)).entityId);
+      if (input.sourceMessageId || input.parentTaskId)
+        throw new ValidationError(
+          "A follow-up task takes sourceRecordId alone: leave out sourceMessageId and parentTaskId.",
+        );
+      const { sourceRecordId, projectId, assigneeActorId, ...fields } = input;
+      // Asking for the follow-up is the owner's approval of its text for the project's readers.
+      const task = await crmRepository(ctx).createFollowUp({
+        ...fields,
+        entityId: sourceRecordId,
+        projectEntityId: projectId,
+        assigneeActorEntityId: await resolveActor(ctx, identity, assigneeActorId),
+        consentToTaskAudience: true,
+      });
+      return queries.getTask(task.entityId);
     },
     async updateTask(input: Parameters<typeof actions.updateTask>[0]) {
       return queries.getTask((await actions.updateTask(input)).entityId);
-    },
-    async moveTask(input: Parameters<typeof actions.moveTask>[0]) {
-      return queries.getTask((await actions.moveTask(input)).entityId);
     },
     async createProject(input: Parameters<typeof actions.createProject>[0]) {
       return queries.getProject({ projectId: (await actions.createProject(input)).entityId });
@@ -33,30 +43,5 @@ export function agentWrites(
       return queries.getProject({ projectId: (await actions.updateProject(input)).entityId });
     },
     postMessage: actions.postMessage,
-    async deleteTask({ taskId }: McpInput<"delete_task">) {
-      const task = await tasks.get(taskId);
-      await tasks.delete(taskId, task.projectEntityId);
-      return { deleted: true as const, taskId };
-    },
-    async archiveProject({ projectId }: McpInput<"archive_project">) {
-      await projects.archive(projectId);
-      return queries.getProject({ projectId });
-    },
-    async restoreProject({ projectId }: McpInput<"restore_project">) {
-      await projects.restore(projectId);
-      return queries.getProject({ projectId });
-    },
-    async deleteProject({ projectId }: McpInput<"delete_project">) {
-      await projects.delete(projectId);
-      return { deleted: true as const, projectId };
-    },
-    async shareProject({ projectId, actorId, level }: McpInput<"share_project">) {
-      await projects.share(projectId, actorId, level);
-      return queries.getProject({ projectId });
-    },
-    async revokeProjectAccess({ projectId, actorId }: McpInput<"revoke_project_access">) {
-      await projects.revoke(projectId, actorId);
-      return queries.getProject({ projectId });
-    },
   };
 }

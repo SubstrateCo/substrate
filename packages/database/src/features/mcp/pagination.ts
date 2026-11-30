@@ -3,18 +3,19 @@ import { ValidationError } from "../../errors";
 import { iso } from "./formatting";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { z } from "zod";
 
 const maximumOffset = 1_000_000;
+
+const invalidCursor = () =>
+  new ValidationError("Invalid cursor or changed filters. Repeat the first call without a cursor.");
 
 function cursorCodec(scope: ActorScope, tool: string, input: { cursor?: string }) {
   const { cursor, ...filters } = input;
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([scope, tool, filters]))
     .digest("hex");
-  const invalid = () =>
-    new ValidationError(
-      "Invalid cursor or changed filters. Repeat the first call without a cursor.",
-    );
+  const invalid = invalidCursor;
   return {
     position(pattern: RegExp): string | undefined {
       if (!cursor) return undefined;
@@ -31,6 +32,49 @@ function cursorCodec(scope: ActorScope, tool: string, input: { cursor?: string }
     encode: (position: string) =>
       Buffer.from(JSON.stringify([fingerprint, position])).toString("base64url"),
   };
+}
+
+/**
+ * A cursor around a domain's own JSON position, such as an activity cursor or the last entity
+ * ID. Like every MCP cursor, it is bound to the tool and its other inputs.
+ */
+export function jsonCursor<T, I extends { cursor?: string }>(
+  scope: ActorScope,
+  tool: string,
+  input: I,
+  schema: z.ZodType<T>,
+) {
+  const codec = cursorCodec(scope, tool, input);
+  const text = codec.position(/^[[{"][\s\S]{0,1000}$/);
+  const value = text === undefined ? undefined : parsePosition(text, schema);
+  return {
+    value,
+    next: (position: T | null | undefined) =>
+      position === null || position === undefined ? null : codec.encode(JSON.stringify(position)),
+  };
+}
+
+const uuid = z.uuid();
+
+/** A cursor for lists that page by the last entity ID, in ID order. */
+export function afterEntityCursor(
+  ctx: { scope: ActorScope },
+  tool: string,
+  input: { cursor?: string },
+) {
+  return jsonCursor(ctx.scope, tool, input, uuid);
+}
+
+function parsePosition<T>(text: string, schema: z.ZodType<T>): T {
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw invalidCursor();
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw invalidCursor();
+  return parsed.data;
 }
 
 export function newestFirstPagination(

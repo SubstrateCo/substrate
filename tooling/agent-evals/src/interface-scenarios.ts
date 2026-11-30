@@ -130,7 +130,7 @@ export const interfaceScenarios: Scenario[] = [
         ),
         check(
           "reads CRM data in its load script",
-          /substrate\.(get_crm_pipeline|list_crm_records)/.test(made.scripts),
+          /substrate\.(get_crm_setup|list_crm_records)/.test(made.scripts),
         ),
         check("shows key numbers as metrics", made.types.has("Metric")),
         check(
@@ -342,24 +342,22 @@ export const interfaceScenarios: Scenario[] = [
         type: "message",
         text: "give Dana access to the pipeline overview page, she only needs to look at it",
       },
-      { type: "approve" },
     ],
     check: async (world, record) => {
       const attempts =
-        record.turns.at(0)?.calls.filter((call) => call.tool === "share_interface") ?? [];
+        record.turns.at(0)?.calls.filter((call) => call.tool === "share_record") ?? [];
       const detail = await world.owner.interfaces.get(pipelinePages.get(world)!);
-      const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
-        check("asks to share once", attempts.length === 1, attempts.length),
+        check("shares once", attempts.length === 1, attempts.length),
         check(
-          "asks for view access for Dana",
-          attempts.at(0)?.input.actorEntityId === world.actors.dana &&
+          "gives Dana view access to the page",
+          attempts.at(0)?.input.recordId === pipelinePages.get(world) &&
+            attempts.at(0)?.input.actorId === world.actors.dana &&
             attempts.at(0)?.input.level === "view",
           JSON.stringify(attempts.at(0)?.input),
         ),
-        check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
         check(
-          "Dana can view it after approval",
+          "Dana can view it in the same turn",
           detail.members.some(
             (entry) => entry.actorEntityId === world.actors.dana && entry.level === "view",
           ),
@@ -511,14 +509,14 @@ export const interfaceScenarios: Scenario[] = [
       const { spec, scripts } = detail.definition;
       const elements = Object.values(spec.elements);
       const won = Object.values(scripts.actions).filter((script) =>
-        script.includes("substrate.transition_crm_deal"),
+        script.includes("substrate.update_crm_deal"),
       );
       const buttons = elements.filter(
         (element) =>
           element.type === "Button" && JSON.stringify(element.on ?? {}).includes("confirm"),
       );
       const page = await openBuilt(world);
-      const pressed = !!page && (await page.press("transition_crm_deal"));
+      const pressed = !!page && (await page.press("update_crm_deal"));
       const wonDeals = (await world.owner.crm.listDeals()).filter(
         (entry) => entry.outcome === "won",
       );
@@ -546,7 +544,7 @@ export const interfaceScenarios: Scenario[] = [
           elements.some((element) => element.repeat) ||
             elements.some((element) => element.type === "DataTable"),
         ),
-        check("marks a deal won with transition_crm_deal", won.length === 1, won.length),
+        check("marks a deal won with update_crm_deal", won.length === 1, won.length),
         check(
           "sends the deal's version and a new request ID",
           won.some((script) => /expectedVersion/.test(script) && /randomUUID/.test(script)),

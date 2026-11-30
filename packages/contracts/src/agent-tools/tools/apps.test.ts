@@ -5,28 +5,29 @@ for (const kind of ["main", "helper"] as const) {
   test(`${kind} leases omit disabled optional apps`, () => {
     const tools = leaseTools(kind);
     expect(tools).toContain("read_thread");
-    expect(tools).toContain("search_content");
+    expect(tools).toContain("search");
     expect(tools).not.toContain("list_tasks");
     expect(tools).not.toContain("list_crm_records");
-    // Contacts and interactions are core records, so they need no optional app.
+    // Contacts, interactions and the generic record verbs are core, so they need no optional app.
     for (const name of [
       "list_contacts",
       "get_record",
       "list_related",
       "create_interaction",
       "update_interaction",
-      "create_contact_from_message",
+      "create_contact",
       "list_activity",
+      "archive_record",
+      "delete_record",
+      "share_record",
     ] as const)
       expect(tools).toContain(name);
-    const crmOnly = leaseTools(kind, ["crm"]);
-    expect(crmOnly).toContain("list_crm_records");
-    expect(crmOnly).not.toContain("create_crm_follow_up");
-    expect(leaseTools(kind, ["crm", "tasks"])).toContain("create_crm_follow_up");
+    expect(leaseTools(kind, ["crm"])).toContain("list_crm_records");
   });
 }
 
-test("cross-app tools declare every required app", () => {
-  expect(toolApps("create_crm_follow_up")).toEqual(["crm", "tasks"]);
-  expect(toolApps("search_content")).toEqual([]);
+test("core tools need no app; app tools need only their own", () => {
+  expect(toolApps("search")).toEqual([]);
+  expect(toolApps("share_record")).toEqual([]);
+  expect(toolApps("create_task")).toEqual(["tasks"]);
 });

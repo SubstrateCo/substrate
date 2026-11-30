@@ -10,7 +10,7 @@ import { messagingConversations } from "../messaging/schema";
 import { createFeedService } from "../notifications/service";
 import { and, eq, inArray } from "drizzle-orm";
 
-const badCursor = "Pass nextCursor from the previous result as after, or leave after out.";
+const badCursor = "Pass nextCursor from the previous result as cursor, or leave cursor out.";
 
 /**
  * The owner's notification feed, read for their agent. The feed runs as the owner, so it shows
@@ -49,16 +49,16 @@ export function mcpNotificationTools(ctx: RepositoryContext, identity: SessionId
 
   return {
     async list(input: McpInput<"list_notifications">): Promise<McpOutput<"list_notifications">> {
-      if (input.after) {
+      if (input.cursor) {
         try {
-          notificationPosition(input.after);
+          notificationPosition(input.cursor);
         } catch {
           throw new ValidationError(badCursor);
         }
       }
       const owner = { userId: identity.userId, organizationId: identity.organizationId };
       const page = await createFeedService(ctx.db, owner).groups({
-        after: input.after,
+        after: input.cursor,
         limit: input.limit,
         filter: input.unreadOnly ? "unread" : "all",
         kinds: input.kinds?.join(","),

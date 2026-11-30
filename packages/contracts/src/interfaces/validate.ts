@@ -1,3 +1,4 @@
+import { retiredToolHint } from "../agent-tools/tools/retired.ts";
 import type { JsonValue } from "../harness-runtime/tools.ts";
 import { interfaceTools, isInterfaceTool } from "./calls.ts";
 import { builtInInterfaceActions, interfaceCatalog, isInterfaceComponent } from "./catalog.ts";
@@ -188,7 +189,9 @@ function scriptIssues(definition: InterfaceDefinition, issues: InterfaceIssue[])
       if (!isInterfaceTool(tool))
         issues.push({
           path,
-          message: `substrate.${tool} is not available to interfaces. Use one of: ${interfaceTools.join(", ")}.`,
+          message:
+            retiredToolHint(tool) ??
+            `substrate.${tool} is not available to interfaces. Use one of: ${interfaceTools.join(", ")}.`,
         });
     }
     if (/\bhttp\s*\.\s*fetch\b/.test(source) && definition.network.hosts.length === 0)

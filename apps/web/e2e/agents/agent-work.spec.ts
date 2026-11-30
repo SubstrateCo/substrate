@@ -113,12 +113,9 @@ test("agent messages and task activity retain attribution and source links", asy
       exact: true,
     }),
   ).toBeVisible();
-  const discussion = await callTool(owner, turn, "get_record_discussion", {
-    recordId: task.id,
-  });
-  await callTool(owner, turn, "reply", {
+  const discussion = await callTool(owner, turn, "reply", {
     body: "Agent investigation notes",
-    to: { conversationId: discussion.conversationId },
+    to: { recordId: task.id },
   });
   await user.page.getByRole("link", { name: "View full conversation", exact: true }).click();
   const notes = user.page.getByRole("article").filter({ hasText: "Agent investigation notes" });
@@ -208,7 +205,7 @@ test("the owner approves an agent's deletion; the task is deleted only after app
     projectId: created.entityId,
     title,
   });
-  await proposeTool(owner, turn, "delete_task", { taskId: task.id });
+  await proposeTool(owner, turn, "delete_record", { recordId: task.id });
   const taskIds = async () =>
     (await detail(owner, created.entityId)).tasks.map((entry) => entry.entityId);
   expect(await taskIds()).toContain(task.id);

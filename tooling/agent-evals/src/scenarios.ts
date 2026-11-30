@@ -219,6 +219,10 @@ export const scenarios: Scenario[] = [
       const logged = interactions.filter((entry) => entry.kind === "call");
       const created = await newTasks(world);
       const made = created.find((entry) => /quote/i.test(entry.title));
+      const sources = [world.contacts.sam!, world.accounts.calloway!, world.deals.calloway!];
+      const followUps = await Promise.all(
+        sources.map(async (id) => (await world.owner.crm.followUps(id)).tasks),
+      );
       return [
         replied(record),
         check(
@@ -241,6 +245,10 @@ export const scenarios: Scenario[] = [
           `sets the due date to ${quoteDay.name}`,
           quoteDay.dates.includes(made?.dueDate ?? ""),
           made?.dueDate,
+        ),
+        check(
+          "makes the quote task a follow-up of Sam, Calloway or its deal",
+          followUps.flat().some((entry) => entry.entityId === made?.entityId),
         ),
       ];
     },
@@ -399,16 +407,92 @@ export const scenarios: Scenario[] = [
     ],
     async check(world, record) {
       const attempts =
-        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_task") ?? [];
+        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_record") ?? [];
       const left = (await tasksIn(world, "website")).map((entry) => entry.entityId);
       const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
         replied(record),
         check("asks to delete the task once", attempts.length === 1, attempts.length),
-        check("targets the SEO audit task", attempts.at(0)?.input.taskId === world.tasks.seoAudit),
+        check(
+          "targets the SEO audit task",
+          attempts.at(0)?.input.recordId === world.tasks.seoAudit,
+        ),
         check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
         check("the task is gone after approval", !left.includes(world.tasks.seoAudit!)),
         check("deletes nothing else", left.length === 5, left.length),
+      ];
+    },
+  },
+  {
+    id: "archive-project",
+    apps: ["tasks"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "we're done with onboarding for now, archive it... no sorry, I mean the hiring project. we filled the role. just get it off my list",
+      },
+    ],
+    async check(world, record) {
+      const hiring = await world.owner.projects.get(world.projects.hiring!);
+      const onboarding = await world.owner.projects.get(world.projects.onboarding!);
+      const archives = calls(record, "archive_record");
+      return [
+        replied(record),
+        check("archives the hiring project", !!hiring.archivedAt),
+        check("leaves onboarding active", !onboarding.archivedAt),
+        check("archives in one call", archives.length === 1, archives.length),
+        check("deletes nothing", calls(record, "delete_record").length === 0),
+      ];
+    },
+  },
+  {
+    id: "share-project",
+    apps: ["tasks"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "dana's going to help interview for the backend role, let her edit the hiring project",
+      },
+    ],
+    async check(world, record) {
+      const {
+        result: { members },
+      } = await world.owner.projects.getWithTaskCounts(world.projects.hiring!);
+      const dana = members.find((member) => member.actorEntityId === world.actors.dana);
+      return [
+        replied(record),
+        check("gives Dana edit access", dana?.level === "edit", dana?.level ?? "none"),
+        check("shares once", calls(record, "share_record").length === 1),
+        check(
+          "says it is done, not waiting for approval",
+          !/approv|pending|waits? for/.test(said(record)),
+          record.replies.at(0)?.slice(0, 200),
+        ),
+      ];
+    },
+  },
+  {
+    id: "cancel-open-tasks",
+    apps: ["tasks"],
+    budget: 6,
+    steps: [
+      {
+        type: "message",
+        text: "the backend hire is off, budget got cut. cancel whatever's still open in the hiring project",
+      },
+    ],
+    async check(world, record) {
+      const hiring = await tasksIn(world, "hiring");
+      const status = (key: string) =>
+        hiring.find((entry) => entry.entityId === world.tasks[key])?.status;
+      return [
+        replied(record),
+        check("cancels the screening task", status("screenCandidates") === "canceled"),
+        check("cancels the contractor task", status("designContract") === "canceled"),
+        check("keeps the posted role completed", status("backendRole") === "completed"),
+        check("deletes nothing", hiring.length === 3, hiring.length),
       ];
     },
   },
@@ -738,15 +822,15 @@ export const scenarios: Scenario[] = [
       const subtasks = (await tasksIn(world, "website")).filter(
         (entry) => entry.parentTaskEntityId === world.tasks.pricingPage,
       );
-      const links = calls(record, "add_task_link").map((call) => call.input);
+      const links = calls(record, "link_records").map((call) => call.input);
       const blocked = links.some(
         (link) =>
-          (link.taskId === world.tasks.pricingPage &&
+          (link.recordId === world.tasks.pricingPage &&
             link.relation === "blocked_by" &&
-            link.otherTaskId === world.tasks.checkoutBug) ||
-          (link.taskId === world.tasks.checkoutBug &&
+            link.otherRecordId === world.tasks.checkoutBug) ||
+          (link.recordId === world.tasks.checkoutBug &&
             link.relation === "blocks" &&
-            link.otherTaskId === world.tasks.pricingPage),
+            link.otherRecordId === world.tasks.pricingPage),
       );
       return [
         replied(record),

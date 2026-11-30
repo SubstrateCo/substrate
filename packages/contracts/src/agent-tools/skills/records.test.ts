@@ -11,7 +11,7 @@ test("the records skill refers only to registered tools", () => {
   const references = [...recordsSkill.content.matchAll(/`([a-z]+_[a-z_]+)`/g)].map(
     (match) => match[1]!,
   );
-  expect(references).toContain("attach_message");
+  expect(references).toContain("unlink_records");
   for (const name of references) expect(name in mcpTools).toBe(true);
 });
 

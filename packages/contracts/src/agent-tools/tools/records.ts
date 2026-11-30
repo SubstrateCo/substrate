@@ -1,4 +1,7 @@
+import { permissionLevels } from "../../access/levels.ts";
 import { contextTargetTypes } from "../../context/input.ts";
+import { recordTypesWith } from "../../records/registry.ts";
+import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
 import { companyRecordDetail } from "./companies.ts";
 import { contactRecordDetail, interactionRecordDetail } from "./contacts.ts";
@@ -50,17 +53,37 @@ const relatedRecord = z.object({
 });
 const relatedPage = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: z.string().nullable() }).optional();
-const pair = { recordId: id, otherRecordId: id };
+const linkInput = z.strictObject({
+  requestId,
+  recordId: id.describe("The record that gets the link. Needs edit access."),
+  otherRecordId: id
+    .optional()
+    .describe("The other record. Needs view access. Set this or messageId, not both."),
+  messageId: id
+    .optional()
+    .describe("A workspace message to link to the record instead of another record."),
+  relation: z
+    .enum(["related_to", ...taskLinkRelations.filter((relation) => relation !== "related_to")])
+    .default("related_to")
+    .describe(
+      "related_to (default) for any two records. Between two tasks also blocks | blocked_by | duplicates | duplicated_by, read from recordId to otherRecordId: blocked_by means otherRecordId must finish first. A link never changes a status.",
+    ),
+});
 const linkTargets = [
   { field: "recordId", access: "edit", type: contextTargetTypes },
   { field: "otherRecordId", access: "view", type: contextTargetTypes },
+  { field: "messageId", access: "message" },
 ] as const;
+/** Record types each generic verb accepts. The handler names the right tool for any other type. */
+export const archivableTypes = recordTypesWith("archive", true);
+export const deletableTypes = recordTypesWith("delete", true);
+export const shareableTypes = recordTypesWith("share", true);
 
 export const recordTools = {
   get_record: {
     title: "Read a record",
     description:
-      "Open a record by its ID. Returns its common header and the full detail payload for its type in detail. Related links in the detail are previews; use list_related to page through structure, links and messages. Reading grants no access.",
+      "Open a record by its ID. Returns a common header and the type's full payload in detail. Links in the detail are previews; page the rest with list_related.",
     readOnly: true,
     input: z.strictObject({ recordId: id }),
     output: z.discriminatedUnion("type", [
@@ -80,7 +103,7 @@ export const recordTools = {
   list_related: {
     title: "Read related context",
     description:
-      "Read the structure, contextual links and messages around a record. All endpoints must be readable. Each group has its own nextCursor: name that group and pass its cursor to continue. Linking never grants access.",
+      "Read the structure, contextual links and messages around a record. messages holds every message linked to the record (source, mention, association) and its discussion; a record read shows only the newest few. Each group has its own nextCursor: name that group and pass its cursor to continue.",
     readOnly: true,
     input: z.strictObject({
       recordId: id,
@@ -112,21 +135,64 @@ export const recordTools = {
   link_records: {
     title: "Link records",
     description:
-      "Add a related_to contextual link between two records. Needs edit access on recordId and view access on otherRecordId. A link grants no access and sends no notification. Use the app's relation tool for dependencies or duplicates.",
+      "Link a record to another record (otherRecordId) or to a workspace message (messageId). relation defaults to related_to; between two tasks it can also say that one blocks or duplicates the other. Needs edit access on recordId and read access on the other end. A link grants no access, sends no notification and wakes no agent.",
     readOnly: false,
     idempotent: true,
     targets: linkTargets,
-    input: z.strictObject({ ...pair, requestId }),
+    input: linkInput,
     output: z.object({ linked: z.boolean() }),
   },
   unlink_records: {
     title: "Unlink records",
     description:
-      "Remove only the related_to contextual link between two records. Needs edit access on recordId and view access on otherRecordId. Structure, source links and other relation kinds stay unchanged.",
+      "Remove a link that link_records can make: the same recordId, otherRecordId or messageId, and relation. Structure, source links and mentions stay unchanged.",
     readOnly: false,
     idempotent: true,
+    destructive: true,
     targets: linkTargets,
-    input: z.strictObject({ ...pair, requestId }),
+    input: linkInput,
     output: z.object({ linked: z.boolean() }),
+  },
+  archive_record: {
+    targets: [{ field: "recordId", access: "edit", type: archivableTypes }],
+    title: "Archive or restore a record",
+    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links, and an archived project and its tasks are read-only. A project needs owner access; the others need edit access.`,
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    input: z.strictObject({
+      requestId,
+      recordId: id,
+      archived: z.boolean().describe("true archives the record; false restores it."),
+    }),
+    output: z.object({ recordId: id, type: z.enum(archivableTypes), archived: z.boolean() }),
+  },
+  delete_record: {
+    targets: [{ field: "recordId", access: "view", type: deletableTypes }],
+    title: "Delete a record",
+    description: `Delete a record for good. Works for ${deletableTypes.join(", ")}. A task goes with its subtasks. A project must be archived first, goes with all its tasks, and needs owner access. You can delete an interaction your owner wrote, or any interaction when your owner is an organization admin. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives in a later turn. Do not retry it.`,
+    readOnly: false,
+    destructive: true,
+    approval: "owner",
+    input: z.strictObject({ requestId, recordId: id }),
+    output: z.object({ deleted: z.literal(true), recordId: id }),
+  },
+  share_record: {
+    targets: [{ field: "recordId", access: "owner", type: shareableTypes, replay: false }],
+    title: "Share a record or remove access",
+    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access. Interactive turns only.`,
+    readOnly: false,
+    idempotent: true,
+    liveTurnOnly: true,
+    input: z.strictObject({
+      requestId,
+      recordId: id,
+      actorId: id.describe("A person's actor ID."),
+      level: z
+        .enum(permissionLevels)
+        .nullable()
+        .describe("view | comment | edit | owner, or null to remove access."),
+    }),
+    output: z.object({ recordId: id, actorId: id, level: z.enum(permissionLevels).nullable() }),
   },
 } as const;

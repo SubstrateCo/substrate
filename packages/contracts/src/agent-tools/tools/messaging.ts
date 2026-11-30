@@ -35,7 +35,7 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List channels, group chats, DMs and record discussions you can access, most recently active first. DMs and group chats are named after their other participants; a discussion is named after its record. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search_names or search_content, to catch up on recent activity or to find a DM by person.",
+      "List channels, group chats, DMs and record discussions you can access, most recently active first. DMs and group chats are named after their other participants; a discussion is named after its record. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search, to catch up on recent activity or to find a DM by person.",
     readOnly: true,
     input: z
       .object({
@@ -58,7 +58,7 @@ export const messagingTools = {
   read_conversation: {
     title: "Read conversation",
     description:
-      'Read top-level messages in a conversation, most recent activity first. Each message shows its reply count. With since or until, the results also include older messages whose threads got replies in the window, marked includedBecause "thread_activity". Each message lists the records it references; open one with the read tool of its app. Long text is cut; use read_thread to read a message and its replies in full.',
+      'Read top-level messages in a conversation, most recent activity first, each with its reply count and the records it references. With since or until, the results also include older messages whose threads got replies in the window, marked includedBecause "thread_activity". Long text is cut; read_thread returns a message and its replies in full.',
     readOnly: true,
     input: timed({ conversationId: id, ...pageInput }),
     output: page(
@@ -78,7 +78,7 @@ export const messagingTools = {
   read_thread: {
     title: "Read thread",
     description:
-      "Read a workspace message with its whole thread: the root message and its replies, oldest first. messageId can be the root or any reply. Use this to open any workspace message ID returned by another tool. Each message lists the records it references. It opens workspace messages only, not mail.",
+      "Read a workspace message with its whole thread: the root message and its replies, oldest first. messageId can be the root or any reply. Use it to open any workspace message ID that another tool returned. Each message lists the records it references.",
     readOnly: true,
     input: z
       .object({
@@ -88,16 +88,6 @@ export const messagingTools = {
       })
       .strict(),
     output: z.object({ conversationId: id, root: message, replies: page(message) }),
-  },
-  get_record_discussion: {
-    targets: [{ field: "recordId", access: "view", type: discussionTypes }],
-    title: "Get record discussion",
-    description:
-      "Open the shared discussion of a record, such as a task, contact, deal or table row, creating it if needed. Everyone who can open the record reads it; posting needs comment access. Read it with read_conversation and post with reply. This tool does not post a message or wake an agent.",
-    readOnly: false,
-    idempotent: true,
-    input: z.object({ requestId, recordId: id }).strict(),
-    output: z.object({ conversationId: id }),
   },
   move_messages: {
     agentOnly: true,
@@ -141,6 +131,7 @@ export const messagingTools = {
     targets: [
       { field: "attachments[].messageId", access: "message" },
       { field: "attachments[].recordId", access: "view", type: attachmentTypes },
+      { field: "to.recordId", access: "view", type: discussionTypes },
     ],
     agentOnly: true,
     publishes: [
@@ -149,7 +140,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner. By default it posts where the turn's work came from: top level in a direct message conversation, or in the turn's thread. Include uploaded files or readable attachments in attachments only when your owner asks to share them with this audience; all readers of the destination can open them. Files are interactive-turn only. Set ask to ask your owner one question; end your turn after asking. Set to to post in another conversation you can access.",
+      "Publish your result to your owner. By default it posts where the turn's work came from: top level in a direct message conversation, or in the turn's thread. Set ask to ask your owner one question, then end your turn. Set to.conversationId to post in another conversation you can access, or to.recordId to post in the shared discussion of a record, such as a task, contact, deal or table row: it opens the discussion when needed, everyone who can open the record reads it, and posting needs comment access. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -160,7 +151,7 @@ export const messagingTools = {
           .trim()
           .max(20000)
           .describe(
-            "Markdown. Mention any linkable record as @[<type>:<id>] using its exact record type and ID from tools. Mention a person as @[person:id]. Name a message by its conversation and author: a message without replies is not a thread and cannot be mentioned. A mention grants no access.",
+            "Markdown. Mention any linkable record as @[<type>:<id>] using its exact record type and ID from tools. Mention a person as @[person:id] only where that person can read the conversation: in your direct messages with your owner, write other people's names as plain text. Name a message by its conversation and author: a message without replies is not a thread and cannot be mentioned. A mention grants no access.",
           ),
         attachments: z
           .array(fileSource)
@@ -172,7 +163,14 @@ export const messagingTools = {
         ask: agentAsk.optional().describe("One question for your owner, shown under the reply."),
         to: z
           .object({
-            conversationId: id,
+            conversationId: id
+              .optional()
+              .describe("A conversation you can access. Set this or recordId."),
+            recordId: id
+              .optional()
+              .describe(
+                "A record whose shared discussion gets the post. Set this or conversationId.",
+              ),
             threadId: id.optional().describe("The root message ID of the thread to reply in."),
           })
           .strict()

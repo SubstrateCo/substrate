@@ -6,7 +6,6 @@ import {
   queryRows,
   rowCells,
   rowMutation,
-  shareTable,
   updateTable,
   viewDefinition,
 } from "../../tables/input.ts";
@@ -55,7 +54,7 @@ export const tableTools = {
   list_tables: {
     title: "List tables",
     description:
-      "Find readable tables. Returns IDs, row counts and schema versions. Set query to part of the name. When at most 5 tables match, each carries its columns with their IDs, formats and options, so you can query and write rows without another read. get_record adds the saved views, members and available actors in detail.",
+      "Find readable tables. Returns IDs, row counts and schema versions. Set query to part of the name. Change access with share_record and read change history with list_activity. When at most 5 tables match, each carries its columns with their IDs, formats and options, so you can query and write rows without another read. get_record adds the saved views, members and available actors in detail.",
     readOnly: true,
     input: z.strictObject({
       query: z
@@ -137,35 +136,5 @@ export const tableTools = {
     approval: "owner",
     input: deletes,
     output: result,
-  },
-  share_table: {
-    targets: [{ field: "tableId", access: "owner", type: "table" }],
-    title: "Change table access",
-    description:
-      "Grant or revoke a person's access to the table and all its rows. Use a person's actor ID from get_record detail.actors or list_assignees, not an agent: agents use their owner's access. Null level revokes a direct grant. Only table owners can change access; the server requests owner approval.",
-    readOnly: false,
-    idempotent: true,
-    approval: "owner",
-    input: shareTable,
-    output: z.object({ tableId: id }),
-  },
-  list_table_activity: {
-    title: "Read table changes",
-    description:
-      "Read an access-checked page of table changes, including the responsible actor ID, affected row, and before/after values. Use the last activity ID as after for the next page.",
-    readOnly: true,
-    input: z.strictObject({ tableId: id, after: id.optional() }),
-    output: z.object({
-      items: z.array(
-        z.object({
-          id,
-          rowEntityId: id.nullable(),
-          actorEntityId: id,
-          action: z.string(),
-          changes: z.object({ before: z.json(), after: z.json() }),
-          createdAt: z.string(),
-        }),
-      ),
-    }),
   },
 } as const satisfies Record<string, ToolDefinition>;

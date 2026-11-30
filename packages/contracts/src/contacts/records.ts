@@ -13,6 +13,8 @@ export const contactRecordTypes = {
     archive: true,
     discuss: true,
     attach: true,
+    share: false,
+    delete: false,
   },
   /** A customer business that contacts work at. Workspace-wide like contacts, and core. */
   company: {
@@ -27,6 +29,8 @@ export const contactRecordTypes = {
     archive: true,
     discuss: true,
     attach: true,
+    share: false,
+    delete: false,
   },
   /** A call, meeting or message with one or more contacts. Workspace-wide like contacts. */
   contact_interaction: {
@@ -41,5 +45,7 @@ export const contactRecordTypes = {
     archive: false,
     discuss: true,
     attach: true,
+    share: false,
+    delete: true,
   },
 } as const satisfies RecordTypes<"contact" | "company" | "contact_interaction">;

@@ -308,12 +308,12 @@ test("a proposal cannot name a record the agent cannot read", async () => {
   expect(
     await rejection(
       propose(
-        "add_task_link",
+        "link_records",
         {
           requestId: crypto.randomUUID(),
-          taskId: task.entityId,
+          recordId: task.entityId,
           relation: "blocks",
-          otherTaskId: hiddenTask.entityId,
+          otherRecordId: hiddenTask.entityId,
         },
         turn,
       ),

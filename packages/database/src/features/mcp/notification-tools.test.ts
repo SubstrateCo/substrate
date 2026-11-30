@@ -66,7 +66,7 @@ test("the agent never sees the notifications sent to its own actor as its owner'
 
 test("a cursor that is not a nextCursor is refused with what to pass instead", async () => {
   const { list } = await tools();
-  const error = await rejection(list({ after: "page-2" }));
+  const error = await rejection(list({ cursor: "page-2" }));
   expect(error).toBeInstanceOf(ValidationError);
   expect(error.message).toContain("Pass nextCursor");
 });

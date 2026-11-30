@@ -64,7 +64,7 @@ test("a server reply with ask records the message in its place and the question"
 });
 
 test("a server call that waits for approval records the proposal request", () => {
-  const found = toolOutputs(call("delete_task"), {
+  const found = toolOutputs(call("delete_record"), {
     success: false,
     error: { code: "APPROVAL_PENDING", message: "Waiting for approval.", requestId: ids.proposal },
   });
@@ -106,6 +106,6 @@ test("failed calls, read tools and unknown result shapes produce nothing", () =>
     toolOutputs(call("reply"), { success: false, error: { code: "X", message: "x" } }),
   ).toBeNull();
   expect(
-    toolOutputs(call("search_content"), { success: true, data: { messageId: ids.message } }),
+    toolOutputs(call("search"), { success: true, data: { messageId: ids.message } }),
   ).toBeNull();
 });

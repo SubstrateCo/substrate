@@ -13,6 +13,8 @@ export const calendarRecordTypes = {
     archive: false,
     discuss: false,
     attach: false,
+    share: false,
+    delete: false,
   },
   calendar_event: {
     label: "Event",
@@ -26,5 +28,7 @@ export const calendarRecordTypes = {
     archive: false,
     discuss: true,
     attach: true,
+    share: false,
+    delete: false,
   },
 } as const satisfies RecordTypes<"calendar" | "calendar_event">;

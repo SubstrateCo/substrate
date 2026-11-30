@@ -13,6 +13,7 @@ import type {
   ProposalRecord,
   ProposalTarget,
   RecordKind,
+  RecordVerbKind,
 } from "@/lib/agent-work/proposal-target";
 
 const hiddenText: Record<RecordKind, string> = {
@@ -125,8 +126,12 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
       return (
         <div className="grid gap-2">
           <PreviewFields>
-            <Field label="Action">{target.thread ? "Reply in a thread" : "Post a message"}</Field>
-            <RecordField label="Conversation" record={target.conversation} kind="conversation" />
+            <Field label="Action">{replyActionLabel(target)}</Field>
+            {target.discussion ? (
+              <RecordField label="Record" record={target.conversation} kind="record" />
+            ) : (
+              <RecordField label="Conversation" record={target.conversation} kind="conversation" />
+            )}
             {target.thread && <RecordField label="Thread" record={target.thread} kind="thread" />}
           </PreviewFields>
           <blockquote className="rounded-lg border bg-inset px-3 py-2">
@@ -165,79 +170,65 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
     case "update_task":
       return (
         <PreviewFields>
-          <Field label="Action">Change a task</Field>
+          <Field label="Action">{target.destination ? "Move a task" : "Change a task"}</Field>
           <RecordField label="Task" record={target.task} kind="task" />
           <RecordField label="Project" record={target.project} kind="project" />
           {target.parentTask && (
             <RecordField label="Parent task" record={target.parentTask} kind="task" />
           )}
+          {target.destination && (
+            <RecordField label="Move to" record={target.destination} kind="project" />
+          )}
           <TaskFields fields={target.input.changes} assignee={target.assignee} />
         </PreviewFields>
       );
-    case "delete_task":
+    case "delete_record":
       return (
         <PreviewFields>
-          <Field label="Action">Delete a task and its subtasks</Field>
-          <RecordField label="Task" record={target.task} kind="task" />
-          <RecordField label="Project" record={target.project} kind="project" />
+          <Field label="Action">{deleteActionLabels[target.kind ?? "record"]}</Field>
+          <RecordField
+            label={recordLabels[target.kind ?? "record"]}
+            record={target.record}
+            kind={recordKinds[target.kind ?? "record"]}
+          />
+          {target.project && <RecordField label="Project" record={target.project} kind="project" />}
         </PreviewFields>
       );
-    case "share_project":
-      return (
-        <ProjectAccessPreview
-          action="Share a project"
-          project={target.project}
-          person={target.person}
-          access={permissionLabels[target.input.level]}
-        />
-      );
-    case "revoke_project_access":
-      return (
-        <ProjectAccessPreview
-          action="Remove access to a project"
-          project={target.project}
-          person={target.person}
-        />
-      );
-    case "archive_project":
-    case "restore_project":
-    case "delete_project":
+    case "archive_record":
       return (
         <PreviewFields>
-          <Field label="Action">{projectActionLabels[target.type]}</Field>
-          <RecordField label="Project" record={target.project} kind="project" />
+          <Field label="Action">
+            {target.input.archived
+              ? archiveActionLabels[target.kind ?? "record"]
+              : restoreActionLabels[target.kind ?? "record"]}
+          </Field>
+          <RecordField
+            label={recordLabels[target.kind ?? "record"]}
+            record={target.record}
+            kind={recordKinds[target.kind ?? "record"]}
+          />
         </PreviewFields>
       );
-    case "archive_crm_record":
+    case "share_record":
       return (
-        <PreviewFields>
-          <Field label="Action">{target.input.archived ? "Archive" : "Restore"} a deal</Field>
-          <RecordField label="Record" record={target.record} kind="record" />
-        </PreviewFields>
-      );
-    case "archive_contact":
-      return (
-        <PreviewFields>
-          <Field label="Action">{target.input.archived ? "Archive" : "Restore"} contact</Field>
-          <RecordField label="Contact" record={target.record} kind="record" />
-        </PreviewFields>
-      );
-    case "delete_interaction":
-      return (
-        <PreviewFields>
-          <Field label="Action">Delete an interaction</Field>
-          <RecordField label="Interaction" record={target.interaction} kind="interaction" />
-        </PreviewFields>
-      );
-    case "assign_crm_owner":
-    case "share_crm_record":
-    case "revoke_crm_access":
-      return (
-        <CrmAccessPreview
-          action={crmAccessLabels[target.type]}
+        <AccessPreview
+          action={target.input.level ? "Share a record" : "Remove access to a record"}
           record={target.record}
           person={target.person}
-          access={crmAccess(target.action)}
+          access={target.input.level ? permissionLabels[target.input.level] : undefined}
+        />
+      );
+    case "assign_crm_owner":
+      return (
+        <AccessPreview
+          action="Make someone responsible for a record"
+          record={target.record}
+          person={target.person}
+          access={
+            target.input.accessDecision === "keep_restricted"
+              ? "Don't share the record"
+              : "Only if they can already open it"
+          }
         />
       );
     case "generic":
@@ -254,28 +245,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
   }
 }
 
-function ProjectAccessPreview({
-  action,
-  project,
-  person,
-  access,
-}: {
-  action: string;
-  project: ProposalRecord;
-  person: ProposalRecord;
-  access?: ReactNode;
-}) {
-  return (
-    <PreviewFields>
-      <Field label="Action">{action}</Field>
-      <RecordField label="Project" record={project} kind="project" />
-      <RecordField label="Person" record={person} kind="person" />
-      {access && <Field label="Access">{access}</Field>}
-    </PreviewFields>
-  );
-}
-
-function CrmAccessPreview({
+function AccessPreview({
   action,
   record,
   person,
@@ -296,19 +266,9 @@ function CrmAccessPreview({
   );
 }
 
-const crmAccessLabels = {
-  assign_crm_owner: "Make someone responsible for a record",
-  share_crm_record: "Share a record",
-  revoke_crm_access: "Remove access to a record",
-};
-
-function crmAccess(action: Extract<ProposalTarget, { action: unknown }>["action"]) {
-  if (action.tool === "share_crm_record") return permissionLabels[action.input.level];
-  if (action.tool === "assign_crm_owner")
-    return action.input.accessDecision === "keep_restricted"
-      ? "Don't share the record"
-      : "Only if they can already open it";
-  return undefined;
+function replyActionLabel(target: Extract<ProposalTarget, { type: "reply" }>) {
+  if (target.discussion) return "Post in a record's discussion";
+  return target.thread ? "Reply in a thread" : "Post a message";
 }
 
 const moveActionLabels = {
@@ -317,8 +277,37 @@ const moveActionLabels = {
   new_thread: "Start a new thread with these messages; the earliest one starts it",
 };
 
-const projectActionLabels = {
-  archive_project: "Archive a project and make its tasks read-only",
-  restore_project: "Restore an archived project",
-  delete_project: "Delete a project and all its tasks",
+const recordLabels: Record<RecordVerbKind, string> = {
+  task: "Task",
+  project: "Project",
+  interaction: "Interaction",
+  record: "Record",
+};
+
+const recordKinds: Record<RecordVerbKind, RecordKind> = {
+  task: "task",
+  project: "project",
+  interaction: "interaction",
+  record: "record",
+};
+
+const deleteActionLabels: Record<RecordVerbKind, string> = {
+  task: "Delete a task and its subtasks",
+  project: "Delete a project and all its tasks",
+  interaction: "Delete an interaction",
+  record: "Delete a record",
+};
+
+const archiveActionLabels: Record<RecordVerbKind, string> = {
+  task: "Archive a record",
+  project: "Archive a project and make its tasks read-only",
+  interaction: "Archive a record",
+  record: "Archive a record",
+};
+
+const restoreActionLabels: Record<RecordVerbKind, string> = {
+  task: "Restore a record",
+  project: "Restore an archived project",
+  interaction: "Restore a record",
+  record: "Restore a record",
 };

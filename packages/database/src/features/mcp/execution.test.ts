@@ -212,21 +212,10 @@ test("disabled app tools reject fresh calls and cached writes from stale session
     .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
   expect(await rejection(call("create_task", input))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(call("list_projects", {}))).toBeInstanceOf(AppDisabledError);
-  expect(
-    await rejection(
-      call("create_crm_follow_up", {
-        requestId: crypto.randomUUID(),
-        entityId: project.entityId,
-        projectEntityId: project.entityId,
-        title: "Follow up",
-        consentToTaskAudience: true,
-      }),
-    ),
-  ).toBeInstanceOf(AppDisabledError);
   expect(await call("get_me", {})).toHaveProperty("actor");
 });
 
-test("dual-app tools batch their guard and reject either disabled app before cached receipts", async () => {
+test("a follow-up task checks the tasks and CRM apps before cached receipts", async () => {
   const { call, identity, project } = await fixture();
   const account = await call("create_company", {
     requestId: crypto.randomUUID(),
@@ -234,37 +223,36 @@ test("dual-app tools batch their guard and reject either disabled app before cac
   });
   const input = {
     requestId: crypto.randomUUID(),
-    entityId: account.record.entityId,
-    projectEntityId: project.entityId,
+    projectId: project.entityId,
     title: "Follow up",
-    consentToTaskAudience: true,
+    sourceRecordId: account.record.entityId,
   };
-  const created = await call("create_crm_follow_up", input);
+  const created = await call("create_task", input);
   const { db, queries } = recordQueries();
-  const replay = await executeAgentTool(db, identity, "create_crm_follow_up", input, turn);
+  const replay = await executeAgentTool(db, identity, "create_task", input, turn);
   expect(replay.output.id).toBe(created.id);
   const receiptIndex = queries.findIndex((query) => query.includes('"idempotent_requests"'));
   expect(receiptIndex).toBeGreaterThan(0);
   const guards = queries.slice(0, receiptIndex);
+  // One guard for the tool's own app, one for CRM because the task follows up a record.
   expect(guards.filter((query) => query.includes('from "organization_apps"'))).toHaveLength(1);
-  for (const app of ["tasks", "crm"] as const) {
-    await f.db
+  const setApp = (app: "tasks" | "crm", enabled: boolean) =>
+    f.db
       .update(organizationApps)
-      .set({ enabled: false })
+      .set({ enabled })
       .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, app)));
+  for (const app of ["tasks", "crm"] as const) {
+    await setApp(app, false);
     for (const requestId of [input.requestId, crypto.randomUUID()]) {
       queries.length = 0;
       expect(
         await rejection(
-          executeAgentTool(db, identity, "create_crm_follow_up", { ...input, requestId }, turn),
+          executeAgentTool(db, identity, "create_task", { ...input, requestId }, turn),
         ),
       ).toBeInstanceOf(AppDisabledError);
       expect(queries.some((query) => query.includes('"idempotent_requests"'))).toBe(false);
     }
-    await f.db
-      .update(organizationApps)
-      .set({ enabled: true })
-      .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, app)));
+    await setApp(app, true);
   }
 });
 
@@ -289,36 +277,30 @@ test("company tools share companies with the workspace and replay without duplic
   );
 });
 
-test("CRM message creation preserves agent-authored provenance and replays the current public record", async () => {
+test("CRM message creation preserves agent-authored provenance and replays its stored result", async () => {
   const { call, actor } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
-    kind: "company",
-    fields: { name: "Reviewed company", summary: "Approved fact" },
-    messageId: reply.id,
+    name: "Reviewed company",
+    summary: "Approved fact",
+    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
     associate: true,
   };
-  const created = await call("create_crm_from_message", input);
-  expect(created.entityType).toBe("company");
-  expect(created.record).toHaveProperty("company.name", "Reviewed company");
+  const created = await call("create_company", input);
+  const entityId = created.record.entityId;
+  expect(created.record).toMatchObject({ name: "Reviewed company", summary: "Approved fact" });
   await call("update_company", {
     requestId: crypto.randomUUID(),
-    entityId: created.entityId,
+    entityId,
     name: "Current company",
-    summary: "Approved fact",
-    website: null,
-    domain: null,
   });
-  const retry = await call("create_crm_from_message", input);
-  expect(retry.entityId).toBe(created.entityId);
-  expect(retry.record).toHaveProperty("company.name", "Current company");
-  expect(retry.record).toHaveProperty("company.summary", "Approved fact");
+  // A retry returns what the first call returned; get_record reads the record as it is now.
+  expect(await call("create_company", input)).toEqual(created);
   const refs = await f.db
     .select()
     .from(messageEntityReferences)
-    .where(eq(messageEntityReferences.entityId, created.entityId));
+    .where(eq(messageEntityReferences.entityId, entityId));
   expect(refs.map((row) => row.purpose).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "association",
     "source",
@@ -336,11 +318,10 @@ test("contact message creation replay requires current source access", async () 
   const { reply, conversation } = await contextConversation(f);
   const input = {
     displayName: "Buyer",
-    messageId: reply.id,
+    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToContactAudience: true,
   };
-  await call("create_contact_from_message", input);
+  await call("create_contact", input);
   await f.db
     .update(messagingParticipants)
     .set({ leftAt: new Date() })
@@ -350,9 +331,7 @@ test("contact message creation replay requires current source access", async () 
         eq(messagingParticipants.actorEntityId, f.alice),
       ),
     );
-  expect(await rejection(call("create_contact_from_message", input))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(await rejection(call("create_contact", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
 });
 
@@ -360,19 +339,17 @@ test("CRM message creation replay rejects a deleted source without restoring its
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
-    kind: "company",
-    fields: { name: "Customer" },
-    messageId: reply.id,
+    name: "Customer",
+    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
   };
-  await call("create_crm_from_message", input);
+  await call("create_company", input);
   await f.db
     .update(messagingMessages)
     .set({ deletedAt: new Date(), body: "" })
     .where(eq(messagingMessages.id, reply.id));
   const references = await f.db.select().from(messageEntityReferences);
-  expect(await rejection(call("create_crm_from_message", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_company", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toEqual(references);
   expect((await call("list_crm_records", { kind: "company" })).items).toHaveLength(1);
 });
@@ -385,24 +362,20 @@ test("CRM message creation replay cannot return an inaccessible created record",
   const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
   // A deal is shared through grants, so its creator can lose access to it.
   const input = {
-    kind: "deal",
-    fields: { title: "Sale", companyEntityId: company.entityId, stageId: stage!.id },
-    messageId: reply.id,
+    title: "Sale",
+    companyEntityId: company.entityId,
+    stageId: stage!.id,
+    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
   };
-  const created = await call("create_crm_from_message", input);
-  await f
-    .forActor(f.alice)
-    .permissions.grant({ entityId: created.entityId, actorEntityId: f.bob, level: "owner" });
-  await f
-    .forActor(f.bob)
-    .permissions.revoke({ entityId: created.entityId, actorEntityId: f.alice });
-  expect(await rejection(call("create_crm_from_message", input))).toBeInstanceOf(AccessDeniedError);
+  const { entityId } = (await call("create_crm_deal", input)).record;
+  await f.forActor(f.alice).permissions.grant({ entityId, actorEntityId: f.bob, level: "owner" });
+  await f.forActor(f.bob).permissions.revoke({ entityId, actorEntityId: f.alice });
+  expect(await rejection(call("create_crm_deal", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
 });
 
-test("CRM message creation replay refreshes hidden deal relationships instead of cached references", async () => {
+test("CRM message creation replay refuses a stored deal whose company nobody can read", async () => {
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const { reply } = await contextConversation(f);
@@ -410,26 +383,21 @@ test("CRM message creation replay refreshes hidden deal relationships instead of
   const account = await bob.companies.createCompany({ name: "Private account name" });
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   const input = {
-    kind: "deal",
-    fields: { title: "Sale", companyEntityId: account.entityId, stageId: stage!.id },
-    messageId: reply.id,
+    title: "Sale",
+    companyEntityId: account.entityId,
+    stageId: stage!.id,
+    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
-    consentToRecordAudience: true,
   };
-  const created = await call("create_crm_from_message", input);
-  expect(created.record).toHaveProperty("deal.companyEntityId", account.entityId);
+  const created = await call("create_crm_deal", input);
+  expect(created.record).toHaveProperty("companyEntityId", account.entityId);
   // Companies are shared with every member; a deleted company is the one nobody can read.
   await f.db
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, account.entityId));
-  const retry = await call("create_crm_from_message", input);
-  expect(retry.entityId).toBe(created.entityId);
-  expect(retry.record).toHaveProperty("deal.companyEntityId", null);
-  expect(retry.record).toHaveProperty("company", null);
-  const serialized = JSON.stringify(retry);
-  expect(serialized).not.toContain(account.entityId);
-  expect(serialized).not.toContain("Private account name");
+  // The stored result names the company, so a replay must not return it.
+  expect(await rejection(call("create_crm_deal", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("CRM MCP keeps the validated agent actor separate from human responsibility", async () => {
@@ -679,7 +647,7 @@ test("CRM interaction retries preserve a single manual interaction", async () =>
   expect(timeline.items[0]?.occurredAt).toBe("2026-11-12T10:00:00.000Z");
 });
 
-test("CRM follow-up replay rebuilds the current task projection after a project move", async () => {
+test("CRM follow-up replay returns its stored task only while the project it names stays readable", async () => {
   const { call, project } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const bob = f.forActor(f.bob);
@@ -695,23 +663,27 @@ test("CRM follow-up replay rebuilds the current task projection after a project 
   });
   const input = {
     requestId: crypto.randomUUID(),
-    entityId: account.record.entityId,
-    projectEntityId: original.entityId,
+    projectId: original.entityId,
     title: "Call buyer",
-    consentToTaskAudience: true,
+    sourceRecordId: account.record.entityId,
   };
-  const created = await call("create_crm_follow_up", input);
+  const created = await call("create_task", input);
   expect(created.project.id).toBe(original.entityId);
-  await f.db.execute(sql`with moved as (
-    update ${entities} set access_entity_id = ${project.entityId} where entity_id = ${created.id} returning entity_id
-  ) update ${tasks} set project_entity_id = ${project.entityId} where entity_id in (select entity_id from moved)`);
+  expect(await call("create_task", input)).toEqual(created);
+  // The task moves to the owner's project, so it stays readable after the revoke below.
+  await call("update_task", {
+    requestId: crypto.randomUUID(),
+    taskId: created.id,
+    changes: { projectId: project.entityId },
+  });
+  expect(await call("create_task", input)).toEqual(created);
   await bob.permissions.revoke({ entityId: original.entityId, actorEntityId: f.alice });
-  const retry = await call("create_crm_follow_up", input);
-  expect(retry.id).toBe(created.id);
-  expect(retry.project).toEqual({ id: project.entityId, name: "Work" });
-  const serialized = JSON.stringify(retry);
-  expect(serialized).not.toContain(original.entityId);
-  expect(serialized).not.toContain("Former private project");
+  expect(detail("task", await call("get_record", { recordId: created.id })).project).toEqual({
+    id: project.entityId,
+    name: "Work",
+  });
+  // The stored result still names the former project, which the agent can no longer read.
+  expect(await rejection(call("create_task", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("CRM interaction pagination reaches the 51st entry with stable occurrence-time ties", async () => {
@@ -730,13 +702,13 @@ test("CRM interaction pagination reaches the 51st entry with stable occurrence-t
     );
   const first = await call("list_interactions", { entityId: contact.entityId });
   expect(first.items).toHaveLength(50);
-  expect(first.nextBefore).not.toBeNull();
+  expect(first.nextCursor).not.toBeNull();
   const second = await call("list_interactions", {
     entityId: contact.entityId,
-    before: first.nextBefore,
+    cursor: first.nextCursor,
   });
   expect(second.items).toHaveLength(1);
-  expect(second.nextBefore).toBeNull();
+  expect(second.nextCursor).toBeNull();
   const actual = [...first.items, ...second.items].map((row) => row.entityId);
   const expected = created.map((row) => row.entityId).toSorted((a, b) => b.localeCompare(a));
   expect(actual).toEqual(expected);
@@ -755,16 +727,14 @@ test("CRM lists give no cursor when the last page is exactly full", async () => 
       summary,
     });
   const interactions = { entityId: contact.entityId, limit: 2 };
-  expect((await call("list_interactions", interactions)).nextBefore).toBeNull();
+  expect((await call("list_interactions", interactions)).nextCursor).toBeNull();
   const first = await call("list_interactions", { ...interactions, limit: 1 });
-  expect(first.nextBefore).not.toBeNull();
+  expect(first.nextCursor).not.toBeNull();
 
   await repos.contacts.create({ displayName: "Second buyer" });
-  expect(
-    (await call("list_crm_records", { kind: "contact", limit: 2 })).nextAfterEntityId,
-  ).toBeNull();
+  expect((await call("list_crm_records", { kind: "contact", limit: 2 })).nextCursor).toBeNull();
   const page = await call("list_crm_records", { kind: "contact", limit: 1 });
-  expect(page.nextAfterEntityId).not.toBeNull();
+  expect(page.nextCursor).not.toBeNull();
 });
 
 test("CRM deal replay rechecks related account access and stages reject stale versions", async () => {
@@ -787,13 +757,13 @@ test("CRM deal replay rechecks related account access and stages reject stale ve
     stageId: stage!.id,
     outcome: "won",
   };
-  const won = await call("transition_crm_deal", transition);
+  const won = await call("update_crm_deal", transition);
   expect(won.record.outcome).toBe("won");
   expect(won.record.version).toBe(2);
-  expect(await call("transition_crm_deal", transition)).toEqual(won);
+  expect(await call("update_crm_deal", transition)).toEqual(won);
   expect(
     await rejection(
-      call("transition_crm_deal", {
+      call("update_crm_deal", {
         ...transition,
         requestId: crypto.randomUUID(),
         outcome: "open",
@@ -806,9 +776,7 @@ test("CRM deal replay rechecks related account access and stages reject stale ve
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, account.entityId));
   expect(await rejection(call("create_crm_deal", input))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(call("transition_crm_deal", transition))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(await rejection(call("update_crm_deal", transition))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("CRM MCP message publication retains provenance and returns later edits on retry", async () => {
@@ -817,16 +785,17 @@ test("CRM MCP message publication retains provenance and returns later edits on 
   const contact = await repos.contacts.create({ displayName: "Buyer" });
   const input = {
     participants: [contact.entityId],
-    messageId: reply.id,
+    sourceMessageId: reply.id,
     kind: "message",
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Approved summary.",
-    consentToContactAudience: true,
   };
-  const first = await call("publish_interaction", input);
+  // One message makes one interaction, so a new request for it returns the existing one.
+  const publish = () => call("create_interaction", { ...input, requestId: crypto.randomUUID() });
+  const first = await publish();
   expect(first.record.origin).toBe("message_publication");
   await repos.contactInteractions.update(first.record.entityId, { summary: "Later correction." });
-  const retry = await call("publish_interaction", input);
+  const retry = await publish();
   expect(retry.record.entityId).toBe(first.record.entityId);
   expect(retry.record.summary).toBe("Later correction.");
   expect(
@@ -835,7 +804,7 @@ test("CRM MCP message publication retains provenance and returns later edits on 
     ),
   ).toMatchObject([{ messageId: reply.id, purpose: "source" }]);
   await repos.contactInteractions.softDelete(first.record.entityId);
-  expect(await rejection(call("publish_interaction", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(publish())).toBeInstanceOf(AccessDeniedError);
 });
 
 test("CRM MCP message associations link only the chosen record without publishing or waking", async () => {
@@ -845,12 +814,12 @@ test("CRM MCP message associations link only the chosen record without publishin
     requestId: crypto.randomUUID(),
     name: "Customer",
   });
-  const input = { messageId: reply.id, target: { type: "company", id: account.record.entityId } };
+  const input = { messageId: reply.id, recordId: account.record.entityId };
   const wakes = await f.db.select().from(agentWorkItems);
-  const attached = await call("attach_message", input);
-  const retry = await call("attach_message", input);
-  expect(attached).toEqual({ changed: true });
-  expect(retry).toEqual({ changed: false });
+  const attached = await call("link_records", { ...input, requestId: crypto.randomUUID() });
+  const retry = await call("link_records", { ...input, requestId: crypto.randomUUID() });
+  expect(attached).toEqual({ linked: true });
+  expect(retry).toEqual({ linked: true });
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     { entityId: account.record.entityId, purpose: "association" },
   ]);
@@ -866,7 +835,9 @@ test("CRM MCP message associations link only the chosen record without publishin
     messages: [{ kind: "attachment", id: reply.id }],
     messageCount: 1,
   });
-  expect(await call("detach_message", input)).toEqual({ changed: true });
+  expect(await call("unlink_records", { ...input, requestId: crypto.randomUUID() })).toEqual({
+    linked: false,
+  });
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
   expect(
     detail("company", await call("get_record", { recordId: account.record.entityId })).record,
@@ -875,25 +846,15 @@ test("CRM MCP message associations link only the chosen record without publishin
 
 test("CRM settings and pipeline reads do not initialize records, even unattended", async () => {
   const { identity } = await fixture();
-  const settings = await executeAgentTool(
+  const setup = await executeAgentTool(
     f.db,
     identity,
-    "get_crm_settings",
+    "get_crm_setup",
     {},
     { ...turn, kind: "unattended" },
   );
-  expect(settings.output.settings.defaultCurrency).toBeNull();
-  expect(
-    (
-      await executeAgentTool(
-        f.db,
-        identity,
-        "get_crm_pipeline",
-        {},
-        { ...turn, kind: "unattended" },
-      )
-    ).output.stages,
-  ).toEqual([]);
+  expect(setup.output.settings.defaultCurrency).toBeNull();
+  expect(setup.output.stages).toEqual([]);
   expect(await f.db.select().from(crmSettings)).toEqual([]);
   expect(await f.db.select().from(crmStages)).toEqual([]);
 });
@@ -933,7 +894,7 @@ test("CRM settings writes require current admin capability and never rewrite dea
       call("update_crm_settings", { requestId: crypto.randomUUID(), defaultCurrency: "EUR" }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect((await call("get_crm_settings", {})).settings.defaultCurrency).toBe("GBP");
+  expect((await call("get_crm_setup", {})).settings.defaultCurrency).toBe("GBP");
 });
 
 test("CRM follow-up tools use existing project tasks and expose permission-filtered core links", async () => {
@@ -957,16 +918,15 @@ test("CRM follow-up tools use existing project tasks and expose permission-filte
   await f.forActor(f.bob).permissions.revoke({ entityId: hidden.entityId, actorEntityId: f.alice });
   const input = {
     requestId: crypto.randomUUID(),
-    entityId: account.record.entityId,
-    projectEntityId: project.entityId,
+    projectId: project.entityId,
     title: "Call buyer",
     dueDate: "2026-11-20",
-    consentToTaskAudience: true,
+    sourceRecordId: account.record.entityId,
   };
-  const task = await call("create_crm_follow_up", input);
+  const task = await call("create_task", input);
   expect(task.project.id).toBe(project.entityId);
   expect(task.dueDate).toBe("2026-11-20");
-  expect(await call("create_crm_follow_up", input)).toEqual(task);
+  expect(await call("create_task", input)).toEqual(task);
   const { linked } = detail(
     "company",
     await call("get_record", { recordId: account.record.entityId }),
@@ -1023,10 +983,14 @@ test("CRM message and entity links resolve all supported customer record types",
     { type: "contact_interaction", id: interaction.record.entityId },
   ] as const;
   for (const target of targets) {
-    await call("attach_message", { messageId: reply.id, target });
-    expect((await call("list_linked_messages", { target })).items).toMatchObject([
-      { id: reply.id, kind: "attachment" },
-    ]);
+    await call("link_records", {
+      requestId: crypto.randomUUID(),
+      recordId: target.id,
+      messageId: reply.id,
+    });
+    expect(
+      (await call("list_related", { recordId: target.id, group: "messages" })).messages?.items,
+    ).toMatchObject([{ messageId: reply.id, purpose: "association" }]);
     if (target.type !== "company")
       await f
         .forActor(f.alice)
@@ -1069,21 +1033,23 @@ test("committed MCP reads use one transaction and raw validation opens none", as
 test("MCP writes roll back with their transaction", async () => {
   const { identity, project } = await fixture();
   const input = {
-    recordId: (
-      await f.forActor(f.alice).tasks.create({
-        projectEntityId: project.entityId,
-        title: "Atomic discussion",
-      })
-    ).entityId,
+    to: {
+      recordId: (
+        await f.forActor(f.alice).tasks.create({
+          projectEntityId: project.entityId,
+          title: "Atomic discussion",
+        })
+      ).entityId,
+    },
+    body: "Opens the discussion",
     requestId: crypto.randomUUID(),
   };
   const tracked = trackedTransactions(true);
-  expect(
-    await rejection(
-      executeCommittedTool(tracked.db, identity, "get_record_discussion", input, turn),
-    ),
-  ).toBe(tracked.failure);
+  expect(await rejection(executeCommittedTool(tracked.db, identity, "reply", input, turn))).toBe(
+    tracked.failure,
+  );
   expect(await f.db.select().from(messagingConversations)).toEqual([]);
+  expect(await f.db.select().from(messagingMessages)).toEqual([]);
   expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
@@ -1127,23 +1093,20 @@ test("MCP discussion replies preserve provenance, references and notification hi
     projectEntityId: project.entityId,
     title: "Mention",
   });
-  const { conversationId } = await call("get_record_discussion", {
-    recordId: task.entityId,
-    requestId: crypto.randomUUID(),
-  });
   const body = `Hello @[person:${f.bob}] about @[task:${task.entityId}]`;
   const mcp = await executeCommittedTool(
     f.db,
     identity,
     "reply",
     {
-      to: { conversationId },
+      to: { recordId: task.entityId },
       body,
       requestId: crypto.randomUUID(),
     },
     turn,
   );
   const sent = mcp.result.output;
+  const { conversationId } = sent;
   expect((await call("read_conversation", { conversationId })).items).toMatchObject([
     { id: sent.messageId, author: { id: actor.entityId }, text: body },
   ]);
@@ -1174,27 +1137,23 @@ test("MCP discussion replies preserve provenance, references and notification hi
   });
 });
 
-test("record discussion tools inherit view and comment access and recheck access on replay", async () => {
+test("record discussion replies need comment access, keep one discussion and recheck access on replay", async () => {
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Discussion permissions" });
   const task = await bob.tasks.create({ projectEntityId: project.entityId, title: "Shared task" });
-  const input = { recordId: task.entityId, requestId: crypto.randomUUID() };
-  expect(await rejection(call("get_record_discussion", input))).toBeInstanceOf(AccessDeniedError);
+  const reply = {
+    requestId: crypto.randomUUID(),
+    to: { recordId: task.entityId },
+    body: "Discuss",
+  };
+  expect(await rejection(call("reply", reply))).toBeInstanceOf(AccessDeniedError);
   await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "view",
   });
-  const { conversationId } = await call("get_record_discussion", input);
-  expect(await call("get_record_discussion", { ...input, requestId: crypto.randomUUID() })).toEqual(
-    {
-      conversationId,
-    },
-  );
-  expect((await call("read_conversation", { conversationId })).items).toEqual([]);
-  const reply = { requestId: crypto.randomUUID(), to: { conversationId }, body: "Discuss" };
   expect(await rejection(call("reply", reply))).toBeInstanceOf(AccessDeniedError);
   await bob.permissions.grant({
     entityId: project.entityId,
@@ -1202,6 +1161,16 @@ test("record discussion tools inherit view and comment access and recheck access
     level: "comment",
   });
   const sent = await call("reply", reply);
+  const { conversationId } = sent;
+  const again = await call("reply", {
+    ...reply,
+    requestId: crypto.randomUUID(),
+    body: "Discuss more",
+  });
+  expect(again.conversationId).toBe(conversationId);
+  expect(
+    detail("task", await call("get_record", { recordId: task.entityId })).discussionConversationId,
+  ).toBe(conversationId);
   const thread = await call("reply", {
     ...reply,
     requestId: crypto.randomUUID(),
@@ -1212,7 +1181,6 @@ test("record discussion tools inherit view and comment access and recheck access
     { id: thread.messageId },
   ]);
   await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
-  expect(await rejection(call("get_record_discussion", input))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(call("read_conversation", { conversationId }))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -1261,17 +1229,12 @@ test("task tools use the owner's access, attribute writes and keep the source me
     .from(messageEntityReferences)
     .where(eq(messageEntityReferences.entityId, created.id));
   expect(source).toMatchObject({ purpose: "source", createdByActorEntityId: actor.entityId });
-  const discussionInput = {
-    requestId: crypto.randomUUID(),
-    recordId: created.id,
-  };
-  const { conversationId } = await call("get_record_discussion", discussionInput);
-  expect(await call("get_record_discussion", discussionInput)).toEqual({ conversationId });
   const posted = await call("reply", {
     requestId: crypto.randomUUID(),
-    to: { conversationId },
+    to: { recordId: created.id },
     body: "Working on it",
   });
+  const { conversationId } = posted;
   expect((await call("read_conversation", { conversationId })).items[0]).toMatchObject({
     id: posted.messageId,
     author: { id: actor.entityId },
@@ -1298,19 +1261,23 @@ test("task tools use the owner's access, attribute writes and keep the source me
     ),
   ).toEqual([created.id]);
   expect(
-    (await call("list_task_activity", { taskId: created.id })).items.every(
+    (await call("list_activity", { recordId: created.id })).items.every(
       (item) => item.actor.type === "agent",
     ),
   ).toBe(true);
-  const link = { messageId: message.id, target: { type: "task", id: created.id } };
-  const attached = [await call("attach_message", link), await call("attach_message", link)];
-  expect(attached).toEqual([{ changed: true }, { changed: false }]);
+  const link = () => ({
+    requestId: crypto.randomUUID(),
+    messageId: message.id,
+    recordId: created.id,
+  });
+  const attached = [await call("link_records", link()), await call("link_records", link())];
+  expect(attached).toEqual([{ linked: true }, { linked: true }]);
   const messageRecords = async () =>
     (await call("read_thread", { messageId: message.id })).root.records;
   expect(
     (await messageRecords()).map((record) => `${record.kind}:${record.id}`).toSorted(),
   ).toEqual([`attachment:${created.id}`, `origin:${created.id}`]);
-  expect(await call("detach_message", link)).toEqual({ changed: true });
+  expect(await call("unlink_records", link())).toEqual({ linked: false });
   expect(
     detail("task", await call("get_record", { recordId: created.id })).linked.messages.map(
       (item) => item.kind,
@@ -1406,8 +1373,8 @@ test("task counts and links leave out messages in conversations the caller canno
   expect(linked.messageCount).toBe(1);
   expect(linked.messages.map((item) => [item.kind, item.id])).toEqual([["mention", mention.id]]);
   expect(
-    (await call("list_linked_messages", { target: { type: "task", id: task.id } })).items.map(
-      (item) => item.id,
+    (await call("list_related", { recordId: task.id, group: "messages" })).messages?.items.map(
+      (item) => item.messageId,
     ),
   ).toEqual([mention.id]);
 });
@@ -1566,15 +1533,15 @@ test("get_me returns the agent, its owner's actor and the organization", async (
 test("name search pages with a cursor bound to its query", async () => {
   const { call, createTask } = await fixture();
   for (const title of ["Launch one", "Launch two", "Launch three"]) await createTask({ title });
-  const input = { query: "Launch", type: "task", limit: 2 };
-  const first = await call("search_names", input);
+  const input = { query: "Launch", match: "name", type: "task", limit: 2 };
+  const first = await call("search", input);
   expect(first.items).toHaveLength(2);
-  const second = await call("search_names", { ...input, cursor: first.nextCursor });
+  const second = await call("search", { ...input, cursor: first.nextCursor });
   expect(second.items).toHaveLength(1);
   expect(second.nextCursor).toBeNull();
   expect(new Set([...first.items, ...second.items].map((item) => item.id)).size).toBe(3);
   expect(
-    await rejection(call("search_names", { ...input, query: "Other", cursor: first.nextCursor })),
+    await rejection(call("search", { ...input, query: "Other", cursor: first.nextCursor })),
   ).toMatchObject({ message: expect.stringContaining("cursor") });
 });
 
@@ -1732,7 +1699,7 @@ test("list_crm_records without a kind searches companies, contacts and deals, an
 test("a task hit of a search carries status, priority, due date and project, without a task read", async () => {
   const { call, createTask } = await fixture();
   await createTask({ title: "Renew zebra contract", dueDate: "2026-12-01", priority: "high" });
-  const { items } = await call("search_content", { query: "zebra", type: "task" });
+  const { items } = await call("search", { query: "zebra", type: "task" });
   expect(items).toMatchObject([
     {
       title: "Renew zebra contract",
@@ -1744,7 +1711,7 @@ test("a task hit of a search carries status, priority, due date and project, wit
   ]);
 });
 
-test("transition_crm_deal without a stage closes the deal in the stage it is in", async () => {
+test("update_crm_deal with an outcome and no stage closes the deal in the stage it is in", async () => {
   const { call } = await fixture();
   const stages = await f.forActor(f.alice).crm.ensurePipeline();
   const stage = stages.at(1)!;
@@ -1758,7 +1725,7 @@ test("transition_crm_deal without a stage closes the deal in the stage it is in"
     companyEntityId: account.record.entityId,
     stageId: stage.id,
   });
-  const won = await call("transition_crm_deal", {
+  const won = await call("update_crm_deal", {
     requestId: crypto.randomUUID(),
     entityId: deal.record.entityId,
     expectedVersion: 1,
@@ -1826,7 +1793,7 @@ test("a project hit of a search says whether the project is archived", async () 
   const projects = f.forActor(f.alice).projects;
   const old = await projects.create({ name: "Old Work" });
   await projects.archive(old.entityId);
-  const { items } = await call("search_names", { query: "work", type: "project" });
+  const { items } = await call("search", { query: "work", match: "name", type: "project" });
   expect(items.map((item) => [item.id, "archived" in item && item.archived])).toEqual(
     expect.arrayContaining([
       [project.entityId, false],

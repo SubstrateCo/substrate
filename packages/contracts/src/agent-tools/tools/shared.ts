@@ -105,11 +105,7 @@ export const author = actor.extend({
 });
 
 export const pageInput = {
-  cursor: z
-    .string()
-    .max(2000)
-    .optional()
-    .describe("nextCursor from the previous page. Keep the other inputs the same."),
+  cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
   limit: z.number().int().min(1).max(100).default(25).describe("Items per page, 1 to 100."),
 };
 export const page = <T extends z.ZodType>(item: T) =>
@@ -131,7 +127,7 @@ export const timed = <T extends Record<string, z.ZodType>>(fields: T) =>
     }, "since must precede until");
 
 export const requestId = id.describe(
-  "Generate a new UUID for each new action. Reuse it only to retry the same call with the same input.",
+  "A new UUID for each new action. Reuse it only to retry the same call.",
 );
 /** threadId is the root message ID for a reply and null for a top-level message. */
 export const messageRef = z.object({

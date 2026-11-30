@@ -13,6 +13,8 @@ export const tableRecordTypes = {
     archive: false,
     discuss: false,
     attach: false,
+    share: true,
+    delete: false,
   },
   table_row: {
     label: "Table row",
@@ -26,5 +28,7 @@ export const tableRecordTypes = {
     archive: false,
     discuss: true,
     attach: true,
+    share: false,
+    delete: false,
   },
 } as const satisfies RecordTypes<"table" | "table_row">;

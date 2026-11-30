@@ -7,6 +7,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { messageReferences } from "../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { createAsyncRequest } from "../agent-work/requests/async-requests";
+import { ensureDiscussion } from "../messaging/discussions";
 import { messageFiles } from "./files";
 import { replyTarget, type ServerTurn } from "./turn";
 import { agentWrites } from "./writes";
@@ -15,6 +16,16 @@ type Agent = Parameters<typeof agentWrites>[2];
 
 const mentionRejected =
   "The message was not posted: one of its @[...] mentions cannot be used here. A thread mention needs the root message of a channel thread that has replies. A channel mention needs a channel, not a DM or group. A person must be able to see this conversation. A task or project must be one you can read. Remove that mention, or write the name as plain text, and send again.";
+
+/** The conversation reply.to names: a conversation, or a record's discussion, opened if needed. */
+export async function replyConversation(
+  ctx: RepositoryContext,
+  to: { conversationId?: string; recordId?: string },
+) {
+  if (!to.conversationId === !to.recordId)
+    throw new ValidationError("Set to.conversationId or to.recordId, not both.");
+  return to.conversationId ?? ensureDiscussion(ctx, to.recordId!);
+}
 
 export function publishingTools(
   ctx: RepositoryContext,
@@ -40,7 +51,13 @@ export function publishingTools(
         );
       if (!input.body.trim() && !input.attachments?.length)
         throw new ValidationError("Set body or include at least one attachment.");
-      const target = replyTarget(turn, input.to);
+      const target = replyTarget(
+        turn,
+        input.to && {
+          conversationId: await replyConversation(ctx, input.to),
+          threadId: input.to.threadId,
+        },
+      );
       let message;
       try {
         message = await agentWrites(ctx, identity, agent).postMessage({

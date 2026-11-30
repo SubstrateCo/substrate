@@ -53,7 +53,7 @@ Count the calls for the most common request. Each extra call costs time and is a
 
 - A filter instead of a loop: `list_tasks` without `projectId` reads all projects; `list_crm_records` without `kind` searches all kinds.
 - Create with its parts: `create_contact` takes email, phone, company and title.
-- A default instead of a lookup: `transition_crm_deal` keeps the stage when `stageId` is left out; `move_task` defaults to top level.
+- A default instead of a lookup: `update_crm_deal` keeps the stage when `stageId` is left out; `update_task` moves a task to the top level of a new project when `parentTaskId` is left out.
 - An alias instead of an ID: an assignee is `"owner"`, `"me"` or an actor ID.
 
 ### 4. A result carries what the next step needs
@@ -81,7 +81,7 @@ The agent often reads only the description and the schema.
 - State the purpose, the defaults, and the one thing that goes wrong.
 - Bad: "Mention records only with @[kind:uuid] tokens." Agents then wrote `@[deal:…]`, which does not exist.
 - Good: "You can mention a task, project or person as @[task:id]… Write companies, contacts and deals by name."
-- If two tools overlap, say which one to use. Agents ran `search_names` and `search_content` for the same words until one description said that it covers titles too.
+- If two tools overlap, say which one to use, or merge them. Agents ran `search_names` and `search_content` for the same words until they became one `search` with a `match` option.
 - A core tool must not name a tool of an optional app. Write "the read tool of its app".
 
 ### 7. Do not ask for approval that the owner gave
@@ -115,6 +115,17 @@ Agents do not always load a skill, and the Claude harness defers tool schemas un
 ### 11. Give the agent the facts it cannot look up
 
 The agent knows only the turn input. The envelope carries the owner's local time, weekday and time zone, because UTC alone gave wrong due dates and a question about the time zone.
+
+### 12. Few tools that compose, not one tool per type
+
+Some harnesses run code that calls our tools (code mode), and interface scripts call them as `substrate.<tool>`. Code composes general tools; it cannot compose a tool that does not exist for its type. Every tool also costs context in every session.
+
+- One verb for every record type: `archive_record`, `delete_record` and `share_record` take a `recordId` and dispatch on its type. The handler refuses an unsupported type with a `ValidationError` that names the supported ones. Do not add `archive_<type>`.
+- A variant is a field, not a tool: a source message is `sourceMessageId` on the create tool, a follow-up is `sourceRecordId` on `create_task`, a move is `projectId` in `update_task` changes, a stage change is `stageId` in `update_crm_deal`.
+- A filter, not a second list tool: `list_contacts` takes `email` and `phone`; `list_interactions` without `entityId` searches the workspace.
+- One paging shape: input `cursor`, output `nextCursor` (an opaque string, `null` on the last page). Use `jsonCursor` or `afterEntityCursor` in `pagination.ts`.
+- A typed object output: the runtime publishes `output` as the MCP output schema when it is a `z.object`, so code can read fields without guessing. A top-level union (as in `get_record`) is not published; avoid one for a new tool. Prefer a typed schema to `z.record(z.string(), z.json())`.
+- A removed tool goes in `retired.ts` with its replacement, so stored interface scripts fail with a hint, and its pending proposals expire in a migration.
 
 ## Checklist for a new or changed tool
 

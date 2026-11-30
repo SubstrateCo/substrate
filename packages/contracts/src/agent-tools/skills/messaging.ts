@@ -4,7 +4,7 @@ export const messagingSkill: HarnessSkill = {
   id: "substrate-messaging",
   name: "substrate-messaging",
   description:
-    "Use when publishing with reply, or reading message text that contains @[...] tokens. Covers Markdown, mentions of records, people, agents, channels and threads, where reply posts, asking your owner, and writing as an agent.",
+    "Use to mention agents, channels or threads with @[...] tokens, to post outside the turn's own place, or to send files. Covers mention rules, where reply posts, asking your owner and writing as an agent. A plain reply needs no skill.",
   content: `# Substrate messaging
 
 ## Format
@@ -48,7 +48,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - \`reply\` posts where the turn's work came from. In a direct message conversation it posts at the top level. In a channel or group it posts in the turn's thread. Do not set a target for that.
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, and \`to.threadId\` set to a root message ID to post in that thread. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread.
-- Many records have a shared discussion. Open it with \`get_record_discussion\` and post in it with \`to.conversationId\`. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
+- Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
 
 ## Replying well
 

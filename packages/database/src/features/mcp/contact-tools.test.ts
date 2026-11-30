@@ -92,13 +92,12 @@ test("a contact created from a message keeps its source and details while CRM is
   await crmOff();
   const input = {
     requestId: crypto.randomUUID(),
-    messageId: reply.id,
-    consentToContactAudience: true,
+    sourceMessageId: reply.id,
     associate: true,
     displayName: "Ada Park",
     email: "ada@example.com",
   };
-  const created = await call("create_contact_from_message", input);
+  const created = await call("create_contact", input);
   expect(created.record).toMatchObject({
     profile: { displayName: "Ada Park" },
     identifiers: [{ type: "email", value: "ada@example.com" }],
@@ -111,8 +110,8 @@ test("a contact created from a message keeps its source and details while CRM is
     .from(messageEntityReferences)
     .where(eq(messageEntityReferences.messageId, reply.id));
   expect(references.map((row) => row.purpose).sort()).toEqual(["association", "source"]);
-  expect(references.every((row) => row.entityId === created.entityId)).toBe(true);
-  expect((await call("create_contact_from_message", input)).entityId).toBe(created.entityId);
+  expect(references.every((row) => row.entityId === created.record.entityId)).toBe(true);
+  expect((await call("create_contact", input)).record.entityId).toBe(created.record.entityId);
   expect((await call("list_contacts", { search: "Ada" })).items).toHaveLength(1);
 });
 
@@ -120,11 +119,15 @@ test("an archived contact takes no new interaction until it is restored", async 
   const { call, contact, interaction } = await tools();
   const ada = await contact("Ada Park");
   const archive = (archived: boolean) =>
-    call("archive_contact", { requestId: crypto.randomUUID(), entityId: ada, archived });
-  expect((await archive(true)).record.archivedAt).not.toBeNull();
+    call("archive_record", { requestId: crypto.randomUUID(), recordId: ada, archived });
+  const archivedAt = async () =>
+    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt;
+  expect(await archive(true)).toEqual({ recordId: ada, type: "contact", archived: true });
+  expect(await archivedAt()).not.toBeNull();
   expect((await call("list_contacts", { search: "Ada" })).items).toEqual([]);
   expect(await rejection(interaction(ada))).toBeInstanceOf(ValidationError);
-  expect((await archive(false)).record.archivedAt).toBeNull();
+  expect(await archive(false)).toEqual({ recordId: ada, type: "contact", archived: false });
+  expect(await archivedAt()).toBeNull();
   expect(await interaction(ada)).toBeString();
 });
 
@@ -156,13 +159,13 @@ test("a published interaction keeps its kind and times; only its summary changes
   const { call } = await tools();
   const { repos, reply } = await contextConversation(f);
   const buyer = await repos.contacts.create({ displayName: "Buyer" });
-  const published = await call("publish_interaction", {
+  const published = await call("create_interaction", {
+    requestId: crypto.randomUUID(),
     participants: [buyer.entityId],
-    messageId: reply.id,
+    sourceMessageId: reply.id,
     kind: "message",
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Approved summary.",
-    consentToContactAudience: true,
   });
   const entityId = published.record.entityId;
   const update = (input: Record<string, string>) =>

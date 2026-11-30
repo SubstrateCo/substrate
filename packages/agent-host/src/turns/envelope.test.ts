@@ -194,9 +194,9 @@ test("an approval result says what the owner decided and what happened, as the s
   expect(
     body({
       ...proposal,
-      outcome: { status: "executed", receipt: { kind: "done", tool: "share_project" } },
+      outcome: { status: "executed", receipt: { kind: "done", tool: "move_messages" } },
     })?.body,
-  ).toEndWith("Outcome: approved and done. share_project ran.");
+  ).toEndWith("Outcome: approved and done. move_messages ran.");
   expect(
     body({
       ...proposal,

@@ -12,11 +12,9 @@ const view = <T extends Stored>(value: T) => ({
 export function mcpInterfaceTools(ctx: RepositoryContext) {
   const interfaces = interfacesRepository(ctx);
   return {
-    list: async () => ({ interfaces: (await interfaces.list()).map(view) }),
     get: async ({ interfaceId }: { interfaceId: string }) =>
       view(await interfaces.get(interfaceId)),
     create: async (input: McpInput<"create_interface">) => view(await interfaces.create(input)),
     update: async (input: McpInput<"update_interface">) => view(await interfaces.update(input)),
-    share: (input: McpInput<"share_interface">) => interfaces.share(input),
   };
 }

@@ -24,10 +24,10 @@ const routineInput = {
   ),
   enabled: routineFields.enabled.describe("False pauses the routine without deleting it."),
   expiresAt: routineFields.expiresAt.describe(
-    "Exclusive deadline as an ISO timestamp with offset, or null for no deadline. For a duration, calculate it from the turn's current time. Through a date or month means midnight of the following day or month in the routine's timezone. No new run starts at or after this instant.",
+    "Exclusive deadline as an ISO timestamp with offset, or null for no deadline. No new run starts at or after this instant. For a duration, such as \"for the next two days\", add the duration to the turn's time exactly, and leave maxRuns out. Through a date or month means midnight of the following day or month in the routine's timezone.",
   ),
   maxRuns: routineFields.maxRuns.describe(
-    "Maximum total routine runs started, or null for unlimited. Failed runs count; retries of the same turn do not. Pausing and edits never reset the count. When combined with expiresAt, the first limit reached ends the routine.",
+    "Maximum total runs started, or null for unlimited. Set it only when your owner names a number of runs, not for a duration. Failed runs count; retries of the same turn do not. Pausing and edits never reset the count. With expiresAt, the first limit reached ends the routine.",
   ),
   destination: place,
 };

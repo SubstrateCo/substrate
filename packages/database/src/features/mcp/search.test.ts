@@ -1,8 +1,12 @@
+import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
+import { ValidationError } from "../../errors";
 import { messagingMessages } from "../../schema";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
+import { rejection } from "../../testing/rejection";
 import { mcpSearchQueries } from "./search";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -14,7 +18,14 @@ function searchAs(userId: "alice" | "bob") {
     organizationId: f.orgA,
     actorEntityId: userId === "alice" ? f.alice : f.bob,
   });
-  return mcpSearchQueries(ctx, { userId, organizationId: f.orgA });
+  const queries = mcpSearchQueries(ctx, { userId, organizationId: f.orgA });
+  return {
+    names: (input: Omit<McpInput<"search">, "match">) =>
+      queries.search({ ...input, match: "name" }),
+    content: (input: Omit<McpInput<"search">, "match">) =>
+      queries.search({ ...input, match: "content" }),
+    search: (input: McpInput<"search">) => queries.search(input),
+  };
 }
 const ids = (page: { items: { id: string }[] }) => page.items.map((item) => item.id);
 
@@ -145,4 +156,14 @@ test("search leaves out records, conversations and messages the reader cannot se
     .set({ deletedAt: new Date(), body: "" })
     .where(eq(messagingMessages.id, reply.id));
   expect((await alice.content({ query: "Specific", limit: 20 })).items).toEqual([]);
+});
+
+test("messages are found only by content and conversations only by name", async () => {
+  const { search } = searchAs("alice");
+  expect(
+    await rejection(search({ query: "x", match: "name", type: "message", limit: 20 })),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    await rejection(search({ query: "x", match: "content", type: "conversation", limit: 20 })),
+  ).toBeInstanceOf(ValidationError);
 });

@@ -139,13 +139,13 @@ const pending: WorkspaceApiResult = {
 };
 const deleteTask: WorkspaceApiRequest = {
   ...projects,
-  tool: "delete_task",
-  input: { requestId: crypto.randomUUID(), taskId: crypto.randomUUID() },
+  tool: "delete_record",
+  input: { requestId: crypto.randomUUID(), recordId: crypto.randomUUID() },
 };
-const deleted = { deleted: true, taskId: crypto.randomUUID() };
+const deleted = { deleted: true, recordId: crypto.randomUUID() };
 const executed: ProposalOutcome = {
   status: "executed",
-  receipt: { kind: "record", entityType: "task", entityId: deleted.taskId, deleted: true },
+  receipt: { kind: "record", entityType: "task", entityId: deleted.recordId, deleted: true },
   result: deleted,
 };
 

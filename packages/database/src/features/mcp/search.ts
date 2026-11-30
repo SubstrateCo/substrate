@@ -6,6 +6,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { searchDocument } from "../../core/search/indexing";
 import { containsText, matchesWords, wordPrefixQuery } from "../../core/search/matching";
 import type { SessionIdentity } from "../../core/session/identity";
+import { ValidationError } from "../../errors";
 import { searchableTypes, searchRecords, type SearchableType } from "../context/records/search";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
@@ -40,7 +41,7 @@ type WorkRow =
       dueDate: Task["dueDate"];
       at: Date;
     };
-type WorkType = Extract<SearchableType, NonNullable<McpInput<"search_names">["type"]>>;
+type WorkType = Extract<SearchableType, NonNullable<McpInput<"search">["type"]>>;
 type Page = ReturnType<typeof newestFirstPagination>;
 
 function window(p: Page, time: SQL, id: SQLWrapper) {
@@ -201,50 +202,59 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
 
   type Rows<F extends (...args: never[]) => Promise<unknown[]>> = Awaited<ReturnType<F>>[number];
 
+  async function names(input: McpInput<"search">): Promise<McpOutput<"search">> {
+    const p = newestFirstPagination(scope, "search", input);
+    const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
+    const branches: Promise<(WorkRow | Rows<typeof conversationRows>)[]>[] = [];
+    const work = wanted(input.type);
+    if (work.length) branches.push(workRows(work, "name", input.query, p));
+    if (wants("conversation")) branches.push(conversationRows(input.query, p));
+    const page = await newestPage(p, branches);
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.map(({ at, ...row }) =>
+        row.type === "conversation"
+          ? { ...row, lastActivityAt: iso(at) }
+          : { ...row, updatedAt: iso(at) },
+      ),
+    };
+  }
+
+  async function content(input: McpInput<"search">): Promise<McpOutput<"search">> {
+    const p = newestFirstPagination(scope, "search", input);
+    const words = wordPrefixQuery(input.query);
+    const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
+    const branches: Promise<(WorkRow | Rows<typeof messageRows>)[]>[] = [];
+    const work = wanted(input.type);
+    if (work.length) branches.push(workRows(work, "content", input.query, p));
+    if (wants("message")) branches.push(messageRows(words, p));
+    const page = await newestPage(p, branches);
+    const records = await recordsOfMessages(
+      ctx,
+      page.items.flatMap((row) => (row.type === "message" ? [row.id] : [])),
+    );
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.map(({ at, ...row }) => {
+        if (row.type !== "message") return { ...row, updatedAt: iso(at) };
+        const { body, ...message } = row;
+        return {
+          ...message,
+          ...excerpt(body, 300),
+          createdAt: iso(at),
+          records: records.get(row.id) ?? [],
+        };
+      }),
+    };
+  }
+
   return {
-    async names(input: McpInput<"search_names">): Promise<McpOutput<"search_names">> {
-      const p = newestFirstPagination(scope, "search_names", input);
-      const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
-      const branches: Promise<(WorkRow | Rows<typeof conversationRows>)[]>[] = [];
-      const work = wanted(input.type);
-      if (work.length) branches.push(workRows(work, "name", input.query, p));
-      if (wants("conversation")) branches.push(conversationRows(input.query, p));
-      const page = await newestPage(p, branches);
-      return {
-        nextCursor: page.nextCursor,
-        items: page.items.map(({ at, ...row }) =>
-          row.type === "conversation"
-            ? { ...row, lastActivityAt: iso(at) }
-            : { ...row, updatedAt: iso(at) },
-        ),
-      };
-    },
-    async content(input: McpInput<"search_content">): Promise<McpOutput<"search_content">> {
-      const p = newestFirstPagination(scope, "search_content", input);
-      const words = wordPrefixQuery(input.query);
-      const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
-      const branches: Promise<(WorkRow | Rows<typeof messageRows>)[]>[] = [];
-      const work = wanted(input.type);
-      if (work.length) branches.push(workRows(work, "content", input.query, p));
-      if (wants("message")) branches.push(messageRows(words, p));
-      const page = await newestPage(p, branches);
-      const records = await recordsOfMessages(
-        ctx,
-        page.items.flatMap((row) => (row.type === "message" ? [row.id] : [])),
-      );
-      return {
-        nextCursor: page.nextCursor,
-        items: page.items.map(({ at, ...row }) => {
-          if (row.type !== "message") return { ...row, updatedAt: iso(at) };
-          const { body, ...message } = row;
-          return {
-            ...message,
-            ...excerpt(body, 300),
-            createdAt: iso(at),
-            records: records.get(row.id) ?? [],
-          };
-        }),
-      };
+    async search(input: McpInput<"search">): Promise<McpOutput<"search">> {
+      if (input.match === "name" && input.type === "message")
+        throw new ValidationError('Messages have no name. Search them with match "content".');
+      if (input.match === "content" && input.type === "conversation")
+        throw new ValidationError('Find a conversation by its name with match "name".');
+      return input.match === "name" ? names(input) : content(input);
     },
   };
 }

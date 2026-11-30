@@ -2,14 +2,14 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
-import { ValidationError } from "../../../errors";
-import { entities, entityGrants, member } from "../../../schema";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { agentRequests, entities, member } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { rejection } from "../../../testing/rejection";
 import { dmTurn } from "../../../testing/turns";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -32,24 +32,6 @@ const deletedAt = async (entityId: string) =>
       .where(eq(entities.entityId, entityId))
   )[0]!.deletedAt;
 
-const archivedAt = async (entityId: string) =>
-  (
-    await f.db
-      .select({ archivedAt: entities.archivedAt })
-      .from(entities)
-      .where(eq(entities.entityId, entityId))
-  )[0]!.archivedAt;
-
-const grant = async (entityId: string, actorEntityId: string) =>
-  (
-    await f.db
-      .select({ level: entityGrants.level })
-      .from(entityGrants)
-      .where(
-        and(eq(entityGrants.entityId, entityId), eq(entityGrants.actorEntityId, actorEntityId)),
-      )
-  )[0]?.level;
-
 test("an approved task deletion removes the task with its subtasks and names what it deleted", async () => {
   const { approve } = await proposals();
   const repos = f.forActor(f.alice);
@@ -60,76 +42,71 @@ test("an approved task deletion removes the task with its subtasks and names wha
     parentTaskEntityId: task.entityId,
     title: "Child",
   });
-  expect(await approve("delete_task", { taskId: task.entityId })).toMatchObject({
+  expect(await approve("delete_record", { recordId: task.entityId })).toEqual({
     status: "executed",
     receipt: { kind: "record", entityType: "task", entityId: task.entityId, deleted: true },
+    result: { deleted: true, recordId: task.entityId },
   });
   expect(await deletedAt(task.entityId)).not.toBeNull();
   expect(await deletedAt(subtask.entityId)).not.toBeNull();
 });
 
-test("a project is archived, restored, archived again and deleted through approvals", async () => {
+test("a project is deleted through approval only once it is archived", async () => {
   const { approve, propose } = await proposals();
-  const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const input = { projectId: project.entityId };
-  const receipt = {
-    status: "executed",
-    receipt: { kind: "record", entityType: "project", entityId: project.entityId },
-  } as const;
-  expect(await rejection(propose("delete_project", input))).toBeInstanceOf(ValidationError);
-  expect(await approve("archive_project", input)).toMatchObject(receipt);
-  expect(await archivedAt(project.entityId)).not.toBeNull();
-  expect(await approve("restore_project", input)).toMatchObject(receipt);
-  expect(await archivedAt(project.entityId)).toBeNull();
-  await approve("archive_project", input);
-  expect(await approve("delete_project", input)).toMatchObject({
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Work" });
+  const input = { recordId: project.entityId };
+  const active = await rejection(propose("delete_record", input));
+  expect(active).toBeInstanceOf(ValidationError);
+  expect(active.message).toBe("Archive the project first.");
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
+  await repos.projects.archive(project.entityId);
+  expect(await approve("delete_record", input)).toMatchObject({
     status: "executed",
     receipt: { kind: "record", entityType: "project", entityId: project.entityId, deleted: true },
   });
   expect(await deletedAt(project.entityId)).not.toBeNull();
 });
 
-test("sharing grants and revokes a person's access, and an agent share fails on approval", async () => {
-  const { agent, approve } = await proposals();
-  const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const share = { projectId: project.entityId, actorId: f.bob, level: "edit" };
-  expect(await approve("share_project", share)).toMatchObject({
-    status: "executed",
-    receipt: { kind: "record", entityType: "project", entityId: project.entityId },
-  });
-  expect(await grant(project.entityId, f.bob)).toBe("edit");
-  await approve("revoke_project_access", { projectId: project.entityId, actorId: f.bob });
-  expect(await grant(project.entityId, f.bob)).toBeUndefined();
-  expect(await approve("share_project", { ...share, actorId: agent.actorId })).toMatchObject({
-    status: "failed",
-  });
-  expect(await grant(project.entityId, agent.actorId)).toBeUndefined();
-});
-
-test("an owner action approved with only edit access fails and changes nothing", async () => {
-  const { approve } = await proposals();
+test("deleting a project needs owner access, not edit access", async () => {
+  const { propose } = await proposals();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
-  const project = await f.forActor(f.bob).projects.create({ name: "Bob's" });
-  await f.forActor(f.bob).permissions.grant({
+  const bob = f.forActor(f.bob);
+  const project = await bob.projects.create({ name: "Bob's" });
+  await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "edit",
   });
-  expect(await approve("archive_project", { projectId: project.entityId })).toMatchObject({
-    status: "failed",
-  });
-  expect(await archivedAt(project.entityId)).toBeNull();
+  await bob.projects.archive(project.entityId);
+  expect(await rejection(propose("delete_record", { recordId: project.entityId }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
+  expect(await deletedAt(project.entityId)).toBeNull();
 });
 
-test("an approval fails when the project changed after it was proposed", async () => {
+test("sharing a project cannot wait for approval", async () => {
+  const { propose } = await proposals();
+  const project = await f.forActor(f.alice).projects.create({ name: "Work" });
+  const error = await rejection(
+    propose("share_record", { recordId: project.entityId, actorId: f.bob, level: "edit" }),
+  );
+  expect(error).toBeInstanceOf(ValidationError);
+  expect(error.message).toBe("This tool cannot wait for approval.");
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
+});
+
+test("an approval fails when the task changed after it was proposed", async () => {
   const { propose, work } = await proposals();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Work" });
-  const proposalId = await propose("archive_project", { projectId: project.entityId });
-  await repos.projects.update(project.entityId, { name: "Renamed", description: "" });
+  const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Plan" });
+  const proposalId = await propose("delete_record", { recordId: task.entityId });
+  await repos.tasks.update(task.entityId, { title: "Renamed" });
   expect((await work.approveProposal(proposalId)).result.outcome).toEqual({
     status: "failed",
     error: staleProposalError,
   });
-  expect(await archivedAt(project.entityId)).toBeNull();
+  expect(await deletedAt(task.entityId)).toBeNull();
 });

@@ -3,8 +3,9 @@ import { member, messageEntityReferences, messagingMessages } from "../../schema
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
-import { linkSummary, listLinkedMessages } from "./links";
+import { linkSummary } from "./links";
 import { mcpMessagingQueries } from "./messaging";
+import { mcpRecordTools } from "./records";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -90,24 +91,21 @@ test("thread messages list their readable records with one reference query", asy
   ).toEqual([]);
 });
 
-test("linked message pages follow the cursor and match the summary count", async () => {
+test("related message pages follow the cursor and match the summary count", async () => {
   const { project, root, reply } = await contextConversation(f);
   const session = await f.forSession("alice");
   await session.context.attach(root.id, project.entityId);
   await session.context.attach(reply.id, project.entityId);
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const input = { target: { type: "project" as const, id: project.entityId }, limit: 1 };
-  const first = await listLinkedMessages(ctx, alice, input);
+  const records = mcpRecordTools(ctx, alice);
+  const input = { recordId: project.entityId, group: "messages" as const, limit: 1 };
+  const first = (await records.related(input)).messages!;
   expect(first.nextCursor).not.toBeNull();
-  const second = await listLinkedMessages(ctx, alice, { ...input, cursor: first.nextCursor! });
+  const second = (await records.related({ ...input, cursor: first.nextCursor! })).messages!;
   expect(second.nextCursor).toBeNull();
-  expect([...first.items, ...second.items].map((item) => item.id).toSorted()).toEqual(
-    [root.id, reply.id].toSorted(),
-  );
+  const paged = [...first.items, ...second.items].map((item) => item.messageId);
+  expect(paged.toSorted()).toEqual([root.id, reply.id].toSorted());
   const linked = await linkSummary(ctx, alice, project.entityId);
   expect(linked.messageCount).toBe(2);
-  expect(linked.messages.map((item) => item.id)).toEqual([
-    ...first.items.map((item) => item.id),
-    ...second.items.map((item) => item.id),
-  ]);
+  expect(linked.messages.map((item) => item.id).toSorted()).toEqual(paged.toSorted());
 });

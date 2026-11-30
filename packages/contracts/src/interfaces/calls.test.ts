@@ -51,10 +51,10 @@ test("workspace reads and ordinary writes work without interface opt-in", () => 
     "list_calendars",
     "get_record",
     "list_related",
-    "search_names",
-    "search_content",
+    "search",
     "create_table",
     "create_contact",
+    "archive_record",
   ] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("allow");
     expect(toolCallPolicy(tool, "interface")).toBe("allow");
@@ -62,15 +62,15 @@ test("workspace reads and ordinary writes work without interface opt-in", () => 
 });
 
 test("an approval-required tool is proposed by agents and denied to interfaces", () => {
-  for (const tool of [
-    "delete_task",
-    "delete_table_rows",
-    "share_table",
-    "share_interface",
-  ] as const) {
+  for (const tool of ["delete_record", "delete_table_rows", "move_messages"] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("approval");
     expect(toolCallPolicy(tool, "interface")).toBe("deny");
   }
+});
+
+test("access changes run at once for an agent in a live turn and are denied to interfaces", () => {
+  expect(toolCallPolicy("share_record", "agent")).toBe("allow");
+  expect(toolCallPolicy("share_record", "interface")).toBe("deny");
 });
 
 test("agent-only and device tools never become interface tools, even when read-only", () => {

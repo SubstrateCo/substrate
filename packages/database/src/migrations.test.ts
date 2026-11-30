@@ -40,9 +40,10 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
     occurredAt: new Date("2026-11-12T10:00:00Z"),
     summary: "Intro call",
   });
+  // The proposal row is made with a current tool, then given the name it had before 0009.
   const proposalId = await fixture.propose(
-    "delete_interaction",
-    { requestId: crypto.randomUUID(), entityId: interaction.entityId },
+    "delete_record",
+    { requestId: crypto.randomUUID(), recordId: interaction.entityId },
     dmTurn(fixture.dm.id),
   );
   const oldAction = { tool: "delete_crm_interaction", input: { entityId: interaction.entityId } };
@@ -83,7 +84,7 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
     .where(eq(interfaceVersions.interfaceEntityId, page.entityId));
 
   let receipts: { tool: string }[] = [];
-  let outcome: unknown;
+  let proposal: Pick<typeof agentRequests.$inferSelect, "proposedAction" | "actionHash">[] = [];
   let current: { version: number }[] = [];
   let versions: { load?: string }[] = [];
   // The request ledger replaced agent_tool_requests, so the test runs in a transaction that
@@ -100,8 +101,13 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
           sql`SELECT tool FROM agent_tool_requests WHERE request_id = ${requestId}`,
         )),
       ];
-      const work = await ownerAgentWork(tx, fixture.owner);
-      outcome = (await work.approveProposal(proposalId)).result.outcome;
+      proposal = await tx
+        .select({
+          proposedAction: agentRequests.proposedAction,
+          actionHash: agentRequests.actionHash,
+        })
+        .from(agentRequests)
+        .where(eq(agentRequests.id, proposalId));
       current = await tx
         .select({ version: interfaces.currentVersion })
         .from(interfaces)
@@ -120,20 +126,63 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
     });
 
   expect(receipts).toEqual([{ tool: "create_interaction" }]);
-  expect(outcome).toMatchObject({
-    status: "executed",
-    receipt: {
-      kind: "record",
-      entityType: "contact_interaction",
-      entityId: interaction.entityId,
-      deleted: true,
-    },
-  });
+  // delete_interaction later merged into delete_record; 0015 expires such pending proposals.
+  const renamed = { tool: "delete_interaction", input: { entityId: interaction.entityId } };
+  expect(proposal).toEqual([
+    { proposedAction: renamed, actionHash: await proposalActionHash(renamed) },
+  ]);
   expect(current).toEqual([{ version: 2 }]);
   expect(versions).toEqual([
     { load },
     { load: "return await substrate.list_interactions({ entityId: input.contactId })" },
   ]);
+});
+
+test("pending proposals for retired tools expire; current and decided proposals stay", async () => {
+  const migration = readFileSync(
+    new URL("../migrations/0015_retired_tool_proposals.sql", import.meta.url),
+    "utf8",
+  );
+  const fixture = await agentWorkFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Work" });
+  const propose = async (title: string) => {
+    const task = await alice.tasks.create({ projectEntityId: project.entityId, title });
+    const id = await fixture.propose(
+      "delete_record",
+      { requestId: crypto.randomUUID(), recordId: task.entityId },
+      turn,
+    );
+    return { id, taskId: task.entityId };
+  };
+  const retired = await propose("Retired");
+  const current = await propose("Current");
+  const decided = await propose("Decided");
+  await (await ownerAgentWork(f.db, fixture.owner)).declineProposal(decided.id);
+  // Proposals saved before the merge name the old tool.
+  for (const { id, taskId } of [retired, decided]) {
+    const oldAction = { tool: "delete_task", input: { taskId } };
+    await f.db
+      .update(agentRequests)
+      .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })
+      .where(eq(agentRequests.id, id));
+  }
+  const statusOf = async (id: string) =>
+    (
+      await f.db
+        .select({ status: agentRequests.status })
+        .from(agentRequests)
+        .where(eq(agentRequests.id, id))
+    )[0]!.status;
+  const decidedStatus = await statusOf(decided.id);
+  expect(decidedStatus).not.toBe("pending");
+
+  await f.db.execute(sql.raw(migration));
+
+  expect(await statusOf(retired.id)).toBe("expired");
+  expect(await statusOf(current.id)).toBe("pending");
+  expect(await statusOf(decided.id)).toBe(decidedStatus);
 });
 
 test("interfaces that read CRM activity call the core activity tool after the rename", async () => {

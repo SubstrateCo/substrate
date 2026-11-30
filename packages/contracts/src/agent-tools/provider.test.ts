@@ -2,6 +2,7 @@ import type { LocalToolRequest, WorkspaceApiRequest, WorkspaceApiResult } from "
 import { agentToolProvider } from "./provider.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
+import { z } from "zod";
 
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = {
@@ -49,6 +50,31 @@ test("the server explains discovery briefly, and tools keep their catalog hints"
   expect(tools.describe("toString")).toBeUndefined();
 });
 
+test("object outputs are published as output schemas, except reshaped and union outputs", () => {
+  const { tools } = provider();
+  const listed = tools.describe("list_tasks")?.output;
+  expect(Object.keys(z.toJSONSchema(listed!, { io: "output" }).properties ?? {})).toEqual([
+    "items",
+    "nextCursor",
+  ]);
+  expect(tools.describe("download_file")?.output).toBeUndefined();
+  expect(tools.describe("read_file")?.output).toBeUndefined();
+  expect(tools.describe("get_record")?.output).toBeUndefined();
+  expect(tools.pagingFields).toEqual(["nextCursor"]);
+});
+
+test("published schemas drop format patterns and length limits, and calls are still checked", () => {
+  const { tools } = provider();
+  const input = tools.describe("create_task")!.input;
+  const json = JSON.stringify(z.toJSONSchema(input, { io: "input" }));
+  expect(json).toContain('"format":"uuid"');
+  expect(json).not.toContain('"pattern"');
+  expect(json).not.toContain('"maxLength"');
+  const call = { requestId: crypto.randomUUID(), projectId: crypto.randomUUID(), title: "Plan" };
+  expect(input.safeParse(call).success).toBe(true);
+  expect(input.safeParse({ ...call, projectId: "not-an-id" }).success).toBe(false);
+  expect(input.safeParse({ ...call, title: "x".repeat(301) }).success).toBe(false);
+});
 test("a turn binds only its own server turn context", () => {
   const { tools } = provider();
   expect(tools.bind(turn, turn.turnId)).toEqual(turn);

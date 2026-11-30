@@ -32,13 +32,14 @@ Set \`completed\` only when the work is really finished. If someone must check i
   2. One match: use its \`id\` as \`assigneeActorId\`.
   3. Several matches: do not choose one. Ask your owner which person they mean.
   4. No match: create the task unassigned, and say so in your reply.
-- A match with \`assignable: false\` cannot open the project yet. Share the project with them first (\`share_project\`), when your owner asked for that, then assign.
+- A match with \`assignable: false\` cannot open the project yet. Share the project with them first (\`share_record\` with the project ID), when your owner asked for that, then assign.
 
 ## Finding tasks
 
 - \`list_tasks\` without \`projectId\` reads every active project in one call. Do not loop over projects.
 - Your owner's tasks: \`assigneeActorId: "owner"\`. Your own: \`"me"\`.
 - Overdue tasks: \`dueBefore\` set to today, with \`statuses\` \`not_started\`, \`in_progress\` and \`in_review\`. Each task names its project.
+- Follow-ups of a customer record: \`sourceRecordId\` set to the record.
 
 ## Creating tasks
 
@@ -47,47 +48,47 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
 - \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task. It runs only in interactive turns.
+- For a follow-up on a customer record, such as "follow up with Acme next week", set \`sourceRecordId\` to the contact, company, deal or interaction instead of \`sourceMessageId\`. The task then shows as that record's follow-up.
 - For a subtask, set \`parentTaskId\`. A subtask must be in the same project as its parent.
-- Before you create a task in an existing project, look for an existing one with the same work: one \`search_content\` call with \`type: "task"\` and one distinctive word covers titles and descriptions. One search is enough, also for several new tasks. If you find one, tell your owner instead of creating a duplicate. Skip this check for subtasks of a task you have read, and for tasks in a project you created in this turn.
+- Before you create a task in an existing project, look for an existing one with the same work: one \`search\` call with \`type: "task"\` and one distinctive word covers titles and descriptions. One search is enough, also for several new tasks. If you find one, tell your owner instead of creating a duplicate. Skip this check for subtasks of a task you have read, and for tasks in a project you created in this turn.
 
 ## Updating tasks
 
 - \`update_task\` changes only the fields you supply and returns the updated task. Check the result.
 - Null removes the assignee or the due date.
-- \`update_task\` cannot change the project or parent. Use \`move_task\` for that. Its subtasks move with it.
+- To move a task, set \`changes.projectId\`, \`changes.parentTaskId\` or both in \`update_task\`. Its subtasks move with it. A task moved to another project without a parent becomes a top-level task there; \`parentTaskId: null\` makes a subtask top level.
 - To add information, use the task's shared discussion. Change the description only to correct it, because \`update_task\` replaces the whole description.
 
 ## Projects
 
 - \`get_record { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
 - An archived project and its tasks are read-only. \`list_projects\` leaves archived projects out unless you set \`archived\`.
-- \`create_project\` creates a project as yourself. Look for an existing one with \`search_names\` and \`type: "project"\` first.
+- \`create_project\` creates a project as yourself. Look for an existing one with \`search\` and \`type: "project"\` first.
 - \`update_project\` changes the name or description. A description replaces the whole text.
 
 ## Deleting, archiving and sharing
 
 These follow the substrate-records skill: only when your owner asks, and deletions wait for their approval.
 
-- \`delete_task\` deletes a task and all its subtasks.
-- \`archive_project\` and \`restore_project\` need owner access.
-- \`delete_project\` needs owner access and an archived project. Archive it first.
-- \`share_project\` gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access. \`revoke_project_access\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
+- \`delete_record\` with a task ID deletes the task and all its subtasks.
+- \`archive_record\` with a project ID archives the project, and with \`archived: false\` restores it. Both need owner access.
+- \`delete_record\` with a project ID needs owner access and an archived project. Archive it first.
+- \`share_record\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
 
 ## Shared discussions
 
 - \`get_record\` returns \`detail.discussionConversationId\`, or null when nobody has opened the discussion.
-- In an interactive turn, call \`get_record_discussion\` with the task ID to open or create its discussion. This does not post a message.
 - Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
-- Publish only with \`reply\` using \`to.conversationId\`. Do not write messages through another path.
+- In an interactive turn, post in it with \`reply\` using \`to.recordId\` set to the task ID. This opens the discussion when nobody has. Do not write messages through another path.
 - Discussion access comes from the task. There are no separate members or sharing controls. Task discussion messages and mentions do not wake agents.
 
 ## Links between tasks
 
-- \`add_task_link\` links two tasks. The relation reads from \`taskId\` to \`otherTaskId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
+- \`link_records\` with two task IDs and a \`relation\` links them. The relation reads from \`recordId\` to \`otherRecordId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
 - Use \`blocked_by\` when the other task must finish first. A task is blocked while a task that blocks it is open.
 - A link is a cue. It never changes a status, and no status change is refused because of a link.
 - \`get_record\` returns task relations in \`detail.links\`. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
-- \`remove_task_link\` needs the link \`id\` from \`detail.links\`.
+- \`unlink_records\` with the same two task IDs and relation removes a link.
 - To mention a task, project or person in a discussion message, write \`@[task:<id>]\`, \`@[project:<id>]\` or \`@[person:<actor id>]\`. A mentioned person gets a notification and must be able to open the discussion.
 `,
 };
@@ -96,15 +97,15 @@ export const tasksGuide: AppGuide = {
   app: "tasks",
   title: "Tasks",
   purpose:
-    'Work that someone must do, usually with an owner and a date, grouped in projects. "Remind me", "do not let this slip", "put it on my list", "follow up with them" and "who is doing what" are about tasks, also when your owner calls it a note or a ticket.',
+    'Work that someone must do, usually with an owner and a date, grouped in projects. "Remind me", "do not let this slip", "put it on my list", "follow up with them" and "who is doing what" are about tasks, also when your owner calls it a note, a ticket, a to-do list or something to track.',
   rules: [
     'Task tools take "owner" (your owner) and "me" (you) as an assignee, so they need no lookup of your own IDs.',
   ],
   inputs: [
-    "list_tasks { projectId?, assigneeActorId?, statuses?, dueBefore? }",
+    "list_tasks { projectId?, assigneeActorId?, statuses?, dueBefore?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
-    "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, parentTaskId?, sourceMessageId? }",
-    "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description? } }",
+    "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
+    "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, projectId?, parentTaskId? } }",
   ],
   skill: tasksSkill,
 };
