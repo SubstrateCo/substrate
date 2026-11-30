@@ -22,6 +22,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
+import { recordSource } from "../context/source";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -172,6 +173,12 @@ export function interfacesRepository(ctx: RepositoryContext) {
         actorEntityId: scope.actorEntityId,
       });
       await recordActivity(tx, { entityId: entity.entityId, action: "created" }, entity);
+      if (input.sourceMessageId)
+        await recordSource(
+          tx,
+          { messageId: input.sourceMessageId },
+          { entityId: entity.entityId, entityType: "interface", accessEntityId: entity.entityId },
+        );
       await recordRequest(tx, "create_interface", input.requestId, entity.entityId);
       changed(tx, entity.entityId);
       return repo.get(entity.entityId);

@@ -33,10 +33,11 @@ export const interfaceTools = {
     output: z.object({ interfaces: z.array(summary) }),
   },
   create_interface: {
+    targets: [{ field: "sourceMessageId", access: "message" }],
     creates: { field: "entityId", type: "interface" },
     title: "Create interface",
     description:
-      "Build an interactive view over workspace data, such as a dashboard, board, tracker or form. The definition is a component spec plus optional scripts; follow the interfaces skill. The server checks the whole definition and lists every problem without saving. Reuse requestId only to retry the same input.",
+      "Build an interactive view over workspace data, such as a dashboard, board, tracker or form. The definition is a component spec plus optional scripts; follow the interfaces skill. The server checks the whole definition and lists every problem without saving. When built from a message, pass sourceMessageId to keep its source link. In your reply, mention the result as @[interface:<entityId>] using the returned entityId so people can open it. Reuse requestId only to retry the same input.",
     readOnly: false,
     idempotent: true,
     input: createInterface,

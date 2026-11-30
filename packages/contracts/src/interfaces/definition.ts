@@ -101,6 +101,7 @@ export const createInterface = z.strictObject({
   name,
   description: description.default(""),
   definition: interfaceDefinition,
+  sourceMessageId: z.uuid().optional(),
 });
 export type CreateInterface = z.output<typeof createInterface>;
 

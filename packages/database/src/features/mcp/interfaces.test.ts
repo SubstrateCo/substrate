@@ -1,11 +1,14 @@
 import { organizationApps } from "../../core/apps/schema";
-import { ValidationError } from "../../errors";
+import { AccessDeniedError, ValidationError } from "../../errors";
 import { ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/turns";
+import { messageEntityReferences } from "../context/schema";
+import { messagingMessages } from "../messaging/schema";
 import { beforeEach, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 beforeEach(async () => {
@@ -23,6 +26,80 @@ const definition = {
     },
   },
 };
+
+test("an interface keeps its source and reply mention without duplicating links on retry", async () => {
+  const fixture = await mcpFixture(f);
+  const source = await fixture.alice.sendMessage(fixture.dm.id, "Build a launch board");
+  const turn = dmTurn(fixture.dm.id);
+  const input = {
+    requestId: crypto.randomUUID(),
+    name: "Launch board",
+    definition,
+    sourceMessageId: source.id,
+  };
+  const created = await fixture.call("create_interface", input, turn);
+  expect(await fixture.call("create_interface", input, turn)).toEqual(created);
+  expect(await f.context().messageLinks(source.id)).toMatchObject([
+    { entityId: created.entityId, entityType: "interface", purpose: "source" },
+  ]);
+  const reply = await fixture.call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: `Created @[interface:${created.entityId}].` },
+    turn,
+  );
+  expect(await f.context().messageLinks(reply.messageId)).toMatchObject([
+    { entityId: created.entityId, entityType: "interface", purpose: "mention" },
+  ]);
+  const references = await f.db
+    .select({
+      messageId: messageEntityReferences.messageId,
+      purpose: messageEntityReferences.purpose,
+    })
+    .from(messageEntityReferences)
+    .where(eq(messageEntityReferences.entityId, created.entityId));
+  expect(references).toHaveLength(2);
+
+  await f.db
+    .update(messagingMessages)
+    .set({ deletedAt: new Date(), body: "" })
+    .where(eq(messagingMessages.id, source.id));
+  expect(await rejection(fixture.call("create_interface", input, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+});
+
+test("an interface cannot be created from an inaccessible or foreign source message", async () => {
+  const fixture = await mcpFixture(f);
+  const privateConversation = await fixture.bob.createConversation({
+    kind: "channel",
+    name: "Private",
+    private: true,
+  });
+  const hidden = await fixture.bob.sendMessage(privateConversation.id, "Private source");
+  const outsider = f.messaging("outsider", f.orgB);
+  const foreignConversation = await outsider.createConversation({
+    kind: "channel",
+    name: "Foreign",
+  });
+  const foreign = await outsider.sendMessage(foreignConversation.id, "Foreign source");
+  for (const source of [hidden, foreign]) {
+    expect(
+      await rejection(
+        fixture.call(
+          "create_interface",
+          {
+            requestId: crypto.randomUUID(),
+            name: "Launch board",
+            definition,
+            sourceMessageId: source.id,
+          },
+          dmTurn(fixture.dm.id),
+        ),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+  }
+  expect((await fixture.call("list_interfaces", {}, dmTurn(fixture.dm.id))).interfaces).toEqual([]);
+});
 
 test("an agent builds an interface that its owner owns, and edits it by version", async () => {
   const fixture = await mcpFixture(f);

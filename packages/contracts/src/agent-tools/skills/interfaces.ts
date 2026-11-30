@@ -49,8 +49,8 @@ An interface is a view that you build for people. It runs on each viewer's devic
 ## Workflow
 
 1. Read the data first with your own read tools, so that you know the real IDs, fields and columns.
-2. Call create_interface with a name, a short description and the definition. The server checks the whole definition and lists every problem. Fix all of them in one new call.
-3. In your reply, give the interface's name and say what it shows.
+2. Call create_interface with a name, a short description and the definition. When it comes from a message, pass that message's ID as sourceMessageId to keep the source link. The server checks the whole definition and lists every problem. Fix all of them in one new call.
+3. In your reply, mention the interface as \`@[interface:<entityId>]\` using the returned entityId, and say what it shows. The mention displays its name as a clickable link; a plain name does not.
 4. To change it, call get_record with its recordId, edit detail.definition and call update_interface with expectedVersion from detail.version.
 
 ## Definition
@@ -119,7 +119,7 @@ export const interfacesGuide: AppGuide = {
     "Mention an interface as @[interface:id]. A mention or link grants no access.",
   ],
   inputs: [
-    "create_interface { requestId, name, description?, definition: { spec: { root, elements, state? }, scripts?: { load?, actions? }, network?: { hosts } } }",
+    "create_interface { requestId, name, description?, sourceMessageId?, definition: { spec: { root, elements, state? }, scripts?: { load?, actions? }, network?: { hosts } } }",
     "update_interface { requestId, interfaceId, expectedVersion, name?, description?, definition? }",
   ],
   skill: interfacesSkill,

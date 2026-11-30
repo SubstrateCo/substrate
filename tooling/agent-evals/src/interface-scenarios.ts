@@ -119,6 +119,16 @@ export const interfaceScenarios: Scenario[] = [
         ),
         check("names it after the pipeline", /pipeline/i.test(made.detail.name), made.detail.name),
         check(
+          "replies with a clickable interface mention",
+          record.replies.some((body) => body.includes(`@[interface:${made.detail.entityId}]`)),
+        ),
+        check(
+          "keeps the message as the interface's source",
+          !!(await world.owner.context.related(made.detail.entityId)).messages?.items.some(
+            (message) => message.purpose === "source",
+          ),
+        ),
+        check(
           "reads CRM data in its load script",
           /substrate\.(get_crm_pipeline|list_crm_records)/.test(made.scripts),
         ),
