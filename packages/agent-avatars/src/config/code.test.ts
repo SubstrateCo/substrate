@@ -1,6 +1,11 @@
 import { contrast } from "../color/color.ts";
-import { decodeAvatarCode, encodeAvatarCode, withAvatarChoices } from "./code.ts";
-import { agentAvatarLook, generateAvatarCode } from "./generate.ts";
+import {
+  decodeAvatarCode,
+  encodeAvatarCode,
+  readableEyeColors,
+  withAvatarChoices,
+} from "./code.ts";
+import { agentAvatarLook, generateAvatarCode, randomAvatarCode } from "./generate.ts";
 import { BODIES, BODY_COLOR_NAMES, EYE_COLOR_NAMES, EYE_STYLES, FILLS } from "./presets.ts";
 import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
@@ -124,5 +129,52 @@ describe("withAvatarChoices", () => {
 
   test("returns null for a malformed code", () => {
     expect(withAvatarChoices("nope", { body: "blob" })).toBeNull();
+  });
+
+  test("applies the fill, eye style and a readable eye colour", () => {
+    const start = encodeAvatarCode({
+      body: "circle",
+      color: "ink",
+      fill: "gradient",
+      eyes: "round",
+      eyeColor: "white",
+    });
+    expect(
+      decodeAvatarCode(
+        withAvatarChoices(start, { fill: "solid", eyes: "curious", eyeColor: "amber" }) ?? "",
+      ),
+    ).toMatchObject({
+      body: "circle",
+      color: "ink",
+      fill: "solid",
+      eyes: "curious",
+      eyeColor: "amber",
+    });
+  });
+
+  test("an eye colour that would hide the eyes is replaced by a readable one", () => {
+    const start = encodeAvatarCode({
+      body: "circle",
+      color: "ink",
+      fill: "solid",
+      eyes: "round",
+      eyeColor: "white",
+    });
+    const after = decodeAvatarCode(withAvatarChoices(start, { eyeColor: "ink" }) ?? "");
+    expect(after?.eyeColor).not.toBe("ink");
+    expect(after && readable(after)).toBe(true);
+    expect(readableEyeColors(start)).not.toContain("ink");
+  });
+});
+
+describe("randomAvatarCode", () => {
+  test("gives a stored preset look with readable eyes, and the same seed gives the same look", () => {
+    for (const seed of ["a", "b", "c", "d", "e"]) {
+      const look = decodeAvatarCode(randomAvatarCode(seed));
+      expect(look).not.toBeNull();
+      expect(look && readable(look)).toBe(true);
+      expect(randomAvatarCode(seed)).toBe(randomAvatarCode(seed));
+    }
+    expect(new Set(["a", "b", "c", "d", "e"].map(randomAvatarCode)).size).toBeGreaterThan(1);
   });
 });

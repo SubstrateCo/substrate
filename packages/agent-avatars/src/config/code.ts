@@ -6,7 +6,10 @@ import {
   EYE_STYLES,
   FILLS,
   type AvatarBody,
+  type AvatarFill,
   type BodyColorName,
+  type EyeColorName,
+  type EyeStyle,
 } from "./presets.ts";
 import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.ts";
 
@@ -73,20 +76,32 @@ function eyesReadable(config: AvatarConfig): boolean {
 export interface AvatarChoices {
   body?: AvatarBody;
   color?: BodyColorName;
+  fill?: AvatarFill;
+  eyes?: EyeStyle;
+  eyeColor?: EyeColorName;
+}
+
+/** The eye colours that stay readable on a stored look's body. */
+export function readableEyeColors(code: string): EyeColorName[] {
+  const current = decodeAvatarCode(code);
+  if (!current) return [];
+  return EYE_COLOR_NAMES.filter((eyeColor) => eyesReadable({ ...current, eyeColor }));
 }
 
 /**
- * Applies a person's choices to a stored look and returns the new code. When a new colour
- * would hide the eyes, the eyes take the first readable eye colour, so every device computes
- * the same code.
+ * Applies a person's choices to a stored look and returns the new code. When the choices would
+ * hide the eyes, the eyes take the first readable eye colour, so every device computes the same
+ * code.
  */
 export function withAvatarChoices(code: string, choices: AvatarChoices): string | null {
   const current = decodeAvatarCode(code);
   if (!current) return null;
   const next: AvatarConfig = {
-    ...current,
     body: choices.body ?? current.body,
     color: choices.color ?? current.color,
+    fill: choices.fill ?? current.fill,
+    eyes: choices.eyes ?? current.eyes,
+    eyeColor: choices.eyeColor ?? current.eyeColor,
   };
   if (!eyesReadable(next)) {
     next.eyeColor =

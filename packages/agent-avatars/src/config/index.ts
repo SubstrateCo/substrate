@@ -3,6 +3,7 @@ export {
   decodeAvatarCode,
   encodeAvatarCode,
   isAvatarCode,
+  readableEyeColors,
   withAvatarChoices,
   type AvatarChoices,
 } from "./code.ts";
@@ -11,6 +12,7 @@ export {
   generateAvatar,
   generateAvatarCode,
   hashSeed,
+  randomAvatarCode,
   type AgentLookChoices,
   type GenerateOptions,
 } from "./generate.ts";

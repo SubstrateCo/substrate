@@ -3,9 +3,18 @@ import {
   BODY_COLOR_NAMES,
   BODY_COLORS,
   decodeAvatarCode,
+  EYE_COLOR_NAMES,
+  EYE_COLORS,
+  EYE_STYLES,
+  FILLS,
+  readableEyeColors,
   withAvatarChoices,
   type AvatarBody,
+  type AvatarChoices,
+  type AvatarFill,
   type BodyColorName,
+  type EyeColorName,
+  type EyeStyle,
 } from "@substrate/agent-avatars/config";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
@@ -13,9 +22,11 @@ import type { ReactNode } from "react";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { FormMessage } from "@/components/feedback/form-message";
+import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Shuffle } from "lucide-react";
 
 const bodyLabels: Record<AvatarBody, string> = {
   circle: "Circle",
@@ -42,13 +53,35 @@ const colorLabels: Record<BodyColorName, string> = {
   cloud: "Cloud",
 };
 
+const fillLabels: Record<AvatarFill, string> = { gradient: "Gradient", solid: "Solid" };
+
+const eyeLabels: Record<EyeStyle, string> = {
+  round: "Round",
+  tall: "Tall",
+  wide: "Wide",
+  dot: "Dot",
+  square: "Square",
+  curious: "Curious",
+};
+
+const eyeColorLabels: Record<EyeColorName, string> = {
+  white: "White",
+  cream: "Cream",
+  mint: "Mint",
+  sky: "Sky",
+  amber: "Amber",
+  ink: "Ink",
+};
+
 function ChoiceTile({
   value,
   label,
+  disabled,
   children,
 }: {
   value: string;
   label: string;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -56,7 +89,7 @@ function ChoiceTile({
       {/* The trigger wraps the item, so the tooltip does not replace its selected state. */}
       <TooltipTrigger asChild>
         <span className="inline-flex">
-          <ToggleGroupItem value={value} aria-label={label}>
+          <ToggleGroupItem value={value} aria-label={label} disabled={disabled}>
             {children}
           </ToggleGroupItem>
         </span>
@@ -89,7 +122,8 @@ function ChoiceGrid<T extends string>({
         variant="tile"
         size="tile"
         spacing={2}
-        className="grid grid-cols-6"
+        // A wide page shows each choice in one row; a phone wraps them into a grid.
+        className="grid grid-cols-6 @2xl/content:flex @2xl/content:flex-wrap"
         value={value ?? ""}
         onValueChange={(next) => {
           // A single toggle group clears its value when the chosen tile is pressed again.
@@ -103,25 +137,42 @@ function ChoiceGrid<T extends string>({
   );
 }
 
+function Swatch({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-6 rounded-full bg-(--swatch) inset-ring inset-ring-foreground/15"
+      style={{ "--swatch": color }}
+    />
+  );
+}
+
 export function AgentAppearanceView({
   name,
   avatar,
   error,
   onChange,
+  onRandomize,
 }: {
   name: string;
   avatar: AgentAvatarCode;
   error?: Error | null;
   onChange: (avatar: AgentAvatarCode) => void;
+  onRandomize: () => void;
 }) {
   const look = decodeAvatarCode(avatar);
-  const choose = (choice: { body?: AvatarBody; color?: BodyColorName }) => {
+  const readable = readableEyeColors(avatar);
+  const choose = (choice: AvatarChoices) => {
     const next = withAvatarChoices(avatar, choice);
     if (next && next !== avatar) onChange(next);
   };
+  const preview = (choice: AvatarChoices) => (
+    <AgentAvatarView avatar={withAvatarChoices(avatar, choice) ?? avatar} animated={false} />
+  );
+  // A wide page puts the preview beside the choices, so each choice fits on one row.
   return (
-    <div className="flex min-w-0 flex-col gap-6 sm:flex-row">
-      <div className="flex h-40 w-full shrink-0 items-center justify-center rounded-lg bg-inset sm:h-auto sm:w-40">
+    <div className="flex min-w-0 flex-col gap-6 @2xl/content:flex-row @2xl/content:items-start">
+      <div className="relative flex h-40 w-full shrink-0 items-center justify-center rounded-lg bg-inset @2xl/content:h-64 @2xl/content:w-64">
         <AgentAvatarView
           avatar={avatar}
           size="2xl"
@@ -129,8 +180,19 @@ export function AgentAppearanceView({
           interactive
           label={`${name}'s avatar`}
         />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="absolute top-3 right-3"
+          disabled={!look}
+          onClick={onRandomize}
+        >
+          <Shuffle aria-hidden="true" />
+          Randomize
+        </Button>
       </div>
-      <div className="grid min-w-0 content-start gap-6">
+      <div className="grid min-w-0 flex-1 gap-6">
         <ChoiceGrid<AvatarBody>
           legend="Shape"
           options={BODIES}
@@ -139,28 +201,68 @@ export function AgentAppearanceView({
           onChoose={(body) => choose({ body })}
           renderOption={(body) => (
             <ChoiceTile key={body} value={body} label={bodyLabels[body]}>
-              <AgentAvatarView
-                avatar={withAvatarChoices(avatar, { body }) ?? avatar}
-                animated={false}
-              />
+              {preview({ body })}
             </ChoiceTile>
           )}
         />
         <ChoiceGrid<BodyColorName>
           legend="Colour"
           options={BODY_COLOR_NAMES}
-          value={BODY_COLOR_NAMES.find((name) => name === look?.color)}
+          value={BODY_COLOR_NAMES.find((color) => color === look?.color)}
           disabled={!look}
           onChoose={(color) => choose({ color })}
           renderOption={(color) => (
             <ChoiceTile key={color} value={color} label={colorLabels[color]}>
-              <span
-                aria-hidden="true"
-                className="size-6 rounded-full bg-(--swatch) inset-ring inset-ring-foreground/15"
-                style={{ "--swatch": BODY_COLORS[color].solid }}
-              />
+              <Swatch color={BODY_COLORS[color].solid} />
             </ChoiceTile>
           )}
+        />
+        <ChoiceGrid<AvatarFill>
+          legend="Finish"
+          options={FILLS}
+          value={look?.fill}
+          disabled={!look}
+          onChoose={(fill) => choose({ fill })}
+          renderOption={(fill) => (
+            <ChoiceTile key={fill} value={fill} label={fillLabels[fill]}>
+              {preview({ fill })}
+            </ChoiceTile>
+          )}
+        />
+        <ChoiceGrid<EyeStyle>
+          legend="Eyes"
+          options={EYE_STYLES}
+          value={look?.eyes}
+          disabled={!look}
+          onChoose={(eyes) => choose({ eyes })}
+          renderOption={(eyes) => (
+            <ChoiceTile key={eyes} value={eyes} label={eyeLabels[eyes]}>
+              {preview({ eyes })}
+            </ChoiceTile>
+          )}
+        />
+        <ChoiceGrid<EyeColorName>
+          legend="Eye colour"
+          options={EYE_COLOR_NAMES}
+          value={EYE_COLOR_NAMES.find((eyeColor) => eyeColor === look?.eyeColor)}
+          disabled={!look}
+          onChoose={(eyeColor) => choose({ eyeColor })}
+          renderOption={(eyeColor) => {
+            const hidden = !readable.includes(eyeColor);
+            return (
+              <ChoiceTile
+                key={eyeColor}
+                value={eyeColor}
+                // The eyes would be hard to see on this body colour.
+                label={
+                  hidden ? `${eyeColorLabels[eyeColor]} (hard to see)` : eyeColorLabels[eyeColor]
+                }
+                disabled={hidden}
+              >
+                <Swatch color={EYE_COLORS[eyeColor]} />
+              </ChoiceTile>
+            );
+          }}
         />
         <FormMessage error={error} errorDescription="We couldn't save that change. Try again." />
       </div>

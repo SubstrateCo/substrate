@@ -106,7 +106,7 @@ test("agent settings fill the agent pane beside their sections at desktop and na
   }
 });
 
-test("an agent's shape and colour save at once and stay after reload", async ({
+test("an agent's shape, colour and eyes save at once and stay after reload", async ({
   account,
   client,
 }) => {
@@ -133,6 +133,11 @@ test("an agent's shape and colour save at once and stay after reload", async ({
     ]);
   await saved(body.click());
   await saved(colour.click());
+  const eyeStyles = sheet.getByRole("group", { name: "Eyes", exact: true });
+  const eyes = eyeStyles.getByRole("radio", { checked: false }).first();
+  const eyesName = await eyes.getAttribute("aria-label");
+  expect(eyesName).toBeTruthy();
+  await saved(eyes.click());
   await colours.scrollIntoViewIfNeeded();
   await captureScreenshot(user.page, "agent-appearance-light");
   await user.page.emulateMedia({ colorScheme: "dark" });
@@ -146,6 +151,16 @@ test("an agent's shape and colour save at once and stay after reload", async ({
   const look = decodeAvatarCode(data.agents.find((item) => item.id === agent.id)?.avatar ?? "");
   expect(look?.body).toBe(bodyName!.toLowerCase());
   expect(look?.color).toBe(colourName!.toLowerCase());
+  expect(look?.eyes).toBe(eyesName!.toLowerCase());
+
+  // Randomize saves a new look in one step.
+  const before = data.agents.find((item) => item.id === agent.id)?.avatar;
+  const [randomized] = await saved(
+    sheet.getByRole("button", { name: "Randomize", exact: true }).click(),
+  );
+  const { avatar } = z.object({ avatar: z.string() }).parse(randomized.request().postDataJSON());
+  expect(decodeAvatarCode(avatar)).not.toBeNull();
+  expect(avatar).not.toBe(before);
 });
 
 test("a weekly routine saves its schedule and reopens with the same fields", async ({
