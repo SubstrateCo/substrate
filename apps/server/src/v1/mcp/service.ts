@@ -1,7 +1,11 @@
-import type { mcpCall } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type mcpCall } from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingCode } from "@substrate/contracts/agent-work";
 import type { ServiceResult } from "@substrate/contracts/result";
-import { approvalPendingMessage, executeUserAgentTool } from "@substrate/database/mcp";
+import {
+  approvalPendingMessage,
+  authorizeAgentFileUpload,
+  executeUserAgentTool,
+} from "@substrate/database/mcp";
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -9,6 +13,7 @@ import type { WorkspaceScope } from "../../shared/scope-types";
 import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
+import { prepareAgentFileUpload } from "../files/agent-file-upload";
 import type { ImageCodec } from "../files/image-codec";
 import { validateWorkspaceToolCall } from "./validation";
 import type { z } from "zod";
@@ -38,15 +43,18 @@ export function createMcpService({
       const result = await serviceResult(async () => {
         validateWorkspaceToolCall(call.tool, call.input);
         const { organizationId, userId, installationId } = scope;
+        const owner = { organizationId, userId, userAgentId: call.agentId, installationId };
+        let content = reader;
+        if (call.tool === "upload_file") {
+          const input = mcpTools.upload_file.input.parse(call.input);
+          await authorizeAgentFileUpload(db, owner, call.turn);
+          content = {
+            ...reader,
+            upload: await prepareAgentFileUpload(db, storage, organizationId, input),
+          };
+        }
         return publish(
-          await executeUserAgentTool(
-            db,
-            { organizationId, userId, userAgentId: call.agentId, installationId },
-            call.tool,
-            call.input,
-            call.turn,
-            reader,
-          ),
+          await executeUserAgentTool(db, owner, call.tool, call.input, call.turn, content),
         );
       });
       if (!result.success) return result;

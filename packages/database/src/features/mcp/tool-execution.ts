@@ -19,7 +19,8 @@ import {
 } from "../../core/requests/once";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
-import { ConflictError, ValidationError } from "../../errors";
+import { storedFiles } from "../../core/storage/schema";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { requireHelper } from "../agent-work/helpers";
 import { proposalInput } from "../agent-work/requests/proposals";
 import { requireMessage } from "../messaging/access";
@@ -33,6 +34,7 @@ import { requireReplayTargets } from "./targets";
 import { mcpTaskQueries } from "./tasks";
 import { requireLiveTurn, requireTurnPlaces } from "./turn";
 import { approvalNeeded, writeGate } from "./write-gate";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 type AgentToolExecution = {
@@ -137,12 +139,26 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   ) as McpOutput<K>;
   if (existing) {
     await requireReplayTargets(ctx, identity, tool, input, existing.result);
-    // Checks that the targets metadata cannot state: a setting, a helper, and a published message.
+    // Checks that the targets metadata cannot state: settings, helpers, messages and uploads.
     if (tool === "update_crm_settings") await crm().requireSettingsAdmin();
     if (tool === "start_helper")
       await requireHelper(tx, live.sessionId, mcpTools.start_helper.output.parse(result).helperId);
     if (tool === "reply")
       await requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId);
+    if (tool === "upload_file") {
+      const uploaded = mcpTools.upload_file.output.parse(result);
+      const [file] = await tx
+        .select({ id: storedFiles.id })
+        .from(storedFiles)
+        .where(
+          and(
+            eq(storedFiles.id, uploaded.file.fileId),
+            eq(storedFiles.organizationId, identity.organizationId),
+            eq(storedFiles.uploadedByActorEntityId, actor.id),
+          ),
+        );
+      if (!file) throw new AccessDeniedError();
+    }
     // These outputs show the record as it is now, not as it was created.
     if (tool === "create_crm_from_message") {
       const previous = mcpTools.create_crm_from_message.output.parse(result);

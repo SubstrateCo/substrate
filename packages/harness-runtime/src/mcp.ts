@@ -7,7 +7,7 @@ import {
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
 
-import { saveDownload, type SavedDownload } from "./files.ts";
+import { readSessionFile, saveDownload, type SavedDownload } from "./files.ts";
 import { offloadOutput } from "./offload.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -161,6 +161,11 @@ async function callTool<Binding>(
       agentId,
       sessionId,
       binding: turn.binding,
+      readFile: (path, maxBytes) => {
+        if (!live() || lease.context !== turn)
+          throw new Error("The file read belongs to an inactive turn.");
+        return readSessionFile(folder, path, maxBytes);
+      },
     });
     if (!live()) throw new Error("Credential revoked or expired");
     if (!result.success)

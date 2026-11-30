@@ -324,6 +324,7 @@ export function createTurnExecutor(
           threadId: message.threadId,
           messageId: message.id,
           body: message.body,
+          attachments: message.attachments,
         })),
       );
       sources.messages.push(...snapshot.messages);

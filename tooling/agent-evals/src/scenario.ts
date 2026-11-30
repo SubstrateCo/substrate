@@ -55,7 +55,7 @@ export const writes = (record: RunRecord) =>
     .filter(
       (call) =>
         call.ok &&
-        /^(create|update|move|delete|archive|restore|share|revoke|add|remove|attach|detach|transition|publish|set|change|assign)_/.test(
+        /^(create|update|move|delete|archive|restore|share|revoke|add|remove|attach|detach|transition|publish|set|change|assign|upload)_/.test(
           call.tool,
         ),
     );

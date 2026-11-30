@@ -2,7 +2,7 @@ import { findDevice, registerDevice } from "../../core/devices/repository";
 import { commit } from "../../core/effects";
 import { AccessDeniedError } from "../../errors";
 import { createRepositories } from "../../repositories";
-import { user, userAgents } from "../../schema";
+import { storedFiles, user, userAgents } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
@@ -39,8 +39,57 @@ test("source pages join current human and agent names without per-message lookup
     name: "Scout renamed",
     kind: "agent",
   });
-  expect(queries.filter((query) => query.startsWith("select"))).toHaveLength(1);
+  expect(queries.filter((query) => query.startsWith("select"))).toHaveLength(2);
   expect(queries.join("\n")).not.toMatch(/dn_user|dn_agent/);
+});
+
+test("source attachments are returned only with readable live messages", async () => {
+  const { agent, alice, bob, dm } = await agentWorkFixture(f);
+  const [visible, hidden] = await f.db
+    .insert(storedFiles)
+    .values(
+      ["alice", "bob"].map((uploadedBy) => ({
+        id: crypto.randomUUID(),
+        organizationId: f.orgA,
+        uploadedBy,
+        purpose: "file" as const,
+        filename: `${uploadedBy}.txt`,
+        contentType: "text/plain",
+        size: 6,
+        objectKey: crypto.randomUUID(),
+        sha256: "a".repeat(64),
+      })),
+    )
+    .returning();
+  const sent = await alice.sendMessage(dm.id, "", undefined, undefined, [visible!.id]);
+  const privateChannel = await bob.createConversation({
+    kind: "channel",
+    name: "private",
+    private: true,
+  });
+  const secret = await bob.sendMessage(privateChannel.id, "", undefined, undefined, [hidden!.id]);
+  const device = await createRepositories(f.db).forDeviceSession(agent.identity);
+  const page = (await device.agentWork.loadSources([sent.id, secret.id])).result;
+  expect(page.messages.map((message) => message.attachments)).toEqual([
+    [
+      {
+        file: {
+          type: "message_attachment",
+          messageId: sent.id,
+          attachmentId: sent.attachments[0]!.id,
+        },
+        filename: "alice.txt",
+        contentType: "text/plain",
+        size: 6,
+      },
+    ],
+  ]);
+  expect(page.inaccessible).toEqual([secret.id]);
+  await alice.deleteMessage(sent.id);
+  expect((await device.agentWork.loadSources([sent.id])).result).toEqual({
+    messages: [],
+    inaccessible: [sent.id],
+  });
 });
 
 test("native polling resolves membership and registration once at its factory boundary", async () => {

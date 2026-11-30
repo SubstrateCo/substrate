@@ -97,7 +97,7 @@ export function renderEnvelope(turn: EnvelopeTurn) {
         ["conversation", item.conversationId],
         ["thread", item.threadId],
         ["message", item.messageId],
-      ])}>${fence(item.body)}</item>`,
+      ])}>${fence(item.body)}${item.attachments?.length ? `\n<attachments>${fence(JSON.stringify(item.attachments))}</attachments>` : ""}</item>`,
     );
   if (turn.kind === "interactive" && turn.items.some((item) => item.source === "owner_message"))
     parts.push(`<reminder>${replyReminder}</reminder>`);
@@ -195,6 +195,7 @@ export function envelopeItems(
             threadId: message.threadId,
             messageId: id,
             body: message.body,
+            attachments: message.attachments,
           },
         ]
       : [];
@@ -231,6 +232,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       threadId: message.threadId,
       messageId: ref.messageId,
       body: message.body,
+      attachments: message.attachments,
     };
   },
   decision: (item) => {

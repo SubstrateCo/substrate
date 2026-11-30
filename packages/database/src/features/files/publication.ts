@@ -5,7 +5,7 @@ import type { Authorized, RepositoryContext } from "../../core/repository-contex
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import type { Conversation } from "../messaging/access";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 
 export async function publishFiles(
   ctx: RepositoryContext,
@@ -33,7 +33,10 @@ export async function publishFiles(
         inArray(storedFiles.id, ids),
         eq(storedFiles.organizationId, ctx.scope.organizationId),
         eq(storedFiles.purpose, "file"),
-        eq(storedFiles.uploadedBy, uploader),
+        or(
+          and(eq(storedFiles.uploadedBy, uploader), isNull(storedFiles.uploadedByActorEntityId)),
+          eq(storedFiles.uploadedByActorEntityId, ctx.scope.actorEntityId),
+        ),
         isNull(storedFiles.publishedAt),
       ),
     )

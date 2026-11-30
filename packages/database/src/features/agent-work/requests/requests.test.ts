@@ -199,6 +199,7 @@ test("approving a proposal runs the exact call once, even when approved twice at
       threadId: null,
       questionId: null,
       createdAt: posted[0]!.createdAt.toISOString(),
+      attachments: [],
     },
   });
   expect(await wakesFor(proposalId)).toEqual([{ source: "approval_result", sessionKey: turn.key }]);

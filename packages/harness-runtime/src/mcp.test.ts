@@ -1,4 +1,4 @@
-import type { ToolCallResult } from "@substrate/contracts/harness-runtime";
+import type { ToolCall, ToolCallResult } from "@substrate/contracts/harness-runtime";
 
 import { createStartupMcp, type McpLeaseOptions } from "./mcp.ts";
 import {
@@ -11,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -121,6 +121,7 @@ test("calls carry lease identity and the bound turn; calls outside a turn are re
     ).toEqual({ items: [], nextCursor: null });
     expect(mcp.calls).toEqual([
       {
+        readFile: expect.any(Function),
         tool: "list_projects",
         input: { limit: 25 },
         organizationId: "org-a",
@@ -246,6 +247,28 @@ test("a download writes the bytes inside the folder and returns only the path", 
     expect(result.structuredContent).toEqual({ ...metadata, path });
     expect(text(result)).not.toContain(bytes.toString("base64"));
     expect(await readFile(join(folder, path))).toEqual(bytes);
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("the provider can read files only from the active lease folder", async () => {
+  await writeFile(join(folder, "report.txt"), "report");
+  let read: ToolCall<TestBinding>["readFile"];
+  const mcp = await connected(async (call) => {
+    read = call.readFile;
+    const file = await read!("report.txt", 6);
+    return {
+      success: true,
+      data: { filename: file.filename, text: new TextDecoder().decode(file.bytes) },
+    };
+  });
+  try {
+    mcp.lease.bind(turn);
+    const result = await mcp.client.callTool({ name: "read_file", arguments: { file: "report" } });
+    expect(result.structuredContent).toEqual({ filename: "report.txt", text: "report" });
+    mcp.lease.unbind();
+    expect(() => read!("report.txt", 6)).toThrow("inactive turn");
   } finally {
     await mcp.close();
   }

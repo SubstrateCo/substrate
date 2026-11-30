@@ -106,6 +106,28 @@ export function createAttachmentRepository(context: RepositoryContext) {
           ctx.effects.hint(hint);
       });
     },
+    /** The caller resolved and authorized this existing attachment in the same transaction. */
+    addResolvedFile(entityId: string, fileId: string, reused: boolean) {
+      return context.transaction(async (ctx) => {
+        const { access, existing, next } = await editableRecord(ctx, entityId);
+        const attached = existing.find((file) => file.fileId === fileId);
+        if (attached) return { id: attached.id, changed: false };
+        if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
+        if (!reused) await publishFiles(ctx, access, [fileId]);
+        const [row] = await attach(ctx, entityId, [fileId], next);
+        if (!row) {
+          const [winner] = await ctx.db
+            .select({ id: entityAttachments.id })
+            .from(entityAttachments)
+            .where(and(ofRecord(entityId), eq(entityAttachments.fileId, fileId)));
+          if (!winner) throw new AccessDeniedError();
+          return { id: winner.id, changed: false };
+        }
+        for (const hint of recordChangeHints(scope.organizationId, access.entity))
+          ctx.effects.hint(hint);
+        return { id: row.id, changed: true };
+      });
+    },
     /**
      * Shares a file that is already attached to a message with a record's readers. The caller
      * must be able to edit the record and read the message. The record references the same

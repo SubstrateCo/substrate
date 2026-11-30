@@ -3,6 +3,7 @@ import { calendarTools, calendarEventDetail } from "./calendar.ts";
 import { companyRecordDetail } from "./companies.ts";
 import { contactRecordDetail, interactionRecordDetail } from "./contacts.ts";
 import { crmRecordDetail } from "./crm.ts";
+import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail } from "./interfaces.ts";
 import { id, requestId, timestamp } from "./shared.ts";
 import { tableRecordDetail, tableRowDetail } from "./tables.ts";
@@ -26,6 +27,7 @@ export type RecordDetail<Type extends keyof typeof recordDetails> = z.output<
   (typeof recordDetails)[Type]
 >;
 const header = {
+  attachments: fileRefsOmittedByOlderServers,
   recordId: id,
   title: z.string(),
   archived: z.boolean(),

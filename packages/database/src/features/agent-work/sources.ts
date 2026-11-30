@@ -5,6 +5,7 @@ import { joinActorAccount, joinedActorName } from "../../core/actors/joined-prof
 import { actors } from "../../core/actors/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { type ResolvedDeviceIdentity } from "../../core/session/device";
+import { messageAttachmentMetadata } from "../files/metadata";
 import { visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
@@ -47,6 +48,7 @@ export async function loadSourcesForDevice(
       )
     : [];
   const found = new Set(rows.map((row) => row.id));
+  const attachments = await messageAttachmentMetadata(tx, [...found]);
   return {
     messages: rows
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
@@ -54,6 +56,14 @@ export async function loadSourcesForDevice(
         ...row,
         author: { actorId, name, kind },
         createdAt: createdAt.toISOString(),
+        attachments: attachments
+          .filter((file) => file.messageId === row.id)
+          .map((file) => ({
+            file: { type: "message_attachment" as const, messageId: row.id, attachmentId: file.id },
+            filename: file.filename,
+            contentType: file.contentType,
+            size: file.size,
+          })),
       })),
     inaccessible: ids.filter((id) => !found.has(id)),
   };

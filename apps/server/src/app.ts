@@ -50,7 +50,12 @@ export function createApp({ auth, services, scopes, trustedOrigins, realtime }: 
     .use(
       "/api/*",
       except(
-        ["/api/v1/files/pictures/:purpose", "/api/mobile/files/pictures/:purpose"],
+        [
+          "/api/v1/files/pictures/:purpose",
+          "/api/mobile/files/pictures/:purpose",
+          "/api/v1/mcp/call",
+          "/api/mobile/mcp/call",
+        ],
         bodyLimit({
           maxSize: 1024 * 1024,
           onError: (c) =>

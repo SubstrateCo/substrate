@@ -5,8 +5,29 @@ import { ensureUserAgentActor } from "../../core/actors/provisioning";
 import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
+import { workspaceContext } from "../../core/session/workspace";
+import { ValidationError } from "../../errors";
 import type { FileContentReader } from "./files";
 import { executeAgentToolInTransaction, parseAgentToolInput } from "./tool-execution";
+import { requireLiveTurn, requireTurnPlaces } from "./turn";
+import { writeGate } from "./write-gate";
+
+/** Authorize before object storage I/O. Execution rechecks the lease before publishing metadata. */
+export async function authorizeAgentFileUpload(
+  db: DatabaseExecutor,
+  owner: SessionIdentity & { userAgentId: string; installationId?: string },
+  turn: TurnContext,
+) {
+  const actor = await ensureUserAgentActor(db, owner);
+  const identity = { ...owner, actorEntityId: actor.entityId };
+  await db.transaction(async (tx) => {
+    await workspaceContext(tx, identity);
+    const live = await requireLiveTurn(tx, identity, turn, owner.installationId);
+    const blocked = writeGate(live, "upload_file");
+    if (blocked) throw new ValidationError(blocked);
+    await requireTurnPlaces(tx, identity, live);
+  });
+}
 
 type CallerIdentity = SessionIdentity & { actorEntityId: string; installationId?: string };
 

@@ -1,3 +1,4 @@
+import { attachmentRef } from "../files/attachments.ts";
 import { agentRequestResponse } from "../harness-runtime/requests.ts";
 import { storedConversationKind } from "../messaging/input.ts";
 import { proposalOutcome } from "./proposals.ts";
@@ -82,6 +83,7 @@ const ref = z.string().min(1);
 
 /** A message body for the home desktop, returned only while the owner can see the message. */
 export const agentSourceMessage = z.object({
+  attachments: z.array(attachmentRef).optional(),
   id: ref,
   conversationId: ref,
   threadId: ref.nullable(),

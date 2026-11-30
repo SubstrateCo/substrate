@@ -114,6 +114,7 @@ test("an agent that advertises MCP-over-ACP gets the lease's tools over mcp/mess
   expect(toolCall.parse(called).result.structuredContent).toEqual({ items: [], nextCursor: null });
   expect(calls).toEqual([
     {
+      readFile: expect.any(Function),
       tool: "list_projects",
       input: { limit: 25 },
       organizationId: "org-a",

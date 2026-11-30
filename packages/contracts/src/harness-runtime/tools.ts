@@ -42,6 +42,8 @@ export type ToolOutputPolicy = "offload" | "inline";
 
 /** One tool call on a session's lease, during a bound turn. */
 export interface ToolCall<Binding> {
+  /** Reads one bounded regular file from this session's folder; never follows symlinks. */
+  readFile?: (path: string, maxBytes: number) => Promise<{ filename: string; bytes: Uint8Array }>;
   tool: string;
   /** The output of the tool's input schema. */
   input: JsonObject;

@@ -1,6 +1,8 @@
+import type { attachmentRef } from "../files/attachments.ts";
 import type { TurnKind } from "../harness-runtime/runtime.ts";
 import type { InboxSource } from "./turns.ts";
 import type { AgentSessionKind } from "./wakes.ts";
+import type { z } from "zod";
 
 /** system marks items the runtime wrote, such as routine ticks and resume notes. */
 export type EnvelopeAuthorKind = "owner" | "member" | "agent" | "system";
@@ -16,6 +18,7 @@ export interface EnvelopeItem {
   /** The workspace message the item shows, for tools that take a message ID. */
   messageId: string | null;
   body: string;
+  attachments?: z.output<typeof attachmentRef>[];
 }
 
 /** What a recovery item tells the agent about the interrupted attempt. */

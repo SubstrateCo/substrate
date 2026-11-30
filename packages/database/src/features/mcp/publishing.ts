@@ -7,6 +7,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { messageReferences } from "../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { createAsyncRequest } from "../agent-work/requests/async-requests";
+import { messageFiles } from "./files";
 import { replyTarget, type ServerTurn } from "./turn";
 import { agentWrites } from "./writes";
 
@@ -33,6 +34,12 @@ export function publishingTools(
     async reply(input: McpInput<"reply">): Promise<McpOutput<"reply">> {
       if (input.ask && turn.kind === "unattended")
         throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
+      if (input.attachments?.length && turn.kind === "unattended")
+        throw new ValidationError(
+          "Background work cannot share attachments. Reply without attachments.",
+        );
+      if (!input.body.trim() && !input.attachments?.length)
+        throw new ValidationError("Set body or include at least one attachment.");
       const target = replyTarget(turn, input.to);
       let message;
       try {
@@ -42,6 +49,7 @@ export function publishingTools(
           body: input.body,
           requestId: input.requestId,
           originTurnId: turn.turnId,
+          attachmentSources: input.attachments,
         });
       } catch (error) {
         if (error instanceof AccessDeniedError && !input.to && messageReferences(input.body).length)
@@ -66,6 +74,7 @@ export function publishingTools(
         threadId: message.threadId,
         questionId,
         createdAt: message.createdAt.toISOString(),
+        attachments: (await messageFiles(ctx.db, [message.id])).get(message.id) ?? [],
       };
     },
   };

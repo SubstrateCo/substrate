@@ -2,6 +2,25 @@ import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const MAX_ATTACHMENTS = 10;
+export const attachmentLocator = z.discriminatedUnion("type", [
+  z
+    .object({ type: z.literal("message_attachment"), messageId: z.uuid(), attachmentId: z.uuid() })
+    .strict(),
+  z
+    .object({ type: z.literal("record_attachment"), recordId: z.uuid(), attachmentId: z.uuid() })
+    .strict(),
+]);
+export const uploadedFileLocator = z
+  .object({ type: z.literal("uploaded_file"), fileId: z.uuid() })
+  .strict();
+export const fileSource = z.union([attachmentLocator, uploadedFileLocator]);
+export type FileSource = z.output<typeof fileSource>;
+export const attachmentRef = z.object({
+  file: attachmentLocator,
+  filename: z.string(),
+  contentType: z.string(),
+  size: z.number().int(),
+});
 export const attachmentFileIds = z
   .array(z.uuid())
   .max(MAX_ATTACHMENTS)

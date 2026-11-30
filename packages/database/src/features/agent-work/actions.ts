@@ -1,4 +1,5 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { FileSource } from "@substrate/contracts/files/attachments";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
@@ -71,6 +72,7 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         body: string;
         requestId: string;
         originTurnId: string;
+        attachmentSources?: FileSource[];
       },
     ) {
       return sendMessageAs(ctx, identity, { actor: agent, authorName: agent.name }, message);

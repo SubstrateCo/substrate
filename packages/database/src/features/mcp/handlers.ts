@@ -8,7 +8,6 @@ import { activityPage, listActivity } from "../activity/activity";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { attachReference, detachReference } from "../context/service";
-import { createAttachmentRepository } from "../files/repository";
 import { ensureDiscussion } from "../messaging/discussions";
 import { moveMessages } from "../messaging/messages/message-moves";
 import { taskRepository } from "../tasks/repository";
@@ -18,7 +17,7 @@ import { mcpCompanyTools } from "./companies";
 import { mcpContactTools } from "./contacts";
 import { mcpContextQueries } from "./context";
 import { mcpCrmTools } from "./crm";
-import { mcpFileQueries, type FileContentReader } from "./files";
+import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { mcpInterfaceTools } from "./interfaces";
 import { listLinkedMessages } from "./links";
 import { mcpMessagingQueries } from "./messaging";
@@ -66,7 +65,7 @@ export function serverToolHandlers(
 ): ToolHandlers {
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const tasks = taskRepository(ctx);
-  const files = mcpFileQueries(ctx, identity, reader);
+  const files = mcpFileTools(ctx, identity, reader);
   const writes = agentWrites(ctx, identity, agent);
   const context = mcpContextQueries(ctx, identity);
   const queries = mcpTaskQueries(ctx, identity);
@@ -100,6 +99,7 @@ export function serverToolHandlers(
       body: input.body,
       requestId: run.id,
       originTurnId: run.turnId,
+      attachmentSources: input.attachments,
     });
     return {
       messageId: message.id,
@@ -107,9 +107,14 @@ export function serverToolHandlers(
       threadId: message.threadId,
       questionId: null,
       createdAt: message.createdAt.toISOString(),
+      attachments: (await messageFiles(ctx.db, [message.id])).get(message.id) ?? [],
     };
   }
   return {
+    upload_file: (value) => {
+      if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
+      return files.upload(value);
+    },
     get_record: (value) => records.get(value),
     list_related: (value) => records.related(value),
     link_records: (value) => records.link(value),
@@ -178,19 +183,7 @@ export function serverToolHandlers(
     list_files: (value) => files.list(value),
     read_file: (value) => files.read(value),
     download_file: (value) => files.download(value),
-    async attach_file(value) {
-      const { id, changed } = await createAttachmentRepository(ctx).addFromMessage({
-        entityId: value.recordId,
-        messageId: value.file.messageId,
-        attachmentId: value.file.attachmentId,
-      });
-      const { ref } = await files.resolve({
-        type: "record_attachment",
-        recordId: value.recordId,
-        attachmentId: id,
-      });
-      return { ...ref, changed };
-    },
+    attach_file: (value) => files.attach(value),
     create_task: (value) => writes.createTask(value),
     update_task: (value) => writes.updateTask(value),
     move_task: (value) => writes.moveTask(value),

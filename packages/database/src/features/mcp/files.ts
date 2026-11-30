@@ -10,6 +10,7 @@ import { containsText } from "../../core/search/matching";
 import type { SessionIdentity } from "../../core/session/identity";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { resolveAgentAttachments } from "../files/agent-attachments";
 import { messageAttachmentMetadata, recordAttachmentMetadata } from "../files/metadata";
 import { createAttachmentRepository } from "../files/repository";
 import { entityAttachments, messageAttachments } from "../files/schema";
@@ -29,6 +30,15 @@ type Locator = FileRef["file"];
  * also returns null for an image it cannot decode.
  */
 export interface FileContentReader {
+  /** Bytes prepared by the server outside the transaction for this upload call only. */
+  upload?: {
+    id: string;
+    filename: string;
+    contentType: string;
+    size: number;
+    objectKey: string;
+    sha256: string;
+  };
   /** A decoded and re-encoded WebP preview. Never the untrusted source bytes. */
   preview(objectKey: string): Promise<Uint8Array | null>;
   bytes(objectKey: string): Promise<Uint8Array | null>;
@@ -90,7 +100,7 @@ function base64(bytes: Uint8Array) {
 
 const missing = "The file's content is missing from storage. Tell your owner.";
 
-export function mcpFileQueries(
+export function mcpFileTools(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   reader?: FileContentReader,
@@ -128,9 +138,51 @@ export function mcpFileQueries(
   }
 
   return {
-    resolve,
+    async attach(input: McpInput<"attach_file">): Promise<McpOutput<"attach_file">> {
+      const resolved = await resolveAgentAttachments(ctx, identity, [input.file]);
+      const { id, changed } = await createAttachmentRepository(ctx).addResolvedFile(
+        input.recordId,
+        resolved.fileIds[0]!,
+        resolved.reusedFileIds.length > 0,
+      );
+      const { ref } = await resolve({
+        type: "record_attachment",
+        recordId: input.recordId,
+        attachmentId: id,
+      });
+      return { ...ref, changed };
+    },
+
+    async upload(input: McpInput<"upload_file">): Promise<McpOutput<"upload_file">> {
+      const file = requireReader().upload;
+      if (!file) throw new ValidationError("File upload is not available in this call.");
+      if (file.filename !== input.filename || file.contentType !== input.contentType)
+        throw new AccessDeniedError();
+      await db.insert(storedFiles).values({
+        ...file,
+        organizationId: scope.organizationId,
+        uploadedByActorEntityId: scope.actorEntityId,
+        purpose: "file",
+      });
+      return {
+        file: { type: "uploaded_file", fileId: file.id },
+        filename: file.filename,
+        contentType: file.contentType,
+        size: file.size,
+      };
+    },
 
     async list(input: McpInput<"list_files">): Promise<McpOutput<"list_files">> {
+      if (input.recordId && input.conversationId)
+        throw new ValidationError("Filter by recordId or conversationId, not both.");
+      if (
+        (input.recordId && input.attachedTo === "message") ||
+        (input.conversationId && input.attachedTo === "record")
+      )
+        throw new ValidationError(
+          "attachedTo conflicts with the destination filter. Leave attachedTo out.",
+        );
+      if (input.recordId) await ctx.requireAccess(input.recordId, "view");
       const p = newestFirstPagination(scope, "list_files", input);
       const filters = (): SQL | undefined =>
         and(
@@ -145,7 +197,7 @@ export function mcpFileQueries(
         size: storedFiles.size,
       };
       const branches: Promise<(FileRef & { id: string; at: Date | string })[]>[] = [];
-      if (input.attachedTo !== "record") {
+      if (input.attachedTo !== "record" && !input.recordId) {
         const at = newest(messageAttachments.createdAt);
         branches.push(
           db
@@ -171,6 +223,9 @@ export function mcpFileQueries(
             .where(
               and(
                 visibleConversations(db, identity),
+                input.conversationId
+                  ? eq(messageAttachments.conversationId, input.conversationId)
+                  : undefined,
                 filters(),
                 olderThan(p, at, messageAttachments.id),
               ),
@@ -190,7 +245,7 @@ export function mcpFileQueries(
             ),
         );
       }
-      if (input.attachedTo !== "message") {
+      if (input.attachedTo !== "message" && !input.conversationId) {
         const at = newest(entityAttachments.createdAt);
         branches.push(
           db
@@ -206,6 +261,7 @@ export function mcpFileQueries(
               and(
                 eq(entityAttachments.organizationId, scope.organizationId),
                 ctx.readable(entityAttachments.entityId),
+                input.recordId ? eq(entityAttachments.entityId, input.recordId) : undefined,
                 filters(),
                 olderThan(p, at, entityAttachments.id),
               ),

@@ -1,4 +1,10 @@
-import { MAX_ATTACHMENTS } from "../../files/attachments.ts";
+import {
+  MAX_ATTACHMENTS,
+  attachmentLocator,
+  fileSource,
+  uploadedFileLocator,
+} from "../../files/attachments.ts";
+import { MAX_FILE_BYTES, createUploadInput } from "../../files/input.ts";
 import { attachmentTypes } from "../../records/registry.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
@@ -10,12 +16,9 @@ export const fileTextPage = 20_000;
  * Where a file is attached. A file ID alone grants nothing: every read checks access to the
  * message or record the file is attached to.
  */
-const fileLocator = z
-  .discriminatedUnion("type", [
-    z.object({ type: z.literal("message_attachment"), messageId: id, attachmentId: id }).strict(),
-    z.object({ type: z.literal("record_attachment"), recordId: id, attachmentId: id }).strict(),
-  ])
-  .describe("Where the file is attached. Copy it from a file in a tool result.");
+const fileLocator = attachmentLocator.describe(
+  "Where the file is attached. Copy it from a file in a tool result.",
+);
 
 const fileRef = z.object({
   file: fileLocator,
@@ -27,6 +30,31 @@ const fileRefs = z
   .array(fileRef)
   .describe("Attached files. Open one with read_file, or save it with download_file.");
 export const fileRefsOmittedByOlderServers = fileRefs.default([]);
+export const uploadFilePathInput = z
+  .object({
+    requestId,
+    path: z
+      .string()
+      .min(1)
+      .max(4096)
+      .describe(
+        "A regular file inside your working folder. Symlinks and paths outside it are refused.",
+      ),
+    contentType: createUploadInput.shape.contentType,
+  })
+  .strict();
+const uploadFileBytesInput = z
+  .object({
+    requestId,
+    filename: createUploadInput.shape.filename,
+    contentType: createUploadInput.shape.contentType,
+    data: z
+      .string()
+      .min(4)
+      .max(4 * Math.ceil(MAX_FILE_BYTES / 3))
+      .regex(/^[A-Za-z0-9+/]*={0,2}$/),
+  })
+  .strict();
 
 const imageContent = z.object({
   kind: z.literal("image"),
@@ -57,6 +85,17 @@ const mediaType = z
   .describe('A media type or its start, such as "image/" or "application/pdf".');
 
 export const fileTools = {
+  upload_file: {
+    title: "Upload file",
+    description:
+      "Upload a generated file from your working folder (up to 5 MiB). It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message. Interactive turns only.",
+    agentOnly: true,
+    liveTurnOnly: true,
+    readOnly: false,
+    idempotent: true,
+    input: uploadFileBytesInput,
+    output: fileRef.omit({ file: true }).extend({ file: uploadedFileLocator }),
+  },
   list_files: {
     title: "List files",
     description:
@@ -66,6 +105,8 @@ export const fileTools = {
       .object({
         query: z.string().trim().min(1).max(200).optional().describe("Words in the filename."),
         mediaType: mediaType.optional(),
+        recordId: id.optional().describe("Only attachments on this record."),
+        conversationId: id.optional().describe("Only message attachments in this conversation."),
         attachedTo: z
           .enum(["message", "record"])
           .optional()
@@ -105,9 +146,10 @@ export const fileTools = {
     targets: [
       { field: "recordId", access: "edit", type: attachmentTypes },
       { field: "file.messageId", access: "message" },
+      { field: "file.recordId", access: "view", type: attachmentTypes },
     ],
     title: "Attach file",
-    description: `Attach a file from a message to a record, such as a task, contact, deal or table row. Everyone who can open the record can then open the file, also people who cannot open the message. Use it only when your owner asks you to share the file with the record. A record keeps up to ${MAX_ATTACHMENTS} files. Needs edit access to the record and access to the message. Interactive turns only. Returns the record's attachment; repeating the call changes nothing.`,
+    description: `Attach an uploaded file or a readable message or record attachment to a record. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Interactive turns only. Repeating the call changes nothing.`,
     readOnly: false,
     idempotent: true,
     liveTurnOnly: true,
@@ -115,7 +157,9 @@ export const fileTools = {
       .object({
         requestId,
         recordId: id,
-        file: fileLocator.options[0].describe("A message attachment."),
+        file: fileSource.describe(
+          "Copy the file locator from an attachment or upload_file result.",
+        ),
       })
       .strict(),
     output: fileRef.extend({ changed: z.boolean() }),

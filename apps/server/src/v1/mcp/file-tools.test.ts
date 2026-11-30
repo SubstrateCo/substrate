@@ -250,3 +250,133 @@ test("attach_file shares a readable message file once, only in interactive turns
     1,
   );
 });
+
+test("reply can share an accessible attachment and replay without posting twice", async () => {
+  const { alice, call, stored } = await tools();
+  const channel = await alice.createConversation({ kind: "channel", name: "reports" });
+  const text = await stored("report.txt", "text/plain", new TextEncoder().encode("report"));
+  const original = await alice.sendMessage(channel.id, "Report", undefined, undefined, [text.id]);
+  const input = {
+    requestId: crypto.randomUUID(),
+    body: "",
+    attachments: [
+      {
+        type: "message_attachment",
+        messageId: original.id,
+        attachmentId: original.attachments[0]!.id,
+      },
+    ],
+  };
+  const first = await call("reply", input);
+  const replay = await call("reply", input);
+  expect(replay).toEqual(first);
+  const posted = await call("read_thread", { messageId: first.messageId });
+  expect(posted.root.attachments.map((file) => file.filename)).toEqual(["report.txt"]);
+  expect(
+    (await call("read_file", { file: posted.root.attachments[0]!.file })).content,
+  ).toMatchObject({
+    kind: "text",
+    text: "report",
+  });
+});
+
+test("record attachments can be reused on records and replies without copying bytes", async () => {
+  const { alice, call, stored, project } = await tools();
+  const channel = await alice.createConversation({ kind: "channel", name: "files" });
+  const text = await stored("report.txt", "text/plain", new TextEncoder().encode("report"));
+  const message = await alice.sendMessage(channel.id, "Report", undefined, undefined, [text.id]);
+  const { id: projectId } = await project();
+  const first = await call("create_task", {
+    requestId: crypto.randomUUID(),
+    projectId,
+    title: "First",
+  });
+  const second = await call("create_task", {
+    requestId: crypto.randomUUID(),
+    projectId,
+    title: "Second",
+  });
+  const original = {
+    type: "message_attachment",
+    messageId: message.id,
+    attachmentId: message.attachments[0]!.id,
+  };
+  const source = await call("attach_file", {
+    requestId: crypto.randomUUID(),
+    recordId: first.id,
+    file: original,
+  });
+  const attached = await call("attach_file", {
+    requestId: crypto.randomUUID(),
+    recordId: second.id,
+    file: source.file,
+  });
+  expect(
+    (await call("get_record", { recordId: second.id })).attachments.map((file) => file.file),
+  ).toEqual([attached.file]);
+  const sent = await call("reply", {
+    requestId: crypto.randomUUID(),
+    body: "",
+    attachments: [source.file],
+  });
+  expect((await call("read_file", { file: sent.attachments[0]!.file })).content).toMatchObject({
+    kind: "text",
+    text: "report",
+  });
+  expect(await f.db.select().from(storedFiles)).toHaveLength(1);
+  expect(
+    await rejection(
+      call("reply", {
+        requestId: crypto.randomUUID(),
+        body: "Duplicates",
+        attachments: [source.file, original],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
+
+test("reply refuses private sources and files outside an accessible source record", async () => {
+  const { bob, call, stored, project } = await tools();
+  const channel = await bob.createConversation({ kind: "channel", name: "private", private: true });
+  const text = await stored("secret.txt", "text/plain", new TextEncoder().encode("secret"), "bob");
+  const message = await bob.sendMessage(channel.id, "Private", undefined, undefined, [text.id]);
+  expect(
+    await rejection(
+      call("reply", {
+        requestId: crypto.randomUUID(),
+        body: "Share",
+        attachments: [
+          {
+            type: "message_attachment",
+            messageId: message.id,
+            attachmentId: message.attachments[0]!.id,
+          },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  const { id: projectId } = await project();
+  const task = await call("create_task", {
+    requestId: crypto.randomUUID(),
+    projectId,
+    title: "Empty",
+  });
+  expect(
+    await rejection(
+      call("reply", {
+        requestId: crypto.randomUUID(),
+        body: "Share",
+        attachments: [
+          {
+            type: "record_attachment",
+            recordId: task.id,
+            attachmentId: message.attachments[0]!.id,
+          },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(call("list_files", { recordId: task.id, conversationId: channel.id })),
+  ).toBeInstanceOf(ValidationError);
+});

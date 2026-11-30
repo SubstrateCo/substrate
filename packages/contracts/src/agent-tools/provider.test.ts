@@ -120,6 +120,31 @@ test("downloads and images leave the JSON path", async () => {
   });
 });
 
+test("upload_file reads a local path without exposing bytes in the model schema", async () => {
+  const file = { type: "uploaded_file", fileId: crypto.randomUUID() };
+  const uploaded = { file, filename: "report.txt", contentType: "text/plain", size: 6 };
+  const { tools, workspace } = provider({ success: true, data: uploaded });
+  const input = { requestId: crypto.randomUUID(), path: "report.txt", contentType: "text/plain" };
+  expect(tools.describe("upload_file")?.input.safeParse(input).success).toBe(true);
+  expect(tools.describe("upload_file")?.input.safeParse({ ...input, data: "secret" }).success).toBe(
+    false,
+  );
+  expect(
+    await tools.call({
+      ...scope,
+      tool: "upload_file",
+      input,
+      readFile: async () => ({ filename: "report.txt", bytes: new TextEncoder().encode("report") }),
+    }),
+  ).toEqual({ success: true, data: uploaded });
+  expect(workspace[0]?.input).toEqual({
+    requestId: input.requestId,
+    filename: "report.txt",
+    contentType: "text/plain",
+    data: Buffer.from("report").toString("base64"),
+  });
+});
+
 test("error hints tell the agent when to stop instead of retrying", () => {
   const { tools } = provider();
   expect(tools.errorHint("FORBIDDEN")).toContain("start a new run");

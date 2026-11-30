@@ -27,6 +27,7 @@ import {
 } from "@substrate/database";
 import {
   approvalPendingMessage,
+  authorizeAgentFileUpload,
   executeUserAgentTool,
   type FileContentReader,
 } from "@substrate/database/mcp";
@@ -38,6 +39,7 @@ import { acpRequestData } from "@substrate/harness-runtime/requests";
 import type { Scenario, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world.ts";
 import { and, eq, inArray } from "drizzle-orm";
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -175,7 +177,7 @@ export async function runScenario(
       const result = await work();
       const call: ToolCallRecord = {
         tool,
-        input,
+        input: tool === "upload_file" ? { ...input, data: "[file bytes omitted]" } : input,
         ok: result.success,
         bytes: JSON.stringify(result.success ? result.data : result.error).length,
         ms: Date.now() - started,
@@ -190,6 +192,30 @@ export async function runScenario(
     const workspace = (request: WorkspaceApiRequest) =>
       record_(request.tool, request.input, async () => {
         try {
+          let content = reader;
+          if (request.tool === "upload_file") {
+            const input = mcpTools.upload_file.input.parse(request.input);
+            await authorizeAgentFileUpload(
+              db,
+              { organizationId, userId, userAgentId: request.agentId, installationId },
+              request.turn,
+            );
+            const bytes = Buffer.from(input.data, "base64");
+            const id = crypto.randomUUID();
+            const objectKey = `eval-upload/${id}`;
+            seeded.files.set(objectKey, bytes);
+            content = {
+              ...reader,
+              upload: {
+                id,
+                objectKey,
+                filename: input.filename,
+                contentType: input.contentType,
+                size: bytes.length,
+                sha256: createHash("sha256").update(bytes).digest("hex"),
+              },
+            };
+          }
           const { result } = await executeUserAgentTool(
             db,
             { organizationId, userId, userAgentId: request.agentId, installationId },
@@ -197,7 +223,7 @@ export async function runScenario(
             request.tool as ServerToolName,
             request.input,
             request.turn,
-            reader,
+            content,
           );
           if ("pending" in result)
             return {
@@ -285,6 +311,7 @@ export async function runScenario(
             threadId: message.threadId,
             messageId: message.id,
             body: message.body,
+            attachments: message.attachments,
           })),
         );
       }

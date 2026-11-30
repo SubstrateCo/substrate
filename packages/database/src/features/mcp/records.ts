@@ -1,4 +1,5 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import { attachmentTypes } from "@substrate/contracts/records";
 
 import { displayTitleOf } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
@@ -12,6 +13,7 @@ import { mcpCalendarTools } from "./calendar";
 import { mcpCompanyTools } from "./companies";
 import { mcpContactTools } from "./contacts";
 import { mcpCrmTools } from "./crm";
+import { recordFiles } from "./files";
 import { iso } from "./formatting";
 import { mcpInterfaceTools } from "./interfaces";
 import { mcpTableTools } from "./tables";
@@ -70,6 +72,9 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         responsibleActorEntityId: entity.responsibleActorEntityId,
         createdByActorEntityId: entity.createdByActorEntityId,
         createdAt: iso(entity.createdAt),
+        attachments: attachmentTypes.some((type) => type === entity.entityType)
+          ? await recordFiles(ctx.db, ctx.scope.organizationId, recordId)
+          : [],
         detail,
       };
     },

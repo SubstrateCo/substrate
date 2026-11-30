@@ -1,6 +1,7 @@
 import { agentAsk } from "../../agent-work/requests.ts";
+import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
 import { storedConversationKind } from "../../messaging/input.ts";
-import { discussionTypes } from "../../records/registry.ts";
+import { attachmentTypes, discussionTypes } from "../../records/registry.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { messageRecord } from "./links.ts";
 import { author, excerpt, id, page, pageInput, requestId, timed, timestamp } from "./shared.ts";
@@ -27,6 +28,7 @@ export const replyResult = z.object({
   threadId: id.nullable(),
   questionId: id.nullable().describe("The question request, when you set ask."),
   createdAt: timestamp,
+  attachments: fileRefsOmittedByOlderServers,
 });
 
 export const messagingTools = {
@@ -136,6 +138,10 @@ export const messagingTools = {
     }),
   },
   reply: {
+    targets: [
+      { field: "attachments[].messageId", access: "message" },
+      { field: "attachments[].recordId", access: "view", type: attachmentTypes },
+    ],
     agentOnly: true,
     publishes: [
       { kind: "message", id: "messageId", conversationId: "conversationId", threadId: "threadId" },
@@ -143,7 +149,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner. By default it posts where the turn's work came from: top level in a direct message conversation, or in the turn's thread. Set ask to ask your owner one question; the answer arrives in a later turn, so end your turn after asking. Set to to post in another conversation you can access.",
+      "Publish your result to your owner. By default it posts where the turn's work came from: top level in a direct message conversation, or in the turn's thread. Include uploaded files or readable attachments in attachments only when your owner asks to share them with this audience; all readers of the destination can open them. Files are interactive-turn only. Set ask to ask your owner one question; end your turn after asking. Set to to post in another conversation you can access.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -152,10 +158,16 @@ export const messagingTools = {
         body: z
           .string()
           .trim()
-          .min(1)
           .max(20000)
           .describe(
             "Markdown. Mention any linkable record as @[<type>:<id>] using its exact record type and ID from tools. Mention a person as @[person:id]. Name a message by its conversation and author: a message without replies is not a thread and cannot be mentioned. A mention grants no access.",
+          ),
+        attachments: z
+          .array(fileSource)
+          .max(MAX_ATTACHMENTS)
+          .optional()
+          .describe(
+            "File locators from attachment results or upload_file. Text may be empty when attaching files.",
           ),
         ask: agentAsk.optional().describe("One question for your owner, shown under the reply."),
         to: z

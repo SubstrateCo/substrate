@@ -1,3 +1,5 @@
+import type { FileSource } from "@substrate/contracts/files/attachments";
+
 import { joinedActorAvatar } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
@@ -16,6 +18,7 @@ import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { routeMessage } from "../../agent-work/admission/router";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
+import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
 import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
@@ -169,12 +172,20 @@ export async function sendMessageAs(
     /** The agent turn that published this reply. Agents only. */
     originTurnId?: string;
     attachmentFileIds?: string[];
+    attachmentSources?: FileSource[];
   },
 ) {
   const { db: tx } = ctx;
   const { actor, authorName } = author;
   const { conversationId, body, threadId, requestId, originTurnId } = message;
-  const fileIds = message.attachmentFileIds ?? [];
+  if (message.attachmentSources && (actor.type !== "agent" || message.attachmentFileIds))
+    throw new ValidationError(
+      "Attachment sources are only for agent replies, without attachmentFileIds.",
+    );
+  const resolved = message.attachmentSources
+    ? await resolveAgentAttachments(ctx, scope, message.attachmentSources)
+    : null;
+  const fileIds = resolved?.fileIds ?? message.attachmentFileIds ?? [];
   if (originTurnId && actor.type !== "agent")
     throw new ValidationError("Only agent replies record a turn.");
   const conversation = await loadConversation(tx, scope, conversationId);
@@ -255,7 +266,12 @@ export async function sendMessageAs(
     if (!existing) throw new ConflictError("This request is being retried. Try again.");
     return replay(existing);
   }
-  await publishFiles(ctx, conversation, fileIds);
+  const reused = new Set(resolved?.reusedFileIds);
+  await publishFiles(
+    ctx,
+    conversation,
+    fileIds.filter((id) => !reused.has(id)),
+  );
   const attachments = await insertMessageAttachments(
     tx,
     {

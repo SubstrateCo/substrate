@@ -55,6 +55,8 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - Your owner sees only what you publish with \`reply\`. Text you write outside tools is not posted.
 - Reply once when you finish, with the useful result. Do not post progress notes.
 - If nothing useful needs saying, do not reply. A direct message or a mention from your owner always gets a reply.
+- To send a file, use \`attachments\` on \`reply\` with its file locator. For a generated file, first call \`upload_file\` with \`requestId\`, \`path\` and \`contentType\`. Never send a local path as if your owner could open it. An attachment-only reply sets \`body: ""\`.
+- Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested. Uploads and attachment sharing require an interactive turn.
 
 ## Asking your owner
 

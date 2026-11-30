@@ -3,6 +3,7 @@ import { notifications } from "@substrate/database/schema";
 
 import { calendarScenarios } from "./calendar-scenarios.ts";
 import { contactScenarios } from "./contact-scenarios.ts";
+import { fileScenarios } from "./file-scenarios.ts";
 import {
   agentMessages,
   appIsOff,
@@ -1550,6 +1551,7 @@ export const scenarios: Scenario[] = [
     },
   },
   ...interfaceScenarios,
+  ...fileScenarios,
   ...calendarScenarios,
   ...tableScenarios,
   ...contactScenarios,

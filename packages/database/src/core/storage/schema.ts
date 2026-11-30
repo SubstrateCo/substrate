@@ -1,9 +1,20 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
 
+import { actors } from "../actors/schema";
 import { user } from "../authentication/schema";
 import { organization } from "../organizations/schema";
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 const ownership = () => ({
   ownerUserId: text("owner_user_id").references(() => user.id, { onDelete: "cascade" }),
@@ -50,6 +61,7 @@ export const storedFiles = pgTable(
   {
     id: uuid("id").primaryKey(),
     ...ownership(),
+    uploadedByActorEntityId: uuid("uploaded_by_actor_entity_id"),
     uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
     purpose: text("purpose").$type<FilePurpose>().notNull(),
     filename: text("filename").notNull(),
@@ -61,6 +73,11 @@ export const storedFiles = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
+    foreignKey({
+      name: "stored_file_upload_actor_fk",
+      columns: [t.organizationId, t.uploadedByActorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }),
     check(
       "stored_file_owner",
       sql`(${t.purpose} = 'avatar' AND ${t.ownerUserId} IS NOT NULL AND ${t.organizationId} IS NULL AND ${t.uploadedBy} = ${t.ownerUserId}) OR (${t.purpose} IN ('organization-logo', 'file') AND ${t.organizationId} IS NOT NULL AND ${t.ownerUserId} IS NULL)`,

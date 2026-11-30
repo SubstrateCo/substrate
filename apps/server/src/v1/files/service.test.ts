@@ -40,7 +40,7 @@ function fixture() {
     getUpload: async () => ({ upload, completed }),
     addCandidate: async () => {},
     complete: async (_scope, _id, data) =>
-      (completed ??= { ...upload, ...data, publishedAt: null }),
+      (completed ??= { ...upload, ...data, uploadedByActorEntityId: null, publishedAt: null }),
     requirePictureAccess: async () => {},
     canReadPicture: async () => true,
     getReadable: async () => completed,

@@ -1,7 +1,9 @@
 import { approvalPendingCode } from "../agent-work/proposals.ts";
+import { MAX_FILE_BYTES } from "../files/input.ts";
 import { substrateMcpServerId } from "../harness-runtime/mcp-connections.ts";
 import type { ToolCallResult, ToolProvider } from "../harness-runtime/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
+import { uploadFilePathInput } from "./tools/files.ts";
 import {
   mcpTools,
   type LocalToolName,
@@ -98,7 +100,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       return {
         title: tool.title,
         description: tool.description,
-        input: tool.input,
+        input: name === "upload_file" ? uploadFilePathInput : tool.input,
         readOnly: tool.readOnly,
         destructive: tool.destructive ?? false,
         idempotent: tool.readOnly || (tool.idempotent ?? false),
@@ -109,9 +111,31 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       if (turn.turnId !== turnId) throw new Error("Turn context belongs to another turn.");
       return turn;
     },
-    async call({ tool, input, organizationId, agentId, sessionId, binding: turn }) {
+    async call({ tool, input, organizationId, agentId, sessionId, binding: turn, readFile }) {
       if (!isToolName(tool)) throw new Error("Unknown tool");
       let result: WorkspaceApiResult;
+      if (tool === "upload_file") {
+        try {
+          const upload = uploadFilePathInput.parse(input);
+          if (!readFile) throw new Error("Local file reading is unavailable.");
+          const file = await readFile(upload.path, MAX_FILE_BYTES);
+          input = mcpTools.upload_file.input.parse({
+            requestId: upload.requestId,
+            filename: file.filename,
+            contentType: upload.contentType,
+            data: Buffer.from(file.bytes).toString("base64"),
+          });
+        } catch {
+          return {
+            success: false,
+            error: {
+              code: "INVALID_INPUT",
+              message:
+                "Upload a nonempty regular file of at most 5 MiB inside your working folder. Symlinks and outside paths are not allowed.",
+            },
+          };
+        }
+      }
       if (isLocalTool(tool)) {
         if (!handlers.local) throw new Error("Local tools unavailable");
         result = await handlers.local({ tool, sessionId, organizationId, agentId, turn, input });
