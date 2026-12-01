@@ -4,6 +4,7 @@ import { createAgentWorkRoutes } from "./v1/agent-work/routes";
 import { createAgentsRoutes } from "./v1/agents/routes";
 import { createAttentionRoutes } from "./v1/attention/routes";
 import { createCalendarRoutes } from "./v1/calendar/routes";
+import { createConnectionRoutes } from "./v1/connections/routes";
 import { createContactsExportRoutes } from "./v1/contacts/export-routes";
 import { createContactsRoutes } from "./v1/contacts/routes";
 import { createContactInteractionsRoutes } from "./v1/context/interactions-routes";
@@ -60,6 +61,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/messaging", createMessagingRoutes(services.messaging, scopes))
     .route("/messaging", createReadRoutes(services.messagingRead, scopes))
     .route("/messaging/sharing", createSharingRoutes(services.sharing, scopes))
+    .route("/connections", createConnectionRoutes(services.connections, scopes))
     .route("/mcp", createMcpRoutes(services.mcp, scopes))
     .route("/context", createContextRoutes(services.context, scopes))
     .route("/agents", createAgentsRoutes(services.agents, scopes, services.skillCatalog))

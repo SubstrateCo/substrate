@@ -34,21 +34,25 @@ const copy = {
     title: "New channel",
     description: "A place for your team to talk about one topic.",
     submit: "Create channel",
+    placeholder: "Search workspace members and your agents",
   },
   dm: {
     title: "New direct message",
     description: "Message one person. Only the two of you can read it.",
     submit: "Start conversation",
+    placeholder: "Search by name or email",
   },
   agent_dm: {
     title: "New agent DM",
     description: "A private conversation between you and one of your agents.",
     submit: "Start conversation",
+    placeholder: "Search people, or type an email to invite",
   },
   group: {
     title: "New group message",
     description: "A private conversation with several people.",
     submit: "Start conversation",
+    placeholder: "Search people, or type an email to invite",
   },
 };
 
@@ -153,14 +157,11 @@ export function CreateConversationDialog({
                   id="conversation-recipients"
                   people={kind === "agent_dm" ? [] : people}
                   agents={agents}
+                  allowEmail={kind !== "channel"}
                   value={field.state.value}
                   max={isDirectConversation(kind) ? 1 : undefined}
                   limitText={limit}
-                  placeholder={
-                    kind === "dm"
-                      ? "Search by name or email"
-                      : "Search people, or type an email to invite"
-                  }
+                  placeholder={text.placeholder}
                   disabled={pending}
                   invalid={invalid}
                   describedBy={invalid ? "conversation-recipients-error" : undefined}

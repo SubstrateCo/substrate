@@ -15,6 +15,7 @@ import {
   DirectMessageCreateMenu,
 } from "@/components/messaging/conversations/conversation-create-menu";
 import { CreateConversationDialog } from "@/components/messaging/conversations/create-conversation-dialog";
+import { SharingInbox } from "@/components/messaging/sharing/sharing-inbox";
 import {
   MessagingWorkspace as MessagingWorkspaceView,
   WorkspaceLoading,
@@ -135,6 +136,7 @@ export function MessagingWorkspace({
   return (
     <MessagingWorkspaceView
       viewerId={userId}
+      invitations={<SharingInbox organizationId={organizationId} />}
       state={resource.status}
       conversations={sidebarConversations}
       selectedId={selected?.id}

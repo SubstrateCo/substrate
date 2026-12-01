@@ -4,6 +4,7 @@ import type { ResolvedWorkspace } from "../../../core/session/workspace";
 import { workspaceContext } from "../../../core/session/workspace";
 import { connectionOperations } from "./connections";
 import { invitationOperations } from "./invitations";
+import { organizationSharingOperations } from "./organization-connections";
 import { sharingQueries } from "./queries";
 
 export function createSharingRepository(
@@ -15,6 +16,7 @@ export function createSharingRepository(
     ...sharingQueries(db, scope, resolved),
     ...invitationOperations(db, scope),
     ...connectionOperations(db, scope),
+    ...organizationSharingOperations(db, scope),
   };
 }
 
@@ -28,5 +30,6 @@ export function createSharingService(db: DatabaseExecutor, scope: SessionIdentit
     inbox: () => run((queries) => queries.inbox()),
     ...invitationOperations(db, scope),
     ...connectionOperations(db, scope),
+    ...organizationSharingOperations(db, scope),
   };
 }

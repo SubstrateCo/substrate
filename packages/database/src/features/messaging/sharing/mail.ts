@@ -21,6 +21,7 @@ export async function claimSharingMail(db: DatabaseExecutor) {
       JOIN ${messagingConversations} ON ${messagingConversations.id} = ${messagingInvitations.conversationId}
       JOIN ${organization} ON ${organization.id} = ${messagingConversations.organizationId}
       WHERE ${messagingInvitations.status} = 'pending'
+        AND ${messagingInvitations.delivery} = 'email'
         AND ${messagingInvitations.deliveredAt} IS NULL
         AND ${messagingInvitations.deliveryAttempts} < 5
         AND ${messagingInvitations.nextDeliveryAt} <= now()

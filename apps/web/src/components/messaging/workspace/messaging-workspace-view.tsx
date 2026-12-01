@@ -31,6 +31,7 @@ export function MessagingWorkspace({
   error,
   onRetry,
   renderContent,
+  invitations,
 }: {
   conversations: Conversation[];
   viewerId: string;
@@ -52,6 +53,7 @@ export function MessagingWorkspace({
   error?: Error | null;
   onRetry: () => void;
   renderContent: (onCreate: (kind: StartableConversationKind) => void) => ReactNode;
+  invitations?: ReactNode;
 }) {
   const {
     value: creating,
@@ -69,6 +71,7 @@ export function MessagingWorkspace({
       >
         <ConversationSidebar
           state={state}
+          invitations={invitations}
           loading={loading}
           conversations={conversations}
           viewerId={viewerId}

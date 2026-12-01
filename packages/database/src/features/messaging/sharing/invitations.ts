@@ -7,6 +7,17 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { ensureHumanActor } from "../../../core/actors/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
+import {
+  claimConnection,
+  connectedOrganizations,
+  organizationPair,
+} from "../../../core/connections/access";
+import {
+  acceptConnectionInvitation,
+  declineConnectionInvitation,
+  readConnectionInvitation,
+} from "../../../core/connections/invitations";
+import { connectionInvitations, organizationConnections } from "../../../core/connections/schema";
 import { normalizeEmail } from "../../../core/contacts/email";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -116,6 +127,7 @@ export async function queueSharingInvitations(
         inviterId: scope.userId,
         email,
         ...target,
+        delivery: target.targetOrganizationId ? ("in-app" as const) : ("email" as const),
         expiresAt,
       })),
     )
@@ -129,11 +141,13 @@ export async function queueSharingInvitations(
   );
   const effects = effectsFor(db);
   for (const hint of await sharingInvitationsHints(db, invitations)) effects.hint(hint);
-  effects.mail("sharing");
+  if (!target.targetOrganizationId) effects.mail("sharing");
   return invitations;
 }
 
 export async function readSharingInvitation(db: DatabaseExecutor, userId: string, id: string) {
+  const connection = await readConnectionInvitation(db, userId, id);
+  if (connection) return connection;
   const [invitation] = await db
     .select()
     .from(messagingInvitations)
@@ -168,6 +182,11 @@ export async function readSharingInvitation(db: DatabaseExecutor, userId: string
 }
 
 export async function declineSharingInvitation(db: DatabaseExecutor, userId: string, id: string) {
+  const [connection] = await db
+    .select({ id: connectionInvitations.id })
+    .from(connectionInvitations)
+    .where(eq(connectionInvitations.id, id));
+  if (connection) return declineConnectionInvitation(db, userId, id);
   return db.transaction(async (tx) => {
     const [invite] = await tx
       .select()
@@ -226,6 +245,11 @@ export function invitationOperations(db: DatabaseExecutor, scope: SessionIdentit
     },
     async accept(id: string, shareHistory: boolean) {
       if (scope.actorEntityId) throw new AccessDeniedError();
+      const [connection] = await db
+        .select({ id: connectionInvitations.id })
+        .from(connectionInvitations)
+        .where(eq(connectionInvitations.id, id));
+      if (connection) return acceptConnectionInvitation(db, scope, id);
       return db.transaction(async (tx) => {
         const { admin } = await workspaceContext(tx, scope);
         const [lookup] = await tx
@@ -330,11 +354,27 @@ export function invitationOperations(db: DatabaseExecutor, scope: SessionIdentit
         );
         if (invite.senderOrganizationId !== invite.hostOrganizationId && !connectionActive)
           throw new AccessDeniedError();
-        if (!connectionActive)
+        if (!connectionActive) {
+          // Existing personal invitations retain their narrow boundary, not global approval.
+          await tx
+            .insert(organizationConnections)
+            .values({
+              ...organizationPair(conversation.organizationId, scope.organizationId),
+              approval: "limited",
+            })
+            .onConflictDoNothing();
+          const [boundary] = await tx
+            .select()
+            .from(organizationConnections)
+            .where(
+              connectedOrganizations(conversation.organizationId, scope.organizationId, false),
+            );
+          if (!boundary) throw new AccessDeniedError();
           await tx
             .insert(messagingConnections)
             .values({
               conversationId: conversation.id,
+              hostOrganizationId: conversation.organizationId,
               organizationId: scope.organizationId,
               approvedBy: scope.userId,
             })
@@ -342,6 +382,13 @@ export function invitationOperations(db: DatabaseExecutor, scope: SessionIdentit
               target: [messagingConnections.conversationId, messagingConnections.organizationId],
               set: { disconnectedAt: null, approvedBy: scope.userId, approvedAt: new Date() },
             });
+        }
+        await claimConnection(
+          tx,
+          conversation.organizationId,
+          scope.organizationId,
+          invite.delivery === "in-app" && invite.purpose === "organization",
+        );
         const actor = await ensureHumanActor(tx, {
           userId: originalId,
           organizationId: scope.organizationId,
@@ -417,6 +464,24 @@ export function invitationOperations(db: DatabaseExecutor, scope: SessionIdentit
           .where(eq(messagingInvitations.id, id));
         if (current?.status === "accepted")
           throw new ValidationError("This invitation was already accepted.");
+        if (invite.delivery === "in-app") {
+          await requireSharingManager(tx, scope, conversation);
+          if (!invite.targetOrganizationId) throw new AccessDeniedError();
+          await claimConnection(
+            tx,
+            conversation.organizationId,
+            invite.targetOrganizationId,
+            invite.purpose === "organization",
+          );
+          const [resent] = await tx
+            .update(messagingInvitations)
+            .set({ expiresAt: new Date(Date.now() + 7 * 86_400_000) })
+            .where(and(eq(messagingInvitations.id, id), eq(messagingInvitations.status, "pending")))
+            .returning();
+          if (!resent) throw new ValidationError("This invitation is no longer pending.");
+          for (const hint of await sharingInvitationHints(tx, resent)) effectsFor(tx).hint(hint);
+          return resent;
+        }
         const [invitation] = await queueSharingInvitations(tx, scope, conversation, {
           emails: [invite.email],
           shareHistory: true,

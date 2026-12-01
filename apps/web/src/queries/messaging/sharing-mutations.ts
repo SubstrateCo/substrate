@@ -9,11 +9,13 @@ import {
   removeSharing,
   resendSharing,
   revokeSharing,
+  shareOrganization,
 } from "@/api/messaging/sharing";
 import { organizationActivationOptions } from "@/queries/organizations/selection-mutations";
 
 type SharingAction =
   | { kind: "invite"; email: string }
+  | { kind: "share"; partnerOrganizationId: string }
   | { kind: "resend" | "revoke" | "disconnect" | "remove"; id: string };
 
 export function useSharingAction(organizationId: string, conversationId: string) {
@@ -22,6 +24,14 @@ export function useSharingAction(organizationId: string, conversationId: string)
     mutationFn: async (input: SharingAction) => {
       const base = { organizationId, conversationId };
       switch (input.kind) {
+        case "share":
+          return shareOrganization({
+            data: {
+              ...base,
+              partnerOrganizationId: input.partnerOrganizationId,
+              shareHistory: true,
+            },
+          });
         case "invite":
           return inviteSharing({ data: { ...base, email: input.email, shareHistory: true } });
         case "resend":
@@ -34,8 +44,7 @@ export function useSharingAction(organizationId: string, conversationId: string)
           return removeSharing({ data: { ...base, actorId: input.id } });
       }
     },
-    onSuccess: (_, input) => {
-      if (input.kind !== "remove") return;
+    onSuccess: () => {
       return Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) }),
         client.invalidateQueries({ queryKey: queryKeys.sharingInvitations }),

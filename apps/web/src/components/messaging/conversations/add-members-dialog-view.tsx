@@ -16,7 +16,7 @@ import { AddMembersError } from "@/lib/messaging/add-members";
 import { invitedRecipients, recipientKey } from "@/lib/people/people-picker";
 
 const addCopy: Record<
-  "invite" | "agents",
+  "invite" | "agents" | "members",
   { description: string; placeholder: string; unfinished?: string }
 > = {
   invite: {
@@ -28,6 +28,11 @@ const addCopy: Record<
     description: "Add your agents here. They read with your access and run on your desktop.",
     placeholder: "Search your agents",
     unfinished: "Choose an agent from the list, or clear your search.",
+  },
+  members: {
+    description:
+      "Add workspace members and your agents. Share with partner organizations through External collaboration.",
+    placeholder: "Search workspace members and your agents",
   },
 };
 
@@ -61,7 +66,8 @@ export function AddMembersDialog({
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [shareHistory, setShareHistory] = useState(false);
   const unfinishedRecipient = useUnfinishedRecipient("add-member-people");
-  const copy = allowEmail ? addCopy.invite : addCopy.agents;
+  let copy = addCopy.agents;
+  if (allowEmail) copy = channel ? addCopy.members : addCopy.invite;
   const unfinished =
     unfinishedRecipient.message && (copy.unfinished ?? unfinishedRecipient.message);
   const invited = invitedRecipients(recipients).length;
@@ -109,7 +115,7 @@ export function AddMembersDialog({
           id="add-member-people"
           people={people}
           agents={agents}
-          allowEmail={allowEmail}
+          allowEmail={allowEmail && !channel}
           value={recipients}
           placeholder={copy.placeholder}
           disabled={pending}

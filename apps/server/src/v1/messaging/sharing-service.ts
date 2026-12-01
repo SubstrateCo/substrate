@@ -6,6 +6,7 @@ import type {
   sharingInviteInput,
   sharingInvitationInput,
   sharingRemoveInput,
+  sharingOrganizationInput,
 } from "@substrate/contracts/messaging/sharing";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -15,6 +16,21 @@ import type { z } from "zod";
 
 export function createSharingService({ publish }: { publish: CommittedPublisher }) {
   return {
+    shareOrganization(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof sharingOrganizationInput>,
+    ) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.sharing.shareWithOrganization(
+            input.conversationId,
+            input.partnerOrganizationId,
+            input.shareHistory,
+          ),
+        ),
+      );
+    },
     getInvitation(this: void, scope: UserScope, input: z.output<typeof sharingInvitationInput>) {
       return serviceResult(() => scope.owner.sharing.invitation(input.invitationId));
     },

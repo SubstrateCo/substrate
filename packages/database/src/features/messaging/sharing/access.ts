@@ -1,4 +1,6 @@
 import { user } from "../../../core/authentication/schema";
+import { connectedOrganizations } from "../../../core/connections/access";
+import { organizationConnections } from "../../../core/connections/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { isOrganizationAdmin } from "../../../core/organizations/roles";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -22,6 +24,14 @@ export async function hasSharingConnection(
   const [row] = await db
     .select()
     .from(messagingConnections)
+    .innerJoin(
+      organizationConnections,
+      connectedOrganizations(
+        messagingConnections.hostOrganizationId,
+        messagingConnections.organizationId,
+        false,
+      ),
+    )
     .where(
       and(
         eq(messagingConnections.conversationId, conversationId),
@@ -95,6 +105,12 @@ export async function requireSharingRecipient(
     .from(user)
     .where(and(eq(user.id, userId), eq(user.emailVerified, true)));
   if (!person) throw new AccessDeniedError();
+  if (
+    invitation.purpose === "organization" &&
+    invitation.targetOrganizationId &&
+    (await isOrganizationAdmin(db, userId, invitation.targetOrganizationId))
+  )
+    return person;
   if (invitation.recipientUserId) {
     if (person.id === invitation.recipientUserId) return person;
     const organizationApproval =

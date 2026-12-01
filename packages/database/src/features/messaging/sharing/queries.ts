@@ -51,6 +51,7 @@ export function sharingQueries(
         .select({
           id: messagingInvitations.id,
           email: messagingInvitations.email,
+          delivery: messagingInvitations.delivery,
           status: messagingInvitations.status,
           expiresAt: messagingInvitations.expiresAt,
           deliveredAt: messagingInvitations.deliveredAt,

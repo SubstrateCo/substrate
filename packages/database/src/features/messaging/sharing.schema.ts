@@ -1,6 +1,7 @@
 import type { SharingInvitationStatus } from "@substrate/contracts/messaging/sharing";
 
 import { user } from "../../core/authentication/schema";
+import { organizationConnections } from "../../core/connections/schema";
 import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { messagingConversations } from "./schema";
@@ -22,9 +23,18 @@ export const messagingConnections = pgTable(
     conversationId: uuid("conversation_id")
       .notNull()
       .references(() => messagingConversations.id, { onDelete: "cascade" }),
+    hostOrganizationId: text("host_organization_id").notNull(),
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    connectionOrganizationId: text("connection_organization_id")
+      .notNull()
+      .generatedAlwaysAs(sql`least(host_organization_id COLLATE "C", organization_id COLLATE "C")`),
+    connectionPartnerOrganizationId: text("connection_partner_organization_id")
+      .notNull()
+      .generatedAlwaysAs(
+        sql`greatest(host_organization_id COLLATE "C", organization_id COLLATE "C")`,
+      ),
     approvedBy: text("approved_by")
       .notNull()
       .references(() => user.id),
@@ -32,6 +42,17 @@ export const messagingConnections = pgTable(
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
   },
   (t) => [
+    foreignKey({
+      columns: [t.hostOrganizationId, t.conversationId],
+      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.connectionOrganizationId, t.connectionPartnerOrganizationId],
+      foreignColumns: [
+        organizationConnections.organizationId,
+        organizationConnections.partnerOrganizationId,
+      ],
+    }).onDelete("cascade"),
     primaryKey({ columns: [t.conversationId, t.organizationId] }),
     index("messaging_connection_organization_idx").on(t.organizationId),
   ],
@@ -51,6 +72,7 @@ export const messagingInvitations = pgTable(
       .references(() => user.id),
     email: text("email").notNull(),
     purpose: text("purpose").$type<"organization" | "person">().notNull(),
+    delivery: text("delivery").$type<"email" | "in-app">().default("email").notNull(),
     targetOrganizationId: text("target_organization_id").references(() => organization.id, {
       onDelete: "cascade",
     }),

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
 import type { SharedConversation, SharingRequest } from "@/api/messaging/sharing";
+import { ConnectionSettings } from "@/components/connections/connection-settings";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
@@ -44,6 +45,7 @@ export function SharingSettings({ organizationId }: { organizationId: string }) 
     );
   return (
     <CollaborationPanel>
+      <ConnectionSettings organizationId={organizationId} />
       <SharingRequestsCard
         phase={listPhase({ items: inbox.data, loading: inbox.isPending, error: inbox.error })}
         onRetry={retry}
@@ -74,7 +76,7 @@ function CollaborationPanel({ children }: { children: ReactNode }) {
   return (
     <SettingsPanel
       title="External collaboration"
-      description="Approve partner channels, manage invitations, or disconnect organizations."
+      description="Connect partner organizations, then choose which channels to share."
     >
       {children}
     </SettingsPanel>

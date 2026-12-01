@@ -52,9 +52,6 @@ test("cross-organization dm and channel creation and bidirectional live messages
         .getByRole("button", { name: "New channel", exact: true })
         .click();
       await sender.page.getByLabel("Channel name").fill(name);
-      const people = sender.page.getByLabel("Members", { exact: true });
-      await people.fill(actors.partner.email);
-      await people.press("Enter");
       await sender.page.getByLabel("Make this channel private").check();
     } else {
       await sender.page.getByRole("button", { name: "New message", exact: true }).click();
@@ -63,20 +60,22 @@ test("cross-organization dm and channel creation and bidirectional live messages
       await to.fill(actors.partner.email);
       await to.press("Enter");
     }
-    await expect(
-      sender.page.getByRole("button", { name: `Remove ${actors.partner.email}`, exact: true }),
-    ).toBeVisible();
+    if (kind === "dm")
+      await expect(
+        sender.page.getByRole("button", { name: `Remove ${actors.partner.email}`, exact: true }),
+      ).toBeVisible();
     const created = sender.page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/v1/messaging/conversations" &&
         response.request().method() === "POST",
     );
-    await sender.page
-      .getByRole("checkbox", {
-        name: "Let invited people read the full conversation history",
-        exact: true,
-      })
-      .check();
+    if (kind === "dm")
+      await sender.page
+        .getByRole("checkbox", {
+          name: "Let invited people read the full conversation history",
+          exact: true,
+        })
+        .check();
     const [response] = await Promise.all([
       created,
       sender.page
@@ -89,6 +88,24 @@ test("cross-organization dm and channel creation and bidirectional live messages
     ]);
     expect(response.ok()).toBe(true);
     const { data: channel } = await response.json();
+    if (kind === "channel") {
+      const connection = await post<{ id: string }>(actors.sender, "connections/invite", {
+        email: actors.partner.email,
+      });
+      const connected = await actors.partner.request.post("/api/v1/messaging/sharing/accept", {
+        data: {
+          invitationId: connection.id,
+          organizationId: actors.partner.organizationId,
+          shareHistory: true,
+        },
+      });
+      expect(connected.ok()).toBe(true);
+      await post(actors.sender, "messaging/sharing/organization", {
+        conversationId: channel.id,
+        partnerOrganizationId: actors.partner.organizationId,
+        shareHistory: true,
+      });
+    }
     await acceptCollaboration(actors.partner, channel.id);
     await expect(
       sender.page.getByRole("heading", {

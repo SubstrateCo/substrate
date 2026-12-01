@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./connections": "./src/connections.ts",
     "./organizations/resources": "./src/organizations/resources.ts",
     "./records": "./src/records/registry.ts",
     "./records/relations": "./src/records/relations.ts",

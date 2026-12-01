@@ -30,10 +30,17 @@ export const sharingEventLabels: Record<SharingEventAction, string> = {
 
 /** The status of an invitation nobody has answered. Answered ones show as people and activity. */
 export function pendingInvitationStatus(
-  invite: { expiresAt: string; deliveryAttempts: number; deliveredAt: string | null },
+  invite: {
+    expiresAt: string;
+    deliveryAttempts: number;
+    deliveredAt: string | null;
+    delivery?: "email" | "in-app";
+  },
   now: number,
 ) {
   if (new Date(invite.expiresAt).getTime() <= now) return { text: "Expired", warning: true };
+  if (invite.delivery === "in-app")
+    return { text: "Waiting for a reply · in-app request", warning: false };
   if (invite.deliveryAttempts >= 5 && !invite.deliveredAt)
     return { text: "Email couldn’t be delivered", warning: true };
   return {
@@ -62,3 +69,6 @@ export const sharingDisconnectInput = conversationTargetInput.extend({
   partnerOrganizationId: organizationId,
 });
 export const sharingRemoveInput = conversationTargetInput.extend({ actorId: z.uuid() });
+export const sharingOrganizationInput = sharingDisconnectInput.extend({
+  shareHistory: z.literal(true),
+});

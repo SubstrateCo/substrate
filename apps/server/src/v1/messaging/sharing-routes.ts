@@ -6,6 +6,7 @@ import {
   sharingInviteInput,
   sharingInvitationInput,
   sharingRemoveInput,
+  sharingOrganizationInput,
 } from "@substrate/contracts/messaging/sharing";
 
 import { respond, v } from "../../shared/http";
@@ -26,6 +27,12 @@ export function createSharingRoutes(service: SharingService, scopes: Scopes) {
       respond(c, await service.declineInvitation(c.var.scope, c.req.valid("json"))),
     );
   const workspace = new Hono<ScopeEnv>()
+    .post(
+      "/organization",
+      v("json", sharingOrganizationInput),
+      scopes.workspace("json"),
+      async (c) => respond(c, await service.shareOrganization(c.var.scope, c.req.valid("json"))),
+    )
     .post("/invite", v("json", sharingInviteInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.invite(c.var.scope, c.req.valid("json"))),
     )

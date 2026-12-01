@@ -23,7 +23,7 @@ async function accept(page: Page) {
   await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
 }
 
-test("a new partner signs up, creates their own org, and accepts a desktop channel invitation", async ({
+test("a new partner connects once, then accepts a separate in-app channel request", async ({
   actors,
   client,
   page,
@@ -33,17 +33,13 @@ test("a new partner signs up, creates their own org, and accepts a desktop chann
   const history = `Before partner approval ${c.id}`;
   await post(actors.sender, "messaging/messages", { conversationId: c.id, body: history });
   const sender = await client(actors.sender);
-  await visit(sender, c.id);
-  await sender.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
-  await sender.page.getByRole("menuitem", { name: "External collaboration", exact: true }).click();
+  await visit(sender, undefined, "/settings/organization/sharing");
+  await sender.page.getByRole("button", { name: "Connect organization", exact: true }).click();
   const email = `new-partner-${crypto.randomUUID()}@example.test`;
-  await sender.page.getByLabel("Invite by email", { exact: true }).fill(email);
+  await sender.page.getByLabel("Partner email", { exact: true }).fill(email);
   await sender.page
-    .getByRole("checkbox", {
-      name: /I understand invited people can read all earlier messages/,
-    })
-    .check();
-  await sender.page.getByRole("button", { name: "Send invitation", exact: true }).click();
+    .getByRole("button", { name: "Send connection invitation", exact: true })
+    .click();
   const link = await new Mailpit(request).link(
     email,
     `Collaborate with ${actors.sender.organizationName} on Substrate`,
@@ -73,7 +69,8 @@ test("a new partner signs up, creates their own org, and accepts a desktop chann
     page.getByRole("heading", { name: "External collaboration invitation", exact: true }),
   ).toBeVisible();
   await chooseOrganization(page, name);
-  await accept(page);
+  await page.getByRole("checkbox", { name: /I approve connecting these organizations/ }).check();
+  await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
   ).toBeVisible();
@@ -82,10 +79,31 @@ test("a new partner signs up, creates their own org, and accepts a desktop chann
   expect(organizationId).not.toBe(actors.sender.organizationId);
   await expect(page.getByRole("link", { name: "Open Substrate", exact: true })).toHaveAttribute(
     "href",
-    `substrate-dev://open/messages?workspaceId=${organizationId}&conversationId=${c.id}`,
+    `substrate-dev://open/messages?workspaceId=${organizationId}`,
   );
   const memberships = await page.request.get("/api/auth/organization/list");
   expect((await memberships.json()).map((org: { id: string }) => org.id)).toEqual([organizationId]);
+  const beforeShare = await page.request.get("/api/v1/messaging/messages", {
+    params: { organizationId, conversationId: c.id },
+  });
+  expect(beforeShare.status()).toBe(404);
+  await visit(sender, c.id);
+  await sender.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+  await sender.page.getByRole("menuitem", { name: "External collaboration", exact: true }).click();
+  await sender.page.getByRole("combobox", { name: "Connected organization", exact: true }).click();
+  await sender.page.getByRole("option", { name, exact: true }).click();
+  await sender.page
+    .getByRole("checkbox", {
+      name: /I understand participants can read all earlier channel messages/,
+    })
+    .check();
+  await sender.page.getByRole("button", { name: "Share channel", exact: true }).click();
+  await page.goto(`/settings/organization/sharing?workspaceId=${organizationId}`);
+  await page.getByRole("link", { name: "Review", exact: true }).click();
+  await accept(page);
+  await expect(
+    page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
+  ).toBeVisible();
   const messages = await page.request.get("/api/v1/messaging/messages", {
     params: { organizationId, conversationId: c.id },
   });
@@ -178,13 +196,80 @@ test("disconnecting clears a partner’s open messages without a reload", async 
   await expect(partner.page.getByText(body, { exact: true })).toBeVisible();
   await sender.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
   await sender.page.getByRole("menuitem", { name: "External collaboration", exact: true }).click();
-  await sender.page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await sender.page.getByRole("button", { name: "Stop sharing", exact: true }).click();
   await sender.page.getByRole("button", { name: "Remove access", exact: true }).click();
-  await expect(sender.page.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
+  await expect(sender.page.getByRole("button", { name: "Stop sharing", exact: true })).toHaveCount(
+    0,
+  );
   await expect(partner.page.getByText(body, { exact: true })).toHaveCount(0);
   await expect(conversationButton(partner.page, c.name)).toHaveCount(0);
   const messages = await partner.page.request.get("/api/v1/messaging/messages", {
     params: { organizationId: actors.partner.organizationId, conversationId: c.id },
   });
   expect(messages.status()).toBe(404);
+});
+
+test("a global disconnect clears every channel, and members can find their in-app invitations", async ({
+  account,
+  actors,
+  client,
+}) => {
+  const sent = await post<{ id: string }>(account, "connections/invite", {
+    email: actors.sender.email,
+  });
+  const connected = await actors.sender.request.post("/api/v1/messaging/sharing/accept", {
+    data: {
+      invitationId: sent.id,
+      organizationId: actors.sender.organizationId,
+      shareHistory: true,
+    },
+  });
+  expect(connected.ok()).toBe(true);
+  const c = await conversation(account);
+  const shared = await post<{ id: string }>(account, "messaging/sharing/organization", {
+    conversationId: c.id,
+    partnerOrganizationId: actors.sender.organizationId,
+    shareHistory: true,
+  });
+  const accepted = await actors.sender.request.post("/api/v1/messaging/sharing/accept", {
+    data: {
+      invitationId: shared.id,
+      organizationId: actors.sender.organizationId,
+      shareHistory: true,
+    },
+  });
+  expect(accepted.ok()).toBe(true);
+  const invited = await post<{ id: string }>(actors.sender, "messaging/sharing/invite", {
+    conversationId: c.id,
+    email: actors.member.email,
+    shareHistory: true,
+  });
+  const member = await client(actors.member);
+  await visit(member);
+  await member.page
+    .getByRole("navigation", { name: "Sharing invitations", exact: true })
+    .getByRole("link", { name: `Join ${c.name}`, exact: true })
+    .click();
+  await expect(member.page).toHaveURL(new RegExp(`/accept-sharing/${invited.id}$`));
+  await accept(member.page);
+  const body = `Visible before disconnect ${c.id}`;
+  await post(account, "messaging/messages", { conversationId: c.id, body });
+  await visit(member, c.id);
+  await expect(member.page.getByText(body, { exact: true })).toBeVisible();
+  const host = await client(account);
+  await visit(host, undefined, "/settings/organization/sharing");
+  await host.page
+    .getByRole("region", { name: "Connections", exact: true })
+    .getByRole("button", { name: "Disconnect", exact: true })
+    .click();
+  await host.page.getByRole("button", { name: "Disconnect organization", exact: true }).click();
+  await expect(host.page.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(member.page.getByText(body, { exact: true })).toHaveCount(0);
+  expect(
+    (
+      await actors.member.request.get("/api/v1/messaging/messages", {
+        params: { organizationId: actors.member.organizationId, conversationId: c.id },
+      })
+    ).status(),
+  ).toBe(404);
 });

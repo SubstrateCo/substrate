@@ -725,7 +725,7 @@ test("mail is durable, leased once, retried after failure, and skipped after rev
     name: c.name,
     organizationName: "A",
   });
-  expect(queries).toHaveLength(1);
+  expect(queries).toHaveLength(2);
   expect(await claimSharingMail(f.db)).toBeNull();
   await finishSharingMail(f.db, invite.id, 1, false);
   expect(await claimSharingMail(f.db)).toBeNull();

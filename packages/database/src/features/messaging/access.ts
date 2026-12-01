@@ -1,6 +1,8 @@
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
+import { connectedOrganizations } from "../../core/connections/access";
+import { organizationConnections } from "../../core/connections/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
@@ -98,6 +100,14 @@ export function approvedParticipant(
         db
           .select({ id: messagingConnections.conversationId })
           .from(messagingConnections)
+          .innerJoin(
+            organizationConnections,
+            connectedOrganizations(
+              conversation.organizationId,
+              messagingConnections.organizationId,
+              false,
+            ),
+          )
           .where(
             and(
               eq(messagingConnections.conversationId, messagingParticipants.conversationId),

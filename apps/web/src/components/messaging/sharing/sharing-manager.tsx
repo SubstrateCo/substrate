@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { SharingInvitationForm } from "./sharing-invitation-form";
+import { ConversationSharingForm } from "./conversation-sharing-form";
 import type { SharingDetails } from "@/api/messaging/sharing";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
@@ -23,9 +23,9 @@ import { toast } from "sonner";
 
 const confirmCopy = {
   disconnect: {
-    title: (name: string) => `Disconnect ${name}?`,
+    title: (name: string) => `Stop sharing with ${name}?`,
     description:
-      "Everyone from this organization loses access to messages, search, and agent sources here. Its pending invitations are revoked. Their earlier messages stay. A new invitation is needed to reconnect.",
+      "Everyone from this organization loses access to this conversation. Its pending invitations here are revoked. Earlier messages and the organization connection stay.",
     confirm: "Remove access",
     done: (name: string) => `${name} no longer has access.`,
   },
@@ -81,17 +81,27 @@ export function SharingManager({
   const retry = () => void details.refetch();
   return (
     <>
-      <SharingInvitationForm
+      <ConversationSharingForm
         key={blocked ? "unavailable" : "available"}
         title={`External collaboration for ${name ?? "a conversation you can’t open"}`}
         available={!!data}
+        organizationId={organizationId}
+        channel={data?.kind === "channel"}
+        host={data?.host ?? false}
+        onShare={(partnerOrganizationId, onSuccess) =>
+          action.mutate({ kind: "share", partnerOrganizationId }, { onSuccess })
+        }
         hint={data ? inviteHint(data) : undefined}
         inputRef={confirmFallback}
         pending={action.isPending}
         onClose={onClose}
         onRestoreFocus={onRestoreFocus}
         onInvite={(email, onSuccess) => action.mutate({ kind: "invite", email }, { onSuccess })}
-        error={action.variables?.kind === "invite" ? action.error : undefined}
+        error={
+          action.variables?.kind === "invite" || action.variables?.kind === "share"
+            ? action.error
+            : undefined
+        }
       >
         <SharingLoadNotice status={load.status} onRetry={retry} />
         {data && (
@@ -121,7 +131,12 @@ export function SharingManager({
               action.mutate(
                 { kind: "resend", id },
                 {
-                  onSuccess: () => toast.success("Invitation email resent."),
+                  onSuccess: () =>
+                    toast.success(
+                      data.invitations.find((invite) => invite.id === id)?.delivery === "in-app"
+                        ? "In-app request sent again."
+                        : "Invitation email resent.",
+                    ),
                   onError: (error) =>
                     toast.error(
                       actionErrorMessage(error, "We couldn’t resend this invitation. Try again."),
@@ -138,7 +153,7 @@ export function SharingManager({
             }
           />
         )}
-      </SharingInvitationForm>
+      </ConversationSharingForm>
       {!blocked && confirmation && (
         <SharingConfirmation
           confirmation={confirmation}

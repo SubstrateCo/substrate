@@ -133,7 +133,7 @@ export function SharingDetailsView({
                 </span>
               }
               title={connection.name}
-              status={connection.disconnectedAt ? "Disconnected" : "Connected"}
+              status={connection.disconnectedAt ? "Not shared here" : "Shared here"}
               actions={
                 !connection.disconnectedAt && (
                   <Button
@@ -142,7 +142,7 @@ export function SharingDetailsView({
                     disabled={pending}
                     onClick={() => onDisconnect(connection.organizationId)}
                   >
-                    Disconnect
+                    Stop sharing
                   </Button>
                 )
               }

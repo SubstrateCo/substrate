@@ -77,3 +77,18 @@ test("desktop workspace invitations keep the public handoff in the rendered mess
   expect(link.pathname).toBe("/desktop/open");
   expect(link.searchParams.get("path")).toBe("/accept-invitation/invite-1");
 });
+
+test("a connection invitation does not promise channel or message access", async () => {
+  const id = crypto.randomUUID();
+  const message = await sharingInvitationMessage(
+    { id, organizationName: "Acme", conversationName: null, connection: true },
+    origins,
+  );
+  expect(message.text).toContain("Acme");
+  expect(message.text).toContain(
+    "Connecting does not share channels, messages, or private records.",
+  );
+  expect(message.text).toContain("Every channel needs a separate sharing request.");
+  expect(message.text).not.toContain("Accepting shares the full conversation history.");
+  expect(linkIn(message.text).searchParams.get("path")).toBe(`/accept-sharing/${id}`);
+});

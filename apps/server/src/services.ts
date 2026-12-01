@@ -17,6 +17,7 @@ import { createAgentService } from "./v1/agents/service";
 import { createSkillCatalogService } from "./v1/agents/skill-catalog-service";
 import { createAttentionService } from "./v1/attention/service";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
+import { createConnectionService } from "./v1/connections/service";
 import { createContactsService } from "./v1/contacts/service";
 import { createContactInteractionsService } from "./v1/context/interactions-service";
 import { createContextService } from "./v1/context/service";
@@ -63,6 +64,7 @@ export function createServices(deps: {
     }),
     crm: createCrmService(deps),
     contacts: createContactsService(deps),
+    connections: createConnectionService(deps),
     contactInteractions: createContactInteractionsService(deps),
     crmFromMessage: createCrmFromMessageService(deps),
     files: createFileService({ repository, storage: deps.storage, images: deps.images }),

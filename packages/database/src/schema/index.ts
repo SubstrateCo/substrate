@@ -1,5 +1,6 @@
 export * from "../core/authentication/schema";
 export * from "../core/organizations/schema";
+export * from "../core/connections/schema";
 export * from "../core/apps/schema";
 export * from "../core/entities/type";
 export * from "../core/entities/schema";

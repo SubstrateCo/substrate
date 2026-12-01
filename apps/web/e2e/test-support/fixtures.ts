@@ -1,5 +1,10 @@
+import type { connectionInviteInput } from "@substrate/contracts/connections";
 import type { contextEntity, contextSourceTask } from "@substrate/contracts/context/input";
 import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
+import type {
+  sharingInviteInput,
+  sharingOrganizationInput,
+} from "@substrate/contracts/messaging/sharing";
 import { realtimeEvent, type RealtimeEvent } from "@substrate/contracts/realtime";
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
@@ -354,10 +359,16 @@ export async function post<T>(
     | "messaging/messages"
     | "tasks/mutations"
     | "context/discussion"
-    | "context/source-tasks",
+    | "context/source-tasks"
+    | "connections/invite"
+    | "messaging/sharing/organization"
+    | "messaging/sharing/invite",
   data:
     | MessagingInput
     | TasksWrite
+    | Omit<z.input<typeof connectionInviteInput>, "organizationId">
+    | Omit<z.input<typeof sharingOrganizationInput>, "organizationId">
+    | Omit<z.input<typeof sharingInviteInput>, "organizationId">
     | z.input<typeof contextSourceTask>
     | z.input<typeof contextEntity>,
 ) {

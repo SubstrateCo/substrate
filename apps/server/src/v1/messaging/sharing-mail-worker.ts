@@ -4,6 +4,7 @@ interface Invitation {
   attempt: number;
   name: string | null;
   organizationName: string;
+  connection?: boolean;
 }
 
 interface Dependencies {

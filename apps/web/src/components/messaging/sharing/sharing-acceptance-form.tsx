@@ -42,8 +42,15 @@ export function SharingAcceptanceForm({
         </span>
         <div className="min-w-0 space-y-1 text-sm">
           <p>
-            <span className="font-medium">{invitation.hostName}</span> invited you to{" "}
-            <span className="font-medium">{invitation.name ?? "a conversation"}</span>.
+            <span className="font-medium">{invitation.hostName}</span>{" "}
+            {invitation.kind === "connection" ? (
+              "invited your organization to connect."
+            ) : (
+              <>
+                invited you to{" "}
+                <span className="font-medium">{invitation.name ?? "a conversation"}</span>.
+              </>
+            )}
           </p>
           <p className="text-muted-foreground">Invited email: {invitation.email}</p>
           <p className="text-muted-foreground">
@@ -86,8 +93,9 @@ export function SharingAcceptanceForm({
           disabled={busy}
         />
         <FieldLabel htmlFor="accept-sharing-history">
-          I understand that participants can read the full conversation history. Linked private
-          records are not shared.
+          {invitation.kind === "connection"
+            ? "I approve connecting these organizations. Channels and records are not shared automatically."
+            : "I understand that participants can read the full conversation history. Linked private records are not shared."}
         </FieldLabel>
       </Field>
       <FormMessage error={error} />

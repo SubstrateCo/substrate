@@ -7,6 +7,7 @@ import type {
   sharingInviteInput,
   sharingInvitationInput,
   sharingRemoveInput,
+  sharingOrganizationInput,
 } from "@substrate/contracts/messaging/sharing";
 
 import { api } from "@/api/client";
@@ -28,6 +29,8 @@ export const declineSharingInvitation = ({
   readResult(sharing.decline.$post({ json: data }));
 export const inviteSharing = ({ data }: ApiInput<z.input<typeof sharingInviteInput>>) =>
   readResult(sharing.invite.$post({ json: data }));
+export const shareOrganization = ({ data }: ApiInput<z.input<typeof sharingOrganizationInput>>) =>
+  readResult(sharing.organization.$post({ json: data }));
 export const revokeSharing = ({ data }: ApiInput<z.input<typeof sharingActionInput>>) =>
   readResult(sharing.revoke.$post({ json: data }));
 export const resendSharing = ({ data }: ApiInput<z.input<typeof sharingActionInput>>) =>

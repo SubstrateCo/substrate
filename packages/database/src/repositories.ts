@@ -1,6 +1,7 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 
+import { connectionRepository } from "./core/connections/repository";
 import { registerDevice, touchDevice } from "./core/devices/repository";
 import { RepositoryEffects, collectedEffects, commit, commitWrites } from "./core/effects";
 import type { Committed } from "./core/effects";
@@ -37,6 +38,7 @@ import {
   readSharingInvitation,
   declineSharingInvitation,
 } from "./features/messaging/sharing/invitations";
+import { disconnectOrganizationMessaging } from "./features/messaging/sharing/organization-connections";
 import {
   createSharingService,
   createSharingRepository,
@@ -127,6 +129,7 @@ class WorkspaceRepositories extends ActorRepositories {
   readonly files;
   readonly agentWork;
   readonly organizations;
+  readonly connections;
   readonly crmFromMessage;
 
   constructor(
@@ -144,6 +147,12 @@ class WorkspaceRepositories extends ActorRepositories {
     this.files = createAttachmentRepository(context);
     this.agentWork = createAgentWorkReadRepository(context, identity);
     this.organizations = organizationRepository(context, identity);
+    const connections = connectionRepository(context.db, identity);
+    this.connections = {
+      ...connections,
+      disconnect: (id: string) =>
+        disconnectOrganizationMessaging(context.db, identity, id, () => connections.disconnect(id)),
+    };
     this.crmFromMessage = {
       create: (input: CrmFromMessageInput) =>
         createCrmFromMessageInContext(context, identity, input),
@@ -204,6 +213,7 @@ function standalone(
       | "notificationPreferences"
       | "files"
       | "organizations"
+      | "connections"
       | "agentWork",
     R extends keyof WorkspaceRepositories[K],
   >(key: K, reads: readonly R[]) {
@@ -291,6 +301,7 @@ function standalone(
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
     files: domain("files", ["list", "listTaskSource", "content", "messageContent"]),
     organizations: domain("organizations", ["summary", "people", "pendingInvitation", "apps"]),
+    connections: domain("connections", ["list"]),
     agentWork: domain("agentWork", [
       "listConversationRequests",
       "listNeedsYou",
