@@ -327,3 +327,8 @@ jobs:
           Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA" \
             -F draft=false -f make_latest=true > /dev/null
           echo "Published https://github.com/$repo/releases/tag/$tag"
+      - name: Delete release branch
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/release/desktop-$GITHUB_RUN_ID"
