@@ -20,7 +20,6 @@ import {
 } from "../../../errors";
 import { admit } from "../admission/admission";
 import { inStates } from "../machine-sql";
-import { demoteIfDeclined } from "../subscriptions/noise";
 import { runProposalAction } from "./proposals";
 import { answerableBy, ownedRequests } from "./request-views";
 import { agentRequests } from "./requests.schema";
@@ -74,10 +73,6 @@ export async function respondToRequestInTransaction(
   return { status: resolved.status };
 }
 
-/**
- * Proposal decisions stamp the app clock, which also marks a subscription's level changes, so the
- * declined streak compares times from one clock.
- */
 export async function declineProposalInTransaction(
   tx: DatabaseExecutor,
   identity: SessionIdentity,
@@ -98,7 +93,6 @@ export async function declineProposalInTransaction(
     .returning();
   if (!resolved) throw new ConflictError(closed);
   await admit(tx, [{ type: "request", source: "approval_result", request: resolved }]);
-  await demoteIfDeclined(tx, resolved, now);
   effectsFor(tx).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
   return { status: resolved.status, outcome };
 }

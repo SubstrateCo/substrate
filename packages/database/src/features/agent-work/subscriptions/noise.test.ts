@@ -1,6 +1,4 @@
-import { subscriptionNoise } from "@substrate/contracts/agent-work";
-
-import { agentRequests, agentSubscriptions } from "../../../schema";
+import { agentRequests } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { subscriptionFixture } from "../../../testing/subscriptions";
 import { insertTurn } from "../../../testing/turns";
@@ -48,58 +46,37 @@ test.each(["observe", "report", "propose", "act"] as const)(
   },
 );
 
-async function declining() {
-  const x = await subscriptionFixture(f);
-  const subscription = await x.subscribe({
-    scope: "record",
-    recordId: x.task.entityId,
-    level: "act",
-    instructions: "Keep the task tidy.",
-  });
-  const spec = x.turnIn(subscription);
-  const decline = async (now: Date) => {
-    const proposal = await x.propose(
-      "delete_record",
-      { requestId: crypto.randomUUID(), recordId: x.task.entityId },
-      spec,
-    );
-    await x.run((tx) => declineProposalInTransaction(tx, x.owner, proposal, now));
-    return proposal;
-  };
-  return { ...x, subscription, decline };
-}
-
-test("declined proposals in a row lower the subscription's level one step", async () => {
-  const x = await declining();
-  const at = clock();
-  for (let index = 1; index < subscriptionNoise.declinedProposals; index++) await x.decline(at());
-  expect((await x.reload(x.subscription)).level).toBe("act");
-
-  await x.decline(at());
-  const demoted = await x.reload(x.subscription);
-  expect(demoted.level).toBe("propose");
-  // Proposals declined before the demotion no longer count.
-  await x.decline(at());
-  expect((await x.reload(x.subscription)).level).toBe("propose");
-});
-
-test("a decision and the demotion it causes share one clock, so that decision counts only once", async () => {
-  const x = await declining();
-  const at = clock();
-  for (let index = 1; index < subscriptionNoise.declinedProposals; index++) await x.decline(at());
-  const instant = at();
-  const last = await x.decline(instant);
-  const [decided] = await f.db.select().from(agentRequests).where(eq(agentRequests.id, last));
-  const [demoted] = await f.db
-    .select()
-    .from(agentSubscriptions)
-    .where(eq(agentSubscriptions.id, x.subscription.id));
-  expect(decided!.resolvedAt).toEqual(instant);
-  expect(demoted).toMatchObject({ level: "propose", noiseSince: instant });
-  // Two more declines after the demotion are not yet a streak of three.
-  await x.decline(at());
-  await x.decline(at());
-  expect((await x.reload(x.subscription)).level).toBe("propose");
-  await x.decline(at());
-  expect((await x.reload(x.subscription)).level).toBe("report");
-});
+test.each(["propose", "act"] as const)(
+  "declined proposals preserve the owner's %s subscription level",
+  async (level) => {
+    const x = await subscriptionFixture(f);
+    const subscription = await x.subscribe({
+      scope: "record",
+      recordId: x.task.entityId,
+      level,
+      instructions: "Keep the task tidy.",
+    });
+    const spec = x.turnIn(subscription);
+    const at = clock();
+    // Exceed the former three-decline demotion threshold.
+    for (let index = 0; index < 4; index++) {
+      const proposal = await x.propose(
+        "delete_record",
+        { requestId: crypto.randomUUID(), recordId: x.task.entityId },
+        spec,
+      );
+      const now = at();
+      await x.run((tx) => declineProposalInTransaction(tx, x.owner, proposal, now));
+      const [decided] = await f.db
+        .select()
+        .from(agentRequests)
+        .where(eq(agentRequests.id, proposal));
+      expect(decided).toMatchObject({
+        outcome: { status: "declined" },
+        resolvedAt: now,
+        resolvedByUserId: x.owner.userId,
+      });
+    }
+    expect(await x.reload(subscription)).toMatchObject({ level, status: "active" });
+  },
+);

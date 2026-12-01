@@ -61,24 +61,11 @@ export const subscriptionTiming = {
   budgetWindowMs: 24 * 60 * minute,
 } as const;
 
-/** The automatic demotion rule. */
-export const subscriptionNoise = {
-  /** Decided proposals in a row that the owner declined before the level drops one step. */
-  declinedProposals: 3,
-} as const;
-
 export const subscriptionLevelRank = (level: SubscriptionLevel) =>
   subscriptionLevels.indexOf(level);
 
 export const subscriptionLevelAtLeast = (level: SubscriptionLevel, minimum: SubscriptionLevel) =>
   subscriptionLevelRank(level) >= subscriptionLevelRank(minimum);
-
-/** The level one step down after declined proposals, or null when no proposal is possible. */
-export function demotedSubscriptionLevel(level: SubscriptionLevel): SubscriptionLevel | null {
-  if (level === "act") return "propose";
-  if (level === "propose") return "report";
-  return null;
-}
 
 /** One line per level, for the turn's item and for tool errors. */
 export const subscriptionLevelRules = {
