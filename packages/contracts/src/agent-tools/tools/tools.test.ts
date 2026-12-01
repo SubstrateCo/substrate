@@ -71,7 +71,15 @@ test("helpers can only report, and only helpers can report", () => {
   expect(main).toContain("start_helper");
   expect(main).toContain("save_handoff");
   expect(helper).toContain("finish_helper");
-  for (const name of ["start_helper", "message_helper", "create_routine", "save_handoff", "reply"])
+  for (const name of [
+    "start_helper",
+    "message_helper",
+    "create_routine",
+    "subscribe",
+    "update_subscription",
+    "save_handoff",
+    "reply",
+  ])
     expect(helper).not.toContain(name);
   expect(helper).toContain("read_thread");
 });
@@ -133,8 +141,17 @@ test("message and task results from a server without file tools still parse, wit
 });
 
 test("every write with a requestId names what a replay or proposal must check", () => {
-  // Their checks are not about records: a setting, the agent's helper or wake, a published message.
-  const special = ["update_crm_settings", "start_helper", "wake_me", "reply", "upload_file"];
+  // Their checks are not about records: a setting, the agent's helper, wake or subscription, a
+  // published message.
+  const special = [
+    "update_crm_settings",
+    "start_helper",
+    "wake_me",
+    "update_subscription",
+    "unsubscribe",
+    "reply",
+    "upload_file",
+  ];
   const unchecked = Object.entries(mcpTools)
     .filter(([name, tool]: [string, ToolDefinition]) => {
       const fields = z.toJSONSchema(tool.input, { io: "input" }).properties ?? {};

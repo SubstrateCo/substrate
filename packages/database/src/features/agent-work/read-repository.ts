@@ -2,6 +2,8 @@ import type {
   AgentItemCommandResult,
   AgentRequestResponse,
   AgentTurnCommandResult,
+  OwnerCreateSubscriptionInput,
+  OwnerUpdateSubscriptionInput,
   RoutineChanges,
 } from "@substrate/contracts/agent-work";
 
@@ -20,6 +22,13 @@ import {
   startFresh,
   stopTurn,
 } from "./owner/commands";
+import {
+  listOwnerSubscriptions,
+  ownerCreateSubscription,
+  ownerDeleteSubscription,
+  ownerUpdateSubscription,
+  requestSubscriptionReview,
+} from "./owner/subscriptions";
 import {
   agentActivity,
   conversationWork,
@@ -121,5 +130,19 @@ export function createAgentWorkReadRepository(
       const routine = await requireRoutine(db, identity, routineId);
       return routineView(await approveRoutine(db, routine, revision));
     },
+    listSubscriptions: (userAgentId: string) =>
+      listOwnerSubscriptions(context, identity, userAgentId),
+    createSubscription: (input: Omit<OwnerCreateSubscriptionInput, "organizationId">) =>
+      ownerCreateSubscription(context, identity, input),
+    updateSubscription: (
+      subscriptionId: string,
+      changes: OwnerUpdateSubscriptionInput["changes"],
+    ) => ownerUpdateSubscription(context, identity, subscriptionId, changes),
+    async deleteSubscription(subscriptionId: string) {
+      await ownerDeleteSubscription(db, identity, subscriptionId);
+      return null;
+    },
+    requestSubscriptionReview: (userAgentId: string) =>
+      requestSubscriptionReview(db, identity, userAgentId),
   };
 }

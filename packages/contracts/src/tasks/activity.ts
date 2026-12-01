@@ -1,3 +1,4 @@
+import type { ActivityEventGroup } from "../activity/groups.ts";
 import { taskLinkRelationLabels, taskLinkRelations } from "./links.ts";
 
 /** What a task's activity records besides the shared record actions. */
@@ -28,6 +29,36 @@ export const taskActivityLabels = {
   link_added: "Link added",
   link_removed: "Link removed",
 } as const satisfies Record<TaskActivityAction, string>;
+
+/** The event group each task action belongs to, for agent subscriptions. */
+export const taskActivityGroups = {
+  status_changed: "progress",
+  assignee_changed: "responsibility",
+  title_changed: "content",
+  description_changed: "content",
+  priority_changed: "content",
+  due_date_changed: "content",
+  parent_changed: "related",
+  project_changed: "related",
+  link_added: "related",
+  link_removed: "related",
+} as const satisfies Record<TaskActivityAction, ActivityEventGroup>;
+
+/** Task fields that a field action changes, as subscription filters name them. */
+export const taskFieldActivityFields = ["description", "priority", "dueDate"] as const;
+export const taskFieldActivityLabels = {
+  description: "Description",
+  priority: "Priority",
+  dueDate: "Due date",
+} as const satisfies Record<(typeof taskFieldActivityFields)[number], string>;
+
+/** The field each field action changes. These actions store no changed fields of their own. */
+export const taskActivityActionFields = {
+  title_changed: "title",
+  description_changed: "description",
+  priority_changed: "priority",
+  due_date_changed: "dueDate",
+} as const satisfies Partial<Record<TaskActivityAction, string>>;
 
 /** How a task's activity names the shared record actions. */
 export const taskSharedActivityLabels = {

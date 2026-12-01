@@ -1,0 +1,93 @@
+import { sessionKeys, type SubscriptionFigures } from "@substrate/contracts/agent-work";
+
+import type { DatabaseExecutor } from "../../../core/executor";
+import { agentRequests } from "../requests/requests.schema";
+import { agentSessions } from "../sessions.schema";
+import { agentTurns } from "../turns.schema";
+import type { SubscriptionRow } from "./subscriptions";
+import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+
+type Counted = Pick<SubscriptionRow, "id" | "userAgentId" | "eventsMatched" | "eventsSkipped">;
+
+const counted = (condition: SQL) =>
+  sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+
+/**
+ * What each subscription's turns and proposals did since `since`, derived from the turns and
+ * requests of its session. The event counts are the stored totals.
+ */
+export async function subscriptionFigures(
+  db: DatabaseExecutor,
+  rows: readonly Counted[],
+  since: Date,
+): Promise<Map<string, SubscriptionFigures>> {
+  const figures = new Map<string, SubscriptionFigures>(
+    rows.map((row) => [
+      row.id,
+      {
+        turns: 0,
+        replies: 0,
+        silentTurns: 0,
+        proposalsApproved: 0,
+        proposalsDeclined: 0,
+        eventsMatched: row.eventsMatched,
+        eventsSkipped: row.eventsSkipped,
+      },
+    ]),
+  );
+  if (!rows.length) return figures;
+  const agents = [...new Set(rows.map((row) => row.userAgentId))];
+  const keys = rows.map((row) => sessionKeys.subscription(row.id));
+  const byKey = new Map(rows.map((row) => [sessionKeys.subscription(row.id), row.id]));
+  const turns = await db
+    .select({
+      key: agentSessions.key,
+      turns: sql<number>`count(*)`.mapWith(Number),
+      replies: counted(sql`${agentTurns.outcome} = 'replied'`),
+      silentTurns: counted(sql`${agentTurns.outcome} = 'silent'`),
+    })
+    .from(agentTurns)
+    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+    .where(
+      and(
+        inArray(agentTurns.userAgentId, agents),
+        inArray(agentSessions.key, keys),
+        gte(agentTurns.createdAt, since),
+      ),
+    )
+    .groupBy(agentSessions.key);
+  for (const row of turns) {
+    const entry = figures.get(byKey.get(row.key)!);
+    if (entry) {
+      entry.turns = row.turns;
+      entry.replies = row.replies;
+      entry.silentTurns = row.silentTurns;
+    }
+  }
+  const proposals = await db
+    .select({
+      key: agentRequests.sessionKey,
+      proposalsApproved: counted(
+        sql`${agentRequests.status} IN ('executing', 'executed', 'failed')`,
+      ),
+      proposalsDeclined: counted(sql`${agentRequests.outcome}->>'status' = 'declined'`),
+    })
+    .from(agentRequests)
+    .where(
+      and(
+        inArray(agentRequests.userAgentId, agents),
+        inArray(agentRequests.sessionKey, keys),
+        eq(agentRequests.kind, "proposal"),
+        gte(agentRequests.resolvedAt, since),
+      ),
+    )
+    .groupBy(agentRequests.sessionKey);
+  for (const row of proposals) {
+    const entry = figures.get(byKey.get(row.key)!);
+    if (entry) {
+      entry.proposalsApproved = row.proposalsApproved;
+      entry.proposalsDeclined = row.proposalsDeclined;
+    }
+  }
+  return figures;
+}

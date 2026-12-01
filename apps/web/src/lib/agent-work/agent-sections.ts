@@ -6,6 +6,7 @@ export const agentSettingsPages = [
   "appearance",
   "running",
   "routines",
+  "subscriptions",
   "skills",
   "mcps",
 ] as const;
@@ -16,6 +17,7 @@ export const agentSettingsPageLabels: Record<AgentSettingsPage, string> = {
   appearance: "Appearance",
   running: "When it runs",
   routines: "Routines",
+  subscriptions: "Subscriptions",
   skills: "Skills",
   mcps: "MCP connections",
 };

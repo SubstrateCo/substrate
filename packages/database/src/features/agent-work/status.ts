@@ -19,7 +19,20 @@ import { agentRequests } from "./requests/requests.schema";
 import { agentSessions } from "./sessions.schema";
 import { agentTurns } from "./turns.schema";
 import { agentWorkItems } from "./work-items.schema";
-import { and, asc, desc, eq, inArray, isNull, lte, max, ne, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  max,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 function countMatching(
   db: DatabaseExecutor,
@@ -109,8 +122,11 @@ export async function statusViews(
           owned(agentWorkItems),
           inArray(agentWorkItems.status, claimableStatuses),
           inArray(agentWorkItems.source, startingSources),
-          // A wake the agent set for later is not queued work until it is due.
-          or(ne(agentWorkItems.source, "self_wake"), lte(agentWorkItems.availableAt, new Date())),
+          // Scheduled wakes and subscription batches are queued work only when due.
+          or(
+            notInArray(agentWorkItems.source, ["self_wake", "subscription_event"]),
+            lte(agentWorkItems.availableAt, new Date()),
+          ),
         ),
       ),
     })

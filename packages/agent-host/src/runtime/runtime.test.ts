@@ -195,6 +195,35 @@ test("a wake the agent set reaches it as its own note", async () => {
   expect(command.input.text).toContain("Your note:\nCheck whether the invoice was paid.</item>");
 });
 
+test("a subscription event runs unattended in the main folder with the server's body", async () => {
+  const f = await started();
+  const subscriptionId = crypto.randomUUID();
+  const session = f.control.session("subscription", subscriptionId);
+  const body = `Subscription ${subscriptionId}: task ${crypto.randomUUID()}: status changed by member "Dana"`;
+  const event = f.control.item(
+    session.id,
+    {
+      source: "subscription_event",
+      subscriptionId,
+      activityIds: [crypto.randomUUID()],
+      messageIds: [],
+      more: 0,
+    },
+    body,
+  );
+  const turn = f.control.queueTurn({ session, items: [event] });
+  await f.hint();
+  const command = f.turnCommand(turn.turn.id);
+  expect(command.mode).toBe("unattended");
+  expect(command.input.text).toContain('session="subscription" kind="unattended"');
+  expect(command.input.text).toContain('source="subscription_event" author_kind="system"');
+  expect(command.input.text).toContain(`>${body}</item>`);
+  expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
+    sessionId: session.id,
+    folder: "main",
+  });
+});
+
 test("only the agent's MCP connections are sent with the open command", async () => {
   const f = await started();
   const server = { id: "files", name: "Files", transport: "stdio" as const, command: "files-mcp" };

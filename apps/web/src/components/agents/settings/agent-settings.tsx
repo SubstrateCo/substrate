@@ -12,6 +12,7 @@ import { AgentGeneralSettings } from "./agent-general-settings";
 import { AgentSettingsLayout, type AgentSettingsNavItem } from "./agent-settings-layout";
 import { AgentSettingsLoading } from "./agent-settings-loading";
 import { Routines } from "@/components/agent-work/routines/routines";
+import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentRunSettings } from "@/components/agents/run-settings/agent-run-settings";
 import { AgentWorkingFolder } from "@/components/agents/run-settings/agent-working-folder";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/agent-work/agent-sections";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import {
+  BellRing,
   Blocks,
   CalendarClock,
   Palette,
@@ -38,6 +40,7 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   appearance: Palette,
   running: Power,
   routines: CalendarClock,
+  subscriptions: BellRing,
   skills: Sparkles,
   mcps: Blocks,
 };
@@ -47,6 +50,7 @@ const pageDescriptions: Record<AgentSettingsPage, string> = {
   appearance: "How it looks in messages, lists and pickers.",
   running: "Where it runs and which of your messages start its work.",
   routines: "Work it starts on a schedule.",
+  subscriptions: "Record changes it listens for, and what it may do about them.",
   skills: "Substrate apps and the skills it can load when a task needs them.",
   mcps: "Services it can use through MCP. Connections stay on its desktop.",
 };
@@ -148,6 +152,8 @@ function AgentSettingsPageBody({
           onShowAllRoutines={onShowAllRoutines}
         />
       );
+    case "subscriptions":
+      return <Subscriptions agentId={agent.id} name={agent.name} />;
     case "skills":
       return (
         <div className="grid min-w-0 gap-6">

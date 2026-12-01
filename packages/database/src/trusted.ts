@@ -27,6 +27,7 @@ export {
 } from "./features/notifications/push";
 export { sweepAgentLeases } from "./features/agent-work/host/sweep";
 export { fireRoutines } from "./features/agent-work/routines/scheduler";
+export { fireReviews } from "./features/agent-work/subscriptions/review";
 export { migrateDatabase } from "./migrations";
 
 export function createStorageRepository(db: Database, references = attachmentReferences) {

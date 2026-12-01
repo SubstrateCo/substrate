@@ -1,7 +1,9 @@
 import type {
   agentActivityInput,
   ownerCreateRoutineInput,
+  ownerCreateSubscriptionInput,
   ownerUpdateRoutineInput,
+  ownerUpdateSubscriptionInput,
 } from "@substrate/contracts/agent-work";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -68,6 +70,39 @@ export function createWorkService({ publish }: { publish: CommittedPublisher }) 
     approveRoutine(this: void, scope: WorkspaceScope, routineId: string, revision: number) {
       return serviceResult(async () =>
         publish(await repository(scope).approveRoutine(routineId, revision)),
+      );
+    },
+    listSubscriptions(this: void, scope: WorkspaceScope, userAgentId: string) {
+      return serviceResult(() => repository(scope).listSubscriptions(userAgentId));
+    },
+    createSubscription(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof ownerCreateSubscriptionInput>,
+    ) {
+      const { organizationId: _, ...subscription } = input;
+      return serviceResult(async () =>
+        publish(await repository(scope).createSubscription(subscription)),
+      );
+    },
+    updateSubscription(
+      this: void,
+      scope: WorkspaceScope,
+      subscriptionId: string,
+      input: z.output<typeof ownerUpdateSubscriptionInput>,
+    ) {
+      return serviceResult(async () =>
+        publish(await repository(scope).updateSubscription(subscriptionId, input.changes)),
+      );
+    },
+    deleteSubscription(this: void, scope: WorkspaceScope, subscriptionId: string) {
+      return serviceResult(async () =>
+        publish(await repository(scope).deleteSubscription(subscriptionId)),
+      );
+    },
+    requestSubscriptionReview(this: void, scope: WorkspaceScope, userAgentId: string) {
+      return serviceResult(async () =>
+        publish(await repository(scope).requestSubscriptionReview(userAgentId)),
       );
     },
   };

@@ -2,6 +2,7 @@ import { createRepositories } from "@substrate/database";
 import {
   claimOutbox,
   finishOutbox,
+  fireReviews,
   fireRoutines,
   pruneRecords,
   recordOutbox,
@@ -167,6 +168,24 @@ async function scheduleRoutines() {
 const routineTimer = setInterval(() => void scheduleRoutines(), 30_000);
 routineTimer.unref();
 
+let reviewing = false;
+async function scheduleReviews() {
+  if (reviewing) return;
+  reviewing = true;
+  try {
+    await publish(await fireReviews(db));
+  } catch (error) {
+    console.error(
+      "Subscription review scheduling failed",
+      error instanceof Error ? error.name : "Unknown error",
+    );
+  } finally {
+    reviewing = false;
+  }
+}
+const reviewTimer = setInterval(() => void scheduleReviews(), 10 * 60_000);
+reviewTimer.unref();
+
 let stopping = false;
 function shutdown() {
   if (stopping) return;
@@ -174,6 +193,7 @@ function shutdown() {
   clearInterval(cleanupTimer);
   clearInterval(leaseTimer);
   clearInterval(routineTimer);
+  clearInterval(reviewTimer);
   realtime.stop();
   void server
     .stop(true)

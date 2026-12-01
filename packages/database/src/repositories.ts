@@ -294,6 +294,7 @@ function standalone(
       "conversationWork",
       "turn",
       "listRoutines",
+      "listSubscriptions",
     ]),
     transaction,
   };

@@ -10,6 +10,7 @@ export * from "./requests.ts";
 export { agentRequestResponse, type AgentRequestResponse } from "../harness-runtime/requests.ts";
 export * from "./routines.ts";
 export * from "./status.ts";
+export * from "./subscriptions.ts";
 export * from "./turns.ts";
 export * from "./triggers/registry.ts";
 export * from "./wakes.ts";

@@ -1,0 +1,214 @@
+import type {
+  OwnerCreateSubscriptionInput,
+  OwnerUpdateSubscriptionInput,
+  SubscriptionView,
+} from "@substrate/contracts/agent-work";
+import type { EntityType } from "@substrate/contracts/records";
+
+import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { displayTitle } from "../../../core/entities/header";
+import { entities } from "../../../core/entities/schema";
+import type { DatabaseExecutor } from "../../../core/executor";
+import type { RepositoryContext } from "../../../core/repository-context";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { ValidationError } from "../../../errors";
+import { createMessagingService } from "../../messaging/service";
+import type { AgentRef } from "../sessions";
+import { subscriptionFigures } from "../subscriptions/figures";
+import { admitSetupReview } from "../subscriptions/review";
+import {
+  createSubscription,
+  deleteSubscription,
+  requireSubscription,
+  updateSubscription,
+  type SubscriptionChanges,
+  type SubscriptionRow,
+} from "../subscriptions/subscriptions";
+import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
+import { requireOwnedAgent } from "./views";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+
+/** The figures of a subscription view cover this many days. */
+export const subscriptionFiguresDays = 30;
+
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+/**
+ * Views of subscriptions for the reader of `ctx`: their owner, or their agent, which reads through
+ * its owner's grants. The scope record keeps its ID and type; its title is null when the reader
+ * cannot open it now.
+ */
+export async function subscriptionViews(
+  ctx: RepositoryContext,
+  rows: SubscriptionRow[],
+  now = new Date(),
+): Promise<SubscriptionView[]> {
+  const since = new Date(now.getTime() - subscriptionFiguresDays * 86_400_000);
+  const figures = await subscriptionFigures(ctx.db, rows, since);
+  const scopeIds = [...new Set(rows.flatMap((row) => row.scopeEntityId ?? []))];
+  const records = scopeIds.length
+    ? await ctx.db
+        .select({
+          id: entities.entityId,
+          entityType: sql<EntityType>`${entities.entityType}`,
+          title: sql<
+            string | null
+          >`CASE WHEN ${ctx.readable(entities.entityId)} THEN ${displayTitle()} END`,
+        })
+        .from(entities)
+        .where(
+          and(
+            eq(entities.organizationId, ctx.scope.organizationId),
+            inArray(entities.entityId, scopeIds),
+          ),
+        )
+    : [];
+  const recordOf = new Map(records.map((record) => [record.id, record]));
+  return rows.map((row) => {
+    const record = row.scopeEntityId ? recordOf.get(row.scopeEntityId) : undefined;
+    return {
+      id: row.id,
+      userAgentId: row.userAgentId,
+      scope: row.scope,
+      scopeRecord: record
+        ? { id: record.id, entityType: record.entityType, title: record.title }
+        : null,
+      entityTypes: row.entityTypes,
+      groups: row.groups,
+      changedFields: row.changedFields,
+      includeAgents: row.includeAgents,
+      level: row.level,
+      status: row.status,
+      pauseReason: row.pauseReason,
+      createdBy: row.createdBy,
+      instructions: row.instructions,
+      notes: row.notes,
+      destination: {
+        conversationId: row.destinationConversationId,
+        threadId: row.destinationThreadId,
+      },
+      figures: figures.get(row.id)!,
+      lastEventAt: iso(row.lastEventAt),
+      lastFiredAt: iso(row.lastFiredAt),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  });
+}
+
+/** The owner's agent as a subscription owner. Fails for an agent the caller does not own. */
+async function ownedAgentRef(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  userAgentId: string,
+): Promise<AgentRef> {
+  await requireOwnedAgent(db, identity, userAgentId);
+  const owner = { organizationId: identity.organizationId, userId: identity.userId };
+  const actor = await ensureUserAgentActor(db, { ...owner, userAgentId });
+  return {
+    organizationId: identity.organizationId,
+    userAgentId,
+    agentActorEntityId: actor.entityId,
+    ownerUserId: identity.userId,
+  };
+}
+
+/** The agent's subscriptions, newest first. */
+export async function listOwnerSubscriptions(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  userAgentId: string,
+) {
+  await requireOwnedAgent(ctx.db, identity, userAgentId);
+  const rows = await ctx.db
+    .select()
+    .from(agentSubscriptions)
+    .where(
+      and(
+        eq(agentSubscriptions.organizationId, identity.organizationId),
+        eq(agentSubscriptions.ownerUserId, identity.userId),
+        eq(agentSubscriptions.userAgentId, userAgentId),
+      ),
+    )
+    .orderBy(desc(agentSubscriptions.createdAt), desc(agentSubscriptions.id));
+  return subscriptionViews(ctx, rows);
+}
+
+/** The owner adds a subscription for their agent, at any level. */
+export async function ownerCreateSubscription(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  input: Omit<OwnerCreateSubscriptionInput, "organizationId">,
+) {
+  const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId);
+  const { subscription } = await createSubscription(
+    ctx.db,
+    agent,
+    {
+      scope: input.scope,
+      recordId: input.recordId,
+      recordTypes: input.recordTypes,
+      groups: input.events,
+      changedFields: input.changedFields,
+      includeAgents: input.includeAgents,
+      level: input.level,
+      instructions: input.instructions,
+    },
+    "owner",
+  );
+  return (await subscriptionViews(ctx, [subscription]))[0]!;
+}
+
+/** The owner changes any field, including the level up or down and other agents' changes. */
+export async function ownerUpdateSubscription(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  subscriptionId: string,
+  changes: OwnerUpdateSubscriptionInput["changes"],
+) {
+  const row = await requireSubscription(ctx.db, identity, subscriptionId);
+  const updated = await updateSubscription(
+    ctx.db,
+    row,
+    {
+      level: changes.level,
+      groups: changes.events,
+      changedFields: changes.changedFields,
+      instructions: changes.instructions,
+      paused: changes.paused,
+      includeAgents: changes.includeAgents,
+    } satisfies SubscriptionChanges,
+    "owner",
+  );
+  return (await subscriptionViews(ctx, [updated]))[0]!;
+}
+
+export async function ownerDeleteSubscription(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  subscriptionId: string,
+) {
+  await deleteSubscription(db, await requireSubscription(db, identity, subscriptionId));
+}
+
+/**
+ * The owner asks the agent to propose a starter set of subscriptions. A background turn in the
+ * owner's direct conversation with the agent subscribes and replies there. itemId is null when the
+ * same request in this minute already queued it.
+ */
+export async function requestSubscriptionReview(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  userAgentId: string,
+  now = new Date(),
+) {
+  const agent = await requireOwnedAgent(db, identity, userAgentId);
+  if (!agent.enabled) throw new ValidationError("Turn the agent on first.");
+  const ref = await ownedAgentRef(db, identity, userAgentId);
+  const direct = await createMessagingService(db, identity).createConversation({
+    kind: "agent_dm",
+    agentIds: [userAgentId],
+  });
+  const item = await admitSetupReview(db, ref, { conversationId: direct.id, threadId: null }, now);
+  return { itemId: item?.id ?? null };
+}

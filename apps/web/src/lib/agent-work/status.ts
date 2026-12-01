@@ -239,4 +239,5 @@ export const sessionKindLabels = {
   thread: "Thread",
   routine: "Routine",
   helper: "Helper",
+  subscription: "Subscription",
 };

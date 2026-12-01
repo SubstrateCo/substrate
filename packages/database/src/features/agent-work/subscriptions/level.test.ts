@@ -1,0 +1,95 @@
+import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
+import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import type { SubscriptionLevel } from "@substrate/contracts/agent-work";
+
+import { ValidationError } from "../../../errors";
+import { agentRequests, tasks } from "../../../schema";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { subscriptionFixture } from "../../../testing/subscriptions";
+import { executeAgentTool } from "../../mcp/execution";
+import { updateSubscription, type SubscriptionRow } from "./subscriptions";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const f = setupDatabase();
+
+async function levelFixture(level: SubscriptionLevel) {
+  const x = await subscriptionFixture(f);
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    level,
+    instructions: "Watch it.",
+  });
+  const spec = x.turnIn(subscription);
+  const execute = async (tool: ServerToolName, input: WorkspaceApiRequest["input"]) =>
+    (
+      await executeAgentTool(
+        f.db,
+        { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+        tool,
+        input,
+        await x.turn(spec),
+      )
+    ).result;
+  const reply = () => execute("reply", { requestId: crypto.randomUUID(), body: "Done." });
+  const createTask = () =>
+    execute("create_task", {
+      requestId: crypto.randomUUID(),
+      projectId: x.project.entityId,
+      title: "Follow up",
+    });
+  const taskCount = async () =>
+    (await f.db.select().from(tasks).where(eq(tasks.projectEntityId, x.project.entityId))).length;
+  return { ...x, subscription, reply, createTask, taskCount, execute };
+}
+
+async function refusal(work: Promise<unknown>, level: SubscriptionLevel) {
+  const error = await rejection(work);
+  expect(error).toBeInstanceOf(ValidationError);
+  expect(error.message).toContain(`runs at the ${level} level`);
+  expect(error.message).toContain("Your owner can raise the level");
+}
+
+test("an observe turn reads, but neither replies nor writes", async () => {
+  const x = await levelFixture("observe");
+  const record = await x.execute("get_record", { recordId: x.task.entityId });
+  expect("output" in record).toBe(true);
+  await refusal(x.reply(), "observe");
+  await refusal(x.createTask(), "observe");
+  await refusal(
+    x.execute("start_helper", { requestId: crypto.randomUUID(), task: "Write for me" }),
+    "observe",
+  );
+  expect(await x.taskCount()).toBe(1);
+});
+
+test("a report turn replies, but does not write", async () => {
+  const x = await levelFixture("report");
+  expect(await x.reply()).toMatchObject({ tool: "reply" });
+  await refusal(x.createTask(), "report");
+  expect(await x.taskCount()).toBe(1);
+});
+
+test("a propose turn's record write waits for the owner, even when the tool needs no approval", async () => {
+  const x = await levelFixture("propose");
+  const result = await x.createTask();
+  expect("pending" in result).toBe(true);
+  expect(await x.taskCount()).toBe(1);
+  const [proposal] = await f.db.select().from(agentRequests);
+  expect(proposal).toMatchObject({ kind: "proposal", status: "pending" });
+});
+
+test("an act turn writes, and a pause during the turn lowers it to observe", async () => {
+  const x = await levelFixture("act");
+  expect(await x.createTask()).toMatchObject({ tool: "create_task" });
+  expect(await x.taskCount()).toBe(2);
+
+  const paused: SubscriptionRow = await x.run((tx) =>
+    updateSubscription(tx, x.subscription, { paused: true }, "owner"),
+  );
+  expect(paused.status).toBe("paused");
+  await refusal(x.reply(), "observe");
+  await refusal(x.createTask(), "observe");
+});

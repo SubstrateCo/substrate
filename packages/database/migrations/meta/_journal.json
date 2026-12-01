@@ -113,6 +113,13 @@
       "when": 1796074528401,
       "tag": "0015_retired_tool_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796092419452,
+      "tag": "0016_agent_subscriptions",
+      "breakpoints": true
     }
   ]
 }

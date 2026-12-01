@@ -97,6 +97,8 @@ export const queryKeys = {
     [...queryKeys.agentWork(userId, organizationId), "turn", turnId] as const,
   agentWorkRoutines: (userId: string, organizationId: string, agentId: string) =>
     [...queryKeys.agentWork(userId, organizationId), "routines", agentId] as const,
+  agentWorkSubscriptions: (userId: string, organizationId: string, agentId: string) =>
+    [...queryKeys.agentWork(userId, organizationId), "subscriptions", agentId] as const,
   agentWorkActivityViews: (userId: string, organizationId: string) =>
     (["status", "conversation", "activity", "turn"] as const).map(
       (view) => [...queryKeys.agentWork(userId, organizationId), view] as const,

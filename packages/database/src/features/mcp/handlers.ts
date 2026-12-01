@@ -167,5 +167,9 @@ export function serverToolHandlers(
     wake_me: (value) => own().wakeMe(value),
     list_wakes: () => own().listWakes(),
     cancel_wake: (value) => own().cancelWake(value),
+    subscribe: (value) => own().subscribe(value),
+    update_subscription: (value) => own().updateSubscription(value),
+    unsubscribe: (value) => own().unsubscribe(value),
+    list_subscriptions: (value) => own().listSubscriptions(value),
   };
 }

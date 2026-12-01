@@ -1,14 +1,29 @@
-import { contactActivityActions, contactActivityLabels } from "../contacts/activity.ts";
-import { crmActivityActions, crmActivityLabels } from "../crm/activity.ts";
-import type { EntityType } from "../records/registry.ts";
-import { tableActivityActions, tableActivityLabels } from "../tables/activity.ts";
 import {
+  contactActivityActions,
+  contactActivityGroups,
+  contactActivityLabels,
+} from "../contacts/activity.ts";
+import { crmActivityActions, crmActivityGroups, crmActivityLabels } from "../crm/activity.ts";
+import type { EntityType } from "../records/registry.ts";
+import {
+  tableActivityActions,
+  tableActivityGroups,
+  tableActivityLabels,
+} from "../tables/activity.ts";
+import {
+  taskActivityActionFields,
   taskActivityActions,
   taskActivityFieldLabels,
   taskActivityFields,
+  taskActivityGroups,
   taskActivityLabels,
+  taskFieldActivityFields,
+  taskFieldActivityLabels,
   taskSharedActivityLabels,
 } from "../tasks/activity.ts";
+import type { ActivityEventGroup } from "./groups.ts";
+
+export { eventGroups, type ActivityEventGroup, type EventGroup } from "./groups.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
@@ -52,6 +67,30 @@ const sharedActivityLabels = {
   context_unlinked: "Unlinked related record",
   created_from_message: "Created from a discussion",
 } as const satisfies Record<(typeof sharedActivityActions)[number], string>;
+
+/** Access changes are never subscribable: null. */
+const sharedActivityGroups = {
+  created: "lifecycle",
+  updated: "content",
+  archived: "lifecycle",
+  restored: "lifecycle",
+  shared: null,
+  unshared: null,
+  discussion_linked: "related",
+  discussion_unlinked: "related",
+  context_linked: "related",
+  context_unlinked: "related",
+  created_from_message: "lifecycle",
+} as const satisfies Record<(typeof sharedActivityActions)[number], ActivityEventGroup | null>;
+
+/** The event group of each action that agent subscriptions match on. Null: never matched. */
+export const activityEventGroup: Record<ActivityAction, ActivityEventGroup | null> = {
+  ...sharedActivityGroups,
+  ...taskActivityGroups,
+  ...crmActivityGroups,
+  ...contactActivityGroups,
+  ...tableActivityGroups,
+};
 
 const activityLabels = {
   ...sharedActivityLabels,
@@ -97,8 +136,25 @@ export const recordActivityFields = [
   "sharing",
 ] as const;
 
-export const activityFields = [...recordActivityFields, ...taskActivityFields] as const;
+export const activityFields = [
+  ...recordActivityFields,
+  ...taskFieldActivityFields,
+  ...taskActivityFields,
+] as const;
 export type ActivityField = (typeof activityFields)[number];
+
+/** The field that an action changes when the action itself names it, such as a title change. */
+export const activityActionField: Partial<Record<ActivityAction, ActivityField>> =
+  taskActivityActionFields;
+
+/** The fields an event changed: the ones it stores, and the one its action names. */
+export function eventChangedFields(
+  action: ActivityAction,
+  changedFields: readonly ActivityField[],
+): readonly ActivityField[] {
+  const named = activityActionField[action];
+  return named && !changedFields.includes(named) ? [...changedFields, named] : changedFields;
+}
 
 export const activityFieldLabels = {
   name: "Name",
@@ -133,6 +189,7 @@ export const activityFieldLabels = {
   occurredAt: "Occurrence time",
   endedAt: "End time",
   sharing: "Access",
+  ...taskFieldActivityLabels,
   ...taskActivityFieldLabels,
 } as const satisfies Record<ActivityField, string>;
 

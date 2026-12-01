@@ -2,10 +2,16 @@ import {
   agentActivityInput,
   approveRoutineInput,
   listRoutinesInput,
+  listSubscriptionsInput,
   ownerCreateRoutineInput,
+  ownerCreateSubscriptionInput,
   ownerDeleteRoutineInput,
+  ownerDeleteSubscriptionInput,
   ownerUpdateRoutineInput,
+  ownerUpdateSubscriptionInput,
+  requestSubscriptionReviewInput,
   routineParams,
+  subscriptionParams,
   workCommandInput,
   workParams,
   workReadInput,
@@ -111,5 +117,46 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
             c.req.valid("json").revision,
           ),
         ),
+    )
+    .get(
+      "/subscriptions",
+      v("query", listSubscriptionsInput),
+      scopes.workspace("query"),
+      async (c) =>
+        respond(c, await work.listSubscriptions(c.var.scope, c.req.valid("query").userAgentId)),
+    )
+    .post(
+      "/subscriptions",
+      v("json", ownerCreateSubscriptionInput),
+      scopes.workspace("json"),
+      async (c) => respond(c, await work.createSubscription(c.var.scope, c.req.valid("json"))),
+    )
+    .post(
+      "/subscriptions/review",
+      v("json", requestSubscriptionReviewInput),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(
+          c,
+          await work.requestSubscriptionReview(c.var.scope, c.req.valid("json").userAgentId),
+        ),
+    )
+    .patch(
+      "/subscriptions/:id",
+      v("param", subscriptionParams),
+      v("json", ownerUpdateSubscriptionInput),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(
+          c,
+          await work.updateSubscription(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
+        ),
+    )
+    .delete(
+      "/subscriptions/:id",
+      v("param", subscriptionParams),
+      v("query", ownerDeleteSubscriptionInput),
+      scopes.workspace("query"),
+      async (c) => respond(c, await work.deleteSubscription(c.var.scope, c.req.valid("param").id)),
     );
 }

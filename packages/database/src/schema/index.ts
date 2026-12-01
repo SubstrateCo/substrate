@@ -31,6 +31,7 @@ export * from "../features/agent-work/turns.schema";
 export * from "../features/agent-work/work-items.schema";
 export * from "../features/agent-work/helpers.schema";
 export * from "../features/agent-work/routines.schema";
+export * from "../features/agent-work/subscriptions/subscriptions.schema";
 export * from "../features/agent-work/requests/requests.schema";
 export * from "../features/messaging/read-state/read-state.schema";
 export * from "../features/crm/schema";

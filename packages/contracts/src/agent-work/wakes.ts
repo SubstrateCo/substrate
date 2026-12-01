@@ -7,7 +7,7 @@ import { z } from "zod";
 
 const id = z.uuid();
 
-export const agentSessionKinds = ["dm", "thread", "routine", "helper"] as const;
+export const agentSessionKinds = ["dm", "thread", "routine", "helper", "subscription"] as const;
 export type AgentSessionKind = (typeof agentSessionKinds)[number];
 
 /** One rolling session per DM conversation, and one per root thread elsewhere. */
@@ -16,9 +16,10 @@ export const sessionKeys = {
   thread: (rootMessageId: string) => `thread:${rootMessageId}`,
   routine: (routineId: string) => `routine:${routineId}`,
   helper: (helperId: string) => `helper:${helperId}`,
+  subscription: (subscriptionId: string) => `subscription:${subscriptionId}`,
 } satisfies Record<AgentSessionKind, (id: string) => string>;
 
-const sessionKeyPattern = /^(dm|thread|routine|helper):(.+)$/;
+const sessionKeyPattern = /^(dm|thread|routine|helper|subscription):(.+)$/;
 
 /** The session kind and record ID in a session key, or null when it is not one. */
 export function parseSessionKey(key: string): { kind: AgentSessionKind; id: string } | null {
@@ -58,6 +59,11 @@ export const wakeDedupeKeys = {
   epoch: (sessionId: string, epoch: number) => `epoch:${sessionId}:${epoch}`,
   recordEvent: (entityId: string, activityId: string) => `record:${entityId}:${activityId}`,
   selfWake: (requestId: string) => `wake:${requestId}`,
+  /** One item per batch of matched events, keyed by the batch's first activity or message. */
+  subscriptionEvent: (subscriptionId: string, firstActivityOrMessageId: string) =>
+    `${sessionKeys.subscription(subscriptionId)}:${firstActivityOrMessageId}`,
+  subscriptionReview: (userAgentId: string, period: string) =>
+    `subscription-review:${userAgentId}:${period}`,
 };
 
 /**

@@ -29,6 +29,10 @@ export const inboxSources = [
   "record_event",
   /** A wake the agent set for itself. It becomes available at its wake time. */
   "self_wake",
+  /** Record events that matched one of the agent's subscriptions. The body is built on delivery. */
+  "subscription_event",
+  /** A request to set up or review the agent's subscriptions. The body is server-owned text. */
+  "subscription_review",
 ] as const;
 export type InboxSource = (typeof inboxSources)[number];
 
@@ -71,7 +75,20 @@ export type InboxSourceRef =
   /** The record and the activity event that made the agent responsible for it. */
   | { source: "record_event"; entityId: string; activityId: string }
   /** The turn that set the wake. The item's body is the agent's note. */
-  | { source: "self_wake"; setInTurnId: string };
+  | { source: "self_wake"; setInTurnId: string }
+  /**
+   * The matched activity events and discussion messages, oldest first. Beyond the cap, `more`
+   * counts the events left out.
+   */
+  | {
+      source: "subscription_event";
+      subscriptionId: string;
+      activityIds: string[];
+      messageIds: string[];
+      more: number;
+    }
+  /** setup: the owner asked for a starter set. weekly: the review of one period. */
+  | { source: "subscription_review"; reason: "setup" | "weekly"; period: string };
 
 export const turnStatuses = [
   "assigned",

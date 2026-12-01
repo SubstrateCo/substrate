@@ -1,6 +1,16 @@
+import { activityFields, eventGroups } from "../../activity/activity.ts";
 import { routineFields } from "../../agent-work/routines.ts";
+import {
+  createdSubscriptionScopes,
+  subscriptionCreators,
+  subscriptionFields,
+  subscriptionLevels,
+  subscriptionPauseReasons,
+  subscriptionScopes,
+} from "../../agent-work/subscriptions.ts";
 import { helperStatuses } from "../../agent-work/turns.ts";
-import { id, requestId, timestamp } from "./shared.ts";
+import { entityTypes } from "../../records/registry.ts";
+import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 const place = z
@@ -59,6 +69,61 @@ const routine = z.object({
 });
 
 const helperStatus = z.enum(helperStatuses);
+
+const count = z.number().int().nonnegative();
+const subscription = z.object({
+  subscriptionId: id,
+  scope: z.enum(subscriptionScopes),
+  record: z
+    .object({ recordId: id, type: z.enum(entityTypes), title: z.string().nullable() })
+    .nullable()
+    .describe(
+      "The record of a record scope, or the container of a container scope. title is null when your owner can no longer open it.",
+    ),
+  recordTypes: z.array(z.enum(entityTypes)),
+  events: z.array(z.enum(eventGroups)),
+  changedFields: z.array(z.enum(activityFields)),
+  includeAgents: z
+    .boolean()
+    .describe("Whether changes made by other agents reach you. Only your owner sets it."),
+  level: z.enum(subscriptionLevels),
+  paused: z.boolean(),
+  pauseReason: z
+    .enum(subscriptionPauseReasons)
+    .nullable()
+    .describe(
+      "owner: only your owner can resume it. quiet: the server paused it because its turns kept ending without a reply.",
+    ),
+  createdBy: z.enum(subscriptionCreators),
+  instructions: z.string(),
+  notes: z.string(),
+  figures: z
+    .object({
+      turns: count,
+      replies: count,
+      silentTurns: count,
+      proposalsApproved: count,
+      proposalsDeclined: count,
+      eventsMatched: count,
+      eventsSkipped: count,
+    })
+    .describe("The last 30 days. eventsMatched and eventsSkipped count since creation."),
+  lastEventAt: timestamp.nullable(),
+  lastFiredAt: timestamp.nullable(),
+});
+
+const subscriptionFilter = {
+  events: subscriptionFields.groups.describe(
+    "Kinds of events: lifecycle (created, archived, restored), responsibility (who is responsible changed), progress (status or stage changed), content (fields edited), related (links, follow-ups and related items changed), comments (messages in the record's discussion). The list replaces the whole list.",
+  ),
+  changedFields: subscriptionFields.changedFields.describe(
+    "Only content events that changed one of these fields reach you. Empty: every content event. The list replaces the whole list.",
+  ),
+  instructions: subscriptionFields.instructions.describe(
+    "What to look for and what to do when events arrive, in your owner's words where possible. You read it with every batch of events.",
+  ),
+};
+const subscriptionLevel = z.enum(subscriptionLevels);
 
 /**
  * Tools that manage the agent's own routines, helpers and wakes. They change only the agent's own
@@ -245,5 +310,85 @@ export const agentWorkTools = {
     liveTurnOnly: true,
     input: z.object({ routineId: id }).strict(),
     output: z.object({ deleted: z.literal(true) }),
+  },
+  subscribe: {
+    agentOnly: true,
+    title: "Subscribe",
+    description:
+      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, or when you keep coming back to the same record. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. level is observe or report (the default); only your owner raises it. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription. Helper turns cannot subscribe.",
+    readOnly: false,
+    idempotent: true,
+    ownWork: true,
+    input: z
+      .object({
+        requestId,
+        scope: z.enum(createdSubscriptionScopes),
+        recordId: id
+          .optional()
+          .describe("The record, for scope record or container. Leave it out for scope type."),
+        recordTypes: subscriptionFields.entityTypes
+          .optional()
+          .describe("The record types, for scope type only."),
+        events: subscriptionFilter.events.optional().describe("Left out: every kind of event."),
+        changedFields: subscriptionFilter.changedFields.optional(),
+        instructions: subscriptionFilter.instructions,
+        level: subscriptionLevel
+          .optional()
+          .describe(
+            "observe: read only, never reply. report (default): read, and reply when something matters.",
+          ),
+      })
+      .strict(),
+    output: subscription.extend({
+      created: z
+        .boolean()
+        .describe("false: you already had this subscription. It is returned unchanged."),
+    }),
+    targets: [{ field: "recordId", access: "view", type: entityTypes }],
+  },
+  update_subscription: {
+    agentOnly: true,
+    title: "Update subscription",
+    description:
+      "Change one of your subscriptions. Only the fields you supply change, at once. notes is your own memory for this subscription: you read it with every batch of events, so keep what you learned there; notes replaces the whole text. You may lower level, never raise it: ask your owner in a reply when a subscription needs more. paused true stops its events; false resumes it, unless your owner paused it.",
+    readOnly: false,
+    idempotent: true,
+    ownWork: true,
+    input: z
+      .object({
+        requestId,
+        subscriptionId: id,
+        notes: subscriptionFields.notes
+          .optional()
+          .describe("Replaces the notes. Empty clears them."),
+        instructions: subscriptionFilter.instructions.optional(),
+        events: subscriptionFilter.events.optional(),
+        changedFields: subscriptionFilter.changedFields.optional(),
+        level: subscriptionLevel.optional().describe("A lower level only."),
+        paused: z.boolean().optional(),
+      })
+      .strict(),
+    output: subscription,
+  },
+  unsubscribe: {
+    agentOnly: true,
+    title: "Unsubscribe",
+    description:
+      "Delete one of your subscriptions when it no longer helps. Its queued events are dropped; work it already did stays.",
+    readOnly: false,
+    destructive: true,
+    idempotent: true,
+    ownWork: true,
+    input: z.object({ requestId, subscriptionId: id }).strict(),
+    output: z.object({ deleted: z.literal(true) }),
+  },
+  list_subscriptions: {
+    agentOnly: true,
+    title: "List subscriptions",
+    description:
+      "List your subscriptions, newest first, with level, status, your notes and figures for the last 30 days. Check it before you subscribe and when you review your subscriptions.",
+    readOnly: true,
+    input: z.object(pageInput).strict(),
+    output: page(subscription),
   },
 } as const;

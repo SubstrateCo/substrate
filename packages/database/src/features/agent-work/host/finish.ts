@@ -14,6 +14,7 @@ import { claimableStatuses, openStatuses, setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
 import { setSessionStatus } from "../sessions";
 import { agentSessions } from "../sessions.schema";
+import { pauseIfQuiet } from "../subscriptions/noise";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { liveStatuses, type TurnRow } from "./held-turn";
@@ -155,5 +156,6 @@ export async function finishTurn(
   }
   await setSessionStatus(db, turn.sessionId, "rest", now);
   await settleHelper(db, turn, status, now);
+  if (status === "completed") await pauseIfQuiet(db, turn.sessionId, now);
   return { status, ...settle };
 }

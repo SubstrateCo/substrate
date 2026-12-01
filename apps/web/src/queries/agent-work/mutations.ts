@@ -1,6 +1,8 @@
 import type {
   AgentRequestResponse,
   CreateRoutineInput,
+  ownerCreateSubscriptionInput,
+  ownerUpdateSubscriptionInput,
   ProposalAction,
   UpdateRoutineInput,
 } from "@substrate/contracts/agent-work";
@@ -23,11 +25,18 @@ import {
   updateRoutine,
 } from "@/api/agent-work/routines";
 import {
+  createSubscription,
+  deleteSubscription,
+  requestSubscriptionReview,
+  updateSubscription,
+} from "@/api/agent-work/subscriptions";
+import {
   runItemCommand,
   runTurnCommand,
   type ItemCommand,
   type TurnCommand,
 } from "@/api/agent-work/work";
+import type { z } from "zod";
 
 export type RequestAction =
   | { kind: "respond"; requestId: string; response: AgentRequestResponse }
@@ -157,6 +166,38 @@ export function useRoutineActions(userId: string, organizationId: string) {
     approve: useMutation(
       options(({ routineId, revision }: { routineId: string; revision: number }) =>
         approveRoutine({ data: { organizationId, routineId, revision } }),
+      ),
+    ),
+  };
+}
+
+type CreateSubscription = Omit<z.input<typeof ownerCreateSubscriptionInput>, "organizationId">;
+type UpdateSubscription = {
+  subscriptionId: string;
+  changes: z.input<typeof ownerUpdateSubscriptionInput>["changes"];
+};
+
+export function useSubscriptionActions(userId: string, organizationId: string) {
+  const options = workMutationOptions(useQueryClient(), userId, organizationId);
+  return {
+    create: useMutation(
+      options((input: CreateSubscription) =>
+        createSubscription({ data: { organizationId, ...input } }),
+      ),
+    ),
+    update: useMutation(
+      options(({ subscriptionId, changes }: UpdateSubscription) =>
+        updateSubscription({ data: { organizationId, subscriptionId, changes } }),
+      ),
+    ),
+    remove: useMutation(
+      options((subscriptionId: string) =>
+        deleteSubscription({ data: { organizationId, subscriptionId } }),
+      ),
+    ),
+    review: useMutation(
+      options((userAgentId: string) =>
+        requestSubscriptionReview({ data: { organizationId, userAgentId } }),
       ),
     ),
   };

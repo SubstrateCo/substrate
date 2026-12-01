@@ -4,6 +4,7 @@ import {
   type ServerToolName,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
+import { subscriptionLevelRules, type SubscriptionLevel } from "@substrate/contracts/agent-work";
 
 import { needsLiveTurn } from "./handlers";
 import type { ServerTurn } from "./turn";
@@ -30,4 +31,41 @@ export function writeGate(turn: Pick<ServerTurn, "handoff" | "kind">, tool: Serv
 
 export function approvalNeeded(tool: ServerToolName) {
   return toolCallPolicy(tool, "agent") === "approval";
+}
+
+/** The agent's own subscription tools work at every level. */
+const subscriptionTools: ReadonlySet<string> = new Set([
+  "subscribe",
+  "update_subscription",
+  "unsubscribe",
+  "list_subscriptions",
+]);
+/** A helper's turns are not subscription turns, so starting one would escape the level. */
+const helperDelegation: ReadonlySet<ServerToolName> = new Set(["start_helper", "message_helper"]);
+
+const refused = (level: SubscriptionLevel) => ({
+  type: "refuse" as const,
+  message: `This subscription runs at the ${level} level. ${subscriptionLevelRules[level]} Do not retry this call. Your owner can raise the level.`,
+});
+
+/**
+ * What a subscription's level allows for one server tool call. refuse: the call fails. propose:
+ * the call waits for the owner as a proposal. null: it runs as in other turns.
+ */
+export function levelGate(
+  level: SubscriptionLevel,
+  tool: ServerToolName,
+  /** elsewhere: a reply that names another place than the subscription's destination. */
+  call: { elsewhere?: boolean } = {},
+): { type: "refuse"; message: string } | { type: "propose" } | null {
+  const definition: ToolDefinition = mcpTools[tool];
+  if (subscriptionTools.has(tool) || definition.readOnly || level === "act") return null;
+  if (tool === "reply") {
+    if (level === "observe") return refused(level);
+    return call.elsewhere ? refused(level) : null;
+  }
+  if (helperDelegation.has(tool)) return refused(level);
+  if (definition.ownWork) return level === "observe" ? refused(level) : null;
+  if (level !== "propose" || definition.liveTurnOnly) return refused(level);
+  return { type: "propose" };
 }

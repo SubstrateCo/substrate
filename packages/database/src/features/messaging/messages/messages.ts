@@ -285,10 +285,7 @@ export async function sendMessageAs(
   const seenBy = await readForViewers(tx, created);
   const effects = await applyMessageEffects(ctx, scope, created, conversation, { seenBy });
   await hintDiscussionChange(ctx, conversation);
-  const wakeHints =
-    conversation.kind === "discussion"
-      ? []
-      : await routeMessage(tx, scope, created, conversation.kind);
+  const wakeHints = await routeMessage(tx, scope, created, conversation.kind);
   for (const hint of [
     ...messageChangeHints(
       {

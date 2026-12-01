@@ -1,0 +1,231 @@
+import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
+import { subscriptionLevels, subscriptionLimits } from "@substrate/contracts/agent-work";
+import { recordTypes, type EntityType } from "@substrate/contracts/records";
+
+import { useId, useState } from "react";
+
+import { FormDialog } from "@/components/feedback/form-dialog";
+import { SegmentedControl } from "@/components/forms/segmented-control";
+import { SelectField } from "@/components/forms/select-field";
+import { RecordPicker } from "@/components/records/record-picker";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import {
+  subscriptionDraftErrors,
+  type CreatedScope,
+  type SubscriptionDraft,
+  type SubscriptionDraftField,
+} from "@/lib/agent-work/subscription-draft";
+import {
+  eventGroupLabels,
+  subscribableContainerKinds,
+  subscribableRecordKinds,
+  subscribableTypes,
+  subscriptionLevelDescriptions,
+  subscriptionLevelLabels,
+} from "@/lib/agent-work/subscriptions";
+
+const scopeOptions = [
+  { value: "record", label: "One record" },
+  { value: "container", label: "Everything in…" },
+  { value: "type", label: "Record types" },
+] as const satisfies readonly { value: CreatedScope; label: string }[];
+
+const levelOptions = subscriptionLevels.map((level) => ({
+  value: level,
+  label: subscriptionLevelLabels[level],
+}));
+
+const containerLabel = new Intl.ListFormat("en-US", { type: "disjunction" }).format(
+  subscribableContainerKinds.map((kind) => recordTypes[kind].label),
+);
+
+const toggle = <T,>(values: readonly T[], value: T, on: boolean) =>
+  on ? [...values, value] : values.filter((item) => item !== value);
+
+export function SubscriptionEditor({
+  agentName,
+  editing,
+  initial,
+  pending,
+  error,
+  onSave,
+  onCancel,
+  onRestoreFocus,
+}: {
+  agentName: string;
+  /** The subscription to change, with what it listens to. Absent for a new subscription. */
+  editing?: { name: string; instructions: string };
+  initial: SubscriptionDraft;
+  pending: boolean;
+  error?: Error | string | null;
+  onSave: (draft: SubscriptionDraft) => void;
+  onCancel: () => void;
+  onRestoreFocus: () => void;
+}) {
+  const id = useId();
+  const apps = useOrganizationApps();
+  const [draft, setDraft] = useState(initial);
+  const [submitted, setSubmitted] = useState(false);
+  const errors = submitted ? subscriptionDraftErrors(draft, editing) : {};
+  const change = (fields: Partial<SubscriptionDraft>) =>
+    setDraft((last) => ({ ...last, ...fields }));
+  const fieldId = (name: string) => `${id}-${name}`;
+  const fieldError = (name: SubscriptionDraftField) =>
+    errors[name] && (
+      <FieldError id={fieldId(`${name}-error`)} errors={[{ message: errors[name] }]} />
+    );
+  const types = subscribableTypes.filter((type) => apps.entityEnabled(type));
+  return (
+    <FormDialog
+      title={editing ? `Edit ${editing.name}` : "New subscription"}
+      description={
+        editing
+          ? null
+          : `${agentName} hears about the changes you choose and handles them in the background.`
+      }
+      saveLabel={editing ? "Save" : "Create subscription"}
+      size="lg"
+      pending={pending}
+      error={error}
+      onClose={onCancel}
+      onRestoreFocus={onRestoreFocus}
+      onSubmit={() => {
+        setSubmitted(true);
+        if (!pending && Object.keys(subscriptionDraftErrors(draft, editing)).length === 0)
+          onSave(draft);
+      }}
+    >
+      {!editing && (
+        <FieldSet className="min-w-0">
+          <FieldLegend variant="label">Listen to</FieldLegend>
+          <SegmentedControl
+            aria-label="Listen to"
+            value={draft.scope}
+            options={scopeOptions}
+            disabled={pending}
+            onValueChange={(scope) => change({ scope, recordId: "" })}
+          />
+          {draft.scope === "type" ? (
+            <TypeChoices
+              idPrefix={fieldId("type")}
+              types={types}
+              value={draft.recordTypes}
+              onChange={(recordTypes) => change({ recordTypes })}
+            />
+          ) : (
+            <RecordPicker
+              key={draft.scope}
+              kinds={
+                draft.scope === "record" ? subscribableRecordKinds : subscribableContainerKinds
+              }
+              label={draft.scope === "record" ? "Record" : containerLabel}
+              value={draft.recordId}
+              disabled={pending}
+              onChange={(recordId) => change({ recordId })}
+            />
+          )}
+          {fieldError("record")}
+          {fieldError("recordTypes")}
+        </FieldSet>
+      )}
+      <FieldSet className="min-w-0" data-invalid={!!errors.events}>
+        <FieldLegend variant="label">Changes to hear about</FieldLegend>
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          {eventGroups.map((group) => (
+            <Field key={group} orientation="horizontal">
+              <Checkbox
+                id={fieldId(`event-${group}`)}
+                checked={draft.events.includes(group)}
+                onCheckedChange={(checked) =>
+                  change({ events: toggle<EventGroup>(draft.events, group, checked === true) })
+                }
+              />
+              <FieldContent>
+                <FieldLabel htmlFor={fieldId(`event-${group}`)}>
+                  {eventGroupLabels[group]}
+                </FieldLabel>
+              </FieldContent>
+            </Field>
+          ))}
+        </div>
+        {fieldError("events")}
+      </FieldSet>
+      <Field data-invalid={!!errors.instructions}>
+        <FieldLabel htmlFor={fieldId("instructions")}>What should it do?</FieldLabel>
+        <Textarea
+          id={fieldId("instructions")}
+          rows={4}
+          maxLength={subscriptionLimits.instructions}
+          placeholder="For example: Tell me when it’s blocked or its due date moves."
+          value={draft.instructions}
+          aria-invalid={errors.instructions ? true : undefined}
+          aria-describedby={errors.instructions ? fieldId("instructions-error") : undefined}
+          onChange={(event) => change({ instructions: event.target.value })}
+        />
+        {fieldError("instructions")}
+      </Field>
+      <SelectField
+        label="What it may do"
+        value={draft.level}
+        options={levelOptions}
+        description={subscriptionLevelDescriptions[draft.level]}
+        disabled={pending}
+        onChange={(level) => change({ level })}
+      />
+      <Field orientation="horizontal" className="items-center">
+        <FieldContent>
+          <FieldLabel htmlFor={fieldId("include-agents")}>
+            Also hear changes made by other agents
+          </FieldLabel>
+          <FieldDescription>{agentName} never hears about its own changes.</FieldDescription>
+        </FieldContent>
+        <Switch
+          id={fieldId("include-agents")}
+          checked={draft.includeAgents}
+          onCheckedChange={(includeAgents) => change({ includeAgents })}
+        />
+      </Field>
+    </FormDialog>
+  );
+}
+
+function TypeChoices({
+  idPrefix,
+  types,
+  value,
+  onChange,
+}: {
+  idPrefix: string;
+  types: readonly EntityType[];
+  value: readonly EntityType[];
+  onChange: (types: EntityType[]) => void;
+}) {
+  return (
+    <div role="group" aria-label="Record types" className="grid min-w-0 gap-2 sm:grid-cols-2">
+      {types.map((type) => (
+        <Field key={type} orientation="horizontal">
+          <Checkbox
+            id={`${idPrefix}-${type}`}
+            checked={value.includes(type)}
+            onCheckedChange={(checked) => onChange(toggle(value, type, checked === true))}
+          />
+          <FieldContent>
+            <FieldLabel htmlFor={`${idPrefix}-${type}`}>{recordTypes[type].plural}</FieldLabel>
+          </FieldContent>
+        </Field>
+      ))}
+    </div>
+  );
+}

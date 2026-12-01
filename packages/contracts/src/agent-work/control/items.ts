@@ -1,3 +1,4 @@
+import { subscriptionLimits } from "../subscriptions.ts";
 import { inboxLanes, inboxSources, inboxStatuses, type InboxSourceRef } from "../turns.ts";
 import { agentWakeRequestDetail } from "../wakes.ts";
 import { z } from "zod";
@@ -40,6 +41,18 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   z.strictObject({ source: z.literal("epoch"), fromEpoch: z.number().int().min(0) }),
   z.strictObject({ source: z.literal("record_event"), entityId: ref, activityId: ref }),
   z.strictObject({ source: z.literal("self_wake"), setInTurnId: ref }),
+  z.strictObject({
+    source: z.literal("subscription_event"),
+    subscriptionId: ref,
+    activityIds: z.array(ref).max(subscriptionLimits.eventIds),
+    messageIds: z.array(ref).max(subscriptionLimits.eventIds),
+    more: z.number().int().min(0),
+  }),
+  z.strictObject({
+    source: z.literal("subscription_review"),
+    reason: z.enum(["setup", "weekly"]),
+    period: z.string(),
+  }),
 ]) satisfies z.ZodType<InboxSourceRef>;
 
 /** A work item as the host runs it: in a claimed batch, or steered into a live turn. */

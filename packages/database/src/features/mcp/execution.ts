@@ -7,10 +7,11 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { ValidationError } from "../../errors";
+import { subscriptionTurnLevel } from "../agent-work/subscriptions/level";
 import type { FileContentReader } from "./files";
 import { executeAgentToolInTransaction, parseAgentToolInput } from "./tool-execution";
 import { requireLiveTurn, requireTurnPlaces } from "./turn";
-import { writeGate } from "./write-gate";
+import { levelGate, writeGate } from "./write-gate";
 
 /** Authorize before object storage I/O. Execution rechecks the lease before publishing metadata. */
 export async function authorizeAgentFileUpload(
@@ -25,6 +26,9 @@ export async function authorizeAgentFileUpload(
     const live = await requireLiveTurn(tx, identity, turn, owner.installationId);
     const blocked = writeGate(live, "upload_file");
     if (blocked) throw new ValidationError(blocked);
+    const level = await subscriptionTurnLevel(tx, live);
+    const rule = level ? levelGate(level, "upload_file") : null;
+    if (rule?.type === "refuse") throw new ValidationError(rule.message);
     await requireTurnPlaces(tx, identity, live);
   });
 }

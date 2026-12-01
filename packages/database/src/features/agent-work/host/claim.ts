@@ -13,6 +13,7 @@ import { agentRoutines } from "../routines.schema";
 import { runnableRoutine } from "../routines/limits";
 import { folderKey, setSessionStatus, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
+import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { liveStatuses } from "./held-turn";
@@ -239,6 +240,17 @@ export async function claimTurns(
       { turnId: turn.id, held: false },
     );
     await setSessionStatus(db, group.session.id, "work", now);
+    const fired = batch.find((item) => item.sourceRef.source === "subscription_event")?.sourceRef;
+    if (fired?.source === "subscription_event")
+      await db
+        .update(agentSubscriptions)
+        .set({ lastFiredAt: now })
+        .where(
+          and(
+            eq(agentSubscriptions.id, fired.subscriptionId),
+            eq(agentSubscriptions.userAgentId, group.session.userAgentId),
+          ),
+        );
     free--;
     claimed.push(turn.id);
   }
