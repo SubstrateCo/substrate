@@ -39,7 +39,7 @@ export function WorkStatus({
           className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <ToneIcon tone={tone} />
-          <span className={cn("shrink-0 tabular-nums", toneText[tone])}>{label}</span>
+          <span className={cn("min-w-0 wrap-anywhere tabular-nums", toneText[tone])}>{label}</span>
           {tone === "working" && activity && (
             <span className="max-w-80 min-w-0 truncate">· {activity}</span>
           )}

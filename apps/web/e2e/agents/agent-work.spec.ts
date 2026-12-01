@@ -126,6 +126,106 @@ test("agent messages and task activity retain attribution and source links", asy
   );
 });
 
+test("agent questions wrap in narrow web message cards", async ({ account, client }) => {
+  const agent = await createAgent(account);
+  const channel = await conversation(account);
+  await addAgent(account, channel.id, agent.id);
+  const root = await ownerMessage(account, channel.id, "Help choose the launch plan");
+  const question =
+    "Which launch plan should we use for the customer announcement and the follow-up with project owners?";
+  const label = "Send the full launch announcement to all project owners before the release";
+  const description = `Include the release reference ${"release".repeat(30)} for their review.`;
+  const reply = await callTool(
+    account,
+    await startTurn(account, agent, channel.id, root),
+    "reply",
+    {
+      body: "I need your choice before I continue.",
+      ask: { question, options: [{ label, description }, { label: "Wait for review" }] },
+    },
+  );
+  const user = await client(account);
+  await user.page.setViewportSize({ width: 320, height: 844 });
+  await visit(user, channel.id, "/messages", { messageId: reply.messageId });
+  const card = user.page.getByRole("region", { name: "The agent has a question", exact: true });
+  const prompt = card.getByText(question, { exact: true });
+  const option = card.getByText(label, { exact: true });
+  const detail = card.getByText(description, { exact: true });
+  for (const width of [320, 390]) {
+    await user.page.setViewportSize({ width, height: 844 });
+    for (const text of [prompt, option, detail]) {
+      await expect(text).toBeVisible();
+      expect(
+        await text.evaluate((element) => {
+          const card = element.closest("[data-slot=message-card]")!;
+          const bounds = card.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return Array.from(range.getClientRects()).every(
+            (rect) => rect.left >= bounds.left && rect.right <= bounds.right,
+          );
+        }),
+        `question text wraps inside the ${width}px message card`,
+      ).toBe(true);
+    }
+    expect(
+      await card.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      `question card has no horizontal overflow at ${width}px`,
+    ).toBe(true);
+  }
+  await card.getByRole("radio", { name: "Wait for review", exact: true }).click();
+  await card.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(user.page.getByText("· Answered: Wait for review", { exact: true })).toBeVisible();
+});
+
+test("completed agent work does not overlap touch message actions", async ({
+  account,
+  browser,
+}) => {
+  const agent = await createAgent(account);
+  const channel = await conversation(account);
+  await addAgent(account, channel.id, agent.id);
+  const root = await ownerMessage(account, channel.id, "Prepare the launch summary");
+  const turn = await startTurn(account, agent, channel.id, root);
+  const reply = await callTool(account, turn, "reply", { body: "The launch summary is ready." });
+  await finishTurn(account, turn, { status: "completed", outcome: "replied" });
+  const context = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL,
+    storageState: account.state,
+    viewport: { width: 320, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(
+      `/messages?workspaceId=${account.organizationId}&conversationId=${channel.id}&messageId=${reply.messageId}`,
+    );
+    const row = page.getByRole("article").filter({ hasText: "The launch summary is ready." });
+    const status = row.getByRole("button", { name: /Worked for/ });
+    const actions = row.getByRole("button", { name: "Open message actions", exact: true });
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(status).toBeVisible();
+      await expect(actions).toBeVisible();
+      const statusBounds = await status.boundingBox();
+      const actionBounds = await actions.boundingBox();
+      expect(statusBounds).not.toBeNull();
+      expect(actionBounds).not.toBeNull();
+      expect(
+        statusBounds!.x + statusBounds!.width <= actionBounds!.x ||
+          statusBounds!.y >= actionBounds!.y + actionBounds!.height,
+        `work status does not overlap the message menu at ${width}px`,
+      ).toBe(true);
+    }
+    await actions.tap();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test("the owner answers an agent's question from another window; members see only the reply", async ({
   actors,
   client,

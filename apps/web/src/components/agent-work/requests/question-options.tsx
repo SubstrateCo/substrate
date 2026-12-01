@@ -53,7 +53,7 @@ export function QuestionOptions({
     question.multiSelect && selected && selected.length > 2 ? new Set(selected) : undefined;
   if (question.multiSelect)
     return (
-      <div role="group" aria-labelledby={labelledBy} className="grid gap-2">
+      <div role="group" aria-labelledby={labelledBy} className="grid min-w-0 grid-cols-1 gap-2">
         {question.options.map((option, index) => (
           <FieldLabel key={option.label} htmlFor={`${idPrefix}-${index}`}>
             <Field orientation="horizontal">
@@ -75,6 +75,7 @@ export function QuestionOptions({
     );
   return (
     <RadioGroup
+      className="min-w-0 grid-cols-1"
       aria-labelledby={labelledBy}
       value={firstSelection ?? ""}
       disabled={pending}

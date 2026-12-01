@@ -81,7 +81,7 @@ export function QuestionsRequest({
     choose(option.label);
   };
   return (
-    <div className="group/question grid gap-3" onKeyDown={onKeyDown}>
+    <div className="group/question grid min-w-0 grid-cols-1 gap-3" onKeyDown={onKeyDown}>
       <QuestionPrompt
         question={question}
         step={step}
@@ -142,7 +142,7 @@ function QuestionPrompt({
   promptRef: RefObject<HTMLParagraphElement | null>;
 }) {
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 grid-cols-1 gap-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         {(question.header || question.optional) && (
           <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
