@@ -27,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel, harnessOptions, visibleHarnessOptions } from "@/lib/agents/harness-meta";
 import { type ModelCatalogState, modelCatalogState } from "@/lib/agents/model-catalog-state";
+import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/pinned-catalogs";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
 import { harnessModelsQueryOptions } from "@/queries/agents/models";
@@ -130,22 +131,46 @@ function useModelCatalogs({
     enabled: available,
   });
   const options = visibleHarnessOptions(status.data, harness);
+  const visible = (value: HarnessKind) => options.some((option) => option.value === value);
   const includesHarness = (value: HarnessKind) =>
-    options.some((option) => option.value === value) && (searching || value === browseHarness);
+    visible(value) && (searching || value === browseHarness);
+  // Load the catalogs before the picker opens, so tabs and search show cached models at once.
+  // Until status lists the installed harnesses, load only the one in view.
+  const prefetch = (value: HarnessKind) =>
+    visible(value) && (!!status.data || value === harness || (open && includesHarness(value)));
   const catalogs = useQueries({
     queries: harnessOptions.map((option) => ({
       ...harnessModelsQueryOptions(userId, organizationId, option.value, agentId),
-      enabled: open && available && includesHarness(option.value),
+      enabled: available && prefetch(option.value),
     })),
   });
-  const choices: Choice[] = harnessOptions.flatMap((option, index) =>
-    (catalogs[index]?.data?.models ?? []).map((item) => ({ ...item, harness: option.value })),
+  // While open, show the catalogs as they first appeared. Only "Refresh models" replaces them.
+  const [pinnedState, setPinned] = useState<PinnedCatalogs>({});
+  const pinned = pinCatalogs(
+    pinnedState,
+    harnessOptions.map((option, index) => ({
+      harness: option.value,
+      catalog: catalogs[index]?.data,
+    })),
+    open,
   );
-  const selected = catalogs[harnessOptions.findIndex((option) => option.value === browseHarness)];
+  if (pinned !== pinnedState) setPinned(pinned);
+  const shown = harnessOptions.map(
+    (option, index) => pinned[option.value] ?? catalogs[index]?.data,
+  );
+  // A manual refresh owns the spinner and its errors; background refetches stay silent.
+  const [manual, setManual] = useState<{ at: number; pending: boolean }>();
+  const choices: Choice[] = harnessOptions.flatMap((option, index) =>
+    (shown[index]?.models ?? []).map((item) => ({ ...item, harness: option.value })),
+  );
+  const selectedIndex = harnessOptions.findIndex((option) => option.value === browseHarness);
+  const selected = catalogs[selectedIndex];
+  const selectedCatalog = shown[selectedIndex];
   const groups = harnessOptions.filter(
     (option, index) =>
-      (catalogs[index]?.data?.status ?? "ready") === "ready" && includesHarness(option.value),
+      (shown[index]?.status ?? "ready") === "ready" && includesHarness(option.value),
   );
+  const showError = !selectedCatalog || (!!manual && selected.errorUpdatedAt >= manual.at);
   return {
     available,
     options,
@@ -153,14 +178,20 @@ function useModelCatalogs({
     groups,
     state: modelCatalogState({
       desktop: available,
-      catalog: selected.data,
+      catalog: selectedCatalog,
       loading: selected.isPending && selected.fetchStatus === "fetching",
-      error: selected.error,
+      error: showError ? selected.error : null,
     }),
-    refreshing: catalogs.some((catalog) => catalog.isFetching),
+    refreshing: !!manual?.pending,
     refresh: () => {
-      catalogs.forEach((catalog, index) => {
-        if (includesHarness(harnessOptions[index]!.value)) void catalog.refetch();
+      const at = Date.now();
+      setManual({ at, pending: true });
+      const refetches = catalogs.flatMap((catalog, index) =>
+        includesHarness(harnessOptions[index]!.value) ? [catalog.refetch()] : [],
+      );
+      void Promise.all(refetches).then(() => {
+        setPinned({});
+        setManual((current) => (current?.at === at ? { at, pending: false } : current));
       });
     },
   };
