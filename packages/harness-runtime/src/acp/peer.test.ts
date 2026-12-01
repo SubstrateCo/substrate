@@ -124,6 +124,40 @@ test("probing an agent that needs sign-in fails with the auth-required code", as
   await peer.close();
 });
 
+test("authStatus asks auth/status and reads unrecognized states as unknown", async () => {
+  const signal = AbortSignal.timeout(5000);
+  const { peer, methods } = await open({
+    agentCapabilities: { auth: { status: {} }, sessionCapabilities: { options: {} } },
+    authMethods: [{ id: "key", name: "API key" }],
+    requireAuth: true,
+    configOptions,
+  });
+  expect(peer.capabilities.authStatus).toBe(true);
+  expect(await peer.probeConfigOptions("C:/agent", signal)).toEqual(flattened);
+  expect(await peer.authStatus(signal)).toBe("unauthenticated");
+  await peer.authenticate("key", signal);
+  expect(await peer.authStatus(signal)).toBe("authenticated");
+  expect(methods()).toEqual([
+    "initialize",
+    "session/options",
+    "auth/status",
+    "authenticate",
+    "auth/status",
+  ]);
+  await peer.close();
+
+  const future = await open({ agentCapabilities: { auth: { status: {} } }, authState: "_vendor" });
+  expect(await future.peer.authStatus(signal)).toBe("unknown");
+  await future.peer.close();
+});
+
+test("authStatus needs the capability", async () => {
+  const { peer, methods } = await open({});
+  await rejects(peer.authStatus(AbortSignal.timeout(5000)), { code: "unsupported-capability" });
+  expect(methods()).toEqual(["initialize"]);
+  await peer.close();
+});
+
 test("authenticate runs agent methods only, and logout needs the capability", async () => {
   const { peer, agent } = await open({
     authMethods: [

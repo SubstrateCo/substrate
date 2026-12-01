@@ -330,6 +330,26 @@ test("auth uses auth/login and auth/logout, and maps v2 method descriptors", asy
   await f.live.close();
 });
 
+test("auth/status reports the v2 agent's sign-in state", async () => {
+  const f = await connect(
+    {
+      protocolVersions: dual,
+      requireAuth: true,
+      v2: {
+        capabilities: { session: {}, auth: { status: {} } },
+        authMethods: [{ methodId: "agent-login", type: "agent", name: "Log in" }],
+      },
+    },
+    driven().handlers,
+  );
+  expect(f.connection.capabilities.authStatus).toBe(true);
+  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toBe("unauthenticated");
+  await f.connection.authenticate("agent-login", AbortSignal.timeout(5000));
+  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toBe("authenticated");
+  expect(f.calls("auth/status")).toHaveLength(2);
+  await f.live.close();
+});
+
 test("a provided MCP server answers the agent's mcp/message requests on v2", async () => {
   const f = await connect(
     {

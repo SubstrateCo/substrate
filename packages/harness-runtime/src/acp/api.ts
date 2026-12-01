@@ -40,6 +40,23 @@ export interface AcpAuthMethod {
   env?: Record<string, string>;
 }
 
+/**
+ * The agent's answer to auth/status (RFD get-auth-state; AuthState in
+ * dist/v1/unstable/schema/types.gen.d.ts:2483 and dist/v2/unstable/schema/types.gen.d.ts:2943).
+ * Values the client does not recognize are read as unknown, as the RFD requires.
+ */
+export type AcpAuthState = "authenticated" | "unauthenticated" | "not_required" | "unknown";
+
+const knownAuthStates: readonly AcpAuthState[] = [
+  "authenticated",
+  "unauthenticated",
+  "not_required",
+];
+
+export function acpAuthState(state: string): AcpAuthState {
+  return knownAuthStates.find((known) => known === state) ?? "unknown";
+}
+
 export interface AcpConfigSelectValue {
   value: string;
   name: string;
@@ -62,6 +79,8 @@ export interface AcpPeer {
   readonly capabilities: AcpPeerCapabilities;
   readonly authMethods: AcpAuthMethod[];
   probeConfigOptions(cwd: string, signal: AbortSignal): Promise<AcpConfigOption[]>;
+  /** auth/status. Needs capabilities.authStatus. */
+  authStatus(signal: AbortSignal): Promise<AcpAuthState>;
   authenticate(methodId: string, signal: AbortSignal): Promise<void>;
   logout(signal: AbortSignal): Promise<void>;
   close(): Promise<void>;

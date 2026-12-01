@@ -28,6 +28,7 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
     },
     authMethods: methods,
     probeConfigOptions: async () => [],
+    authStatus: async () => "unknown",
     authenticate: async (methodId: string) => {
       calls.push(`authenticate:${methodId}`);
       await authenticated.promise;

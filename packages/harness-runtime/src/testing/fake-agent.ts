@@ -72,6 +72,8 @@ export interface FakeAgentScript {
   meta?: { steering: { supported: boolean } };
   authMethods?: AuthMethod[];
   requireAuth?: boolean;
+  /** auth/status answer. Default: authenticated, or unauthenticated until sign-in. */
+  authState?: string;
   commands?: string[];
   configOptions?: SessionConfigOption[];
   ignoreConfigChanges?: boolean;
@@ -295,6 +297,10 @@ function fakeAgentApp(
       log("logout", params);
       authed = !script.requireAuth;
       return {};
+    })
+    .onRequest("auth/status", ({ params }) => {
+      log("auth/status", params);
+      return { state: script.authState ?? (authed ? "authenticated" : "unauthenticated") };
     })
     .onRequest("session/new", ({ params, client }) => {
       log("session/new", params);
