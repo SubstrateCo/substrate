@@ -1,4 +1,4 @@
-import type { ToolCall, ToolCallResult } from "@substrate/contracts/harness-runtime";
+import type { ToolCall, ToolCallResult, ToolProvider } from "@substrate/contracts/harness-runtime";
 
 import { createStartupMcp, type McpLeaseOptions } from "./mcp.ts";
 import {
@@ -49,9 +49,10 @@ function leaseOptions(overrides: Partial<McpLeaseOptions> = {}): McpLeaseOptions
 async function connected(
   handle?: Parameters<typeof testToolProvider>[0],
   options = leaseOptions(),
+  discovery?: ToolProvider["discovery"],
 ) {
   const tools = testToolProvider(handle);
-  const host = await createStartupMcp(tools.provider);
+  const host = await createStartupMcp({ ...tools.provider, discovery });
   const lease = host.issue(options);
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
@@ -72,6 +73,82 @@ async function connected(
 }
 
 const answer = (result: ToolCallResult) => async () => result;
+
+const discovery = { search: "find", execute: "run", direct: ["read_private"] };
+
+test("discovery returns previews, then exact schemas, and dispatches only leased operations", async () => {
+  const mcp = await connected(undefined, leaseOptions(), discovery);
+  try {
+    expect((await mcp.client.listTools()).tools.map((tool) => tool.name)).toEqual([
+      "read_private",
+      "find",
+      "run",
+    ]);
+    expect((await mcp.client.callTool({ name: "find", arguments: {} })).isError).toBe(true);
+    mcp.lease.bind(turn);
+    const previews = await mcp.client.callTool({ name: "find", arguments: { query: "list" } });
+    expect(previews.structuredContent).toEqual({
+      items: [{ name: "list_projects", description: "List projects." }],
+      total: 1,
+      truncated: false,
+    });
+    const schema = await mcp.client.callTool({
+      name: "find",
+      arguments: { name: "list_projects" },
+    });
+    expect(schema.structuredContent).toMatchObject({
+      items: [],
+      total: 1,
+      truncated: false,
+      tool: {
+        name: "list_projects",
+        inputSchema: { properties: { limit: { type: "integer" } } },
+        outputSchema: { type: "object" },
+      },
+    });
+    expect(
+      (await mcp.client.callTool({ name: "run", arguments: { name: "list_projects", input: {} } }))
+        .structuredContent,
+    ).toEqual({ items: [], nextCursor: null });
+    expect(mcp.calls).toHaveLength(1);
+    expect(mcp.calls[0]).toMatchObject({ tool: "list_projects", input: { limit: 25 }, binding });
+    for (const input of [
+      { name: "unknown", input: {} },
+      { name: "list_projects", input: { limit: 101 } },
+    ])
+      expect((await mcp.client.callTool({ name: "run", arguments: input })).isError).toBe(true);
+    expect((await mcp.client.callTool({ name: "list_projects", arguments: {} })).isError).toBe(
+      true,
+    );
+    expect(mcp.calls).toHaveLength(1);
+    const bounded = await mcp.client.callTool({ name: "find", arguments: { limit: 2 } });
+    expect(bounded.structuredContent).toMatchObject({ total: 6, truncated: true });
+    expect(JSON.parse(text(bounded)).items).toHaveLength(2);
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("a direct-only lease calls its preloaded operation without discovery wrappers", async () => {
+  const mcp = await connected(
+    answer({ success: true, data: { saved: true } }),
+    leaseOptions({ tools: ["read_private"] }),
+    discovery,
+  );
+  try {
+    const tools = (await mcp.client.listTools()).tools;
+    expect(tools.map((tool) => tool.name)).toEqual(["read_private"]);
+    expect(tools[0]?._meta).toEqual({ "anthropic/alwaysLoad": true });
+    mcp.lease.bind(turn);
+    expect(
+      (await mcp.client.callTool({ name: "read_private", arguments: { id: "a" } }))
+        .structuredContent,
+    ).toEqual({ saved: true });
+    expect(mcp.calls[0]).toMatchObject({ tool: "read_private", input: { id: "a" }, binding });
+  } finally {
+    await mcp.close();
+  }
+});
 
 function text(result: Awaited<ReturnType<Client["callTool"]>>) {
   // SAFETY: this server returns every result as a single text content block.

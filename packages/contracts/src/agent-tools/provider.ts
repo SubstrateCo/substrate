@@ -18,7 +18,8 @@ const server = {
   version: "1.0.0",
   instructions:
     "Substrate holds workspace search, messages and the records of the enabled workspace apps. " +
-    "Tools may load on demand: discover them with your harness's tool discovery, and load a tool's schema before its first call instead of guessing arguments. " +
+    "Use substrate search with {query} for compact operation previews, then {name} for one exact schema. Run it with substrate execute {name, input}; this is not JavaScript. " +
+    "To search workspace records, discover {name: 'search'} and run that operation through execute. Direct tools can be called as offered. " +
     "The substrate-* skills explain multi-step workflows. Only tools offered to this session are available.",
 };
 
@@ -125,6 +126,11 @@ export interface AgentToolHandlers {
 export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvider<TurnContext> {
   return {
     server,
+    discovery: {
+      search: "search",
+      execute: "execute",
+      direct: ["reply", "save_handoff", "update_memory"],
+    },
     pagingFields: ["nextCursor"],
     describe(name) {
       if (!isToolName(name)) return undefined;
@@ -132,7 +138,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       return {
         title: tool.title,
         description: tool.description,
-        preload: name === "update_memory" || name === "save_handoff",
+        preload: name === "reply" || name === "update_memory" || name === "save_handoff",
         input: published(name === "upload_file" ? uploadFilePathInput : tool.input, "input"),
         output: publishedOutput(name, tool.output),
         readOnly: tool.readOnly,

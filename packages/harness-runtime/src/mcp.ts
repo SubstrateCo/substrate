@@ -9,6 +9,7 @@ import {
 
 import { readSessionFile, saveDownload, type SavedDownload } from "./files.ts";
 import { offloadOutput } from "./offload.ts";
+import { discoverTools, selectedOperation, toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -112,6 +113,13 @@ function jsonResult(structured: NonNullable<McpToolResult["structuredContent"]>)
   return {
     structuredContent: structured,
     content: [{ type: "text", text: JSON.stringify(structured) }],
+  };
+}
+
+function toolError(code: string, message: string, hint: string): McpToolResult {
+  return {
+    isError: true,
+    content: [{ type: "text", text: JSON.stringify({ code, message, hint }) }],
   };
 }
 
@@ -305,7 +313,8 @@ export async function createStartupMcp<Binding>(
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
       const token = randomBytes(32).toString("hex");
-      const tools = options.tools.filter((name) => provider.describe(name) !== undefined);
+      const discovery = toolDiscovery(provider, options.tools);
+      const tools = [...discovery.operations.keys()];
       const live = () => leases.get(token) === state && valid(state);
       const state: LeaseState<Binding> = {
         options: { ...options, tools },
@@ -313,9 +322,9 @@ export async function createStartupMcp<Binding>(
         outputs: new Map<string, number>(),
         endpoint: {
           server: provider.server,
-          tools,
+          tools: [...discovery.publicTools.keys()],
           config(name) {
-            const tool = provider.describe(name);
+            const tool = discovery.publicTools.get(name);
             if (!tool) throw new Error("Unknown tool");
             return mcpToolConfig(tool);
           },
@@ -324,7 +333,30 @@ export async function createStartupMcp<Binding>(
             state.expires = Date.now() + ttl;
             return true;
           },
-          call: (name, input) => callTool(state, provider, live, name, input),
+          async call(name, input) {
+            if (!live() || !discovery.publicTools.has(name)) return unavailable;
+            if (!state.context)
+              return toolError(
+                "NO_TURN",
+                "No turn is running for this session.",
+                provider.errorHint("NO_TURN"),
+              );
+            try {
+              if (name === discovery.search)
+                return jsonResult(discoverTools(discovery.operations, input));
+              if (name === discovery.execute) {
+                const selected = selectedOperation(discovery.operations, input);
+                return callTool(state, provider, live, selected.name, selected.input);
+              }
+              return callTool(state, provider, live, name, input);
+            } catch (error) {
+              return toolError(
+                "INVALID_INPUT",
+                error instanceof Error ? error.message : "Invalid operation input.",
+                provider.errorHint("INVALID_INPUT"),
+              );
+            }
+          },
         },
       };
       leases.set(token, state);

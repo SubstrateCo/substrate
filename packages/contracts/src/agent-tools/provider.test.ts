@@ -67,7 +67,13 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
   const { tools } = provider();
   expect(tools.describe("update_memory")?.preload).toBe(true);
   expect(tools.describe("save_handoff")?.preload).toBe(true);
-  for (const name of ["remember", "forget", "search", "get_record", "reply"])
+  expect(tools.describe("reply")?.preload).toBe(true);
+  expect(tools.discovery).toEqual({
+    search: "search",
+    execute: "execute",
+    direct: ["reply", "save_handoff", "update_memory"],
+  });
+  for (const name of ["remember", "forget", "search", "get_record"])
     expect(tools.describe(name)?.preload).toBe(false);
 });
 

@@ -86,6 +86,8 @@ export type ToolCallResult =
  */
 export interface ToolProvider<Binding = unknown> {
   readonly server: ToolServerIdentity;
+  /** Optional compact discovery surface. Names and direct operations belong to the host. */
+  readonly discovery?: { search: string; execute: string; direct: readonly string[] };
   /** Result fields that say whether a list page has more. Offload summaries name them. */
   readonly pagingFields: readonly string[];
   /** The tool's MCP description, or undefined for a name the provider does not know. */
