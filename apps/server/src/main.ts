@@ -99,6 +99,7 @@ const app = createApp({
   scopes,
   trustedOrigins: environment.trustedOrigins,
   realtime: realtimeRoutes,
+  measureWork: environment.measureWork,
 });
 await realtime.start();
 const stopSharingMail = sharingMail.start();

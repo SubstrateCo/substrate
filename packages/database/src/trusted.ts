@@ -3,6 +3,7 @@ import * as storage from "./core/storage/repository";
 import { attachmentReferences } from "./features/files/repository";
 
 export { createDatabase } from "./client";
+export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
 export type { Database, DatabaseExecutor, Transaction } from "./core/executor";
 export * from "./core/actors/provisioning";
 export { registerDevice, touchDevice } from "./core/devices/repository";

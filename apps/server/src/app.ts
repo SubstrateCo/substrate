@@ -1,4 +1,5 @@
 import { failure, publicFailure } from "@substrate/contracts/result";
+import { measureDatabaseWork } from "@substrate/database/trusted";
 
 import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
@@ -23,15 +24,33 @@ export interface AppDependencies {
   scopes: Scopes;
   trustedOrigins: string[];
   realtime?: Pick<ReturnType<typeof createRealtimeRoutes>, "app">;
+  measureWork?: boolean;
 }
 
-export function createApp({ auth, services, scopes, trustedOrigins, realtime }: AppDependencies) {
+export function createApp({
+  auth,
+  services,
+  scopes,
+  trustedOrigins,
+  realtime,
+  measureWork = false,
+}: AppDependencies) {
   const app = new Hono();
   // Upgrade handlers must run before response-mutating middleware. Hono owns routing;
   // Bun only receives its websocket callbacks in main.ts.
   if (realtime) {
     app.route("/api/v1", realtime.app);
     app.route("/api/mobile", realtime.app);
+  }
+  if (measureWork) {
+    app.use("/api/*", async (c, next) => {
+      const started = performance.now();
+      const measurement = await measureDatabaseWork(next);
+      c.header("X-Substrate-DB-Statements", String(measurement.statements));
+      c.header("X-Substrate-DB-Duration-Ms", measurement.durationMs.toFixed(3));
+      // Ends when the response is ready, not when a streaming body is consumed.
+      c.header("X-Substrate-Server-Duration-Ms", (performance.now() - started).toFixed(3));
+    });
   }
   const products = createProductRoutes(services, scopes);
   const wired = app.use(secureHeaders()).get("/health", (c) => {
