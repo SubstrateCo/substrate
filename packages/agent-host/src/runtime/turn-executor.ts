@@ -634,7 +634,12 @@ export function createTurnExecutor(
       wroteText: false,
       nudged: false,
       reflection: loaded.reflection
-        ? { through: loaded.reflection.through, committed: false }
+        ? {
+            through: loaded.reflection.through,
+            sources: loaded.reflection.sources,
+            private: loaded.reflection.private,
+            committed: false,
+          }
         : null,
       chain: Promise.resolve(),
     };

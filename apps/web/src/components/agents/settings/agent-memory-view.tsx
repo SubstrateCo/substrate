@@ -88,8 +88,8 @@ export function AgentMemoryView({
                             Private
                           </Tag>
                           <p className="text-xs text-muted-foreground">
-                            Learned in your direct conversation. The agent does not quote it where
-                            other people can read.
+                            Uses private context. The agent does not quote it where other people can
+                            read.
                           </p>
                         </div>
                       )}

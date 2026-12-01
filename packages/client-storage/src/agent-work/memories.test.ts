@@ -39,6 +39,7 @@ test("all scopes keep their structured source and isolate organizations and agen
       originConversationId: "conversation",
       originThreadId: "thread",
       originPrivate: false,
+      sources: [{ memoryId: null, ...origin, private: false }],
       createdAt: now,
       updatedAt: now,
     },
@@ -304,4 +305,55 @@ test("private origins and keeper adds stay private through replacements and owne
     now + 2,
   );
   expect((await list(undefined, now + 2)).every((entry) => entry.originPrivate)).toBe(true);
+});
+
+test("merged sources survive replacement, source removal, and owner edits without losing privacy", async () => {
+  const id = await add({ kind: "notes" }, "Public note.");
+  const privateSource = {
+    memoryId: crypto.randomUUID(),
+    turnId: "private-turn",
+    conversationId: "private-conversation",
+    threadId: null,
+    private: true,
+  };
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id, text: "Merged note.", provenance: [privateSource] }],
+    { turnId: "review", conversationId: null, threadId: null },
+    now + 1,
+  );
+  const entry = (await list(undefined, now + 1))[0]!;
+  expect(entry.originPrivate).toBe(true);
+  expect(entry.sources).toEqual([{ memoryId: null, ...origin, private: false }, privateSource]);
+  const { createdIds } = await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "add", scope: { kind: "notes" }, text: "Replacement.", replaces: id }],
+    owner,
+    now + 2,
+  );
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id: createdIds[0]!, text: "Owner correction." }],
+    owner,
+    now + 3,
+  );
+  expect((await list(undefined, now + 3))[0]).toMatchObject({
+    originPrivate: true,
+    sources: entry.sources,
+  });
+});
+
+test("review privacy applies to replacements even when their declared sources are public", async () => {
+  const id = await add({ kind: "profile" }, "Public preference.");
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id, text: "Learned from mixed context." }],
+    { ...owner, private: true },
+    now + 1,
+  );
+  expect((await list(undefined, now + 1))[0]?.originPrivate).toBe(true);
 });

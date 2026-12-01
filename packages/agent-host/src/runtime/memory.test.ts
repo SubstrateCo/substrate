@@ -69,7 +69,16 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
       sessionId: keeper.session.id,
       turn: { turnId: keeper.turn.id, attempt: 1 },
       tool: "update_memory",
-      input: { operations: [{ op: "add", scope: { kind: "profile" }, text: "Keep it brief." }] },
+      input: {
+        operations: [
+          {
+            op: "add",
+            scope: { kind: "profile" },
+            text: "Keep it brief.",
+            sources: [{ kind: "turn", id: first.turnId }],
+          },
+        ],
+      },
     });
     expect(result.success).toBe(true);
     await f.emit(keeper.turn.id, { type: "turn.completed", result: { status: "completed" } });
@@ -77,8 +86,20 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
       keeper.items[0]?.sourceRef.source === "reflect" ? keeper.items[0].sourceRef.through : "",
     );
     expect(
-      (await f.store.memories.list(organizationId, agentId, undefined, f.now()))[0]?.text,
-    ).toBe("Keep it brief.");
+      (await f.store.memories.list(organizationId, agentId, undefined, f.now()))[0],
+    ).toMatchObject({
+      text: "Keep it brief.",
+      originPrivate: true,
+      sources: [
+        {
+          memoryId: null,
+          turnId: first.turnId,
+          conversationId: null,
+          threadId: null,
+          private: true,
+        },
+      ],
+    });
   } finally {
     await f.close();
   }
@@ -561,7 +582,12 @@ test("direct-conversation memories carry privacy markers and each local write no
       tool: "update_memory",
       input: {
         operations: [
-          { op: "add", scope: { kind: "notes" }, text: "Merged privately.", private: true },
+          {
+            op: "add",
+            scope: { kind: "notes" },
+            text: "Merged privately.",
+            sources: [{ kind: "memory", id: entries[0]!.id }],
+          },
         ],
       },
     });

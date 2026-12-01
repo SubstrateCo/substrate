@@ -3,6 +3,7 @@ import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
 import type { TurnExecutor } from "../runtime/turn-executor.ts";
+import { memorySources, resolveMemorySources } from "./memory-sources.ts";
 
 class ToolError extends Error {
   readonly code: string;
@@ -33,7 +34,7 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
       turnId: live.turnId,
       conversationId: live.conversationId,
       threadId: live.threadId,
-      private: live.session.kind === "dm",
+      private: live.session.kind === "dm" || live.reflection?.private === true,
     };
     if (request.tool !== "save_handoff") {
       if ((!main && !keeper) || keeper !== (request.tool === "update_memory"))
@@ -44,6 +45,17 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
         undefined,
         context.now(),
       );
+      const sources = live.reflection?.sources ?? memorySources(entries);
+      if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
+      const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
+        operations.map((operation) =>
+          operation.op === "remove"
+            ? operation
+            : {
+                ...operation,
+                provenance: resolveMemorySources(operation.sources, sources, keeper),
+              },
+        );
       const check = (scope: { kind: string } | undefined) => {
         if (scope?.kind === "profile" && !keeper && live.kind !== "interactive")
           throw new ToolError(
@@ -56,7 +68,7 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
           const result = await context.store.memories.apply(
             context.organizationId,
             live.userAgentId,
-            operations,
+            withSources(operations),
             origin,
             context.now(),
           );

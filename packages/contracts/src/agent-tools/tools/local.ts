@@ -1,4 +1,9 @@
-import { memoryLimits, memoryOperationSchema, memoryScopeSchema } from "../../agent-work/memory.ts";
+import {
+  memoryLimits,
+  memoryReviewOperationSchema,
+  memoryScopeSchema,
+  memorySourceReferencesSchema,
+} from "../../agent-work/memory.ts";
 import { z } from "zod";
 
 /** Tools the agent's host handles itself. Their calls never reach the server. */
@@ -6,7 +11,7 @@ export const localTools = {
   remember: {
     title: "Remember",
     description:
-      "Keep a lasting owner preference in profile, working state in notes, or learning in its subscription or routine scope. Notes expire after 14 days by default, at most 90 days. Use replaces to replace an entry in the same scope. If full, merge or replace entries first. Only the owner can ask you to remember or forget.",
+      "Keep a lasting owner preference in profile, working state in notes, or learning in its subscription or routine scope. Notes expire after 14 days by default, at most 90 days. Use replaces to replace an entry in the same scope. When copying or merging memories, name their IDs in sources as {kind: 'memory', id}. If full, merge or replace entries first. Only the owner can ask you to remember or forget.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({
@@ -14,6 +19,7 @@ export const localTools = {
       text: z.string().trim().min(1).max(memoryLimits.scopedEntryChars),
       expiresAt: z.iso.datetime({ offset: true }).optional(),
       replaces: z.uuid().optional(),
+      sources: memorySourceReferencesSchema.optional(),
     }),
     output: z.object({ id: z.uuid() }),
   },
@@ -28,10 +34,10 @@ export const localTools = {
   update_memory: {
     title: "Update memory",
     description:
-      "Apply your background review to memory in one transaction. Add, replace or remove entries by ID. Keep owner preferences in profile, expiring work state in notes, and scoped learning in its subscription or routine. Facts about a record belong in that record. An entry learned in a direct conversation or copied or merged from a private entry stays private: set private to true on adds. Replacements keep their private flag. If full, merge or replace entries first.",
+      "Apply your background review to memory in one transaction. Every add or replace must name at least one source shown in this review: {kind: 'memory', id} for a memory entry or {kind: 'turn', id} for a transcript turn. The host validates sources, preserves their provenance, and keeps writes private when the review includes private context. Keep owner preferences in profile, expiring work state in notes, and scoped learning in its subscription or routine. Facts about a record belong in that record. If full, merge or replace entries first. An empty operations list records that no changes are needed.",
     readOnly: false,
     idempotent: false,
-    input: z.strictObject({ operations: z.array(memoryOperationSchema) }),
+    input: z.strictObject({ operations: z.array(memoryReviewOperationSchema) }),
     output: z.object({ applied: z.number().int().min(0) }),
   },
   save_handoff: {

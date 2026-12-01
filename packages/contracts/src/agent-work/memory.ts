@@ -24,23 +24,50 @@ export function memoryScopeKey(scope: MemoryScope): string {
 }
 
 const text = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
+export const memorySourceReferencesSchema = z
+  .array(z.strictObject({ kind: z.enum(["memory", "turn"]), id: z.uuid() }))
+  .min(1)
+  .max(50);
+export type MemorySourceReference = z.infer<typeof memorySourceReferencesSchema>[number];
+
+/** Resolved by the host, never supplied by the model. */
+export interface MemorySource {
+  memoryId: string | null;
+  turnId: string | null;
+  conversationId: string | null;
+  threadId: string | null;
+  private: boolean;
+}
+
 export const memoryOperationSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("add"),
     scope: memoryScopeSchema,
     text,
     expiresAt: z.iso.datetime({ offset: true }).optional(),
+    sources: memorySourceReferencesSchema.optional(),
     private: z
       .boolean()
       .optional()
       .describe(
-        "Set true for an entry learned in a direct conversation or copied or merged from a private entry. It stays private.",
+        "Optionally mark an entry private. The host also preserves source privacy; false cannot make private material public.",
       ),
   }),
-  z.strictObject({ op: z.literal("replace"), id: z.uuid(), text }),
+  z.strictObject({
+    op: z.literal("replace"),
+    id: z.uuid(),
+    text,
+    sources: memorySourceReferencesSchema.optional(),
+  }),
   z.strictObject({ op: z.literal("remove"), id: z.uuid() }),
 ]);
 export type MemoryOperation = z.infer<typeof memoryOperationSchema>;
+
+export const memoryReviewOperationSchema = z.discriminatedUnion("op", [
+  memoryOperationSchema.options[0].extend({ sources: memorySourceReferencesSchema }),
+  memoryOperationSchema.options[1].extend({ sources: memorySourceReferencesSchema }),
+  memoryOperationSchema.options[2],
+]);
 
 export interface MemoryEntry {
   id: string;
@@ -51,6 +78,7 @@ export interface MemoryEntry {
   originConversationId: string | null;
   originThreadId: string | null;
   originPrivate: boolean;
+  sources: MemorySource[];
   createdAt: number;
   updatedAt: number;
 }

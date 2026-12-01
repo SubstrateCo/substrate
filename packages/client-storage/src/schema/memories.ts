@@ -1,4 +1,4 @@
-import type { MemoryScope } from "@substrate/contracts/agent-work";
+import type { MemoryScope, MemorySource } from "@substrate/contracts/agent-work";
 
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -17,6 +17,7 @@ export const memories = sqliteTable(
     originConversationId: text("origin_conversation_id"),
     originThreadId: text("origin_thread_id"),
     originPrivate: integer("origin_private", { mode: "boolean" }).notNull().default(false),
+    sources: text("sources", { mode: "json" }).$type<MemorySource[]>().notNull().default([]),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     removedAt: integer("removed_at"),

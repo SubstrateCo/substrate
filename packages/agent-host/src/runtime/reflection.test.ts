@@ -40,7 +40,16 @@ test.each(["missing", "rejected"] as const)(
           sessionId: review.session.id,
           turn: { turnId: review.turn.id, attempt: review.turn.attempt },
           tool: "update_memory",
-          input: { operations: [{ op: "replace", id: crypto.randomUUID(), text: "Missing." }] },
+          input: {
+            operations: [
+              {
+                op: "replace",
+                id: crypto.randomUUID(),
+                text: "Missing.",
+                sources: [{ kind: "turn", id: first.turnId }],
+              },
+            ],
+          },
         });
         expect(result.success).toBe(false);
       }

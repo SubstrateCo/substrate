@@ -6,6 +6,7 @@ import {
   type MemoryEntry,
   type MemoryOperation,
   type MemoryScope,
+  type MemorySource,
 } from "@substrate/contracts/agent-work";
 
 import type { LocalTransaction, RunTransaction } from "../database.ts";
@@ -19,9 +20,25 @@ export interface MemoryOrigin {
   threadId: string | null;
   private?: boolean;
 }
-export type MemoryWriteOperation =
+export type MemoryWriteOperation = (
   | Exclude<MemoryOperation, { op: "add" }>
-  | (Extract<MemoryOperation, { op: "add" }> & { replaces?: string });
+  | (Extract<MemoryOperation, { op: "add" }> & { replaces?: string })
+) & { provenance?: readonly MemorySource[] };
+
+function mergeSources(...groups: readonly (readonly MemorySource[])[]) {
+  const sources = new Map<string, MemorySource>();
+  for (const source of groups.flat()) {
+    const key = JSON.stringify([
+      source.memoryId,
+      source.turnId,
+      source.conversationId,
+      source.threadId,
+    ]);
+    const previous = sources.get(key);
+    sources.set(key, { ...source, private: source.private || previous?.private === true });
+  }
+  return [...sources.values()];
+}
 
 const ofAgent = (organizationId: string, userAgentId: string) =>
   and(eq(memories.organizationId, organizationId), eq(memories.userAgentId, userAgentId));
@@ -41,6 +58,7 @@ function view(row: MemoryRow): MemoryEntry {
     originConversationId: row.originConversationId,
     originThreadId: row.originThreadId,
     originPrivate: row.originPrivate,
+    sources: row.sources,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -132,7 +150,7 @@ export function memoryRepository(run: RunTransaction) {
     ) =>
       run(async (tx) => {
         const createdIds: string[] = [];
-        for (const input of operations) {
+        for (const { provenance, ...input } of operations) {
           const operation = memoryOperationSchema.parse(
             input.op === "add"
               ? {
@@ -141,13 +159,22 @@ export function memoryRepository(run: RunTransaction) {
                   text: input.text,
                   expiresAt: input.expiresAt,
                   private: input.private,
+                  sources: input.sources,
                 }
               : input,
           );
+          if (operation.op !== "remove" && operation.sources && provenance === undefined)
+            throw new Error("Memory sources must be resolved by the host before saving.");
+          const source =
+            provenance ??
+            (origin.turnId || origin.conversationId
+              ? [{ memoryId: null, ...origin, private: origin.private === true }]
+              : []);
           if (operation.op === "add") {
             validateText(operation.scope, operation.text);
             const replaces = input.op === "add" ? input.replaces : undefined;
             let originPrivate = origin.private === true || operation.private === true;
+            let sources = mergeSources(source);
             if (replaces) {
               const previous = await tx
                 .select()
@@ -162,6 +189,7 @@ export function memoryRepository(run: RunTransaction) {
                 throw new Error("Memory entry not found in this scope.");
               await remove(tx, previous, now);
               originPrivate ||= previous.originPrivate;
+              sources = mergeSources(previous.sources, sources);
             }
             const id = crypto.randomUUID();
             await tx.insert(memories).values({
@@ -176,7 +204,8 @@ export function memoryRepository(run: RunTransaction) {
               originTurnId: origin.turnId,
               originConversationId: origin.conversationId,
               originThreadId: origin.threadId,
-              originPrivate,
+              originPrivate: originPrivate || sources.some((entry) => entry.private),
+              sources,
               createdAt: now,
               updatedAt: now,
             });
@@ -193,6 +222,7 @@ export function memoryRepository(run: RunTransaction) {
             }
             if (!row || !live(row, now)) throw new Error("Memory entry not found.");
             validateText(view(row).scope, operation.text);
+            const sources = mergeSources(row.sources, source);
             await tx
               .update(memories)
               .set({
@@ -200,6 +230,11 @@ export function memoryRepository(run: RunTransaction) {
                 originTurnId: origin.turnId,
                 originConversationId: origin.conversationId,
                 originThreadId: origin.threadId,
+                originPrivate:
+                  row.originPrivate ||
+                  origin.private === true ||
+                  sources.some((entry) => entry.private),
+                sources,
                 updatedAt: now,
               })
               .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, row.id)));

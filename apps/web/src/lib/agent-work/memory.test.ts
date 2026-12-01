@@ -14,6 +14,7 @@ const entry = (id: string, scope: MemoryScope, text = "Keep replies short."): Me
   originConversationId: null,
   originThreadId: null,
   originPrivate: false,
+  sources: [],
   createdAt: 1,
   updatedAt: 1,
 });
