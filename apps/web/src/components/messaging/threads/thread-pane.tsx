@@ -67,6 +67,7 @@ export function ThreadPane({
   return (
     <AgentWorkMessages
       messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
+      threadId={threadId}
     >
       <ThreadPaneView
         state={resource.status}

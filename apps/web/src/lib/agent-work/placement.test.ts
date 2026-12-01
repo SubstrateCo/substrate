@@ -49,6 +49,60 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
+  test("thread replies do not leave completed work rows under the channel parent", () => {
+    const turns = ["first", "second"].map((id) =>
+      turn({
+        id,
+        status: "completed",
+        sourceMessages: [source("ask", "2026-11-08T10:00:00Z")],
+        outputs: [{ ...output(`${id}-reply`, "2026-11-08T10:01:00Z"), threadId: "ask" }],
+      }),
+    );
+    const { placements, anchors } = turnPlacements(
+      turns,
+      conversationId,
+      [],
+      new Set(["ask"]),
+      null,
+    );
+    expect(placements.size).toBe(0);
+    expect(anchors.size).toBe(0);
+    expect(
+      ids(
+        turnPlacements(
+          turns,
+          conversationId,
+          [],
+          new Set(["ask", "first-reply", "second-reply"]),
+          "ask",
+        ).placements,
+      ),
+    ).toEqual({ "first-reply": ["first"], "second-reply": ["second"] });
+  });
+
+  test("a thread reply still loading falls back to its source only inside that thread", () => {
+    const work = turn({
+      sourceMessages: [source("ask", "2026-11-08T10:00:00Z")],
+      outputs: [{ ...output("reply", "2026-11-08T10:01:00Z"), threadId: "ask" }],
+    });
+    expect(
+      ids(turnPlacements([work], conversationId, [], new Set(["ask"]), "ask").placements),
+    ).toEqual({ ask: ["turn"] });
+  });
+
+  test("a channel reply still loading keeps its source fallback in the channel", () => {
+    const work = turn({
+      sourceMessages: [source("ask", "2026-11-08T10:00:00Z")],
+      outputs: [output("reply", "2026-11-08T10:01:00Z")],
+    });
+    expect(
+      ids(turnPlacements([work], conversationId, [], new Set(["ask"]), null).placements),
+    ).toEqual({ ask: ["turn"] });
+    expect(
+      turnPlacements([work], conversationId, [], new Set(["ask"]), "ask").placements.size,
+    ).toBe(0);
+  });
+
   test("a claimed turn keeps its owner-message anchor before source loading finishes", () => {
     const input = item({ id: "input", status: "submitted" });
     const work = turn({ status: "assigned", itemIds: ["input"] });

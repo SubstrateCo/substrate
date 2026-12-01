@@ -83,7 +83,10 @@ export function ConversationPane({
     navigateConversation({ messageId, turnId: openTurnId });
   return (
     <ConversationAgentWork conversation={conversation} onTranscript={transcript}>
-      <AgentWorkMessages messageIds={new Set(timeline.map((message) => message.id))}>
+      <AgentWorkMessages
+        messageIds={new Set(timeline.map((message) => message.id))}
+        threadId={null}
+      >
         <ConversationPaneView
           header={header}
           conversation={resource.status === "unavailable" ? null : conversation}

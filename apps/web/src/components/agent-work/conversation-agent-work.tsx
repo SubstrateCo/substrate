@@ -134,8 +134,17 @@ export function ConversationAgentWork({
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const avatarOf = (agentId: string) =>
     catalog?.agents.find((agent) => agent.id === agentId)?.avatar ?? null;
-  function forMessages(messageIds?: ReadonlySet<string>): AgentWorkRenderer {
-    const { placements, anchors } = turnPlacements(turns, conversation.id, items, messageIds);
+  function forMessages(
+    messageIds?: ReadonlySet<string>,
+    threadId?: string | null,
+  ): AgentWorkRenderer {
+    const { placements, anchors } = turnPlacements(
+      turns,
+      conversation.id,
+      items,
+      messageIds,
+      threadId,
+    );
     const waitingItems = itemPlacements(items, turns, conversation.id);
     const { cards, backlinks } = requestPlacements(requests.data ?? [], anchors, conversation.id);
     const agentOf = (item: AgentWorkItemView) => sessions.get(item.sessionId)?.userAgentId ?? "";

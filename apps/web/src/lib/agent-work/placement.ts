@@ -25,19 +25,17 @@ function turnAnchor(
   turns: ReadonlyMap<string, AgentWorkTurnView>,
   items: readonly AgentWorkItemView[],
   messageIds: ReadonlySet<string> | undefined,
+  threadId: string | null | undefined,
   visited: Set<string> = new Set(),
 ): string | null {
   if (visited.has(turn.id)) return null;
   visited.add(turn.id);
-  const output = newest(
-    turn.outputs.flatMap((entry) =>
-      entry.kind === "message" &&
-      entry.conversationId === conversationId &&
-      (!messageIds || messageIds.has(entry.id))
-        ? [entry]
-        : [],
-    ),
+  const outputs = turn.outputs.flatMap((entry) =>
+    entry.kind === "message" && entry.conversationId === conversationId ? [entry] : [],
   );
+  const inView = outputs.filter((entry) => threadId === undefined || entry.threadId === threadId);
+  if (outputs.length && !inView.length) return null;
+  const output = newest(inView.filter((entry) => !messageIds || messageIds.has(entry.id)));
   if (output) return output.id;
   const anchor = turn.requestAnchors
     .map((entry) => entry.anchorMessageId)
@@ -46,7 +44,7 @@ function turnAnchor(
   if (anchor) return anchor;
   const resumed = turn.resumesTurnId ? turns.get(turn.resumesTurnId) : undefined;
   if (resumed) {
-    const place = turnAnchor(resumed, conversationId, turns, items, messageIds, visited);
+    const place = turnAnchor(resumed, conversationId, turns, items, messageIds, threadId, visited);
     if (place) return place;
   }
   const source = newest(
@@ -88,13 +86,14 @@ export function turnPlacements(
   conversationId: string,
   items: readonly AgentWorkItemView[] = [],
   messageIds?: ReadonlySet<string>,
+  threadId?: string | null,
 ) {
   const byId = new Map(turns.map((turn) => [turn.id, turn]));
   const placements = new Map<string, AgentWorkTurnView[]>();
   const anchors = new Map<string, string>();
   const sorted = [...turns].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   for (const turn of sorted) {
-    const anchor = turnAnchor(turn, conversationId, byId, items, messageIds);
+    const anchor = turnAnchor(turn, conversationId, byId, items, messageIds, threadId);
     if (!anchor) continue;
     anchors.set(turn.id, anchor);
     add(placements, anchor, turn);

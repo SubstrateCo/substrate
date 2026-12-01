@@ -14,14 +14,16 @@ export function AgentWorkProvider({
 
 export function AgentWorkMessages({
   messageIds,
+  threadId,
   children,
 }: {
   messageIds: ReadonlySet<string>;
+  threadId: string | null;
   children: ReactNode;
 }) {
   const render = useContext(AgentWorkContext);
   return (
-    <AgentWorkContext.Provider value={render?.forMessages(messageIds) ?? null}>
+    <AgentWorkContext.Provider value={render?.forMessages(messageIds, threadId) ?? null}>
       {children}
     </AgentWorkContext.Provider>
   );
