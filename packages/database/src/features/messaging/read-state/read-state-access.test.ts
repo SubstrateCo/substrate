@@ -29,18 +29,22 @@ test("external unread counts require individual consent and an active organizati
   const reader = f.messaging("outsider", f.orgB);
   const expected = [unread(conversation.id, shared.id)];
   expect(await reader.unreadCounts()).toEqual(expected);
+  expect(await reader.unreadMessageIds()).toEqual([shared.id]);
   await f.db
     .update(messagingParticipants)
     .set({ consentedAt: null })
     .where(eq(messagingParticipants.actorEntityId, f.outsider));
   expect(await reader.unreadCounts()).toEqual([]);
+  expect(await reader.unreadMessageIds()).toEqual([]);
   await f.db
     .update(messagingParticipants)
     .set({ consentedAt: new Date() })
     .where(eq(messagingParticipants.actorEntityId, f.outsider));
   expect(await reader.unreadCounts()).toEqual(expected);
+  expect(await reader.unreadMessageIds()).toEqual([shared.id]);
   await f.db.update(messagingConnections).set({ disconnectedAt: new Date() });
   expect(await reader.unreadCounts()).toEqual([]);
+  expect(await reader.unreadMessageIds()).toEqual([]);
 });
 
 test("admins do not receive private unread counts without live participation", async () => {
@@ -54,10 +58,13 @@ test("admins do not receive private unread counts without live participation", a
   });
   const secret = await alice.sendMessage(conversation.id, "secret");
   expect(await f.messaging("bob").unreadCounts()).toEqual([]);
+  expect(await f.messaging("bob").unreadMessageIds()).toEqual([]);
   await alice.addMembers(conversation.id, ["bob@example.com"]);
   expect(await f.messaging("bob").unreadCounts()).toEqual([unread(conversation.id, secret.id)]);
+  expect(await f.messaging("bob").unreadMessageIds()).toEqual([secret.id]);
   await alice.removeMember(conversation.id, f.bob);
   expect(await f.messaging("bob").unreadCounts()).toEqual([]);
+  expect(await f.messaging("bob").unreadMessageIds()).toEqual([]);
 });
 
 test("agent scopes cannot read human unread counts", async () => {
@@ -68,6 +75,7 @@ test("agent scopes cannot read human unread counts", async () => {
     actorEntityId: agent.actorId,
   });
   expect(await rejection(reader.unreadCounts())).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(reader.unreadMessageIds())).toBeInstanceOf(AccessDeniedError);
   const conversation = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["bob@example.com"],
@@ -96,6 +104,7 @@ test("unread counts exclude the person's authorship from another organization", 
   await f.messaging("bob", f.orgB).sendMessage(conversation.id, "own other workspace");
   const other = await f.messaging("alice").sendMessage(conversation.id, "someone else");
   expect(await f.messaging("bob").unreadCounts()).toEqual([unread(conversation.id, other.id)]);
+  expect(await f.messaging("bob").unreadMessageIds()).toEqual([other.id]);
 });
 
 test("mention counts need the same live access as unread counts", async () => {

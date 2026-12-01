@@ -71,7 +71,7 @@ export function readOperations(
   scope: Readonly<SessionIdentity>,
   authenticate: MessagingSessionResolver,
 ) {
-  async function unreadRows(includeMessageIds = false) {
+  async function unreadConditions() {
     const { actor } = await authenticate(db);
     if (scope.actorEntityId) throw new AccessDeniedError();
     const mention = `@[person:${actor.entityId.toLowerCase()}]`;
@@ -93,41 +93,21 @@ export function readOperations(
       eq(messagingParticipants.conversationId, messagingConversations.id),
       eq(messagingParticipants.actorEntityId, actor.entityId),
     );
-    const timeline = await db
-      .select({
-        conversationId: messagingConversations.id,
-        unreadCount: sql<number>`count(*)::int`,
-        messageIds: includeMessageIds
-          ? sql<string[]>`array_agg(${messagingMessages.id}::text)`
-          : sql<string[]>`ARRAY[]::text[]`,
-        mentionCount,
-        firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
-            ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id}))[1]`,
-      })
-      .from(messagingConversations)
-      .innerJoin(messagingParticipants, membership)
-      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(
-        messagingReadPositions,
-        and(
-          eq(messagingReadPositions.conversationId, messagingConversations.id),
-          eq(messagingReadPositions.actorEntityId, actor.entityId),
-        ),
-      )
-      .where(
-        and(
-          unreadFromOthers(),
-          isNull(messagingMessages.threadId),
-          sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
+    const timelinePosition = and(
+      eq(messagingReadPositions.conversationId, messagingConversations.id),
+      eq(messagingReadPositions.actorEntityId, actor.entityId),
+    );
+    const timeline = and(
+      unreadFromOthers(),
+      isNull(messagingMessages.threadId),
+      sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
               FROM ${messagingReadPositions} bound
               WHERE bound.conversation_id = ${messagingConversations.id}
                 AND bound.actor_entity_id = ${actor.entityId}), '-infinity'::timestamptz)`,
-          sql`(${messagingReadPositions.messageCreatedAt} IS NULL OR
+      sql`(${messagingReadPositions.messageCreatedAt} IS NULL OR
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingReadPositions.messageCreatedAt}, ${messagingReadPositions.messageId}))`,
-        ),
-      )
-      .groupBy(messagingConversations.id);
+    );
     const inThread = alias(messagingMessages, "in_thread");
     const followed = or(
       inArray(messagingConversations.kind, ["dm", "agent_dm"]),
@@ -148,37 +128,49 @@ export function readOperations(
           ),
       ),
     );
+    const replyPosition = and(
+      eq(messagingThreadReadPositions.threadId, messagingMessages.threadId),
+      eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
+    );
+    const replies = and(
+      unreadFromOthers(),
+      isNotNull(messagingMessages.threadId),
+      sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
+            (${messagingMessages.createdAt}, ${messagingMessages.id}) >
+            (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
+      followed,
+    );
+    return { timeline, replies, mentionCount, membership, timelinePosition, replyPosition };
+  }
+  async function unreadRows() {
+    const conditions = await unreadConditions();
+    const timeline = await db
+      .select({
+        conversationId: messagingConversations.id,
+        unreadCount: sql<number>`count(*)::int`,
+        mentionCount: conditions.mentionCount,
+        firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
+          ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id}))[1]`,
+      })
+      .from(messagingConversations)
+      .innerJoin(messagingParticipants, conditions.membership)
+      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
+      .leftJoin(messagingReadPositions, conditions.timelinePosition)
+      .where(conditions.timeline)
+      .groupBy(messagingConversations.id);
     const replies = await db
       .select({
         conversationId: messagingConversations.id,
         unreadCount: sql<number>`count(*)::int`,
-        messageIds: includeMessageIds
-          ? sql<string[]>`array_agg(${messagingMessages.id}::text)`
-          : sql<string[]>`ARRAY[]::text[]`,
-        mentionCount,
+        mentionCount: conditions.mentionCount,
         unreadReplyThreadIds: sql<string[]>`array_agg(${messagingMessages.threadId}::text
-            ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
+          ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
       })
       .from(messagingConversations)
-      .innerJoin(messagingParticipants, membership)
+      .innerJoin(messagingParticipants, conditions.membership)
       .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(
-        messagingThreadReadPositions,
-        and(
-          eq(messagingThreadReadPositions.threadId, messagingMessages.threadId),
-          eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
-        ),
-      )
-      .where(
-        and(
-          unreadFromOthers(),
-          isNotNull(messagingMessages.threadId),
-          sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
-            (${messagingMessages.createdAt}, ${messagingMessages.id}) >
-            (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
-          followed,
-        ),
-      )
+      .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
+      .where(conditions.replies)
       .groupBy(messagingConversations.id);
     const repliesIn = new Map(replies.map((row) => [row.conversationId, row]));
     const counts = timeline.map((row) => {
@@ -187,7 +179,6 @@ export function readOperations(
       return {
         ...row,
         unreadCount: row.unreadCount + (reply?.unreadCount ?? 0),
-        messageIds: [...row.messageIds, ...(reply?.messageIds ?? [])],
         mentionCount: row.mentionCount + (reply?.mentionCount ?? 0),
         unreadReplyThreadIds: reply?.unreadReplyThreadIds ?? [],
       };
@@ -197,13 +188,30 @@ export function readOperations(
   }
   return {
     async unreadCounts(): Promise<UnreadCount[]> {
-      return (await unreadRows()).map(({ messageIds, ...row }) => {
-        void messageIds;
-        return row;
-      });
+      return unreadRows();
     },
     async unreadMessageIds() {
-      return (await unreadRows(true)).flatMap((row) => row.messageIds);
+      const conditions = await unreadConditions();
+      const selectIds = () =>
+        db
+          .select({ id: messagingMessages.id })
+          .from(messagingConversations)
+          .innerJoin(messagingParticipants, conditions.membership)
+          .innerJoin(
+            messagingMessages,
+            eq(messagingMessages.conversationId, messagingConversations.id),
+          );
+      // Timeline messages and thread replies are disjoint. IDs need neither the
+      // counts/ordered aggregates nor the duplicate removal of a plain UNION.
+      const rows = await selectIds()
+        .leftJoin(messagingReadPositions, conditions.timelinePosition)
+        .where(conditions.timeline)
+        .unionAll(
+          selectIds()
+            .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
+            .where(conditions.replies),
+        );
+      return rows.map((row) => row.id);
     },
     /**
      * Reads the main timeline through a top-level message, or a thread through one of its replies.

@@ -19,6 +19,8 @@ test("deleting an unread message removes its unread count", async () => {
       unreadReplyThreadIds: [],
     },
   ]);
+  expect(await read.unreadMessageIds()).toEqual([sent.id]);
   await alice.deleteMessage(sent.id);
   expect(await read.unreadCounts()).toEqual([]);
+  expect(await read.unreadMessageIds()).toEqual([]);
 });
