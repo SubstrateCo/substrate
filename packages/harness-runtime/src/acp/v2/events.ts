@@ -1,6 +1,7 @@
-import { HarnessError } from "../../errors.ts";
+import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import type { AcpPromptResult, AcpToolStatus, AcpUpdate } from "../driver.ts";
+import { requestError } from "../request-errors.ts";
 import {
   AvailableCommand,
   ContentBlock,
@@ -55,7 +56,7 @@ export function commandNamesV2(commands: AvailableCommand[] | null | undefined) 
 
 export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   if (IdleStateUpdate.isError(idle))
-    return new HarnessError("native-request", idle.error?.message ?? "The agent turn failed.");
+    return requestError(idle.error, idle.error?.message ?? "The agent turn failed.");
   // An omitted or null stop reason still means idle (types.gen.d.ts:4009-4011).
   const result: AcpPromptResult = { stopReason: idle.stopReason ?? "unknown" };
   const usage = idle.usage;
