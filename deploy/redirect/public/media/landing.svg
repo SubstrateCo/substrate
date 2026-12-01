@@ -421,107 +421,326 @@
     <path data-part="particle" opacity="0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
     <path data-part="particle" opacity="0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <!-- Root-relative paths work both when embedded in the page and when opened as standalone views. -->
-  <symbol id="shot-handoff" viewBox="4 4 2368 1560" overflow="hidden">
-    <image href="/media/tasks-calls.webp" width="4752" height="3136"/>
+  <!-- Lossless 2x captures. Both themes use the same tile coordinates. -->
+  <symbol id="shot-handoff-light" viewBox="4 4 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-handoff-dark" viewBox="4 4 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-handoff" viewBox="0 0 2368 1560">
+    <use href="#shot-handoff-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-handoff-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="handoff" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-handoff" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-dependency" viewBox="2380 4 2368 1560" overflow="hidden">
-    <image href="/media/tasks-calls.webp" width="4752" height="3136"/>
+  <view id="handoff-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-handoff-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="handoff-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-handoff-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-dependency-light" viewBox="2380 4 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-dependency-dark" viewBox="2380 4 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-dependency" viewBox="0 0 2368 1560">
+    <use href="#shot-dependency-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-dependency-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="dependency" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-dependency" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-scout" viewBox="4 1572 2368 1560" overflow="hidden">
-    <image href="/media/tasks-calls.webp" width="4752" height="3136"/>
+  <view id="dependency-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-dependency-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="dependency-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-dependency-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-scout-light" viewBox="4756 4 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-scout-dark" viewBox="4756 4 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-scout" viewBox="0 0 2368 1560">
+    <use href="#shot-scout-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-scout-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="scout" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-scout" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-call" viewBox="2380 1572 2368 1560" overflow="hidden">
-    <image href="/media/tasks-calls.webp" width="4752" height="3136"/>
+  <view id="scout-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-scout-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="scout-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-scout-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-call-light" viewBox="4 1572 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-call-dark" viewBox="4 1572 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-call" viewBox="0 0 2368 1560">
+    <use href="#shot-call-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-call-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="call" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-call" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-routine-brief" viewBox="4 4 2368 1560" overflow="hidden">
-    <image href="/media/routines-intake.webp" width="4752" height="3136"/>
+  <view id="call-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-call-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="call-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-call-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-routine-brief-light" viewBox="2380 1572 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-routine-brief-dark" viewBox="2380 1572 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-routine-brief" viewBox="0 0 2368 1560">
+    <use href="#shot-routine-brief-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-routine-brief-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="routine-brief" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-routine-brief" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-approved" viewBox="2380 4 2368 1560" overflow="hidden">
-    <image href="/media/routines-intake.webp" width="4752" height="3136"/>
+  <view id="routine-brief-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-routine-brief-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="routine-brief-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-routine-brief-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-approved-light" viewBox="4756 1572 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-approved-dark" viewBox="4756 1572 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-approved" viewBox="0 0 2368 1560">
+    <use href="#shot-approved-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-approved-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="approved" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-approved" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-intake" viewBox="4 1572 2368 1560" overflow="hidden">
-    <image href="/media/routines-intake.webp" width="4752" height="3136"/>
+  <view id="approved-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-approved-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="approved-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-approved-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-fix-light" viewBox="4 3140 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
   </symbol>
-  <view id="intake" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-intake" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-triaged" viewBox="2380 1572 2368 1560" overflow="hidden">
-    <image href="/media/routines-intake.webp" width="4752" height="3136"/>
+  <symbol id="shot-fix-dark" viewBox="4 3140 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
   </symbol>
-  <view id="triaged" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-triaged" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-meter" viewBox="4 4 2368 1560" overflow="hidden">
-    <image href="/media/seats-apps.webp" width="4752" height="3136"/>
-  </symbol>
-  <view id="meter" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-meter" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-roster-row" viewBox="2380 4 2368 1560" overflow="hidden">
-    <image href="/media/seats-apps.webp" width="4752" height="3136"/>
-  </symbol>
-  <view id="roster-row" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-roster-row" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-patch-build" viewBox="4 1572 2368 1560" overflow="hidden">
-    <image href="/media/seats-apps.webp" width="4752" height="3136"/>
-  </symbol>
-  <view id="patch-build" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-patch-build" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-pilot-desk" viewBox="2380 1572 2368 1560" overflow="hidden">
-    <image href="/media/seats-apps.webp" width="4752" height="3136"/>
-  </symbol>
-  <view id="pilot-desk" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-pilot-desk" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-export-task" viewBox="4 4 2368 1560" overflow="hidden">
-    <image href="/media/linked-records.webp" width="4752" height="3136"/>
-  </symbol>
-  <view id="export-task" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-export-task" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-feedback-row" viewBox="2380 4 2368 1560" overflow="hidden">
-    <image href="/media/linked-records.webp" width="4752" height="3136"/>
-  </symbol>
-  <view id="feedback-row" viewBox="0 10000 1184 780"/>
-  <use class="standalone-capture" display="none" href="#shot-feedback-row" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-fix" viewBox="4 1572 2368 1560" overflow="hidden">
-    <image href="/media/linked-records.webp" width="4752" height="3136"/>
+  <symbol id="shot-fix" viewBox="0 0 2368 1560">
+    <use href="#shot-fix-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-fix-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="fix" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-fix" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-sources" viewBox="2380 1572 2368 1560" overflow="hidden">
-    <image href="/media/linked-records.webp" width="4752" height="3136"/>
+  <view id="fix-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-fix-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="fix-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-fix-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-sources-light" viewBox="2380 3140 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-sources-dark" viewBox="2380 3140 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-sources" viewBox="0 0 2368 1560">
+    <use href="#shot-sources-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-sources-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="sources" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-sources" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-seat-schedule" viewBox="4 4 2368 1560" overflow="hidden">
-    <image href="/media/examples.webp" width="2376" height="3688"/>
+  <view id="sources-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-sources-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="sources-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-sources-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-seat-schedule-light" viewBox="4756 3140 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-seat-schedule-dark" viewBox="4756 3140 2368 1560" overflow="hidden">
+    <image href="/media/threads-routines-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-seat-schedule" viewBox="0 0 2368 1560">
+    <use href="#shot-seat-schedule-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-seat-schedule-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="seat-schedule" viewBox="0 10000 1184 780"/>
   <use class="standalone-capture" display="none" href="#shot-seat-schedule" x="0" y="10000" width="1184" height="780"/>
-  <symbol id="shot-create-agent" viewBox="4 1572 1344 1324" overflow="hidden">
-    <image href="/media/examples.webp" width="2376" height="3688"/>
+  <view id="seat-schedule-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-seat-schedule-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="seat-schedule-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-seat-schedule-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-intake-light" viewBox="4 4 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-intake-dark" viewBox="4 4 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-intake" viewBox="0 0 2368 1560">
+    <use href="#shot-intake-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-intake-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="intake" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-intake" x="0" y="10000" width="1184" height="780"/>
+  <view id="intake-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-intake-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="intake-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-intake-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-triaged-light" viewBox="2380 4 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-triaged-dark" viewBox="2380 4 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-triaged" viewBox="0 0 2368 1560">
+    <use href="#shot-triaged-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-triaged-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="triaged" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-triaged" x="0" y="10000" width="1184" height="780"/>
+  <view id="triaged-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-triaged-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="triaged-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-triaged-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-meter-light" viewBox="4756 4 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-meter-dark" viewBox="4756 4 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-meter" viewBox="0 0 2368 1560">
+    <use href="#shot-meter-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-meter-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="meter" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-meter" x="0" y="10000" width="1184" height="780"/>
+  <view id="meter-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-meter-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="meter-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-meter-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-roster-row-light" viewBox="4 1572 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-roster-row-dark" viewBox="4 1572 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-roster-row" viewBox="0 0 2368 1560">
+    <use href="#shot-roster-row-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-roster-row-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="roster-row" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-roster-row" x="0" y="10000" width="1184" height="780"/>
+  <view id="roster-row-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-roster-row-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="roster-row-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-roster-row-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-patch-build-light" viewBox="2380 1572 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-patch-build-dark" viewBox="2380 1572 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-patch-build" viewBox="0 0 2368 1560">
+    <use href="#shot-patch-build-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-patch-build-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="patch-build" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-patch-build" x="0" y="10000" width="1184" height="780"/>
+  <view id="patch-build-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-patch-build-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="patch-build-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-patch-build-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-pilot-desk-light" viewBox="4756 1572 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-pilot-desk-dark" viewBox="4756 1572 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-pilot-desk" viewBox="0 0 2368 1560">
+    <use href="#shot-pilot-desk-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-pilot-desk-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="pilot-desk" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-pilot-desk" x="0" y="10000" width="1184" height="780"/>
+  <view id="pilot-desk-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-pilot-desk-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="pilot-desk-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-pilot-desk-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-export-task-light" viewBox="4 3140 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-export-task-dark" viewBox="4 3140 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-export-task" viewBox="0 0 2368 1560">
+    <use href="#shot-export-task-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-export-task-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="export-task" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-export-task" x="0" y="10000" width="1184" height="780"/>
+  <view id="export-task-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-export-task-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="export-task-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-export-task-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-feedback-row-light" viewBox="2380 3140 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-feedback-row-dark" viewBox="2380 3140 2368 1560" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-feedback-row" viewBox="0 0 2368 1560">
+    <use href="#shot-feedback-row-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-feedback-row-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <view id="feedback-row" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-feedback-row" x="0" y="10000" width="1184" height="780"/>
+  <view id="feedback-row-light" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-feedback-row-light" x="0" y="10000" width="1184" height="780"/>
+  <view id="feedback-row-dark" viewBox="0 10000 1184 780"/>
+  <use class="standalone-capture" display="none" href="#shot-feedback-row-dark" x="0" y="10000" width="1184" height="780"/>
+  <symbol id="shot-create-agent-light" viewBox="4756 3140 1344 1324" overflow="hidden">
+    <image href="/media/apps-records-light.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-create-agent-dark" viewBox="4756 3140 1344 1324" overflow="hidden">
+    <image href="/media/apps-records-dark.webp" width="7128" height="4704"/>
+  </symbol>
+  <symbol id="shot-create-agent" viewBox="0 0 1344 1324">
+    <use href="#shot-create-agent-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-create-agent-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
   <view id="create-agent" viewBox="0 10000 672 662"/>
   <use class="standalone-capture" display="none" href="#shot-create-agent" x="0" y="10000" width="672" height="662"/>
-  <symbol id="shot-thread-ping" viewBox="1356 1572 780 222" overflow="hidden">
-    <image href="/media/examples.webp" width="2376" height="3688"/>
+  <view id="create-agent-light" viewBox="0 10000 672 662"/>
+  <use class="standalone-capture" display="none" href="#shot-create-agent-light" x="0" y="10000" width="672" height="662"/>
+  <view id="create-agent-dark" viewBox="0 10000 672 662"/>
+  <use class="standalone-capture" display="none" href="#shot-create-agent-dark" x="0" y="10000" width="672" height="662"/>
+  <symbol id="shot-thread-ping-light" viewBox="4 4 780 222" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
   </symbol>
-  <symbol id="shot-thread-reply" viewBox="1356 1802 780 440" overflow="hidden">
-    <image href="/media/examples.webp" width="2376" height="3688"/>
+  <symbol id="shot-thread-ping-dark" viewBox="872 4 780 222" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
   </symbol>
-  <symbol id="shot-thread-fix" viewBox="1356 2250 860 424" overflow="hidden">
-    <image href="/media/examples.webp" width="2376" height="3688"/>
+  <symbol id="shot-thread-ping" viewBox="0 0 780 222">
+    <use href="#shot-thread-ping-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-thread-ping-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
   </symbol>
-  <symbol id="shot-strata" viewBox="4 2904 1200 780" overflow="hidden">
-    <image href="/media/examples.webp" width="2376" height="3688"/>
+  <symbol id="shot-thread-reply-light" viewBox="4 234 780 440" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
+  </symbol>
+  <symbol id="shot-thread-reply-dark" viewBox="872 234 780 440" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
+  </symbol>
+  <symbol id="shot-thread-reply" viewBox="0 0 780 440">
+    <use href="#shot-thread-reply-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-thread-reply-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <symbol id="shot-thread-fix-light" viewBox="4 682 860 424" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
+  </symbol>
+  <symbol id="shot-thread-fix-dark" viewBox="872 682 860 424" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
+  </symbol>
+  <symbol id="shot-thread-fix" viewBox="0 0 860 424">
+    <use href="#shot-thread-fix-light" width="100%" height="100%" display="var(--show-light-screenshot, inline)"/>
+    <use href="#shot-thread-fix-dark" width="100%" height="100%" display="var(--show-dark-screenshot, none)"/>
+  </symbol>
+  <symbol id="shot-strata" viewBox="4 1114 1200 780" overflow="hidden">
+    <image href="/media/examples.webp" width="1736" height="1898"/>
   </symbol>
 </svg>

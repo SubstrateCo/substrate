@@ -35,6 +35,14 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --show-light-screenshot: none;
+  --show-dark-screenshot: inline;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --show-light-screenshot: none;
+    --show-dark-screenshot: inline;
+  }
 }
 *,
 *::before,

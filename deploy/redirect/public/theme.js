@@ -22,6 +22,13 @@
     button.setAttribute("aria-pressed", String(dark));
     button.title = dark ? "Switch to light mode" : "Switch to dark mode";
     button.querySelector("use").setAttribute("href", `media/landing.svg#${dark ? "moon" : "sun"}`);
+
+    // Keep inline captures, direct links, and the open viewer on the same theme.
+    for (const element of document.querySelectorAll(".product-shot use[href], a[data-zoom]")) {
+      const href = element.getAttribute("href");
+      const themed = `${href.replace(/-(light|dark)$/, "")}-${mode}`;
+      if (href !== themed) element.setAttribute("href", themed);
+    }
   }
 
   apply();
