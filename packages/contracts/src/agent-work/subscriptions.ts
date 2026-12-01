@@ -31,7 +31,7 @@ export type SubscriptionCreator = (typeof subscriptionCreators)[number];
 /** The levels an agent may choose itself. Only the owner raises a level above these. */
 export const agentSubscriptionLevels = ["observe", "report"] as const;
 
-/** quiet: the server paused it because its turns kept ending silently. */
+/** quiet: a subscription paused by the former silent-turn rule. */
 export const subscriptionPauseReasons = ["owner", "agent", "quiet"] as const;
 export type SubscriptionPauseReason = (typeof subscriptionPauseReasons)[number];
 
@@ -61,10 +61,8 @@ export const subscriptionTiming = {
   budgetWindowMs: 24 * 60 * minute,
 } as const;
 
-/** The automatic pause and demotion rules. */
+/** The automatic demotion rule. */
 export const subscriptionNoise = {
-  /** Finished report+ turns in a row that ended silent before the subscription pauses. */
-  quietTurns: 10,
   /** Decided proposals in a row that the owner declined before the level drops one step. */
   declinedProposals: 3,
 } as const;

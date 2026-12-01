@@ -18,44 +18,35 @@ function clock() {
   return () => new Date(start + ++tick * 1_000);
 }
 
-test("a report subscription pauses as quiet after its last turns all ended silent", async () => {
-  const x = await subscriptionFixture(f);
-  const subscription = await x.subscribe({
-    scope: "record",
-    recordId: x.task.entityId,
-    instructions: "Watch it.",
-  });
-  const at = clock();
-  const finish = async (outcome: "silent" | "replied") => {
-    const turn = await insertTurn(f.db, x.agent, x.turnIn(subscription));
-    await x.run((tx) => finishTurn(tx, turn, { status: "completed", outcome }, null, at()));
-  };
-  await finish("replied");
-  for (let index = 1; index < subscriptionNoise.quietTurns; index++) await finish("silent");
-  // The earlier reply is one of the last turns, so the subscription stays active.
-  expect(await x.reload(subscription)).toMatchObject({ status: "active", pauseReason: null });
+test.each(["observe", "report", "propose", "act"] as const)(
+  "a %s subscription still receives events after repeated silent turns",
+  async (level) => {
+    const x = await subscriptionFixture(f);
+    const subscription = await x.subscribe({
+      scope: "record",
+      recordId: x.task.entityId,
+      level,
+      instructions: "Watch it.",
+    });
+    const at = clock();
+    // Exceed the former ten-silent-turn pause threshold.
+    for (let index = 0; index < 11; index++) {
+      const turn = await insertTurn(f.db, x.agent, x.turnIn(subscription));
+      await x.run((tx) =>
+        finishTurn(tx, turn, { status: "completed", outcome: "silent" }, null, at()),
+      );
+    }
+    expect(await x.reload(subscription)).toMatchObject({ status: "active", pauseReason: null });
 
-  await finish("silent");
-  expect(await x.reload(subscription)).toMatchObject({ status: "paused", pauseReason: "quiet" });
-});
-
-test("an observe subscription never pauses as quiet", async () => {
-  const x = await subscriptionFixture(f);
-  const subscription = await x.subscribe({
-    scope: "record",
-    recordId: x.task.entityId,
-    level: "observe",
-    instructions: "Watch it.",
-  });
-  const at = clock();
-  for (let index = 0; index < subscriptionNoise.quietTurns; index++) {
-    const turn = await insertTurn(f.db, x.agent, x.turnIn(subscription));
-    await x.run((tx) =>
-      finishTurn(tx, turn, { status: "completed", outcome: "silent" }, null, at()),
-    );
-  }
-  expect(await x.reload(subscription)).toMatchObject({ status: "active" });
-});
+    await f.forActor(f.alice).tasks.update(x.task.entityId, { title: "Needs attention now" });
+    const items = await x.items();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      status: "pending",
+      sourceRef: { source: "subscription_event", subscriptionId: subscription.id },
+    });
+  },
+);
 
 async function declining() {
   const x = await subscriptionFixture(f);
