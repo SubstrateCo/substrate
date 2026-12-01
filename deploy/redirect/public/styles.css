@@ -338,7 +338,7 @@ view:target + .standalone-capture {
 }
 .landing-close h2 {
   margin-block: 22px 26px;
-  font-size: clamp(35px, 4.4vw, 68px);
+  font-size: min(clamp(35px, 4.4vw, 68px), 10vw);
   font-weight: 520;
   letter-spacing: -0.065em;
   line-height: 1.04;
