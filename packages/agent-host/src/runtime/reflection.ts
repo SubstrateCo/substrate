@@ -117,7 +117,6 @@ export function createReflection(
   context: RuntimeContext,
   deps: { busy(agentId: string): boolean },
 ) {
-  const submitted = new Map<string, { after: string; at: number }>();
   const checked = new Map<
     string,
     { at: number; through: string; after: string; readyAt: number }
@@ -189,12 +188,6 @@ export function createReflection(
           check.readyAt = Date.parse(newest.createdAt) + reflectionIdleMs;
           continue;
         }
-        const previous = submitted.get(agent.id);
-        if (previous && after === previous.after && now - previous.at < reflectionBackoffMs) {
-          check.readyAt = previous.at + reflectionBackoffMs;
-          continue;
-        }
-        submitted.set(agent.id, { after, at: now });
         check.readyAt = now + reflectionBackoffMs;
         if (await context.host.submitReflect(org, { userAgentId: agent.id, through }))
           context.changed({ userAgentId: agent.id });

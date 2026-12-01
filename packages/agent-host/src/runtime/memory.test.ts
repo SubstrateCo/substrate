@@ -1,5 +1,6 @@
 import type { MemoryScope } from "@substrate/contracts/agent-work";
 
+import { reflectionIdleMs } from "./reflection.ts";
 import { agentId, CodeError, organizationId, runtimeFixture } from "./test-support.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -434,6 +435,34 @@ test("owner memory edits enforce home and scope caps and clear turn provenance",
     expect(f.changes.at(-1)).toEqual({ userAgentId: agentId });
     expect(await f.runtime.memoryList(agentId)).toEqual([]);
   } finally {
+    await f.close();
+  }
+});
+
+test("new work can request a review after the server declined the previous cursor", async () => {
+  const f = await runtimeFixture();
+  const submit = spyOn(f.control.api, "submitReflect");
+  submit.mockResolvedValueOnce(false);
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    expect(submit).toHaveBeenCalledTimes(1);
+    const second = await f.message();
+    await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls[1]![1].through).not.toBe(submit.mock.calls[0]![1].through);
+    const review = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory");
+    expect(review?.items[0]?.sourceRef).toEqual({
+      source: "reflect",
+      through: submit.mock.calls[1]![1].through,
+    });
+  } finally {
+    submit.mockRestore();
     await f.close();
   }
 });
