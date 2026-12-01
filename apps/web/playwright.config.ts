@@ -37,6 +37,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         NODE_ENV: "test",
+        SUBSTRATE_MEASURE_WORK: "1",
         REALTIME_CHANNEL: "substrate:realtime:e2e",
         DATABASE_URL:
           process.env.E2E_DATABASE_URL ??
