@@ -47,6 +47,15 @@ const levelOptions = subscriptionLevels.map((level) => ({
   label: subscriptionLevelLabels[level],
 }));
 
+const eventDescriptions: Record<EventGroup, string> = {
+  lifecycle: "Records created, archived or restored.",
+  responsibility: "Changes to who is responsible.",
+  progress: "Work moves to a different status or stage.",
+  content: "Changes to record fields, such as dates or titles.",
+  related: "Records or discussions linked or unlinked.",
+  comments: "New messages in a record’s discussion.",
+};
+
 const containerLabel = new Intl.ListFormat("en-US", { type: "disjunction" }).format(
   subscribableContainerKinds.map((kind) => recordTypes[kind].label),
 );
@@ -142,7 +151,7 @@ export function SubscriptionEditor({
       )}
       <FieldSet className="min-w-0" data-invalid={!!errors.events}>
         <FieldLegend variant="label">Changes to hear about</FieldLegend>
-        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
           {eventGroups.map((group) => (
             <Field key={group} orientation="horizontal">
               <Checkbox
@@ -156,6 +165,7 @@ export function SubscriptionEditor({
                 <FieldLabel htmlFor={fieldId(`event-${group}`)}>
                   {eventGroupLabels[group]}
                 </FieldLabel>
+                <FieldDescription>{eventDescriptions[group]}</FieldDescription>
               </FieldContent>
             </Field>
           ))}
