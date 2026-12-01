@@ -186,31 +186,37 @@ export function readOperations(
     for (const reply of repliesIn.values()) counts.push({ ...reply, firstUnreadMessageId: null });
     return counts;
   }
+  async function unreadMessageQuery() {
+    const conditions = await unreadConditions();
+    const selectIds = () =>
+      db
+        .select({ id: messagingMessages.id })
+        .from(messagingConversations)
+        .innerJoin(messagingParticipants, conditions.membership)
+        .innerJoin(
+          messagingMessages,
+          eq(messagingMessages.conversationId, messagingConversations.id),
+        );
+    // Timeline messages and thread replies are disjoint. IDs need neither the
+    // counts/ordered aggregates nor the duplicate removal of a plain UNION.
+    return selectIds()
+      .leftJoin(messagingReadPositions, conditions.timelinePosition)
+      .where(conditions.timeline)
+      .unionAll(
+        selectIds()
+          .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
+          .where(conditions.replies),
+      )
+      .getSQL();
+  }
   return {
     async unreadCounts(): Promise<UnreadCount[]> {
       return unreadRows();
     },
+    // Composable IDs for callers that count or deduplicate without loading the backlog.
+    unreadMessageQuery,
     async unreadMessageIds() {
-      const conditions = await unreadConditions();
-      const selectIds = () =>
-        db
-          .select({ id: messagingMessages.id })
-          .from(messagingConversations)
-          .innerJoin(messagingParticipants, conditions.membership)
-          .innerJoin(
-            messagingMessages,
-            eq(messagingMessages.conversationId, messagingConversations.id),
-          );
-      // Timeline messages and thread replies are disjoint. IDs need neither the
-      // counts/ordered aggregates nor the duplicate removal of a plain UNION.
-      const rows = await selectIds()
-        .leftJoin(messagingReadPositions, conditions.timelinePosition)
-        .where(conditions.timeline)
-        .unionAll(
-          selectIds()
-            .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
-            .where(conditions.replies),
-        );
+      const rows = await db.execute<{ id: string }>(await unreadMessageQuery());
       return rows.map((row) => row.id);
     },
     /**

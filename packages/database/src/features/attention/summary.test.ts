@@ -1,13 +1,20 @@
+import { ensureHumanActor } from "../../core/actors/provisioning";
 import { member } from "../../schema";
 import { agentWorkFixture, deviceAgentWork, ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
 import { dmTurn } from "../../testing/turns";
+import { messagingParticipants } from "../messaging/schema";
+import { messagingConnections } from "../messaging/sharing.schema";
 import { createFeedService } from "../notifications/service";
 import { accountAttention } from "./summary";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("an account without workspace memberships has no attention", async () => {
+  expect(await accountAttention(f.db, "missing")).toEqual({ count: 0, organizations: [] });
+});
 
 test("a mentioned message and its notification count once until both are read", async () => {
   await f.verifyEmails();
@@ -76,6 +83,85 @@ test("deleted message notifications and another recipient's notifications do not
   expect(await accountAttention(f.db, "outsider")).toMatchObject({ count: 0 });
   await chat.deleteMessage(message.id);
   expect(await accountAttention(f.db, "bob")).toMatchObject({ count: 0 });
+});
+
+test("record notifications count separately and disappear after access is revoked", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Shared work" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  for (const title of ["First", "Second"])
+    await alice.tasks.create({
+      projectEntityId: project.entityId,
+      title,
+      assigneeActorEntityId: f.bob,
+    });
+  expect(await accountAttention(f.db, "bob")).toEqual({
+    count: 2,
+    organizations: [{ organizationId: f.orgA, count: 2 }],
+  });
+  await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
+  expect(await accountAttention(f.db, "bob")).toEqual({
+    count: 0,
+    organizations: [{ organizationId: f.orgA, count: 0 }],
+  });
+});
+
+test("shared messages deduplicate across workspaces while retaining each workspace's visibility", async () => {
+  await f.verifyEmails();
+  await f.db.insert(member).values({
+    id: "bob-b",
+    userId: "bob",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  const partner = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
+  const alice = f.messaging("alice");
+  const conversation = await alice.createConversation({
+    kind: "group",
+    emails: ["bob@example.com", "outside@example.com"],
+  });
+  await f.db.insert(messagingParticipants).values({
+    conversationId: conversation.id,
+    organizationId: f.orgB,
+    actorEntityId: partner.entityId,
+    actorType: "human",
+    consentedAt: new Date(),
+  });
+  const message = await alice.sendMessage(
+    conversation.id,
+    `@[person:${f.bob}] @[person:${partner.entityId}] Shared review`,
+  );
+  const summary = await accountAttention(f.db, "bob");
+  expect(summary.count).toBe(1);
+  expect(summary.organizations).toEqual(
+    expect.arrayContaining([
+      { organizationId: f.orgA, count: 1 },
+      { organizationId: f.orgB, count: 1 },
+    ]),
+  );
+  expect(summary.organizations).toHaveLength(2);
+  // Reading in one workspace must not clear the other workspace's unread message.
+  await f.messaging("bob").markRead(conversation.id, message.id);
+  expect(await accountAttention(f.db, "bob")).toEqual({
+    count: 1,
+    organizations: [
+      { organizationId: f.orgA, count: 0 },
+      { organizationId: f.orgB, count: 1 },
+    ],
+  });
+  await f.db.update(messagingConnections).set({ disconnectedAt: new Date() });
+  expect(await accountAttention(f.db, "bob")).toEqual({
+    count: 0,
+    organizations: [
+      { organizationId: f.orgA, count: 0 },
+      { organizationId: f.orgB, count: 0 },
+    ],
+  });
 });
 
 test("only the owner counts agent approvals, and working or answered requests do not count", async () => {
