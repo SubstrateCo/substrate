@@ -37,7 +37,7 @@ import { compileQuery, textArray } from "./query";
 import { readReferences, storedValues, writeReferences } from "./references";
 import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
 import { primaryColumn, retitleRows, rowTitle } from "./titles";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 type TableChange =
   | RowValues
@@ -206,7 +206,10 @@ function tableOperations(ctx: RepositoryContext) {
     const table = await get(input.tableId);
     const compiled = compileQuery(table.columns, table.schemaVersion, scope, input);
     const result = await db
-      .select({ row: tableRows, sortValue: compiled.sortValue })
+      .select({
+        row: { ...getTableColumns(tableRows), values: compiled.values },
+        sortValue: compiled.sortValue,
+      })
       .from(tableRows)
       .where(
         and(

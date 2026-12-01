@@ -1,6 +1,7 @@
 import type {
   CellValue,
   QueryRows,
+  RowValues,
   TableColumn,
   TableFilter,
 } from "@substrate/contracts/tables/input";
@@ -22,6 +23,19 @@ export function textArray(values: string[]) {
     values.map((value) => sql`${value}`),
     sql`, `,
   )}]::text[]`;
+}
+
+function projectedValues(columns: TableColumn[], columnIds: string[] | undefined) {
+  if (columnIds === undefined) return tableRows.values;
+  // IDs have been validated against this schema. Hydration still filters requested keys,
+  // including any stored keys outside the schema, without aggregating every full-width row.
+  if (columns.every((column) => columnIds.includes(column.id))) return tableRows.values;
+  if (!columnIds.length) return sql<RowValues>`'{}'::jsonb`;
+  // Iterate requested keys, not every stored cell. The scalar aggregate keeps one row
+  // per result and the existence check keeps missing cells absent (not JSON null).
+  return sql<RowValues>`coalesce((SELECT jsonb_object_agg(cell.id, ${tableRows.values} -> cell.id)
+    FROM unnest(${textArray(columnIds)}) AS cell(id)
+    WHERE ${tableRows.values} ? cell.id), '{}'::jsonb)`;
 }
 
 function columnExpression(column: TableColumn) {
@@ -283,6 +297,7 @@ export function compileQuery(
     }
   }
   return {
+    values: projectedValues(columns, input.columnIds),
     where: and(...predicates),
     order: [
       descending ? sql`${expression} DESC NULLS LAST` : sql`${expression} ASC NULLS LAST`,
