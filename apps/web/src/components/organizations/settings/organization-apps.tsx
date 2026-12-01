@@ -86,6 +86,9 @@ const catalog = [
   agentSupport: AppAgentSupport;
 }>;
 
+/** Required apps first; the sort is stable, so each group keeps its catalog order. */
+const orderedCatalog = [...catalog].sort((a, b) => Number(b.required) - Number(a.required));
+
 const disableCopy = {
   interfaces: {
     label: "Interfaces",
@@ -169,7 +172,7 @@ export function OrganizationApps({
               description="Owners and admins manage these apps for everyone in this workspace."
             >
               <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
-                {catalog.map((entry) => {
+                {orderedCatalog.map((entry) => {
                   const app =
                     entry.id === "contacts"
                       ? contactsApp
