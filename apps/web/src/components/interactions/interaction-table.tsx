@@ -26,7 +26,7 @@ function interactionColumns(sources: InteractionSources) {
   return column.columns([
     column.accessor("occurredAt", {
       header: "Time",
-      meta: { width: "w-24" },
+      meta: { width: "fit" },
       cell: ({ row }) => (
         <span className="block truncate text-muted-foreground">
           <Timestamp value={row.original.occurredAt} format="time" />
@@ -36,7 +36,7 @@ function interactionColumns(sources: InteractionSources) {
     column.accessor((row) => participantNames(row.participants), {
       id: "contacts",
       header: "Contacts",
-      meta: { width: "w-36" },
+      meta: { width: "fit" },
       cell: ({ row }) => (
         <span className="block truncate text-muted-foreground">
           <ParticipantLinks
@@ -48,8 +48,9 @@ function interactionColumns(sources: InteractionSources) {
     }),
     column.accessor("summary", {
       header: "Summary",
+      meta: { width: "fill" },
       cell: ({ row }) => (
-        <>
+        <div className="w-0 min-w-full">
           <InteractionRecordLink
             entityId={row.original.entityId}
             className={tableLink}
@@ -59,13 +60,13 @@ function interactionColumns(sources: InteractionSources) {
             {row.original.summary}
           </InteractionRecordLink>
           <MeetingSourceLink source={sources[row.original.entityId]} className="flex" />
-        </>
+        </div>
       ),
     }),
     column.accessor((row) => interactionTypes[row.kind].label, {
       id: "kind",
       header: "Type",
-      meta: { width: "w-36" },
+      meta: { width: "fit" },
       cell: ({ row }) => {
         const { icon: Icon, label, textClass } = interactionTypes[row.original.kind];
         return (
@@ -79,7 +80,7 @@ function interactionColumns(sources: InteractionSources) {
     column.accessor((row) => interactionOrigins[row.origin].short, {
       id: "origin",
       header: "Origin",
-      meta: { width: "w-28", hideBelow: "@3xl" },
+      meta: { width: "fit", hideBelow: "@3xl" },
       cell: ({ row }) => (
         <span
           className="block truncate text-muted-foreground"
@@ -92,7 +93,7 @@ function interactionColumns(sources: InteractionSources) {
     column.accessor((row) => row.actor.displayName, {
       id: "loggedBy",
       header: "Logged by",
-      meta: { width: "w-20", hideBelow: "@4xl" },
+      meta: { width: "fit", hideBelow: "@4xl" },
       cell: ({ getValue }) => (
         <span className="block truncate text-muted-foreground" title={getValue()}>
           {getValue()}

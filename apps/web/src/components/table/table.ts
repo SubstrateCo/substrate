@@ -20,6 +20,8 @@ import { SortHeader } from "./sort-header";
 export type AppColumnMeta = {
   align?: "start" | "end";
   width?:
+    | "fit"
+    | "fill"
     | "w-20"
     | "w-24"
     | "w-25"

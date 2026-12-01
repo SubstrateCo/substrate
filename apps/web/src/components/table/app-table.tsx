@@ -30,11 +30,14 @@ import type { LucideIcon } from "lucide-react";
 export const tableLink = "block truncate font-medium underline-offset-4 hover:underline";
 
 function columnData(meta: AppColumnMeta | undefined, head = false) {
+  let width: AppColumnMeta["width"] | "w-px" | "w-full" = meta?.width;
+  if (width === "fit") width = "w-px";
+  if (width === "fill") width = "w-full";
   return {
     "data-align": meta?.align,
     "data-hide-below": meta?.hideBelow?.slice(1),
     "data-controls": meta?.controls && !head ? "" : undefined,
-    className: head ? meta?.width : undefined,
+    className: head ? width : undefined,
   };
 }
 
@@ -73,8 +76,8 @@ type AppTableProps<TData extends RowData> = {
   layout?: "default" | "ledger";
   pageSummary?: string;
   /**
-   * The table layout is fixed: columns take `meta.width`, the rest share the remaining space,
-   * and long text truncates.
+   * Columns take `meta.width`, and long text truncates. Use `fit` for content-sized columns
+   * and `fill` for the remaining space; otherwise the table layout is fixed.
    */
   columns: AppColumnDef<TData>[];
   data: TData[];
@@ -302,7 +305,17 @@ function AppTableFrame<TData extends RowData>({
         desktopOnly && "hidden @min-[40rem]:block",
       )}
     >
-      <Table aria-label={name} aria-busy={loading} layout={layout} className="min-w-xl table-fixed">
+      <Table
+        aria-label={name}
+        aria-busy={loading}
+        layout={layout}
+        className={cn(
+          "min-w-xl",
+          table.getAllLeafColumns().some((column) => column.columnDef.meta?.width === "fit")
+            ? "table-auto"
+            : "table-fixed",
+        )}
+      >
         <AppTableHeader table={table} sortable={!initialLoading} />
         <TableBody>
           {initialLoading ? (

@@ -520,6 +520,18 @@ test("day table cells keep their content inside their columns", async ({ account
     await expect(table.getByRole("cell", { name: "Internal note", exact: true })).toBeVisible();
     if (width === 1440)
       await expect(table.getByRole("cell", { name: "Manual", exact: true }).first()).toBeVisible();
+    if (width === 1440) {
+      const clippedMetadata = await table
+        .locator("tbody td:not(:nth-child(3))")
+        .evaluateAll((cells) =>
+          cells.flatMap((cell) =>
+            Array.from(cell.querySelectorAll<HTMLElement>(".truncate"))
+              .filter((element) => element.scrollWidth > element.clientWidth)
+              .map((element) => element.textContent),
+          ),
+        );
+      expect(clippedMetadata, "Metadata columns fit their full content").toEqual([]);
+    }
     const overflows = await table.locator("tbody td").evaluateAll((cells) =>
       cells.flatMap((cell) => {
         const style = getComputedStyle(cell);
