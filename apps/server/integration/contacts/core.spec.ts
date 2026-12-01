@@ -25,7 +25,10 @@ test("a new organization uses contacts and interactions with no optional app ena
       await result(
         await owner.request.get("/api/v1/organizations/apps", { params: { organizationId } }),
       ),
-    ).toEqual({ organizationId, enabledApps: ["messages", "contacts", "interactions", "agents"] });
+    ).toEqual({
+      organizationId,
+      enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+    });
 
     const contact = await createCrm(owner, { action: "createContact", displayName: "Ada Park" });
     await createCrm(owner, {

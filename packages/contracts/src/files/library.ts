@@ -1,0 +1,72 @@
+import { organizationId } from "../workspace.ts";
+import { fileSource } from "./attachments.ts";
+import { z } from "zod";
+
+export const fileEntryName = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(255)
+  .refine(
+    // oxlint-disable-next-line no-control-regex -- File names must not contain ASCII controls.
+    (value) => !/[\\/\u0000-\u001f]/.test(value) && value !== "." && value !== "..",
+    "Use a name without slashes or control characters.",
+  );
+const write = { requestId: z.uuid() };
+export const createFolder = z.strictObject({
+  ...write,
+  name: fileEntryName,
+  parentFolderId: z.uuid().nullable().default(null),
+});
+export const saveFile = z.strictObject({
+  ...write,
+  file: fileSource,
+  name: fileEntryName.optional(),
+  parentFolderId: z.uuid().nullable().default(null),
+});
+export const updateFileRecord = z
+  .strictObject({
+    ...write,
+    recordId: z.uuid(),
+    name: fileEntryName.optional(),
+    parentFolderId: z.uuid().nullable().optional(),
+    confirmAccessChange: z.boolean().default(false),
+  })
+  .refine(
+    (input) => input.name !== undefined || input.parentFolderId !== undefined,
+    "Set name or parentFolderId.",
+  );
+export const listLibrary = z.strictObject({
+  parentFolderId: z.uuid().nullable().optional(),
+  query: z.string().trim().max(200).optional(),
+  kind: z.enum(["file", "folder"]).optional(),
+  view: z.enum(["mine", "shared", "all"]).default("all"),
+  cursor: z.uuid().optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});
+export const libraryWorkspace = z.object({ organizationId });
+export const libraryQuery = libraryWorkspace.extend({
+  parentFolderId: z.uuid().optional(),
+  root: z.enum(["true"]).optional(),
+  query: z.string().trim().max(200).optional(),
+  kind: z.enum(["file", "folder"]).optional(),
+  view: z.enum(["mine", "shared", "all"]).default("all"),
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export const libraryRecord = z.object({
+  entityId: z.uuid(),
+  entityType: z.enum(["file", "file_folder"]),
+  name: z.string(),
+  parentFolderId: z.uuid().nullable(),
+  accessEntityId: z.uuid(),
+  level: z.enum(["view", "comment", "edit", "owner"]),
+  archived: z.boolean(),
+  contentType: z.string().nullable(),
+  size: z.number().nullable(),
+  file: z.object({ type: z.literal("file_record"), recordId: z.uuid() }).nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type LibraryRecord = z.output<typeof libraryRecord>;
+export type ListLibrary = z.output<typeof listLibrary>;

@@ -35,6 +35,7 @@ import { Route as AuthenticatedStandaloneSetupCompleteRouteImport } from './rout
 import { Route as AuthenticatedFrameWorkspaceCalendarIndexRouteImport } from './routes/_authenticated/_frame/_workspace/calendar/index'
 import { Route as AuthenticatedFrameWorkspaceContactsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/index'
 import { Route as AuthenticatedFrameWorkspaceCrmIndexRouteImport } from './routes/_authenticated/_frame/_workspace/crm/index'
+import { Route as AuthenticatedFrameWorkspaceFilesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/files/index'
 import { Route as AuthenticatedFrameWorkspaceInteractionsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interactions/index'
 import { Route as AuthenticatedFrameWorkspaceInterfacesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interfaces/index'
 import { Route as AuthenticatedFrameWorkspaceTablesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tables/index'
@@ -189,6 +190,12 @@ const AuthenticatedFrameWorkspaceCrmIndexRoute =
     path: '/crm/',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
+const AuthenticatedFrameWorkspaceFilesIndexRoute =
+  AuthenticatedFrameWorkspaceFilesIndexRouteImport.update({
+    id: '/files/',
+    path: '/files/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
 const AuthenticatedFrameWorkspaceInteractionsIndexRoute =
   AuthenticatedFrameWorkspaceInteractionsIndexRouteImport.update({
     id: '/interactions/',
@@ -303,6 +310,7 @@ export interface FileRoutesByFullPath {
   '/calendar/': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   '/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/crm/': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
+  '/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   '/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
@@ -338,6 +346,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/crm': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
+  '/files': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/interactions': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   '/tables': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
@@ -381,6 +390,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/_workspace/calendar/': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   '/_authenticated/_frame/_workspace/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/_authenticated/_frame/_workspace/crm/': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
+  '/_authenticated/_frame/_workspace/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/_authenticated/_frame/_workspace/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/_authenticated/_frame/_workspace/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   '/_authenticated/_frame/_workspace/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
@@ -419,6 +429,7 @@ export interface FileRouteTypes {
     | '/calendar/'
     | '/contacts/'
     | '/crm/'
+    | '/files/'
     | '/interactions/'
     | '/interfaces/'
     | '/tables/'
@@ -454,6 +465,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/contacts'
     | '/crm'
+    | '/files'
     | '/interactions'
     | '/interfaces'
     | '/tables'
@@ -496,6 +508,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/_workspace/calendar/'
     | '/_authenticated/_frame/_workspace/contacts/'
     | '/_authenticated/_frame/_workspace/crm/'
+    | '/_authenticated/_frame/_workspace/files/'
     | '/_authenticated/_frame/_workspace/interactions/'
     | '/_authenticated/_frame/_workspace/interfaces/'
     | '/_authenticated/_frame/_workspace/tables/'
@@ -693,6 +706,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
+    '/_authenticated/_frame/_workspace/files/': {
+      id: '/_authenticated/_frame/_workspace/files/'
+      path: '/files'
+      fullPath: '/files/'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceFilesIndexRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
     '/_authenticated/_frame/_workspace/interactions/': {
       id: '/_authenticated/_frame/_workspace/interactions/'
       path: '/interactions'
@@ -801,6 +821,7 @@ interface AuthenticatedFrameWorkspaceRouteRouteChildren {
   AuthenticatedFrameWorkspaceCalendarIndexRoute: typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   AuthenticatedFrameWorkspaceContactsIndexRoute: typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   AuthenticatedFrameWorkspaceCrmIndexRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRoute
+  AuthenticatedFrameWorkspaceFilesIndexRoute: typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   AuthenticatedFrameWorkspaceInteractionsIndexRoute: typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   AuthenticatedFrameWorkspaceInterfacesIndexRoute: typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   AuthenticatedFrameWorkspaceTablesIndexRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRoute
@@ -821,6 +842,8 @@ const AuthenticatedFrameWorkspaceRouteRouteChildren: AuthenticatedFrameWorkspace
       AuthenticatedFrameWorkspaceContactsIndexRoute,
     AuthenticatedFrameWorkspaceCrmIndexRoute:
       AuthenticatedFrameWorkspaceCrmIndexRoute,
+    AuthenticatedFrameWorkspaceFilesIndexRoute:
+      AuthenticatedFrameWorkspaceFilesIndexRoute,
     AuthenticatedFrameWorkspaceInteractionsIndexRoute:
       AuthenticatedFrameWorkspaceInteractionsIndexRoute,
     AuthenticatedFrameWorkspaceInterfacesIndexRoute:

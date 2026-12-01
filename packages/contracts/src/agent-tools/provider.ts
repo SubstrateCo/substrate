@@ -66,7 +66,11 @@ function downloadToSessionFolder(
   return {
     success: true,
     data: file,
-    download: { id: file.file.attachmentId, filename: file.filename, base64 },
+    download: {
+      id: file.file.type === "file_record" ? file.file.recordId : file.file.attachmentId,
+      filename: file.filename,
+      base64,
+    },
   };
 }
 

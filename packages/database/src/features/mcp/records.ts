@@ -12,6 +12,7 @@ import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 import { displayTitleOf } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { linkRepository } from "../../core/links/repository";
+import { permissionRepository } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -23,6 +24,7 @@ import { contextContactInteractionRepository } from "../context/interactions/con
 import { related } from "../context/records/related";
 import { attachReference, detachReference } from "../context/service";
 import { crmRepository } from "../crm/repository";
+import { libraryRepository } from "../files/library";
 import { interfacesRepository } from "../interfaces/repository";
 import { projectRepository } from "../projects/repository";
 import { tablesRepository } from "../tables/repository";
@@ -93,6 +95,8 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             rowId: recordId,
           }),
         interface: () => mcpInterfaceTools(ctx).get({ interfaceId: recordId }),
+        file: () => libraryRepository(ctx).get(recordId),
+        file_folder: () => libraryRepository(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
         calendar: () =>
           calendarRepository(ctx)
@@ -194,6 +198,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         await taskRepository(ctx).delete(recordId, task.projectEntityId);
       }
       if (type === "project") await projectRepository(ctx).delete(recordId);
+      if (type === "file" || type === "file_folder") await libraryRepository(ctx).delete(recordId);
       if (type === "contact_interaction")
         await contextContactInteractionRepository(ctx).deleteInteraction(recordId);
       return { deleted: true as const, recordId };
@@ -208,6 +213,11 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (type === "table") await tablesRepository(ctx).share({ ...change, tableId: recordId });
       if (type === "interface")
         await interfacesRepository(ctx).share({ ...change, interfaceId: recordId });
+      if (type === "file" || type === "file_folder") {
+        const permissions = permissionRepository(ctx);
+        if (level) await permissions.grant({ entityId: recordId, actorEntityId: actorId, level });
+        else await permissions.revoke({ entityId: recordId, actorEntityId: actorId });
+      }
       return { recordId, actorId, level };
     },
     async activity({ recordId, cursor, limit, since, until }: McpInput<"list_activity">) {

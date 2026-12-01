@@ -24,6 +24,7 @@ import { createCrmFromMessageService } from "./v1/crm/from-message-service";
 import { createCrmService } from "./v1/crm/service";
 import { createAttachmentService } from "./v1/files/attachments";
 import type { ImageCodec } from "./v1/files/image-codec";
+import { createLibraryService } from "./v1/files/library-service";
 import { createPictureService } from "./v1/files/pictures";
 import { createFileService } from "./v1/files/service";
 import { createIntegrationService } from "./v1/integrations/service";
@@ -65,6 +66,7 @@ export function createServices(deps: {
     contactInteractions: createContactInteractionsService(deps),
     crmFromMessage: createCrmFromMessageService(deps),
     files: createFileService({ repository, storage: deps.storage, images: deps.images }),
+    library: createLibraryService(deps),
     pictures: createPictureService({
       storage: deps.storage,
       images: deps.images,

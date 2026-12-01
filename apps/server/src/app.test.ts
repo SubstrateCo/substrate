@@ -101,7 +101,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
       headers,
       body: JSON.stringify({
         organizationId: "org",
-        enabledApps: ["messages", "contacts", "interactions", "agents"],
+        enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
       }),
     });
     expect(response.status).toBe(403);

@@ -154,7 +154,12 @@ test("attaching record files does not reload metadata discarded by the HTTP muta
     query.startsWith('insert into "entity_attachments"'),
   );
   expect(insertedAt).toBeGreaterThanOrEqual(0);
-  expect(queries.slice(insertedAt + 1).filter((query) => query.startsWith("select"))).toEqual([]);
+  // Saved-file backlinks need their own hints, but the mutation must not reload blob metadata.
+  expect(
+    queries
+      .slice(insertedAt + 1)
+      .filter((query) => query.startsWith("select") && query.includes('"stored_files"')),
+  ).toEqual([]);
   expect(await repositories.files.list(target.taskEntityId)).toMatchObject([
     { fileId: file.id, filename: file.filename },
   ]);

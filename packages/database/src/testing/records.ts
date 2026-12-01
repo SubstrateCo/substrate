@@ -1,16 +1,19 @@
 import type { OptionalAppId } from "@substrate/contracts/apps";
+import { createFolder, saveFile } from "@substrate/contracts/files/library";
 import { createInterface } from "@substrate/contracts/interfaces/definition";
 import type { EntityType, recordTypes } from "@substrate/contracts/records";
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../core/apps/schema";
 import type { RepositoryContext } from "../core/repository-context";
+import { storedFiles } from "../core/storage/schema";
 import { calendarRepository } from "../features/calendar/repository";
 import { calendarEvents } from "../features/calendar/schema";
 import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
 import { contextContactInteractionRepository } from "../features/context/interactions/contact-interactions";
 import { crmRepository } from "../features/crm/repository";
+import { libraryRepository } from "../features/files/library";
 import { interfacesRepository } from "../features/interfaces/repository";
 import { projectRepository } from "../features/projects/repository";
 import { tablesRepository } from "../features/tables/repository";
@@ -90,6 +93,33 @@ async function calendar(ctx: RepositoryContext) {
  */
 export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Promise<MadeRecord>> =
   {
+    file_folder: async (ctx) => {
+      const row = await libraryRepository(ctx).createFolder(
+        createFolder.parse({ requestId: crypto.randomUUID(), name: "Meetings" }),
+      );
+      return { entityId: row.entityId, title: row.name };
+    },
+    file: async (ctx) => {
+      const id = crypto.randomUUID();
+      await ctx.db.insert(storedFiles).values({
+        id,
+        organizationId: ctx.scope.organizationId,
+        uploadedByActorEntityId: ctx.scope.actorEntityId,
+        purpose: "file",
+        filename: "Transcript.txt",
+        contentType: "text/plain",
+        size: 10,
+        objectKey: `test/${id}`,
+        sha256: "test",
+      });
+      const row = await libraryRepository(ctx).save(
+        saveFile.parse({
+          requestId: crypto.randomUUID(),
+          file: { type: "uploaded_file", fileId: id },
+        }),
+      );
+      return { entityId: row.entityId, title: row.name };
+    },
     project,
     task: async (ctx) => {
       const { entityId } = await project(ctx);

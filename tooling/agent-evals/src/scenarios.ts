@@ -98,6 +98,7 @@ export const scenarios: Scenario[] = [
         "contacts",
         "interactions",
         "agents",
+        "files",
         "tasks",
         "crm",
         "tables",

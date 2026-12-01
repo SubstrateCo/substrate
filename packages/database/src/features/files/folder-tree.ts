@@ -1,0 +1,22 @@
+import type { RepositoryContext } from "../../core/repository-context";
+import { fileFolders, libraryFiles } from "./library.schema";
+import { sql } from "drizzle-orm";
+
+export function requireFolder(ctx: RepositoryContext, parentFolderId: string | null) {
+  if (!parentFolderId) return null;
+  return ctx.requireStructuralAccess(parentFolderId, "edit", { type: "file_folder" });
+}
+
+/** The caller claims the item's access container before reading or changing its subtree. */
+export async function folderSubtreeIds(ctx: RepositoryContext, recordId: string) {
+  const org = ctx.scope.organizationId;
+  const rows = await ctx.db.execute<{ id: string }>(sql`WITH RECURSIVE folders AS (
+    SELECT entity_id FROM ${fileFolders} WHERE organization_id = ${org} AND entity_id = ${recordId}
+    UNION SELECT child.entity_id FROM ${fileFolders} child JOIN folders p ON child.parent_folder_entity_id = p.entity_id
+      WHERE child.organization_id = ${org}
+  ) SELECT entity_id AS id FROM folders
+    UNION SELECT entity_id AS id FROM ${libraryFiles} WHERE organization_id = ${org}
+      AND parent_folder_entity_id IN (SELECT entity_id FROM folders)
+    UNION SELECT ${recordId}::uuid AS id`);
+  return rows.map((row) => row.id);
+}

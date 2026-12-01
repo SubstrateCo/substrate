@@ -11,6 +11,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { resolveAgentAttachments } from "../files/agent-attachments";
+import { libraryRepository } from "../files/library";
 import { messageAttachmentMetadata, recordAttachmentMetadata } from "../files/metadata";
 import { createAttachmentRepository } from "../files/repository";
 import { entityAttachments, messageAttachments } from "../files/schema";
@@ -108,6 +109,11 @@ export function mcpFileTools(
   const { db, scope } = ctx;
 
   async function resolve(locator: Locator) {
+    if (locator.type === "file_record") {
+      const file = await libraryRepository(ctx).content(locator.recordId);
+      const record = await libraryRepository(ctx).get(locator.recordId);
+      return { file, ref: { ...describe(file, locator), filename: record.name }, message: null };
+    }
     if (locator.type === "message_attachment") {
       const { message } = await requireMessage(db, identity, locator.messageId);
       if (message.deletedAt) throw new AccessDeniedError();

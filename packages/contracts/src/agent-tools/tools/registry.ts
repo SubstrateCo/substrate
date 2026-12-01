@@ -6,6 +6,7 @@ import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
+import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
 import { interfaceTools } from "./interfaces.ts";
 import { localTools as hostTools } from "./local.ts";
@@ -31,6 +32,7 @@ const serverTools = {
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,
+  ...fileLibraryTools,
   ...agentWorkTools,
 } as const satisfies Record<string, ToolDefinition>;
 

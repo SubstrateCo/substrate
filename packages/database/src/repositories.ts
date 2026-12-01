@@ -29,6 +29,7 @@ import { contextContactInteractionRepository } from "./features/context/interact
 import { createContextRepository } from "./features/context/service";
 import { createCrmFromMessageInContext } from "./features/crm/from-message";
 import { crmRepository } from "./features/crm/repository";
+import { libraryRepository } from "./features/files/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
 import { createMessagingRepository } from "./features/messaging/service";
@@ -78,6 +79,7 @@ export class ActorRepositories {
   readonly calendar;
   readonly tables;
   readonly interfaces;
+  readonly library;
   readonly activity;
   protected readonly repositoryContext;
 
@@ -99,6 +101,7 @@ export class ActorRepositories {
     this.calendar = calendarRepository(this.repositoryContext);
     this.tables = tablesRepository(this.repositoryContext);
     this.interfaces = interfacesRepository(this.repositoryContext);
+    this.library = libraryRepository(this.repositoryContext);
     this.activity = activityRepository(this.repositoryContext);
   }
 
@@ -186,6 +189,7 @@ function standalone(
       | "calendar"
       | "tables"
       | "interfaces"
+      | "library"
       | "contactInteractions"
       | "entities"
       | "links"
@@ -209,6 +213,7 @@ function standalone(
     resources: domain("resources", ["list"]),
     tables: domain("tables", ["list", "get", "query", "getRow", "rowLocation", "availableActors"]),
     interfaces: domain("interfaces", ["list", "get", "people", "requireVersion"]),
+    library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [
       "get",
       "getDetail",

@@ -134,6 +134,7 @@ export const recordActivityFields = [
   "occurredAt",
   "endedAt",
   "sharing",
+  "folder",
 ] as const;
 
 export const activityFields = [
@@ -189,6 +190,7 @@ export const activityFieldLabels = {
   occurredAt: "Occurrence time",
   endedAt: "End time",
   sharing: "Access",
+  folder: "Folder",
   ...taskFieldActivityLabels,
   ...taskActivityFieldLabels,
 } as const satisfies Record<ActivityField, string>;

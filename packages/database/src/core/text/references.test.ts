@@ -13,7 +13,7 @@ test("structured references deduplicate by kind and identity, without interpreti
 test("malformed and unsupported references are rejected", () => {
   for (const body of [
     "@[task:no]",
-    `@[file:${id}]`,
+    `@[unsupported:${id}]`,
     "@[task:------------------------------------]",
   ])
     expect(() => messageReferences(body)).toThrow("Invalid reference");
@@ -30,20 +30,22 @@ test("channel and thread references retain distinct structured identities", () =
 });
 
 test("a rejected reference names its token and the kinds a message can mention", () => {
-  expect(() => messageReferences(`Updated @[file:${id}] today`)).toThrow(
-    `Invalid reference @[file:${id}]. Write a mention as @[kind:id] with the record's ID, where kind is one of: person, agent, channel, thread, task,`,
+  expect(() => messageReferences(`Updated @[unsupported:${id}] today`)).toThrow(
+    `Invalid reference @[unsupported:${id}]. Write a mention as @[kind:id] with the record's ID, where kind is one of: person, agent, channel, thread, task,`,
   );
 });
 
 test("every record type that messages link to can be mentioned", () => {
   expect(
     messageReferences(
-      `@[deal:${id}] @[calendar_event:${id}] @[table_row:${id}] @[interface:${id}]`,
+      `@[deal:${id}] @[calendar_event:${id}] @[table_row:${id}] @[interface:${id}] @[file:${id}] @[file_folder:${id}]`,
     ),
   ).toEqual([
     { kind: "deal", id },
     { kind: "calendar_event", id },
     { kind: "table_row", id },
     { kind: "interface", id },
+    { kind: "file", id },
+    { kind: "file_folder", id },
   ]);
 });

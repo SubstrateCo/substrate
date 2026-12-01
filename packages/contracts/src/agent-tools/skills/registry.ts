@@ -2,6 +2,7 @@ import { appEnabled, type AppId } from "../../apps/index.ts";
 import { calendarGuide } from "./calendar.ts";
 import { contactsSkill } from "./contacts.ts";
 import { crmGuide } from "./crm.ts";
+import { filesGuide } from "./files.ts";
 import type { AppGuide } from "./guide.ts";
 import { interfacesGuide } from "./interfaces.ts";
 import { messagingSkill } from "./messaging.ts";
@@ -25,11 +26,12 @@ export const appGuides: readonly AppGuide[] = [
 export const retiredStartupSkillIds = ["substrate-inbox"] as const;
 
 /** The guides of the apps that are enabled, in a fixed order. */
+const coreAppGuides = [filesGuide];
 export function enabledAppGuides(enabledApps: readonly AppId[]) {
-  return appGuides.filter((guide) => appEnabled(enabledApps, guide.app));
+  return [...coreAppGuides, ...appGuides.filter((guide) => appEnabled(enabledApps, guide.app))];
 }
 
-const coreSkills = [recordsSkill, searchSkill, messagingSkill, contactsSkill];
+const coreSkills = [recordsSkill, searchSkill, messagingSkill, contactsSkill, filesGuide.skill];
 
 /**
  * Domain skills that Substrate owns. They are rewritten on every sync so they match the
@@ -39,5 +41,8 @@ export const startupSkills = [...coreSkills, ...appGuides.map((guide) => guide.s
 export const startupSkillIds = startupSkills.map((skill) => skill.id);
 
 export function enabledStartupSkills(enabledApps: readonly AppId[]) {
-  return [...coreSkills, ...enabledAppGuides(enabledApps).map((guide) => guide.skill)];
+  return [
+    ...coreSkills,
+    ...appGuides.flatMap((guide) => (appEnabled(enabledApps, guide.app) ? [guide.skill] : [])),
+  ];
 }

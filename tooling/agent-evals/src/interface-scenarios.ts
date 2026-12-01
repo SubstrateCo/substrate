@@ -10,6 +10,7 @@ const withInterfaces = (world: World, ...more: ("tables" | "interfaces" | "calen
     "contacts",
     "interactions",
     "agents",
+    "files",
     "tasks",
     "crm",
     "interfaces",

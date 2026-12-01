@@ -79,7 +79,7 @@ async function account(request: APIRequestContext, name: string, workspace = tru
   const apps = await request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: organization.id,
-      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm"],
+      enabledApps: ["messages", "contacts", "interactions", "agents", "files", "tasks", "crm"],
     },
   });
   expect(apps.ok()).toBe(true);

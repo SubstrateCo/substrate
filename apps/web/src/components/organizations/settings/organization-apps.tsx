@@ -21,6 +21,13 @@ import { currentOrganizationQueryOptions } from "@/queries/organizations/options
 
 const catalog = [
   {
+    id: "files",
+    description:
+      "Organize files in folders and connect them to meetings, tasks, and other records.",
+    required: true,
+    agentSupport: { mcp: true, skill: "substrate-files" },
+  },
+  {
     id: "tables",
     description: "Create typed tables and shared trackers with safe user and agent edits.",
     required: false,

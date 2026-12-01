@@ -1,0 +1,279 @@
+import {
+  createFolder,
+  listLibrary,
+  saveFile,
+  updateFileRecord,
+} from "@substrate/contracts/files/library";
+
+import { entities } from "../../core/entities/schema";
+import { linkRepository } from "../../core/links/repository";
+import { permissionRepository } from "../../core/permissions/repository";
+import { RepositoryContext } from "../../core/repository-context";
+import { createStorageRepository } from "../../core/storage/repository";
+import { storedFiles } from "../../core/storage/schema";
+import { AccessDeniedError, ValidationError } from "../../errors";
+import { setupDatabase } from "../../testing/database";
+import { rejection } from "../../testing/rejection";
+import { related } from "../context/records/related";
+import { libraryRepository } from "./library";
+import { libraryFiles } from "./library.schema";
+import { attachmentReferences, createAttachmentRepository } from "./repository";
+import { beforeEach, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const f = setupDatabase();
+const ctx = (actor = f.alice, organizationId = f.orgA) =>
+  new RepositoryContext(f.db, {
+    organizationId,
+    actorEntityId: actor,
+    userId: actor === f.alice ? "alice" : "bob",
+  });
+const repo = () => libraryRepository(ctx());
+const folder = (name: string, parentFolderId?: string) =>
+  repo().createFolder(createFolder.parse({ requestId: crypto.randomUUID(), name, parentFolderId }));
+async function savedFile(parentFolderId?: string) {
+  const id = crypto.randomUUID();
+  await f.db.insert(storedFiles).values({
+    id,
+    organizationId: f.orgA,
+    uploadedBy: "alice",
+    purpose: "file",
+    filename: "transcript.txt",
+    contentType: "text/plain",
+    size: 12,
+    sha256: "abc",
+    objectKey: `test/${id}`,
+  });
+  return repo().save(
+    saveFile.parse({
+      requestId: crypto.randomUUID(),
+      file: { type: "uploaded_file", fileId: id },
+      parentFolderId,
+    }),
+  );
+}
+
+beforeEach(async () => {
+  await f.verifyEmails();
+});
+
+test("nested folders inherit root access and retry once", async () => {
+  const root = await folder("Meetings");
+  const input = createFolder.parse({
+    requestId: crypto.randomUUID(),
+    name: "Product sync",
+    parentFolderId: root.entityId,
+  });
+  const nested = await repo().createFolder(input);
+  expect((await repo().createFolder(input)).entityId).toBe(nested.entityId);
+  expect(nested.accessEntityId).toBe(root.entityId);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  expect((await libraryRepository(ctx(f.bob)).get(nested.entityId)).name).toBe("Product sync");
+  expect(
+    await rejection(
+      libraryRepository(ctx(f.bob)).createFolder(
+        createFolder.parse({
+          requestId: crypto.randomUUID(),
+          name: "Not allowed",
+          parentFolderId: root.entityId,
+        }),
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("private folders are not listed or readable across actors or organizations", async () => {
+  const root = await folder("Private");
+  expect((await libraryRepository(ctx(f.bob)).list(listLibrary.parse({}))).items).toEqual([]);
+  expect(await rejection(libraryRepository(ctx(f.bob)).get(root.entityId))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(libraryRepository(ctx(f.outsider, f.orgB)).get(root.entityId)),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("moving refuses cycles and requires confirmation when access changes", async () => {
+  const root = await folder("Meetings");
+  const child = await folder("Product sync", root.entityId);
+  const target = await folder("Shared");
+  const move = (recordId: string, parentFolderId: string, confirmAccessChange = false) =>
+    repo().update(
+      updateFileRecord.parse({
+        requestId: crypto.randomUUID(),
+        recordId,
+        parentFolderId,
+        confirmAccessChange,
+      }),
+    );
+  expect(await rejection(move(root.entityId, child.entityId, true))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await rejection(move(child.entityId, target.entityId))).toBeInstanceOf(ValidationError);
+  await move(child.entityId, target.entityId, true);
+  expect((await repo().get(child.entityId)).accessEntityId).toBe(target.entityId);
+});
+
+test("a saved upload retains the same bytes and rename keeps its location", async () => {
+  const root = await folder("Meetings");
+  const id = crypto.randomUUID();
+  await f.db.insert(storedFiles).values({
+    id,
+    organizationId: f.orgA,
+    uploadedBy: "alice",
+    purpose: "file",
+    filename: "transcript.txt",
+    contentType: "text/plain",
+    size: 12,
+    sha256: "abc",
+    objectKey: `test/${id}`,
+  });
+  const input = saveFile.parse({
+    requestId: crypto.randomUUID(),
+    file: { type: "uploaded_file", fileId: id },
+    parentFolderId: root.entityId,
+  });
+  const saved = await repo().save(input);
+  expect((await repo().content(saved.entityId)).id).toBe(id);
+  expect((await repo().save(input)).entityId).toBe(saved.entityId);
+  const renamed = await repo().update(
+    updateFileRecord.parse({
+      requestId: crypto.randomUUID(),
+      recordId: saved.entityId,
+      name: "Product sync.txt",
+    }),
+  );
+  expect(renamed).toMatchObject({ name: "Product sync.txt", parentFolderId: root.entityId });
+  expect(await rejection(repo().delete(root.entityId))).toBeInstanceOf(ValidationError);
+});
+
+test("moving a subtree changes every descendant's access and never grants access through its links", async () => {
+  const root = await folder("Shared");
+  const nested = await folder("Meetings", root.entityId);
+  const leaf = await savedFile(nested.entityId);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  await linkRepository(ctx()).create({ entityId: leaf.entityId, otherEntityId: root.entityId });
+  expect((await libraryRepository(ctx(f.bob)).content(leaf.entityId)).filename).toBe(
+    "transcript.txt",
+  );
+  await repo().update(
+    updateFileRecord.parse({
+      requestId: crypto.randomUUID(),
+      recordId: nested.entityId,
+      parentFolderId: null,
+      confirmAccessChange: true,
+    }),
+  );
+  expect((await repo().get(leaf.entityId)).accessEntityId).toBe(nested.entityId);
+  expect(await rejection(libraryRepository(ctx(f.bob)).content(leaf.entityId))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  const context = await related(
+    ctx(f.bob),
+    { userId: "bob", organizationId: f.orgA },
+    root.entityId,
+    { group: "links" },
+  );
+  expect(context.links?.items).toEqual([]);
+});
+
+test("saved bytes survive cleanup and deleting a file leaves its existing attachments readable", async () => {
+  const file = await savedFile();
+  const bytes = await repo().content(file.entityId);
+  await f.db
+    .update(storedFiles)
+    .set({ createdAt: new Date("2000-01-01") })
+    .where(eq(storedFiles.id, bytes.id));
+  const storage = createStorageRepository(f.db, attachmentReferences);
+  await storage.pruneUnusedFiles(new Date());
+  expect((await repo().content(file.entityId)).id).toBe(bytes.id);
+  const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
+  const task = await f
+    .forActor(f.alice)
+    .tasks.create({ projectEntityId: project.entityId, title: "Review transcript" });
+  const attachment = await createAttachmentRepository(ctx()).addResolvedFile(
+    task.entityId,
+    bytes.id,
+    true,
+  );
+  const connections = await related(
+    ctx(),
+    { userId: "alice", organizationId: f.orgA },
+    file.entityId,
+    { group: "structure" },
+  );
+  expect(
+    connections.structure?.items.some(
+      (item) => item.entityId === task.entityId && item.relation === "attached_to",
+    ),
+  ).toBe(true);
+  await repo().delete(file.entityId);
+  expect((await createAttachmentRepository(ctx()).content(task.entityId, attachment.id)).id).toBe(
+    bytes.id,
+  );
+  expect(await rejection(repo().get(file.entityId))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("invalid saves and caller rollback leave no records or published uploads", async () => {
+  const id = crypto.randomUUID();
+  await f.db.insert(storedFiles).values({
+    id,
+    organizationId: f.orgA,
+    uploadedBy: "bob",
+    purpose: "file",
+    filename: "private.txt",
+    contentType: "text/plain",
+    size: 12,
+    sha256: "abc",
+    objectKey: `test/${id}`,
+  });
+  expect(
+    await rejection(
+      repo().save(
+        saveFile.parse({
+          requestId: crypto.randomUUID(),
+          file: { type: "uploaded_file", fileId: id },
+        }),
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await f.db.select().from(libraryFiles)).toEqual([]);
+  const [original] = await f.db.select().from(storedFiles).where(eq(storedFiles.id, id));
+  expect(original?.publishedAt).toBeNull();
+  expect(
+    await rejection(
+      ctx().transaction(async (tx) => {
+        await libraryRepository(tx).createFolder(
+          createFolder.parse({ requestId: crypto.randomUUID(), name: "Rolled back" }),
+        );
+        throw new Error("rollback");
+      }),
+    ),
+  ).toHaveProperty("message", "rollback");
+  expect((await repo().list(listLibrary.parse({ query: "Rolled back" }))).items).toEqual([]);
+  expect(await f.db.select().from(entities).where(eq(entities.title, "private.txt"))).toEqual([]);
+});
+
+test("listing pages folder contents without hidden records, and files cannot be parents", async () => {
+  const root = await folder("Meetings");
+  await folder("First", root.entityId);
+  await folder("Second", root.entityId);
+  const first = await repo().list(listLibrary.parse({ parentFolderId: root.entityId, limit: 1 }));
+  const second = await repo().list(
+    listLibrary.parse({ parentFolderId: root.entityId, limit: 1, cursor: first.nextCursor }),
+  );
+  expect(first.items).toHaveLength(1);
+  expect(second.items).toHaveLength(1);
+  expect(first.items[0]!.entityId).not.toBe(second.items[0]!.entityId);
+  expect(second.nextCursor).toBeNull();
+  const file = await savedFile();
+  expect(await rejection(folder("Invalid", file.entityId))).toBeInstanceOf(AccessDeniedError);
+});

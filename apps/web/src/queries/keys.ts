@@ -3,6 +3,8 @@ import type { NotificationFilter } from "@substrate/contracts/context/notificati
 import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 
 export const queryKeys = {
+  fileLibrary: (organizationId: string) =>
+    [...queryKeys.organization(organizationId), "file-library"] as const,
   managedResources: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "managed-resources"] as const,
   tables: (organizationId: string) =>

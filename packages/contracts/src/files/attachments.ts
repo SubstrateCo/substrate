@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const MAX_ATTACHMENTS = 10;
 export const attachmentLocator = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("file_record"), recordId: z.uuid() }).strict(),
   z
     .object({ type: z.literal("message_attachment"), messageId: z.uuid(), attachmentId: z.uuid() })
     .strict(),

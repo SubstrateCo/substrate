@@ -12,6 +12,7 @@ import { ContactDetail } from "@/components/contacts/contact-detail";
 import { DealDetail } from "@/components/crm/deals/deal-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
+import { FileDetail } from "@/components/files/file-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
 import { PageSheet, PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
 import { PageSheetSuspendedContext } from "@/components/layout/page-sheet-context";
@@ -86,6 +87,8 @@ function RecordSheetContent({ record }: { record: SheetRecord }) {
   const { organizationId } = useWorkspaceScope();
   const now = useNow(record.kind === "calendar_event", 60_000);
   if (record.kind === "contact") return <ContactDetail entityId={record.id} />;
+  if (record.kind === "file" || record.kind === "file_folder")
+    return <FileDetail recordId={record.id} />;
   if (record.kind === "company") return <CompanyDetail entityId={record.id} />;
   if (record.kind === "deal") return <DealDetail entityId={record.id} />;
   if (record.kind === "calendar_event")

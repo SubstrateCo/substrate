@@ -8,7 +8,7 @@ export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>
   optionalAppIds.some((app) => app === id);
 /** Always on in every workspace. Optional apps build on them; none of them needs an optional app. */
-export const coreAppIds = ["messages", "contacts", "interactions", "agents"] as const;
+export const coreAppIds = ["messages", "contacts", "interactions", "agents", "files"] as const;
 export const appIds = [...coreAppIds, ...optionalAppIds] as const;
 export type AppId = (typeof appIds)[number];
 export const organizationAppIds = [...coreAppIds, ...optionalAppIds] as const;

@@ -12,6 +12,7 @@ export const appHotkeys = defineAppHotkeys({
   "app.tasks": shortcut("app.tasks", "Go to Tasks"),
   "app.tables": shortcut("app.tables", "Go to Tables"),
   "app.interfaces": shortcut("app.interfaces", "Go to Interfaces"),
+  "app.files": shortcut("app.files", "Go to Files"),
   "app.crm": shortcut("app.crm", "Go to CRM"),
 
   "app.interactions": shortcut("app.interactions", "Go to Interactions"),

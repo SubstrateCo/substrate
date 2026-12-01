@@ -31,10 +31,11 @@ test("owner enables independent apps, confirms disable, and restores preserved p
       .getByRole("navigation", { name: "Apps", exact: true })
       .getByRole("link", { name: /^Inbox/ }),
   ).toHaveCount(0);
-  for (const core of ["Messages", "Contacts", "Interactions", "Agents"])
+  for (const core of ["Messages", "Contacts", "Interactions", "Agents", "Files"])
     await expect(
       apps.getByRole("region", { name: core, exact: true }).getByText("Required", { exact: true }),
     ).toBeVisible();
+  await expect(apps.getByRole("switch", { name: "Files", exact: true })).toHaveCount(0);
   // Contacts and companies are core: they open, without a CRM notice, before CRM is ever enabled.
   const contact = await createCrm(account, { action: "createContact", displayName: "App contact" });
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });

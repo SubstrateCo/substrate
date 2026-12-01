@@ -10,6 +10,9 @@ import { taskRequestOperations } from "./tasks/requests.ts";
  * tool name instead.
  */
 export const requestOperations = [
+  "create_folder",
+  "save_file",
+  "update_file_record",
   ...contactRequestOperations,
   ...crmRequestOperations,
   ...taskRequestOperations,

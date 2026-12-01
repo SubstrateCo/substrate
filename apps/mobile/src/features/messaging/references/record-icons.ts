@@ -5,6 +5,8 @@ import {
   CalendarDays,
   CheckSquare,
   FolderKanban,
+  Folder,
+  File,
   Handshake,
   MessagesSquare,
   PanelsTopLeft,
@@ -25,4 +27,6 @@ export const recordIcons = {
   table_row: Table2,
   calendar_event: CalendarDays,
   interface: PanelsTopLeft,
+  file: File,
+  file_folder: Folder,
 } as const satisfies Record<ContextEntityType, LucideIcon>;
