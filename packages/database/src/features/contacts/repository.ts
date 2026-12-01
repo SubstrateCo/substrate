@@ -144,13 +144,13 @@ export function contactApplicationRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireAccess(id, "edit", { type: "contact" });
         const written = await setArchived(ctx, access, archived);
-        await ctx.touch(id);
-        changed(ctx, id);
-        if (written)
+        if (written) {
+          changed(ctx, id);
           await recordActivity(ctx, {
             entityId: id,
             action: archived ? "archived" : "restored",
           });
+        }
         return { entityId: id };
       });
     },
