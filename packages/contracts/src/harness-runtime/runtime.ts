@@ -58,10 +58,11 @@ export interface InterruptReceipt {
   stillQueuedInputIds?: string[];
 }
 
-/** The main agent folder, or a helper's sibling folder. Each folder is one slot. */
+/** The main agent folder, or a helper's or keeper's sibling folder. Each folder is one slot. */
 export const harnessFolderSchema = z.union([
   z.literal("main"),
   z.strictObject({ helperId: harnessIdSchema }),
+  z.strictObject({ keeper: z.literal(true) }),
 ]);
 export type HarnessFolder = z.infer<typeof harnessFolderSchema>;
 

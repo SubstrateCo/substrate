@@ -15,6 +15,8 @@ export function bridgeChangeTargets(
   if (!change.turnId && !change.userAgentId)
     return [queryKeys.agentWorkLocal(userId, organizationId)];
   const keys: QueryKey[] = [queryKeys.agentWorkHomed(userId, organizationId)];
+  if (change.userAgentId)
+    keys.push(queryKeys.agentWorkMemory(userId, organizationId, change.userAgentId));
   if (change.turnId)
     keys.push(queryKeys.agentWorkTurnEvents(userId, organizationId, change.turnId));
   return keys;

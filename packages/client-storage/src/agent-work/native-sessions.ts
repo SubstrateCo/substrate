@@ -36,6 +36,7 @@ async function rotate(
       workspace: null,
       rotation: null,
       threadCursor: null,
+      memoryCursor: null,
       resetGeneration,
       updatedAt: now,
     })
@@ -112,6 +113,16 @@ export function nativeSessionRepository(run: RunTransaction) {
         await tx
           .update(nativeSessions)
           .set({ epochTurns: row.epochTurns + 1, updatedAt: now })
+          .where(scoped(organizationId, sessionId));
+      }),
+    /** Moves the epoch's memory cursor forward, in milliseconds. Never back. */
+    advanceMemoryCursor: (organizationId: string, sessionId: string, cursor: number, now: number) =>
+      run(async (tx) => {
+        const row = await requireSession(tx, organizationId, sessionId);
+        if (row.memoryCursor !== null && cursor <= row.memoryCursor) return;
+        await tx
+          .update(nativeSessions)
+          .set({ memoryCursor: cursor, updatedAt: now })
           .where(scoped(organizationId, sessionId));
       }),
     /** Moves the epoch's thread cursor forward to a message's creation time. Never back. */

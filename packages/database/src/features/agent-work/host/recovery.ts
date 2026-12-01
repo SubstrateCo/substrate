@@ -10,6 +10,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
 import { setSessionStatus } from "../sessions";
+import { agentSessions } from "../sessions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { finishTurn, noLease, settleHelper, type FinishTurnInput } from "./finish";
@@ -66,6 +67,20 @@ export async function endLostTurn(
   interruption: TurnInterruption,
   now: Date,
 ): Promise<RecoveryDecision> {
+  const [session] = await db
+    .select({ kind: agentSessions.kind })
+    .from(agentSessions)
+    .where(eq(agentSessions.id, turn.sessionId));
+  if (session?.kind === "memory") {
+    await finishTurn(
+      db,
+      turn,
+      { status: "failed", error: "Memory review host stopped.", interruption },
+      null,
+      now,
+    );
+    return { action: "interrupted" };
+  }
   if (neverStarted(turn)) {
     await requeueTurn(db, turn, now, now);
     return { action: "requeued" };
@@ -91,6 +106,22 @@ export async function recoverTurn(
   deviceId: string,
   now: Date,
 ): Promise<RecoveryDecision> {
+  const [session] = await db
+    .select({ kind: agentSessions.kind })
+    .from(agentSessions)
+    .where(eq(agentSessions.id, turn.sessionId));
+  if (session?.kind === "memory") {
+    const ended = await finishTurn(
+      db,
+      turn,
+      { status: "failed", error: "Memory review interrupted.", interruption: "app" },
+      deviceId,
+      now,
+    );
+    return ended?.status === "needs_attention"
+      ? { action: "needs_attention", reason: "failed" }
+      : { action: "interrupted" };
+  }
   if (neverStarted(turn)) {
     await requeueTurn(db, turn, now, now);
     return { action: "requeued" };

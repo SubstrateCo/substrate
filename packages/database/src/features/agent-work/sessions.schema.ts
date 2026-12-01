@@ -40,7 +40,11 @@ export const agentSessions = pgTable(
   },
   (table) => [
     ...agentWorkForeignKeys(table, "agent_sessions"),
-    unique("agent_sessions_agent_key_unique").on(table.userAgentId, table.key),
+    unique("agent_sessions_agent_key_unique").on(
+      table.organizationId,
+      table.userAgentId,
+      table.key,
+    ),
     unique("agent_sessions_agent_unique").on(table.organizationId, table.userAgentId, table.id),
     foreignKey({
       name: "agent_sessions_parent_fk",

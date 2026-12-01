@@ -1,6 +1,7 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
   parseSessionKey,
+  liveTurnStatuses,
   sessionKeys,
   subscriptionLimits,
   subscriptionTiming,
@@ -22,16 +23,19 @@ import { messageReferences } from "../../../core/text/references";
 import { homeDeviceOf } from "../home";
 import {
   enqueue,
+  openStatuses,
   setItemStatus,
   subscriptionEventIds,
   type ItemRow,
   type SubscriptionBatch,
 } from "../items";
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../sessions";
+import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { messageInputs, recordInputs, requestPlace, subscriptionTurnsStarted } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 const passiveWindowMs = 10 * 60_000;
 const passiveBatchBudget = 20;
@@ -142,6 +146,7 @@ export type ReviewTrigger = {
 };
 
 export type AdmissionTrigger =
+  | ReflectTrigger
   | MessageTrigger
   | RequestTrigger
   | RoutineTrigger
@@ -151,6 +156,13 @@ export type AdmissionTrigger =
   | WakeTrigger
   | SubscriptionTrigger
   | ReviewTrigger;
+
+type ReflectTrigger = {
+  type: "reflect";
+  agent: AgentRef;
+  deviceId: string;
+  through: string;
+};
 
 export type AdmissionAgent = {
   actorId: string;
@@ -177,6 +189,11 @@ export type MessageFacts = {
 };
 
 export type AdmissionInput =
+  | {
+      type: "reflect";
+      trigger: ReflectTrigger;
+      facts: { homeDeviceId: string | null; pending: boolean; covered: boolean; previous: number };
+    }
   | { type: "message"; trigger: MessageTrigger; facts: MessageFacts }
   | { type: "request"; trigger: RequestTrigger; facts: { place: TurnPlace | null } }
   | { type: "routine"; trigger: RoutineTrigger }
@@ -410,6 +427,21 @@ function existingSession(session: ExistingSession): EnsureSessionInput | null {
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
   switch (input.type) {
+    case "reflect": {
+      const { trigger, facts } = input;
+      if (facts.homeDeviceId !== trigger.deviceId) return { type: "deny", reason: "not_homed" };
+      if (facts.pending || facts.covered) return { type: "deny", reason: "not_active" };
+      const workspace = createHash("sha256").update(trigger.agent.organizationId).digest("hex");
+      const key = wakeDedupeKeys.reflect(`${workspace}:${trigger.through}`);
+      return {
+        type: "admit",
+        source: "reflect",
+        sourceRef: { source: "reflect", through: trigger.through },
+        session: { key: sessionKeys.memory(trigger.agent.userAgentId), kind: "memory" },
+        dedupeKey: facts.previous === 0 ? key : `${key}:retry:${facts.previous}`,
+        body: null,
+      };
+    }
     case "message":
       return decideMessage(input.trigger, input.facts);
     case "request":
@@ -473,7 +505,8 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
     case "wake": {
       const { trigger } = input;
       const session = existingSession(trigger.session);
-      if (!session || session.kind === "helper") return { type: "deny", reason: "invalid_session" };
+      if (!session || session.kind === "helper" || session.kind === "memory")
+        return { type: "deny", reason: "invalid_session" };
       return {
         type: "admit",
         source: "self_wake",
@@ -489,7 +522,7 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
       if (trigger.deviceId !== null && facts.homeDeviceId !== trigger.deviceId)
         return { type: "deny", reason: "not_homed" };
       const session = existingSession(trigger.session);
-      if (!session) return { type: "deny", reason: "invalid_session" };
+      if (!session || session.kind === "memory") return { type: "deny", reason: "invalid_session" };
       return trigger.source === "epoch"
         ? {
             type: "admit",
@@ -530,6 +563,47 @@ async function inputsFor(
   now: Date,
 ): Promise<{ agent: AgentRef; input: AdmissionInput }[]> {
   switch (trigger.type) {
+    case "reflect": {
+      const homeDeviceId = await homeDeviceOf(db, trigger.agent.userAgentId);
+      const previous = await db
+        .select({ item: agentWorkItems, turnStatus: agentTurns.status })
+        .from(agentWorkItems)
+        .leftJoin(agentTurns, eq(agentTurns.id, agentWorkItems.turnId))
+        .where(
+          and(
+            eq(agentWorkItems.organizationId, trigger.agent.organizationId),
+            eq(agentWorkItems.userAgentId, trigger.agent.userAgentId),
+            eq(agentWorkItems.source, "reflect"),
+          ),
+        );
+      return [
+        {
+          agent: trigger.agent,
+          input: {
+            type: "reflect",
+            trigger,
+            facts: {
+              homeDeviceId,
+              pending: previous.some(
+                ({ item, turnStatus }) =>
+                  openStatuses.includes(item.status) ||
+                  (turnStatus !== null && liveTurnStatuses.includes(turnStatus)),
+              ),
+              covered: previous.some(
+                ({ item, turnStatus }) =>
+                  item.sourceRef.source === "reflect" &&
+                  item.sourceRef.through === trigger.through &&
+                  turnStatus === "completed",
+              ),
+              previous: previous.filter(
+                ({ item }) =>
+                  item.sourceRef.source === "reflect" && item.sourceRef.through === trigger.through,
+              ).length,
+            },
+          },
+        },
+      ];
+    }
     case "message":
       return (await messageInputs(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),

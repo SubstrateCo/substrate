@@ -253,6 +253,7 @@ function ModelList({
   model,
   browseHarness,
   customAllowed,
+  memory = false,
   onSelect,
 }: {
   groups: { value: HarnessKind; label: string }[];
@@ -262,6 +263,7 @@ function ModelList({
   model?: string;
   browseHarness: HarnessKind;
   customAllowed: boolean;
+  memory?: boolean;
   onSelect: (harness: HarnessKind, id: string) => void;
 }) {
   return (
@@ -274,10 +276,10 @@ function ModelList({
         const models = choices.filter((choice) => choice.harness === option.value);
         return (
           <CommandGroup key={option.value} heading={query ? option.label : undefined}>
-            {!query && !models.some((choice) => choice.id === "default") && (
+            {!query && (memory || !models.some((choice) => choice.id === "default")) && (
               <CommandItem
-                aria-label={defaultModelLabel}
-                value={`${option.value}/default`}
+                aria-label={memory ? "Same as the agent's model" : defaultModelLabel}
+                value={`${option.value}/${memory ? "same" : "default"}`}
                 onSelect={() => onSelect(option.value, "")}
               >
                 <Check
@@ -285,12 +287,14 @@ function ModelList({
                   className={`size-3.5 ${harness === option.value && !model ? "text-primary" : "invisible"}`}
                 />
                 <span className="grid min-w-0 gap-0.5">
-                  <span>{defaultModelLabel}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {nativeDefault
-                      ? `Currently ${nativeDefault.name}`
-                      : `${option.label} picks its own default`}
-                  </span>
+                  <span>{memory ? "Same as the agent's model" : defaultModelLabel}</span>
+                  {!memory && (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {nativeDefault
+                        ? `Currently ${nativeDefault.name}`
+                        : `${option.label} picks its own default`}
+                    </span>
+                  )}
                 </span>
               </CommandItem>
             )}
@@ -302,7 +306,7 @@ function ModelList({
                 query={query}
                 checked={
                   harness === choice.harness &&
-                  (model === choice.id || (!model && choice.id === "default"))
+                  (model === choice.id || (!memory && !model && choice.id === "default"))
                 }
                 onSelect={() => onSelect(choice.harness, choice.id)}
               />
@@ -349,12 +353,14 @@ export function ModelPicker({
   disabled,
   onChange,
   onSignIn,
+  memory = false,
 }: {
   id?: string;
   agentId?: string;
   harness: HarnessKind;
   model?: string;
   disabled: boolean;
+  memory?: boolean;
   onChange: (harness: HarnessKind, model: string | undefined) => void;
   onSignIn?: StartSignIn;
 }) {
@@ -375,9 +381,10 @@ export function ModelPicker({
   });
   const { available, options, groups, state, refreshing, refresh } = catalogs;
   const { choices, saved } = withSavedModel(catalogs.choices, harness, model);
-  const modelName = saved?.name ?? defaultModelLabel;
+  const modelName = saved?.name ?? (memory ? "Same as the agent's model" : defaultModelLabel);
   const label = harnessLabel(harness);
   const selectedLabel = harnessLabel(browseHarness);
+  const defaultChoice = memory ? "same" : "default";
   function select(nextHarness: HarnessKind, id: string) {
     onChange(nextHarness, id || undefined);
     setOpen(false);
@@ -404,7 +411,7 @@ export function ModelPicker({
           variant="outline"
           size="selection"
           disabled={disabled}
-          aria-label={`Model: ${modelName}, ${label}`}
+          aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
           className="w-full justify-start text-left"
         >
           <HarnessIcon harness={harness} />
@@ -423,14 +430,16 @@ export function ModelPicker({
         className="max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) sm:w-(--radix-popover-trigger-width) sm:min-w-88"
         aria-label="Choose a model"
       >
-        <div className="border-b p-2">
-          <SegmentedControl
-            aria-label="Runtime"
-            value={browseHarness}
-            options={options}
-            onValueChange={chooseHarness}
-          />
-        </div>
+        {!memory && (
+          <div className="border-b p-2">
+            <SegmentedControl
+              aria-label="Runtime"
+              value={browseHarness}
+              options={options}
+              onValueChange={chooseHarness}
+            />
+          </div>
+        )}
         <PickerBody
           state={state}
           label={selectedLabel}
@@ -445,7 +454,7 @@ export function ModelPicker({
           <Command
             key={`${open}/${browseHarness}`}
             className="min-h-0 flex-1"
-            defaultValue={`${browseHarness}/${browseHarness === harness && model ? model : "default"}`}
+            defaultValue={`${browseHarness}/${browseHarness === harness && model ? model : defaultChoice}`}
           >
             <div className="p-2">
               <CommandInput
@@ -456,8 +465,9 @@ export function ModelPicker({
               />
             </div>
             <ModelList
-              groups={groups}
-              choices={choices}
+              groups={memory ? groups.filter((group) => group.value === harness) : groups}
+              choices={memory ? choices.filter((choice) => choice.harness === harness) : choices}
+              memory={memory}
               query={query}
               harness={harness}
               model={model}

@@ -111,6 +111,8 @@ export const queryKeys = {
     ] as const,
   agentWorkHomed: (userId: string, organizationId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "homed"] as const,
+  agentWorkMemory: (userId: string, organizationId: string, agentId: string) =>
+    [...queryKeys.agentWorkLocal(userId, organizationId), "memory", agentId] as const,
   agentWorkTurnEvents: (userId: string, organizationId: string, turnId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "turn", turnId] as const,
   agentWorkTurnRuns: (userId: string, organizationId: string, turnId: string) =>

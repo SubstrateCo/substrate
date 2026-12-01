@@ -6,6 +6,7 @@ import {
   itemStatus,
   queueAhead,
   silentLabel,
+  sessionKindLabels,
   steeredLabel,
   turnLabel,
   turnMood,
@@ -24,6 +25,12 @@ const turnStatus = (...[value, at, request]: Parameters<typeof turnLabel>) => ({
 });
 
 describe("turn labels", () => {
+  test("a memory review is quiet background work, not a check with nothing to report", () => {
+    expect(sessionKindLabels.memory).toBe("Memory review");
+    expect(
+      turnStatus(turn({ sessionKind: "memory", status: "completed", outcome: "silent" }), now),
+    ).toEqual({ tone: "muted", label: "Reviewed its memory" });
+  });
   test("an open request comes before every other state", () => {
     expect(turnStatus(turn(started), now, { kind: "proposal" })).toEqual({
       tone: "attention",

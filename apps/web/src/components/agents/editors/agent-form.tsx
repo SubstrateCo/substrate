@@ -31,6 +31,7 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
     values.name !== saved.name ||
     values.harness !== saved.harness ||
     (values.model ?? undefined) !== (saved.model ?? undefined) ||
+    (values.memoryModel ?? undefined) !== (saved.memoryModel ?? undefined) ||
     values.instructions !== saved.instructions ||
     (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
@@ -41,6 +42,7 @@ export type AgentModelField = {
   harness: HarnessKind;
   model: string | undefined;
   disabled: boolean;
+  memory?: boolean;
   onChange: (harness: HarnessKind, model: string | undefined) => void;
 };
 
@@ -76,6 +78,7 @@ export function AgentForm({
         instructions: agent.instructions,
         harness: agent.harness,
         model: agent.model,
+        memoryModel: agent.memoryModel,
         enabled: agent.enabled,
         disabledApps: agent.disabledApps,
         substrateGuide: agent.substrateGuide,
@@ -139,11 +142,34 @@ export function AgentForm({
                   model,
                   disabled: busy,
                   onChange: (nextHarness, nextModel) => {
+                    if (nextHarness !== harness) form.setFieldValue("memoryModel", undefined);
                     form.setFieldValue("harness", nextHarness);
                     form.setFieldValue("model", nextModel);
                   },
                 })}
               </div>
+            )}
+          </form.Subscribe>
+        );
+        const memoryModelField = (
+          <form.Subscribe
+            selector={(state) => [state.values.harness, state.values.memoryModel] as const}
+          >
+            {([harness, model]) => (
+              <Field>
+                <FieldLabel htmlFor={`${formId}-memory-model`}>Memory model</FieldLabel>
+                {renderModel({
+                  id: `${formId}-memory-model`,
+                  harness,
+                  model,
+                  memory: true,
+                  disabled: busy,
+                  onChange: (_harness, value) => form.setFieldValue("memoryModel", value),
+                })}
+                <FieldDescription>
+                  The model it uses to review and organize its memory.
+                </FieldDescription>
+              </Field>
             )}
           </form.Subscribe>
         );
@@ -227,6 +253,7 @@ export function AgentForm({
                     The model it thinks with. Leave the default if you’re not sure.
                   </FieldDescription>
                 </Field>
+                {memoryModelField}
                 {instructionsField}
                 {guideField}
               </>
@@ -260,6 +287,7 @@ export function AgentForm({
                   <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
                   {modelField}
                 </Field>
+                {memoryModelField}
                 {instructionsField}
                 {guideField}
               </fieldset>

@@ -81,6 +81,7 @@ describeMachine("turn", turnMachine, [
   ["needs_attention", "settleCompleted", "completed"],
   ["needs_attention", "settleCancelled", "cancelled"],
   ["needs_attention", "settleInterrupted", "interrupted"],
+  ["needs_attention", "settleFailed", "failed"],
 ]);
 
 describeMachine("session", sessionMachine, [

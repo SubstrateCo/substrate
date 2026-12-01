@@ -28,7 +28,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-const limit = (name: "instructions" | "notes") => sql.raw(String(subscriptionLimits[name]));
+const limit = (name: "instructions") => sql.raw(String(subscriptionLimits[name]));
 
 /**
  * Record events an agent wants to hear about. Matching events start background turns in the
@@ -54,7 +54,6 @@ export const agentSubscriptions = pgTable(
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
     createdBy: text("created_by").$type<SubscriptionCreator>().notNull(),
     instructions: text("instructions").notNull().default(""),
-    notes: text("notes").notNull().default(""),
     destinationConversationId: uuid("destination_conversation_id").notNull(),
     destinationThreadId: uuid("destination_thread_id"),
     eventsMatched: integer("events_matched").notNull().default(0),
@@ -99,7 +98,7 @@ export const agentSubscriptions = pgTable(
     ),
     check(
       "agent_subscriptions_text_check",
-      sql`length(${table.instructions}) <= ${limit("instructions")} AND length(${table.notes}) <= ${limit("notes")}`,
+      sql`length(${table.instructions}) <= ${limit("instructions")}`,
     ),
     check(
       "agent_subscriptions_counts_check",

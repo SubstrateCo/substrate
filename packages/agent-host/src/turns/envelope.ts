@@ -6,6 +6,7 @@ import {
   type EnvelopeLocalTime,
   type EnvelopeResumeNote,
   type EnvelopeTurn,
+  type MemoryEntry,
   type ProposalOutcome,
   type TriggerDefinition,
 } from "@substrate/contracts/agent-work";
@@ -14,6 +15,27 @@ import { recordTypes } from "@substrate/contracts/records";
 
 function fence(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+export function memoryLine(entry: MemoryEntry) {
+  return `+ [${entry.id}] (${entry.scope.kind}${entry.expiresAt ? `, expires ${entry.expiresAt}` : ""}) ${entry.originPrivate ? "(private) " : ""}${entry.text}`;
+}
+
+export function scopedMemoryBlock(
+  kind: "subscription" | "routine",
+  id: string,
+  entries: MemoryEntry[],
+) {
+  return `Your notes for this ${kind} (id ${id}):\n${entries.map((entry) => `- ${entry.originPrivate ? "(private) " : ""}${entry.text} [${entry.id}]`).join("\n") || "(none)"}`;
+}
+
+/** Read only host-rendered opening attributes, never text inside an item. */
+export function envelopeKinds(envelope: string) {
+  const opening = /^<turn\s[^>]*>/.exec(envelope)?.[0] ?? "";
+  return {
+    session: /(?:\s)session="([^"]*)"/.exec(opening)?.[1] ?? null,
+    kind: /(?:\s)kind="([^"]*)"/.exec(opening)?.[1] ?? null,
+  };
 }
 function attribute(value: string) {
   return fence(value).replaceAll('"', "&quot;");

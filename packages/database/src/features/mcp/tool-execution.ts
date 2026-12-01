@@ -110,7 +110,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const elsewhere = tool === "reply" && !!mcpTools.reply.input.parse(input).to;
   const levelRule = level ? levelGate(level, tool, { elsewhere }) : null;
   if (levelRule?.type === "refuse") throw new ValidationError(levelRule.message);
-  if (!definition.readOnly) {
+  if (live.sessionKind === "memory" || !definition.readOnly) {
     const blocked = writeGate(live, tool);
     if (blocked) throw new ValidationError(blocked);
     await requireTurnPlaces(tx, identity, live);

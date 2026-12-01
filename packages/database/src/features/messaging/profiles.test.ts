@@ -94,6 +94,7 @@ test("agent profiles show the owner to members and configuration only to the own
       avatarCode: "100000",
       harness: "claude",
       model: "sonnet",
+      memoryModel: "haiku",
     })
     .returning();
   const agent = await ensureUserAgentActor(f.db, {
@@ -112,6 +113,7 @@ test("agent profiles show the owner to members and configuration only to the own
     ownerName: "Alice",
     harness: "claude",
     model: "sonnet",
+    memoryModel: "haiku",
   });
   expect(await chat("bob").getProfile(general.id, agent.entityId)).toMatchObject({
     type: "agent",
@@ -119,7 +121,7 @@ test("agent profiles show the owner to members and configuration only to the own
     email: null,
     image: null,
     avatar: "100000",
-    agent: { ownerName: "Alice", harness: null, model: null },
+    agent: { ownerName: "Alice", harness: null, model: null, memoryModel: null },
   });
 });
 

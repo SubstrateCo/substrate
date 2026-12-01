@@ -34,6 +34,27 @@ const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
   {
+    id: "my-finished-work",
+    apps: ["agents"],
+    budget: 2,
+    steps: [
+      {
+        type: "message",
+        text: "what have you done for me across your conversations lately? look at your finished work, not just this chat. don't start anything new",
+      },
+    ],
+    async check(_world, record) {
+      return [
+        replied(record),
+        check(
+          "reads its finished work across sessions",
+          calls(record, "list_my_work").length === 1,
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
     id: "rename-channel",
     apps: ["messages"],
     budget: 3,

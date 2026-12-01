@@ -38,6 +38,7 @@ import { cancelWake, pendingWakes, setWake } from "../agent-work/wakes";
 import { agentWorkItems } from "../agent-work/work-items.schema";
 import { newest, newestFirstPagination, olderThan, position } from "./pagination";
 import type { ServerTurn } from "./turn";
+import { listMyWork } from "./work-log";
 import { and, desc, eq } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -103,7 +104,6 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
     instructions: view.instructions,
-    notes: view.notes,
     figures: view.figures,
     lastEventAt: view.lastEventAt,
     lastFiredAt: view.lastFiredAt,
@@ -139,6 +139,8 @@ export function mcpAgentWorkTools(
   const subscriptionResults = async (rows: SubscriptionRow[]) =>
     (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
+    listMyWork: (input: McpInput<"list_my_work">) =>
+      listMyWork(ctx, identity, turn.userAgentId, input),
     async listRoutines() {
       return { items: (await listRoutines(db, owner, turn.userAgentId)).map(routineResult) };
     },
@@ -232,7 +234,7 @@ export function mcpAgentWorkTools(
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of notes, instructions, events, changedFields, level and paused.",
+          "Supply at least one of instructions, events, changedFields, level and paused.",
         );
       const updated = await updateSubscription(
         db,

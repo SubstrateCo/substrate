@@ -156,6 +156,7 @@ export function serverToolHandlers(
     assign_crm_owner: async (value) => crm().assignOwner(value),
     reply,
     list_routines: () => own().listRoutines(),
+    list_my_work: (value) => own().listMyWork(value),
     create_routine: (value) => own().createRoutine(value),
     update_routine: (value) => own().updateRoutine(value),
     delete_routine: (value) => own().deleteRoutine(value),

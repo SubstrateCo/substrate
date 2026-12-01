@@ -98,6 +98,7 @@ export function turnLabel(
     case "stopping":
       return "Stopping";
     case "completed":
+      if (turn.sessionKind === "memory") return "Reviewed its memory";
       return turn.outcome === "silent" ? silentLabel : `Worked for ${ran()}`;
     case "cancelled":
       return "Stopped";
@@ -240,4 +241,5 @@ export const sessionKindLabels = {
   routine: "Routine",
   helper: "Helper",
   subscription: "Subscription",
+  memory: "Memory review",
 };

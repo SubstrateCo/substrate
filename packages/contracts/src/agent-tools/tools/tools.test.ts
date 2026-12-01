@@ -53,7 +53,7 @@ test("every tool input rejects unknown keys, so a model cannot supply trusted co
   expect(loose).toEqual([]);
 });
 
-test("routine and helper tools run on the server; the host handles only handoffs", () => {
+test("routine and helper tools run on the server; the host handles handoffs and memory", () => {
   for (const name of ["list_routines", "create_routine", "start_helper", "finish_helper"])
     expect(mcpCall.safeParse({ ...scope, tool: name }).success).toBe(true);
   expect(
@@ -61,7 +61,7 @@ test("routine and helper tools run on the server; the host handles only handoffs
       .filter(([, tool]) => tool.scope === "local")
       .map(([name]) => name)
       .sort(),
-  ).toEqual(["save_handoff"]);
+  ).toEqual(["forget", "remember", "save_handoff", "update_memory"]);
 });
 
 test("helpers can only report, and only helpers can report", () => {
@@ -70,6 +70,10 @@ test("helpers can only report, and only helpers can report", () => {
   expect(main).not.toContain("finish_helper");
   expect(main).toContain("start_helper");
   expect(main).toContain("save_handoff");
+  expect(main).toContain("remember");
+  expect(main).toContain("forget");
+  expect(main).not.toContain("update_memory");
+  expect(leaseTools("keeper", ["tasks", "crm"])).toEqual(["update_memory"]);
   expect(helper).toContain("finish_helper");
   for (const name of [
     "start_helper",
@@ -78,6 +82,9 @@ test("helpers can only report, and only helpers can report", () => {
     "subscribe",
     "update_subscription",
     "save_handoff",
+    "remember",
+    "forget",
+    "update_memory",
     "reply",
   ])
     expect(helper).not.toContain(name);

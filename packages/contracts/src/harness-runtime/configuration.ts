@@ -13,6 +13,7 @@ export const harnessAgentSchema = z.object({
   id: z.string(),
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
+  memoryModel: z.string().optional(),
   enabled: z.boolean(),
   /** The content of the harness's instructions file, before the managed prefix. */
   instructions: z.string(),
@@ -21,7 +22,13 @@ export const harnessAgentSchema = z.object({
    * Host tools offered to the agent's main folder and to its helpers' folders, by name. Null:
    * the agent's sessions get no host MCP server.
    */
-  tools: z.object({ main: z.array(z.string()), helper: z.array(z.string()) }).nullable(),
+  tools: z
+    .object({
+      main: z.array(z.string()),
+      helper: z.array(z.string()),
+      keeper: z.array(z.string()).optional(),
+    })
+    .nullable(),
 });
 
 export const harnessConfigurationSchema = z.object({

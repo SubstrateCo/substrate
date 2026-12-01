@@ -38,7 +38,6 @@ export type SubscriptionPauseReason = (typeof subscriptionPauseReasons)[number];
 export const subscriptionLimits = {
   perAgent: 50,
   instructions: 2000,
-  notes: 4000,
   /** Activity or message IDs one subscription_event item lists. More are counted, not listed. */
   eventIds: 50,
   /** Subscription turns one agent starts in any budget window. */
@@ -85,8 +84,7 @@ export function demotedSubscriptionLevel(level: SubscriptionLevel): Subscription
 
 /** One line per level, for the turn's item and for tool errors. */
 export const subscriptionLevelRules = {
-  observe:
-    "Read only: do not reply and do not change records. You may update this subscription's notes.",
+  observe: "Read only: do not reply and do not change records. You may keep notes with remember.",
   report: "Read, and reply to this subscription's destination. Do not change records.",
   propose:
     "Read, and reply to this subscription's destination. Every record change waits for your owner's approval.",
@@ -106,7 +104,6 @@ export const subscriptionFields = {
   includeAgents: z.boolean(),
   level: z.enum(subscriptionLevels),
   instructions,
-  notes: z.string().max(subscriptionLimits.notes),
 };
 
 export interface SubscriptionFigures {
@@ -136,7 +133,6 @@ export interface SubscriptionView {
   pauseReason: SubscriptionPauseReason | null;
   createdBy: SubscriptionCreator;
   instructions: string;
-  notes: string;
   destination: { conversationId: string; threadId: string | null };
   /** Last 30 days, except the event counts, which are totals. */
   figures: SubscriptionFigures;

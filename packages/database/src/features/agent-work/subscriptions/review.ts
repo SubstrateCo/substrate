@@ -51,7 +51,7 @@ export function weeklyReviewBody(
   return [
     `Weekly review of your subscriptions, ${period}. Figures for the last 7 days:`,
     ...subscriptions.map(({ subscription, figures }) => figureLine(subscription, figures)),
-    "Keep what helps. Change events, instructions or notes with update_subscription, remove what no longer matters with unsubscribe, and subscribe to what you keep coming back to. Only your owner raises a level; ask in your reply if one needs more.",
+    "Keep what helps. Change events or instructions with update_subscription, keep notes with remember, remove what no longer matters with unsubscribe, and subscribe to what you keep coming back to. Only your owner raises a level; ask in your reply if one needs more.",
     "Then reply once with a short digest for your owner: what you followed, what you found, and what you changed.",
   ].join("\n");
 }

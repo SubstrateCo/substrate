@@ -82,7 +82,6 @@ export async function subscriptionViews(
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
       instructions: row.instructions,
-      notes: row.notes,
       destination: {
         conversationId: row.destinationConversationId,
         threadId: row.destinationThreadId,

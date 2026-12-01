@@ -40,6 +40,7 @@ export function helperIdOf(session: Pick<SessionRow, "kind" | "key">) {
 }
 
 export function folderKey(session: Pick<SessionRow, "kind" | "key" | "userAgentId">) {
+  if (session.kind === "memory") return folderKeys.memory(session.userAgentId);
   const helperId = helperIdOf(session);
   return helperId ? folderKeys.helper(helperId) : folderKeys.main(session.userAgentId);
 }
@@ -64,11 +65,19 @@ export async function ensureSession(
       createdAt: now,
       updatedAt: now,
     })
-    .onConflictDoNothing({ target: [agentSessions.userAgentId, agentSessions.key] });
+    .onConflictDoNothing({
+      target: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.key],
+    });
   const [row] = await db
     .select()
     .from(agentSessions)
-    .where(and(eq(agentSessions.userAgentId, agent.userAgentId), eq(agentSessions.key, input.key)));
+    .where(
+      and(
+        eq(agentSessions.organizationId, agent.organizationId),
+        eq(agentSessions.userAgentId, agent.userAgentId),
+        eq(agentSessions.key, input.key),
+      ),
+    );
   if (!row) throw new Error("The session was not saved.");
   return row;
 }

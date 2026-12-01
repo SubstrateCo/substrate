@@ -36,6 +36,7 @@ interface MessagingProfile {
     ownerName: string | null;
     harness: string | null;
     model: string | null;
+    memoryModel: string | null;
   } | null;
 }
 
@@ -57,6 +58,7 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
         ownerId: userAgents.userId,
         harness: userAgents.harness,
         model: userAgents.model,
+        memoryModel: userAgents.memoryModel,
         avatarCode: userAgents.avatarCode,
       },
       ownerName: ownerUser.name,
@@ -207,6 +209,7 @@ export async function messagingProfile(
       ownerName: definition ? ownerName : null,
       harness: owned ? definition.harness : null,
       model: owned ? definition.model : null,
+      memoryModel: owned ? definition.memoryModel : null,
     },
   };
 }

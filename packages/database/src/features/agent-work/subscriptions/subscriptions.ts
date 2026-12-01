@@ -64,7 +64,6 @@ export interface SubscriptionChanges {
   includeAgents?: boolean;
   level?: SubscriptionLevel;
   instructions?: string;
-  notes?: string;
   paused?: boolean;
   destination?: TurnPlace | null;
 }
@@ -81,7 +80,7 @@ function changed(db: DatabaseExecutor, row: Pick<SubscriptionRow, "ownerUserId">
   effectsFor(db).hint({ audience: realtimeKeys.user(row.ownerUserId), domain: "agent-work" });
 }
 
-function checkText(input: { instructions?: string; notes?: string }) {
+function checkText(input: { instructions?: string }) {
   if (
     input.instructions !== undefined &&
     input.instructions.length > subscriptionLimits.instructions
@@ -89,8 +88,6 @@ function checkText(input: { instructions?: string; notes?: string }) {
     throw new ValidationError(
       `Keep instructions to ${subscriptionLimits.instructions} characters or fewer.`,
     );
-  if (input.notes !== undefined && input.notes.length > subscriptionLimits.notes)
-    throw new ValidationError(`Keep notes to ${subscriptionLimits.notes} characters or fewer.`);
 }
 
 function checkFilter(input: { groups?: EventGroup[]; entityTypes?: EntityType[] }) {

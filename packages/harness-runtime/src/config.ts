@@ -57,7 +57,11 @@ function mergeInstructions(previous: string | undefined, managed: string): strin
 export async function writeAgentFiles(
   folder: string,
   agent: HarnessAgent,
-  options: { replaceInstructions?: boolean; managedPrefix?: string } = {},
+  options: {
+    replaceInstructions?: boolean;
+    managedPrefix?: string;
+    resetInstructions?: boolean;
+  } = {},
 ): Promise<void> {
   const { replaceInstructions = false, managedPrefix } = options;
   const content = `${agent.instructions}\n`;
@@ -71,7 +75,10 @@ export async function writeAgentFiles(
   if (previous === undefined || replaceInstructions)
     await writeFile(
       target,
-      mergeInstructions(previous, managedPrefix ? `${managedPrefix}\n${content}` : content),
+      mergeInstructions(
+        options.resetInstructions ? undefined : previous,
+        managedPrefix ? `${managedPrefix}\n${content}` : content,
+      ),
       { mode: 0o600 },
     );
   await writeManagedSkills(folder, agent);

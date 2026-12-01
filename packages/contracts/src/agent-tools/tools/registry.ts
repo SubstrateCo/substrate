@@ -104,13 +104,14 @@ const mainOnlyServerTools: ReadonlySet<string> = new Set([
 
 /** Tools offered on a lease. Helper sessions cannot publish or manage helpers, and use no local tools. */
 export function leaseTools(
-  session: "main" | "helper",
+  session: "main" | "helper" | "keeper",
   enabledApps: readonly AppId[] = [],
 ): McpToolName[] {
+  if (session === "keeper") return ["update_memory"];
   // SAFETY: Object.keys reads the statically defined registry above.
   return (Object.keys(mcpTools) as McpToolName[]).filter((name) => {
     if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
-    if (session === "main") return name !== "finish_helper";
+    if (session === "main") return name !== "finish_helper" && name !== "update_memory";
     return mcpTools[name].scope === "server" && !mainOnlyServerTools.has(name);
   });
 }

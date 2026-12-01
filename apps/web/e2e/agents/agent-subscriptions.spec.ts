@@ -29,6 +29,7 @@ test("the owner adds a subscription, raises its level, pauses it and deletes it"
   await expect(active.getByText("All tasks", { exact: true })).toBeVisible();
   await expect(active.getByText("Report", { exact: true })).toBeVisible();
   await expect(active.getByText("Added by you", { exact: true })).toBeVisible();
+  await expect(active.getByRole("button", { name: /notes$/i })).toHaveCount(0);
 
   await active.getByRole("button", { name: "Edit All tasks", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit All tasks", exact: true });

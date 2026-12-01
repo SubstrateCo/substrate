@@ -105,10 +105,9 @@ test("update_subscription changes only the supplied fields, and lowers but never
       { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, ...changes },
       x.main,
     );
-  const noted = await update({ notes: "Due Friday; Bob owns QA." });
-  expect(noted).toMatchObject({
-    notes: "Due Friday; Bob owns QA.",
-    instructions: created.instructions,
+  const updated = await update({ instructions: "Report risks to Friday's deadline." });
+  expect(updated).toMatchObject({
+    instructions: "Report risks to Friday's deadline.",
     events: ["progress"],
     level: "report",
   });
@@ -189,10 +188,14 @@ test("a subscription turn at observe still manages its subscription; a helper ca
   expect(
     await x.call(
       "update_subscription",
-      { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, notes: "Quiet." },
+      {
+        requestId: crypto.randomUUID(),
+        subscriptionId: created.subscriptionId,
+        instructions: "Read quietly.",
+      },
       observing,
     ),
-  ).toMatchObject({ notes: "Quiet." });
+  ).toMatchObject({ instructions: "Read quietly." });
 
   await x.call("start_helper", { requestId: crypto.randomUUID(), task: "Look around" }, x.main);
   const [helper] = await x.claim();

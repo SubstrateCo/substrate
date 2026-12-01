@@ -5,6 +5,7 @@ import { harnessCodesWithClassification } from "@substrate/contracts/harness-run
 import type { SteerReport } from "../ports.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
+import { scopedMemory } from "./memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { errorCode, type TurnExecutor } from "./turn-executor.ts";
 
@@ -87,7 +88,12 @@ export function createSteering(context: RuntimeContext, executor: TurnExecutor) 
         kind: state.kind,
         attempt: state.attempt,
         changes: [],
-        items: rendered,
+        items:
+          state.session.kind === "helper" || state.session.kind === "memory"
+            ? rendered
+            : await Promise.all(
+                rendered.map((entry) => scopedMemory(context, state.userAgentId, item, entry)),
+              ),
         resume: null,
       });
       if (await steerInput(state, item.id, text))

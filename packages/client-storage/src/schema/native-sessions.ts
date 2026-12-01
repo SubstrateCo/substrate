@@ -27,6 +27,7 @@ export const nativeSessions = sqliteTable(
      * timestamp. A thread turn adds only newer messages. Null: the epoch has seen none.
      */
     threadCursor: text("thread_cursor"),
+    memoryCursor: integer("memory_cursor"),
     resetGeneration: integer("reset_generation").notNull().default(0),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),

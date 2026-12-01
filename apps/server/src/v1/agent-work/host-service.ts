@@ -8,6 +8,7 @@ import type {
   hostSteerInput,
   hostSteerResultInput,
   hostSubmitItemInput,
+  hostSubmitReflectInput,
 } from "@substrate/contracts/agent-work/control";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -90,6 +91,9 @@ export function createHostService({ publish }: { publish: CommittedPublisher }) 
           }),
         ),
       );
+    },
+    submitReflect(this: void, scope: DeviceScope, input: z.output<typeof hostSubmitReflectInput>) {
+      return serviceResult(async () => publish(await scope.device.host.submitReflect(body(input))));
     },
     submitItem(this: void, scope: DeviceScope, input: z.output<typeof hostSubmitItemInput>) {
       return serviceResult(async () =>

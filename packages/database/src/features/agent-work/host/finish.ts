@@ -18,7 +18,7 @@ import { pauseIfQuiet } from "../subscriptions/noise";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { liveStatuses, type TurnRow } from "./held-turn";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, isNotNull } from "drizzle-orm";
 
 export interface FinishTurnInput {
   status: Extract<
@@ -77,13 +77,51 @@ export async function finishTurn(
   now: Date,
 ) {
   if (!liveStatuses.includes(turn.status)) return undefined;
+  const [session] = await db
+    .select()
+    .from(agentSessions)
+    .where(eq(agentSessions.id, turn.sessionId));
+  const memory = session?.kind === "memory";
+  if (memory) {
+    input = { ...input, resume: undefined };
+    await db
+      .update(agentTurns)
+      .set({ status: turnMachine.events.settleFailed.to })
+      .where(
+        and(
+          eq(agentTurns.sessionId, turn.sessionId),
+          ne(agentTurns.id, turn.id),
+          inStates(agentTurns.status, turnMachine.from("settleFailed")),
+        ),
+      );
+    if (input.status === "failed" || input.status === "needs_attention") {
+      const previous = await db
+        .select({ status: agentTurns.status })
+        .from(agentTurns)
+        .where(
+          and(
+            eq(agentTurns.sessionId, turn.sessionId),
+            ne(agentTurns.id, turn.id),
+            isNotNull(agentTurns.finishedAt),
+          ),
+        )
+        .orderBy(desc(agentTurns.finishedAt), desc(agentTurns.id))
+        .limit(2);
+      const attention = previous.length === 2 && previous.every((row) => row.status === "failed");
+      input = {
+        ...input,
+        status: attention ? "needs_attention" : "failed",
+        attentionReason: attention ? "failed" : null,
+      };
+    }
+  }
   const items = await db
     .select()
     .from(agentWorkItems)
     .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted")));
   const consumed = new Set(input.consumedItemIds ?? []);
   const queued = new Set(input.stillQueuedItemIds ?? []);
-  const keep = input.status === "needs_attention";
+  const keep = input.status === "needs_attention" && !memory;
   const settle: Record<"consumed" | "requeued" | "uncertain", string[]> = {
     consumed: [],
     requeued: [],
@@ -108,7 +146,7 @@ export async function finishTurn(
       outcome: input.outcome ?? null,
       error: input.error ?? null,
       attentionReason:
-        event === "needAttention" && !keep ? "uncertain_input" : (input.attentionReason ?? null),
+        settle.uncertain.length && !keep ? "uncertain_input" : (input.attentionReason ?? null),
       interruption: input.interruption ?? turn.interruption,
       usage: input.usage ?? turn.usage,
       finishedAt: now,

@@ -23,6 +23,7 @@ export const inboxSources = [
   "helper_result",
   "recovery",
   "epoch",
+  "reflect",
   /** A batch of thread messages for one existing turn. Never starts a turn. */
   "thread_context",
   /** The owner made the agent responsible for a record, such as by assigning it a task. */
@@ -72,6 +73,7 @@ export type InboxSourceRef =
   | { source: "helper_task" | "helper_result"; helperId: string }
   | { source: "recovery"; turnId: string }
   | { source: "epoch"; fromEpoch: number }
+  | { source: "reflect"; through: string }
   /** The record and the activity event that made the agent responsible for it. */
   | { source: "record_event"; entityId: string; activityId: string }
   /** The turn that set the wake. The item's body is the agent's note. */

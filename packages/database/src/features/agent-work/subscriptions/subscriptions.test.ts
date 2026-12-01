@@ -47,12 +47,8 @@ test("an agent subscribes at once, but only its owner raises the level or includ
 
   const raised = await update(created, { level: "act", includeAgents: true }, "owner");
   expect(raised).toMatchObject({ level: "act", includeAgents: true });
-  const lowered = await update(
-    raised,
-    { level: "report", includeAgents: false, notes: "Seen v1." },
-    "agent",
-  );
-  expect(lowered).toMatchObject({ level: "report", includeAgents: false, notes: "Seen v1." });
+  const lowered = await update(raised, { level: "report", includeAgents: false }, "agent");
+  expect(lowered).toMatchObject({ level: "report", includeAgents: false });
 });
 
 test("the same target returns the existing subscription, and each agent has a limit", async () => {

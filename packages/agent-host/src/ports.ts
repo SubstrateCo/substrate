@@ -79,6 +79,10 @@ export interface HostApi {
     organizationId: string,
     input: { sessionId: string; fromEpoch: number; body: string },
   ): Promise<boolean>;
+  submitReflect(
+    organizationId: string,
+    input: { userAgentId: string; through: string },
+  ): Promise<boolean>;
 }
 
 export interface CatalogAgent {
@@ -131,7 +135,14 @@ export interface HarnessPort {
 
 export type HostStore = Pick<
   AgentWorkStore,
-  "nativeSessions" | "turnRuns" | "events" | "handoffs" | "mcpConnections" | "workspaces"
+  | "nativeSessions"
+  | "turnRuns"
+  | "events"
+  | "handoffs"
+  | "mcpConnections"
+  | "workspaces"
+  | "memories"
+  | "memoryReflections"
 >;
 
 export interface AgentDirectory {

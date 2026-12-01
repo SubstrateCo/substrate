@@ -3,6 +3,7 @@ export { knownTimeZone } from "../timestamps.ts";
 export * from "./device-input.ts";
 export * from "./envelope.ts";
 export * from "./machines/index.ts";
+export * from "./memory.ts";
 export * from "./owner-input.ts";
 export * from "./proposals.ts";
 export * from "./request-views.ts";

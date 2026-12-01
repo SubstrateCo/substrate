@@ -120,6 +120,13 @@
       "when": 1796092419452,
       "tag": "0016_agent_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796098476835,
+      "tag": "0017_past_paladin",
+      "breakpoints": true
     }
   ]
 }

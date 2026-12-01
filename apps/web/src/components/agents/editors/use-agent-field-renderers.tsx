@@ -9,7 +9,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 
 export function useAgentFieldRenderers(agentId?: string) {
   const { userId, organizationId } = useWorkspaceScope();
-  const renderModel = ({ id, harness, model, disabled, onChange }: AgentModelField) => (
+  const renderModel = ({ id, harness, model, memory, disabled, onChange }: AgentModelField) => (
     <HarnessAccount agentId={agentId} harness={harness}>
       {(signIn) => (
         <>
@@ -19,11 +19,12 @@ export function useAgentFieldRenderers(agentId?: string) {
             agentId={agentId}
             harness={harness}
             model={model}
+            memory={memory}
             disabled={disabled}
             onSignIn={signIn}
             onChange={onChange}
           />
-          <HarnessAvailability harness={harness} />
+          {!memory && <HarnessAvailability harness={harness} />}
         </>
       )}
     </HarnessAccount>

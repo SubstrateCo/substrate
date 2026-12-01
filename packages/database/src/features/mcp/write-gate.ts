@@ -19,7 +19,12 @@ const routineWrites: ReadonlySet<ServerToolName> = new Set([
   "delete_routine",
 ]);
 
-export function writeGate(turn: Pick<ServerTurn, "handoff" | "kind">, tool: ServerToolName) {
+export function writeGate(
+  turn: Pick<ServerTurn, "handoff" | "kind"> & Partial<Pick<ServerTurn, "sessionKind">>,
+  tool: ServerToolName,
+) {
+  if (turn.sessionKind === "memory")
+    return "Memory reviews cannot call server tools. Use update_memory only.";
   if (turn.handoff) return handoffIsQuiet;
   if (turn.kind !== "unattended") return null;
   const definition: ToolDefinition = mcpTools[tool];

@@ -1,6 +1,5 @@
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
 
-import { SubscriptionNotes } from "./subscription-notes";
 import { SubscriptionIcon, SubscriptionTargetName } from "./subscription-target";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
@@ -83,9 +82,6 @@ export function SubscriptionRow({
           )}
           {subscription.instructions && (
             <p className="text-sm wrap-anywhere whitespace-pre-wrap">{subscription.instructions}</p>
-          )}
-          {subscription.notes && (
-            <SubscriptionNotes agentName={agentName} notes={subscription.notes} />
           )}
         </ItemContent>
         <ItemActions className="self-start">

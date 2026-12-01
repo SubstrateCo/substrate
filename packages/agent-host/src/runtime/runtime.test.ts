@@ -217,7 +217,9 @@ test("a subscription event runs unattended in the main folder with the server's 
   expect(command.mode).toBe("unattended");
   expect(command.input.text).toContain('session="subscription" kind="unattended"');
   expect(command.input.text).toContain('source="subscription_event" author_kind="system"');
-  expect(command.input.text).toContain(`>${body}</item>`);
+  expect(command.input.text).toContain(
+    `>${body}\nYour notes for this subscription (id ${subscriptionId}):\n(none)</item>`,
+  );
   expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
     sessionId: session.id,
     folder: "main",

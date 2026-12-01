@@ -4,17 +4,33 @@ import {
   policyChanges,
   policyChangesSince,
   runtimePolicy,
+  managedPrefix,
 } from "./policy.ts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+
+test("profile memory joins the epoch prefix only when there are entries", () => {
+  const input = { agentName: "Ada", agentId: "agent", organizationId: "org" };
+  expect(managedPrefix(input)).not.toContain("## What you remember");
+  expect(managedPrefix({ ...input, profileEntries: [] })).toBe(managedPrefix(input));
+  expect(
+    managedPrefix({ ...input, profileEntries: [{ id: "entry", text: "Use short replies." }] }),
+  ).toContain("## What you remember\n\n- Use short replies. [entry]");
+  expect(
+    managedPrefix({
+      ...input,
+      profileEntries: [{ id: "private", text: "A preference.", originPrivate: true }],
+    }),
+  ).toContain("- (private) A preference. [private]");
+});
 
 test("the policy text changes only together with POLICY_VERSION", () => {
   expect({
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 29,
-    hash: "0912bda5694b3fe0b60dfef9e94e8ba19be3e5c44184dc733f7a920de7676e6c",
+    version: 30,
+    hash: "55583d9d6acdf63e6f096244c35632bccd112710314b3113fba63f7b982dd867",
   });
 });
 

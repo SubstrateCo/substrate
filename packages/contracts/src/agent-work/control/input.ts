@@ -125,5 +125,12 @@ export const hostSubmitItemInput = z.strictObject({
   body: z.string().trim().min(1).max(20_000),
 });
 
+/** POST /host/reflect: a background review of the local transcript through this cursor. */
+export const hostSubmitReflectInput = z.strictObject({
+  ...device,
+  userAgentId: id,
+  through: z.string().min(1).max(200),
+});
+
 export type HostFinishInput = z.output<typeof hostFinishInput>;
 export type HostProgressInput = z.output<typeof hostProgressInput>;

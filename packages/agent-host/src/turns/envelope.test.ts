@@ -2,8 +2,19 @@ import type { AgentSourceMessage, AgentWakeRequestDetail } from "@substrate/cont
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 import { recordTypes } from "@substrate/contracts/records";
 
-import { envelopeItem, localTime, renderEnvelope, sortItems } from "./envelope.ts";
+import { envelopeItem, envelopeKinds, localTime, renderEnvelope, sortItems } from "./envelope.ts";
 import { expect, test } from "bun:test";
+
+test("envelope kinds come only from the opening turn tag, not message bodies", () => {
+  expect(
+    envelopeKinds(
+      '<turn time="now" session="subscription" kind="unattended"><item>session="memory" kind="interactive"</item></turn>',
+    ),
+  ).toEqual({ session: "subscription", kind: "unattended" });
+  expect(
+    envelopeKinds('<turn time="now"><item>session="memory" kind="interactive"</item></turn>'),
+  ).toEqual({ session: null, kind: null });
+});
 
 const message: AgentSourceMessage = {
   id: "m1",

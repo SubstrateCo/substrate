@@ -154,7 +154,6 @@ export function subscription(fields: Partial<SubscriptionView> = {}): Subscripti
     pauseReason: null,
     createdBy: "agent",
     instructions: "Tell me when it is blocked.",
-    notes: "",
     destination: { conversationId, threadId: null },
     figures: {
       turns: 0,

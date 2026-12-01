@@ -7,6 +7,7 @@ import {
 import {
   liveTurnStatuses,
   sessionKeys,
+  folderKeys,
   triggerRegistry,
   type AgentRequestDelivery,
   type AgentSessionKind,
@@ -16,6 +17,7 @@ import {
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostSession, HostTurn } from "@substrate/contracts/agent-work/control";
+import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
 import type { AppSettings } from "@substrate/contracts/apps";
 import {
   isHarnessErrorCode,
@@ -193,13 +195,15 @@ function fakeControlPlane(clock: () => number) {
         ? "interactive"
         : "unattended");
     const id = crypto.randomUUID();
+    let folderKey = `main:${input.session.userAgentId}`;
+    if (input.session.kind === "memory") folderKey = folderKeys.memory(input.session.userAgentId);
+    else if (input.session.kind === "helper") folderKey = input.session.key;
     const turn: ServerTurn = {
       turn: {
         id,
         userAgentId: input.session.userAgentId,
         sessionId: input.session.id,
-        folderKey:
-          input.session.kind === "helper" ? input.session.key : `main:${input.session.userAgentId}`,
+        folderKey,
         kind,
         status: "assigned",
         attempt: 1,
@@ -302,6 +306,26 @@ function fakeControlPlane(clock: () => number) {
   }
 
   const api: HostApi = {
+    async submitReflect(_organization, input) {
+      reachable();
+      calls.push({ method: "submitReflect", body: input });
+      if (
+        [...turns.values()].some(
+          (turn) =>
+            turn.session.kind === "memory" &&
+            turn.turn.userAgentId === input.userAgentId &&
+            live(turn),
+        )
+      )
+        return false;
+      const owner = session("memory", input.userAgentId, input.userAgentId);
+      queueTurn({
+        session: owner,
+        items: [item(owner.id, { source: "reflect", through: input.through })],
+        kind: "unattended",
+      });
+      return true;
+    },
     async claim(_organization, busyFolders) {
       reachable();
       calls.push({ method: "claim", body: { busyFolders } });
@@ -570,6 +594,7 @@ export async function runtimeFixture(
   const requestPosts: { method: string; body: unknown }[] = [];
   let answers: AgentRequestDelivery[] = [];
   const commands: HarnessCommand[] = [];
+  const changes: AgentWorkChange[] = [];
   const stillQueued: string[] = [];
   const capabilities = { ...noCapabilities, ...options.capabilities };
   const timers: { at: number; callback: () => void; cleared: boolean }[] = [];
@@ -770,7 +795,9 @@ export async function runtimeFixture(
       },
       {
         device: { name: "Laptop", platform: "win32" },
-        notify: () => {},
+        notify: (change) => {
+          changes.push(change);
+        },
         every(callback, milliseconds) {
           intervals.set(milliseconds, callback);
           return () => intervals.delete(milliseconds);
@@ -886,6 +913,7 @@ export async function runtimeFixture(
     /** The statuses of the server requests the host closed, in order. */
     closedRequests,
     commands,
+    changes,
     stillQueued,
     catalog,
     outage,

@@ -144,9 +144,11 @@ export async function claimTurns(
       await db
         .select({ sessionId: agentTurns.sessionId })
         .from(agentTurns)
+        .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
         .where(
           and(
             eq(agentTurns.status, "needs_attention"),
+            ne(agentSessions.kind, "memory"),
             inArray(agentTurns.sessionId, [...new Set(rows.map((row) => row.session.id))]),
           ),
         )
@@ -168,11 +170,15 @@ export async function claimTurns(
       ...group,
       best,
       lane: effectiveLane(best, now),
-      helper: group.session.kind === "helper",
+      rank: group.session.kind === "memory" ? 2 : Number(group.session.kind === "helper"),
     };
   });
   ranked.sort(
-    (a, b) => a.lane - b.lane || Number(a.helper) - Number(b.helper) || itemOrder(a.best, b.best),
+    (a, b) =>
+      Number(a.rank === 2) - Number(b.rank === 2) ||
+      a.lane - b.lane ||
+      a.rank - b.rank ||
+      itemOrder(a.best, b.best),
   );
   const claimed: string[] = [];
   for (const group of ranked) {
@@ -183,6 +189,7 @@ export async function claimTurns(
     const batch = rotation ? [rotation] : group.items.slice(0, limit);
     const interactive =
       group.session.kind !== "helper" &&
+      group.session.kind !== "memory" &&
       !rotation &&
       batch.some((item) => triggerRegistry[item.source].turnMode === "interactive");
     const recovery = batch.find((item) => item.sourceRef.source === "recovery");

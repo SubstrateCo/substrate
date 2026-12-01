@@ -1,11 +1,18 @@
 import { bridgeOutput, type BridgeAPI } from "../desktop/ipc.ts";
 import type { AgentHomedHere, AgentTurnRunView } from "./desktop.ts";
+import type { MemoryEntry } from "./memory.ts";
+import { memoryLimits } from "./memory.ts";
 import type { TurnEventView } from "./turns.ts";
 import { z } from "zod";
 
 export const channel = "substrate:agent-work";
 const id = z.uuid();
 export const methods = {
+  "memory.list": { input: id, output: bridgeOutput<MemoryEntry[]>() },
+  "memory.update": {
+    input: z.tuple([id, z.string().trim().min(1).max(memoryLimits.scopedEntryChars)]),
+  },
+  "memory.remove": { input: id },
   /** Transcript events of a server turn that ran here, after a seq. */
   turnEvents: {
     input: z.tuple([id, z.number().int().min(0).optional()]),

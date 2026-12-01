@@ -27,6 +27,7 @@ export const userAgents = pgTable(
     instructions: text("instructions").notNull(),
     harness: text("harness", { enum: ["opencode", "claude", "codex"] }).notNull(),
     model: text("model"),
+    memoryModel: text("memory_model"),
     avatarCode: text("avatar_code").notNull(),
     enabled: boolean("enabled").notNull().default(true),
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),

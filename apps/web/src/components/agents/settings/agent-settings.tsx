@@ -9,6 +9,7 @@ import type { LinkProps } from "@tanstack/react-router";
 import { AgentAppearance } from "./agent-appearance";
 import { AgentApps } from "./agent-apps";
 import { AgentGeneralSettings } from "./agent-general-settings";
+import { AgentMemory } from "./agent-memory";
 import { AgentSettingsLayout, type AgentSettingsNavItem } from "./agent-settings-layout";
 import { AgentSettingsLoading } from "./agent-settings-loading";
 import { Routines } from "@/components/agent-work/routines/routines";
@@ -26,6 +27,7 @@ import {
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import {
   BellRing,
+  Brain,
   Blocks,
   CalendarClock,
   Palette,
@@ -41,6 +43,7 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   running: Power,
   routines: CalendarClock,
   subscriptions: BellRing,
+  memory: Brain,
   skills: Sparkles,
   mcps: Blocks,
 };
@@ -51,6 +54,7 @@ const pageDescriptions: Record<AgentSettingsPage, string> = {
   running: "Where it runs and which of your messages start its work.",
   routines: "Work it starts on a schedule.",
   subscriptions: "Record changes it listens for, and what it may do about them.",
+  memory: "What it remembers about you and its work. Stored on its home desktop.",
   skills: "Substrate apps and the skills it can load when a task needs them.",
   mcps: "Services it can use through MCP. Connections stay on its desktop.",
 };
@@ -154,6 +158,8 @@ function AgentSettingsPageBody({
       );
     case "subscriptions":
       return <Subscriptions agentId={agent.id} name={agent.name} />;
+    case "memory":
+      return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
     case "skills":
       return (
         <div className="grid min-w-0 gap-6">

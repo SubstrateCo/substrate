@@ -162,6 +162,7 @@ describe("agent-work mutation invalidation", () => {
       queryKeys.agentWorkTurnEvents("user", "org", "t1"),
       queryKeys.agentWorkTurnRuns("user", "org", "t1"),
       queryKeys.agentWorkHomed("user", "org"),
+      queryKeys.agentWorkMemory("user", "org", "agent"),
     ];
     const server = [
       queryKeys.agentWorkStatus("user", "org"),
@@ -223,16 +224,18 @@ describe("agent-work mutation invalidation", () => {
 });
 
 describe("bridge change hints", () => {
-  test("a turn hint refreshes that turn's events and runs and the homed agents, not other turns", () => {
+  test("a turn hint refreshes that turn and agent's local data, not other turns or agents", () => {
     const local = [
       queryKeys.agentWorkTurnEvents("user", "org", "t1"),
       queryKeys.agentWorkTurnRuns("user", "org", "t1"),
       queryKeys.agentWorkHomed("user", "org"),
+      queryKeys.agentWorkMemory("user", "org", "a1"),
+      queryKeys.agentWorkMemory("user", "org", "a2"),
       queryKeys.agentWorkTurnEvents("user", "org", "t2"),
       queryKeys.agentWorkTurnEvents("user", "other-org", "t1"),
     ];
     const change = { userAgentId: "a1", turnId: "t1" };
-    expect(matched(local, bridgeChangeTargets("user", "org", change))).toEqual(local.slice(0, 3));
+    expect(matched(local, bridgeChangeTargets("user", "org", change))).toEqual(local.slice(0, 4));
   });
 
   test("a bridge hint never refreshes server work", () => {

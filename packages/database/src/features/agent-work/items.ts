@@ -232,7 +232,7 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
       deadlineAt,
       createdAt: now,
     })
-    .onConflictDoNothing({ target: [agentWorkItems.userAgentId, agentWorkItems.dedupeKey] })
+    .onConflictDoNothing()
     .returning();
   if (row && open.length)
     await db

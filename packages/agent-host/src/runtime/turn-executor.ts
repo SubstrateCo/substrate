@@ -33,6 +33,8 @@ import {
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import type { Epochs } from "./epochs.ts";
+import { memoryChanges, scopedMemory } from "./memory.ts";
+import { reflectInput } from "./reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { createHash } from "node:crypto";
@@ -75,6 +77,7 @@ function endedStatus(interruption: TurnInterruption | null) {
 }
 
 function folderOf(session: HostTurn["session"]): HarnessFolder {
+  if (session.kind === "memory") return { keeper: true };
   return session.kind === "helper" && session.helperId ? { helperId: session.helperId } : "main";
 }
 
@@ -102,6 +105,7 @@ export function createTurnExecutor(
 ) {
   const live = new Map<string, LiveTurn>();
   const starting = new Map<string, number>();
+  const startingAgents = new Map<string, string>();
   const newerAttempt = new Set<string>();
   const ending = new Set<string>();
   const heldFolders = new Set<string>();
@@ -110,6 +114,7 @@ export function createTurnExecutor(
   const stopRequests = new Map<string, TurnInterruption>();
   const unreported = new Map<string, { attempt: number; input: HostFinish }>();
   const reports = new Map<string, PendingReport>();
+  const keeperTurns = new Set<string>();
   let synchronized = false;
   const org = context.organizationId;
 
@@ -174,12 +179,41 @@ export function createTurnExecutor(
     }
   }
 
+  async function recordUnstartedKeeperEnd(turn: TurnRef, status: HostFinish["status"]) {
+    if (!keeperTurns.has(turn.turnId)) return;
+    const runs = await context.store.turnRuns.forTurn(org, turn.turnId);
+    if (!runs.some((run) => run.attempt === turn.attempt))
+      await context.store.turnRuns.begin(
+        org,
+        {
+          turnId: turn.turnId,
+          attempt: turn.attempt,
+          sessionId: turn.sessionId,
+          userAgentId: turn.userAgentId,
+          epoch: (await context.store.nativeSessions.get(org, turn.sessionId))?.epoch ?? 0,
+          envelope: renderEnvelope({
+            time: new Date(context.now()).toISOString(),
+            session: "memory",
+            kind: "unattended",
+            attempt: turn.attempt,
+            changes: [],
+            items: [],
+            resume: null,
+          }),
+          prefixHash: sha256(""),
+        },
+        context.now(),
+      );
+    await append(turn, [{ kind: "turn_finished", data: { status, outcome: null } }]);
+  }
+
   async function needsAttention(turn: TurnRef, reason: TurnAttentionReason, error: string) {
     live.delete(turn.turnId);
     await deps.requests.closeTurn(turn.turnId);
-    if (turn.handoff) {
+    if (turn.handoff || keeperTurns.has(turn.turnId)) {
       await closeNative(turn.sessionId);
       await reportEnd(turn, { attempt: turn.attempt, status: "failed", error });
+      await recordUnstartedKeeperEnd(turn, "failed");
       await context.store.nativeSessions.rotate(org, turn.sessionId, context.now());
     } else
       await reportEnd(turn, {
@@ -189,6 +223,7 @@ export function createTurnExecutor(
         error,
       });
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
+    keeperTurns.delete(turn.turnId);
   }
 
   async function endUnstarted(turn: TurnRef, interruption: TurnInterruption) {
@@ -198,6 +233,8 @@ export function createTurnExecutor(
       status: endedStatus(interruption),
       interruption,
     });
+    await recordUnstartedKeeperEnd(turn, endedStatus(interruption));
+    keeperTurns.delete(turn.turnId);
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
   }
 
@@ -256,7 +293,12 @@ export function createTurnExecutor(
     };
   }
 
-  async function prefix(native: NativeSessionRow, agent: CatalogAgent, handoff: boolean) {
+  async function prefix(
+    native: NativeSessionRow,
+    agent: CatalogAgent,
+    handoff: boolean,
+    main: boolean,
+  ) {
     // A session keeps its prefix bytes across policy versions that do not rotate it.
     if (native.prefix && (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW))
       return {
@@ -270,6 +312,9 @@ export function createTurnExecutor(
       agentId: native.userAgentId,
       organizationId: org,
       enabledApps: enabledApps && agentApps(enabledApps, agent),
+      profileEntries: main
+        ? await context.store.memories.list(org, agent.id, [{ kind: "profile" }], context.now())
+        : [],
     });
     const workspace = native.prefix
       ? native.workspace
@@ -345,10 +390,22 @@ export function createTurnExecutor(
     const messages = new Map(sources.messages.map((message) => [message.id, message]));
     const inaccessible = inaccessibleItems(batch, sources);
     const remaining = sortItems(batch.filter((item) => !inaccessible.includes(item)));
-    const items = remaining.flatMap((item) => {
-      const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
-      return rendered ? [rendered] : [];
-    });
+    const items = (
+      await Promise.all(
+        remaining.map(async (item) => {
+          const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
+          return rendered
+            ? [
+                session.kind === "helper" || session.kind === "memory"
+                  ? rendered
+                  : await scopedMemory(context, turn.userAgentId, item, rendered),
+              ]
+            : [];
+        }),
+      )
+    ).flat();
+    if (session.kind === "memory")
+      for (const item of items) item.body = await reflectInput(context, hostTurn);
     let threadSeenAt: string | null = null;
     if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
       const { conversationId, threadId } = session.origin;
@@ -404,6 +461,12 @@ export function createTurnExecutor(
     if (!agent?.enabled)
       return needsAttention(ref, "failed", "The agent is not set up on this desktop.");
     const native = await nativeSession(hostTurn, agent.harness);
+    const main = session.kind !== "helper" && session.kind !== "memory";
+    if (session.kind === "memory") {
+      await closeNative(session.id);
+      await context.store.nativeSessions.rotate(org, session.id, context.now());
+      Object.assign(native, (await context.store.nativeSessions.get(org, session.id))!);
+    }
     let loaded;
     try {
       loaded = await input(hostTurn, native);
@@ -416,13 +479,23 @@ export function createTurnExecutor(
       const previous = (await context.store.turnRuns.forTurn(org, turn.resumesTurnId)).at(-1);
       if (previous) resume = await resumeNote(previous.turnId, previous.attempt);
     }
+    const memoryAt = context.now();
+    const managed =
+      session.kind === "memory"
+        ? { value: "", policyVersion: POLICY_VERSION, workspace: null }
+        : await prefix(native, agent, turn.handoff, main);
+    const previous = (await context.store.turnRuns.forTurn(org, turn.id)).at(0);
+    const memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
+    const memory = main
+      ? await memoryChanges(context, { ...native, prefix: managed.value, memoryCursor })
+      : null;
     const envelope = renderEnvelope({
       time: new Date(context.now()).toISOString(),
       local: localTime(context.now()),
       session: session.kind,
       kind: turn.kind,
       attempt: turn.attempt,
-      changes: await changes(native, turn.handoff),
+      changes: [...(await changes(native, turn.handoff)), ...(memory ? [memory] : [])],
       items: loaded.items,
       resume,
     });
@@ -430,7 +503,6 @@ export function createTurnExecutor(
       () => true,
       () => false,
     );
-    const managed = await prefix(native, agent, turn.handoff);
     const stop = stopRequests.get(turn.id);
     if (stop) return endUnstarted(ref, stop);
     let status;
@@ -458,6 +530,7 @@ export function createTurnExecutor(
         epoch: native.epoch,
         envelope,
         prefixHash: sha256(managed.value),
+        memoryCursor,
       },
       context.now(),
     );
@@ -482,7 +555,10 @@ export function createTurnExecutor(
       epoch: native.epoch,
       requireResume,
       prefix: managed.value,
-      mcpServers: await context.store.mcpConnections.forAgent(org, session.userAgentId),
+      mcpServers:
+        session.kind === "memory"
+          ? []
+          : await context.store.mcpConnections.forAgent(org, session.userAgentId),
     };
     if (managed.workspace) open.workspace = managed.workspace;
     if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
@@ -505,7 +581,7 @@ export function createTurnExecutor(
         );
       return needsAttention(ref, "failed", "The agent could not start. Check its harness setup.");
     }
-    if (opened.nativeSessionId !== native.nativeSessionId)
+    if (session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
       await context.store.nativeSessions.opened(
         org,
         session.id,
@@ -579,6 +655,13 @@ export function createTurnExecutor(
       return needsAttention(ref, "failed", "The agent's turn could not start.");
     }
     backoff.delete(session.id);
+    if (main)
+      await context.store.nativeSessions.advanceMemoryCursor(
+        org,
+        session.id,
+        memoryAt,
+        context.now(),
+      );
     if (unreadPolicy(native, turn.handoff) !== null)
       await context.store.nativeSessions.readPolicyChanges(
         org,
@@ -604,7 +687,7 @@ export function createTurnExecutor(
   function finishedStatus(state: LiveTurn, result: TurnResult): HostFinish["status"] {
     if (result.status === "completed") return "completed";
     if (result.status === "failed" && !state.stopping)
-      return state.handoff ? "failed" : "needs_attention";
+      return state.handoff || state.session.kind === "memory" ? "failed" : "needs_attention";
     return endedStatus(state.stopping);
   }
 
@@ -626,7 +709,7 @@ export function createTurnExecutor(
     pending?.cancel();
     reports.delete(state.turnId);
     await deps.requests.closeTurn(state.turnId);
-    if (state.handoff) await closeNative(state.sessionId);
+    if (state.handoff || state.session.kind === "memory") await closeNative(state.sessionId);
     const note = state.handoff ? null : interruptionNote(state.stopping);
     const resume = options.resume ?? note;
     const input: HostFinish = {
@@ -642,7 +725,7 @@ export function createTurnExecutor(
     };
     if (resume !== null && status === "interrupted") input.resume = resume;
     if (state.decided.size) input.decidedRequestIds = [...state.decided];
-    const compactable = status === "completed" && !state.handoff;
+    const compactable = status === "completed" && !state.handoff && state.session.kind !== "memory";
     if (compactable) heldFolders.add(state.folderKey);
     try {
       const finished = state.released ? null : await reportEnd(state, input);
@@ -652,7 +735,17 @@ export function createTurnExecutor(
           data: { status: finished?.status ?? status, outcome: input.outcome ?? null },
         },
       ]).catch(() => {});
-      if (state.handoff)
+      if (state.session.kind === "memory") {
+        const ref = state.items.find((item) => item.sourceRef.source === "reflect")?.sourceRef;
+        if (status === "completed" && ref?.source === "reflect" && !state.released)
+          await context.store.memoryReflections.completed(
+            org,
+            state.userAgentId,
+            ref.through,
+            context.now(),
+          );
+        await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
+      } else if (state.handoff)
         await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
       else if (compactable && finished?.status !== "needs_attention") {
         await context.store.nativeSessions.countTurn(org, state.sessionId, context.now());
@@ -662,6 +755,7 @@ export function createTurnExecutor(
       heldFolders.delete(state.folderKey);
     }
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
+    keeperTurns.delete(state.turnId);
   }
 
   async function recover(turn: Pick<TurnRef, "turnId" | "attempt" | "userAgentId">) {
@@ -880,17 +974,26 @@ export function createTurnExecutor(
 
   function launch(hostTurn: HostTurn) {
     const id = hostTurn.turn.id;
+    if (hostTurn.session.kind === "memory") keeperTurns.add(id);
     starting.set(id, hostTurn.turn.attempt);
+    startingAgents.set(id, hostTurn.turn.userAgentId);
     void start(hostTurn)
       .catch(() => needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."))
       .finally(() => {
         starting.delete(id);
+        startingAgents.delete(id);
         stopRequests.delete(id);
         if (newerAttempt.delete(id)) context.changed({});
       });
   }
 
   return {
+    busy(agentId: string) {
+      return (
+        [...startingAgents.values()].includes(agentId) ||
+        [...live.values()].some((turn) => turn.userAgentId === agentId)
+      );
+    },
     live,
     heldFolders,
     closeNative,

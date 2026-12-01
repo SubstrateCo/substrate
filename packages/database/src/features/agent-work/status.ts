@@ -28,6 +28,7 @@ import {
   isNull,
   lte,
   max,
+  ne,
   notInArray,
   or,
   sql,
@@ -122,6 +123,7 @@ export async function statusViews(
           owned(agentWorkItems),
           inArray(agentWorkItems.status, claimableStatuses),
           inArray(agentWorkItems.source, startingSources),
+          ne(agentWorkItems.source, "reflect"),
           // Scheduled wakes and subscription batches are queued work only when due.
           or(
             notInArray(agentWorkItems.source, ["self_wake", "subscription_event"]),
@@ -189,7 +191,9 @@ export async function statusViews(
   const now = new Date().toISOString();
   return agents.map(
     ({ userAgentId, agent, device, openRequests, needsAttentionTurns, pendingItems }) => {
-      const turns = live.filter(({ turn }) => turn.userAgentId === userAgentId);
+      const turns = live.filter(
+        ({ turn, session }) => turn.userAgentId === userAgentId && session.kind !== "memory",
+      );
       const current = turns.at(0);
       const place = current ? workPlace(current.session, current.turn.kind, visible) : null;
       const hasPlace = Boolean(

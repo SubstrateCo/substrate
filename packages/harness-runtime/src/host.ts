@@ -35,7 +35,14 @@ import {
 import { createStartupMcp, type McpLease } from "./mcp.ts";
 import { discoverModels } from "./models/discover.ts";
 import { deleteNativeSkill, saveNativeSkill, scanNativeSkills } from "./native-config.ts";
-import { agentDirectory, helperDirectory, safeId, safePath, workspaceDirectory } from "./paths.ts";
+import {
+  agentDirectory,
+  helperDirectory,
+  keeperDirectory,
+  safeId,
+  safePath,
+  workspaceDirectory,
+} from "./paths.ts";
 import { connectHarness, harnessDefinitions, type HarnessDefinition } from "./registry.ts";
 import {
   nativeSessionMachine,
@@ -160,7 +167,12 @@ interface SessionHolder {
 
 function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folder"]) {
   const { managedSkills: _skills, tools, ...rest } = agent;
-  return JSON.stringify({ ...rest, tools: tools?.[folder === "main" ? "main" : "helper"] ?? null });
+  return JSON.stringify({ ...rest, tools: tools?.[folderKind(folder)] ?? null });
+}
+
+function folderKind(folder: HarnessSessionRef["folder"]) {
+  if (folder === "main") return "main";
+  return "keeper" in folder ? "keeper" : "helper";
 }
 
 function bindTurn<Binding>(
@@ -410,28 +422,37 @@ export async function createHarnessHost<Binding = unknown>(
     if (!agent)
       throw new HarnessError("agent-not-found", "Agent is not configured in this organization.");
     if (!agent.enabled) throw new HarnessError("agent-disabled", "This agent is disabled.");
-    const folder =
-      command.folder === "main"
-        ? await agentDirectory(accountDirectory, command.organizationId, agent.id)
-        : await helperDirectory(
-            accountDirectory,
-            command.organizationId,
-            agent.id,
-            command.folder.helperId,
-          );
+    const keeper = command.folder !== "main" && "keeper" in command.folder;
+    let folder: string;
+    if (command.folder === "main")
+      folder = await agentDirectory(accountDirectory, command.organizationId, agent.id);
+    else if ("keeper" in command.folder)
+      folder = await keeperDirectory(accountDirectory, command.organizationId, agent.id);
+    else
+      folder = await helperDirectory(
+        accountDirectory,
+        command.organizationId,
+        agent.id,
+        command.folder.helperId,
+      );
     const definition: HarnessDefinition = harnessDefinitions[agent.harness];
     const workspace = command.workspace
       ? await workspaceDirectory(accountDirectory, command.workspace)
       : undefined;
-    await writeAgentFiles(folder, agent, {
-      replaceInstructions: true,
-      managedPrefix: definition.prefixChannel === "instructions" ? command.prefix : undefined,
-    });
+    await writeAgentFiles(
+      folder,
+      keeper ? { ...agent, instructions: "", managedSkills: [] } : agent,
+      {
+        replaceInstructions: true,
+        resetInstructions: keeper,
+        managedPrefix: definition.prefixChannel === "instructions" ? command.prefix : undefined,
+      },
+    );
     const prefix =
       workspace && !definition.managedEnvironment
         ? `${command.prefix}\n${agent.instructions}`
         : command.prefix;
-    const tools = agent.tools?.[command.folder === "main" ? "main" : "helper"];
+    const tools = agent.tools?.[folderKind(command.folder)];
     const lease =
       mcp && tools
         ? mcp.issue({
@@ -452,7 +473,7 @@ export async function createHarnessHost<Binding = unknown>(
       );
       if (lifecycle.state === "closing") release(lifecycle);
       const context: AdapterContext = {
-        model: agent.model,
+        model: keeper ? (agent.memoryModel ?? agent.model) : agent.model,
         directory: workspace ?? folder,
         managedDirectory: workspace && folder,
         lease,

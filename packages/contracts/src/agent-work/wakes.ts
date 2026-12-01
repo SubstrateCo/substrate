@@ -7,7 +7,14 @@ import { z } from "zod";
 
 const id = z.uuid();
 
-export const agentSessionKinds = ["dm", "thread", "routine", "helper", "subscription"] as const;
+export const agentSessionKinds = [
+  "dm",
+  "thread",
+  "routine",
+  "helper",
+  "subscription",
+  "memory",
+] as const;
 export type AgentSessionKind = (typeof agentSessionKinds)[number];
 
 /** One rolling session per DM conversation, and one per root thread elsewhere. */
@@ -17,9 +24,10 @@ export const sessionKeys = {
   routine: (routineId: string) => `routine:${routineId}`,
   helper: (helperId: string) => `helper:${helperId}`,
   subscription: (subscriptionId: string) => `subscription:${subscriptionId}`,
+  memory: (userAgentId: string) => `memory:${userAgentId}`,
 } satisfies Record<AgentSessionKind, (id: string) => string>;
 
-const sessionKeyPattern = /^(dm|thread|routine|helper|subscription):(.+)$/;
+const sessionKeyPattern = /^(dm|thread|routine|helper|subscription|memory):(.+)$/;
 
 /** The session kind and record ID in a session key, or null when it is not one. */
 export function parseSessionKey(key: string): { kind: AgentSessionKind; id: string } | null {
@@ -39,6 +47,7 @@ export const folderKeys = {
   main: (userAgentId: string) => `main:${userAgentId}`,
   /** A helper's folder key is its session key. */
   helper: sessionKeys.helper,
+  memory: sessionKeys.memory,
 };
 
 /** Unique per agent, so a repeated event never creates a second work item. */
@@ -57,6 +66,7 @@ export const wakeDedupeKeys = {
   helperResult: (helperId: string) => `${sessionKeys.helper(helperId)}:result`,
   recovery: (turnId: string, attempt: number) => `recovery:${turnId}:${attempt}`,
   epoch: (sessionId: string, epoch: number) => `epoch:${sessionId}:${epoch}`,
+  reflect: (through: string) => `reflect:${through}`,
   recordEvent: (entityId: string, activityId: string) => `record:${entityId}:${activityId}`,
   selfWake: (requestId: string) => `wake:${requestId}`,
   /** One item per batch of matched events, keyed by the batch's first activity or message. */

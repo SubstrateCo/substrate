@@ -113,6 +113,11 @@ export async function activitySubjects(
   for (const item of shown) {
     const ref = item.sourceRef;
     const session = sessions.get(item.sessionId)!;
+    if (session.kind === "memory") {
+      subjects[item.sessionId] = "Reviewed its memory";
+      if (item.turnId) subjects[item.turnId] = "Reviewed its memory";
+      continue;
+    }
     const message =
       ref.source === "owner_message"
         ? messages.find(
@@ -139,6 +144,10 @@ export async function activitySubjects(
   for (const turn of turns) {
     const session = sessions.get(turn.sessionId);
     if (!session || !visible(session) || subjects[turn.id]) continue;
+    if (session.kind === "memory") {
+      subjects[turn.id] = "Reviewed its memory";
+      continue;
+    }
     const source = sources.get(turn.id)?.at(-1);
     const message =
       source &&

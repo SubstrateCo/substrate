@@ -8,7 +8,8 @@ import {
   subscriptionPauseReasons,
   subscriptionScopes,
 } from "../../agent-work/subscriptions.ts";
-import { helperStatuses } from "../../agent-work/turns.ts";
+import { helperStatuses, turnOutcomes, turnStatuses } from "../../agent-work/turns.ts";
+import { agentSessionKinds } from "../../agent-work/wakes.ts";
 import { entityTypes } from "../../records/registry.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
@@ -96,7 +97,6 @@ const subscription = z.object({
     ),
   createdBy: z.enum(subscriptionCreators),
   instructions: z.string(),
-  notes: z.string(),
   figures: z
     .object({
       turns: count,
@@ -130,6 +130,42 @@ const subscriptionLevel = z.enum(subscriptionLevels);
  * work, so they never wait for approval. Routine changes run only in interactive turns.
  */
 export const agentWorkTools = {
+  list_my_work: {
+    agentOnly: true,
+    title: "List my work",
+    description:
+      "See your finished turns across all your sessions, newest first, with their outcomes and outputs. Places and outputs your owner can no longer open are hidden. Use since to limit the history.",
+    readOnly: true,
+    input: z.object({ ...pageInput, since: timestamp.optional() }).strict(),
+    output: page(
+      z.object({
+        turnId: id,
+        time: timestamp,
+        sessionKind: z.enum(agentSessionKinds),
+        status: z.enum(turnStatuses),
+        outcome: z.enum(turnOutcomes).nullable(),
+        place: z.object({ conversationId: id, threadId: id.nullable() }).optional(),
+        outputs: z.array(
+          z.discriminatedUnion("kind", [
+            z.object({
+              kind: z.literal("message"),
+              id,
+              conversationId: id,
+              threadId: id.nullable(),
+              createdAt: timestamp,
+            }),
+            z.object({
+              kind: z.literal("record"),
+              id,
+              entityType: z.enum(entityTypes),
+              createdAt: timestamp,
+            }),
+            z.object({ kind: z.literal("request"), id, createdAt: timestamp }),
+          ]),
+        ),
+      }),
+    ),
+  },
   start_helper: {
     agentOnly: true,
     title: "Start helper",
@@ -350,7 +386,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. notes is your own memory for this subscription: you read it with every batch of events, so keep what you learned there; notes replaces the whole text. You may lower level, never raise it: ask your owner in a reply when a subscription needs more. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change one of your subscriptions. Only the fields you supply change, at once. You may lower level, never raise it: ask your owner in a reply when a subscription needs more. paused true stops its events; false resumes it, unless your owner paused it.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -358,9 +394,6 @@ export const agentWorkTools = {
       .object({
         requestId,
         subscriptionId: id,
-        notes: subscriptionFields.notes
-          .optional()
-          .describe("Replaces the notes. Empty clears them."),
         instructions: subscriptionFilter.instructions.optional(),
         events: subscriptionFilter.events.optional(),
         changedFields: subscriptionFilter.changedFields.optional(),
@@ -386,7 +419,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "List subscriptions",
     description:
-      "List your subscriptions, newest first, with level, status, your notes and figures for the last 30 days. Check it before you subscribe and when you review your subscriptions.",
+      "List your subscriptions, newest first, with level, status and figures for the last 30 days. Check it before you subscribe and when you review your subscriptions.",
     readOnly: true,
     input: z.object(pageInput).strict(),
     output: page(subscription),
