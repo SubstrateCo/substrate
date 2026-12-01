@@ -108,6 +108,7 @@ test.describe("fullscreen desktop stays unchanged", () => {
     const user = await client(actors.sender);
     const { page } = user;
     await visit(user, channel.id);
+    await expect(page.getByRole("textbox", { name: /^Message / })).toHaveCSS("font-size", "14px");
     const rail = page.getByRole("navigation", { name: "Apps", exact: true });
     expect((await rail.boundingBox())!.width).toBe(56);
     await expect(rail.getByRole("button", { name: "All apps", exact: true })).toHaveCount(0);

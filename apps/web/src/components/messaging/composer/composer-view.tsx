@@ -148,7 +148,7 @@ export function Composer({
                   {!draft && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-3 top-1 truncate text-sm text-muted-foreground"
+                      className="pointer-events-none absolute inset-x-3 top-1 truncate text-base text-muted-foreground md:text-sm"
                     >
                       {label}
                     </span>

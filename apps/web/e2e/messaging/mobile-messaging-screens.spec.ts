@@ -78,6 +78,10 @@ test("phone messaging navigation, thread, people, and creation screens", async (
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "New message", exact: true }).tap();
+    await expect(page.getByRole("combobox", { name: "Search people", exact: true })).toHaveCSS(
+      "font-size",
+      "16px",
+    );
     await page.getByRole("option", { name: "New direct message", exact: true }).tap();
     await expect(page.getByRole("combobox", { name: "To", exact: true })).toBeVisible();
     await capture(page, "new-direct-message");
@@ -113,6 +117,17 @@ test("phone attachments, image viewer, and composer fit a short screen", async (
     );
     const zone = page.getByRole("region", { name: "Message attachments", exact: true });
     await expect(zone.getByRole("textbox")).toBeVisible();
+    const editor = zone.getByRole("textbox");
+    await expect(editor).toHaveCSS("font-size", "16px");
+    await expect(zone.locator('[aria-hidden="true"]').filter({ hasText: /^Message / })).toHaveCSS(
+      "font-size",
+      "16px",
+    );
+    await editor.fill("Phone text stays readable.");
+    await expect(editor).toHaveCSS("font-size", "16px");
+    await editor.blur();
+    await expect(editor).toHaveCSS("font-size", "16px");
+    await editor.fill("");
     await zone.getByLabel("Choose attachment files").setInputFiles({
       name: "workspace-icon.png",
       mimeType: "image/png",
