@@ -13,10 +13,12 @@ import { RecordDiscussion } from "@/components/context/discussions/record-discus
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { useRegisterDraft } from "@/components/feedback/unsaved-drafts-context";
+import { RecordDetailLoading } from "@/components/records/record-detail-layout";
 import { TaskDetail as TaskDetailView } from "@/components/tasks/detail/task-detail-view";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { workLink } from "@/lib/navigation/record-links";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
 import { toast } from "sonner";
@@ -36,14 +38,21 @@ export function TaskDetail({
 }) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
+  const detail = resource.data;
+  const task = detail?.tasks.find((candidate) => candidate.entityId === taskId);
+  const sectionsPending = useRecordSectionsPending(
+    organizationId,
+    taskId,
+    false,
+    visible && !!task,
+  );
   const update = useTaskUpdate(organizationId, projectEntityId);
   const [editDirty, setEditDirty] = useState(false);
   const active = useContext(TaskInspectorActive);
   const dirty = active && editDirty;
   useRegisterDraft(taskId, dirty);
-  const detail = resource.data;
-  const task = detail?.tasks.find((candidate) => candidate.entityId === taskId);
   if (!detail || !task) return null;
+  if (sectionsPending) return <RecordDetailLoading label="task" />;
   const currentActor = detail.actors.find(
     (actor) => actor.entityId === detail.currentActorEntityId,
   );

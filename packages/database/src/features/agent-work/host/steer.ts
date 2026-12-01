@@ -13,11 +13,19 @@ import { claimableStatuses, setItemStatus, steerableSources, type ItemRow } from
 import { inStates } from "../machine-sql";
 import { folderKey, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
+import { stopTurns } from "../stop";
+import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { requireDeviceTurn, requireHeldTurn, type TurnRow } from "./held-turn";
 import { settleUncertainTurn } from "./uncertain";
 import { hostItems } from "./views";
 import { and, eq, inArray, lte } from "drizzle-orm";
+
+/**
+ * How long owner work waits behind an unattended turn in its folder before the server interrupts
+ * that turn. The host tells the agent to wrap up as soon as the wait starts.
+ */
+export const ownerPreemptGraceMs = 60_000;
 
 export interface SteerInput {
   attempt: number;
@@ -85,6 +93,7 @@ export async function steerTurn(
   const steered: string[] = [];
   const hold: string[] = [];
   const passive: string[] = [];
+  const ownerWaiting: ItemRow[] = [];
   for (const { item, session } of waiting) {
     if (joins(turn, item, session, input, Boolean(rotation))) {
       const [submitted] = await db
@@ -105,8 +114,16 @@ export async function steerTurn(
         .returning({ id: agentWorkItems.id });
       if (submitted) steered.push(submitted.id);
     } else if (item.source === "thread_context") passive.push(item.id);
-    else if (!item.held) hold.push(item.id);
+    else if (item.lane === "owner") {
+      ownerWaiting.push(item);
+      if (!item.held) hold.push(item.id);
+    }
   }
+  const preempts =
+    turn.kind === "unattended" &&
+    !turn.handoff &&
+    ownerWaiting.some((item) => now.getTime() - item.availableAt.getTime() >= ownerPreemptGraceMs);
+  if (preempts) await stopTurns(db, eq(agentTurns.id, turn.id), "owner");
   await setItemStatus(db, passive, "drop", { reason: "not_steerable" });
   if (hold.length)
     await db
@@ -122,9 +139,7 @@ export async function steerTurn(
     : [];
   return {
     items: await hostItems(db, items),
-    waiting: waiting.some(
-      ({ item }) => item.source !== "thread_context" && !steered.includes(item.id),
-    ),
+    waiting: ownerWaiting.length > 0,
   };
 }
 

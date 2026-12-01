@@ -235,7 +235,7 @@ test("task readers may be mentioned without joining; discussions send mentions o
   expect(await f.messaging("bob").listManagedConversations()).toEqual([]);
 });
 
-test("an enabled owner agent gets work for a normal mention but never for the same task discussion mention", async () => {
+test("an enabled owner agent gets work for mentions in channels and task discussions", async () => {
   const agent = await ownedAgent(f);
   const normal = await f
     .messaging("alice")
@@ -250,17 +250,17 @@ test("an enabled owner agent gets work for a normal mention but never for the sa
   const project = await alice.projects.create({ name: "Agent task" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Discussion" });
   const conversationId = await alice.tasks.ensureDiscussion(task.entityId);
-  await f.db.insert(messagingParticipants).values({
-    conversationId,
-    organizationId: f.orgA,
-    actorEntityId: agent.actorId,
-    actorType: "agent",
-  });
+  await f.messaging("alice").addAgent(conversationId, agent.agentId);
   const sent = await f.messaging("alice").sendMessage(conversationId, body);
   expect((await f.messaging("alice").listMessages(conversationId)).map((row) => row.id)).toEqual([
     sent.id,
   ]);
   const wakes = await f.db.select().from(agentWorkItems);
-  expect(wakes).toMatchObject([{ sourceRef: { messageId: baseline.id } }]);
-  expect(wakes).toHaveLength(1);
+  expect(wakes.map((item) => item.sourceRef)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ source: "owner_message", messageId: baseline.id }),
+      expect.objectContaining({ source: "owner_message", messageId: sent.id }),
+    ]),
+  );
+  expect(wakes).toHaveLength(2);
 });

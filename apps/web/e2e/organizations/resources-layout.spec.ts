@@ -51,6 +51,7 @@ for (const size of [
             "contacts",
             "interactions",
             "agents",
+            "files",
             "tasks",
             "crm",
             "tables",

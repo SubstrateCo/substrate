@@ -4,7 +4,7 @@ import { agentSessions, agentTurns } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
-import { steerTurn } from "./steer";
+import { ownerPreemptGraceMs, steerTurn } from "./steer";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -112,6 +112,84 @@ test("input waits for the fresh session when the owner reset it while the turn r
   expect(await x.steer()).toEqual({ items: [], waiting: true });
   const held = (await x.items()).filter((item) => item.held);
   expect(held.map((item) => item.status)).toEqual(["pending"]);
+});
+
+test("a helper's report joins its parent's live turn; elsewhere it waits without holding", async () => {
+  const x = await liveDmTurn();
+  const parent = await x.session({ key: x.claimed.session.key, kind: "dm" });
+  const report = await x.item(
+    parent,
+    { source: "helper_result", helperId: crypto.randomUUID() },
+    { body: "Found three." },
+  );
+  const routine = await x.session({
+    key: sessionKeys.routine(crypto.randomUUID()),
+    kind: "routine",
+  });
+  const other = await x.item(routine, { source: "helper_result", helperId: crypto.randomUUID() });
+  const steered = await x.steer();
+  expect(steered.items.map((item) => [item.id, item.body])).toEqual([[report.id, "Found three."]]);
+  expect(steered.waiting).toBe(false);
+  expect(await x.itemRow(other.id)).toMatchObject({ status: "pending", held: false });
+});
+
+test("owner work that waits behind an unattended turn interrupts it after the grace period", async () => {
+  const x = await hostFixture(f);
+  const routine = await x.session({
+    key: sessionKeys.routine(crypto.randomUUID()),
+    kind: "routine",
+  });
+  await x.item(routine, {
+    source: "routine",
+    routineId: crypto.randomUUID(),
+    revision: 1,
+    scheduledAt: new Date().toISOString(),
+  });
+  const [claimed] = await x.claim();
+  const host = await hostWork(f.db, x.agent.identity);
+  await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  await x.alice.sendMessage(x.dm.id, "Are you there?");
+  const steer = (afterMs: number) =>
+    x.run((tx) =>
+      steerTurn(
+        tx,
+        x.identity,
+        claimed!.turn.id,
+        { attempt: 1, harnessCanSteer: true, awaitingRequestIds: [] },
+        new Date(Date.now() + afterMs),
+      ),
+    );
+
+  expect(await steer(5_000)).toEqual({ items: [], waiting: true });
+  expect((await x.turnRow(claimed!.turn.id)).status).toBe("running");
+
+  expect(await steer(ownerPreemptGraceMs + 5_000)).toEqual({ items: [], waiting: true });
+  expect(await x.turnRow(claimed!.turn.id)).toMatchObject({
+    status: "stopping",
+    interruption: "owner",
+  });
+});
+
+test("owner work never interrupts an interactive turn of another session", async () => {
+  const x = await liveDmTurn();
+  const thread = await x.session({ key: sessionKeys.thread(crypto.randomUUID()), kind: "thread" });
+  await x.item(thread, {
+    source: "owner_message",
+    messageId: crypto.randomUUID(),
+    conversationId: x.dm.id,
+    threadId: null,
+  });
+  const result = await x.run((tx) =>
+    steerTurn(
+      tx,
+      x.identity,
+      x.claimed.turn.id,
+      { attempt: 1, harnessCanSteer: true, awaitingRequestIds: [] },
+      new Date(Date.now() + ownerPreemptGraceMs + 5_000),
+    ),
+  );
+  expect(result).toEqual({ items: [], waiting: true });
+  expect((await x.turnRow(x.claimed.turn.id)).status).toBe("running");
 });
 
 test("an approval result that a held tool call waits on does not steer", async () => {

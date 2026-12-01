@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 const sortIcons = { asc: ArrowUp, desc: ArrowDown };
 
-export function SortHeader() {
+export function SortHeader({ disabled = false }: { disabled?: boolean }) {
   const header = useHeaderContext();
   const sorting = header.column.getIsSorted();
   const Icon = sorting ? sortIcons[sorting] : ArrowUpDown;
@@ -14,6 +14,7 @@ export function SortHeader() {
       variant="disclosure"
       size="xs"
       className="-ml-2 max-w-full"
+      disabled={disabled}
       onClick={header.column.getToggleSortingHandler()}
     >
       <span className="min-w-0 truncate">

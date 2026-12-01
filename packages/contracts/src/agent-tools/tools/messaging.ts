@@ -145,7 +145,7 @@ export const messagingTools = {
   reply: {
     targets: [
       { field: "attachments[].messageId", access: "message" },
-      { field: "attachments[].recordId", access: "view", type: attachmentTypes },
+      { field: "attachments[].recordId", access: "view", type: [...attachmentTypes, "file"] },
       { field: "to.recordId", access: "view", type: discussionTypes },
     ],
     agentOnly: true,

@@ -6,6 +6,7 @@ import type { ItemRow } from "../items";
 import { agentRequests } from "../requests/requests.schema";
 import { helperIdOf, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
+import { subscriptionEventBodies } from "../subscriptions/delivery";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import type { TurnRow } from "./held-turn";
@@ -42,6 +43,7 @@ async function requestsOf(db: DatabaseExecutor, items: ItemRow[]) {
 
 export async function hostItems(db: DatabaseExecutor, items: ItemRow[]): Promise<HostItem[]> {
   const requests = await requestsOf(db, items);
+  const subscriptionBodies = await subscriptionEventBodies(db, items);
   return items.map((item) => {
     const ref = item.sourceRef;
     const request =
@@ -53,7 +55,7 @@ export async function hostItems(db: DatabaseExecutor, items: ItemRow[]): Promise
       sessionId: item.sessionId,
       source: item.source,
       sourceRef: item.sourceRef,
-      body: item.body,
+      body: subscriptionBodies.get(item.id) ?? item.body,
       lane: item.lane,
       status: item.status,
       steered: item.steered,

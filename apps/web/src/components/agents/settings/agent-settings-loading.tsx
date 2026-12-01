@@ -1,6 +1,8 @@
 import { agentTriggers } from "@substrate/contracts/agents";
 
+import { MemoryLoading } from "./agent-memory-view";
 import { RoutineRowLoading } from "@/components/agent-work/routines/routine-row";
+import { SubscriptionRowLoading } from "@/components/agent-work/subscriptions/subscription-row";
 import { ConfigurationListLoading } from "@/components/agents/device/configuration-sections";
 import { TriggersGroup } from "@/components/agents/run-settings/agent-run-settings-view";
 import { SettingsList, SettingsRow } from "@/components/layout/settings-section";
@@ -16,6 +18,10 @@ function GeneralLoading() {
       </div>
       <div className="grid gap-2">
         <span className="text-sm font-medium">Model</span>
+        <Skeleton className="h-14 w-full" />
+      </div>
+      <div className="grid gap-2">
+        <span className="text-sm font-medium">Memory model</span>
         <Skeleton className="h-14 w-full" />
       </div>
       <div className="grid gap-2">
@@ -57,6 +63,8 @@ function PageLoading({ page }: { page: AgentSettingsPage }) {
       return <GeneralLoading />;
     case "appearance":
       return <Skeleton className="h-40 w-full" />;
+    case "memory":
+      return <MemoryLoading />;
     case "running":
       return <RunningLoading />;
     case "routines":
@@ -64,6 +72,13 @@ function PageLoading({ page }: { page: AgentSettingsPage }) {
         <SettingsList>
           <RoutineRowLoading />
           <RoutineRowLoading />
+        </SettingsList>
+      );
+    case "subscriptions":
+      return (
+        <SettingsList>
+          <SubscriptionRowLoading />
+          <SubscriptionRowLoading />
         </SettingsList>
       );
     case "skills":

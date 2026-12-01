@@ -77,6 +77,7 @@ export async function declineProposalInTransaction(
   tx: DatabaseExecutor,
   identity: SessionIdentity,
   requestId: string,
+  now = new Date(),
 ) {
   await requireOwnedRequest(tx, identity, requestId, ["proposal"]);
   const outcome: ProposalOutcome = { status: "declined" };
@@ -85,7 +86,7 @@ export async function declineProposalInTransaction(
     .set({
       status: requestMachine.events.decline.to,
       outcome,
-      resolvedAt: sql`now()`,
+      resolvedAt: now,
       resolvedByUserId: identity.userId,
     })
     .where(and(eq(agentRequests.id, requestId), answerableBy("decline")))
@@ -112,13 +113,14 @@ export async function approveProposalInTransaction(
   tx: DatabaseExecutor,
   identity: SessionIdentity,
   requestId: string,
+  now = new Date(),
 ) {
   await requireOwnedRequest(tx, identity, requestId, ["proposal"]);
   const [claimed] = await tx
     .update(agentRequests)
     .set({
       status: requestMachine.events.approve.to,
-      resolvedAt: sql`now()`,
+      resolvedAt: now,
       resolvedByUserId: identity.userId,
     })
     .where(and(eq(agentRequests.id, requestId), answerableBy("approve")))

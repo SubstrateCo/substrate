@@ -279,7 +279,7 @@ export function RecordCollection({
         <CrmResourceBoundary
           noun={kind}
           state={resourceState({
-            data: shown.state.data,
+            data: needed.some((query) => query.isPending) ? undefined : shown.state.data,
             error: shown.state.error ?? neededError,
           })}
           onRetry={() => {

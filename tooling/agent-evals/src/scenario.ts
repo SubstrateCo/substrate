@@ -5,6 +5,7 @@ export type Step =
   | { type: "message"; text: string }
   | { type: "mention"; conversation: string; replyTo: string; text: string }
   | { type: "routine"; prompt: string }
+  | { type: "subscription-setup" }
   | { type: "answer"; text: string }
   | { type: "approve" }
   | { type: "decline" };

@@ -1,5 +1,6 @@
 import { turnRunView } from "@substrate/client-storage/agent-work";
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
+import type { MemoryOperation } from "@substrate/contracts/agent-work";
 import { turnEventsPageSize, type AgentHomedHere } from "@substrate/contracts/agent-work/desktop";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 
@@ -8,6 +9,7 @@ import { createLocalTools } from "../tools/local-tools.ts";
 import { outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
 import { createEpochs } from "./epochs.ts";
+import { createReflection } from "./reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
@@ -62,6 +64,25 @@ export function createAgentWorkRuntime(
   executor = createTurnExecutor(context, { requests, epochs });
   const steering = createSteering(context, executor);
   const localTools = createLocalTools(context, { executor });
+  const reflection = createReflection(context, { busy: (agentId) => executor.busy(agentId) });
+
+  async function editMemory(operation: Extract<MemoryOperation, { op: "replace" | "remove" }>) {
+    for (const agent of await context.agents.all()) {
+      if (!agent.home) continue;
+      const entries = await context.store.memories.list(org, agent.id, undefined, context.now());
+      if (!entries.some((entry) => entry.id === operation.id)) continue;
+      await context.store.memories.apply(
+        org,
+        agent.id,
+        [operation],
+        { turnId: null, conversationId: null, threadId: null },
+        context.now(),
+      );
+      context.progressed({ userAgentId: agent.id });
+      return;
+    }
+    throw new Error("Memory entry not found on this desktop.");
+  }
 
   async function cycle() {
     await executor.reportEnds();
@@ -69,6 +90,7 @@ export function createAgentWorkRuntime(
     if (draining || stopped) return;
     executor.startClaimed(await context.host.claim(org, [...executor.heldFolders]));
     await steering.dispatch();
+    await reflection.dispatch();
   }
 
   function pump() {
@@ -227,6 +249,13 @@ export function createAgentWorkRuntime(
       context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
     },
     handleLocalTool: localTools,
+    async memoryList(userAgentId: string) {
+      const agent = await context.agents.get(userAgentId);
+      if (!agent?.home) throw new Error("Open memory on the agent's home desktop.");
+      return context.store.memories.list(org, userAgentId, undefined, context.now());
+    },
+    memoryUpdate: (id: string, text: string) => editMemory({ op: "replace", id, text }),
+    memoryRemove: (id: string) => editMemory({ op: "remove", id }),
 
     async turnEvents(turnId: string, after?: number) {
       await ranHere(turnId);

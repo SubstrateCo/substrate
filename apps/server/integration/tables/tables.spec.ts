@@ -33,6 +33,7 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
           "contacts",
           "interactions",
           "agents",
+          "files",
           "tasks",
           "crm",
           ...(enabled ? ["tables"] : []),

@@ -62,7 +62,7 @@ export interface HostApi {
   recover(
     organizationId: string,
     turnId: string,
-    input: { attempt: number; unfinishedTool: boolean },
+    input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   ): Promise<RecoveryDecision>;
   steer(
     organizationId: string,
@@ -78,6 +78,10 @@ export interface HostApi {
   submitEpoch(
     organizationId: string,
     input: { sessionId: string; fromEpoch: number; body: string },
+  ): Promise<boolean>;
+  submitReflect(
+    organizationId: string,
+    input: { userAgentId: string; through: string },
   ): Promise<boolean>;
 }
 
@@ -131,7 +135,14 @@ export interface HarnessPort {
 
 export type HostStore = Pick<
   AgentWorkStore,
-  "nativeSessions" | "turnRuns" | "events" | "handoffs" | "mcpConnections" | "workspaces"
+  | "nativeSessions"
+  | "turnRuns"
+  | "events"
+  | "handoffs"
+  | "mcpConnections"
+  | "workspaces"
+  | "memories"
+  | "memoryReflections"
 >;
 
 export interface AgentDirectory {

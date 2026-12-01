@@ -34,6 +34,8 @@ const recordLinks = {
   table_row: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   calendar_event: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   interface: (organizationId, { entityId }) => interfaceLink(organizationId, entityId),
+  file: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
+  file_folder: (organizationId, { entityId }) => filesLink(organizationId, entityId),
 } satisfies Record<ContextTargetType, (organizationId: string, record: RecordTarget) => RecordLink>;
 
 /** The page that opens a record of any context type. */
@@ -118,6 +120,7 @@ export type RecordLink =
   | ReturnType<typeof recordOverlayLink>
   | ReturnType<typeof tableLink>
   | ReturnType<typeof interfaceLink>
+  | ReturnType<typeof filesLink>
   | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
   | ReturnType<typeof crmLink>
@@ -138,6 +141,10 @@ export function tableLink(organizationId: string, tableId?: string, rowId?: stri
 
 export function interfaceLink(organizationId: string, interfaceId?: string) {
   return linkOptions({ to: "/interfaces", search: { workspaceId: organizationId, interfaceId } });
+}
+
+export function filesLink(organizationId: string, folderId?: string) {
+  return linkOptions({ to: "/files", search: { workspaceId: organizationId, folderId } });
 }
 
 /** Opens a task when its project is unknown; the tasks page finds the project. */

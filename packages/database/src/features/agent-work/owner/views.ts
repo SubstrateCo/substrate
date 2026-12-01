@@ -50,7 +50,7 @@ function placeConversation(session: SessionRow) {
     : (session.originConversationId ?? session.destinationConversationId);
 }
 
-async function sessionVisibility(
+export async function sessionVisibility(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   sessions: SessionRow[],
@@ -127,7 +127,11 @@ function helperView(helper: HelperRow, visible: boolean): AgentWorkHelperView {
   };
 }
 
-async function turnOutputs(ctx: RepositoryContext, identity: SessionIdentity, turnIds: string[]) {
+export async function turnOutputs(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  turnIds: string[],
+) {
   const { db } = ctx;
   const outputs = new Map<string, TurnOutputView[]>(turnIds.map((id) => [id, []]));
   if (!turnIds.length) return outputs;

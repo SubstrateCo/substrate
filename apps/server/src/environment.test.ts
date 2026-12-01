@@ -22,6 +22,12 @@ const production = {
 };
 
 describe("server environment", () => {
+  test("work measurement is opt-in and rejects ambiguous flags", () => {
+    expect(parse({}).measureWork).toBe(false);
+    expect(parse({ SUBSTRATE_MEASURE_WORK: "0" }).measureWork).toBe(false);
+    expect(parse({ SUBSTRATE_MEASURE_WORK: "1" }).measureWork).toBe(true);
+    expect(() => parse({ SUBSTRATE_MEASURE_WORK: "true" })).toThrow("SUBSTRATE_MEASURE_WORK");
+  });
   test("production requires explicit secure public origins", () => {
     expect(parse(production).apiURL).toBe(production.SUBSTRATE_API_URL);
     for (const key of ["SUBSTRATE_API_URL", "SUBSTRATE_WEB_URL"]) {

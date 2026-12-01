@@ -6,6 +6,7 @@ type ConversationFacts = {
   createdBy: string;
   joined?: boolean;
   canManage?: boolean;
+  canPost?: boolean;
 };
 
 type MemberFacts = {
@@ -30,8 +31,9 @@ export function canLeave(conversation: ConversationFacts) {
   );
 }
 
-/** A member adds and removes their own agents wherever they may leave. */
+/** Record commenters and conversation members manage their own agents, not human access. */
 export function canManageOwnAgents(conversation: ConversationFacts) {
+  if (conversation.kind === "discussion") return !!conversation.canPost;
   return canLeave(conversation);
 }
 

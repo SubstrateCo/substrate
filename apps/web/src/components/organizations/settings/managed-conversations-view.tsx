@@ -1,5 +1,6 @@
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
@@ -87,6 +88,17 @@ export function ManagedConversations({
     );
   if (resource.status === "error")
     return <ErrorState title="Couldn’t load conversations" onRetry={onRetry} />;
+  if (resource.status === "loading")
+    return (
+      <div role="status" aria-label="Loading conversations">
+        <ContentNotice
+          variant="compact"
+          icon={Hash}
+          title="Loading conversations"
+          description="Channels and group messages people create in this organization appear here."
+        />
+      </div>
+    );
   const actions = (row: ManagedConversationRow) => (
     <ConversationActionsMenu
       deleteLabel={row.kind === "channel" ? "Delete channel" : "Delete group"}
@@ -103,8 +115,6 @@ export function ManagedConversations({
         columns={columns}
         data={resource.data ?? []}
         getRowId={(row) => row.id}
-        loading={resource.status === "loading"}
-        loadingMessage="Loading conversations"
         empty={{
           variant: "compact",
           icon: Hash,

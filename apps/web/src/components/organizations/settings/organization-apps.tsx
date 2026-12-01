@@ -21,6 +21,13 @@ import { currentOrganizationQueryOptions } from "@/queries/organizations/options
 
 const catalog = [
   {
+    id: "files",
+    description:
+      "Organize files in folders and connect them to meetings, tasks, and other records.",
+    required: true,
+    agentSupport: { mcp: true, skill: "substrate-files" },
+  },
+  {
     id: "tables",
     description: "Create typed tables and shared trackers with safe user and agent edits.",
     required: false,
@@ -85,6 +92,9 @@ const catalog = [
   required: boolean;
   agentSupport: AppAgentSupport;
 }>;
+
+/** Required apps first; the sort is stable, so each group keeps its catalog order. */
+const orderedCatalog = [...catalog].sort((a, b) => Number(b.required) - Number(a.required));
 
 const disableCopy = {
   interfaces: {
@@ -169,7 +179,7 @@ export function OrganizationApps({
               description="Owners and admins manage these apps for everyone in this workspace."
             >
               <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
-                {catalog.map((entry) => {
+                {orderedCatalog.map((entry) => {
                   const app =
                     entry.id === "contacts"
                       ? contactsApp

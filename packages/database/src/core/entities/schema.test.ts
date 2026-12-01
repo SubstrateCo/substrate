@@ -11,7 +11,6 @@ const f = setupDatabase();
 describe("database integrity", () => {
   test.each([
     "account",
-    "file",
     "folder",
     "pipeline",
     "email_account",

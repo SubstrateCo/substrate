@@ -1,5 +1,5 @@
 import { HarnessError } from "../../errors.ts";
-import type { AcpAuthMethod } from "../api.ts";
+import { acpAuthState, type AcpAuthMethod } from "../api.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
 import type {
   AcpDriverConnection,
@@ -240,6 +240,11 @@ function connectionV2(
     logout: (signal) =>
       call(async () => {
         await agent.request("auth/logout", {}, bounded(signal));
+      }),
+    authStatus: (signal) =>
+      call(async () => {
+        const status = await agent.request("auth/status", {}, bounded(signal));
+        return acpAuthState(status.state);
       }),
     provideMcpServer: (name, handler) => {
       const registration = mcp.registerServer(agent, { name, handler });

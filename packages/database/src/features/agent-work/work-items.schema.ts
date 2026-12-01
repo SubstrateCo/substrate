@@ -20,6 +20,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -51,6 +52,11 @@ export const agentWorkItems = pgTable(
       foreignColumns: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.id],
     }).onDelete("cascade"),
     unique("agent_work_items_dedupe_unique").on(table.userAgentId, table.dedupeKey),
+    uniqueIndex("agent_work_items_live_reflect_unique")
+      .on(table.organizationId, table.userAgentId)
+      .where(
+        sql`${table.source} = 'reflect' AND ${table.status} IN ('pending', 'submitted', 'confirmed_unconsumed', 'uncertain')`,
+      ),
     index("agent_work_items_claimable_idx")
       .on(table.userAgentId, table.availableAt)
       .where(sql`${table.status} IN ('pending', 'confirmed_unconsumed')`),

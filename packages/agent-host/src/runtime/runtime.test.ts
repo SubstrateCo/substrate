@@ -1,3 +1,8 @@
+import {
+  POLICY_ROTATE_BELOW,
+  POLICY_VERSION,
+  policyChangesSince,
+} from "@substrate/contracts/agent-tools";
 import type { LocalToolRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import type { HostFinish } from "../ports.ts";
@@ -122,6 +127,105 @@ test("a message the owner can no longer see is dropped at start and runs no turn
   expect(f.turns()).toEqual([]);
 });
 
+test("a thread turn adds only the thread messages its session has not seen", async () => {
+  const f = await started();
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  f.threadReply({ ...thread, body: "Earlier reply" });
+  const first = await f.message({ ...thread, body: "First ask" });
+  expect(f.turnCommand(first.turnId).input.text).toContain(">Earlier reply</item>");
+  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+
+  await f.advance(1_000);
+  f.threadReply({ ...thread, body: "Later reply" });
+  const second = await f.message({ ...thread, body: "Second ask" });
+  const text = f.turnCommand(second.turnId).input.text;
+  expect(text).toContain(">Later reply</item>");
+  expect(text).toContain(">Second ask</item>");
+  expect(text).not.toContain("Earlier reply");
+  expect(text).not.toContain("First ask");
+
+  await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.store.nativeSessions.rotate(organizationId, second.sessionId, f.now());
+  await f.advance(1_000);
+  const third = await f.message({ ...thread, body: "Third ask" });
+  expect(f.turnCommand(third.turnId).input.text).toContain(">Earlier reply</item>");
+});
+
+test("an open session keeps its context across a policy update and reads the update once", async () => {
+  const f = await started();
+  const first = await f.message();
+  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  const before = (await f.store.nativeSessions.get(organizationId, first.sessionId))!;
+  await f.store.nativeSessions.setPrefix(
+    organizationId,
+    first.sessionId,
+    { prefix: before.prefix!, policyVersion: POLICY_ROTATE_BELOW, workspace: null },
+    f.now(),
+  );
+
+  const second = await f.message({ conversationId: first.conversationId });
+  for (const update of policyChangesSince(POLICY_ROTATE_BELOW))
+    expect(f.turnCommand(second.turnId).input.text).toContain(update.split("\n")[0]!);
+  expect(await f.store.nativeSessions.get(organizationId, first.sessionId)).toMatchObject({
+    epoch: before.epoch,
+    nativeSessionId: before.nativeSessionId,
+    prefix: before.prefix,
+    policyVersion: POLICY_VERSION,
+  });
+  await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+
+  const third = await f.message({ conversationId: first.conversationId });
+  expect(f.turnCommand(third.turnId).input.text).not.toContain("Updates to your rules");
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+});
+
+test("a wake the agent set reaches it as its own note", async () => {
+  const f = await started();
+  const session = f.control.session("dm", crypto.randomUUID());
+  const wake = f.control.item(
+    session.id,
+    { source: "self_wake", setInTurnId: crypto.randomUUID() },
+    "Check whether the invoice was paid.",
+  );
+  const turn = f.control.queueTurn({ session, items: [wake] });
+  await f.hint();
+  const command = f.turnCommand(turn.turn.id);
+  expect(command.mode).toBe("unattended");
+  expect(command.input.text).toContain('source="self_wake" author="You" author_kind="agent"');
+  expect(command.input.text).toContain("Your note:\nCheck whether the invoice was paid.</item>");
+});
+
+test("a subscription event runs unattended in the main folder with the server's body", async () => {
+  const f = await started();
+  const subscriptionId = crypto.randomUUID();
+  const session = f.control.session("subscription", subscriptionId);
+  const body = `Subscription ${subscriptionId}: task ${crypto.randomUUID()}: status changed by member "Dana"`;
+  const event = f.control.item(
+    session.id,
+    {
+      source: "subscription_event",
+      subscriptionId,
+      activityIds: [crypto.randomUUID()],
+      messageIds: [],
+      more: 0,
+    },
+    body,
+  );
+  const turn = f.control.queueTurn({ session, items: [event] });
+  await f.hint();
+  const command = f.turnCommand(turn.turn.id);
+  expect(command.mode).toBe("unattended");
+  expect(command.input.text).toContain('session="subscription" kind="unattended"');
+  expect(command.input.text).toContain('source="subscription_event" author_kind="system"');
+  expect(command.input.text).toContain(
+    `>${body}\nYour notes for this subscription (id ${subscriptionId}):\n(none)</item>`,
+  );
+  expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
+    sessionId: session.id,
+    folder: "main",
+  });
+});
+
 test("only the agent's MCP connections are sent with the open command", async () => {
   const f = await started();
   const server = { id: "files", name: "Files", transport: "stdio" as const, command: "files-mcp" };
@@ -156,6 +260,43 @@ test("a new message for the live session is steered, delivered, and read", async
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ consumedItemIds: [next.item.id] });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.status(turn.turnId)).toBe("completed");
+});
+
+test("a background turn is told to wrap up as soon as owner work waits behind it", async () => {
+  const f = await started({ capabilities: { steer: true } });
+  const routineId = crypto.randomUUID();
+  const session = f.control.session("routine", routineId);
+  const tick = f.control.item(
+    session.id,
+    { source: "routine", routineId, revision: 1, scheduledAt: new Date(f.now()).toISOString() },
+    "Summarize.",
+  );
+  const turn = f.control.queueTurn({ session, items: [tick] });
+  await f.hint();
+  f.control.waiting.push(f.ownerItem().item);
+  await f.hint();
+  expect(f.commands.find((command) => command.type === "steer")).toMatchObject({
+    turnId: turn.turn.id,
+    text: "Your owner is waiting. Wrap up and hand off.",
+  });
+  expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ wrappedUp: true });
+});
+
+test("a helper's report is steered into its parent's live turn", async () => {
+  const f = await started({ capabilities: { steer: true, steerEvidence: true } });
+  const sent = await f.message();
+  const report = f.control.item(
+    sent.sessionId,
+    { source: "helper_result", helperId: crypto.randomUUID() },
+    "Found three invoices.",
+  );
+  f.control.waiting.push(report);
+  await f.hint();
+  expect(f.commands.find((command) => command.type === "steer")).toMatchObject({
+    turnId: sent.turnId,
+    inputId: report.id,
+    text: expect.stringContaining("Found three invoices."),
+  });
 });
 
 test("a steer refused before delivery puts the message back for the next turn", async () => {

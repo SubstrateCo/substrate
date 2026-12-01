@@ -130,3 +130,6 @@ export const hostSteerResultResult = z.object({ status: z.enum(inboxStatuses).nu
 
 /** POST /host/items */
 export const hostSubmitItemResult = z.object({ created: z.boolean() });
+
+/** POST /host/reflect */
+export const hostSubmitReflectResult = z.object({ created: z.boolean() });

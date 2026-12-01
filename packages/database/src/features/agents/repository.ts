@@ -34,6 +34,7 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     substrateGuide: row.substrateGuide,
   };
   if (row.model !== null) result.model = row.model;
+  if (row.memoryModel !== null) result.memoryModel = row.memoryModel;
   return result;
 }
 
@@ -106,6 +107,7 @@ export function createAgentRepository(
         instructions: input.instructions,
         harness: input.harness,
         model: input.model ?? null,
+        memoryModel: input.memoryModel ?? null,
         enabled: input.enabled,
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,

@@ -14,7 +14,7 @@ import {
   startTurn,
 } from "./lifecycle";
 import { reportSteer, steerTurn, type SteerInput, type SteerResult } from "./steer";
-import { submitEpoch } from "./submit";
+import { submitEpoch, submitReflect } from "./submit";
 import { hostTurns } from "./views";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -61,8 +61,12 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
       retryTurnLater(tx, scope, turnId, input),
     ),
     recover: write(
-      (tx, scope, turnId: string, input: { attempt: number; unfinishedTool: boolean }) =>
-        recoverHeldTurn(tx, scope, turnId, input),
+      (
+        tx,
+        scope,
+        turnId: string,
+        input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
+      ) => recoverHeldTurn(tx, scope, turnId, input),
     ),
     steer: write((tx, scope, turnId: string, input: SteerInput) =>
       steerTurn(tx, scope, turnId, input),
@@ -70,6 +74,9 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
     steerResult: write(
       (tx, scope, itemId: string, input: { turnId: string; result: SteerResult }) =>
         reportSteer(tx, scope, itemId, input),
+    ),
+    submitReflect: write((tx, scope, input: { userAgentId: string; through: string }) =>
+      submitReflect(tx, scope, input),
     ),
     submitEpoch: write((tx, scope, input: { sessionId: string; fromEpoch: number; body: string }) =>
       submitEpoch(tx, scope, input),

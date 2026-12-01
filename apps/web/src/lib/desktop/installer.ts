@@ -33,8 +33,7 @@ export function chooseInstallers(
   detected: InstallerPlatform | undefined,
 ) {
   const published = installerPlatforms.filter((platform) => available[platform]);
-  let primary: InstallerPlatform | undefined = published[0];
-  if (detected) primary = available[detected] ? detected : undefined;
+  const primary = detected && available[detected] ? detected : undefined;
   return { primary, others: published.filter((platform) => platform !== primary) };
 }
 

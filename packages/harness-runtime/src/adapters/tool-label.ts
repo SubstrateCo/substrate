@@ -262,6 +262,19 @@ export interface ToolCall {
   input: ToolInput;
 }
 
+/**
+ * Whether the call is one call of a tool on the host's own server. Only a name that carries
+ * that server counts: a bare name can be a native tool of the same name, and code that calls
+ * host tools can call other tools too.
+ */
+export function callsHostTool(call: ToolCall, hostTools?: HostTools): boolean {
+  if (!hostTools) return false;
+  const title = call.title?.trim() ?? "";
+  const name = call.name ?? (/^[\w.:/-]+$/.test(title) ? title : undefined);
+  const tool = name ? mcpTool(name, [], hostTools) : undefined;
+  return tool?.server.toLowerCase() === hostTools.server.toLowerCase();
+}
+
 export function toolCallLabel(
   call: ToolCall,
   servers: readonly string[] = [],

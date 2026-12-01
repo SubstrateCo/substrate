@@ -2,6 +2,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { SetupCompleteScreen } from "@/components/onboarding/setup-complete-screen";
 import { isDesktop } from "@/lib/desktop/auth";
+import { isMobileBrowser } from "@/lib/desktop/installer";
+import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
 import { requireActiveOrganization } from "@/route-guards/organizations";
 import { z } from "zod";
 
@@ -15,6 +17,12 @@ export const Route = createFileRoute("/_authenticated/_standalone/setup/complete
       { redirectTo: "/onboarding", fresh: true },
     );
     return { organizationId, name: organization.name, role: organization.role };
+  },
+  loader: async ({ context }) => {
+    if (!isMobileBrowser(navigator))
+      await context.queryClient.query(desktopReleaseQueryOptions()).catch(() => {
+        // Keep the installer's error state and retry action on this page.
+      });
   },
   component: SetupComplete,
 });

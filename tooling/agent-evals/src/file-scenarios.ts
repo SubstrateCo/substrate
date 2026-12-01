@@ -3,6 +3,10 @@ import {
   messageAttachments,
   messagingMessages,
   storedFiles,
+  libraryFiles,
+  fileFolders,
+  entities,
+  entityLinks,
 } from "@substrate/database/schema";
 
 import { replied } from "./helpers.ts";
@@ -10,6 +14,62 @@ import { check, type Scenario } from "./scenario.ts";
 import { and, eq } from "drizzle-orm";
 
 export const fileScenarios: Scenario[] = [
+  {
+    id: "file-library-organize",
+    area: "workflows",
+    apps: ["messages", "tasks", "files"],
+    budget: 8,
+    steps: [
+      {
+        type: "message",
+        text: "Save the existing staging log from the checkout bug thread in Files, in a new folder called Incident evidence. Keep the original filename and link the saved file to the checkout bug task. Don't upload a new copy or send the attachment again.",
+      },
+    ],
+    async check(world) {
+      const saved = await world.db
+        .select({
+          entityId: libraryFiles.entityId,
+          fileId: libraryFiles.storedFileId,
+          folderId: libraryFiles.parentFolderEntityId,
+          folderName: entities.title,
+        })
+        .from(libraryFiles)
+        .innerJoin(fileFolders, eq(fileFolders.entityId, libraryFiles.parentFolderEntityId))
+        .innerJoin(entities, eq(entities.entityId, fileFolders.entityId))
+        .where(eq(libraryFiles.organizationId, world.organizationId));
+      const sources = await world.db
+        .select({ fileId: messageAttachments.fileId })
+        .from(messageAttachments)
+        .where(eq(messageAttachments.id, world.attachments.b1!));
+      const links = await world.db
+        .select()
+        .from(entityLinks)
+        .where(
+          and(
+            eq(entityLinks.organizationId, world.organizationId),
+            eq(entityLinks.relationType, "related_to"),
+          ),
+        );
+      const source = sources.at(0);
+      const file = saved.at(0);
+      return [
+        check(
+          "saves one file in Incident evidence",
+          saved.length === 1 && file?.folderName === "Incident evidence",
+        ),
+        check("reuses the original bytes", !!source && file?.fileId === source.fileId),
+        check(
+          "links the file to the existing task",
+          !!file &&
+            links.some(
+              (link) =>
+                [link.sourceEntityId, link.targetEntityId].includes(file.entityId) &&
+                [link.sourceEntityId, link.targetEntityId].includes(world.tasks.checkoutBug!),
+            ),
+        ),
+      ];
+    },
+  },
   {
     id: "file-generated-delivery",
     area: "workflows",

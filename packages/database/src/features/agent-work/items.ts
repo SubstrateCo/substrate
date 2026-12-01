@@ -1,6 +1,8 @@
 import {
   inboxItemMachine,
   inboxSources,
+  subscriptionLimits,
+  subscriptionTiming,
   triggerRegistry,
   type InboxSource,
   type InboxSourceRef,
@@ -12,7 +14,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { inStates } from "./machine-sql";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentWorkItems } from "./work-items.schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
 export type ItemEvent = keyof typeof inboxItemMachine.events;
@@ -60,6 +62,83 @@ export interface NewWorkItem {
   sourceRef: InboxSourceRef;
   dedupeKey: string;
   body?: string | null;
+  /** When the item becomes claimable. Left out: now, or after the batching window. */
+  availableAt?: Date;
+  batch?: SubscriptionBatch;
+}
+
+/** How subscription events batch: no turn starts before earliestStart, which the interval sets. */
+export type SubscriptionBatch = { earliestStart: Date | null };
+
+type SubscriptionRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
+type EventIds = Pick<SubscriptionRef, "activityIds" | "messageIds" | "more">;
+
+/** Adds event IDs to a batch. Each list keeps its first IDs up to the cap; the rest only count. */
+export function subscriptionEventIds(
+  current: EventIds,
+  added: Pick<EventIds, "activityIds" | "messageIds">,
+): EventIds {
+  let { more } = current;
+  const append = (list: string[], ids: string[]) => {
+    const next = [...list];
+    for (const id of ids) {
+      if (next.includes(id)) continue;
+      if (next.length < subscriptionLimits.eventIds) next.push(id);
+      else more++;
+    }
+    return next;
+  };
+  return {
+    activityIds: append(current.activityIds, added.activityIds),
+    messageIds: append(current.messageIds, added.messageIds),
+    more,
+  };
+}
+
+const latest = (...dates: Date[]) => new Date(Math.max(...dates.map((date) => date.getTime())));
+
+/**
+ * A batch starts one debounce after its last event and at the latest one batch window after its
+ * first. The minimum interval since the last turn can delay it further, but never drops events.
+ */
+function subscriptionTimes(now: Date, firstEventAt: Date, batch: SubscriptionBatch | undefined) {
+  const window = later(firstEventAt, subscriptionTiming.batchWindowMs);
+  const debounced = earliest(later(now, subscriptionTiming.debounceMs), window);
+  const availableAt = batch?.earliestStart ? latest(debounced, batch.earliestStart) : debounced;
+  return { availableAt, deadlineAt: latest(window, availableAt) };
+}
+
+/** Joins the subscription's pending, unclaimed item, so each subscription waits as one item. */
+async function mergeSubscriptionEvents(
+  db: DatabaseExecutor,
+  item: NewWorkItem,
+  ref: SubscriptionRef,
+  now: Date,
+) {
+  const [open] = await db
+    .select()
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.sessionId, item.session.id),
+        eq(agentWorkItems.source, "subscription_event"),
+        eq(agentWorkItems.status, "pending"),
+        isNull(agentWorkItems.turnId),
+      ),
+    )
+    .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
+    .limit(1);
+  if (open?.sourceRef.source !== "subscription_event") return undefined;
+  const ids = subscriptionEventIds(open.sourceRef, ref);
+  const [updated] = await db
+    .update(agentWorkItems)
+    .set({
+      sourceRef: { ...open.sourceRef, ...ids },
+      ...subscriptionTimes(now, open.createdAt, item.batch),
+    })
+    .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
+    .returning();
+  return updated;
 }
 
 async function mergeThreadContext(
@@ -107,8 +186,17 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
     const merged = await mergeThreadContext(db, ref, now);
     if (merged) return merged;
   }
-  let availableAt = passive ? later(now, ownerMessageDebounceMs) : now;
-  let deadlineAt = passive ? later(now, ownerBatchWindowMs) : now;
+  if (ref.source === "subscription_event") {
+    const merged = await mergeSubscriptionEvents(db, item, ref, now);
+    if (merged) return merged;
+  }
+  let availableAt = item.availableAt ?? now;
+  let deadlineAt = availableAt;
+  if (passive) {
+    availableAt = later(now, ownerMessageDebounceMs);
+    deadlineAt = later(now, ownerBatchWindowMs);
+  } else if (ref.source === "subscription_event")
+    ({ availableAt, deadlineAt } = subscriptionTimes(now, now, item.batch));
   const debounced = item.source === "owner_message";
   let open: ItemRow[] = [];
   if (debounced) {
@@ -144,7 +232,7 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
       deadlineAt,
       createdAt: now,
     })
-    .onConflictDoNothing({ target: [agentWorkItems.userAgentId, agentWorkItems.dedupeKey] })
+    .onConflictDoNothing()
     .returning();
   if (row && open.length)
     await db

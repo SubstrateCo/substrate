@@ -5,6 +5,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { requireMessage } from "../messaging/access";
+import { libraryRepository } from "./library";
 import { entityAttachments, messageAttachments } from "./schema";
 import { and, eq } from "drizzle-orm";
 
@@ -32,6 +33,8 @@ export async function resolveAgentAttachments(
         );
       fileId = file?.id;
       uploaded = file?.publishedAt === null;
+    } else if (source.type === "file_record") {
+      fileId = (await libraryRepository(ctx).content(source.recordId)).id;
     } else if (source.type === "message_attachment") {
       const { message, conversation } = await requireMessage(ctx.db, identity, source.messageId);
       if (message.deletedAt || conversation.organizationId !== ctx.scope.organizationId)

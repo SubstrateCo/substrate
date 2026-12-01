@@ -3,6 +3,8 @@ import type { NotificationFilter } from "@substrate/contracts/context/notificati
 import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 
 export const queryKeys = {
+  fileLibrary: (organizationId: string) =>
+    [...queryKeys.organization(organizationId), "file-library"] as const,
   managedResources: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "managed-resources"] as const,
   tables: (organizationId: string) =>
@@ -97,6 +99,8 @@ export const queryKeys = {
     [...queryKeys.agentWork(userId, organizationId), "turn", turnId] as const,
   agentWorkRoutines: (userId: string, organizationId: string, agentId: string) =>
     [...queryKeys.agentWork(userId, organizationId), "routines", agentId] as const,
+  agentWorkSubscriptions: (userId: string, organizationId: string, agentId: string) =>
+    [...queryKeys.agentWork(userId, organizationId), "subscriptions", agentId] as const,
   agentWorkActivityViews: (userId: string, organizationId: string) =>
     (["status", "conversation", "activity", "turn"] as const).map(
       (view) => [...queryKeys.agentWork(userId, organizationId), view] as const,
@@ -109,6 +113,8 @@ export const queryKeys = {
     ] as const,
   agentWorkHomed: (userId: string, organizationId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "homed"] as const,
+  agentWorkMemory: (userId: string, organizationId: string, agentId: string) =>
+    [...queryKeys.agentWorkLocal(userId, organizationId), "memory", agentId] as const,
   agentWorkTurnEvents: (userId: string, organizationId: string, turnId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "turn", turnId] as const,
   agentWorkTurnRuns: (userId: string, organizationId: string, turnId: string) =>

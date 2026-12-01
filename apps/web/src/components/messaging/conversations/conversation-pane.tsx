@@ -22,7 +22,7 @@ import { EmptyConversation } from "./empty-conversation";
 import { LeftChannelNotice } from "./left-channel-notice";
 import { RemoveMemberAction, RemoveMemberDialog } from "./remove-member-action";
 import type { MessageTarget } from "@/api/context/links";
-import { AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
+import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation-agent-work";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/conversation-turn-transcript";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -83,95 +83,99 @@ export function ConversationPane({
     navigateConversation({ messageId, turnId: openTurnId });
   return (
     <ConversationAgentWork conversation={conversation} onTranscript={transcript}>
-      <ConversationPaneView
-        header={header}
-        conversation={resource.status === "unavailable" ? null : conversation}
-        viewerId={userId}
-        subject={
-          subject
-            ? {
-                icon: <DiscussionSubjectIcon subject={subject} />,
-                link: <DiscussionSubjectLink subject={subject} />,
-              }
-            : undefined
-        }
-        source={source && <ConversationSource source={source} />}
-        sheet={
-          <ConversationRecordSheet
-            conversation={conversation}
-            source={source}
-            open={sheet}
-            onClose={() => dismiss({ sheet: undefined })}
-          />
-        }
-        renderMemberAction={(member) =>
-          canRemoveMember(conversation, userId, member) ? (
-            <RemoveMemberAction member={member} onRemove={() => setRemovingMember(member)} />
-          ) : null
-        }
-        state={resource.status}
-        error={messages.error}
-        onRetry={() => void messages.refetch()}
-        addMembers={
-          <>
-            <AddPeopleButton
-              expanded={addingMembers}
-              onClick={() => setAddingMembers(!addingMembers)}
+      <AgentWorkMessages messageIds={new Set(timeline.map((message) => message.id))}>
+        <ConversationPaneView
+          header={header}
+          conversation={resource.status === "unavailable" ? null : conversation}
+          viewerId={userId}
+          subject={
+            subject
+              ? {
+                  icon: <DiscussionSubjectIcon subject={subject} />,
+                  link: <DiscussionSubjectLink subject={subject} />,
+                }
+              : undefined
+          }
+          source={source && <ConversationSource source={source} />}
+          sheet={
+            <ConversationRecordSheet
+              conversation={conversation}
+              source={source}
+              open={sheet}
+              onClose={() => dismiss({ sheet: undefined })}
             />
-            {addingMembers && (
-              <AddMembersDialog
-                organizationId={organizationId}
-                conversationId={conversation.id}
-                onClose={() => setAddingMembers(false)}
+          }
+          renderMemberAction={(member) =>
+            canRemoveMember(conversation, userId, member) ? (
+              <RemoveMemberAction member={member} onRemove={() => setRemovingMember(member)} />
+            ) : null
+          }
+          state={resource.status}
+          error={messages.error}
+          onRetry={() => void messages.refetch()}
+          addMembers={
+            <>
+              <AddPeopleButton
+                expanded={addingMembers}
+                onClick={() => setAddingMembers(!addingMembers)}
               />
-            )}
-          </>
-        }
-        messages={
-          <ConversationMessages
-            conversation={conversation}
-            target={target}
-            timeline={timeline}
-            unread={unread}
-            history={history}
-            onOlder={() => loadOlder(timeline[0]?.id)}
-            onThread={(id) => navigateConversation({ messageId: id })}
-          />
-        }
-        actions={
-          <ConversationActions
-            conversation={conversation}
-            onRemoved={() => navigate({ to: "/messages", search: { workspaceId: organizationId } })}
-          />
-        }
-        leftNotice={
-          <LeftChannelNotice
-            pending={join.isPending}
-            error={join.error}
-            onJoin={() => join.mutate(conversation.id)}
-          />
-        }
-        composer={<ConversationComposer conversation={conversation} />}
-        thread={
-          <ConversationAside
-            conversation={conversation}
-            messageId={messageId}
-            turnId={turnId}
-            target={target}
-            timeline={timeline}
-            onTranscriptClose={() => dismiss({ turnId: undefined })}
-            onThreadClose={() => dismiss({ messageId: undefined, turnId: undefined })}
-          />
-        }
-      />
-      {removingMember && (
-        <RemoveMemberDialog
-          conversationId={conversation.id}
-          member={removingMember}
-          publicChannel={conversation.kind === "channel" && !conversation.private}
-          onClose={() => setRemovingMember(null)}
+              {addingMembers && (
+                <AddMembersDialog
+                  organizationId={organizationId}
+                  conversation={conversation}
+                  onClose={() => setAddingMembers(false)}
+                />
+              )}
+            </>
+          }
+          messages={
+            <ConversationMessages
+              conversation={conversation}
+              target={target}
+              timeline={timeline}
+              unread={unread}
+              history={history}
+              onOlder={() => loadOlder(timeline[0]?.id)}
+              onThread={(id) => navigateConversation({ messageId: id })}
+            />
+          }
+          actions={
+            <ConversationActions
+              conversation={conversation}
+              onRemoved={() =>
+                navigate({ to: "/messages", search: { workspaceId: organizationId } })
+              }
+            />
+          }
+          leftNotice={
+            <LeftChannelNotice
+              pending={join.isPending}
+              error={join.error}
+              onJoin={() => join.mutate(conversation.id)}
+            />
+          }
+          composer={<ConversationComposer conversation={conversation} />}
+          thread={
+            <ConversationAside
+              conversation={conversation}
+              messageId={messageId}
+              turnId={turnId}
+              target={target}
+              timeline={timeline}
+              onTranscriptClose={() => dismiss({ turnId: undefined })}
+              onThreadClose={() => dismiss({ messageId: undefined, turnId: undefined })}
+            />
+          }
         />
-      )}
+        {removingMember && (
+          <RemoveMemberDialog
+            conversationId={conversation.id}
+            member={removingMember}
+            publicChannel={conversation.kind === "channel" && !conversation.private}
+            onClose={() => setRemovingMember(null)}
+          />
+        )}
+      </AgentWorkMessages>
     </ConversationAgentWork>
   );
 }

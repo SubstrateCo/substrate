@@ -38,6 +38,7 @@ import { interactionLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionRecordOptions } from "@/queries/context/interactions";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { Trash2 } from "lucide-react";
 
 export function InteractionDetail({
@@ -50,6 +51,7 @@ export function InteractionDetail({
   const { organizationId } = useWorkspaceScope();
   const sheet = usePageSheet();
   const query = useQuery(interactionRecordOptions(organizationId, entityId));
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId, false);
   const state = resourceState(query);
   const data = state.data;
   const apps = useOrganizationApps();
@@ -72,7 +74,7 @@ export function InteractionDetail({
         </PageSheetBody>
       </InteractionFrame>
     );
-  if (!data)
+  if (!data || sectionsPending)
     return (
       <InteractionFrame>
         <RecordDetailLoading label="interaction" />

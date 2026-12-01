@@ -57,7 +57,8 @@ export function responsibleColumns(activity: typeof entityActivity) {
   };
 }
 
-const responsibleAgent = z.object({
+/** The agent that `responsibleColumns` names, when the record now has one. */
+export const responsibleAgent = z.object({
   actorId: z.string(),
   userAgentId: z.string(),
   ownerUserId: z.string(),
@@ -103,7 +104,8 @@ export async function admitResponsibleChanges(
       },
     ];
   });
-  if (!triggers.length) return;
-  const { hints } = await admit(ctx.db, triggers);
+  if (!triggers.length) return [];
+  const { items, hints } = await admit(ctx.db, triggers);
   for (const hint of hints) ctx.effects.hint(hint);
+  return items;
 }

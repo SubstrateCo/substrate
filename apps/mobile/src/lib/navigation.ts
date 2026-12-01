@@ -14,6 +14,8 @@ const recordScreens = {
   table_row: null,
   calendar_event: null,
   interface: null,
+  file: null,
+  file_folder: null,
 } as const satisfies Record<ContextTargetType, string | null>;
 
 type RecordKind = NonNullable<(typeof recordScreens)[ContextTargetType]>;

@@ -17,6 +17,7 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { RecordSection } from "@/components/layout/record-section";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { SettingsNote } from "@/components/layout/settings-section";
@@ -99,7 +100,12 @@ export function RecordAttachments({
   const label = recordTypes[entityType].label;
   const noun = label.toLowerCase();
   const heading = useRef<HTMLSpanElement>(null);
-  const query = useQuery({ ...recordAttachmentsOptions(target), enabled: visible });
+  const query = useQuery({
+    ...recordAttachmentsOptions(target),
+    enabled: visible,
+    // Record containers settle the first attempt before mounting this section.
+    retryOnMount: false,
+  });
   const uploads = useAttachmentUploads(query.data?.length ?? 0);
   const [removing, setRemoving] = useState<{ id: string; filename: string } | null>(null);
   const { add, remove } = useRecordAttachmentMutations(target);
@@ -125,7 +131,12 @@ export function RecordAttachments({
           </span>
         }
         actions={
-          canEdit && <AttachFilesButton iconOnly disabled={!canPick} onFiles={uploads.add} />
+          canEdit && (
+            <>
+              <AttachSavedFile recordId={entityId} disabled={!canPick} />
+              <AttachFilesButton iconOnly disabled={!canPick} onFiles={uploads.add} />
+            </>
+          )
         }
       >
         <ListBody

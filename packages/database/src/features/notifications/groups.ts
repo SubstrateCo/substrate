@@ -46,6 +46,13 @@ function eligible(db: DatabaseExecutor, ctx: RepositoryContext, scope: SessionId
       )`;
 }
 
+export function notificationAttentionKeys(ctx: RepositoryContext, scope: SessionIdentity) {
+  return sql`
+    SELECT attention_key AS key FROM (${eligible(ctx.db, ctx, scope)}) eligible
+    WHERE read_at IS NULL
+  `;
+}
+
 // Preserve PostgreSQL microseconds, including when several events share a millisecond.
 const positionText = sql`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const encode = (row: { id: string; at: string }) => JSON.stringify({ at: row.at, id: row.id });
@@ -72,10 +79,7 @@ export function createNotificationGroups(
   const { db } = ctx;
   return {
     async attentionKeys() {
-      const rows = await db.execute<{ key: string }>(sql`
-        SELECT attention_key AS key FROM (${eligible(db, ctx, scope)}) eligible
-        WHERE read_at IS NULL
-      `);
+      const rows = await db.execute<{ key: string }>(notificationAttentionKeys(ctx, scope));
       return rows.map((row) => row.key);
     },
     async groups({ after, limit, filter, kinds }: Page & NotificationGroupFilters) {

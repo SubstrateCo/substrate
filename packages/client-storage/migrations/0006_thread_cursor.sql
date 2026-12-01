@@ -1,0 +1,1 @@
+ALTER TABLE `native_sessions` ADD `thread_cursor` text;

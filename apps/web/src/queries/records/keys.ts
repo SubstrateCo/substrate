@@ -35,6 +35,9 @@ export function recordListKey(
       ];
     case "interface":
       return [...queryKeys.interfaces(organizationId), "list"];
+    case "file":
+    case "file_folder":
+      return [...queryKeys.fileLibrary(organizationId), "list"];
     case "calendar":
     case "calendar_event":
       return queryKeys.calendar(organizationId);
@@ -73,6 +76,9 @@ function recordDetailKey(
       return [...queryKeys.tables(organizationId), "row", entityId];
     case "interface":
       return [...queryKeys.interfaces(organizationId), "interface", entityId];
+    case "file":
+    case "file_folder":
+      return [...queryKeys.fileLibrary(organizationId), "record", entityId];
     case "calendar":
       return queryKeys.calendarSettings(organizationId);
     case "actor":

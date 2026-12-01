@@ -19,7 +19,16 @@ test("week columns stay aligned with the headings while scrolling and resizing",
   const enabled = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "calendar"],
+      enabledApps: [
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "files",
+        "tasks",
+        "crm",
+        "calendar",
+      ],
     },
   });
   expect(enabled.ok()).toBe(true);

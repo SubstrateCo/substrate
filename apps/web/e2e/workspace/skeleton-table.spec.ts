@@ -85,7 +85,9 @@ test("invitation table restores sorting after initial loading", async ({ account
     const table = user.page.getByRole("table", { name: "Invitations" });
     await expect(table).toBeVisible();
     await expectSkeletonCells(table);
-    await expect(table.getByRole("columnheader").getByRole("button")).toHaveCount(0);
+    const sortButtons = table.getByRole("columnheader").getByRole("button");
+    await expect(sortButtons).not.toHaveCount(0);
+    for (const button of await sortButtons.all()) await expect(button).toBeDisabled();
   } finally {
     await held.close();
   }

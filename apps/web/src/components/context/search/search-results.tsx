@@ -48,7 +48,7 @@ export function SearchResults({
   );
   if (loading && results.length === 0 && !error) {
     return (
-      <CommandList label="Search results" className="max-h-96 min-h-0">
+      <CommandList label="Search results" className="max-h-none min-h-0 flex-1">
         {people}
         <CommandGroup heading={heading}>
           <SearchResultLoading browsing={browsing} />
@@ -60,7 +60,7 @@ export function SearchResults({
     let notice = <NoSearchResults query={trimmed} browsing={browsing} filtered={filtered} />;
     if (error) notice = errorState;
     return (
-      <CommandList label="Search results" className="max-h-96 min-h-0">
+      <CommandList label="Search results" className="max-h-none min-h-0 flex-1">
         {people}
         {(!people || error) && (
           <div className="flex h-36 flex-col justify-center px-3">{notice}</div>
@@ -69,7 +69,7 @@ export function SearchResults({
     );
   }
   return (
-    <CommandList label="Search results" className="max-h-96 min-h-0">
+    <CommandList label="Search results" className="max-h-none min-h-0 flex-1">
       {error && <div className="px-3">{errorState}</div>}
       {people}
       <CommandGroup heading={heading}>

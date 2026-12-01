@@ -21,10 +21,13 @@ const fallbacks: Record<AgentWorkSessionView["kind"], string> = {
   thread: "Thread discussion",
   routine: "Scheduled work",
   helper: "Helper task",
+  subscription: "Subscribed record events",
+  memory: "Memory review",
 };
 
 export function workSubject(text: string | null | undefined, session?: AgentWorkSessionView) {
   if (session && !session.placeVisible) return hiddenConversation;
+  if (session?.kind === "memory") return fallbacks.memory;
   const preview =
     text &&
     plainReferenceText(text)

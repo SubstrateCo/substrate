@@ -18,7 +18,10 @@ export function PendingButton({
   let content: ReactNode = children;
   if (pending && leadingIcon)
     content = [
-      <Spinner key="spinner" aria-hidden="true" role="presentation" data-icon="inline-start" />,
+      <span key="pending-icon" className="relative inline-flex shrink-0">
+        {hide(first, 0)}
+        <Spinner aria-hidden="true" role="presentation" className="absolute inset-0 size-full" />
+      </span>,
       ...rest,
     ];
   else if (overlay)

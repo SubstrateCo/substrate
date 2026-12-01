@@ -90,7 +90,16 @@ test("source calendar and editable people interaction counts filter real records
   const response = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
-      enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "calendar"],
+      enabledApps: [
+        "messages",
+        "contacts",
+        "interactions",
+        "agents",
+        "files",
+        "tasks",
+        "crm",
+        "calendar",
+      ],
     },
   });
   expect(response.ok()).toBe(true);

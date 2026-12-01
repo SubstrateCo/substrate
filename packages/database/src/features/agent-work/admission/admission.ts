@@ -1,10 +1,14 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
   parseSessionKey,
+  liveTurnStatuses,
   sessionKeys,
+  subscriptionTiming,
   wakeDedupeKeys,
   type InboxSource,
   type InboxSourceRef,
+  type SubscriptionScope,
+  type SubscriptionStatus,
   type TurnStatus,
 } from "@substrate/contracts/agent-work";
 import type { AgentTriggerKind } from "@substrate/contracts/agents";
@@ -16,12 +20,21 @@ import { recordTypes, type EntityType, type RecordType } from "@substrate/contra
 import type { DatabaseExecutor } from "../../../core/executor";
 import { messageReferences } from "../../../core/text/references";
 import { homeDeviceOf } from "../home";
-import { enqueue, setItemStatus, type ItemRow } from "../items";
+import {
+  enqueue,
+  openStatuses,
+  setItemStatus,
+  subscriptionEventIds,
+  type ItemRow,
+  type SubscriptionBatch,
+} from "../items";
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../sessions";
+import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 const passiveWindowMs = 10 * 60_000;
 const passiveBatchBudget = 20;
@@ -83,6 +96,16 @@ export type HostTrigger = {
   | { source: "recovery"; turn: { id: string; attempt: number } }
 );
 
+/** A wake the agent set for itself in a live turn. It runs in that turn's session at `at`. */
+type WakeTrigger = {
+  type: "wake";
+  session: ExistingSession;
+  requestId: string;
+  setInTurnId: string;
+  note: string;
+  at: Date;
+};
+
 /**
  * A change that made an actor responsible for a record, such as an assignment. The activity event
  * names the change; changedBy is who made it.
@@ -97,13 +120,48 @@ export type RecordTrigger = {
   responsible: AdmissionAgent;
 };
 
+/** Record events or discussion messages that matched one of the agent's subscriptions. */
+export type SubscriptionTrigger = {
+  type: "subscription";
+  subscription: AgentRef & {
+    id: string;
+    scope: SubscriptionScope;
+    status: SubscriptionStatus;
+    destination: TurnPlace;
+    lastFiredAt: Date | null;
+  };
+  activityIds: string[];
+  messageIds: string[];
+};
+
+/** A setup or weekly review of the agent's subscriptions, in the owner's DM with the agent. */
+export type ReviewTrigger = {
+  type: "review";
+  agent: AgentRef;
+  reason: "setup" | "weekly";
+  period: string;
+  place: TurnPlace;
+  body: string;
+};
+
 export type AdmissionTrigger =
+  | ReflectTrigger
   | MessageTrigger
   | RequestTrigger
   | RoutineTrigger
   | HelperTrigger
   | HostTrigger
-  | RecordTrigger;
+  | RecordTrigger
+  | WakeTrigger
+  | SubscriptionTrigger
+  | ReviewTrigger;
+
+type ReflectTrigger = {
+  type: "reflect";
+  agent: AgentRef;
+  deviceId: string;
+  through: string;
+};
 
 export type AdmissionAgent = {
   actorId: string;
@@ -130,11 +188,19 @@ export type MessageFacts = {
 };
 
 export type AdmissionInput =
+  | {
+      type: "reflect";
+      trigger: ReflectTrigger;
+      facts: { homeDeviceId: string | null; pending: boolean; covered: boolean; previous: number };
+    }
   | { type: "message"; trigger: MessageTrigger; facts: MessageFacts }
   | { type: "request"; trigger: RequestTrigger; facts: { place: TurnPlace | null } }
   | { type: "routine"; trigger: RoutineTrigger }
   | { type: "helper"; trigger: HelperTrigger }
   | { type: "host"; trigger: HostTrigger; facts: { homeDeviceId: string | null } }
+  | { type: "wake"; trigger: WakeTrigger }
+  | { type: "review"; trigger: ReviewTrigger }
+  | { type: "subscription"; trigger: SubscriptionTrigger }
   | {
       type: "record";
       trigger: RecordTrigger;
@@ -149,7 +215,8 @@ type AdmissionDenial =
   | "not_owner"
   | "not_triggered"
   | "invalid_session"
-  | "not_homed";
+  | "not_homed"
+  | "not_active";
 
 export type AdmissionDecision =
   | { type: "deny"; reason: AdmissionDenial }
@@ -160,6 +227,10 @@ export type AdmissionDecision =
       session: EnsureSessionInput;
       dedupeKey: string;
       body: string | null;
+      /** When the item becomes claimable. Left out: now. */
+      availableAt?: Date;
+      /** Matched events join the session's pending item; no turn starts before earliestStart. */
+      batch?: SubscriptionBatch;
     };
 
 function messageKind(trigger: MessageTrigger, facts: MessageFacts) {
@@ -297,6 +368,39 @@ function decideRequest(trigger: RequestTrigger, place: TurnPlace | null): Admiss
 }
 
 /**
+ * Matched events wake the agent in the subscription's own session. The item names events by ID
+ * only; the server builds its text on delivery, from what the owner can read then.
+ */
+function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
+  const { subscription } = trigger;
+  if (subscription.status !== "active") return { type: "deny", reason: "not_active" };
+  const first = trigger.activityIds[0] ?? trigger.messageIds[0];
+  if (!first) return { type: "deny", reason: "not_triggered" };
+  const listed = subscriptionEventIds(
+    { activityIds: [], messageIds: [], more: 0 },
+    { activityIds: trigger.activityIds, messageIds: trigger.messageIds },
+  );
+  const interval = subscriptionTiming.minIntervalMs[subscription.scope];
+  return {
+    type: "admit",
+    source: "subscription_event",
+    sourceRef: { source: "subscription_event", subscriptionId: subscription.id, ...listed },
+    session: {
+      key: sessionKeys.subscription(subscription.id),
+      kind: "subscription",
+      destination: subscription.destination,
+    },
+    dedupeKey: wakeDedupeKeys.subscriptionEvent(subscription.id, first),
+    body: null,
+    batch: {
+      earliestStart: subscription.lastFiredAt
+        ? new Date(subscription.lastFiredAt.getTime() + interval)
+        : null,
+    },
+  };
+}
+
+/**
  * The input that finds an existing session. It repeats the helper parent: the insert that finds
  * the session checks its constraints before it sees the conflict.
  */
@@ -311,12 +415,48 @@ function existingSession(session: ExistingSession): EnsureSessionInput | null {
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
   switch (input.type) {
+    case "reflect": {
+      const { trigger, facts } = input;
+      if (facts.homeDeviceId !== trigger.deviceId) return { type: "deny", reason: "not_homed" };
+      if (facts.pending || facts.covered) return { type: "deny", reason: "not_active" };
+      const workspace = createHash("sha256").update(trigger.agent.organizationId).digest("hex");
+      const key = wakeDedupeKeys.reflect(`${workspace}:${trigger.through}`);
+      return {
+        type: "admit",
+        source: "reflect",
+        sourceRef: { source: "reflect", through: trigger.through },
+        session: { key: sessionKeys.memory(trigger.agent.userAgentId), kind: "memory" },
+        dedupeKey: facts.previous === 0 ? key : `${key}:retry:${facts.previous}`,
+        body: null,
+      };
+    }
     case "message":
       return decideMessage(input.trigger, input.facts);
     case "request":
       return decideRequest(input.trigger, input.facts.place);
     case "record":
       return decideRecord(input.trigger, input.facts);
+    case "subscription":
+      return decideSubscription(input.trigger);
+    case "review": {
+      const { trigger } = input;
+      return {
+        type: "admit",
+        source: "subscription_review",
+        sourceRef: {
+          source: "subscription_review",
+          reason: trigger.reason,
+          period: trigger.period,
+        },
+        session: {
+          key: sessionKeys.dm(trigger.place.conversationId),
+          kind: "dm",
+          origin: trigger.place,
+        },
+        dedupeKey: wakeDedupeKeys.subscriptionReview(trigger.place.conversationId, trigger.period),
+        body: trigger.body,
+      };
+    }
     case "routine": {
       const { routine, scheduledAt } = input.trigger;
       return {
@@ -350,12 +490,27 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
         body: trigger.body,
       };
     }
+    case "wake": {
+      const { trigger } = input;
+      const session = existingSession(trigger.session);
+      if (!session || session.kind === "helper" || session.kind === "memory")
+        return { type: "deny", reason: "invalid_session" };
+      return {
+        type: "admit",
+        source: "self_wake",
+        sourceRef: { source: "self_wake", setInTurnId: trigger.setInTurnId },
+        session,
+        dedupeKey: wakeDedupeKeys.selfWake(trigger.requestId),
+        body: trigger.note,
+        availableAt: trigger.at,
+      };
+    }
     case "host": {
       const { trigger, facts } = input;
       if (trigger.deviceId !== null && facts.homeDeviceId !== trigger.deviceId)
         return { type: "deny", reason: "not_homed" };
       const session = existingSession(trigger.session);
-      if (!session) return { type: "deny", reason: "invalid_session" };
+      if (!session || session.kind === "memory") return { type: "deny", reason: "invalid_session" };
       return trigger.source === "epoch"
         ? {
             type: "admit",
@@ -395,6 +550,47 @@ async function inputsFor(
   trigger: AdmissionTrigger,
 ): Promise<{ agent: AgentRef; input: AdmissionInput }[]> {
   switch (trigger.type) {
+    case "reflect": {
+      const homeDeviceId = await homeDeviceOf(db, trigger.agent.userAgentId);
+      const previous = await db
+        .select({ item: agentWorkItems, turnStatus: agentTurns.status })
+        .from(agentWorkItems)
+        .leftJoin(agentTurns, eq(agentTurns.id, agentWorkItems.turnId))
+        .where(
+          and(
+            eq(agentWorkItems.organizationId, trigger.agent.organizationId),
+            eq(agentWorkItems.userAgentId, trigger.agent.userAgentId),
+            eq(agentWorkItems.source, "reflect"),
+          ),
+        );
+      return [
+        {
+          agent: trigger.agent,
+          input: {
+            type: "reflect",
+            trigger,
+            facts: {
+              homeDeviceId,
+              pending: previous.some(
+                ({ item, turnStatus }) =>
+                  openStatuses.includes(item.status) ||
+                  (turnStatus !== null && liveTurnStatuses.includes(turnStatus)),
+              ),
+              covered: previous.some(
+                ({ item, turnStatus }) =>
+                  item.sourceRef.source === "reflect" &&
+                  item.sourceRef.through === trigger.through &&
+                  turnStatus === "completed",
+              ),
+              previous: previous.filter(
+                ({ item }) =>
+                  item.sourceRef.source === "reflect" && item.sourceRef.through === trigger.through,
+              ).length,
+            },
+          },
+        },
+      ];
+    }
     case "message":
       return (await messageInputs(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),
@@ -411,6 +607,12 @@ async function inputsFor(
       return [{ agent: trigger.agent, input: { type: "routine", trigger } }];
     case "helper":
       return [{ agent: agentOf(trigger.session), input: { type: "helper", trigger } }];
+    case "wake":
+      return [{ agent: agentOf(trigger.session), input: { type: "wake", trigger } }];
+    case "review":
+      return [{ agent: trigger.agent, input: { type: "review", trigger } }];
+    case "subscription":
+      return [{ agent: agentOf(trigger.subscription), input: { type: "subscription", trigger } }];
     case "record":
       return (await recordInputs(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),
@@ -467,6 +669,8 @@ export async function admit(
           sourceRef: decision.sourceRef,
           dedupeKey: decision.dedupeKey,
           body: decision.body,
+          availableAt: decision.availableAt,
+          batch: decision.batch,
         },
         now,
       );

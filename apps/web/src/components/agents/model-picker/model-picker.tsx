@@ -27,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel, harnessOptions, visibleHarnessOptions } from "@/lib/agents/harness-meta";
 import { type ModelCatalogState, modelCatalogState } from "@/lib/agents/model-catalog-state";
+import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/pinned-catalogs";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
 import { harnessModelsQueryOptions } from "@/queries/agents/models";
@@ -130,22 +131,46 @@ function useModelCatalogs({
     enabled: available,
   });
   const options = visibleHarnessOptions(status.data, harness);
+  const visible = (value: HarnessKind) => options.some((option) => option.value === value);
   const includesHarness = (value: HarnessKind) =>
-    options.some((option) => option.value === value) && (searching || value === browseHarness);
+    visible(value) && (searching || value === browseHarness);
+  // Load the catalogs before the picker opens, so tabs and search show cached models at once.
+  // Until status lists the installed harnesses, load only the one in view.
+  const prefetch = (value: HarnessKind) =>
+    visible(value) && (!!status.data || value === harness || (open && includesHarness(value)));
   const catalogs = useQueries({
     queries: harnessOptions.map((option) => ({
       ...harnessModelsQueryOptions(userId, organizationId, option.value, agentId),
-      enabled: open && available && includesHarness(option.value),
+      enabled: available && prefetch(option.value),
     })),
   });
-  const choices: Choice[] = harnessOptions.flatMap((option, index) =>
-    (catalogs[index]?.data?.models ?? []).map((item) => ({ ...item, harness: option.value })),
+  // While open, show the catalogs as they first appeared. Only "Refresh models" replaces them.
+  const [pinnedState, setPinned] = useState<PinnedCatalogs>({});
+  const pinned = pinCatalogs(
+    pinnedState,
+    harnessOptions.map((option, index) => ({
+      harness: option.value,
+      catalog: catalogs[index]?.data,
+    })),
+    open,
   );
-  const selected = catalogs[harnessOptions.findIndex((option) => option.value === browseHarness)];
+  if (pinned !== pinnedState) setPinned(pinned);
+  const shown = harnessOptions.map(
+    (option, index) => pinned[option.value] ?? catalogs[index]?.data,
+  );
+  // A manual refresh owns the spinner and its errors; background refetches stay silent.
+  const [manual, setManual] = useState<{ at: number; pending: boolean }>();
+  const choices: Choice[] = harnessOptions.flatMap((option, index) =>
+    (shown[index]?.models ?? []).map((item) => ({ ...item, harness: option.value })),
+  );
+  const selectedIndex = harnessOptions.findIndex((option) => option.value === browseHarness);
+  const selected = catalogs[selectedIndex];
+  const selectedCatalog = shown[selectedIndex];
   const groups = harnessOptions.filter(
     (option, index) =>
-      (catalogs[index]?.data?.status ?? "ready") === "ready" && includesHarness(option.value),
+      (shown[index]?.status ?? "ready") === "ready" && includesHarness(option.value),
   );
+  const showError = !selectedCatalog || (!!manual && selected.errorUpdatedAt >= manual.at);
   return {
     available,
     options,
@@ -153,14 +178,20 @@ function useModelCatalogs({
     groups,
     state: modelCatalogState({
       desktop: available,
-      catalog: selected.data,
+      catalog: selectedCatalog,
       loading: selected.isPending && selected.fetchStatus === "fetching",
-      error: selected.error,
+      error: showError ? selected.error : null,
     }),
-    refreshing: catalogs.some((catalog) => catalog.isFetching),
+    refreshing: !!manual?.pending,
     refresh: () => {
-      catalogs.forEach((catalog, index) => {
-        if (includesHarness(harnessOptions[index]!.value)) void catalog.refetch();
+      const at = Date.now();
+      setManual({ at, pending: true });
+      const refetches = catalogs.flatMap((catalog, index) =>
+        includesHarness(harnessOptions[index]!.value) ? [catalog.refetch()] : [],
+      );
+      void Promise.all(refetches).then(() => {
+        setPinned({});
+        setManual((current) => (current?.at === at ? { at, pending: false } : current));
       });
     },
   };
@@ -222,6 +253,7 @@ function ModelList({
   model,
   browseHarness,
   customAllowed,
+  memory = false,
   onSelect,
 }: {
   groups: { value: HarnessKind; label: string }[];
@@ -231,6 +263,7 @@ function ModelList({
   model?: string;
   browseHarness: HarnessKind;
   customAllowed: boolean;
+  memory?: boolean;
   onSelect: (harness: HarnessKind, id: string) => void;
 }) {
   return (
@@ -243,10 +276,10 @@ function ModelList({
         const models = choices.filter((choice) => choice.harness === option.value);
         return (
           <CommandGroup key={option.value} heading={query ? option.label : undefined}>
-            {!query && !models.some((choice) => choice.id === "default") && (
+            {!query && (memory || !models.some((choice) => choice.id === "default")) && (
               <CommandItem
-                aria-label={defaultModelLabel}
-                value={`${option.value}/default`}
+                aria-label={memory ? "Same as the agent's model" : defaultModelLabel}
+                value={`${option.value}/${memory ? "same" : "default"}`}
                 onSelect={() => onSelect(option.value, "")}
               >
                 <Check
@@ -254,12 +287,14 @@ function ModelList({
                   className={`size-3.5 ${harness === option.value && !model ? "text-primary" : "invisible"}`}
                 />
                 <span className="grid min-w-0 gap-0.5">
-                  <span>{defaultModelLabel}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {nativeDefault
-                      ? `Currently ${nativeDefault.name}`
-                      : `${option.label} picks its own default`}
-                  </span>
+                  <span>{memory ? "Same as the agent's model" : defaultModelLabel}</span>
+                  {!memory && (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {nativeDefault
+                        ? `Currently ${nativeDefault.name}`
+                        : `${option.label} picks its own default`}
+                    </span>
+                  )}
                 </span>
               </CommandItem>
             )}
@@ -271,7 +306,7 @@ function ModelList({
                 query={query}
                 checked={
                   harness === choice.harness &&
-                  (model === choice.id || (!model && choice.id === "default"))
+                  (model === choice.id || (!memory && !model && choice.id === "default"))
                 }
                 onSelect={() => onSelect(choice.harness, choice.id)}
               />
@@ -318,12 +353,14 @@ export function ModelPicker({
   disabled,
   onChange,
   onSignIn,
+  memory = false,
 }: {
   id?: string;
   agentId?: string;
   harness: HarnessKind;
   model?: string;
   disabled: boolean;
+  memory?: boolean;
   onChange: (harness: HarnessKind, model: string | undefined) => void;
   onSignIn?: StartSignIn;
 }) {
@@ -344,9 +381,10 @@ export function ModelPicker({
   });
   const { available, options, groups, state, refreshing, refresh } = catalogs;
   const { choices, saved } = withSavedModel(catalogs.choices, harness, model);
-  const modelName = saved?.name ?? defaultModelLabel;
+  const modelName = saved?.name ?? (memory ? "Same as the agent's model" : defaultModelLabel);
   const label = harnessLabel(harness);
   const selectedLabel = harnessLabel(browseHarness);
+  const defaultChoice = memory ? "same" : "default";
   function select(nextHarness: HarnessKind, id: string) {
     onChange(nextHarness, id || undefined);
     setOpen(false);
@@ -373,7 +411,7 @@ export function ModelPicker({
           variant="outline"
           size="selection"
           disabled={disabled}
-          aria-label={`Model: ${modelName}, ${label}`}
+          aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
           className="w-full justify-start text-left"
         >
           <HarnessIcon harness={harness} />
@@ -392,14 +430,16 @@ export function ModelPicker({
         className="max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) sm:w-(--radix-popover-trigger-width) sm:min-w-88"
         aria-label="Choose a model"
       >
-        <div className="border-b p-2">
-          <SegmentedControl
-            aria-label="Runtime"
-            value={browseHarness}
-            options={options}
-            onValueChange={chooseHarness}
-          />
-        </div>
+        {!memory && (
+          <div className="border-b p-2">
+            <SegmentedControl
+              aria-label="Runtime"
+              value={browseHarness}
+              options={options}
+              onValueChange={chooseHarness}
+            />
+          </div>
+        )}
         <PickerBody
           state={state}
           label={selectedLabel}
@@ -414,7 +454,7 @@ export function ModelPicker({
           <Command
             key={`${open}/${browseHarness}`}
             className="min-h-0 flex-1"
-            defaultValue={`${browseHarness}/${browseHarness === harness && model ? model : "default"}`}
+            defaultValue={`${browseHarness}/${browseHarness === harness && model ? model : defaultChoice}`}
           >
             <div className="p-2">
               <CommandInput
@@ -425,8 +465,9 @@ export function ModelPicker({
               />
             </div>
             <ModelList
-              groups={groups}
-              choices={choices}
+              groups={memory ? groups.filter((group) => group.value === harness) : groups}
+              choices={memory ? choices.filter((choice) => choice.harness === harness) : choices}
+              memory={memory}
               query={query}
               harness={harness}
               model={model}

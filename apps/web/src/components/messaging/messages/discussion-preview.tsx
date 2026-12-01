@@ -5,7 +5,7 @@ import { useRecordReferences } from "@/components/context/references/use-record-
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
@@ -13,7 +13,6 @@ import { messageAuthor, messageAuthorName } from "@/components/messaging/message
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
-import { Skeleton } from "@/components/ui/skeleton";
 import { listPhase } from "@/lib/resource-state";
 
 const previewLimit = 5;
@@ -36,24 +35,7 @@ export function DiscussionPreview({
     <RecordSection aria-label="Discussion" title="Discussion" count={latest.length || undefined}>
       <ListBody
         phase={listPhase({ items: latest, loading, error })}
-        loading={
-          <div role="status" aria-label="Loading discussion">
-            <ol aria-hidden="true" className="space-y-4">
-              {[0, 1].map((index) => (
-                <DiscussionRow
-                  key={index}
-                  avatar={
-                    <div className="mt-0.5 size-6 shrink-0 overflow-hidden rounded-full">
-                      <Skeleton className="size-full" />
-                    </div>
-                  }
-                  byline={<SkeletonText width="6rem" />}
-                  body={<SkeletonText width="12rem" />}
-                />
-              ))}
-            </ol>
-          </div>
-        }
+        loading={<LoadingState label="Loading discussion" variant="inline" />}
         error={<ErrorState variant="compact" title="Couldn’t load discussion" onRetry={onRetry} />}
         empty={<ContentNotice variant="inline" title="No messages yet" />}
         stale={<StaleNotice title="Couldn’t load discussion" onRetry={onRetry} />}

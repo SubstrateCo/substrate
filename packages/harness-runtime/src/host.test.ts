@@ -148,6 +148,42 @@ const open = {
   prefix: "# Managed policy\n",
   mcpServers: [],
 };
+
+test("keeper folders isolate instructions, tools and model choice", async () => {
+  const f = await host();
+  try {
+    for (const memoryModel of ["small-model", undefined]) {
+      await f.host.configure({
+        organizationId: "org-a",
+        agents: [
+          agent({
+            model: "main-model",
+            memoryModel,
+            tools: { ...tools, keeper: ["read_file"] },
+          }),
+        ],
+      });
+      await f.host.execute({
+        ...open,
+        sessionId: `keeper-${memoryModel ?? "default"}`,
+        folder: { keeper: true },
+        prefix: "",
+      });
+      expect(f.native.state.context?.directory).toBe(
+        join(await realpath(root), "orgs", "org-a", "_memory", agentId),
+      );
+      expect(f.native.state.context?.model).toBe(memoryModel ?? "main-model");
+      expect(f.native.state.context?.lease?.endpoint?.tools).toEqual(["read_file"]);
+      const instructions = await readFile(
+        join(f.native.state.context!.directory, "AGENTS.md"),
+        "utf8",
+      );
+      expect(instructions).not.toContain("Work locally");
+    }
+  } finally {
+    await f.host.dispose();
+  }
+});
 const turn = {
   type: "turn" as const,
   organizationId: "org-a",

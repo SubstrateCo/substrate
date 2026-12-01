@@ -6,7 +6,7 @@ import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
 
 type AgentWork = WorkspaceScope["repositories"]["agentWork"];
-type Body = Record<string, string | number | boolean | null | Record<string, boolean>>;
+type Body = Record<string, string | number | boolean | null | Record<string, string | boolean>>;
 
 const id = crypto.randomUUID();
 const committed = <T>(result: T) => ({ result, hints: [] });
@@ -46,6 +46,7 @@ test("each turn and item command reaches its own repository command with the pat
     "/items/:id/send-now": "sendNow",
     "/items/:id/resend": "resendItem",
     "/items/:id/discard": "discardItem",
+    "/items/:id/cancel-wake": "cancelWake",
     "/conversations/:id/new-topic": "newTopic",
   } as const;
   // SAFETY: the routes pass each command's result through unchanged.
@@ -106,6 +107,80 @@ test("routines are created, changed, approved and deleted for the caller's works
   const removed = await routed.request(`/routines/${id}?organizationId=org`, { method: "DELETE" });
   expect(removed.status).toBe(200);
   expect(deleteRoutine).toHaveBeenCalledWith(id);
+});
+
+test("subscriptions are listed, created, changed, reviewed and deleted for the caller's workspace", async () => {
+  // SAFETY: the routes pass each subscription result through unchanged.
+  const subscription = committed({ id }) as never;
+  // SAFETY: the route passes the list through unchanged.
+  const listSubscriptions = mock(async () => [] as never);
+  const createSubscription = mock(async () => subscription);
+  const updateSubscription = mock(async () => subscription);
+  const deleteSubscription = mock(async () => committed(null));
+  const requestSubscriptionReview = mock(async () => committed({ itemId: id }));
+  const routed = app({
+    listSubscriptions,
+    createSubscription,
+    updateSubscription,
+    deleteSubscription,
+    requestSubscriptionReview,
+  });
+  const userAgentId = crypto.randomUUID();
+  const listed = await routed.request(
+    `/subscriptions?organizationId=org&userAgentId=${userAgentId}`,
+  );
+  expect(listed.status).toBe(200);
+  expect(listSubscriptions).toHaveBeenCalledWith(userAgentId);
+  const fields = { scope: "record", recordId: id, instructions: "Tell me when it moves." };
+  const created = await routed.request(
+    "/subscriptions",
+    post({ organizationId: "org", userAgentId, ...fields }),
+  );
+  expect(created.status).toBe(200);
+  expect(await created.json()).toEqual({ success: true, data: { id } });
+  expect(createSubscription).toHaveBeenCalledWith({ userAgentId, ...fields });
+  const patch = await routed.request(`/subscriptions/${id}`, {
+    ...post({ organizationId: "org", changes: { level: "act", paused: true } }),
+    method: "PATCH",
+  });
+  expect(patch.status).toBe(200);
+  expect(updateSubscription).toHaveBeenCalledWith(id, { level: "act", paused: true });
+  const review = await routed.request(
+    "/subscriptions/review",
+    post({ organizationId: "org", userAgentId }),
+  );
+  expect(await review.json()).toEqual({ success: true, data: { itemId: id } });
+  expect(requestSubscriptionReview).toHaveBeenCalledWith(userAgentId);
+  const removed = await routed.request(`/subscriptions/${id}?organizationId=org`, {
+    method: "DELETE",
+  });
+  expect(removed.status).toBe(200);
+  expect(deleteSubscription).toHaveBeenCalledWith(id);
+});
+
+test("a subscription without its record or with an empty change is rejected before the repository", async () => {
+  // SAFETY: validation rejects each request, so these results are never read.
+  const rejected = committed({ id }) as never;
+  const createSubscription = mock(async () => rejected);
+  const updateSubscription = mock(async () => rejected);
+  const routed = app({ createSubscription, updateSubscription });
+  const created = await routed.request(
+    "/subscriptions",
+    post({
+      organizationId: "org",
+      userAgentId: id,
+      scope: "record",
+      instructions: "Tell me when it moves.",
+    }),
+  );
+  expect(created.status).toBe(400);
+  const patch = await routed.request(`/subscriptions/${id}`, {
+    ...post({ organizationId: "org", changes: {} }),
+    method: "PATCH",
+  });
+  expect(patch.status).toBe(400);
+  expect(createSubscription).not.toHaveBeenCalled();
+  expect(updateSubscription).not.toHaveBeenCalled();
 });
 
 test("activity passes its page cursor", async () => {

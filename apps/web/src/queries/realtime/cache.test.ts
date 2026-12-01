@@ -65,6 +65,59 @@ test("a preference hint refreshes every notification setting of this user only",
   }
 });
 
+test("spaced reaction hints refresh reactions without attention reads, while message and read hints refresh attention", async () => {
+  const client = new QueryClient();
+  let count = 0;
+  const reads = { attention: 0, reactions: 0 };
+  const attentionRead = async () => {
+    reads.attention++;
+    return { count };
+  };
+  const reactionRead = async () => {
+    reads.reactions++;
+    return { count };
+  };
+  const attention = new QueryObserver(client, {
+    queryKey: queryKeys.attention("user"),
+    initialData: { count: 0 },
+    staleTime: Infinity,
+    queryFn: () => attentionRead(),
+  });
+  const reactions = new QueryObserver(client, {
+    queryKey: queryKeys.messageReactions("org", "conversation", "reply"),
+    initialData: { count: 0 },
+    staleTime: Infinity,
+    queryFn: () => reactionRead(),
+  });
+  const unsubscribes = [attention, reactions].map((observer) => observer.subscribe(() => {}));
+  const cache = testRealtimeCache(client, { batchMs: 5 });
+  try {
+    for (count = 1; count <= 3; count++) {
+      await cache.receive({
+        ...change("messaging"),
+        conversationId: "conversation",
+        scope: "reactions",
+        messageId: "reply",
+        threadId: "root",
+      });
+      await advanceTimersAsync(25);
+      expect(reactions.getCurrentResult().data).toEqual({ count });
+      expect(reads).toEqual({ attention: 0, reactions: count });
+    }
+    for (const scope of ["messages", "read"] as const) {
+      count++;
+      await cache.receive({ ...change("messaging"), conversationId: "conversation", scope });
+      await advanceTimersAsync(25);
+      expect(attention.getCurrentResult().data).toEqual({ count });
+    }
+    expect(reads.attention).toBe(2);
+  } finally {
+    cache.dispose();
+    unsubscribes.forEach((unsubscribe) => unsubscribe());
+    client.clear();
+  }
+});
+
 test("a task hint during an in-flight read stays stale when its panel becomes hidden", async () => {
   const client = new QueryClient();
   const key = queryKeys.recordAttachments("org", "task");
@@ -283,7 +336,7 @@ function matchedKeys(event: Extract<RealtimeEvent, { type: "change" }>, keys: Qu
   return keys.filter((key) => matched.has(JSON.stringify(key)));
 }
 
-test("a reaction hint refreshes that message's thread and reactions only", () => {
+test("a reaction hint refreshes reactors without reloading empty histories", () => {
   const event = {
     ...change("messaging"),
     conversationId: "conversation",
@@ -291,12 +344,9 @@ test("a reaction hint refreshes that message's thread and reactions only", () =>
     messageId: "reply",
     threadId: "root",
   } as const;
-  const refreshed = [
-    [...queryKeys.messages("org", "conversation", "root"), { before: "older" }],
-    queryKeys.messageReactions("org", "conversation", "reply"),
-    [...queryKeys.messageTargets("org", "conversation"), "reply"],
-  ];
+  const refreshed = [queryKeys.messageReactions("org", "conversation", "reply")];
   const untouched = [
+    [...queryKeys.messages("org", "conversation", "root"), { before: "older" }],
     queryKeys.messages("org", "conversation"),
     queryKeys.messages("org", "conversation", "other-thread"),
     queryKeys.messageReactions("org", "conversation", "other-message"),
@@ -313,7 +363,7 @@ test("a reaction hint refreshes that message's thread and reactions only", () =>
       queryKeys.messages("org", "conversation"),
       queryKeys.messages("org", "conversation", "root"),
     ]),
-  ).toEqual([queryKeys.messages("org", "conversation")]);
+  ).toEqual([]);
 });
 
 test("new messages refresh history, not conversation lists or loaded message context", () => {

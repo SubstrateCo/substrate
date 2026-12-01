@@ -27,6 +27,8 @@ export interface EnvelopeResumeNote {
   previousAttempt: number;
   /** Tool calls that finished before the interruption. */
   completedTools: string[];
+  /** Tool calls that had started but not finished: they may or may not have taken effect. */
+  unfinishedTools: string[];
   /** Outputs already published, so the agent does not repeat them. */
   outputs: string[];
 }

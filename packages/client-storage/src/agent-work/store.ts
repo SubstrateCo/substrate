@@ -2,6 +2,8 @@ import { openLocalDatabase, serialTransactions, type RunTransaction } from "../d
 import { eventRepository } from "./events.ts";
 import { handoffRepository } from "./handoffs.ts";
 import { mcpConnectionRepository } from "./mcp-connections.ts";
+import { memoryRepository } from "./memories.ts";
+import { memoryReflectionRepository } from "./memory-reflections.ts";
 import { nativeSessionRepository } from "./native-sessions.ts";
 import { turnRunRepository } from "./turn-runs.ts";
 import { workspaceRepository } from "./workspaces.ts";
@@ -16,6 +18,8 @@ export class AgentWorkStore {
   readonly turnRuns: ReturnType<typeof turnRunRepository>;
   readonly events: ReturnType<typeof eventRepository>;
   readonly handoffs: ReturnType<typeof handoffRepository>;
+  readonly memories: ReturnType<typeof memoryRepository>;
+  readonly memoryReflections: ReturnType<typeof memoryReflectionRepository>;
   readonly mcpConnections: ReturnType<typeof mcpConnectionRepository>;
   readonly workspaces: ReturnType<typeof workspaceRepository>;
   readonly close: () => void;
@@ -25,6 +29,8 @@ export class AgentWorkStore {
     this.turnRuns = turnRunRepository(run);
     this.events = eventRepository(run);
     this.handoffs = handoffRepository(run);
+    this.memories = memoryRepository(run);
+    this.memoryReflections = memoryReflectionRepository(run);
     this.mcpConnections = mcpConnectionRepository(run);
     this.workspaces = workspaceRepository(run);
     this.close = close;

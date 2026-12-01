@@ -1,5 +1,6 @@
 import { permissionLevels } from "../../access/levels.ts";
 import { contextTargetTypes } from "../../context/input.ts";
+import { libraryRecord } from "../../files/library.ts";
 import { recordTypesWith } from "../../records/registry.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
@@ -25,6 +26,8 @@ const recordDetails = {
   table_row: tableRowDetail,
   interface: interfaceRecordDetail,
   calendar_event: calendarEventDetail,
+  file: libraryRecord,
+  file_folder: libraryRecord,
 };
 export type RecordDetail<Type extends keyof typeof recordDetails> = z.output<
   (typeof recordDetails)[Type]
@@ -98,6 +101,8 @@ export const recordTools = {
       record("interface", recordDetails.interface),
       record("calendar_event", recordDetails.calendar_event),
       record("calendar", calendarTools.list_calendars.output.shape.items.element),
+      record("file", libraryRecord),
+      record("file_folder", libraryRecord),
     ]),
   },
   list_related: {

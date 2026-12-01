@@ -310,6 +310,10 @@ export function fakeAgentAppV2(
       authed = !script.requireAuth;
       return {};
     })
+    .onRequest("auth/status", ({ params }) => {
+      log("auth/status", params);
+      return { state: script.authState ?? (authed ? "authenticated" : "unauthenticated") };
+    })
     .onRequest("session/new", ({ params }) => {
       log("session/new", params);
       requireAuth();

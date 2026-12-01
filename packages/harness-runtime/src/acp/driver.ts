@@ -1,6 +1,7 @@
 import type { JsonValue } from "../json.ts";
 import type {
   AcpAuthMethod,
+  AcpAuthState,
   AcpConfigOption,
   AcpPeerCapabilities,
   AcpProtocolVersion,
@@ -138,6 +139,8 @@ export interface AcpDriverConnection {
   steer(sessionId: string, text: string): Promise<AcpSteerOutcome>;
   authenticate(methodId: string, signal: AbortSignal): Promise<void>;
   logout(signal: AbortSignal): Promise<void>;
+  /** auth/status. Call only when capabilities.authStatus. */
+  authStatus(signal: AbortSignal): Promise<AcpAuthState>;
   /**
    * MCP-over-ACP provider side (RFD mcp-over-acp, Draft). Registers a server that answers the
    * agent's `mcp/message` requests on this connection; the driver routes each request to the

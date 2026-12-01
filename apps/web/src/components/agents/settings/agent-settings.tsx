@@ -9,9 +9,11 @@ import type { LinkProps } from "@tanstack/react-router";
 import { AgentAppearance } from "./agent-appearance";
 import { AgentApps } from "./agent-apps";
 import { AgentGeneralSettings } from "./agent-general-settings";
+import { AgentMemory } from "./agent-memory";
 import { AgentSettingsLayout, type AgentSettingsNavItem } from "./agent-settings-layout";
 import { AgentSettingsLoading } from "./agent-settings-loading";
 import { Routines } from "@/components/agent-work/routines/routines";
+import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentRunSettings } from "@/components/agents/run-settings/agent-run-settings";
 import { AgentWorkingFolder } from "@/components/agents/run-settings/agent-working-folder";
@@ -24,6 +26,8 @@ import {
 } from "@/lib/agent-work/agent-sections";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import {
+  BellRing,
+  Brain,
   Blocks,
   CalendarClock,
   Palette,
@@ -38,6 +42,8 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   appearance: Palette,
   running: Power,
   routines: CalendarClock,
+  subscriptions: BellRing,
+  memory: Brain,
   skills: Sparkles,
   mcps: Blocks,
 };
@@ -47,6 +53,8 @@ const pageDescriptions: Record<AgentSettingsPage, string> = {
   appearance: "How it looks in messages, lists and pickers.",
   running: "Where it runs and which of your messages start its work.",
   routines: "Work it starts on a schedule.",
+  subscriptions: "Record changes it listens for, and what it may do about them.",
+  memory: "What it remembers about you and its work. Stored on its home desktop.",
   skills: "Substrate apps and the skills it can load when a task needs them.",
   mcps: "Services it can use through MCP. Connections stay on its desktop.",
 };
@@ -148,6 +156,10 @@ function AgentSettingsPageBody({
           onShowAllRoutines={onShowAllRoutines}
         />
       );
+    case "subscriptions":
+      return <Subscriptions agentId={agent.id} name={agent.name} />;
+    case "memory":
+      return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
     case "skills":
       return (
         <div className="grid min-w-0 gap-6">

@@ -32,6 +32,7 @@ test("hints for one turn in the same window invalidate each distinct key once", 
   jest.advanceTimersByTime(window);
   expect(invalidated).toEqual([
     queryKeys.agentWorkHomed("user", "org"),
+    queryKeys.agentWorkMemory("user", "org", "a1"),
     queryKeys.agentWorkTurnEvents("user", "org", "t1"),
   ]);
   batcher.dispose();

@@ -3,6 +3,7 @@ import type { OptionalAppId } from "../apps/index.ts";
 import { calendarRecordTypes } from "../calendar/records.ts";
 import { contactRecordTypes } from "../contacts/records.ts";
 import { crmRecordTypes } from "../crm/records.ts";
+import { fileRecordTypes } from "../files/records.ts";
 import { interfaceRecordTypes } from "../interfaces/records.ts";
 import { tableRecordTypes } from "../tables/records.ts";
 import { taskRecordTypes } from "../tasks/records.ts";
@@ -21,6 +22,8 @@ export const entityTypes = [
   "table",
   "table_row",
   "interface",
+  "file",
+  "file_folder",
 ] as const;
 export type EntityType = (typeof entityTypes)[number];
 
@@ -76,7 +79,7 @@ export type RecordType = {
    * is the activity action the type records when the responsible actor changes.
    */
   responsible?: { label: string; changed: ActivityAction };
-} & ({ sharing: ContainerSharing; parent?: never } | { parent: EntityType; sharing?: never });
+} & ({ sharing: ContainerSharing; parent?: EntityType } | { parent: EntityType; sharing?: never });
 
 /** Each domain registers the record types it owns. */
 export type RecordTypes<Type extends EntityType = EntityType> = {
@@ -118,6 +121,8 @@ export const recordTypes = {
   calendar_event: calendarRecordTypes.calendar_event,
   calendar: calendarRecordTypes.calendar,
   interface: interfaceRecordTypes.interface,
+  file: fileRecordTypes.file,
+  file_folder: fileRecordTypes.file_folder,
   actor: coreRecordTypes.actor,
 } as const satisfies RecordTypes;
 
@@ -165,7 +170,7 @@ export type AttachmentType = (typeof attachmentTypes)[number];
 /** The sharing of the entity's container: its own for a root, its parent's for a child. */
 export function containerSharing(type: EntityType): ContainerSharing {
   const rule: RecordType = recordTypes[type];
-  return rule.parent ? containerSharing(rule.parent) : rule.sharing;
+  return rule.sharing ?? containerSharing(rule.parent!);
 }
 
 /** Root types whose containers use one of the given sharing rules. */

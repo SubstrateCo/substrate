@@ -12,6 +12,7 @@ export interface QueryTarget {
   refetchType?: "none";
   withLinks?: true;
   withMessage?: string;
+  withReactionMessage?: string;
   inConversation?: string;
   withId?: string;
   linksTo?: string[];
@@ -93,6 +94,18 @@ function searchesMessages(query: Query, prefixLength: number) {
   return (input?.kinds ?? [input?.kind ?? "all"]).some((kind) => messageSearchKinds.has(kind));
 }
 
+function showsReactionMessage(query: Query, messageId: string) {
+  // A pending page can contain messages absent from its previous snapshot.
+  if (query.state.data === undefined || query.state.fetchStatus !== "idle") return true;
+  // SAFETY: reaction targets match message history arrays or resolved message previews.
+  const data = query.state.data as
+    | { id: string }[]
+    | { root: { id: string }; message: { id: string } };
+  return Array.isArray(data)
+    ? data.some((message) => message.id === messageId)
+    : data.root.id === messageId || data.message.id === messageId;
+}
+
 export function queryTargetFilter(
   target: QueryTarget,
   predicate: (query: Query) => boolean = () => true,
@@ -100,6 +113,7 @@ export function queryTargetFilter(
   const {
     withLinks,
     withMessage,
+    withReactionMessage,
     inConversation,
     withId,
     linksTo,
@@ -114,6 +128,7 @@ export function queryTargetFilter(
     predicate: (query: Query) =>
       (!withLinks || showsLinks(query)) &&
       (!withMessage || queryKeys.messagePageIds(query.queryKey).includes(withMessage)) &&
+      (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
@@ -144,7 +159,7 @@ function historyTargets(
   return scope === "messages" ? [thread, timeline] : [thread];
 }
 
-function reactionTargets(
+export function reactionTargets(
   organizationId: string,
   conversationId: string,
   { messageId, threadId }: ChangeDetail,
@@ -155,13 +170,17 @@ function reactionTargets(
         threadId === undefined
           ? queryKeys.conversationMessages(organizationId, conversationId)
           : queryKeys.messages(organizationId, conversationId, threadId ?? undefined),
+      withReactionMessage: messageId,
     },
     {
       queryKey: messageId
         ? queryKeys.messageReactions(organizationId, conversationId, messageId)
         : queryKeys.conversationReactions(organizationId, conversationId),
     },
-    { queryKey: queryKeys.messageTargets(organizationId, conversationId) },
+    {
+      queryKey: queryKeys.messageTargets(organizationId, conversationId),
+      withReactionMessage: messageId,
+    },
   ];
 }
 

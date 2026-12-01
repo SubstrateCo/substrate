@@ -3,6 +3,7 @@ import * as storage from "./core/storage/repository";
 import { attachmentReferences } from "./features/files/repository";
 
 export { createDatabase } from "./client";
+export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
 export type { Database, DatabaseExecutor, Transaction } from "./core/executor";
 export * from "./core/actors/provisioning";
 export { registerDevice, touchDevice } from "./core/devices/repository";
@@ -26,6 +27,7 @@ export {
 } from "./features/notifications/push";
 export { sweepAgentLeases } from "./features/agent-work/host/sweep";
 export { fireRoutines } from "./features/agent-work/routines/scheduler";
+export { fireReviews } from "./features/agent-work/subscriptions/review";
 export { migrateDatabase } from "./migrations";
 
 export function createStorageRepository(db: Database, references = attachmentReferences) {

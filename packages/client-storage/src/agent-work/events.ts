@@ -2,13 +2,22 @@ import type { TurnEventData, TurnEventKind, TurnEventView } from "@substrate/con
 
 import type { RunTransaction } from "../database.ts";
 import { turnEvents, turnRuns } from "../schema/index.ts";
-import { and, asc, eq, gt, inArray, max } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lte, max, sql } from "drizzle-orm";
 
 export type NewTurnEvent = {
   [K in TurnEventKind]: { kind: K; data: TurnEventData[K]; itemId?: string | null };
 }[TurnEventKind];
 
 type TurnEventRow = typeof turnEvents.$inferSelect;
+/** The local append position, not the sequence within one turn. */
+const position = sql<number>`turn_events.rowid`;
+
+function cursorPosition(cursor: string) {
+  const value = Number(cursor);
+  if (!/^\d+$/.test(cursor) || !Number.isSafeInteger(value))
+    throw new Error("Invalid transcript cursor.");
+  return value;
+}
 
 function eventView(row: TurnEventRow): TurnEventView {
   // SAFETY: rows are written only by append, which pairs each kind with its data shape.
@@ -28,6 +37,65 @@ const ofTurn = (organizationId: string, turnId: string) =>
 
 export function eventRepository(run: RunTransaction) {
   return {
+    /** Newest local append position of this agent, or "0" before its first event. */
+    cursor: (organizationId: string, userAgentId: string) =>
+      run(async (tx) => {
+        const row = await tx
+          .select({ position: max(position) })
+          .from(turnEvents)
+          .innerJoin(
+            turnRuns,
+            and(
+              eq(turnRuns.organizationId, turnEvents.organizationId),
+              eq(turnRuns.turnId, turnEvents.turnId),
+              eq(turnRuns.attempt, turnEvents.attempt),
+            ),
+          )
+          .where(
+            and(
+              eq(turnEvents.organizationId, organizationId),
+              eq(turnRuns.userAgentId, userAgentId),
+            ),
+          )
+          .get();
+        return String(row?.position ?? 0);
+      }),
+    /** Across sessions, in append order, after an exclusive cursor through an inclusive cursor. */
+    forAgent: (
+      organizationId: string,
+      userAgentId: string,
+      input: { after?: string; through?: string; limit?: number } = {},
+    ) =>
+      run(async (tx) => {
+        const rows = await tx
+          .select({ event: turnEvents, position })
+          .from(turnEvents)
+          .innerJoin(
+            turnRuns,
+            and(
+              eq(turnRuns.organizationId, turnEvents.organizationId),
+              eq(turnRuns.turnId, turnEvents.turnId),
+              eq(turnRuns.attempt, turnEvents.attempt),
+            ),
+          )
+          .where(
+            and(
+              eq(turnEvents.organizationId, organizationId),
+              eq(turnRuns.userAgentId, userAgentId),
+              gt(position, cursorPosition(input.after ?? "0")),
+              input.through === undefined
+                ? undefined
+                : lte(position, cursorPosition(input.through)),
+            ),
+          )
+          .orderBy(asc(position))
+          .limit(input.limit ?? 1000)
+          .all();
+        return {
+          events: rows.map((row) => ({ ...eventView(row.event), cursor: String(row.position) })),
+          nextCursor: rows.length ? String(rows.at(-1)!.position) : null,
+        };
+      }),
     /**
      * Appends events to an attempt with the next sequence numbers of the turn, so that the
      * numbers have no gaps across attempts.
@@ -102,10 +170,14 @@ export function eventRepository(run: RunTransaction) {
           (row) => eventView(row) as Extract<TurnEventView, { kind: K }>,
         ),
       ),
-    unfinishedTool: (organizationId: string, turn: { turnId: string; attempt: number }) =>
+    /**
+     * The tool calls of the attempt that never finished, by title. replayable: each one is a
+     * single Substrate tool call, so running it again cannot leave a partial change.
+     */
+    unfinishedTools: (organizationId: string, turn: { turnId: string; attempt: number }) =>
       run(async (tx) => {
         const rows = await tx
-          .select({ kind: turnEvents.kind, itemId: turnEvents.itemId })
+          .select({ kind: turnEvents.kind, itemId: turnEvents.itemId, data: turnEvents.data })
           .from(turnEvents)
           .where(
             and(
@@ -116,11 +188,18 @@ export function eventRepository(run: RunTransaction) {
           )
           .orderBy(asc(turnEvents.seq))
           .all();
-        const started = new Set(
-          rows.filter((row) => row.kind === "tool_started").map((row) => row.itemId),
-        );
-        for (const row of rows) if (row.kind === "tool_completed") started.delete(row.itemId);
-        return started.size > 0;
+        const started = new Map<string | null, TurnEventData["tool_started"]>();
+        for (const row of rows) {
+          if (row.kind === "tool_started")
+            // SAFETY: append pairs each kind with its data shape.
+            started.set(row.itemId, row.data as TurnEventData["tool_started"]);
+          else started.delete(row.itemId);
+        }
+        const open = [...started.values()];
+        return {
+          titles: open.map((tool) => tool.title),
+          replayable: open.every((tool) => tool.hostTool === true),
+        };
       }),
   };
 }

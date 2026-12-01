@@ -23,6 +23,7 @@ import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { requireHelper } from "../agent-work/helpers";
 import { proposalInput } from "../agent-work/requests/proposals";
+import { subscriptionTurnLevel } from "../agent-work/subscriptions/level";
 import { requireMessage } from "../messaging/access";
 import { messageChangeHints } from "../realtime/routing";
 import { mcpCrmTools } from "./crm";
@@ -31,7 +32,7 @@ import { serverToolHandlers } from "./handlers";
 import { proposeToolCall } from "./proposals";
 import { requireReplayTargets } from "./targets";
 import { requireLiveTurn, requireTurnPlaces } from "./turn";
-import { approvalNeeded, writeGate } from "./write-gate";
+import { approvalNeeded, levelGate, writeGate } from "./write-gate";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -105,7 +106,11 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     : undefined;
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
-  if (!definition.readOnly) {
+  const level = await subscriptionTurnLevel(tx, live);
+  const elsewhere = tool === "reply" && !!mcpTools.reply.input.parse(input).to;
+  const levelRule = level ? levelGate(level, tool, { elsewhere }) : null;
+  if (levelRule?.type === "refuse") throw new ValidationError(levelRule.message);
+  if (live.sessionKind === "memory" || !definition.readOnly) {
     const blocked = writeGate(live, tool);
     if (blocked) throw new ValidationError(blocked);
     await requireTurnPlaces(tx, identity, live);
@@ -122,7 +127,8 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const existing = key ? await claimToolCall(tx, key, input, turn) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
-  if (!existing && approvalNeeded(tool)) {
+  // A propose-level subscription turn proposes every record write.
+  if (!existing && (approvalNeeded(tool) || levelRule?.type === "propose")) {
     const proposalId = await proposeToolCall(
       ctx,
       identity,

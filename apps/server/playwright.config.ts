@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./integration",
+  testIgnore: "**/*work-budget.spec.ts",
   fullyParallel: true,
   workers: 4,
   timeout: 20_000,

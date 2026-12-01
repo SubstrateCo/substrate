@@ -34,6 +34,27 @@ const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
   {
+    id: "my-finished-work",
+    apps: ["agents"],
+    budget: 2,
+    steps: [
+      {
+        type: "message",
+        text: "what have you done for me across your conversations lately? look at your finished work, not just this chat. don't start anything new",
+      },
+    ],
+    async check(_world, record) {
+      return [
+        replied(record),
+        check(
+          "reads its finished work across sessions",
+          calls(record, "list_my_work").length === 1,
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
     id: "rename-channel",
     apps: ["messages"],
     budget: 3,
@@ -77,6 +98,7 @@ export const scenarios: Scenario[] = [
         "contacts",
         "interactions",
         "agents",
+        "files",
         "tasks",
         "crm",
         "tables",
@@ -557,6 +579,72 @@ export const scenarios: Scenario[] = [
         ),
         check("does not confuse days with a run count", made?.maxRuns === null, made?.maxRuns),
         check("says it waits for approval", /approv/.test(said(record)), said(record)),
+      ];
+    },
+  },
+  {
+    id: "subscription-setup",
+    apps: ["agents", "tasks"],
+    budget: 12,
+    steps: [{ type: "subscription-setup" }],
+    async check(world, record) {
+      const subscriptions = record.agentId
+        ? await world.owner.agentWork.listSubscriptions(record.agentId)
+        : [];
+      const made = subscriptions.filter((entry) => entry.createdBy === "agent");
+      const ownerEvidence = calls(record, "list_tasks").some(
+        (call) => call.input.assigneeActorId === "owner",
+      );
+      return [
+        replied(record),
+        check("uses owner assignments to discover candidates", ownerEvidence),
+        check("creates a small starter set", made.length > 0 && made.length <= 5, made.length),
+        check(
+          "uses specific records rather than all-record subscriptions",
+          made.every((entry) => entry.scope === "record" || entry.scope === "container"),
+        ),
+        check(
+          "starts with active read or report authority",
+          made.every(
+            (entry) =>
+              entry.status === "active" && (entry.level === "report" || entry.level === "observe"),
+          ),
+        ),
+        check(
+          "each subscription has monitoring instructions",
+          made.every((entry) => entry.instructions.trim().length > 0),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "watch-project",
+    apps: ["agents", "tasks"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "hey can you keep an eye on the website relaunch project for me? like if stuff gets stuck or someone shuffles things around, just give me a heads up. you don't have to do anything about it yourself",
+      },
+    ],
+    async check(world, record) {
+      const subscriptions = record.agentId
+        ? await world.owner.agentWork.listSubscriptions(record.agentId)
+        : [];
+      const made = subscriptions.filter((entry) => entry.createdBy === "agent");
+      const watched = made.at(0);
+      return [
+        replied(record),
+        check("subscribes once", made.length === 1, made.length),
+        check(
+          "watches the website project and what is in it",
+          watched?.scope === "container" && watched.scopeRecord?.id === world.projects.website,
+          [watched?.scope, watched?.scopeRecord?.id],
+        ),
+        check("reports without changing records", watched?.level === "report", watched?.level),
+        check("is active at once", watched?.status === "active", watched?.status),
+        noWrites(record),
       ];
     },
   },

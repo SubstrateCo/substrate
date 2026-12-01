@@ -20,6 +20,10 @@ for (const kind of ["main", "helper"] as const) {
       "archive_record",
       "delete_record",
       "share_record",
+      "list_file_records",
+      "create_folder",
+      "save_file",
+      "update_file_record",
     ] as const)
       expect(tools).toContain(name);
     expect(leaseTools(kind, ["crm"])).toContain("list_crm_records");
@@ -29,5 +33,6 @@ for (const kind of ["main", "helper"] as const) {
 test("core tools need no app; app tools need only their own", () => {
   expect(toolApps("search")).toEqual([]);
   expect(toolApps("share_record")).toEqual([]);
+  expect(toolApps("save_file")).toEqual([]);
   expect(toolApps("create_task")).toEqual(["tasks"]);
 });

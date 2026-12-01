@@ -171,11 +171,11 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.delete({ requestId, recordId: contact.entityId }),
-      "delete_record does not work for a contact. It works for task, project, contact_interaction.",
+      "delete_record does not work for a contact. It works for task, project, contact_interaction, file, file_folder.",
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, deal, table, interface.",
+      "share_record does not work for a contact. It works for project, deal, table, interface, file, file_folder.",
     ],
   ] as const;
   for (const [call, message] of cases) {

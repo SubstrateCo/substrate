@@ -19,6 +19,7 @@ export const enable = (world: World, ...apps: OptionalApp[]) =>
     "contacts",
     "interactions",
     "agents",
+    "files",
     "tasks",
     "crm",
     ...apps,

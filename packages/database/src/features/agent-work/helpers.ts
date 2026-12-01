@@ -129,7 +129,8 @@ export async function startHelper(
       and(eq(agentHelpers.parentSessionId, parent.id), eq(agentHelpers.requestId, input.requestId)),
     );
   if (existing) return existing;
-  if (parent.kind === "helper") throw new ValidationError("Helpers cannot start helpers.");
+  if (parent.kind === "helper" || parent.kind === "memory")
+    throw new ValidationError("Helpers and memory reviews cannot start helpers.");
   const running = await db
     .select({ id: agentHelpers.id })
     .from(agentHelpers)

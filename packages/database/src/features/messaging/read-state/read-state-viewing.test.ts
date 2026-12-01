@@ -1,13 +1,15 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
+import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database";
 import { recordQueries } from "../../../testing/queries";
 import { notifications } from "../../notifications/schema";
+import { messagingMessages } from "../schema";
 import { createMessagingService } from "../service";
-import { messagingReadPositions } from "./read-state.schema";
+import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const reads = () => createMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
@@ -99,7 +101,7 @@ test("a reader viewing a thread reads its replies as they arrive, not the timeli
   ]);
 });
 
-test("a read that renews its viewing lease runs one lookup and two writes", async () => {
+test("a read that renews its viewing lease combines authorization and the position write", async () => {
   await f.verifyEmails();
   const dm = await f
     .messaging("alice")
@@ -116,11 +118,130 @@ test("a read that renews its viewing lease runs one lookup and two writes", asyn
     );
   expect((await renew()).result).toEqual({ read: true, moved: true, cleared: true });
   queries.length = 0;
-  expect((await renew()).result).toEqual({ read: true, moved: false, cleared: false });
-  expect(queries).toHaveLength(4);
+  const measured = await measureDatabaseWork(renew);
+  expect(measured.result.result).toEqual({ read: true, moved: false, cleared: false });
+  expect(queries).toHaveLength(3);
+  expect(measured.statements).toBe(5);
   const [position] = await f.db
     .select({ viewingUntil: messagingReadPositions.viewingUntil })
     .from(messagingReadPositions)
     .where(eq(messagingReadPositions.actorEntityId, f.bob));
   expect(position!.viewingUntil!.getTime()).toBeGreaterThan(Date.now());
+});
+
+test("timeline and inferred thread reads preserve leases and the UUID ordering at equal times", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await alice.sendMessage(dm.id, "root");
+  const other = await alice.sendMessage(dm.id, "another root");
+  const replies = [
+    await alice.sendMessage(dm.id, "one reply", root.id),
+    await alice.sendMessage(dm.id, "another reply", root.id),
+  ];
+  await f.db
+    .update(messagingMessages)
+    .set({ createdAt: new Date("2026-01-01T00:00:00Z") })
+    .where(eq(messagingMessages.conversationId, dm.id));
+  for (const { messages, table } of [
+    { messages: [root, other], table: messagingReadPositions },
+    { messages: replies, table: messagingThreadReadPositions },
+  ]) {
+    const [older, newer] = messages.toSorted((a, b) => (a.id < b.id ? -1 : 1));
+    expect((await mark(dm.id, older!.id)).result.moved).toBe(true);
+    expect((await mark(dm.id, newer!.id, { viewing: true })).result.moved).toBe(true);
+    const position = async () =>
+      (
+        await f.db
+          .select({ messageId: table.messageId, viewingUntil: table.viewingUntil })
+          .from(table)
+          .where(eq(table.actorEntityId, f.bob))
+      )[0]!;
+    const active = await position();
+    expect(active.viewingUntil!.getTime() - Date.now()).toBeGreaterThan(40_000);
+    expect(active.viewingUntil!.getTime() - Date.now()).toBeLessThanOrEqual(45_000);
+    expect((await mark(dm.id, older!.id)).result.moved).toBe(false);
+    expect(await position()).toEqual(active);
+    expect((await mark(dm.id, newer!.id)).result.moved).toBe(false);
+    expect(await position()).toEqual(active);
+    await mark(dm.id, older!.id, { viewing: false });
+    expect(await position()).toEqual({ messageId: newer!.id, viewingUntil: null });
+    expect((await mark(dm.id, older!.id, { viewing: true })).result.moved).toBe(false);
+    expect((await position()).messageId).toBe(newer!.id);
+    expect((await position()).viewingUntil!.getTime() - Date.now()).toBeGreaterThan(40_000);
+    await f.db
+      .update(notifications)
+      .set({ readAt: null })
+      .where(
+        and(
+          eq(notifications.messageId, newer!.id),
+          eq(notifications.recipientActorEntityId, f.bob),
+        ),
+      );
+    expect((await mark(dm.id, newer!.id, { viewing: false })).result).toEqual({
+      read: true,
+      moved: false,
+      cleared: true,
+    });
+    expect(await position()).toEqual({ messageId: newer!.id, viewingUntil: null });
+  }
+});
+
+test("an unchanged read clears notifications committed while its position write waited", async () => {
+  await f.verifyEmails();
+  const dm = await f.messaging("alice").createConversation({
+    kind: "dm",
+    emails: ["bob@example.com"],
+  });
+  const message = await f.messaging("alice").sendMessage(dm.id, "seen");
+  await mark(dm.id, message.id);
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holder = f.db.transaction(async (tx) => {
+    await tx
+      .update(messagingReadPositions)
+      .set({ viewingUntil: null })
+      .where(eq(messagingReadPositions.actorEntityId, f.bob));
+    await tx
+      .update(notifications)
+      .set({ readAt: null })
+      .where(
+        and(
+          eq(notifications.messageId, message.id),
+          eq(notifications.recipientActorEntityId, f.bob),
+        ),
+      );
+    held.resolve();
+    await release.promise;
+  });
+  await held.promise;
+  const started = Promise.withResolvers<number>();
+  const reader = f.db.transaction(async (tx) => {
+    const [backend] = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+    started.resolve(backend!.pid);
+    return createMessagingService(tx, {
+      userId: "bob",
+      organizationId: f.orgA,
+    }).markRead(dm.id, message.id, { viewing: false });
+  });
+  const settled = Promise.allSettled([holder, reader]);
+  try {
+    const pid = await started.promise;
+    let blocked = false;
+    const deadline = Date.now() + 2_000;
+    while (!blocked && Date.now() < deadline) {
+      const [row] = await f.db.execute<{ blocked: boolean }>(sql`
+        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE pid = ${pid} AND wait_event_type = 'Lock') AS blocked
+      `);
+      blocked = row!.blocked;
+      if (!blocked) await Bun.sleep(5);
+    }
+    expect(blocked).toBe(true);
+  } finally {
+    release.resolve();
+    await settled;
+  }
+  expect(await reader).toEqual({ read: true, moved: false, cleared: true });
+  expect((await noticeFor(message.id, f.bob))?.readAt).toBeInstanceOf(Date);
 });

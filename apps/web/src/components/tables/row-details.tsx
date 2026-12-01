@@ -24,6 +24,7 @@ import {
 import { RelatedPanel } from "@/components/records/related-panel";
 import { tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { tableRowQueryOptions } from "@/queries/tables/options";
 
 export function RowDetails({
@@ -62,6 +63,8 @@ export function RowDetailsContent({
   const row = useQuery(tableRowQueryOptions(organizationId, rowId));
   const state = resourceState(row);
   const data = state.data;
+  const sectionsPending = useRecordSectionsPending(organizationId, rowId, false);
+  if (data && sectionsPending) return <RecordDetailLoading label="row" />;
   return (
     <>
       {state.status === "loading" && <RecordDetailLoading label="row" />}

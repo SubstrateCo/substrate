@@ -461,7 +461,11 @@ export function createRealtimeCache({
       }
       if (isDisposed()) return;
       let targets = realtimeQueryTargets(event, userId);
-      if (event.scope !== "activity" && event.domain !== "records")
+      if (
+        event.scope !== "activity" &&
+        event.domain !== "records" &&
+        !(event.domain === "messaging" && event.scope === "reactions")
+      )
         targets.push({ queryKey: queryKeys.attention(userId) });
       const at = ++clock;
       const epoch = generation;

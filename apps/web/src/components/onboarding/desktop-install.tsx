@@ -25,7 +25,11 @@ export function DesktopInstall({
   heading?: boolean;
 }) {
   const mobile = isMobileBrowser(navigator);
-  const release = useQuery({ ...desktopReleaseQueryOptions(), enabled: !mobile });
+  const release = useQuery({
+    ...desktopReleaseQueryOptions(),
+    enabled: !mobile,
+    retryOnMount: false,
+  });
   const path = desktopPath.safeParse(safeRedirect(destination));
   const platform = browserInstallerPlatform(navigator);
   const { primary, others } = chooseInstallers(

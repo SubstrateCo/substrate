@@ -13,6 +13,7 @@ export const turnRuns = sqliteTable(
     epoch: integer("epoch").notNull(),
     envelope: text("envelope").notNull(),
     prefixHash: text("prefix_hash").notNull(),
+    memoryCursor: integer("memory_cursor"),
     eventCount: integer("event_count").notNull().default(0),
     createdAt: integer("created_at").notNull(),
   },

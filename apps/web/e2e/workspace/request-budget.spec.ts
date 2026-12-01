@@ -1,39 +1,7 @@
-import { conversationButton, post, test, visit, type Client } from "../test-support/fixtures";
+import { conversationButton, post, test, visit } from "../test-support/fixtures";
+import { requestsOf } from "../test-support/request-measurement";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
-
-const id = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
-
-function requestsOf({ page }: Client) {
-  const sent: string[] = [];
-  let open = 0;
-  let last = Date.now();
-  const settled = () => {
-    open--;
-    last = Date.now();
-  };
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (!url.pathname.startsWith("/api/")) return;
-    const search = url.searchParams.has("afterMessageId") ? "?afterMessageId" : "";
-    const archived = url.searchParams.get("archived") === "archived" ? "?archived" : "";
-    sent.push(`${request.method()} ${url.pathname.replace(id, ":id")}${search}${archived}`);
-    open++;
-    last = Date.now();
-    void request.response().then(settled, settled);
-  });
-  return {
-    async take() {
-      await expect
-        .poll(() => open === 0 && Date.now() - last >= 400, {
-          message: "The window stops sending requests",
-          intervals: [100],
-        })
-        .toBe(true);
-      return sent.splice(0).sort();
-    },
-  };
-}
 
 const shell = [
   "GET /api/auth/get-session",
@@ -69,7 +37,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
   await test.step("a cold load reads the shell and conversation, then refreshes unread state", async () => {
     await visit(window, open.id);
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
-    expect(await requests.take()).toEqual(
+    expect(await requests.take("messaging-cold-load")).toEqual(
       [
         ...shell,
         "GET /api/v1/attention",
@@ -90,7 +58,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await conversationButton(window.page, other.name).click();
     await expect(window.page.getByRole("heading", { name: other.name, level: 1 })).toBeVisible();
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
-    expect(await requests.take()).toEqual([
+    expect(await requests.take("messaging-next-conversation")).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
       "GET /api/v1/attention",
       "GET /api/v1/messaging/messages",
@@ -104,7 +72,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
   await test.step("a loaded conversation is shown again without reading it", async () => {
     await conversationButton(window.page, open.name).click();
     await expect(window.page.getByRole("heading", { name: open.name, level: 1 })).toBeVisible();
-    expect(await requests.take()).toEqual([
+    expect(await requests.take("messaging-cached-conversation")).toEqual([
       "POST /api/v1/messaging/read",
       "POST /api/v1/messaging/read",
     ]);
@@ -112,14 +80,14 @@ test("messaging stays within its request budget and reuses loaded data", async (
 
   await test.step("returning to the window soon after a full read sends nothing", async () => {
     await window.page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
-    expect(await requests.take()).toEqual([]);
+    expect(await requests.take("messaging-focus")).toEqual([]);
   });
 
   await test.step("a new message reads only the messages after the loaded ones", async () => {
     const body = `Incoming ${crypto.randomUUID()}`;
     await post(member, "messaging/messages", { conversationId: open.id, body });
     await expect(window.page.getByText(body, { exact: true })).toBeVisible();
-    expect(await requests.take()).toEqual([
+    expect(await requests.take("messaging-incoming-message")).toEqual([
       "GET /api/v1/attention",
       "GET /api/v1/messaging/messages?afterMessageId",
       "GET /api/v1/messaging/unread",
@@ -131,7 +99,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
   await test.step("typing loads the reference suggestions once", async () => {
     const composer = window.page.getByRole("textbox", { name: /^Message / });
     await composer.pressSequentially("Two words");
-    expect(await requests.take()).toEqual(["POST /api/v1/context/search"]);
+    expect(await requests.take("messaging-typing")).toEqual(["POST /api/v1/context/search"]);
   });
 });
 
@@ -142,7 +110,7 @@ test("tasks and the deals board read each list once", async ({ account, client }
 
   await visit(window, undefined, "/tasks", { projectId: work.entityId });
   await expect(window.page.getByRole("heading", { name: work.name }).first()).toBeVisible();
-  expect(await requests.take()).toEqual(
+  expect(await requests.take("tasks-cold-load")).toEqual(
     [
       ...shell,
       "GET /api/v1/tasks/project",
@@ -153,7 +121,7 @@ test("tasks and the deals board read each list once", async ({ account, client }
 
   await visit(window, undefined, "/crm", { section: "deals" });
   await expect(window.page.getByRole("radio", { name: "Pipeline", exact: true })).toBeVisible();
-  expect(await requests.take()).toEqual(
+  expect(await requests.take("deals-cold-load")).toEqual(
     [
       ...shell,
       "GET /api/v1/crm/deals",

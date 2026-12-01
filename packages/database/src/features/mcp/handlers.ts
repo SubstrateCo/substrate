@@ -5,6 +5,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
+import { libraryRepository } from "../files/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
 import { moveMessages } from "../messaging/messages/message-moves";
 import { mcpAgentWorkTools } from "./agent-work";
@@ -94,6 +95,10 @@ export function serverToolHandlers(
     };
   }
   return {
+    list_file_records: (value) => libraryRepository(ctx).list(value),
+    create_folder: (value) => libraryRepository(ctx).createFolder(value),
+    save_file: (value) => libraryRepository(ctx).save(value),
+    update_file_record: (value) => libraryRepository(ctx).update(value),
     upload_file: (value) => {
       if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
       return files.upload(value);
@@ -156,6 +161,7 @@ export function serverToolHandlers(
     assign_crm_owner: async (value) => crm().assignOwner(value),
     reply,
     list_routines: () => own().listRoutines(),
+    list_my_work: (value) => own().listMyWork(value),
     create_routine: (value) => own().createRoutine(value),
     update_routine: (value) => own().updateRoutine(value),
     delete_routine: (value) => own().deleteRoutine(value),
@@ -164,5 +170,12 @@ export function serverToolHandlers(
     message_helper: (value) => own().messageHelper(value),
     stop_helper: (value) => own().stopHelper(value),
     finish_helper: (value) => own().finishHelper(value),
+    wake_me: (value) => own().wakeMe(value),
+    list_wakes: () => own().listWakes(),
+    cancel_wake: (value) => own().cancelWake(value),
+    subscribe: (value) => own().subscribe(value),
+    update_subscription: (value) => own().updateSubscription(value),
+    unsubscribe: (value) => own().unsubscribe(value),
+    list_subscriptions: (value) => own().listSubscriptions(value),
   };
 }

@@ -5,7 +5,23 @@ import { describe, expect, test } from "bun:test";
 
 const launch: AcpLaunch = { harness: "claude", command: "agent", args: [], version: "1.0.0" };
 
-function agents(probe: AcpPeer["probeConfigOptions"]) {
+const modelOptions = [
+  {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select" as const,
+    currentValue: "sonnet",
+    values: [{ value: "sonnet", name: "Sonnet" }],
+  },
+];
+
+const signInMethods = {
+  methods: [{ id: "login", name: "Log in", type: "terminal" as const }],
+  signOut: true,
+};
+
+function agents(probe: AcpPeer["probeConfigOptions"], status?: AcpPeer["authStatus"]) {
   const peer: AcpPeer = {
     launch,
     protocolVersion: 1,
@@ -20,7 +36,7 @@ function agents(probe: AcpPeer["probeConfigOptions"]) {
       mcp: { http: false, sse: false, stdio: false, acp: false },
       steering: "none",
       logout: true,
-      authStatus: false,
+      authStatus: status !== undefined,
     },
     authMethods: [
       {
@@ -32,6 +48,7 @@ function agents(probe: AcpPeer["probeConfigOptions"]) {
       },
     ],
     probeConfigOptions: probe,
+    authStatus: status ?? (async () => expect.unreachable("auth/status is not advertised")),
     authenticate: async () => {},
     logout: async () => {},
     close: async () => {},
@@ -39,33 +56,89 @@ function agents(probe: AcpPeer["probeConfigOptions"]) {
   return { openPeer: async () => peer, requireAgent: async () => launch };
 }
 
+const discover = (deps: ReturnType<typeof agents>) =>
+  discoverAcpModels("claude", ".", AbortSignal.timeout(1000), deps);
+
 describe("ACP model discovery", () => {
   test("auth_required during session setup reports sign-in with the advertised methods", async () => {
-    const catalog = await discoverAcpModels(
-      "claude",
-      ".",
-      AbortSignal.timeout(1000),
+    const catalog = await discover(
       agents(async () => {
         throw new HarnessError(acpAuthRequired, "Sign in first.");
       }),
     );
-    expect(catalog).toEqual({
-      status: "sign-in",
-      models: [],
-      auth: { methods: [{ id: "login", name: "Log in", type: "terminal" }], signOut: true },
-    });
+    expect(catalog).toEqual({ status: "sign-in", models: [], auth: signInMethods });
   });
 
   test("other setup failures are not reported as sign-in", async () => {
     expect(
-      discoverAcpModels(
-        "claude",
-        ".",
-        AbortSignal.timeout(1000),
+      discover(
         agents(async () => {
           throw new HarnessError("process-exit", "Exited.");
         }),
       ),
     ).rejects.toThrow("Exited.");
+  });
+
+  test("an unauthenticated auth/status reports sign-in even though model options load", async () => {
+    const catalog = await discover(
+      agents(
+        async () => modelOptions,
+        async () => "unauthenticated",
+      ),
+    );
+    expect(catalog).toEqual({ status: "sign-in", models: [], auth: signInMethods });
+  });
+
+  test("an authenticated auth/status reports ready with the models", async () => {
+    const catalog = await discover(
+      agents(
+        async () => modelOptions,
+        async () => "authenticated",
+      ),
+    );
+    expect(catalog).toEqual({
+      status: "ready",
+      models: [{ id: "sonnet", name: "Sonnet", isDefault: true }],
+      auth: signInMethods,
+    });
+  });
+
+  test("authenticated credentials that setup rejects still report sign-in", async () => {
+    const catalog = await discover(
+      agents(
+        async () => {
+          throw new HarnessError(acpAuthRequired, "Expired.");
+        },
+        async () => "authenticated",
+      ),
+    );
+    expect(catalog.status).toBe("sign-in");
+  });
+
+  test("not_required reports ready with no account controls", async () => {
+    const catalog = await discover(
+      agents(
+        async () => modelOptions,
+        async () => "not_required",
+      ),
+    );
+    expect(catalog).toEqual({
+      status: "ready",
+      models: [{ id: "sonnet", name: "Sonnet", isDefault: true }],
+    });
+  });
+
+  test("an unknown or failed auth/status falls back to the setup error", async () => {
+    const authRequired = async () => {
+      throw new HarnessError(acpAuthRequired, "Sign in first.");
+    };
+    const unknown = await discover(agents(authRequired, async () => "unknown"));
+    const failed = await discover(
+      agents(authRequired, async () => {
+        throw new HarnessError("invalid-protocol", "Bad answer.");
+      }),
+    );
+    expect(unknown.status).toBe("sign-in");
+    expect(failed.status).toBe("sign-in");
   });
 });

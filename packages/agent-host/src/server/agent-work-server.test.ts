@@ -1,0 +1,110 @@
+import { runtimeFixture } from "../runtime/test-support.ts";
+import { createServerCall } from "./agent-work-server.ts";
+import { expect, spyOn, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+import { z } from "zod";
+
+test.each(["headers", "body"] as const)(
+  "a stalled response %s times out as a retryable network failure",
+  async (phase) => {
+    const controller = new AbortController();
+    const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    let signal: AbortSignal | null | undefined;
+    const waiting = Promise.withResolvers<void>();
+    const call = createServerCall({
+      backend: "https://example.test",
+      fetchAPI: async (_url, init) => {
+        signal = init.signal;
+        const stalled = new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal?.reason), { once: true });
+        });
+        waiting.resolve();
+        if (phase === "headers") return stalled;
+        const response = new Response();
+        spyOn(response, "json").mockReturnValue(stalled);
+        return response;
+      },
+    });
+    try {
+      const pending = call("/agent-work/host/sync", {}, z.unknown());
+      const rejected = rejects(pending, TypeError);
+      await waiting.promise;
+      controller.abort(new DOMException("Timed out", "TimeoutError"));
+      // Reject immediately if no deadline was supplied, rather than hanging the test.
+      expect(signal).toBe(controller.signal);
+      await rejected;
+    } finally {
+      timeout.mockRestore();
+    }
+  },
+);
+
+test("a request after a timeout can succeed with a fresh deadline", async () => {
+  const controller = new AbortController();
+  controller.abort(new DOMException("Timed out", "TimeoutError"));
+  const timeout = spyOn(AbortSignal, "timeout")
+    .mockReturnValueOnce(controller.signal)
+    .mockReturnValue(new AbortController().signal);
+  const call = createServerCall({
+    backend: "https://example.test",
+    fetchAPI: async (_url, init) => {
+      init.signal?.throwIfAborted();
+      return Response.json({ success: true, data: { ready: true } });
+    },
+  });
+  try {
+    await rejects(call("/agent-work/host/sync", {}, z.unknown()), TypeError);
+    expect(await call("/agent-work/host/sync", {}, z.object({ ready: z.boolean() }))).toEqual({
+      ready: true,
+    });
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+test("a stalled sync releases the host cycle so a queued follow-up can start", async () => {
+  const f = await runtimeFixture();
+  const controller = new AbortController();
+  const timeout = spyOn(AbortSignal, "timeout")
+    .mockReturnValueOnce(controller.signal)
+    .mockReturnValue(new AbortController().signal);
+  try {
+    await f.runtime.start();
+    const first = await f.message({ body: "Hi" });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const sync = f.control.api.sync.bind(f.control.api);
+    let stalled = true;
+    const call = createServerCall({
+      backend: "https://example.test",
+      fetchAPI: async (_url, init) => {
+        if (stalled)
+          return new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
+              once: true,
+            });
+          });
+        return Response.json({ success: true, data: null });
+      },
+    });
+    f.control.api.sync = async (...args) => {
+      await call("/agent-work/host/sync", {}, z.null());
+      return sync(...args);
+    };
+    await f.tick();
+    const followup = f.ownerItem({
+      conversationId: first.conversationId,
+      body: "Please continue.",
+    });
+    const queued = f.control.queueTurn({ session: followup.session, items: [followup.item] });
+    await f.tick();
+    expect(f.turns().map((entry) => entry.context.turnId)).not.toContain(queued.turn.id);
+    stalled = false;
+    controller.abort(new DOMException("Timed out", "TimeoutError"));
+    await f.settle();
+    await f.tick();
+    expect(f.turns().map((entry) => entry.context.turnId)).toContain(queued.turn.id);
+  } finally {
+    timeout.mockRestore();
+    await f.close();
+  }
+});

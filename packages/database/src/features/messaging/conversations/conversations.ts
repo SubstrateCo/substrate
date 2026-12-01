@@ -21,6 +21,7 @@ import {
   visibleConversations,
   type Conversation,
 } from "../access";
+import { requireDiscussionPost } from "../discussions";
 import {
   canManage,
   canDelete,
@@ -402,10 +403,10 @@ export function conversationOperations(
     async addAgent(conversationId: string, agentId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
-        await authenticate(tx);
+        const { context } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
-        if (conversation.kind === "discussion" || conversation.kind === "agent_dm")
-          throw new AccessDeniedError();
+        if (conversation.kind === "agent_dm") throw new AccessDeniedError();
+        await requireDiscussionPost(context, conversation);
         if (conversation.kind === "dm")
           throw new ValidationError("Start a direct conversation with the agent instead.");
         const [agent] = await ownedAgents(tx, scope, [agentId]);
@@ -418,10 +419,10 @@ export function conversationOperations(
     async removeAgent(conversationId: string, agentActorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
-        await authenticate(tx);
+        const { context } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
-        if (isDirectConversation(conversation.kind) || conversation.kind === "discussion")
-          throw new AccessDeniedError();
+        if (isDirectConversation(conversation.kind)) throw new AccessDeniedError();
+        await requireDiscussionPost(context, conversation);
         const removed = await endParticipation(
           tx,
           and(

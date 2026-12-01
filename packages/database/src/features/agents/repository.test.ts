@@ -74,6 +74,7 @@ test("user definitions do not require organization membership and cannot cross o
     id: saved.id,
     name: "Updated",
     model: "test-model",
+    memoryModel: "memory-model",
     enabled: false,
     disabledApps: ["crm"],
     substrateGuide: false,
@@ -82,11 +83,13 @@ test("user definitions do not require organization membership and cannot cross o
     id: saved.id,
     name: "Updated",
     model: "test-model",
+    memoryModel: "memory-model",
     enabled: false,
     disabledApps: ["crm"],
     substrateGuide: false,
   });
   expect((await owner.list()).agents[0]).toMatchObject({
+    memoryModel: "memory-model",
     disabledApps: ["crm"],
     substrateGuide: false,
   });
@@ -94,8 +97,14 @@ test("user definitions do not require organization membership and cannot cross o
 
 test("deletion retains identity and updates cannot restore it", async () => {
   const owner = createAgentRepository(f.db, "alice");
-  const saved = await owner.saveAgent({ ...agent, model: "old-model" });
-  expect(await owner.saveAgent({ ...agent, id: saved.id })).not.toHaveProperty("model");
+  const saved = await owner.saveAgent({
+    ...agent,
+    model: "old-model",
+    memoryModel: "old-memory-model",
+  });
+  const cleared = await owner.saveAgent({ ...agent, id: saved.id, harness: "opencode" });
+  expect(cleared).not.toHaveProperty("model");
+  expect(cleared).not.toHaveProperty("memoryModel");
   await owner.deleteAgent(saved.id);
   expect((await owner.list()).agents).toEqual([]);
   const [retained] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));

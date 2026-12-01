@@ -78,7 +78,7 @@ function RelatedGroup({
 }) {
   const { organizationId } = useWorkspaceScope();
   const options = relatedRecordsOptions(organizationId, entityId, group);
-  const query = useInfiniteQuery(options);
+  const query = useInfiniteQuery({ ...options, retryOnMount: false });
   useFirstPageOnLeave(options.queryKey);
   const state = resourceState(query);
   const records = (state.data?.pages.flatMap((page) => page.items) ?? []).filter(
@@ -91,10 +91,14 @@ function RelatedGroup({
   const retry = () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
   // Structure is useful only when the record has structural neighbors.
   const emptyStructure = group === "structure" && !actions;
-  if (emptyStructure && state.status === "ready" && !records.length) return null;
+  if (
+    emptyStructure &&
+    (state.status === "loading" || (state.status === "ready" && !records.length))
+  )
+    return null;
   let body: ReactNode;
   if (state.status === "loading") {
-    body = <LoadingState label={`Loading ${title.toLowerCase()}`} variant="compact" />;
+    body = <LoadingState label={`Loading ${title.toLowerCase()}`} variant="inline" />;
   } else if (!state.data) {
     body = (
       <ErrorState

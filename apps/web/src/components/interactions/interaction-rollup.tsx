@@ -52,7 +52,11 @@ export function InteractionRollup({
   const [mode, setMode] = useState(initialMode);
   const pages = useCursorPages<{ beforeOccurredAt: string; beforeEntityId: string }>();
   const options = crmTimelineOptions(organizationId, entityId, mode, pages.cursor ?? null);
-  const query = useQuery({ ...options, placeholderData: keepPageWhileTurning(options.queryKey) });
+  const query = useQuery({
+    ...options,
+    placeholderData: keepPageWhileTurning(options.queryKey),
+    retryOnMount: false,
+  });
   const state = resourceState(query);
   const rows = state.data ?? [];
   const apps = useOrganizationApps();

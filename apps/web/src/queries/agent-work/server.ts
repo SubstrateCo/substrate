@@ -3,6 +3,7 @@ import { infiniteQueryOptions, queryOptions, skipToken } from "@tanstack/react-q
 import { queryKeys } from "../keys";
 import { getNeedsYou, listAgentStatus } from "@/api/agent-work/requests";
 import { listRoutines } from "@/api/agent-work/routines";
+import { listSubscriptions } from "@/api/agent-work/subscriptions";
 import { getAgentActivity, getConversationWork, getTurn } from "@/api/agent-work/work";
 
 export const agentStatusOptions = (userId: string, organizationId: string) =>
@@ -76,6 +77,16 @@ export const routinesOptions = (userId: string, organizationId: string, agentId:
     queryKey: queryKeys.agentWorkRoutines(userId, organizationId, agentId),
     queryFn: userId
       ? ({ signal }) => listRoutines({ data: { organizationId, agentId }, signal })
+      : skipToken,
+    retry: false,
+  });
+
+export const subscriptionsOptions = (userId: string, organizationId: string, agentId: string) =>
+  queryOptions({
+    queryKey: queryKeys.agentWorkSubscriptions(userId, organizationId, agentId),
+    queryFn: userId
+      ? ({ signal }) =>
+          listSubscriptions({ data: { organizationId, userAgentId: agentId }, signal })
       : skipToken,
     retry: false,
   });

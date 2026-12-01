@@ -21,10 +21,16 @@ export const harnessAuthMethodSchema = z.object({
 });
 export const harnessModelCatalogSchema = z.object({
   harness: z.enum(harnessKinds),
-  /** sign-in: the agent is installed but answered auth_required; models stay empty. */
+  /**
+   * sign-in: the agent is installed but reported unauthenticated, or answered auth_required;
+   * models stay empty.
+   */
   status: z.enum(["ready", "unavailable", "sign-in"]),
   models: z.array(harnessModelSchema).max(10000),
-  /** What the agent offers for its own credentials. Absent when the agent did not start. */
+  /**
+   * What the agent offers for its own credentials. Absent when the agent did not start, or
+   * when it needs no sign-in (auth/status not_required).
+   */
   auth: z
     .object({
       methods: z.array(harnessAuthMethodSchema).max(20),

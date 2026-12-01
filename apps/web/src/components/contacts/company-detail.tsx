@@ -19,11 +19,18 @@ import { RelatedPanel } from "@/components/records/related-panel";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { companyOptions } from "@/queries/contacts/options";
+import { crmTimelineOptions } from "@/queries/crm/options";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 
 /** A customer business. Every member reads and edits it, like a contact. */
 export function CompanyDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(companyOptions(organizationId, entityId));
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId);
+  const timeline = useQuery({
+    ...crmTimelineOptions(organizationId, entityId, "participants", null),
+    retryOnMount: false,
+  });
   const [dialog, setDialog] = useState<RecordChangeDialog | null>(null);
   const { data, fallback, staleNotice } = crmResource(
     query,
@@ -31,6 +38,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
     "company",
   );
   if (!data) return fallback;
+  if (sectionsPending || !timeline.isFetched) return <RecordDetailLoading kind="companies" />;
   const { company, contacts, level } = data;
   const archived = !!company.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });

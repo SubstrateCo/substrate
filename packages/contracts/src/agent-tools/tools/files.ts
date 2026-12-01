@@ -146,7 +146,7 @@ export const fileTools = {
     targets: [
       { field: "recordId", access: "edit", type: attachmentTypes },
       { field: "file.messageId", access: "message" },
-      { field: "file.recordId", access: "view", type: attachmentTypes },
+      { field: "file.recordId", access: "view", type: [...attachmentTypes, "file"] },
     ],
     title: "Attach file",
     description: `Attach an uploaded file or a readable message or record attachment to a record. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Interactive turns only. Repeating the call changes nothing.`,

@@ -1,0 +1,281 @@
+import {
+  memoryLimits,
+  memoryOperationSchema,
+  memoryScopeKey,
+  memoryScopeSchema,
+  type MemoryEntry,
+  type MemoryOperation,
+  type MemoryScope,
+  type MemorySource,
+} from "@substrate/contracts/agent-work";
+
+import type { LocalTransaction, RunTransaction } from "../database.ts";
+import { memories } from "../schema/index.ts";
+import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
+
+type MemoryRow = typeof memories.$inferSelect;
+export interface MemoryOrigin {
+  turnId: string | null;
+  conversationId: string | null;
+  threadId: string | null;
+  private?: boolean;
+}
+export type MemoryWriteOperation = (
+  | Exclude<MemoryOperation, { op: "add" }>
+  | (Extract<MemoryOperation, { op: "add" }> & { replaces?: string })
+) & { provenance?: readonly MemorySource[] };
+
+function mergeSources(...groups: readonly (readonly MemorySource[])[]) {
+  const sources = new Map<string, MemorySource>();
+  for (const source of groups.flat()) {
+    const key = JSON.stringify([
+      source.memoryId,
+      source.turnId,
+      source.conversationId,
+      source.threadId,
+    ]);
+    const previous = sources.get(key);
+    sources.set(key, { ...source, private: source.private || previous?.private === true });
+  }
+  return [...sources.values()];
+}
+
+const ofAgent = (organizationId: string, userAgentId: string) =>
+  and(eq(memories.organizationId, organizationId), eq(memories.userAgentId, userAgentId));
+const live = (row: MemoryRow, now: number) =>
+  row.removedAt === null && (row.expiresAt === null || row.expiresAt > now);
+
+function view(row: MemoryRow): MemoryEntry {
+  const scope = memoryScopeSchema.parse(
+    row.scopeId === null ? { kind: row.scopeKind } : { kind: row.scopeKind, id: row.scopeId },
+  );
+  return {
+    id: row.id,
+    scope,
+    text: row.text,
+    expiresAt: row.expiresAt === null ? null : new Date(row.expiresAt).toISOString(),
+    originTurnId: row.originTurnId,
+    originConversationId: row.originConversationId,
+    originThreadId: row.originThreadId,
+    originPrivate: row.originPrivate,
+    sources: row.sources,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function validateText(scope: MemoryScope, text: string) {
+  const cap =
+    scope.kind === "profile" || scope.kind === "notes"
+      ? memoryLimits.shortEntryChars
+      : memoryLimits.scopedEntryChars;
+  if (text.length > cap)
+    throw new Error(`Memory entry exceeds ${cap} characters; merge or replace entries first.`);
+}
+
+function expiry(scope: MemoryScope, expiresAt: string | undefined, now: number) {
+  if (!expiresAt) return scope.kind === "notes" ? now + memoryLimits.notesDefaultExpiryMs : null;
+  const value = Date.parse(expiresAt);
+  if (!Number.isFinite(value) || value <= now)
+    throw new Error("Memory expiry must be in the future.");
+  if (scope.kind === "notes" && value > now + memoryLimits.notesMaxExpiryMs)
+    throw new Error("Notes must expire within 90 days.");
+  return value;
+}
+
+async function remove(tx: LocalTransaction, row: MemoryRow, now: number) {
+  await tx
+    .update(memories)
+    .set({ text: "", removedAt: now, updatedAt: now })
+    .where(and(ofAgent(row.organizationId, row.userAgentId), eq(memories.id, row.id)));
+}
+
+export function memoryRepository(run: RunTransaction) {
+  return {
+    /** Omit scopes to read every scope, as the keeper and owner do. */
+    list: (
+      organizationId: string,
+      userAgentId: string,
+      scopes?: readonly MemoryScope[],
+      now = Date.now(),
+    ) =>
+      run(async (tx) => {
+        if (scopes?.length === 0) return [];
+        const rows = await tx
+          .select()
+          .from(memories)
+          .where(
+            and(
+              ofAgent(organizationId, userAgentId),
+              scopes && inArray(memories.scopeKey, scopes.map(memoryScopeKey)),
+            ),
+          )
+          .orderBy(asc(memories.createdAt), asc(memories.id))
+          .all();
+        return rows.filter((row) => live(row, now)).map(view);
+      }),
+    changedSince: (
+      organizationId: string,
+      userAgentId: string,
+      scopeKeys: readonly string[],
+      since: number,
+      now = Date.now(),
+    ) =>
+      run(async (tx) => {
+        if (!scopeKeys.length) return { entries: [], removedIds: [] };
+        const rows = await tx
+          .select()
+          .from(memories)
+          .where(
+            and(ofAgent(organizationId, userAgentId), inArray(memories.scopeKey, [...scopeKeys])),
+          )
+          .orderBy(asc(memories.updatedAt), asc(memories.id))
+          .all();
+        return {
+          entries: rows.filter((row) => live(row, now) && row.updatedAt > since).map(view),
+          removedIds: rows
+            .filter((row) => {
+              const removedAt = row.removedAt ?? row.expiresAt;
+              return !live(row, now) && removedAt !== null && removedAt > since && removedAt <= now;
+            })
+            .map((row) => row.id),
+        };
+      }),
+    apply: (
+      organizationId: string,
+      userAgentId: string,
+      operations: readonly MemoryWriteOperation[],
+      origin: MemoryOrigin,
+      now: number,
+    ) =>
+      run(async (tx) => {
+        const createdIds: string[] = [];
+        for (const { provenance, ...input } of operations) {
+          const operation = memoryOperationSchema.parse(
+            input.op === "add"
+              ? {
+                  op: input.op,
+                  scope: input.scope,
+                  text: input.text,
+                  expiresAt: input.expiresAt,
+                  private: input.private,
+                  sources: input.sources,
+                }
+              : input,
+          );
+          if (operation.op !== "remove" && operation.sources && provenance === undefined)
+            throw new Error("Memory sources must be resolved by the host before saving.");
+          const source =
+            provenance ??
+            (origin.turnId || origin.conversationId
+              ? [{ memoryId: null, ...origin, private: origin.private === true }]
+              : []);
+          if (operation.op === "add") {
+            validateText(operation.scope, operation.text);
+            const replaces = input.op === "add" ? input.replaces : undefined;
+            let originPrivate = origin.private === true || operation.private === true;
+            let sources = mergeSources(source);
+            if (replaces) {
+              const previous = await tx
+                .select()
+                .from(memories)
+                .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, replaces)))
+                .get();
+              if (
+                !previous ||
+                !live(previous, now) ||
+                previous.scopeKey !== memoryScopeKey(operation.scope)
+              )
+                throw new Error("Memory entry not found in this scope.");
+              await remove(tx, previous, now);
+              originPrivate ||= previous.originPrivate;
+              sources = mergeSources(previous.sources, sources);
+            }
+            const id = crypto.randomUUID();
+            await tx.insert(memories).values({
+              organizationId,
+              userAgentId,
+              id,
+              scopeKey: memoryScopeKey(operation.scope),
+              scopeKind: operation.scope.kind,
+              scopeId: "id" in operation.scope ? operation.scope.id : null,
+              text: operation.text,
+              expiresAt: expiry(operation.scope, operation.expiresAt, now),
+              originTurnId: origin.turnId,
+              originConversationId: origin.conversationId,
+              originThreadId: origin.threadId,
+              originPrivate: originPrivate || sources.some((entry) => entry.private),
+              sources,
+              createdAt: now,
+              updatedAt: now,
+            });
+            createdIds.push(id);
+          } else {
+            const row = await tx
+              .select()
+              .from(memories)
+              .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, operation.id)))
+              .get();
+            if (operation.op === "remove") {
+              if (row && row.removedAt === null) await remove(tx, row, now);
+              continue;
+            }
+            if (!row || !live(row, now)) throw new Error("Memory entry not found.");
+            validateText(view(row).scope, operation.text);
+            const sources = mergeSources(row.sources, source);
+            await tx
+              .update(memories)
+              .set({
+                text: operation.text,
+                originTurnId: origin.turnId,
+                originConversationId: origin.conversationId,
+                originThreadId: origin.threadId,
+                originPrivate:
+                  row.originPrivate ||
+                  origin.private === true ||
+                  sources.some((entry) => entry.private),
+                sources,
+                updatedAt: now,
+              })
+              .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, row.id)));
+          }
+        }
+        const rows = await tx
+          .select()
+          .from(memories)
+          .where(ofAgent(organizationId, userAgentId))
+          .all();
+        const totals = new Map<
+          string,
+          { chars: number; entries: number; kind: MemoryScope["kind"] }
+        >();
+        for (const row of rows.filter((row) => live(row, now))) {
+          const total = totals.get(row.scopeKey) ?? { chars: 0, entries: 0, kind: row.scopeKind };
+          total.chars += row.text.length;
+          total.entries++;
+          totals.set(row.scopeKey, total);
+        }
+        for (const total of totals.values()) {
+          const over =
+            total.kind === "notes"
+              ? total.entries > memoryLimits.notesEntries
+              : total.chars >
+                (total.kind === "profile" ? memoryLimits.profileChars : memoryLimits.scopedChars);
+          if (over) throw new Error("Memory is full; merge or replace entries first.");
+        }
+        return { applied: operations.length, createdIds };
+      }),
+    purgeExpired: (now: number) =>
+      run(async (tx) => {
+        const expired = await tx
+          .select()
+          .from(memories)
+          .where(and(isNull(memories.removedAt), lt(memories.expiresAt, now + 1)))
+          .all();
+        for (const row of expired) await remove(tx, row, row.expiresAt!);
+        await tx
+          .delete(memories)
+          .where(lt(memories.removedAt, now - memoryLimits.tombstoneRetentionMs));
+      }),
+  };
+}

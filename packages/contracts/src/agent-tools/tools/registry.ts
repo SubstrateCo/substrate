@@ -6,6 +6,7 @@ import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { crmTools } from "./crm.ts";
+import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
 import { interfaceTools } from "./interfaces.ts";
 import { localTools as hostTools } from "./local.ts";
@@ -31,6 +32,7 @@ const serverTools = {
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,
+  ...fileLibraryTools,
   ...agentWorkTools,
 } as const satisfies Record<string, ToolDefinition>;
 
@@ -104,13 +106,14 @@ const mainOnlyServerTools: ReadonlySet<string> = new Set([
 
 /** Tools offered on a lease. Helper sessions cannot publish or manage helpers, and use no local tools. */
 export function leaseTools(
-  session: "main" | "helper",
+  session: "main" | "helper" | "keeper",
   enabledApps: readonly AppId[] = [],
 ): McpToolName[] {
+  if (session === "keeper") return ["update_memory"];
   // SAFETY: Object.keys reads the statically defined registry above.
   return (Object.keys(mcpTools) as McpToolName[]).filter((name) => {
     if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
-    if (session === "main") return name !== "finish_helper";
+    if (session === "main") return name !== "finish_helper" && name !== "update_memory";
     return mcpTools[name].scope === "server" && !mainOnlyServerTools.has(name);
   });
 }

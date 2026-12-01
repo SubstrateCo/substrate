@@ -47,6 +47,11 @@ export async function openAcpPeerWith(
         unsupported("Run terminal sign-in in a terminal with the method's launch args.");
       await connection.authenticate(methodId, signal);
     },
+    // RFD get-auth-state: clients MUST check the auth.status capability before the call.
+    authStatus: async (signal) => {
+      if (!capabilities.authStatus) unsupported("The agent does not report auth status.");
+      return connection.authStatus(signal);
+    },
     logout: async (signal) => {
       if (!capabilities.logout) unsupported("The agent does not support logout.");
       await connection.logout(signal);

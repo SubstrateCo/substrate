@@ -243,10 +243,14 @@ export async function runScenario(
     const provider = agentToolProvider({
       workspace,
       local: (request) =>
-        record_(request.tool, request.input, async () => ({
-          success: true,
-          data: { saved: true },
-        })),
+        record_(request.tool, request.input, async () => {
+          const message = `The eval harness does not execute ${request.tool}. No local state was changed.`;
+          record.error = message;
+          return {
+            success: false,
+            error: { code: "EVAL_UNSUPPORTED_LOCAL_TOOL", message },
+          };
+        }),
     });
     const host = await createHarnessHost<TurnContext>({
       accountDirectory: directory,
@@ -494,6 +498,8 @@ export async function runScenario(
         places.push({ conversationId: dm.id, threadId: null });
         return sent;
       }
+      if (entry.type === "subscription-setup")
+        return seeded.owner.agentWork.requestSubscriptionReview(agent.id);
       if (entry.type === "routine") {
         await seeded.owner.agentWork.createRoutine(agent.id, {
           name: "Eval routine",

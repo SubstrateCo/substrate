@@ -9,6 +9,7 @@ import {
   hostSteerInput,
   hostSteerResultInput,
   hostSubmitItemInput,
+  hostSubmitReflectInput,
   hostSyncInput,
 } from "@substrate/contracts/agent-work/control";
 
@@ -87,6 +88,9 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
           c,
           await host.steerResult(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
         ),
+    )
+    .post("/host/reflect", v("json", hostSubmitReflectInput), scopes.device("json"), async (c) =>
+      respond(c, await host.submitReflect(c.var.scope, c.req.valid("json"))),
     )
     .post("/host/items", v("json", hostSubmitItemInput), scopes.device("json"), async (c) =>
       respond(c, await host.submitItem(c.var.scope, c.req.valid("json"))),

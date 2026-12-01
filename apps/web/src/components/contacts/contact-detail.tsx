@@ -29,6 +29,8 @@ import { RelatedPanel } from "@/components/records/related-panel";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { contactOptions } from "@/queries/contacts/options";
+import { interactionsOptions } from "@/queries/context/interactions";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useRecordMutation } from "@/queries/records/mutations";
 import { Plus } from "lucide-react";
 
@@ -37,6 +39,11 @@ type ContactDialog = RecordChangeDialog | "interaction" | "affiliation";
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId);
+  const history = useQuery({
+    ...interactionsOptions(organizationId, entityId),
+    retryOnMount: false,
+  });
   const mutation = useRecordMutation(organizationId, "contacts");
   const [dialog, setDialog] = useState<ContactDialog | null>(null);
   const { data, fallback, staleNotice } = crmResource(
@@ -45,6 +52,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     "contact",
   );
   if (!data) return fallback;
+  if (sectionsPending || !history.isFetched) return <RecordDetailLoading kind="contacts" />;
   const { profile, affiliations, level } = data;
   const archived = !!data.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });

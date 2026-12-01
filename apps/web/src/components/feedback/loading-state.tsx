@@ -1,3 +1,4 @@
+import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import { cva } from "class-variance-authority";
@@ -41,10 +42,17 @@ export function LoadingState({
   rows = 3,
 }: {
   label: string;
-  variant?: "list" | "compact" | "messages" | "table";
+  variant?: "list" | "compact" | "messages" | "table" | "inline";
   rows?: number;
 }) {
   const showLoading = useDelayedLoading(true);
+  if (variant === "inline")
+    return (
+      <div role="status" aria-label={label} className={cn("text-sm", !showLoading && "invisible")}>
+        <span className="sr-only">{label}</span>
+        <SkeletonText width="16rem" />
+      </div>
+    );
   return (
     <div role="status" aria-label={label} className={cn("min-w-0", !showLoading && "invisible")}>
       <span className="sr-only">{label}</span>

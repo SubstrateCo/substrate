@@ -23,12 +23,24 @@ export const inboxSources = [
   "helper_result",
   "recovery",
   "epoch",
+  "reflect",
   /** A batch of thread messages for one existing turn. Never starts a turn. */
   "thread_context",
   /** The owner made the agent responsible for a record, such as by assigning it a task. */
   "record_event",
+  /** A wake the agent set for itself. It becomes available at its wake time. */
+  "self_wake",
+  /** Record events that matched one of the agent's subscriptions. The body is built on delivery. */
+  "subscription_event",
+  /** A request to set up or review the agent's subscriptions. The body is server-owned text. */
+  "subscription_review",
 ] as const;
 export type InboxSource = (typeof inboxSources)[number];
+
+/** Pending wakes per agent. */
+export const maxPendingWakes = 10;
+export const wakeMinDelayMs = 60_000;
+export const wakeMaxDelayMs = 30 * 24 * 60 * 60_000;
 
 /** Claim order. Background items move up one lane for every inboxLaneAgingMs they wait. */
 export const inboxLanes = ["owner", "system", "background"] as const;
@@ -61,8 +73,24 @@ export type InboxSourceRef =
   | { source: "helper_task" | "helper_result"; helperId: string }
   | { source: "recovery"; turnId: string }
   | { source: "epoch"; fromEpoch: number }
+  | { source: "reflect"; through: string }
   /** The record and the activity event that made the agent responsible for it. */
-  | { source: "record_event"; entityId: string; activityId: string };
+  | { source: "record_event"; entityId: string; activityId: string }
+  /** The turn that set the wake. The item's body is the agent's note. */
+  | { source: "self_wake"; setInTurnId: string }
+  /**
+   * The matched activity events and discussion messages, oldest first. Beyond the cap, `more`
+   * counts the events left out.
+   */
+  | {
+      source: "subscription_event";
+      subscriptionId: string;
+      activityIds: string[];
+      messageIds: string[];
+      more: number;
+    }
+  /** setup: the owner asked for a starter set. weekly: the review of one period. */
+  | { source: "subscription_review"; reason: "setup" | "weekly"; period: string };
 
 export const turnStatuses = [
   "assigned",
@@ -128,7 +156,8 @@ export interface TurnEventData {
   turn_started: Record<string, never>;
   text: { text: string };
   activity: { text: string };
-  tool_started: { itemType: string; title: string };
+  /** hostTool: the call is one Substrate tool call, which the server can replay. */
+  tool_started: { itemType: string; title: string; hostTool?: boolean };
   tool_completed: { status: "completed" | "failed" };
   request: { requestId: string; kind: AgentRequestKind };
   request_resolved: { requestId: string };

@@ -18,10 +18,21 @@ export interface TriggerDefinition {
     | "helper_result"
     | "routine"
     | "record"
+    | "wake"
     | "system";
 }
 
 export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
+  reflect: {
+    origin: "host",
+    principal: "system",
+    lane: "background",
+    turnMode: "unattended",
+    steerable: false,
+    canStartTurn: true,
+    recheck: "none",
+    envelope: "system",
+  },
   owner_message: {
     origin: "server",
     principal: "owner",
@@ -77,7 +88,7 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     principal: "agent",
     lane: "background",
     turnMode: "unattended",
-    steerable: false,
+    steerable: true,
     canStartTurn: true,
     recheck: "none",
     envelope: "helper_result",
@@ -122,5 +133,41 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     canStartTurn: true,
     recheck: "none",
     envelope: "record",
+  },
+  /** The agent's own wake. It runs in the session that set it. */
+  self_wake: {
+    origin: "server",
+    principal: "agent",
+    lane: "background",
+    turnMode: "unattended",
+    steerable: false,
+    canStartTurn: true,
+    recheck: "none",
+    envelope: "wake",
+  },
+  /** Matched record events. It runs in the subscription's own session, at the subscription's level. */
+  subscription_event: {
+    origin: "server",
+    principal: "system",
+    lane: "background",
+    turnMode: "unattended",
+    steerable: false,
+    canStartTurn: true,
+    recheck: "none",
+    envelope: "system",
+  },
+  /**
+   * A setup or weekly review of the agent's subscriptions, in the owner's DM with the agent. Setup
+   * is the owner's request, but the principal is per source, so both reasons run as system work.
+   */
+  subscription_review: {
+    origin: "server",
+    principal: "system",
+    lane: "background",
+    turnMode: "unattended",
+    steerable: false,
+    canStartTurn: true,
+    recheck: "none",
+    envelope: "system",
   },
 };

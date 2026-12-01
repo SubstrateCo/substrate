@@ -8,7 +8,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { messageReferences } from "../../../core/text/references";
 import { userAgentTriggers } from "../../agents/triggers.schema";
-import { liveAgentMember } from "../../messaging/access";
+import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { agentSessions } from "../sessions.schema";
 import { agentTurns } from "../turns.schema";
@@ -21,7 +21,7 @@ import type {
   ThreadTurnFacts,
 } from "./admission";
 import { threadParticipation } from "./thread-participation";
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 const passiveThread = (trigger: MessageTrigger) =>
@@ -82,6 +82,22 @@ export async function messageInputs(
     .where(
       and(
         liveAgentMember(message.conversationId),
+        trigger.conversationKind === "discussion"
+          ? exists(
+              db
+                .select({ id: messagingConversations.id })
+                .from(messagingConversations)
+                .where(
+                  and(
+                    eq(messagingConversations.id, message.conversationId),
+                    visibleConversations(db, {
+                      userId: userAgents.userId,
+                      organizationId: actors.organizationId,
+                    }),
+                  ),
+                ),
+            )
+          : undefined,
         eq(actors.organizationId, trigger.organizationId),
         author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
         author.kind === "human" && !passive ? eq(userAgents.userId, author.userId) : undefined,
@@ -130,7 +146,10 @@ export async function recordInputs(
  * The owner's existing DM with their agent. Admission only reads it: opening a conversation is not
  * a side effect of someone's record write.
  */
-async function ownerDirectMessage(db: DatabaseExecutor, agent: RecordTrigger["responsible"]) {
+export async function ownerDirectMessage(
+  db: DatabaseExecutor,
+  agent: Pick<RecordTrigger["responsible"], "actorId" | "organizationId" | "ownerUserId">,
+) {
   const owner = alias(messagingParticipants, "owner_participant");
   const ownerActor = alias(actors, "owner_actor");
   const [row] = await db

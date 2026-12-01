@@ -85,6 +85,19 @@ test("only a higher reset generation starts a new epoch, once", async () => {
   expect((await store.nativeSessions.get("org-1", id))!.epoch).toBe(1);
 });
 
+test("memory delivery advances once and rotation and reset clear its cursor", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  await nativeSessions.advanceMemoryCursor("org-1", id, 100, 100);
+  await nativeSessions.advanceMemoryCursor("org-1", id, 99, 101);
+  expect((await nativeSessions.get("org-1", id))!.memoryCursor).toBe(100);
+  await nativeSessions.rotate("org-1", id, 102);
+  expect((await nativeSessions.get("org-1", id))!.memoryCursor).toBeNull();
+  await nativeSessions.advanceMemoryCursor("org-1", id, 200, 200);
+  await nativeSessions.applyReset("org-1", id, 1, 201);
+  expect((await nativeSessions.get("org-1", id))!.memoryCursor).toBeNull();
+});
+
 test("outdated policy lists open sessions of one organization that do not rotate yet", async () => {
   const { store } = fixture;
   const current = await session();

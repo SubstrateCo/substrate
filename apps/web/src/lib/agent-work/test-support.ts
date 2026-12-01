@@ -7,6 +7,7 @@ import {
   type AgentVisibleRequestView,
   type AgentWorkItemView,
   type AgentWorkTurnView,
+  type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 
 export const conversationId = "conversation";
@@ -134,6 +135,39 @@ export function attentionTurn(
     place: { conversationId, threadId: null },
     createdAt: "2026-11-08T10:00:00Z",
     finishedAt: "2026-11-08T10:01:00Z",
+    ...fields,
+  };
+}
+
+export function subscription(fields: Partial<SubscriptionView> = {}): SubscriptionView {
+  return {
+    id: "subscription",
+    userAgentId: "agent",
+    scope: "record",
+    scopeRecord: { id: "task", entityType: "task", title: "Launch plan" },
+    entityTypes: [],
+    groups: ["progress", "comments"],
+    changedFields: [],
+    includeAgents: false,
+    level: "report",
+    status: "active",
+    pauseReason: null,
+    createdBy: "agent",
+    instructions: "Tell me when it is blocked.",
+    destination: { conversationId, threadId: null },
+    figures: {
+      turns: 0,
+      replies: 0,
+      silentTurns: 0,
+      proposalsApproved: 0,
+      proposalsDeclined: 0,
+      eventsMatched: 0,
+      eventsSkipped: 0,
+    },
+    lastEventAt: null,
+    lastFiredAt: null,
+    createdAt: "2026-11-08T10:00:00Z",
+    updatedAt: "2026-11-08T10:00:00Z",
     ...fields,
   };
 }

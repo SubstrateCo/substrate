@@ -19,6 +19,7 @@ import { member } from "../../core/organizations/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
+import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
@@ -107,15 +108,37 @@ export async function recordActivities(
       entityId: entityActivity.entityId,
       entityType: entityActivity.entityType,
       action: entityActivity.action,
+      changedFields: entityActivity.changedFields,
       responsibleActorEntityId: sql<string | null>`(
         SELECT re.responsible_actor_entity_id FROM entities re
         WHERE re.organization_id = entity_activity.organization_id
           AND re.entity_id = entity_activity.entity_id
       )`,
+      accessEntityId: sql<string | null>`(
+        SELECT re.access_entity_id FROM entities re
+        WHERE re.organization_id = entity_activity.organization_id
+          AND re.entity_id = entity_activity.entity_id
+      )`,
       ...responsibleColumns(entityActivity),
+      ...subscriptionColumns(entityActivity),
     });
   // A change that makes an agent responsible for a record can wake that agent.
-  await admitResponsibleChanges(ctx, written);
+  const woken = await admitResponsibleChanges(ctx, written);
+  // Agents subscribed to these records hear about the change, unless it already woke them.
+  const subscribed = await matchActivities(
+    ctx.db,
+    ctx.scope.organizationId,
+    ctx.scope.actorEntityId,
+    written,
+    new Set(
+      woken.flatMap((item) =>
+        item.sourceRef.source === "record_event"
+          ? [`${item.userAgentId}:${item.sourceRef.activityId}`]
+          : [],
+      ),
+    ),
+  );
+  for (const hint of subscribed) ctx.effects.hint(hint);
   for (const row of rows)
     ctx.effects.hint(
       recordHint(

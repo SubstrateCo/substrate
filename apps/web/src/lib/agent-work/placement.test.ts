@@ -49,6 +49,27 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
+  test("a claimed turn keeps its owner-message anchor before source loading finishes", () => {
+    const input = item({ id: "input", status: "submitted" });
+    const work = turn({ status: "assigned", itemIds: ["input"] });
+    expect(ids(turnPlacements([work], conversationId, [input]).placements)).toEqual({
+      m1: ["turn"],
+    });
+  });
+
+  test("work stays under its source until its reply is loaded", () => {
+    const work = turn({
+      sourceMessages: [source("ask", "2026-11-08T10:00:00Z")],
+      outputs: [output("reply", "2026-11-08T10:01:00Z")],
+    });
+    expect(ids(turnPlacements([work], conversationId, [], new Set(["ask"])).placements)).toEqual({
+      ask: ["turn"],
+    });
+    expect(
+      ids(turnPlacements([work], conversationId, [], new Set(["ask", "reply"])).placements),
+    ).toEqual({ reply: ["turn"] });
+  });
+
   test("work shows under its latest reply in this conversation, not under its source", () => {
     const { placements } = turnPlacements(
       [

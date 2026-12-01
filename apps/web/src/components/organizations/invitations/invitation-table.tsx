@@ -5,6 +5,7 @@ import { RowAction, RowActions } from "../../layout/row-actions";
 import { DateTimeDisplay } from "../../table/date-time-cell";
 import { AppTable, createAppColumnHelper, dateTimeColumn } from "../../table/index";
 import type { InvitationListItem } from "./invitation-manager-view";
+import { InvitationSkeleton } from "./invitation-skeleton";
 import { invitationState } from "./invitation-state";
 import { InvitationStatus } from "./invitation-status";
 import { roleLabel } from "@/lib/organizations/member-policy";
@@ -134,6 +135,7 @@ export function InvitationTable({
         icon: Send,
       }}
       rowActions={rowActions}
+      mobileSkeleton={<InvitationSkeleton />}
       renderMobileRow={(invitation) => (
         <>
           <p className="font-medium wrap-anywhere">{invitation.email}</p>

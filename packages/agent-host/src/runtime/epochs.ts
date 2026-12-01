@@ -1,5 +1,5 @@
 import type { EpochRotationReason, NativeSessionRow } from "@substrate/client-storage/agent-work";
-import { agentApps, appAvailability, POLICY_VERSION } from "@substrate/contracts/agent-tools";
+import { agentApps, appAvailability, POLICY_ROTATE_BELOW } from "@substrate/contracts/agent-tools";
 import { type AdapterCapabilities, type Usage } from "@substrate/contracts/harness-runtime";
 
 import type { RuntimeContext } from "./context.ts";
@@ -70,7 +70,7 @@ export function createEpochs(context: RuntimeContext) {
     async rotateOutdatedPolicy() {
       for (const session of await context.store.nativeSessions.outdatedPolicy(
         context.organizationId,
-        POLICY_VERSION,
+        POLICY_ROTATE_BELOW,
       ))
         await rotate(session.sessionId, "policy");
     },

@@ -11,6 +11,8 @@ import { messagingMessages } from "../messaging/schema";
 import { recordChangeHints } from "../realtime/routing";
 import { queryTaskDetail } from "../tasks/queries";
 import { taskRepository } from "../tasks/repository";
+import { hintFileRecords } from "./library-hints";
+import { libraryFiles } from "./library.schema";
 import {
   insertRecordAttachments,
   messageAttachmentMetadata,
@@ -22,6 +24,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 /** A stored file is still in use while a record or a message has it attached. */
 export const attachmentReferences = sql`(exists (select 1 from ${entityAttachments} where ${entityAttachments.fileId} = ${storedFiles.id})
+  or exists (select 1 from ${libraryFiles} where ${libraryFiles.storedFileId} = ${storedFiles.id})
   or exists (select 1 from ${messageAttachments} where ${messageAttachments.fileId} = ${storedFiles.id}))`;
 
 const tooManyFiles = (type: EntityType) =>
@@ -55,8 +58,13 @@ export function createAttachmentRepository(context: RepositoryContext) {
     return { access, existing, next };
   }
 
-  function attach(ctx: RepositoryContext, entityId: string, fileIds: string[], position: number) {
-    return insertRecordAttachments(
+  async function attach(
+    ctx: RepositoryContext,
+    entityId: string,
+    fileIds: string[],
+    position: number,
+  ) {
+    const rows = await insertRecordAttachments(
       ctx.db,
       {
         organizationId: scope.organizationId,
@@ -66,6 +74,8 @@ export function createAttachmentRepository(context: RepositoryContext) {
       fileIds,
       position,
     );
+    await hintFileRecords(ctx, fileIds);
+    return rows;
   }
 
   return {
@@ -177,6 +187,10 @@ export function createAttachmentRepository(context: RepositoryContext) {
           .where(and(ofRecord(entityId), eq(entityAttachments.id, attachmentId)))
           .returning();
         if (!removed.length) throw new AccessDeniedError();
+        await hintFileRecords(
+          ctx,
+          removed.map((row) => row.fileId),
+        );
         for (const hint of recordChangeHints(scope.organizationId, access.entity))
           ctx.effects.hint(hint);
         return { id: attachmentId };

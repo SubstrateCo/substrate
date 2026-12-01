@@ -3,6 +3,7 @@ import { helperMachine } from "./helper.ts";
 import { inboxItemMachine } from "./inbox-item.ts";
 import { requestMachine } from "./request.ts";
 import { sessionMachine } from "./session.ts";
+import { subscriptionMachine } from "./subscription.ts";
 import { turnMachine } from "./turn.ts";
 import { expect, test } from "bun:test";
 
@@ -80,11 +81,17 @@ describeMachine("turn", turnMachine, [
   ["needs_attention", "settleCompleted", "completed"],
   ["needs_attention", "settleCancelled", "cancelled"],
   ["needs_attention", "settleInterrupted", "interrupted"],
+  ["needs_attention", "settleFailed", "failed"],
 ]);
 
 describeMachine("session", sessionMachine, [
   ...fromEach(["idle", "working"], "work", "working"),
   ...fromEach(["idle", "working"], "rest", "idle"),
+]);
+
+describeMachine("subscription", subscriptionMachine, [
+  ["active", "pause", "paused"],
+  ["paused", "resume", "active"],
 ]);
 
 describeMachine("helper", helperMachine, [

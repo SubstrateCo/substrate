@@ -4,6 +4,8 @@ import {
   hostSteerResult,
   hostSteerResultResult,
   hostSubmitItemResult,
+  hostSubmitReflectInput,
+  hostSubmitReflectResult,
   hostTurnsResult,
   hostTurnStatusResult,
   recoveryDecision,
@@ -27,6 +29,10 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
     ({ ...device(organizationId), ...value }) as z.core.util.JSONType;
 
   return {
+    async submitReflect(organizationId, input) {
+      const body = hostSubmitReflectInput.parse({ ...device(organizationId), ...input });
+      return (await call("/agent-work/host/reflect", body, hostSubmitReflectResult)).created;
+    },
     async claim(organizationId, busyFolders) {
       const result = await call(
         "/agent-work/host/claim",

@@ -8,6 +8,7 @@ import {
 
 import {
   acpAuthRequired,
+  type AcpAuthState,
   type AcpConfigOption,
   type AcpPeer,
   type OpenAcpPeer,
@@ -38,6 +39,15 @@ function acpAuth(peer: Pick<AcpPeer, "authMethods" | "capabilities">) {
   };
 }
 
+async function authState(peer: AcpPeer, signal: AbortSignal): Promise<AcpAuthState> {
+  if (!peer.capabilities.authStatus) return "unknown";
+  try {
+    return await peer.authStatus(signal);
+  } catch {
+    return "unknown";
+  }
+}
+
 export async function discoverAcpModels(
   harness: HarnessKind,
   directory: string,
@@ -53,12 +63,17 @@ export async function discoverAcpModels(
   });
   try {
     const auth = acpAuth(peer);
+    // RFD get-auth-state: session/options and even session/new may succeed without sign-in, so
+    // a model list proves nothing. Ask auth/status when advertised. On unknown (or a failed
+    // query) fall back to the auth_required error of setup, as the RFD allows.
+    const state = await authState(peer, signal);
+    if (state === "unauthenticated") return { status: "sign-in", models: [], auth };
     try {
-      return {
-        status: "ready",
-        models: acpModels(await peer.probeConfigOptions(directory, signal)),
-        auth,
-      };
+      const models = acpModels(await peer.probeConfigOptions(directory, signal));
+      // not_required: the RFD says to hide sign-in rather than show "signed in".
+      return state === "not_required"
+        ? { status: "ready", models }
+        : { status: "ready", models, auth };
     } catch (error) {
       if (error instanceof HarnessError && error.code === acpAuthRequired)
         return { status: "sign-in", models: [], auth };

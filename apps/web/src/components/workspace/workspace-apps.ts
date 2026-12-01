@@ -13,6 +13,7 @@ import {
   ListTodo,
   MessageSquare,
   Table2,
+  Folder,
   type LucideIcon,
 } from "lucide-react";
 
@@ -46,6 +47,7 @@ export const workspaceApps = [
     shortcut: "app.tasks",
   },
   { id: "tables", label: "Tables", icon: Table2, to: "/tables", shortcut: "app.tables" },
+  { id: "files", label: "Files", icon: Folder, to: "/files", shortcut: "app.files" },
   {
     id: "interfaces",
     label: "Interfaces",

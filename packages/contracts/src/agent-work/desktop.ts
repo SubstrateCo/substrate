@@ -1,4 +1,5 @@
 import type { AgentWorkMethods } from "./ipc.ts";
+export type { MemoryEntry, MemoryScope } from "./memory.ts";
 
 export { channel as agentWorkChannel } from "./ipc.ts";
 export const agentWorkChangeChannel = "substrate:agent-work:change";

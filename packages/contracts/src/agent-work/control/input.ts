@@ -85,6 +85,11 @@ export const hostRecoverInput = z.strictObject({
   attempt,
   /** The host's transcript has a tool call of this attempt that never finished. */
   unfinishedTool: z.boolean(),
+  /**
+   * Every unfinished call is a single Substrate tool call. The server runs each of those in one
+   * transaction and replays a write by its request ID, so the turn can continue.
+   */
+  unfinishedToolReplayable: z.boolean().optional(),
 });
 
 /** POST /host/turns/:id/steer: claims waiting items that can join the live turn. */
@@ -118,6 +123,13 @@ export const hostSubmitItemInput = z.strictObject({
   /** The host's epoch that the handoff ends. */
   fromEpoch: z.number().int().min(0),
   body: z.string().trim().min(1).max(20_000),
+});
+
+/** POST /host/reflect: a background review of the local transcript through this cursor. */
+export const hostSubmitReflectInput = z.strictObject({
+  ...device,
+  userAgentId: id,
+  through: z.string().min(1).max(200),
 });
 
 export type HostFinishInput = z.output<typeof hostFinishInput>;

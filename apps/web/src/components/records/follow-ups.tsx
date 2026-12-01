@@ -6,12 +6,11 @@ import { useState } from "react";
 import { FollowUpEditor } from "./follow-up-editor";
 import { CrmResourceBoundary } from "./record-resource-state";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { LoadingState } from "@/components/feedback/loading-state";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { workLink } from "@/lib/navigation/record-links";
@@ -48,31 +47,7 @@ function EnabledFollowUps({ entityId, canCreate }: { entityId: string; canCreate
         noun="follow-ups"
         state={state}
         onRetry={() => void query.refetch()}
-        loading={
-          <div role="status" aria-label="Loading follow-ups">
-            <ul className={recordRows} aria-hidden="true">
-              {[0, 1, 2].map((key) => (
-                <Item key={key} asChild size="xs">
-                  <li>
-                    <ItemMedia>
-                      <span className="size-4 overflow-hidden rounded-full">
-                        <Skeleton className="size-full" />
-                      </span>
-                    </ItemMedia>
-                    <ItemContent className="min-w-0">
-                      <SkeletonText width="10rem" />
-                    </ItemContent>
-                    <ItemActions>
-                      <span className="text-xs">
-                        <SkeletonText width="5rem" />
-                      </span>
-                    </ItemActions>
-                  </li>
-                </Item>
-              ))}
-            </ul>
-          </div>
-        }
+        loading={<LoadingState label="Loading follow-ups" variant="inline" />}
       >
         {(data) => (
           <>

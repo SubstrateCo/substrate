@@ -9,6 +9,7 @@ import { AccessDeniedError } from "../../../errors";
 import { notifications } from "../../notifications/schema";
 import { denyDeletedConversation, liveApprovedParticipant, visibleConversations } from "../access";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
+import { advanceReadPosition } from "./read-position";
 import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
 import {
   and,
@@ -27,8 +28,6 @@ import {
 } from "drizzle-orm";
 import { alias, PgTransaction, type AnyPgColumn } from "drizzle-orm/pg-core";
 
-const viewingLease = sql`now() + interval '45 seconds'`;
-
 type UnreadCount = {
   conversationId: string;
   unreadCount: number;
@@ -40,38 +39,12 @@ type Position = typeof messagingReadPositions | typeof messagingThreadReadPositi
 const before = (position: Position, at: SQL, messageId: string) =>
   sql`(${position.messageCreatedAt}, ${position.messageId}) < (${at}, ${messageId}::uuid)`;
 
-const lease = (viewing: boolean | undefined) =>
-  viewing === undefined ? {} : { viewingUntil: viewing ? viewingLease : null };
-
-function forward(position: Position, at: SQL, messageId: string, viewing: boolean | undefined) {
-  if (viewing === undefined)
-    return {
-      set: { messageId, messageCreatedAt: at },
-      setWhere: before(position, at, messageId),
-    };
-  const unlessBehind = (next: SQL, current: AnyPgColumn) =>
-    sql`CASE WHEN ${before(position, at, messageId)} THEN ${next} ELSE ${current} END`;
-  return {
-    set: {
-      messageId: unlessBehind(sql`${messageId}::uuid`, position.messageId),
-      messageCreatedAt: unlessBehind(at, position.messageCreatedAt),
-      ...lease(viewing),
-    },
-  };
-}
-
-// Whether the returned row's message differs from the row before this statement. The subquery
-// reads the statement's snapshot, so `where` finds the earlier row, or none for a first read.
-const movedFrom = (position: Position, where: SQL) =>
-  sql<boolean>`(SELECT prior.message_id FROM ${position} prior WHERE ${where})
-    IS DISTINCT FROM ${position.messageId}`;
-
 export function readOperations(
   db: DatabaseExecutor,
   scope: Readonly<SessionIdentity>,
   authenticate: MessagingSessionResolver,
 ) {
-  async function unreadRows(includeMessageIds = false) {
+  async function unreadConditions() {
     const { actor } = await authenticate(db);
     if (scope.actorEntityId) throw new AccessDeniedError();
     const mention = `@[person:${actor.entityId.toLowerCase()}]`;
@@ -93,41 +66,21 @@ export function readOperations(
       eq(messagingParticipants.conversationId, messagingConversations.id),
       eq(messagingParticipants.actorEntityId, actor.entityId),
     );
-    const timeline = await db
-      .select({
-        conversationId: messagingConversations.id,
-        unreadCount: sql<number>`count(*)::int`,
-        messageIds: includeMessageIds
-          ? sql<string[]>`array_agg(${messagingMessages.id}::text)`
-          : sql<string[]>`ARRAY[]::text[]`,
-        mentionCount,
-        firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
-            ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id}))[1]`,
-      })
-      .from(messagingConversations)
-      .innerJoin(messagingParticipants, membership)
-      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(
-        messagingReadPositions,
-        and(
-          eq(messagingReadPositions.conversationId, messagingConversations.id),
-          eq(messagingReadPositions.actorEntityId, actor.entityId),
-        ),
-      )
-      .where(
-        and(
-          unreadFromOthers(),
-          isNull(messagingMessages.threadId),
-          sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
+    const timelinePosition = and(
+      eq(messagingReadPositions.conversationId, messagingConversations.id),
+      eq(messagingReadPositions.actorEntityId, actor.entityId),
+    );
+    const timeline = and(
+      unreadFromOthers(),
+      isNull(messagingMessages.threadId),
+      sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
               FROM ${messagingReadPositions} bound
               WHERE bound.conversation_id = ${messagingConversations.id}
                 AND bound.actor_entity_id = ${actor.entityId}), '-infinity'::timestamptz)`,
-          sql`(${messagingReadPositions.messageCreatedAt} IS NULL OR
+      sql`(${messagingReadPositions.messageCreatedAt} IS NULL OR
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingReadPositions.messageCreatedAt}, ${messagingReadPositions.messageId}))`,
-        ),
-      )
-      .groupBy(messagingConversations.id);
+    );
     const inThread = alias(messagingMessages, "in_thread");
     const followed = or(
       inArray(messagingConversations.kind, ["dm", "agent_dm"]),
@@ -148,37 +101,49 @@ export function readOperations(
           ),
       ),
     );
+    const replyPosition = and(
+      eq(messagingThreadReadPositions.threadId, messagingMessages.threadId),
+      eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
+    );
+    const replies = and(
+      unreadFromOthers(),
+      isNotNull(messagingMessages.threadId),
+      sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
+            (${messagingMessages.createdAt}, ${messagingMessages.id}) >
+            (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
+      followed,
+    );
+    return { timeline, replies, mentionCount, membership, timelinePosition, replyPosition };
+  }
+  async function unreadRows() {
+    const conditions = await unreadConditions();
+    const timeline = await db
+      .select({
+        conversationId: messagingConversations.id,
+        unreadCount: sql<number>`count(*)::int`,
+        mentionCount: conditions.mentionCount,
+        firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
+          ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id}))[1]`,
+      })
+      .from(messagingConversations)
+      .innerJoin(messagingParticipants, conditions.membership)
+      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
+      .leftJoin(messagingReadPositions, conditions.timelinePosition)
+      .where(conditions.timeline)
+      .groupBy(messagingConversations.id);
     const replies = await db
       .select({
         conversationId: messagingConversations.id,
         unreadCount: sql<number>`count(*)::int`,
-        messageIds: includeMessageIds
-          ? sql<string[]>`array_agg(${messagingMessages.id}::text)`
-          : sql<string[]>`ARRAY[]::text[]`,
-        mentionCount,
+        mentionCount: conditions.mentionCount,
         unreadReplyThreadIds: sql<string[]>`array_agg(${messagingMessages.threadId}::text
-            ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
+          ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
       })
       .from(messagingConversations)
-      .innerJoin(messagingParticipants, membership)
+      .innerJoin(messagingParticipants, conditions.membership)
       .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(
-        messagingThreadReadPositions,
-        and(
-          eq(messagingThreadReadPositions.threadId, messagingMessages.threadId),
-          eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
-        ),
-      )
-      .where(
-        and(
-          unreadFromOthers(),
-          isNotNull(messagingMessages.threadId),
-          sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
-            (${messagingMessages.createdAt}, ${messagingMessages.id}) >
-            (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
-          followed,
-        ),
-      )
+      .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
+      .where(conditions.replies)
       .groupBy(messagingConversations.id);
     const repliesIn = new Map(replies.map((row) => [row.conversationId, row]));
     const counts = timeline.map((row) => {
@@ -187,7 +152,6 @@ export function readOperations(
       return {
         ...row,
         unreadCount: row.unreadCount + (reply?.unreadCount ?? 0),
-        messageIds: [...row.messageIds, ...(reply?.messageIds ?? [])],
         mentionCount: row.mentionCount + (reply?.mentionCount ?? 0),
         unreadReplyThreadIds: reply?.unreadReplyThreadIds ?? [],
       };
@@ -195,15 +159,38 @@ export function readOperations(
     for (const reply of repliesIn.values()) counts.push({ ...reply, firstUnreadMessageId: null });
     return counts;
   }
+  async function unreadMessageQuery() {
+    const conditions = await unreadConditions();
+    const selectIds = () =>
+      db
+        .select({ id: messagingMessages.id })
+        .from(messagingConversations)
+        .innerJoin(messagingParticipants, conditions.membership)
+        .innerJoin(
+          messagingMessages,
+          eq(messagingMessages.conversationId, messagingConversations.id),
+        );
+    // Timeline messages and thread replies are disjoint. IDs need neither the
+    // counts/ordered aggregates nor the duplicate removal of a plain UNION.
+    return selectIds()
+      .leftJoin(messagingReadPositions, conditions.timelinePosition)
+      .where(conditions.timeline)
+      .unionAll(
+        selectIds()
+          .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
+          .where(conditions.replies),
+      )
+      .getSQL();
+  }
   return {
     async unreadCounts(): Promise<UnreadCount[]> {
-      return (await unreadRows()).map(({ messageIds, ...row }) => {
-        void messageIds;
-        return row;
-      });
+      return unreadRows();
     },
+    // Composable IDs for callers that count or deduplicate without loading the backlog.
+    unreadMessageQuery,
     async unreadMessageIds() {
-      return (await unreadRows(true)).flatMap((row) => row.messageIds);
+      const rows = await db.execute<{ id: string }>(await unreadMessageQuery());
+      return rows.map((row) => row.id);
     },
     /**
      * Reads the main timeline through a top-level message, or a thread through one of its replies.
@@ -218,78 +205,25 @@ export function readOperations(
       if (scope.actorEntityId) throw new AccessDeniedError();
       const work = async (tx: DatabaseExecutor) => {
         const { actor } = await authenticate(tx);
-        const [message] = await tx
-          .select({
-            id: messagingMessages.id,
-            threadId: messagingMessages.threadId,
-            at: sql<string>`${messagingMessages.createdAt}::text`,
-          })
-          .from(messagingMessages)
-          .innerJoin(
-            messagingConversations,
-            eq(messagingConversations.id, messagingMessages.conversationId),
-          )
-          .where(
-            and(
-              eq(messagingMessages.id, messageId),
-              eq(messagingMessages.conversationId, conversationId),
-              visibleConversations(tx, scope),
-            ),
-          );
-        if (!message) throw new AccessDeniedError();
-        const threadId =
-          message.threadId ?? (options.threadId === message.id ? message.id : undefined);
-        if (options.threadId && options.threadId !== threadId) throw new AccessDeniedError();
-        const at = sql`${message.at}::timestamptz`;
-        const values = {
+        const position = await advanceReadPosition(
+          tx,
+          scope,
+          actor.entityId,
           conversationId,
-          organizationId: scope.organizationId,
-          actorEntityId: actor.entityId,
           messageId,
-          messageCreatedAt: at,
-        };
-        const [position] = await (
-          threadId
-            ? tx
-                .insert(messagingThreadReadPositions)
-                .values({ ...values, threadId, ...lease(options.viewing) })
-                .onConflictDoUpdate({
-                  target: [
-                    messagingThreadReadPositions.threadId,
-                    messagingThreadReadPositions.actorEntityId,
-                  ],
-                  ...forward(messagingThreadReadPositions, at, messageId, options.viewing),
-                })
-                .returning({
-                  moved: movedFrom(
-                    messagingThreadReadPositions,
-                    sql`prior.thread_id = ${threadId} AND prior.actor_entity_id = ${actor.entityId}`,
-                  ),
-                })
-            : tx
-                .insert(messagingReadPositions)
-                .values({ ...values, ...lease(options.viewing) })
-                .onConflictDoUpdate({
-                  target: [
-                    messagingReadPositions.conversationId,
-                    messagingReadPositions.actorEntityId,
-                  ],
-                  ...forward(messagingReadPositions, at, messageId, options.viewing),
-                })
-                .returning({
-                  moved: movedFrom(
-                    messagingReadPositions,
-                    sql`prior.conversation_id = ${conversationId} AND prior.actor_entity_id = ${actor.entityId}`,
-                  ),
-                })
+          options,
         ).catch((error: Error) => denyDeletedConversation(error));
-        const moved = !!position?.moved;
+        if (!position) throw new AccessDeniedError();
+        const { threadId, moved } = position;
+        const at = sql`${position.at}::timestamptz`;
         if (moved)
           effectsFor(tx).hint({
             audience: realtimeKeys.actor(scope.organizationId, actor.entityId),
             domain: "messaging",
             scope: "read",
           });
+        // Keep a later statement snapshot: the position upsert can wait for a sender
+        // whose notification must be visible here, even when the position did not move.
         const cleared = await tx
           .update(notifications)
           .set({ readAt: sql`now()` })

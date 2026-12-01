@@ -1,0 +1,84 @@
+import { z } from "zod";
+
+export const memoryLimits = {
+  profileChars: 4000,
+  scopedChars: 4000,
+  notesEntries: 50,
+  shortEntryChars: 500,
+  scopedEntryChars: 2000,
+  notesDefaultExpiryMs: 14 * 24 * 60 * 60_000,
+  notesMaxExpiryMs: 90 * 24 * 60 * 60_000,
+  tombstoneRetentionMs: 30 * 24 * 60 * 60_000,
+} as const;
+
+export const memoryScopeSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("profile") }),
+  z.strictObject({ kind: z.literal("notes") }),
+  z.strictObject({ kind: z.literal("subscription"), id: z.uuid() }),
+  z.strictObject({ kind: z.literal("routine"), id: z.uuid() }),
+]);
+export type MemoryScope = z.infer<typeof memoryScopeSchema>;
+
+export function memoryScopeKey(scope: MemoryScope): string {
+  return "id" in scope ? `${scope.kind}:${scope.id}` : scope.kind;
+}
+
+const text = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
+export const memorySourceReferencesSchema = z
+  .array(z.strictObject({ kind: z.enum(["memory", "turn"]), id: z.uuid() }))
+  .min(1)
+  .max(50);
+export type MemorySourceReference = z.infer<typeof memorySourceReferencesSchema>[number];
+
+/** Resolved by the host, never supplied by the model. */
+export interface MemorySource {
+  memoryId: string | null;
+  turnId: string | null;
+  conversationId: string | null;
+  threadId: string | null;
+  private: boolean;
+}
+
+export const memoryOperationSchema = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("add"),
+    scope: memoryScopeSchema,
+    text,
+    expiresAt: z.iso.datetime({ offset: true }).optional(),
+    sources: memorySourceReferencesSchema.optional(),
+    private: z
+      .boolean()
+      .optional()
+      .describe(
+        "Optionally mark an entry private. The host also preserves source privacy; false cannot make private material public.",
+      ),
+  }),
+  z.strictObject({
+    op: z.literal("replace"),
+    id: z.uuid(),
+    text,
+    sources: memorySourceReferencesSchema.optional(),
+  }),
+  z.strictObject({ op: z.literal("remove"), id: z.uuid() }),
+]);
+export type MemoryOperation = z.infer<typeof memoryOperationSchema>;
+
+export const memoryReviewOperationSchema = z.discriminatedUnion("op", [
+  memoryOperationSchema.options[0].extend({ sources: memorySourceReferencesSchema }),
+  memoryOperationSchema.options[1].extend({ sources: memorySourceReferencesSchema }),
+  memoryOperationSchema.options[2],
+]);
+
+export interface MemoryEntry {
+  id: string;
+  scope: MemoryScope;
+  text: string;
+  expiresAt: string | null;
+  originTurnId: string | null;
+  originConversationId: string | null;
+  originThreadId: string | null;
+  originPrivate: boolean;
+  sources: MemorySource[];
+  createdAt: number;
+  updatedAt: number;
+}

@@ -14,9 +14,14 @@ test("the bridge rejects unknown methods and malformed IDs before the runtime se
     },
     turnEvents: unexpected,
     homedAgents: unexpected,
+    memoryList: unexpected,
+    memoryUpdate: unexpected,
+    memoryRemove: unexpected,
   };
   await rejects(dispatchAgentWork(runtime, "stop", crypto.randomUUID()), Error);
   await rejects(dispatchAgentWork(runtime, "turnRuns", "../../etc"), Error);
+  await rejects(dispatchAgentWork(runtime, "memory.list", "../../etc"), Error);
+  await rejects(dispatchAgentWork(runtime, "memory.update", [crypto.randomUUID(), ""]), Error);
   const id = crypto.randomUUID();
   await dispatchAgentWork(runtime, "turnRuns", id);
   expect(calls).toEqual([id]);

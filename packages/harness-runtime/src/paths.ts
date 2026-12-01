@@ -108,3 +108,15 @@ export async function helperDirectory(
     true,
   );
 }
+
+export async function keeperDirectory(
+  accountDirectory: string,
+  organizationId: string,
+  agentId: string,
+): Promise<string> {
+  return safePath(
+    await organizationDirectory(accountDirectory, organizationId),
+    join("_memory", safeId(agentId)),
+    true,
+  );
+}

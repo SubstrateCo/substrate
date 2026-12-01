@@ -14,6 +14,7 @@ export type RuntimeAgentDefinition = Pick<
   | "instructions"
   | "harness"
   | "model"
+  | "memoryModel"
   | "enabled"
   | "disabledApps"
   | "substrateGuide"
@@ -38,6 +39,7 @@ function harnessAgent(
     id: agent.id,
     harness: agent.harness,
     model: agent.model,
+    memoryModel: agent.memoryModel,
     enabled: agent.enabled,
     instructions: agent.substrateGuide
       ? `${startupInstructions({ ...agent, organizationId }, apps)}${agent.instructions}`
@@ -55,7 +57,11 @@ function harnessAgent(
         installed: false,
       })),
     ],
-    tools: { main: leaseTools("main", apps), helper: leaseTools("helper", apps) },
+    tools: {
+      main: leaseTools("main", apps),
+      helper: leaseTools("helper", apps),
+      keeper: leaseTools("keeper", apps),
+    },
   };
 }
 

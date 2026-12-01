@@ -10,12 +10,16 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
 import { setSessionStatus } from "../sessions";
+import { agentSessions } from "../sessions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { finishTurn, noLease, settleHelper, type FinishTurnInput } from "./finish";
 import type { TurnRow } from "./held-turn";
 import { leaseUntil } from "./lease-time";
 import { and, eq, or } from "drizzle-orm";
+
+/** How often a turn whose host died continues by itself before it needs the owner. */
+export const maxAutoRecoveries = 3;
 
 export const neverStarted = (turn: TurnRow) =>
   turn.status === "assigned" && turn.startedAt === null && turn.attempt === 1;
@@ -63,6 +67,20 @@ export async function endLostTurn(
   interruption: TurnInterruption,
   now: Date,
 ): Promise<RecoveryDecision> {
+  const [session] = await db
+    .select({ kind: agentSessions.kind })
+    .from(agentSessions)
+    .where(eq(agentSessions.id, turn.sessionId));
+  if (session?.kind === "memory") {
+    await finishTurn(
+      db,
+      turn,
+      { status: "failed", error: "Memory review host stopped.", interruption },
+      null,
+      now,
+    );
+    return { action: "interrupted" };
+  }
   if (neverStarted(turn)) {
     await requeueTurn(db, turn, now, now);
     return { action: "requeued" };
@@ -84,10 +102,26 @@ export async function endLostTurn(
 export async function recoverTurn(
   db: DatabaseExecutor,
   turn: TurnRow,
-  evidence: { unfinishedTool: boolean },
+  evidence: { unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   deviceId: string,
   now: Date,
 ): Promise<RecoveryDecision> {
+  const [session] = await db
+    .select({ kind: agentSessions.kind })
+    .from(agentSessions)
+    .where(eq(agentSessions.id, turn.sessionId));
+  if (session?.kind === "memory") {
+    const ended = await finishTurn(
+      db,
+      turn,
+      { status: "failed", error: "Memory review interrupted.", interruption: "app" },
+      deviceId,
+      now,
+    );
+    return ended?.status === "needs_attention"
+      ? { action: "needs_attention", reason: "failed" }
+      : { action: "interrupted" };
+  }
   if (neverStarted(turn)) {
     await requeueTurn(db, turn, now, now);
     return { action: "requeued" };
@@ -116,8 +150,9 @@ export async function recoverTurn(
       ),
     );
   let reason: TurnAttentionReason | null = null;
-  if (turn.recoveries > 0 || !turn.autoContinue) reason = "interrupted_again";
-  else if (evidence.unfinishedTool) reason = "unfinished_tool";
+  if (turn.recoveries >= maxAutoRecoveries || !turn.autoContinue) reason = "interrupted_again";
+  else if (evidence.unfinishedTool && !evidence.unfinishedToolReplayable)
+    reason = "unfinished_tool";
   else if (unconfirmed.length) reason = "uncertain_input";
   await setItemStatus(
     db,

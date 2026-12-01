@@ -14,6 +14,7 @@ export interface NewTurnRun {
   epoch: number;
   envelope: string;
   prefixHash: string;
+  memoryCursor?: number | null;
 }
 
 export function turnRunView(row: TurnRunRow): AgentTurnRunView {
@@ -32,6 +33,17 @@ export function turnRunView(row: TurnRunRow): AgentTurnRunView {
 
 export function turnRunRepository(run: RunTransaction) {
   return {
+    forAgent: (organizationId: string, userAgentId: string) =>
+      run((tx) =>
+        tx
+          .select()
+          .from(turnRuns)
+          .where(
+            and(eq(turnRuns.organizationId, organizationId), eq(turnRuns.userAgentId, userAgentId)),
+          )
+          .orderBy(asc(turnRuns.createdAt), asc(turnRuns.turnId), asc(turnRuns.attempt))
+          .all(),
+      ),
     /** Records an attempt before it runs. A retried start of the same attempt replaces its input. */
     begin: (organizationId: string, input: NewTurnRun, now: number) =>
       run((tx) =>
@@ -40,7 +52,12 @@ export function turnRunRepository(run: RunTransaction) {
           .values({ organizationId, ...input, createdAt: now })
           .onConflictDoUpdate({
             target: [turnRuns.organizationId, turnRuns.turnId, turnRuns.attempt],
-            set: { envelope: input.envelope, prefixHash: input.prefixHash, epoch: input.epoch },
+            set: {
+              envelope: input.envelope,
+              prefixHash: input.prefixHash,
+              epoch: input.epoch,
+              memoryCursor: input.memoryCursor ?? null,
+            },
           }),
       ),
     /** Every attempt of the turn that ran here, oldest first. */

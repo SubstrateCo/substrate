@@ -1,29 +1,35 @@
-import { infiniteQueryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { listReactions, toggleReaction } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets, reactionTargets } from "@/queries/targets";
+
+export function reactionMutationOptions(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  messageId: string,
+) {
+  return {
+    mutationFn: (emoji: string) => toggleReaction({ data: { organizationId, messageId, emoji } }),
+    onSuccess: () =>
+      invalidateTargets(client, reactionTargets(organizationId, conversationId, { messageId })),
+  };
+}
 
 export function useToggleReaction(
   organizationId: string,
   conversationId: string,
   messageId: string,
 ) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (emoji: string) => toggleReaction({ data: { organizationId, messageId, emoji } }),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({
-          queryKey: queryKeys.conversationMessages(organizationId, conversationId),
-        }),
-        client.invalidateQueries({
-          queryKey: queryKeys.messageTargets(organizationId, conversationId),
-        }),
-        client.invalidateQueries({
-          queryKey: queryKeys.messageReactions(organizationId, conversationId, messageId),
-        }),
-      ]),
-  });
+  return useMutation(
+    reactionMutationOptions(useQueryClient(), organizationId, conversationId, messageId),
+  );
 }
 
 export const messageReactionsOptions = (

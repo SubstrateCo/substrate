@@ -1,4 +1,8 @@
-import type { TurnInterruption, TurnSourceMessage } from "@substrate/contracts/agent-work";
+import type {
+  MemorySource,
+  TurnInterruption,
+  TurnSourceMessage,
+} from "@substrate/contracts/agent-work";
 import type { HostItem, HostSession } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
 import type {
@@ -51,7 +55,6 @@ export interface LiveTurn {
   epoch: number;
   handoff: boolean;
   autoContinue: boolean;
-  startedAt: number;
   capabilities: AdapterCapabilities;
   items: HostItem[];
   steered: Set<string>;
@@ -70,5 +73,11 @@ export interface LiveTurn {
   outputs: TurnOutput[];
   wroteText: boolean;
   nudged: boolean;
+  reflection: {
+    through: string;
+    committed: boolean;
+    sources: Map<string, MemorySource[]>;
+    private: boolean;
+  } | null;
   chain: Promise<void>;
 }

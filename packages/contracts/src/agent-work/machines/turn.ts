@@ -26,5 +26,7 @@ export const turnMachine = defineMachine({
     settleCompleted: { from: ["needs_attention"], to: "completed" },
     settleCancelled: { from: ["needs_attention"], to: "cancelled" },
     settleInterrupted: { from: ["needs_attention"], to: "interrupted" },
+    /** A later memory review replaces the owner's attention item; the earlier failure stays. */
+    settleFailed: { from: ["needs_attention"], to: "failed" },
   },
 });

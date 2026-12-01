@@ -71,7 +71,7 @@ test("a proposed deletion of a record type delete_record does not cover names th
   const error = await rejection(propose("delete_record", { recordId: ada.entityId }));
   expect(error).toBeInstanceOf(ValidationError);
   expect(error.message).toBe(
-    "delete_record does not work for a contact. It works for task, project, contact_interaction.",
+    "delete_record does not work for a contact. It works for task, project, contact_interaction, file, file_folder.",
   );
   expect(await f.db.select().from(agentRequests)).toEqual([]);
   expect(await deletedAt(ada.entityId)).toBeNull();

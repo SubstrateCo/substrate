@@ -7,7 +7,7 @@ import { MessageItem } from "../messages/message-item";
 import { MessageList } from "../messages/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
 import type { Message } from "@/api/messaging/requests";
-import { AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
+import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
 import type { MessageContextState } from "@/components/context/references/message-context";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
@@ -65,49 +65,57 @@ export function ThreadPane({
     </div>
   );
   return (
-    <ThreadPaneView
-      state={resource.status}
-      error={replies.error}
-      onRetry={() => void replies.refetch()}
-      replies={
-        <ThreadReplies
-          root={rootMessage}
-          loaded={!!resource.data}
-          empty={empty}
-          canPost={canPost}
-          list={
-            <MessageList
-              messages={replyRows}
-              conversationId={conversationId}
-              olderPage={history.hasPrevious}
-              sending={history.sending}
-              canPost={canPost}
-              previousDate={root?.createdAt}
-              onLatestVisibleChange={setLatestVisible}
-              header={
-                <>
-                  {rootMessage}
-                  <OlderMessages
-                    label="Older replies"
-                    {...history}
-                    onOlder={() => loadOlder(rows[0]?.id)}
-                  />
-                </>
-              }
-              footer={<JumpToLatest label="Latest replies" {...history} />}
-            />
-          }
-        />
-      }
-      composer={
-        <>
-          <AgentWorkNotice threadId={threadId} />
-          {canPost && (
-            <Composer conversationId={conversationId} threadId={threadId} label="Reply in thread" />
-          )}
-        </>
-      }
-    />
+    <AgentWorkMessages
+      messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
+    >
+      <ThreadPaneView
+        state={resource.status}
+        error={replies.error}
+        onRetry={() => void replies.refetch()}
+        replies={
+          <ThreadReplies
+            root={rootMessage}
+            loaded={!!resource.data}
+            empty={empty}
+            canPost={canPost}
+            list={
+              <MessageList
+                messages={replyRows}
+                conversationId={conversationId}
+                olderPage={history.hasPrevious}
+                sending={history.sending}
+                canPost={canPost}
+                previousDate={root?.createdAt}
+                onLatestVisibleChange={setLatestVisible}
+                header={
+                  <>
+                    {rootMessage}
+                    <OlderMessages
+                      label="Older replies"
+                      {...history}
+                      onOlder={() => loadOlder(rows[0]?.id)}
+                    />
+                  </>
+                }
+                footer={<JumpToLatest label="Latest replies" {...history} />}
+              />
+            }
+          />
+        }
+        composer={
+          <>
+            <AgentWorkNotice threadId={threadId} />
+            {canPost && (
+              <Composer
+                conversationId={conversationId}
+                threadId={threadId}
+                label="Reply in thread"
+              />
+            )}
+          </>
+        }
+      />
+    </AgentWorkMessages>
   );
 }
 

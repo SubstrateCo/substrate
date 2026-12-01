@@ -115,6 +115,9 @@ export function companiesRepository(context: RepositoryContext) {
         const changedFields = (["name", "website", "domain", "summary"] as const).filter(
           (key) => previous[key] !== value[key],
         );
+        if (!changedFields.length) {
+          return previous;
+        }
         const { name, ...fields } = value;
         await ctx.updateHeader(id, { title: name });
         const [row] = await ctx.db.update(companies).set(fields).where(target(id)).returning();
@@ -166,10 +169,10 @@ export function companiesRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireAccess(id, "edit", { type: "company" });
         const written = await setArchived(ctx, access, archived);
-        await ctx.touch(id);
-        changed(ctx, id);
-        if (written)
+        if (written) {
+          changed(ctx, id);
           await recordActivity(ctx, { entityId: id, action: archived ? "archived" : "restored" });
+        }
         return { entityId: id };
       });
     },

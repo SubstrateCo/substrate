@@ -5,7 +5,6 @@ import { useContext, type ReactNode } from "react";
 import { ErrorState } from "../feedback/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
-import { LoadingState } from "@/components/feedback/loading-state";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
@@ -18,7 +17,6 @@ export function WorkspaceShell({
   userMenu,
   updateIndicator,
   error,
-  loading = false,
   onRetry,
   children,
   hasUnreadNotifications = false,
@@ -38,7 +36,6 @@ export function WorkspaceShell({
   userMenu: ReactNode;
   updateIndicator?: ReactNode;
   error?: Error | null;
-  loading?: boolean;
   onRetry?: () => void;
   children: ReactNode;
 }) {
@@ -92,13 +89,8 @@ export function WorkspaceShell({
       )}
       <div
         ref={realtimeContainerRef}
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-tl-2xl"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
       >
-        {loading && (
-          <div className="box-content flex h-14 shrink-0 items-center border-b px-3 *:flex-1">
-            <LoadingState label="Loading workspace details" variant="compact" rows={1} />
-          </div>
-        )}
         {error && (
           <div className="shrink-0 p-3">
             <ErrorState

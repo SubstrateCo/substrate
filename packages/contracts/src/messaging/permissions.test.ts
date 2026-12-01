@@ -45,7 +45,17 @@ test("members cannot leave a DM or a record discussion", () => {
 test("a member removes their own agent without conversation management rights", () => {
   expect(canRemoveMember(conversation, "member", ownAgent)).toBe(true);
   expect(canRemoveMember({ ...conversation, joined: false }, "member", ownAgent)).toBe(false);
-  expect(canRemoveMember({ ...conversation, ...discussion }, "member", ownAgent)).toBe(false);
+  expect(
+    canRemoveMember({ ...conversation, ...discussion, canPost: true }, "member", ownAgent),
+  ).toBe(true);
+});
+
+test("record commenters manage their own agents without joining or managing human access", () => {
+  const record = { ...conversation, ...discussion, joined: false, canPost: true };
+  expect(canManageOwnAgents(record)).toBe(true);
+  expect(canLeave(record)).toBe(false);
+  expect(canManageOwnAgents({ ...record, canPost: false })).toBe(false);
+  expect(canRemoveMember(record, "member", { ...ownAgent, agentId: null })).toBe(false);
 });
 
 test("even managers cannot remove another person's agent or an agent from a DM", () => {

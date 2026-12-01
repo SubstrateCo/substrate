@@ -9,6 +9,7 @@ import { neverStarted, requeueTurn } from "./host/recovery";
 import { claimableStatuses, setItemStatus } from "./items";
 import { inStates } from "./machine-sql";
 import { agentRoutines } from "./routines.schema";
+import { deleteAgentSubscriptions } from "./subscriptions/subscriptions";
 import { agentTurns } from "./turns.schema";
 import { agentWorkItems } from "./work-items.schema";
 import { and, eq, inArray, ne, type SQL } from "drizzle-orm";
@@ -123,4 +124,5 @@ export async function endDeletedAgentWork(
     .update(agentRoutines)
     .set({ enabled: false, updatedAt: now })
     .where(eq(agentRoutines.userAgentId, userAgentId));
+  await deleteAgentSubscriptions(db, userAgentId);
 }

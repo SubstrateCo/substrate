@@ -2,6 +2,7 @@ import { agentTurns, agentWorkItems } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
+import { maxAutoRecoveries } from "./recovery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -13,8 +14,10 @@ async function claimed(start = true) {
   const [turn] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   if (start) await host.start(turn!.turn.id, { attempt: 1, droppedItemIds: [] });
-  const recover = (attempt: number, unfinishedTool = false) =>
-    host.recover(turn!.turn.id, { attempt, unfinishedTool }).then((result) => result.result);
+  const recover = (attempt: number, unfinishedTool = false, unfinishedToolReplayable = false) =>
+    host
+      .recover(turn!.turn.id, { attempt, unfinishedTool, unfinishedToolReplayable })
+      .then((result) => result.result);
   return { ...x, host, turn: turn!, recover };
 }
 
@@ -25,7 +28,7 @@ test("a turn that never started puts its batch back", async () => {
   expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 });
 
-test("a started turn continues once as its next attempt, then needs the owner", async () => {
+test("a started turn continues as its next attempt a few times, then needs the owner", async () => {
   const x = await claimed();
   expect(await x.recover(1)).toEqual({ action: "continue" });
   expect(await x.turnRow(x.turn.turn.id)).toMatchObject({
@@ -36,9 +39,19 @@ test("a started turn continues once as its next attempt, then needs the owner", 
     interruption: "app",
   });
   expect(await x.recover(1).catch((error: Error) => error.name)).toBe("ConflictError");
-  await x.host.start(x.turn.turn.id, { attempt: 2, droppedItemIds: [] });
-  expect(await x.recover(2)).toEqual({ action: "needs_attention", reason: "interrupted_again" });
+  for (let attempt = 2; attempt <= maxAutoRecoveries; attempt++) {
+    await x.host.start(x.turn.turn.id, { attempt, droppedItemIds: [] });
+    expect(await x.recover(attempt)).toEqual({ action: "continue" });
+  }
+  const last = maxAutoRecoveries + 1;
+  await x.host.start(x.turn.turn.id, { attempt: last, droppedItemIds: [] });
+  expect(await x.recover(last)).toEqual({ action: "needs_attention", reason: "interrupted_again" });
   expect((await x.items()).map((item) => item.status)).toEqual(["submitted"]);
+});
+
+test("a turn continues when its only unfinished calls are Substrate tool calls", async () => {
+  const replayable = await claimed();
+  expect(await replayable.recover(1, true, true)).toEqual({ action: "continue" });
 });
 
 test("an unfinished tool call or unconfirmed steered input needs the owner", async () => {

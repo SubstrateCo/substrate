@@ -25,7 +25,7 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
   const organizationId = owner.organizationId;
-  await enableApps(owner, ["messages", "contacts", "interactions", "agents", "calendar"]);
+  await enableApps(owner, ["messages", "contacts", "interactions", "agents", "files", "calendar"]);
 
   for (const actor of [owner, member]) {
     const view = await result<{ providers: string[] }>(await settings(actor));
@@ -135,7 +135,7 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
     ).status(),
   ).toBe(403);
 
-  await enableApps(owner, ["messages", "contacts", "interactions", "agents"]);
+  await enableApps(owner, ["messages", "contacts", "interactions", "agents", "files"]);
   const disabled = await settings(owner);
   expect(disabled.status()).toBe(403);
   expect(await disabled.json()).toMatchObject({ success: false, error: { code: "APP_DISABLED" } });
