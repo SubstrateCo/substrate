@@ -122,7 +122,7 @@ export function ConversationPane({
               {addingMembers && (
                 <AddMembersDialog
                   organizationId={organizationId}
-                  conversationId={conversation.id}
+                  conversation={conversation}
                   onClose={() => setAddingMembers(false)}
                 />
               )}

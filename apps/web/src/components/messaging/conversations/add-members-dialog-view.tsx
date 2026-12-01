@@ -65,12 +65,14 @@ export function AddMembersDialog({
   const unfinished =
     unfinishedRecipient.message && (copy.unfinished ?? unfinishedRecipient.message);
   const invited = invitedRecipients(recipients).length;
-  const title = name ? `Add people and agents to ${name}` : "Add people and agents";
+  const target = allowEmail ? "people and agents" : "agents";
+  const title = name ? `Add ${target} to ${name}` : `Add ${target}`;
+  const peopleLabel = recipients.length > 1 ? `Add ${recipients.length} people` : "Add people";
   return (
     <FormDialog
       title={title}
       description={copy.description}
-      saveLabel={recipients.length > 1 ? `Add ${recipients.length} people` : "Add people"}
+      saveLabel={allowEmail ? peopleLabel : "Add agents"}
       pending={pending}
       disabled={!recipients.length && !unfinishedRecipient.pendingText.trim()}
       status={recipients.length ? `${recipients.length} chosen` : null}

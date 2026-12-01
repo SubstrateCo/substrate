@@ -5,36 +5,37 @@ import { useQuery } from "@tanstack/react-query";
 import { AddMembersDialog as AddMembersDialogView } from "@/components/messaging/conversations/add-members-dialog-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { AddMembersError } from "@/lib/messaging/add-members";
-import { conversationTextLabel, humanMembers } from "@/lib/messaging/conversations";
+import {
+  conversationTextLabel,
+  humanMembers,
+  type Conversation,
+} from "@/lib/messaging/conversations";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAddMembers } from "@/queries/messaging/conversations";
-import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 export function AddMembersDialog({
   organizationId,
-  conversationId,
+  conversation,
   name,
   memberUserIds,
   onClose,
   onRestoreFocus,
 }: {
   organizationId: string;
-  conversationId: string;
+  conversation: Conversation;
   name?: string;
   memberUserIds?: readonly string[];
   onClose: () => void;
   onRestoreFocus?: () => void;
 }) {
-  const conversation = useQuery(conversationsQueryOptions(organizationId)).data?.find(
-    (row) => row.id === conversationId,
-  );
+  const conversationId = conversation.id;
   const { userId } = useWorkspaceScope();
-  const canAddPeople = !!conversation?.canManage || memberUserIds !== undefined;
-  const canAddAgents = !!conversation && canManageOwnAgents(conversation);
+  const canAddPeople = conversation.canManage || memberUserIds !== undefined;
+  const canAddAgents = canManageOwnAgents(conversation);
   const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: canAddAgents });
   const memberAgents = new Set(
-    conversation?.members.flatMap((member) =>
+    conversation.members.flatMap((member) =>
       member.type === "agent" && member.agentId ? [member.agentId] : [],
     ),
   );
@@ -42,7 +43,7 @@ export function AddMembersDialog({
     (agent) => agent.enabled && !memberAgents.has(agent.id),
   );
   const members = new Set([
-    ...humanMembers(conversation?.members).map((member) => member.userId),
+    ...humanMembers(conversation.members).map((member) => member.userId),
     ...(memberUserIds ?? []),
   ]);
   const workspacePeople = useQuery({
@@ -55,8 +56,8 @@ export function AddMembersDialog({
   const add = useAddMembers(organizationId, conversationId);
   return (
     <AddMembersDialogView
-      name={name ?? (conversation && conversationTextLabel(conversation))}
-      channel={conversation?.kind === "channel"}
+      name={name ?? conversationTextLabel(conversation)}
+      channel={conversation.kind === "channel"}
       people={people}
       agents={agents}
       allowEmail={canAddPeople}

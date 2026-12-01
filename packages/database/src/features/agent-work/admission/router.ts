@@ -21,14 +21,15 @@ type Message = typeof messagingMessages.$inferSelect;
 
 /**
  * A message in a record's discussion reaches the agents subscribed to that record's comments,
- * under the rules of record events: never the writer's own agent, other agents' messages only
- * when the owner included them, records the owner can read, and one batch per subscription.
+ * under the rules of record events. Agents already receiving this message through message
+ * admission do not also receive it through a subscription.
  */
 async function admitComment(
   db: DatabaseExecutor,
   organizationId: string,
   message: Message,
   writer: EventWriter,
+  addressedAgents: ReadonlySet<string>,
 ) {
   const [record] = await db
     .select({
@@ -56,6 +57,7 @@ async function admitComment(
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
+        !addressedAgents.has(subscription.userAgentId) &&
         subscriptionCovers(subscription, record) &&
         groupMatches(subscription, "comments"),
     )
@@ -75,14 +77,7 @@ export async function routeMessage(
   const author = scope.actorEntityId
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
     : ({ kind: "human", userId: scope.userId } as const);
-  // A record's discussion wakes no agent through the message rules, so a comment that matches a
-  // subscription never wakes its agent twice.
-  if (conversationKind === "discussion")
-    return admitComment(db, scope.organizationId, message, {
-      actorEntityId: message.authorActorEntityId,
-      kind: author.kind,
-    });
-  const { hints } = await admit(db, [
+  const { items, hints } = await admit(db, [
     {
       type: "message",
       organizationId: scope.organizationId,
@@ -91,5 +86,15 @@ export async function routeMessage(
       conversationKind,
     },
   ]);
+  if (conversationKind === "discussion")
+    hints.push(
+      ...(await admitComment(
+        db,
+        scope.organizationId,
+        message,
+        { actorEntityId: message.authorActorEntityId, kind: author.kind },
+        new Set(items.map((item) => item.userAgentId)),
+      )),
+    );
   return hints;
 }

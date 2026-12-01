@@ -80,6 +80,8 @@ function DiscussionPane({
   conversation,
   subject,
   header,
+  addMembers,
+  renderMemberAction,
   ...props
 }: ConversationPaneProps & {
   conversation: Conversation;
@@ -89,7 +91,16 @@ function DiscussionPane({
     <ConversationPaneLayout
       title={conversationName(conversation)}
       header={header}
-      defaultHeader={<DiscussionHeader icon={subject.icon} link={subject.link} />}
+      defaultHeader={
+        <DiscussionHeader
+          icon={subject.icon}
+          link={subject.link}
+          members={conversation.members.filter((member) => member.type === "agent")}
+          organizations={conversation.organizations}
+          renderMemberAction={renderMemberAction}
+          addMembers={canManageOwnAgents(conversation) && addMembers}
+        />
+      }
       composer={props.composer}
       thread={props.thread}
       sheet={props.sheet}

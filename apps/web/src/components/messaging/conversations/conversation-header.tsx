@@ -171,8 +171,40 @@ export function ConversationHeader({
 }
 
 /** The header of a record discussion: the record's icon and a link to the record. */
-export function DiscussionHeader({ icon, link }: { icon: ReactNode; link: ReactNode }) {
-  return <PageHeader variant="pane" title={link} icon={icon} />;
+export function DiscussionHeader({
+  icon,
+  link,
+  members,
+  organizations,
+  renderMemberAction,
+  addMembers,
+}: {
+  icon: ReactNode;
+  link: ReactNode;
+  members: HeaderMember[];
+  organizations: ChannelOrganization[];
+  renderMemberAction?: (member: HeaderMember) => ReactNode;
+  addMembers?: ReactNode;
+}) {
+  return (
+    <PageHeader
+      variant="pane"
+      title={link}
+      icon={icon}
+      actions={
+        <>
+          {members.length > 0 && (
+            <MembersButton
+              members={members}
+              organizations={organizations}
+              renderMemberAction={renderMemberAction}
+            />
+          )}
+          {addMembers}
+        </>
+      }
+    />
+  );
 }
 
 export function ConversationSourceBar({

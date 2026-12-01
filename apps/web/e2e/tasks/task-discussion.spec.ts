@@ -11,13 +11,13 @@ async function task(actor: Actor, projectEntityId: string, title: string) {
   });
 }
 
-async function expectNoManagement(page: Page) {
+async function expectNoManagement(page: Page, canAddAgents = true) {
   await expect(page.getByRole("button", { name: "Conversation actions", exact: true })).toHaveCount(
     0,
   );
   await expect(
     page.getByRole("button", { name: "Add people and agents", exact: true }),
-  ).toHaveCount(0);
+  ).toHaveCount(canAddAgents ? 1 : 0);
   await expect(page.getByRole("button", { name: /^Members(?:,|$)/ })).toHaveCount(0);
 }
 
@@ -92,7 +92,7 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   ).toBeVisible();
   await expect(member.page.getByRole("textbox", { name: /^Message / })).toHaveCount(0);
   await expect(member.page.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
-  await expectNoManagement(member.page);
+  await expectNoManagement(member.page, false);
   const message = member.page.getByRole("article").filter({ hasText: body });
   await expect(message.getByRole("button", { name: "React to message", exact: true })).toHaveCount(
     0,

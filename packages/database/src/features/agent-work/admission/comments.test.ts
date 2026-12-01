@@ -1,4 +1,4 @@
-import { agentWorkItems, messagingParticipants } from "../../../schema";
+import { agentWorkItems } from "../../../schema";
 import { ownedAgent } from "../../../testing/agents";
 import { setupDatabase } from "../../../testing/database";
 import { subscriptionFixture } from "../../../testing/subscriptions";
@@ -88,7 +88,7 @@ test("a comment by the subscribed agent, or by another agent the owner did not i
   expect(byOther.id).not.toBe(again.id);
 });
 
-test("a discussion message wakes the agent only through its subscription, once", async () => {
+test("an owner's discussion mention takes precedence over the agent's comments subscription", async () => {
   const x = await discussed();
   await x.subscribe({
     scope: "record",
@@ -96,15 +96,8 @@ test("a discussion message wakes the agent only through its subscription, once",
     groups: ["comments"],
     instructions: "Follow the discussion.",
   });
-  // The agent is a member, and its owner mentions it: a discussion still wakes it only once,
-  // through its subscription.
-  await f.db.insert(messagingParticipants).values({
-    conversationId: x.discussion,
-    organizationId: f.orgA,
-    actorEntityId: x.agent.actorId,
-    actorType: "agent",
-  });
+  await f.messaging("alice").addAgent(x.discussion, x.agent.agentId);
   await x.comment("alice", `@[agent:${x.agent.actorId}] what do you think?`);
   const items = await f.db.select().from(agentWorkItems);
-  expect(items.map((item) => item.source)).toEqual(["subscription_event"]);
+  expect(items.map((item) => item.source)).toEqual(["owner_message"]);
 });
