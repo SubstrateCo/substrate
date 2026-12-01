@@ -60,6 +60,9 @@ export function SubscriptionRow({
             <Tag>{subscriptionLevelLabels[subscription.level]}</Tag>
             {paused && <Tag>{subscriptionStatusLabel(subscription)}</Tag>}
           </ItemTitle>
+          {subscription.instructions && (
+            <p className="text-sm wrap-anywhere whitespace-pre-wrap">{subscription.instructions}</p>
+          )}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <ItemDescription>{describeEventGroups(subscription.groups)}</ItemDescription>
             {subscription.includeAgents && (
@@ -80,12 +83,9 @@ export function SubscriptionRow({
               Paused because its recent runs had nothing to tell you. Turn it on to listen again.
             </ItemDescription>
           )}
-          {subscription.instructions && (
-            <p className="text-sm wrap-anywhere whitespace-pre-wrap">{subscription.instructions}</p>
-          )}
         </ItemContent>
         <ItemActions className="self-start">
-          <RowActions label={`Actions for ${name}`}>
+          <RowActions label={`Actions for ${name}`} className="opacity-100">
             <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
               <Pencil />
             </RowAction>

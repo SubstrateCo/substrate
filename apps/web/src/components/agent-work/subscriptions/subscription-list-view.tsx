@@ -46,8 +46,12 @@ export function SubscriptionListView({
 } & SubscriptionRowActions) {
   const groups = groupSubscriptions(subscriptions);
   return (
-    <div className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="grid min-w-0 gap-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" onClick={onAdd}>
+          <Plus aria-hidden="true" />
+          New subscription
+        </Button>
         <PendingButton
           type="button"
           size="sm"
@@ -57,10 +61,6 @@ export function SubscriptionListView({
         >
           Set up subscriptions
         </PendingButton>
-        <Button type="button" size="sm" onClick={onAdd}>
-          <Plus aria-hidden="true" />
-          New subscription
-        </Button>
       </div>
       <ListBody
         phase={listPhase({ items: subscriptions, loading, error })}
