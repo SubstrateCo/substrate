@@ -25,23 +25,24 @@ let subscribed = false;
 function subscribe() {
   if (subscribed) return;
   subscribed = true;
-  tracingChannel("postgres:query").subscribe({
-    start(message) {
-      const scope = scopes.getStore();
-      if (scope && !scope.closed) queries.set(message, scope);
-    },
-    asyncEnd(message) {
-      const scope = queries.get(message);
-      queries.delete(message);
-      if (!scope || scope.closed) return;
-      // SAFETY: These fields are the postgres.js 4 query diagnostics contract.
-      const trace = message as QueryTrace;
-      if (trace.sent === null || trace.complete === null) return;
-      scope.statements++;
-      // Client-observed send-to-completion time; includes network and result
-      // decoding, excludes the pool queue, and is summed across parallel queries.
-      scope.durationMs += trace.complete - trace.sent;
-    },
+  const channel = tracingChannel("postgres:query");
+  channel.start.subscribe((message) => {
+    if (typeof message !== "object" || message === null) return;
+    const scope = scopes.getStore();
+    if (scope && !scope.closed) queries.set(message, scope);
+  });
+  channel.asyncEnd.subscribe((message) => {
+    if (typeof message !== "object" || message === null) return;
+    const scope = queries.get(message);
+    queries.delete(message);
+    if (!scope || scope.closed) return;
+    // SAFETY: These fields are the postgres.js 4 query diagnostics contract.
+    const trace = message as QueryTrace;
+    if (trace.sent === null || trace.complete === null) return;
+    scope.statements++;
+    // Client-observed send-to-completion time; includes network and result
+    // decoding, excludes the pool queue, and is summed across parallel queries.
+    scope.durationMs += trace.complete - trace.sent;
   });
 }
 
