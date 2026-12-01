@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 
 import { DateTimeDisplay } from "../../table/date-time-cell";
 import { AppTable, createAppColumnHelper, dateTimeColumn } from "../../table/index";
+import { InvitationSkeleton } from "@/components/organizations/invitations/invitation-skeleton";
 import { InvitationStatus } from "@/components/organizations/invitations/invitation-status";
 import { Button } from "@/components/ui/button";
 import { isInvitationExpired } from "@/lib/organizations/invitations";
@@ -147,6 +148,7 @@ export function UserInvitationsTable({
           description: "When someone invites you to their workspace, you can review it here.",
           icon: Mail,
         }}
+        mobileSkeleton={<InvitationSkeleton />}
         renderMobileRow={(invitation) => (
           <>
             <p className="font-medium wrap-anywhere">

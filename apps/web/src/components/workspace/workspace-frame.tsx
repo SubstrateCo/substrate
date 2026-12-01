@@ -42,7 +42,7 @@ export function WorkspaceFrame({
   useAgentWorkBridgeSync(userId, organizationId);
   useAppShortcuts();
   const attention = useDesktopAttention(userId);
-  const showSearch = !!organizationId && !!organization.data && !organization.error;
+  const showSearch = !!organizationId && !isAccessFailure(organization.error);
   return (
     <WorkspaceSearchProvider>
       <WorkspaceShell
@@ -77,7 +77,6 @@ export function WorkspaceFrame({
         }
         updateIndicator={<DesktopUpdateRail />}
         error={organization.error}
-        loading={!!organizationId && organization.isPending}
         onRetry={() => void organization.refetch()}
       >
         {showSearch && (

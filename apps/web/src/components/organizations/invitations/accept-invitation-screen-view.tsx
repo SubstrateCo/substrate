@@ -149,7 +149,7 @@ function invitationCopy(state: InvitationScreenState<Invitation>) {
     };
   return {
     title: "Join your team",
-    description: "Accept your invitation to open the workspace.",
+    description: "You were invited to this workspace. Accept to open it.",
   };
 }
 

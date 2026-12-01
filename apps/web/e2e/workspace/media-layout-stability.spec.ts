@@ -1,0 +1,352 @@
+import type { CompletedUpload, UploadTicket } from "@substrate/contracts/files/input";
+import type { ServiceResult } from "@substrate/contracts/result";
+
+import {
+  conversation,
+  isolateContext,
+  inviteMember,
+  post,
+  test,
+  visit,
+  type Actor,
+} from "../test-support/fixtures";
+import { startLayoutShiftAudit, type AuditCoverage } from "../test-support/layout-shifts";
+import { project } from "../test-support/tasks";
+import { expect, type APIResponse, type Locator, type Page, type TestInfo } from "@playwright/test";
+
+const phase = process.env.LAYOUT_SHIFT_AUDIT_PHASE ?? "after";
+type Box = Pick<DOMRect, "x" | "y" | "width" | "height">;
+
+async function data<T>(response: APIResponse) {
+  expect(response.ok(), "The real backend accepts the fixture").toBe(true);
+  const result: ServiceResult<T> = await response.json();
+  if (!result.success) throw new Error(result.error.message);
+  return result.data;
+}
+
+async function imageBytes(page: Page) {
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 1200;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#eef2f6";
+    context.fillRect(0, 0, 800, 1200);
+    context.fillStyle = "#172b3a";
+    context.fillRect(80, 80, 640, 1040);
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  return Buffer.from(encoded, "base64");
+}
+
+async function upload(actor: Actor, bytes: Buffer, filename: string) {
+  const ticket = await data<UploadTicket>(
+    await actor.request.post("/api/v1/files/uploads", {
+      data: { purpose: "file", filename, contentType: "image/png", size: bytes.length },
+    }),
+  );
+  const uploaded = await actor.request.put(ticket.uploadUrl, {
+    headers: ticket.headers,
+    data: bytes,
+  });
+  expect(uploaded.ok(), "The signed upload stores the actual PNG").toBe(true);
+  return (
+    await data<CompletedUpload>(
+      await actor.request.post(`/api/v1/files/uploads/${ticket.uploadId}/complete`),
+    )
+  ).fileId;
+}
+
+async function box(locator: Locator): Promise<Box> {
+  await expect(locator).toBeVisible();
+  await locator
+    .page()
+    .evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+  const bounds = await locator.boundingBox();
+  if (!bounds) throw new Error("The measured control has no visible footprint.");
+  return bounds;
+}
+
+async function audit(testInfo: TestInfo, name: string, before: Box, after: Box) {
+  await testInfo.attach(name, {
+    body: JSON.stringify({ phase, test: testInfo.titlePath, before, after }, null, 2),
+    contentType: "application/json",
+  });
+  if (phase === "before") return;
+  for (const dimension of ["width", "height"] as const)
+    expect(
+      Math.abs(after[dimension] - before[dimension]),
+      `${name}: ${dimension} drift in CSS pixels`,
+    ).toBeLessThanOrEqual(1);
+}
+
+async function videoWindow(page: Page) {
+  // A bounded observation window makes each ready/pending state readable in the video.
+  // Readiness is checked separately; this delay does not stand in for a ready assertion.
+  await page.waitForTimeout(700);
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test.describe(`media layout at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test.beforeEach(() => {
+      expect(["before", "after"], "Use an explicit supported audit phase").toContain(phase);
+      test.setTimeout(60_000);
+    });
+
+    for (const outcome of ["loaded", "failed"] as const) {
+      test(`message thumbnail keeps its footprint when the preview ${outcome}`, async ({
+        actors,
+        client,
+      }, testInfo) => {
+        const viewer = await client(actors.sender);
+        const { page } = viewer;
+        const filename = `layout-preview-${outcome}.png`;
+        const fileId = await upload(actors.sender, await imageBytes(page), filename);
+        const channel = await conversation(actors.sender);
+        await post(actors.sender, "messaging/messages", {
+          conversationId: channel.id,
+          body: "A delayed portrait preview",
+          attachmentFileIds: [fileId],
+        });
+        await post(actors.sender, "messaging/messages", {
+          conversationId: channel.id,
+          body: "The message below the portrait must remain readable.",
+        });
+        isolateContext(page);
+        const networkAudit = await startLayoutShiftAudit(page);
+        const coverage: AuditCoverage = {
+          route: "/messages",
+          readiness: false,
+          interaction: `message thumbnail preview ${outcome}`,
+          complete: false,
+          error: null,
+        };
+
+        const requested = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const previewUrl = "**/api/v1/files/attachments/messages/preview?*";
+        await page.route(previewUrl, async (route) => {
+          requested.resolve();
+          await release.promise;
+          if (outcome === "failed") await route.abort("failed");
+          else {
+            const response = await route.fetch();
+            expect(response.ok(), "The seeded attachment has a real preview").toBe(true);
+            await route.fulfill({ response });
+          }
+        });
+        try {
+          const since = viewer.events.length;
+          const search = new URLSearchParams({
+            workspaceId: actors.sender.organizationId,
+            conversationId: channel.id,
+          });
+          await page.goto(`/messages?${search}`, { timeout: 30_000 });
+          await expect
+            .poll(() => viewer.events.slice(since).some((event) => event.type === "ready"), {
+              timeout: 30_000,
+              message: "The cold-load workspace completes its authenticated WebSocket handshake",
+            })
+            .toBe(true);
+          await expect(
+            page.getByRole("region", { name: "Message attachments", exact: true }),
+          ).toBeVisible({ timeout: 30_000 });
+          const frame = page
+            .getByRole("list", { name: "Image attachments", exact: true })
+            .locator(":scope > li");
+          const image = frame.getByRole("img", { name: filename, exact: true });
+          await image.scrollIntoViewIfNeeded();
+          await requested.promise;
+          await expect(image).toBeVisible({ timeout: 30_000 });
+          expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(0);
+          coverage.readiness = true;
+          await networkAudit.mark("thumbnail-loading");
+          const before = await box(frame);
+          await videoWindow(page);
+          release.resolve();
+          if (outcome === "loaded")
+            await expect
+              .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+              .toBeGreaterThan(0);
+          else
+            await expect(
+              frame.getByRole("link", { name: `Download ${filename}`, exact: true }),
+            ).toBeVisible();
+          await networkAudit.mark(`thumbnail-${outcome}`);
+          await videoWindow(page);
+          await audit(testInfo, `thumbnail-${outcome}`, before, await box(frame));
+          await expect(
+            page.getByText("The message below the portrait must remain readable.", { exact: true }),
+          ).toBeVisible();
+          coverage.complete = true;
+        } catch (error) {
+          coverage.error = error instanceof Error ? error.message : String(error);
+          throw error;
+        } finally {
+          release.resolve();
+          await page.unroute(previewUrl);
+          await networkAudit.attach(testInfo, coverage);
+        }
+      });
+    }
+
+    test("record attachment draft reserves its preview footprint before the blob URL exists", async ({
+      actors,
+      client,
+    }, testInfo) => {
+      const viewer = await client(actors.sender);
+      const { page } = viewer;
+      const bytes = await imageBytes(page);
+      const created = await project(actors.sender);
+      await visit(viewer, undefined, "/tasks", { projectId: created.entityId });
+      await page
+        .getByRole("group", { name: "Project actions", exact: true })
+        .getByRole("button", { name: "New task", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "New task", exact: true });
+      await dialog
+        .getByLabel("Task title", { exact: true })
+        .fill("Inspect draft image reservation");
+      const zone = dialog.getByRole("region", { name: "New task attachments", exact: true });
+      const filename = "layout-draft.png";
+
+      // Observe the existing effect's call without delaying or replacing its real blob URL.
+      // This captures the committed fallback before setSrc can replace it in the next render.
+      const observation = await page.evaluateHandle((name) => {
+        const original = URL.createObjectURL.bind(URL);
+        const samples: { media: Box; row: Box }[] = [];
+        URL.createObjectURL = (blob) => {
+          if (blob instanceof File && blob.name === name) {
+            const media = document.querySelector(
+              'ul[aria-label="Selected attachments"] [data-slot="item-media"]',
+            );
+            const row = media?.closest("li");
+            if (media && row)
+              samples.push({
+                media: media.getBoundingClientRect().toJSON(),
+                row: row.getBoundingClientRect().toJSON(),
+              });
+          }
+          return original(blob);
+        };
+        return { samples, restore: () => (URL.createObjectURL = original) };
+      }, filename);
+      try {
+        await videoWindow(page);
+        await zone.getByLabel("Choose attachment files").setInputFiles({
+          name: filename,
+          mimeType: "image/png",
+          buffer: bytes,
+        });
+        // The draft preview is local and must reserve space even if the remote upload fails.
+        // Decode readiness, not storage completion, defines the end of this measurement.
+        const preview = zone.getByRole("img", { name: `Preview of ${filename}`, exact: true });
+        await expect
+          .poll(() => preview.evaluate((node: HTMLImageElement) => node.naturalWidth))
+          .toBe(800);
+        await videoWindow(page);
+        await testInfo.attach("draft-upload-status", {
+          body: JSON.stringify({
+            phase,
+            viewport,
+            status: await zone.getByRole("status").textContent(),
+          }),
+          contentType: "application/json",
+        });
+        const samples = await observation.evaluate((state) => state.samples);
+        expect(
+          samples.length,
+          "The draft effect's fallback footprint was captured",
+        ).toBeGreaterThan(0);
+        const media = zone.locator('[data-slot="item-media"]');
+        await audit(testInfo, "draft-preview-media", samples[0]!.media, await box(media));
+        await audit(
+          testInfo,
+          "draft-preview-row",
+          samples[0]!.row,
+          await box(zone.getByRole("listitem")),
+        );
+      } finally {
+        await observation.evaluate((state) => state.restore());
+        await observation.dispose();
+      }
+    });
+
+    test("profile Message button keeps its footprint while a real direct message is created", async ({
+      account,
+      actors,
+      freshSession,
+      client,
+    }, testInfo) => {
+      // A fresh workspace prevents an earlier test's DM from bypassing the pending request.
+      const member = await freshSession(actors.member);
+      const invitation = await inviteMember(account, member.email);
+      const accepted = await member.request.post("/api/auth/organization/accept-invitation", {
+        data: { invitationId: invitation.id },
+      });
+      expect(accepted.ok(), "The profile author joins the isolated workspace").toBe(true);
+      const activated = await member.request.post("/api/auth/organization/set-active", {
+        data: { organizationId: account.organizationId },
+      });
+      expect(activated.ok(), "The author's isolated session selects the test workspace").toBe(true);
+      const channel = await conversation(account, [member.email]);
+      const body = "Open my profile to start a direct conversation.";
+      await post({ ...member, organizationId: account.organizationId }, "messaging/messages", {
+        conversationId: channel.id,
+        body,
+      });
+      const viewer = await client(account);
+      const { page } = viewer;
+      await visit(viewer, channel.id);
+      const author = page
+        .getByRole("article")
+        .filter({ hasText: body })
+        .getByRole("button", { name: member.name, exact: true });
+      await author.focus();
+      await page.keyboard.press("Enter");
+      const profile = page.getByRole("dialog", { name: `${member.name} profile` });
+      const message = profile.getByRole("button", { name: "Message", exact: true });
+      await expect(message).toBeEnabled();
+      const before = await box(message);
+      await videoWindow(page);
+      const requested = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const conversationsUrl = "**/api/v1/messaging/conversations";
+      await page.route(conversationsUrl, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        const response = await route.fetch();
+        expect(response.ok(), "The real backend creates the DM").toBe(true);
+        requested.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      });
+      try {
+        await message.click();
+        await requested.promise;
+        await expect(message).toHaveAttribute("aria-busy", "true");
+        await expect(message).toBeDisabled();
+        await videoWindow(page);
+        await audit(testInfo, "profile-message-pending", before, await box(message));
+        release.resolve();
+        await expect(profile).toBeHidden();
+        await expect(
+          page.getByRole("textbox", { name: `Message ${member.name}`, exact: true }),
+        ).toBeVisible();
+        await videoWindow(page);
+      } finally {
+        release.resolve();
+        await page.unroute(conversationsUrl);
+      }
+    });
+  });
+}

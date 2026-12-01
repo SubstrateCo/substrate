@@ -2,7 +2,7 @@ import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
 import { useMemo, useRef, type ReactNode } from "react";
 
-import { MemberMobileRow } from "./member-mobile-row";
+import { MemberMobileRow, MemberMobileSkeleton } from "./member-mobile-row";
 import { memberColumns, type MemberRowData } from "./member-row";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { StaleNotice } from "@/components/feedback/stale-notice";
@@ -85,7 +85,7 @@ export function OrganizationMembers({
   return (
     <SettingsPanel
       title="Members"
-      description={membersDescription(resource.data)}
+      description="People in this organization and what they can do."
       actions={blocked ? undefined : inviteAction}
     >
       <div ref={list} tabIndex={-1} className="space-y-3">
@@ -108,6 +108,7 @@ export function OrganizationMembers({
             description: "People appear here after they accept an invitation.",
           }}
           rowActions={rowActions}
+          mobileSkeleton={<MemberMobileSkeleton />}
           renderMobileRow={(member) => (
             <MemberMobileRow
               member={member}
@@ -135,14 +136,6 @@ export function OrganizationMembers({
       )}
     </SettingsPanel>
   );
-}
-
-function membersDescription(
-  loaded: { organizationName: string; members: MemberRowData[] } | undefined,
-) {
-  if (!loaded) return "People in this organization and what they can do.";
-  const count = loaded.members.length;
-  return `${count} ${count === 1 ? "person" : "people"} in ${loaded.organizationName || "this organization"}.`;
 }
 
 function MemberChangeDialog({

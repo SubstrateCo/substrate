@@ -1,8 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { ErrorState } from "@/components/feedback/error-state";
 import { SettingsPanel } from "@/components/layout/settings-page";
+import { SettingsDetail } from "@/components/layout/settings-section";
 import { OrganizationPicture } from "@/components/organizations/settings/organization-picture";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationMutations } from "@/queries/organizations/mutations";
 import { organizationQueryOptions } from "@/queries/organizations/options";
 
@@ -15,7 +19,7 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
       description="The name and logo everyone in this organization sees."
     >
       <div className="min-w-0 divide-y border-y py-6">
-        {organization.data && (
+        {organization.data ? (
           <NameSettingsCard
             id="organization-name"
             title="Name"
@@ -31,6 +35,23 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
               rename.mutate(name, { onSuccess: onSaved });
             }}
           />
+        ) : (
+          <SettingsDetail title="Name" description="Usually your company or team name.">
+            {organization.isPending ? (
+              <div role="status" aria-label="Loading organization name" className="max-w-xl">
+                <Field aria-hidden="true">
+                  <FieldLabel>Organization name</FieldLabel>
+                  <Skeleton className="h-8 w-full" />
+                </Field>
+              </div>
+            ) : (
+              <ErrorState
+                variant="compact"
+                title="Couldn’t load the organization name"
+                onRetry={() => void organization.refetch()}
+              />
+            )}
+          </SettingsDetail>
         )}
         <OrganizationPicture organizationId={organizationId} />
       </div>

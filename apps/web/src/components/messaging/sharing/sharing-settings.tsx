@@ -10,7 +10,6 @@ import type { SharedConversation, SharingRequest } from "@/api/messaging/sharing
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
@@ -95,9 +94,12 @@ function SharingRequestsCard({
         phase={phase}
         loading={
           <div role="status" aria-label="Loading requests">
-            <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-3">
-              <SharingRequestContent title={<SkeletonText width="12rem" />} />
-            </div>
+            <ContentNotice
+              variant="compact"
+              icon={Inbox}
+              title="Loading requests"
+              description="Invitations from other organizations to share a conversation appear here."
+            />
           </div>
         }
         error={<ErrorState variant="compact" title="Couldn’t load requests" onRetry={onRetry} />}
@@ -151,14 +153,12 @@ function SharedConversationsCard({
         phase={phase}
         loading={
           <div role="status" aria-label="Loading shared conversations">
-            <ul aria-hidden="true" className="divide-y">
-              <li className="flex flex-wrap items-center justify-between gap-3 py-2">
-                <SharedConversationTitle
-                  icon={<SkeletonText width="1rem" />}
-                  title={<SkeletonText width="10rem" />}
-                />
-              </li>
-            </ul>
+            <ContentNotice
+              variant="compact"
+              icon={Globe}
+              title="Loading conversations"
+              description="Conversations shared with other organizations appear here."
+            />
           </div>
         }
         error={

@@ -104,6 +104,7 @@ type AppTableProps<TData extends RowData> = {
   selectedRowId?: string | null;
   onRowClick?: (row: TData) => void;
   renderMobileRow?: (row: TData) => ReactNode;
+  mobileSkeleton?: ReactNode;
 };
 
 const defaultLoadingMessage = "Loading";
@@ -128,6 +129,7 @@ export function AppTable<TData extends RowData>({
   selectedRowId,
   onRowClick,
   renderMobileRow,
+  mobileSkeleton,
 }: AppTableProps<TData>) {
   const table = usePagedTable({ columns, data, getRowId, pagination, rowActions });
   const rows = table.getRowModel().rows;
@@ -170,7 +172,13 @@ export function AppTable<TData extends RowData>({
           )}
         >
           {parts.renderMobileRow && (
-            <MobileTableRows name={name} rows={rows} renderRow={parts.renderMobileRow} />
+            <MobileTableRows
+              name={name}
+              rows={rows}
+              renderRow={parts.renderMobileRow}
+              loading={parts.initialLoading}
+              skeleton={mobileSkeleton}
+            />
           )}
           {parts.framed ? (
             <AppTableFrame
@@ -216,7 +224,7 @@ function tableParts<MobileRow>({
     announceLoading: loading && (hasRows || initialLoading),
     inlineError: !!error && hasRows,
     pager,
-    renderMobileRow: hasRows ? renderMobileRow : undefined,
+    renderMobileRow: hasRows || initialLoading ? renderMobileRow : undefined,
   };
 }
 
@@ -316,7 +324,7 @@ function AppTableFrame<TData extends RowData>({
             : "table-fixed",
         )}
       >
-        <AppTableHeader table={table} sortable={!initialLoading} />
+        <AppTableHeader table={table} loading={initialLoading} />
         <TableBody>
           {initialLoading ? (
             <SkeletonRows table={table} />
@@ -414,17 +422,17 @@ function pagerProps<TData extends RowData>(
 
 function AppTableHeader<TData extends RowData>({
   table,
-  sortable,
+  loading,
 }: {
   table: AppTableInstance<TData>;
-  sortable: boolean;
+  loading: boolean;
 }) {
   return (
     <TableHeader>
       {table.getHeaderGroups().map((group) => (
         <TableRow key={group.id}>
           {group.headers.map((header) => {
-            const canSort = sortable && header.column.getCanSort();
+            const canSort = header.column.getCanSort();
             const sorting = header.column.getIsSorted();
             return (
               <TableHead
@@ -436,7 +444,7 @@ function AppTableHeader<TData extends RowData>({
                 {!header.isPlaceholder &&
                   (canSort ? (
                     <table.AppHeader header={header}>
-                      {(boundHeader) => <boundHeader.SortHeader />}
+                      {(boundHeader) => <boundHeader.SortHeader disabled={loading} />}
                     </table.AppHeader>
                   ) : (
                     <table.FlexRender header={header} />
@@ -466,18 +474,36 @@ function MobileTableRows<TData extends RowData>({
   name,
   rows,
   renderRow,
+  loading,
+  skeleton,
 }: {
   name: string;
   rows: { id: string; original: TData }[];
   renderRow: (row: TData) => ReactNode;
+  loading: boolean;
+  skeleton?: ReactNode;
 }) {
   return (
     <ul aria-label={name} className="space-y-3 @min-[40rem]:hidden">
-      {rows.map((row) => (
-        <li key={row.id} className="group/row min-w-0 space-y-3 rounded-lg border p-3">
-          {renderRow(row.original)}
-        </li>
-      ))}
+      {loading
+        ? Array.from({ length: 3 }, (_, index) => (
+            <li
+              key={index}
+              aria-hidden="true"
+              className="group/row min-w-0 space-y-3 rounded-lg border p-3"
+            >
+              {skeleton ?? (
+                <div className="flex h-lh items-center">
+                  <SkeletonText width="70%" />
+                </div>
+              )}
+            </li>
+          ))
+        : rows.map((row) => (
+            <li key={row.id} className="group/row min-w-0 space-y-3 rounded-lg border p-3">
+              {renderRow(row.original)}
+            </li>
+          ))}
     </ul>
   );
 }

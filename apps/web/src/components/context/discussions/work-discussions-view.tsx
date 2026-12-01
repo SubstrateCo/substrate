@@ -4,6 +4,7 @@ import { ContentNotice } from "../../feedback/content-notice";
 import { ErrorState } from "../../feedback/error-state";
 import { DiscussionItem, DiscussionItemSkeleton, type Discussion } from "./discussion-item";
 import { ListBody } from "@/components/feedback/list-body";
+import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
@@ -84,10 +85,14 @@ export function InspectorDiscussions({
   const { label = "Related discussions", onRetry, children } = props;
   const [open, setOpen] = useState<boolean>();
   const phase = discussionPhase(props);
-  if (phase.status === "empty")
+  if (phase.status === "empty" || phase.status === "loading")
     return (
       <RecordSection aria-label={label} title={label}>
-        <ContentNotice variant="inline" title={emptyTitle} />
+        {phase.status === "loading" ? (
+          <LoadingState label="Loading discussions" variant="inline" />
+        ) : (
+          <ContentNotice variant="inline" title={emptyTitle} />
+        )}
       </RecordSection>
     );
   const expanded = open ?? true;

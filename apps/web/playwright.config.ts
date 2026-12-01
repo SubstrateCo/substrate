@@ -1,8 +1,8 @@
 import { expectTimeout } from "./e2e/test-support/timeouts";
 import { defineConfig } from "@playwright/test";
 
-const baseURL = "http://localhost:3100";
-const apiURL = "http://localhost:3101";
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100";
+const apiURL = process.env.PLAYWRIGHT_API_URL ?? "http://localhost:3101";
 process.env.PLAYWRIGHT_BASE_URL = baseURL;
 process.env.PLAYWRIGHT_API_URL = apiURL;
 
@@ -50,7 +50,7 @@ export default defineConfig({
         GOOGLE_CLIENT_ID: "substrate-e2e-google-client",
         GOOGLE_CLIENT_SECRET: "substrate-e2e-google-secret",
         SMTP_HOST: "localhost",
-        SMTP_PORT: "1025",
+        SMTP_PORT: process.env.SMTP_PORT ?? "1025",
         SMTP_SECURE: "false",
         SMTP_USER: "",
         SMTP_PASSWORD: "",

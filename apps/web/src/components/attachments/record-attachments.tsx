@@ -99,7 +99,12 @@ export function RecordAttachments({
   const label = recordTypes[entityType].label;
   const noun = label.toLowerCase();
   const heading = useRef<HTMLSpanElement>(null);
-  const query = useQuery({ ...recordAttachmentsOptions(target), enabled: visible });
+  const query = useQuery({
+    ...recordAttachmentsOptions(target),
+    enabled: visible,
+    // Record containers settle the first attempt before mounting this section.
+    retryOnMount: false,
+  });
   const uploads = useAttachmentUploads(query.data?.length ?? 0);
   const [removing, setRemoving] = useState<{ id: string; filename: string } | null>(null);
   const { add, remove } = useRecordAttachmentMutations(target);

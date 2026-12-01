@@ -24,8 +24,9 @@ import { RelatedPanel } from "@/components/records/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
-import { dealOptions } from "@/queries/crm/options";
+import { crmTimelineOptions, dealOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useRecordMutation } from "@/queries/records/mutations";
 import { ArrowRightLeft } from "lucide-react";
 
@@ -34,11 +35,17 @@ type DealDialog = RecordChangeDialog | "transition";
 export function DealDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(dealOptions(organizationId, entityId));
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId);
+  const timeline = useQuery({
+    ...crmTimelineOptions(organizationId, entityId, "linked", null),
+    retryOnMount: false,
+  });
   const { pipeline, options: stages } = useActiveStages(organizationId, true);
   const mutation = useRecordMutation(organizationId, "deals");
   const [dialog, setDialog] = useState<DealDialog | null>(null);
   const { data, fallback, staleNotice } = crmResource(query, <RecordDetailLoading kind="deals" />);
   if (!data) return fallback;
+  if (sectionsPending || !timeline.isFetched) return <RecordDetailLoading kind="deals" />;
   const { deal, level } = data;
   const archived = !!deal.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });

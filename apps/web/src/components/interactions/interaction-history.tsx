@@ -27,7 +27,10 @@ export function InteractionHistory({
   onCreate?: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const query = useQuery(interactionsOptions(organizationId, contactEntityId));
+  const query = useQuery({
+    ...interactionsOptions(organizationId, contactEntityId),
+    retryOnMount: false,
+  });
   const state = resourceState(query);
   const apps = useOrganizationApps();
   const sources = useInteractionSources(organizationId, state.data ?? [], apps.enabled("calendar"));

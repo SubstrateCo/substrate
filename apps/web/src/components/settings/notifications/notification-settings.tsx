@@ -32,7 +32,10 @@ export function NotificationSettings({
   userId: string;
   organizationId: string | null;
 }) {
-  const account = useQuery(accountNotificationPreferencesOptions(userId));
+  const account = useQuery({
+    ...accountNotificationPreferencesOptions(userId),
+    retryOnMount: false,
+  });
   const update = useUpdateAccountNotificationPreferences(userId);
   const state = resourceState(account);
   const save = (change: Partial<AccountNotificationPreferences>) =>

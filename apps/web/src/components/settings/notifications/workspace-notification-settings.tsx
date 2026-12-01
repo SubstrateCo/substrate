@@ -20,7 +20,10 @@ export function WorkspaceNotificationSettings({
   userId: string;
   organizationId: string;
 }) {
-  const workspace = useQuery(workspaceNotificationPreferencesOptions(userId, organizationId));
+  const workspace = useQuery({
+    ...workspaceNotificationPreferencesOptions(userId, organizationId),
+    retryOnMount: false,
+  });
   const update = useUpdateWorkspaceNotificationPreferences(userId, organizationId);
   const state = resourceState(workspace);
   const retry = () => void workspace.refetch();

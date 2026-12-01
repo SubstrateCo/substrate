@@ -104,7 +104,7 @@ export function WorkspaceSearch({
     <section
       ref={panel}
       aria-label="Workspace search"
-      className="flex max-h-(--panel-max-height) min-h-0 min-w-0 flex-col overflow-hidden bg-popover"
+      className="flex h-96 max-h-(--panel-max-height) min-h-0 min-w-0 flex-col overflow-hidden bg-popover"
       style={{ "--panel-max-height": `calc(100dvh - ${panelTop}px - var(--spacing) * 2)` }}
       onKeyDown={(event) => {
         if (
@@ -121,7 +121,7 @@ export function WorkspaceSearch({
           const next = kinds.find((type) => type === value);
           if (next) onKindChange(next);
         }}
-        className="min-h-0"
+        className="min-h-0 flex-1"
       >
         <div className="shrink-0 overflow-x-auto border-b p-2">
           <TabsList
@@ -159,25 +159,24 @@ export function WorkspaceSearch({
           />
         </TabsContent>
       </Tabs>
-      <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-2 text-xs text-muted-foreground">
-        {results.length > 0 && (
-          <>
-            <span className="tabular-nums">
+      <footer className="flex shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate tabular-nums">
+          {loading ? (
+            "Searching…"
+          ) : (
+            <>
               {results.length}
               {hasMore ? "+" : ""} {results.length === 1 && !hasMore ? "result" : "results"}
-            </span>
-            <span aria-hidden="true" className="hidden max-md:hidden sm:contents">
-              <Hint keys={["↑", "↓"]} label="Navigate" /> <Hint keys={["↵"]} label="Open" />
-            </span>
-          </>
-        )}
-        <span aria-hidden="true" className="hidden max-md:hidden sm:contents">
-          <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
+            </>
+          )}
         </span>
-        <span aria-hidden="true" className="ml-auto hidden max-md:hidden sm:inline">
+        <span aria-hidden="true" className="hidden shrink-0 items-center gap-4 md:flex">
+          <Hint keys={["↑", "↓"]} label="Navigate" />
+          <Hint keys={["↵"]} label="Open" />
+          <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
           <Hint keys={["Esc"]} label="Close" />
         </span>
-        <Button variant="ghost" size="selection" className="ml-auto md:hidden" onClick={onClose}>
+        <Button variant="ghost" size="selection" className="shrink-0 md:hidden" onClick={onClose}>
           Close
         </Button>
       </footer>

@@ -109,7 +109,9 @@ export function MessageReactions({
             disabled={pending || !onReact}
             onClick={() => onReact?.(emoji)}
           >
-            {emoji} {count}
+            <span className="tabular-nums">
+              {emoji} {count}
+            </span>
           </Button>
         );
       })}
@@ -122,7 +124,7 @@ export function MessageReactions({
           onClick={() => onThread?.(message.id)}
         >
           <MessageSquare aria-hidden="true" />
-          {repliesLabel}
+          <span className="tabular-nums">{repliesLabel}</span>
           {!!unreadReplies && (
             <CountBadge aria-hidden>{`${badgeCount(unreadReplies)} new`}</CountBadge>
           )}

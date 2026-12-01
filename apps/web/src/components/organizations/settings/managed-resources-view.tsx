@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/organizations/resources";
 import { recordTypes } from "@substrate/contracts/records";
 
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
@@ -55,6 +56,17 @@ export function ManagedResourcesView({
     );
   if (resource.status === "error")
     return <ErrorState title="Resources unavailable" onRetry={onRetry} />;
+  if (resource.status === "loading")
+    return (
+      <div role="status" aria-label="Loading resources">
+        <ContentNotice
+          variant="compact"
+          icon={Blocks}
+          title="Loading resources"
+          description="Projects, CRM records, tables and interfaces appear here."
+        />
+      </div>
+    );
   const actions = (row: ManagedResource) =>
     managedResourceActions(row).map((action) => {
       const Icon = actionIcons[action];
@@ -79,8 +91,6 @@ export function ManagedResourcesView({
         columns={columns}
         data={resource.data ?? []}
         getRowId={(row) => row.entityId}
-        loading={resource.status === "loading"}
-        loadingMessage="Loading resources"
         empty={{
           title: "No resources",
           description: "Projects, CRM records, tables and interfaces appear here.",

@@ -3,8 +3,18 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { ComposerDraftProvider } from "@/components/messaging/composer/composer-drafts";
 import { OrganizationAppsProvider } from "@/components/workspace/organization-apps";
 import { WorkspaceFrame } from "@/components/workspace/workspace-frame";
+import { organizationAppsOptions } from "@/queries/organizations/apps";
 
 export const Route = createFileRoute("/_authenticated/_frame")({
+  loader: async ({ context }) => {
+    const { session, user } = context.session;
+    if (session.activeOrganizationId)
+      await context.queryClient
+        .query(organizationAppsOptions(session.activeOrganizationId, user.id))
+        .catch(() => {
+          // The provider keeps the existing unavailable-app error and retry controls.
+        });
+  },
   component: FrameLayout,
 });
 

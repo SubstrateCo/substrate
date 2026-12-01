@@ -14,6 +14,7 @@ import { providerLabels } from "@/lib/calendar/labels";
 import { calendarLink } from "@/lib/navigation/record-links";
 import { resourceState, type ResourceStatus } from "@/lib/resource-state";
 import { calendarEventOptions } from "@/queries/calendar/options";
+import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { ArrowUpRight, Unlink } from "lucide-react";
 
 /**
@@ -45,10 +46,12 @@ export function CalendarEventPanel({
 export function CalendarEventSheetContent({ eventId, now }: { eventId: string; now: number }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(calendarEventOptions(organizationId, eventId));
+  const sectionsPending = useRecordSectionsPending(organizationId, eventId);
   // Lost access redacts the cached event, so its link and provider link go with it.
   const state = resourceState(query);
   const event = state.data;
   if (!event) return <EventPanelBody status={state.status} onRetry={() => void query.refetch()} />;
+  if (sectionsPending) return <RecordDetailLoading label="event" />;
   return (
     <CalendarEventDetail
       event={event}

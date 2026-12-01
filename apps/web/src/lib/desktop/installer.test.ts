@@ -58,10 +58,14 @@ describe("installer choice", () => {
     });
   });
 
-  test("offers the first published installer when the OS is unknown", () => {
+  test("keeps other OS downloads secondary when the viewer's platform is unsupported", () => {
+    expect(chooseInstallers(both, undefined)).toEqual({
+      primary: undefined,
+      others: ["windows", "mac"],
+    });
     expect(chooseInstallers({ windows: false, mac: true }, undefined)).toEqual({
-      primary: "mac",
-      others: [],
+      primary: undefined,
+      others: ["mac"],
     });
     expect(chooseInstallers({ windows: false, mac: false }, undefined)).toEqual({
       primary: undefined,

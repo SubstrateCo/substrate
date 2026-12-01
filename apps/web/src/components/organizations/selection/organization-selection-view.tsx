@@ -60,89 +60,81 @@ export function OrganizationSelection({
 
   return (
     <AuthFrame title="Choose a workspace" description={description} actions={signOut}>
-      {invitations}
-      {workspaces.status === "loading" && <WorkspaceListLoading />}
-      {error && (
-        <ErrorState
-          variant="compact"
-          title="Couldn’t load workspaces"
-          description="Your workspace list is unavailable. Try again, or create a workspace below."
-          onRetry={() => {
-            retryOrigin.current = document.activeElement;
-            onRetry();
-          }}
-        />
-      )}
-      {listed.length > 0 && (
-        <WorkspaceList
-          organizations={listed}
-          openingId={openingId}
-          firstChoiceRef={firstChoice}
-          onSelect={onSelect}
-        />
-      )}
       <CreateWorkspace
         collapsible={collapsible}
         loading={loading}
         headingRef={creationHeading}
         createForm={createForm}
       />
+      {invitations}
+      {error && (
+        <ErrorState
+          variant="compact"
+          title="Couldn’t load workspaces"
+          description="Your workspace list is unavailable. Try again, or create a workspace."
+          onRetry={() => {
+            retryOrigin.current = document.activeElement;
+            onRetry();
+          }}
+        />
+      )}
+      {(workspaces.status === "loading" || listed.length > 0) && (
+        <WorkspaceList
+          organizations={listed}
+          loading={workspaces.status === "loading"}
+          openingId={openingId}
+          firstChoiceRef={firstChoice}
+          onSelect={onSelect}
+        />
+      )}
     </AuthFrame>
-  );
-}
-
-function WorkspaceListLoading() {
-  return (
-    <div role="status" aria-label="Loading workspaces">
-      <ul aria-hidden="true" className="-mx-2.5 max-h-72 space-y-0.5 overflow-y-auto">
-        {[0, 1].map((key) => (
-          <li key={key}>
-            <Item size="xs">
-              <WorkspaceChoiceContent />
-            </Item>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
 function WorkspaceList({
   organizations,
+  loading,
   openingId,
   firstChoiceRef,
   onSelect,
 }: {
   organizations: Workspace[];
+  loading: boolean;
   openingId?: string;
   firstChoiceRef: RefObject<HTMLButtonElement | null>;
   onSelect: (id: string) => void;
 }) {
   return (
-    <section className="space-y-2" aria-labelledby="your-workspaces-title">
+    <section className="space-y-2" aria-labelledby="your-workspaces-title" aria-busy={loading}>
       <Heading level={2} variant="label" id="your-workspaces-title">
         Your workspaces
       </Heading>
+      {loading && (
+        <span role="status" className="sr-only">
+          Loading workspaces
+        </span>
+      )}
       <ul
         aria-labelledby="your-workspaces-title"
         className="-mx-2.5 max-h-72 space-y-0.5 overflow-y-auto"
       >
-        {organizations.map((organization, index) => {
-          const opening = openingId === organization.id;
+        {(loading ? [undefined, undefined] : organizations).map((organization, index) => {
+          const opening = organization !== undefined && openingId === organization.id;
           return (
-            <li key={organization.id}>
+            <li key={organization?.id ?? index}>
               <Item asChild size="xs">
                 <button
                   ref={index === 0 ? firstChoiceRef : undefined}
                   type="button"
                   className="flex-nowrap text-left font-medium hover:bg-row-hover disabled:pointer-events-none disabled:opacity-60 aria-busy:opacity-100"
-                  disabled={openingId !== undefined}
+                  disabled={loading || openingId !== undefined}
+                  aria-label={loading ? "Loading workspace" : undefined}
                   aria-busy={opening}
-                  onClick={() => onSelect(organization.id)}
+                  onClick={() => organization && onSelect(organization.id)}
                 >
                   <WorkspaceChoiceContent
-                    name={organization.name}
-                    logo={organization.logo}
+                    name={organization?.name}
+                    logo={organization?.logo}
                     opening={opening}
                   />
                 </button>
@@ -238,7 +230,9 @@ function WorkspaceChoiceContent({
   return (
     <>
       <WorkspaceTile name={name} logo={logo} opening={opening} />
-      <span className="min-w-0 flex-1 wrap-anywhere">{name ?? <SkeletonText width="9rem" />}</span>
+      <span className="min-w-0 flex-1 truncate" title={name}>
+        {name ?? <SkeletonText width="9rem" />}
+      </span>
       <ChevronRight
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"

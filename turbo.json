@@ -48,9 +48,17 @@
         "E2E_RECORD_VIDEO",
         "E2E_CAPTURE_SCREENSHOTS",
         "E2E_SCREENSHOTS_DIR",
+        "LAYOUT_SHIFT_AUDIT_PHASE",
         "VITE_*"
       ],
-      "passThroughEnv": ["PLAYWRIGHT_*", "E2E_DATABASE_URL"],
+      "passThroughEnv": [
+        "PLAYWRIGHT_*",
+        "E2E_DATABASE_URL",
+        "MAILPIT_BASE_URL",
+        "SMTP_PORT",
+        "VALKEY_URL",
+        "S3_ENDPOINT"
+      ],
       "outputs": ["playwright-report/**", "test-results/**"]
     },
     "test:integration": {

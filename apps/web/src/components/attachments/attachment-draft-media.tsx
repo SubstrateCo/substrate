@@ -19,7 +19,10 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
 
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
   return (
-    <ItemMedia variant="icon" className={compact ? "size-10" : undefined}>
+    <ItemMedia
+      variant="icon"
+      className={cn(compact ? "size-10" : previewTypes.has(file.type) && "h-20 w-28")}
+    >
       <Image
         src={src}
         alt={`Preview of ${file.name}`}

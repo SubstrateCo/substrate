@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { MessagingWorkspace } from "@/components/messaging/workspace/messaging-workspace";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages")({
@@ -13,6 +14,11 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
     sourceId: z.uuid().optional(),
     sheet: z.boolean().optional(),
   }),
+  loader: async ({ context }) => {
+    await context.queryClient.query(conversationsQueryOptions(context.organizationId)).catch(() => {
+      // The workspace owns directory errors and retry; keep them out of the route error screen.
+    });
+  },
 });
 function MessagesRoute() {
   const { conversationId, messageId, turnId, sourceType, sourceId, sheet } = Route.useSearch();

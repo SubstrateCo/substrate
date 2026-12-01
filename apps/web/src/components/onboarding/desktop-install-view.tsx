@@ -4,7 +4,6 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   type InstallMode,
@@ -46,11 +45,7 @@ export function DesktopInstallView({
       }
     : installCopy(platform, mode);
 
-  const summary = loading ? (
-    <Skeleton className="h-4 w-56 max-w-full" />
-  ) : (
-    <p className="text-sm text-muted-foreground">{description}</p>
-  );
+  const summary = <p className="text-sm text-muted-foreground">{description}</p>;
 
   return (
     <section
