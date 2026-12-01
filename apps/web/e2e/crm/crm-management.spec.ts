@@ -1,6 +1,7 @@
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../server/integration/test-support/crm";
 import { visit, type Actor } from "../test-support/fixtures";
+import { captureScreenshot } from "../test-support/screenshots";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
@@ -87,10 +88,21 @@ test("an owner shares and revokes a private deal through its detail", async ({
   await visit(owner, undefined, "/crm", search);
   await openTool(owner.page, "Share");
   const sharing = owner.page.getByRole("dialog", { name: `Share ${record.name}`, exact: true });
-  await choosePerson(owner.page, actors.member.name);
+  await sharing.getByRole("combobox", { name: "Add people", exact: true }).fill(actors.member.name);
+  await owner.page.getByRole("option").filter({ hasText: actors.member.name }).click();
+  await captureScreenshot(owner.page, "sharing-deal-selected");
+  await sharing.getByRole("button", { name: "Review access", exact: true }).click();
   const shared = managementWrite(owner.page, "share");
-  await sharing.getByRole("button", { name: "Share deal", exact: true }).click();
+  await owner.page
+    .getByRole("dialog", { name: "Change access?", exact: true })
+    .getByRole("button", { name: "Share", exact: true })
+    .click();
   expect((await shared).status()).toBe(200);
+  await expect(sharing.getByRole("list", { name: "People with access" })).toContainText(
+    actors.member.name,
+  );
+  await captureScreenshot(owner.page, "sharing-deal-access");
+  await sharing.getByRole("button", { name: "Done", exact: true }).click();
   await expect(sharing).toHaveCount(0);
 
   const reader = await client(actors.member);
@@ -99,7 +111,7 @@ test("an owner shares and revokes a private deal through its detail", async ({
   await expectNoTools(reader.page, ["Share", "Change owner"]);
 
   await openTool(owner.page, "Share");
-  const grants = sharing.getByRole("list", { name: "Direct access", exact: true });
+  const grants = sharing.getByRole("list", { name: "People with access", exact: true });
   const member = grants.getByRole("listitem").filter({ hasText: actors.member.name });
   await expect(member).toContainText("Can view");
   await member.hover();
@@ -107,7 +119,7 @@ test("an owner shares and revokes a private deal through its detail", async ({
     .getByRole("button", { name: `Remove ${actors.member.name}’s access`, exact: true })
     .click();
   const confirm = owner.page.getByRole("dialog", {
-    name: `Remove ${actors.member.name}’s direct access?`,
+    name: "Remove direct access?",
     exact: true,
   });
   const revoked = managementWrite(owner.page, "revoke");
@@ -183,15 +195,21 @@ test("a creator who removes their own access closes management and sees only the
   const user = await client(actors.member);
   await visit(user, undefined, "/crm", { section: "deals", recordId: record.entityId });
   await openTool(user.page, "Share");
-  await choosePerson(user.page, actors.sender.name);
+  await user.page
+    .getByRole("combobox", { name: "Add people", exact: true })
+    .fill(actors.sender.name);
+  await user.page.getByRole("option").filter({ hasText: actors.sender.name }).click();
   await user.page.getByRole("combobox", { name: "Access", exact: true }).click();
   await user.page.getByRole("option", { name: "Can manage access", exact: true }).click();
   const shared = managementWrite(user.page, "share");
-  await user.page.getByRole("button", { name: "Share deal", exact: true }).click();
+  await user.page.getByRole("button", { name: "Review access", exact: true }).click();
+  await user.page
+    .getByRole("dialog", { name: "Change access?", exact: true })
+    .getByRole("button", { name: "Share", exact: true })
+    .click();
   expect((await shared).status()).toBe(200);
-  await openTool(user.page, "Share");
   const ownGrant = user.page
-    .getByRole("list", { name: "Direct access", exact: true })
+    .getByRole("list", { name: "People with access", exact: true })
     .getByRole("listitem")
     .filter({ hasText: actors.member.name });
   await ownGrant.hover();

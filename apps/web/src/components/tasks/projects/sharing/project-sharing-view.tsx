@@ -1,26 +1,18 @@
 import type { ProjectCapabilities } from "@substrate/contracts/access/capabilities";
-import { atLeast } from "@substrate/contracts/access/levels";
+import { atLeast, permissionVerbs } from "@substrate/contracts/access/levels";
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
-import { grantCandidates, isLastOwner } from "@substrate/contracts/tasks/project-access";
+import { isLastOwner } from "@substrate/contracts/tasks/project-access";
 
 import { useRef, type ReactNode } from "react";
 
 import type { ProjectDetail } from "../../types";
-import { ProjectAccessForm } from "./project-access-form";
 import { ProjectMemberRow } from "./project-member-row";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { FormDialog } from "@/components/feedback/form-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
+import { ShareAccessDialog } from "@/components/records/share-access-dialog";
 import { Button } from "@/components/ui/button";
 import { UserPlus } from "lucide-react";
-
-const grantVerbs: Record<PermissionLevel, string> = {
-  view: "view",
-  comment: "comment on",
-  edit: "edit",
-  owner: "edit and manage access to",
-};
 
 export type AccessChange = {
   actorEntityId: string;
@@ -42,6 +34,7 @@ type SharingActions = {
   onShare: (change: AccessChange, surface: ErrorSurface) => void;
   onRevoke: (actorEntityId: string, name: string, onSuccess: () => void) => void;
   onClearError: () => void;
+  onSave: (actorEntityId: string, level: PermissionLevel | null) => Promise<void>;
 };
 
 export function ProjectSharing({
@@ -92,7 +85,6 @@ function ManagedProjectSharing({
   const { pending, onShare, onClearError } = actions;
   const addButton = useRef<HTMLButtonElement>(null);
   const { value: dialog, open, close, restoreFocus } = useStateDialog<SharingDialog>(addButton);
-  const canAdd = grantCandidates(detail).length > 0;
   const openDialog = (next: SharingDialog) => {
     onClearError();
     open(next);
@@ -101,18 +93,16 @@ function ManagedProjectSharing({
     <>
       <ProjectAccessCard
         actions={
-          canAdd && (
-            <Button
-              ref={addButton}
-              variant="outline"
-              size="sm"
-              disabled={pending}
-              onClick={() => openDialog({ kind: "add" })}
-            >
-              <UserPlus aria-hidden="true" />
-              Add people
-            </Button>
-          )
+          <Button
+            ref={addButton}
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() => openDialog({ kind: "add" })}
+          >
+            <UserPlus aria-hidden="true" />
+            Share
+          </Button>
         }
       >
         {detail.members.map((member) => {
@@ -152,7 +142,6 @@ function ManagedProjectSharing({
         <ProjectSharingDialog
           dialog={dialog}
           detail={detail}
-          canAdd={canAdd}
           onClose={close}
           onRestoreFocus={restoreFocus}
           {...actions}
@@ -165,7 +154,6 @@ function ManagedProjectSharing({
 function ProjectSharingDialog({
   dialog,
   detail,
-  canAdd,
   onClose,
   onRestoreFocus,
   pending,
@@ -173,10 +161,10 @@ function ProjectSharingDialog({
   onShare,
   onRevoke,
   onClearError,
+  onSave,
 }: SharingActions & {
   dialog: SharingDialog;
   detail: ProjectDetail;
-  canAdd: boolean;
   onClose: () => void;
   onRestoreFocus: () => void;
 }) {
@@ -193,7 +181,7 @@ function ProjectSharingDialog({
       <ConfirmDialog
         {...confirm}
         title={`Give ${dialog.name} more access?`}
-        description={`${dialog.name} will be able to ${grantVerbs[dialog.level]} ${project}.`}
+        description={`${dialog.name} will be able to ${permissionVerbs[dialog.level]} ${project}.`}
         confirmLabel="Change access"
         onConfirm={() => {
           if (pending) return;
@@ -225,30 +213,29 @@ function ProjectSharingDialog({
         </p>
       </ConfirmDialog>
     );
-  if (!canAdd) return null;
   return (
-    <ProjectAccessForm
-      detail={detail}
-      pending={pending}
-      error={error}
-      onShare={(actorEntityId, name, level) =>
-        onShare({ actorEntityId, name, level }, { kind: "dialog", onSuccess: onClose })
-      }
-      renderDialog={({ fields, ...editor }) => (
-        <FormDialog
-          {...editor}
-          title={`Share ${project}`}
-          description="Give a person in this workspace access."
-          saveLabel="Share project"
-          onClose={() => {
-            onClearError();
-            onClose();
-          }}
-          onRestoreFocus={onRestoreFocus}
-        >
-          {fields}
-        </FormDialog>
+    <ShareAccessDialog
+      name={project}
+      idPrefix="project-sharing"
+      description="Share every task, subtask, and comment in this project. Linked messages keep their own access."
+      people={detail.actors.flatMap((actor) =>
+        actor.type === "human" && actor.email
+          ? [{ entityId: actor.entityId, name: actor.name, image: actor.image, email: actor.email }]
+          : [],
       )}
+      members={detail.members}
+      pending={pending}
+      effect={(person, level) =>
+        level
+          ? `${person} will be able to ${permissionVerbs[level]} ${project} and all its tasks, subtasks, and comments. Their agents get the same access.`
+          : `${person} will lose direct access to ${project} and all its tasks, subtasks, and comments. Linked messages keep their own access.`
+      }
+      onSave={onSave}
+      onClose={() => {
+        onClearError();
+        onClose();
+      }}
+      onRestoreFocus={onRestoreFocus}
     />
   );
 }

@@ -14,6 +14,7 @@ import { activeActorCondition, visibleActorCondition } from "../../core/actors/a
 import { actorDisplayName } from "../../core/actors/display-name";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
+import { user } from "../../core/authentication/schema";
 import { headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { changePermission } from "../../core/permissions/repository";
@@ -108,8 +109,14 @@ export function interfacesRepository(ctx: RepositoryContext) {
   async function people(interfaceId: string) {
     await ctx.requireAccess(interfaceId, "view", { type: "interface" });
     return db
-      .select({ entityId: actors.entityId, name: actorDisplayName() })
+      .select({
+        entityId: actors.entityId,
+        name: actorDisplayName(),
+        email: user.email,
+        image: user.image,
+      })
       .from(actors)
+      .innerJoin(user, eq(user.id, actors.userId))
       .innerJoin(
         entities,
         and(

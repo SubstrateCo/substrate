@@ -163,6 +163,7 @@ describe("actor provisioning", () => {
       name: "Assistant",
       type: "agent",
       assignable: false,
+      email: null,
       image: null,
       avatar: "100000",
     });

@@ -22,6 +22,7 @@ import { activeActorCondition, visibleActorCondition } from "../../core/actors/a
 import { actorDisplayName } from "../../core/actors/display-name";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
+import { user } from "../../core/authentication/schema";
 import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { changePermission } from "../../core/permissions/repository";
@@ -120,8 +121,15 @@ function tableOperations(ctx: RepositoryContext) {
   async function availableActors(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
     return db
-      .select({ entityId: actors.entityId, name: actorDisplayName(), type: actors.type })
+      .select({
+        entityId: actors.entityId,
+        name: actorDisplayName(),
+        type: actors.type,
+        email: user.email,
+        image: user.image,
+      })
       .from(actors)
+      .innerJoin(user, eq(user.id, actors.userId))
       .innerJoin(
         entities,
         and(

@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { FolderInput, Trash2, Users } from "lucide-react";
+import { FolderInput, Trash2, UserPlus } from "lucide-react";
 
 export function FileActionsMenu({
   onMove,
@@ -48,8 +48,8 @@ export function FileActionsMenu({
               pending.current = onShare;
             }}
           >
-            <Users aria-hidden="true" />
-            Manage access
+            <UserPlus aria-hidden="true" />
+            Share
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

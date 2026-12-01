@@ -1,4 +1,4 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { atLeast, permissionVerbs } from "@substrate/contracts/access/levels";
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -78,6 +78,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const owner = atLeast(record.level, "owner");
   const canEdit = atLeast(record.level, "edit");
   const file = record.entityType === "file";
+  const sharedScope = file ? record.name : `${record.name} and its contents`;
   const open = (value: typeof dialog) => {
     mutations.update.reset();
     mutations.remove.reset();
@@ -108,16 +109,21 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
               <Timestamp value={record.updatedAt} />
             </Property>
             <Property label="Access">
-              {record.accessEntityId === record.entityId ? (
-                "Managed on this item"
-              ) : (
-                <Link
-                  {...filesLink(organizationId, record.accessEntityId)}
-                  className="underline-offset-4 hover:underline"
-                >
-                  Inherited from top-level folder
-                </Link>
-              )}
+              <Button variant="property" onClick={() => open("share")}>
+                View access
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {record.accessEntityId === record.entityId ? (
+                  "Managed on this item"
+                ) : (
+                  <Link
+                    {...filesLink(organizationId, record.accessEntityId)}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    Inherited from top-level folder
+                  </Link>
+                )}
+              </span>
             </Property>
           </PropertyList>
         }
@@ -232,32 +238,40 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         />
       )}
       {dialog === "share" && (
-        <ResourceBoundary
-          state={resourceState(access)}
-          name="access"
+        <ShareAccessDialog
+          name={record.name}
+          idPrefix="file-access"
+          description="Choose who can open this item. Folder access also applies to all its contents."
+          effect={(person, level) =>
+            level
+              ? `${person} will be able to ${permissionVerbs[level]} ${sharedScope}.`
+              : `${person} will lose direct access to ${sharedScope}.`
+          }
+          canManage={owner && record.accessEntityId === record.entityId}
+          accessNote={
+            record.accessEntityId === record.entityId ? (
+              "Direct access · These people’s agents use the same access."
+            ) : (
+              <Link
+                {...filesLink(organizationId, record.accessEntityId)}
+                onClick={() => setDialog(null)}
+                className="underline underline-offset-4"
+              >
+                Inherited from top-level folder · Open folder to manage access
+              </Link>
+            )
+          }
+          loading={access.isPending}
+          loadError={access.error}
           onRetry={() => void access.refetch()}
-        >
-          {(data) => (
-            <ShareAccessDialog
-              kind={file ? "File" : "Folder"}
-              idPrefix="file-access"
-              description="Choose who can open this item. Folder access also applies to all its contents."
-              effect={(person, level) =>
-                level
-                  ? `${person} will have ${level} access to this item and its contents.`
-                  : `${person} will lose direct access to this item and its contents.`
-              }
-              people={data.people}
-              members={data.members}
-              pending={sharing.isPending}
-              error={sharing.error}
-              onSave={async (actorId, level) => {
-                await sharing.mutateAsync({ actorId, level });
-              }}
-              onClose={() => setDialog(null)}
-            />
-          )}
-        </ResourceBoundary>
+          people={access.data?.people ?? []}
+          members={access.data?.members ?? []}
+          pending={sharing.isPending}
+          onSave={async (actorId, level) => {
+            await sharing.mutateAsync({ actorId, level });
+          }}
+          onClose={() => setDialog(null)}
+        />
       )}
     </>
   );

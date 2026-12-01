@@ -1,111 +1,206 @@
-import { useState } from "react";
+import { permissionLabels, type PermissionLevel } from "@substrate/contracts/access/levels";
+import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
+import { useState, type ComponentProps, type ReactNode } from "react";
+
+import { SharePeopleForm } from "./share-people-form";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { FormDialog } from "@/components/feedback/form-dialog";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ErrorState } from "@/components/feedback/error-state";
+import { LoadingState } from "@/components/feedback/loading-state";
+import { modalDialogProps } from "@/components/feedback/modal-dialog";
+import { AccessList, type AccessPerson } from "@/components/people/access-list";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
+import { Heading } from "@/components/ui/heading";
 
-export type AccessLevel = "view" | "comment" | "edit" | "owner";
-const levels: AccessLevel[] = ["view", "comment", "edit", "owner"];
+type Change = { people: AccessPerson[]; level: PermissionLevel | null };
 
-/** Grants or removes one person's direct access to a shared record, after a confirmation. */
 export function ShareAccessDialog({
-  kind,
+  name,
   idPrefix,
   description,
   effect,
   people,
   members,
   pending,
-  error,
+  canManage = true,
+  labels = permissionLabels,
+  ownerNoun = "owner",
+  accessNote = "Direct access · These people’s agents use the same access.",
   onSave,
   onClose,
+  onRestoreFocus,
+  loading = false,
+  loadError,
+  onRetry,
 }: {
-  /** The record's kind as a title word, such as "Table". */
-  kind: string;
+  name: string;
   idPrefix: string;
-  description: string;
-  /** What the change does, as a sentence, for the confirmation. */
-  effect: (person: string, level: AccessLevel | null) => string;
-  people: { entityId: string; name: string }[];
-  members: { actorEntityId: string; level: AccessLevel }[];
+  description: ReactNode;
+  effect: (person: string, level: PermissionLevel | null) => string;
+  people: readonly AccessPerson[];
+  members: ComponentProps<typeof AccessList>["members"];
   pending: boolean;
-  error: Error | null;
-  onSave: (actorId: string, level: AccessLevel | null) => Promise<void>;
+  canManage?: boolean;
+  labels?: Record<PermissionLevel, string>;
+  ownerNoun?: string;
+  accessNote?: ReactNode;
+  onSave: (actorId: string, level: PermissionLevel | null) => Promise<void>;
   onClose: () => void;
+  onRestoreFocus?: () => void;
+  loading?: boolean;
+  loadError?: Error | null;
+  onRetry?: () => void;
 }) {
-  const [actorId, setActorId] = useState(people[0]?.entityId ?? "");
-  const [level, setLevel] = useState<AccessLevel | "remove">("view");
-  const [confirming, setConfirming] = useState(false);
-  const person = people.find((person) => person.entityId === actorId);
-  const current = members.find((member) => member.actorEntityId === actorId)?.level;
-  const subject = kind.toLowerCase();
-  if (confirming)
-    return (
-      <ConfirmDialog
-        title={level === "remove" ? `Remove ${subject} access?` : `Change ${subject} access?`}
-        destructive={level === "remove"}
-        description={effect(person?.name ?? "This person", level === "remove" ? null : level)}
-        confirmLabel={level === "remove" ? "Remove access" : "Grant access"}
-        pending={pending}
-        error={error}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          void onSave(actorId, level === "remove" ? null : level)
-            .then(onClose)
-            .catch(() => {});
-        }}
-      />
-    );
+  const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
+  const [change, setChange] = useState<Change | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<Error | null>(null);
+  const [status, setStatus] = useState("");
+  const busy = pending || saving;
+  const available = people.filter(
+    (person) => !members.some((member) => member.actorEntityId === person.entityId),
+  );
+  const modal = modalDialogProps({ pending: busy, onClose, onRestoreFocus });
+  const review = (next: Change) => {
+    setSaveError(null);
+    setStatus("");
+    setChange(next);
+  };
+  const apply = async () => {
+    if (!change || busy || !canManage) return;
+    setSaving(true);
+    setSaveError(null);
+    const completed = new Set<string>();
+    try {
+      for (const person of change.people) {
+        await onSave(person.entityId, change.level);
+        completed.add(person.entityId);
+      }
+      setStatus(change.level === null ? "Direct access removed." : "Access updated.");
+      setChange(null);
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause : new Error("Couldn’t change access."));
+      setChange({
+        ...change,
+        people: change.people.filter((person) => !completed.has(person.entityId)),
+      });
+    } finally {
+      setRecipients((current) =>
+        current.filter((recipient) => !completed.has(recipient.person?.id ?? "")),
+      );
+      setSaving(false);
+    }
+  };
   return (
-    <FormDialog
-      title={`${kind} access`}
-      description={description}
-      saveLabel="Review access change"
-      pending={false}
-      disabled={!actorId}
-      onClose={onClose}
-      onSubmit={() => setConfirming(true)}
-    >
-      <div className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${idPrefix}-person`}>Person</Label>
-          <NativeSelect
-            id={`${idPrefix}-person`}
-            value={actorId}
-            onChange={(event) => setActorId(event.target.value)}
-          >
-            {people.map((person) => (
-              <NativeSelectOption key={person.entityId} value={person.entityId}>
-                {person.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Current direct access: {current ?? "No direct grant"}
-        </p>
-        <div className="grid gap-2">
-          <Label htmlFor={`${idPrefix}-level`}>Access</Label>
-          <NativeSelect
-            id={`${idPrefix}-level`}
-            value={level}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === "remove") setLevel("remove");
-              const chosen = levels.find((level) => level === next);
-              if (chosen) setLevel(chosen);
-            }}
-          >
-            {levels.map((level) => (
-              <NativeSelectOption key={level} value={level}>
-                {level}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value="remove">Remove direct access</NativeSelectOption>
-          </NativeSelect>
-        </div>
-      </div>
-    </FormDialog>
+    <>
+      <Dialog {...modal.root}>
+        <DialogContent {...modal.content}>
+          <DialogHeader>
+            <DialogTitle>{canManage ? `Share ${name}` : `${name} access`}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {loading && <LoadingState label="Loading access" variant="compact" rows={2} />}
+            {!loading && loadError && (
+              <ErrorState title="Couldn’t load access" variant="compact" onRetry={onRetry} />
+            )}
+            {!loading && !loadError && (
+              <div className="grid min-w-0 gap-6">
+                {canManage && (
+                  <SharePeopleForm
+                    id={`${idPrefix}-people`}
+                    people={available}
+                    recipients={recipients}
+                    onRecipientsChange={setRecipients}
+                    labels={labels}
+                    pending={busy}
+                    onReview={(people, level) => review({ people, level })}
+                  />
+                )}
+                <section className="grid min-w-0 gap-2" aria-label="Access">
+                  <div className="grid gap-1">
+                    <Heading level={3} variant="label">
+                      People with access
+                    </Heading>
+                    <FieldDescription>{accessNote}</FieldDescription>
+                  </div>
+                  <AccessList
+                    people={people}
+                    members={members}
+                    pending={busy}
+                    labels={labels}
+                    ownerNoun={ownerNoun}
+                    onChange={
+                      canManage
+                        ? (person, next) => review({ people: [person], level: next })
+                        : undefined
+                    }
+                    onRemove={
+                      canManage ? (person) => review({ people: [person], level: null }) : undefined
+                    }
+                  />
+                  {canManage &&
+                    members.filter((member) => member.level === "owner").length === 1 && (
+                      <FieldDescription>
+                        Add another {ownerNoun} before changing or removing the only {ownerNoun}.
+                      </FieldDescription>
+                    )}
+                </section>
+              </div>
+            )}
+            {status && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {status}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={onClose}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {change && (
+        <ConfirmDialog
+          title={change.level === null ? "Remove direct access?" : "Change access?"}
+          description={
+            change.people.length === 1
+              ? effect(change.people[0]!.name, change.level)
+              : `Share ${name} with ${change.people.length} people?`
+          }
+          destructive={change.level === null}
+          confirmLabel={change.level === null ? "Remove access" : "Share"}
+          pending={busy}
+          error={saveError}
+          errorDescription="Couldn’t change access. Any completed changes are saved. Try again for the remaining people."
+          onClose={() => {
+            setChange(null);
+            setSaveError(null);
+          }}
+          onConfirm={() => {
+            void apply();
+          }}
+        >
+          {change.people.length > 1 && (
+            <ul className="grid gap-2 text-sm">
+              {change.people.map((person) => (
+                <li key={person.entityId}>{effect(person.name, change.level)}</li>
+              ))}
+            </ul>
+          )}
+        </ConfirmDialog>
+      )}
+    </>
   );
 }

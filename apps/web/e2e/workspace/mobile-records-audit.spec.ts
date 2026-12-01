@@ -344,13 +344,14 @@ test("mobile audit: tables empty, create, grid, column, cell, row, view and shar
   await capture(page, "tables-save-view");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Table access", exact: true })).toBeVisible();
-  await capture(page, "tables-share");
-  await page.getByRole("button", { name: "Review access change", exact: true }).click();
   await expect(
-    page.getByRole("dialog", { name: "Change table access?", exact: true }),
+    page.getByRole("dialog", { name: "Share Mobile customer launch tracker", exact: true }),
   ).toBeVisible();
-  await capture(page, "tables-share-confirm");
+  await capture(page, "tables-share");
+  await expect(page.getByRole("button", { name: "Review access", exact: true })).toBeDisabled();
+  await expect(page.getByRole("list", { name: "People with access", exact: true })).toContainText(
+    account.name,
+  );
 });
 
 test("mobile audit: every table cell editor and column configuration", async ({

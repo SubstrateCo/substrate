@@ -14,6 +14,13 @@ export const permissionLabels: Record<PermissionLevel, string> = {
   owner: "Owner",
 };
 
+export const permissionVerbs: Record<PermissionLevel, string> = {
+  view: "view",
+  comment: "comment on",
+  edit: "edit",
+  owner: "edit and manage access to",
+};
+
 /**
  * CRM sharing names the owner level by what it allows, because a CRM record also has a
  * responsible owner who need not have access.

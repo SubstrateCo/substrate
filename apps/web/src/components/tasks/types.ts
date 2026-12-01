@@ -54,6 +54,7 @@ export interface ProjectDetail {
     avatar: AgentAvatarCode | null;
     type: "human" | "agent";
     assignable: boolean;
+    email: string | null;
   }[];
   tasks: Task[];
   links: TaskLinkView[];

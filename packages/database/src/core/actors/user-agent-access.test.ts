@@ -104,6 +104,7 @@ test("agent-created records belong to the owner and keep agent activity attribut
     name: "Assistant",
     type: "agent",
     assignable: false,
+    email: null,
     image: null,
     avatar: "100000",
   });
@@ -152,6 +153,7 @@ test("other members cannot see or assign a user's local agent, but see it on ass
       name: "Assistant",
       type: "agent",
       assignable: false,
+      email: null,
       image: null,
       avatar: "100000",
     });
@@ -172,6 +174,7 @@ test("other members cannot see or assign a user's local agent, but see it on ass
     name: "Assistant",
     type: "agent",
     assignable: false,
+    email: null,
     image: null,
     avatar: "100000",
   });

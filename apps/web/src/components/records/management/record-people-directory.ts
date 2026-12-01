@@ -14,5 +14,9 @@ export function useRecordPeople() {
     people: error ? [] : recordPeople(actors.data ?? [], members.data ?? []),
     pending: actors.isPending || members.isPending,
     error,
+    retry: () => {
+      void actors.refetch();
+      void members.refetch();
+    },
   };
 }

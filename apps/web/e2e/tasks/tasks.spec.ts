@@ -1,4 +1,5 @@
 import { expectChange, post, send, test, visit } from "../test-support/fixtures";
+import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project, select, share } from "../test-support/tasks";
 import { expect, type Locator } from "@playwright/test";
 
@@ -219,16 +220,29 @@ test("project sharing needs confirmation and revocation removes cached private c
   ]);
   await expect(member.page.getByRole("link", { name: created.name, exact: true })).toHaveCount(0);
   await sender.page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await sender.page.getByRole("button", { name: "Add people", exact: true }).click();
+  await sender.page.getByRole("button", { name: "Share", exact: true }).click();
   await expect(
     sender.page.getByRole("dialog", { name: `Share ${created.name}`, exact: true }),
   ).toBeVisible();
-  await select(sender.page, "Person", actors.member.name);
+  await sender.page
+    .getByRole("combobox", { name: "Add people", exact: true })
+    .fill(actors.member.name);
+  await sender.page.getByRole("option").filter({ hasText: actors.member.name }).click();
   await select(sender.page, "Access", "Can view");
+  await captureScreenshot(sender.page, "sharing-project-selected");
   expect(
     (await detail(actors.sender, created.entityId)).members.map((item) => item.name),
   ).not.toContain(actors.member.name);
-  await sender.page.getByRole("button", { name: "Share project", exact: true }).click();
+  await sender.page.getByRole("button", { name: "Review access", exact: true }).click();
+  await sender.page
+    .getByRole("dialog", { name: "Change access?", exact: true })
+    .getByRole("button", { name: "Share", exact: true })
+    .click();
+  await expect(
+    sender.page.getByRole("list", { name: "People with access", exact: true }),
+  ).toContainText(actors.member.name);
+  await captureScreenshot(sender.page, "sharing-project-access");
+  await sender.page.getByRole("button", { name: "Done", exact: true }).click();
   await member.page.getByRole("link", { name: created.name, exact: true }).click();
   await member.page.getByRole("button", { name: new RegExp(`^Not started: ${title}`) }).click();
   await expect.poll(() => new URL(member.page.url()).searchParams.get("taskId")).toBe(task.id);

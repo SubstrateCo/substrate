@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/format/date";
 import { queryKeys } from "@/queries/keys";
-import { Globe, Info, RotateCw, Share2 } from "lucide-react";
+import { Globe, Info, RotateCw, UserPlus, Users } from "lucide-react";
 
 function InterfaceDetails({ detail }: { detail: InterfaceResponse["interface"] }) {
   const hosts = detail.definition.network.hosts;
@@ -96,19 +96,21 @@ export function InterfacePane({
               Reload
             </Button>
             <InterfaceDetails detail={detail} />
-            {detail.level === "owner" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  share.reset();
-                  setSharing(true);
-                }}
-              >
-                <Share2 aria-hidden="true" />
-                Share
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                share.reset();
+                setSharing(true);
+              }}
+            >
+              {detail.level === "owner" ? (
+                <UserPlus aria-hidden="true" />
+              ) : (
+                <Users aria-hidden="true" />
+              )}
+              {detail.level === "owner" ? "Share" : "View access"}
+            </Button>
           </>
         }
       />
@@ -122,7 +124,6 @@ export function InterfacePane({
           detail={detail}
           people={response.people}
           pending={share.isPending}
-          error={share.error}
           onSave={async (actorId, level) => {
             await share.mutateAsync({ actorId, level });
           }}

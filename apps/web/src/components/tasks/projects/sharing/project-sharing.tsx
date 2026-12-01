@@ -53,6 +53,10 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
       pending={share.isPending}
       error={share.error}
       onClearError={() => share.reset()}
+      onSave={async (actorEntityId, level) => {
+        if (level === null) await share.mutateAsync({ action: "revoke", ...scope, actorEntityId });
+        else await share.mutateAsync({ action: "share", ...scope, actorEntityId, level });
+      }}
       onShare={apply}
       onRevoke={(actorEntityId, name, onSuccess) =>
         share.mutate(

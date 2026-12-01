@@ -142,6 +142,7 @@ export function projectRepository(context: RepositoryContext) {
             avatar: string | null;
             type: "human" | "agent";
             assignable: boolean;
+            email: string | null;
           }[]
         >`coalesce(json_agg(json_build_object(${jsonObject({
           entityId: actors.entityId,
@@ -150,6 +151,7 @@ export function projectRepository(context: RepositoryContext) {
           avatar,
           type: actors.type,
           assignable: sql`coalesce(${assignable}, false)`,
+          email: sql`case when ${actors.type} = 'human' and ${member.id} is not null then ${user.email} end`,
         })}) ORDER BY ${name}, ${actors.entityId}), '[]'::json)`,
       })
       .from(actors)

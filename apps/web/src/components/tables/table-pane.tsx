@@ -33,7 +33,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { queryKeys } from "@/queries/keys";
 import { tableRowsQueryOptions } from "@/queries/tables/options";
-import { Columns3, Plus } from "lucide-react";
+import { Columns3, Plus, UserPlus, Users } from "lucide-react";
 
 /** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
@@ -147,18 +147,21 @@ export function TablePane({
         description={`${table.rowCount.toLocaleString()} / 10,000 rows · all columns optional`}
         actions={
           <>
-            {table.level === "owner" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  mutation.reset();
-                  setSharing(true);
-                }}
-              >
-                Share
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                mutation.reset();
+                setSharing(true);
+              }}
+            >
+              {table.level === "owner" ? (
+                <UserPlus aria-hidden="true" />
+              ) : (
+                <Users aria-hidden="true" />
+              )}
+              {table.level === "owner" ? "Share" : "View access"}
+            </Button>
             {editable && (
               <Button
                 variant="outline"
@@ -414,7 +417,6 @@ export function TablePane({
         <ShareTableDialog
           detail={detail}
           pending={mutation.isPending}
-          error={mutation.error}
           onClose={() => setSharing(false)}
           onSave={async (actorEntityId, level) => {
             await write({

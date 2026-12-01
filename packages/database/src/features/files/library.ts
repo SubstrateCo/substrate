@@ -14,6 +14,7 @@ import { permissionActorEntityId } from "../../core/actors/access";
 import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
 import { actorDisplayName } from "../../core/actors/display-name";
 import { actors } from "../../core/actors/schema";
+import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { recordCreatedFrom } from "../../core/links/repository";
 import { entityGrants } from "../../core/permissions/schema";
@@ -389,8 +390,14 @@ export function libraryRepository(ctx: RepositoryContext) {
         and(eq(entityGrants.organizationId, org), eq(entityGrants.entityId, record.accessEntityId)),
       );
     const people = await db
-      .select({ entityId: actors.entityId, name: actorDisplayName() })
+      .select({
+        entityId: actors.entityId,
+        name: actorDisplayName(),
+        email: user.email,
+        image: user.image,
+      })
       .from(actors)
+      .innerJoin(user, eq(user.id, actors.userId))
       .innerJoin(
         entities,
         and(
