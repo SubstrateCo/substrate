@@ -1,6 +1,8 @@
-import { agentSubscriptions, agentWorkItems, userAgents } from "../../../schema";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { agentSubscriptions, agentWorkItems, member, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { subscriptionFixture } from "../../../testing/subscriptions";
+import { createMessagingService } from "../../messaging/service";
 import { fireDueReviews, isoWeek } from "./review";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -79,6 +81,53 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
   });
   expect(await x.fire()).toBe(0);
   expect(await x.reviews()).toEqual([]);
+});
+
+test("one agent's weekly reviews keep workspace subscriptions and timing separate", async () => {
+  const x = await reviewed();
+  await f.db
+    .insert(member)
+    .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
+  const actor = await ensureUserAgentActor(f.db, {
+    userId: "alice",
+    organizationId: f.orgB,
+    userAgentId: x.agent.agentId,
+  });
+  const dm = await createMessagingService(f.db, {
+    organizationId: f.orgB,
+    userId: "alice",
+  }).createConversation({ kind: "agent_dm", agentIds: [x.agent.agentId] });
+  const [other] = await f.db
+    .insert(agentSubscriptions)
+    .values({
+      organizationId: f.orgB,
+      userAgentId: x.agent.agentId,
+      agentActorEntityId: actor.entityId,
+      ownerUserId: "alice",
+      scope: "type",
+      entityTypes: ["task"],
+      groups: ["content"],
+      level: "report",
+      status: "active",
+      createdBy: "owner",
+      destinationConversationId: dm.id,
+    })
+    .returning();
+  const now = new Date();
+  await x.heard(now);
+  expect(await x.fire(now)).toBe(1);
+  const first = (await x.reviews()).find((review) => review.organizationId === f.orgA)!;
+  expect(first.body).toContain(x.subscription.id);
+  expect(first.body).not.toContain(other!.id);
+
+  await f.db
+    .update(agentSubscriptions)
+    .set({ lastEventAt: now })
+    .where(eq(agentSubscriptions.id, other!.id));
+  expect(await x.fire(now)).toBe(1);
+  const second = (await x.reviews()).find((review) => review.organizationId === f.orgB)!;
+  expect(second.body).toContain(other!.id);
+  expect(second.body).not.toContain(x.subscription.id);
 });
 
 test("a review period is the ISO week in UTC", () => {

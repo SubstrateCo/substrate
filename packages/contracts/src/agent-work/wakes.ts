@@ -72,8 +72,8 @@ export const wakeDedupeKeys = {
   /** One item per batch of matched events, keyed by the batch's first activity or message. */
   subscriptionEvent: (subscriptionId: string, firstActivityOrMessageId: string) =>
     `${sessionKeys.subscription(subscriptionId)}:${firstActivityOrMessageId}`,
-  subscriptionReview: (userAgentId: string, period: string) =>
-    `subscription-review:${userAgentId}:${period}`,
+  subscriptionReview: (conversationId: string, period: string) =>
+    `subscription-review:${conversationId}:${period}`,
 };
 
 /**

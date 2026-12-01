@@ -12,7 +12,7 @@ import { scopeLine } from "./delivery";
 import { subscriptionFigures } from "./figures";
 import type { SubscriptionRow } from "./subscriptions";
 import { agentSubscriptions } from "./subscriptions.schema";
-import { and, asc, eq, gte, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, notExists, or, sql } from "drizzle-orm";
 
 /** The period a weekly review covers, and the gap between two reviews of one agent. */
 export const reviewPeriodMs = 7 * 86_400_000;
@@ -109,6 +109,7 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
             .from(agentWorkItems)
             .where(
               and(
+                eq(agentWorkItems.organizationId, agentSubscriptions.organizationId),
                 eq(agentWorkItems.userAgentId, agentSubscriptions.userAgentId),
                 eq(agentWorkItems.source, "subscription_review"),
                 gte(agentWorkItems.createdAt, since),
@@ -124,9 +125,13 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
     .select()
     .from(agentSubscriptions)
     .where(
-      inArray(
-        agentSubscriptions.userAgentId,
-        due.map((agent) => agent.userAgentId),
+      or(
+        ...due.map((agent) =>
+          and(
+            eq(agentSubscriptions.organizationId, agent.organizationId),
+            eq(agentSubscriptions.userAgentId, agent.userAgentId),
+          ),
+        ),
       ),
     )
     .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id));
@@ -141,7 +146,10 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
     });
     if (!conversationId) continue;
     const own = rows
-      .filter((row) => row.userAgentId === agent.userAgentId)
+      .filter(
+        (row) =>
+          row.organizationId === agent.organizationId && row.userAgentId === agent.userAgentId,
+      )
       .map((subscription) => ({ subscription, figures: figures.get(subscription.id)! }));
     const item = await admitReview(
       db,

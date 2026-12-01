@@ -453,7 +453,7 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
           kind: "dm",
           origin: trigger.place,
         },
-        dedupeKey: wakeDedupeKeys.subscriptionReview(trigger.agent.userAgentId, trigger.period),
+        dedupeKey: wakeDedupeKeys.subscriptionReview(trigger.place.conversationId, trigger.period),
         body: trigger.body,
       };
     }
