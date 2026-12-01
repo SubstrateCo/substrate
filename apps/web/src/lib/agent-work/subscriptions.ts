@@ -55,7 +55,7 @@ export function subscriptionCreatorLabel(createdBy: SubscriptionCreator, agentNa
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 
 /** The record types a type scope names, as running text: "All tasks and deals". */
-export function describeRecordTypes(types: readonly EntityType[]) {
+function describeRecordTypes(types: readonly EntityType[]) {
   return `All ${list.format(types.map((type) => recordTypes[type].plural.toLowerCase()))}`;
 }
 

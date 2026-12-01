@@ -16,7 +16,11 @@ export default {
     },
     "apps/server": {
       // Runtime scripts and the public API export are discovered from package.json.
-      entry: ["{src,scripts}/**/*.test.ts", "scripts/seed-calendar-e2e.ts"],
+      entry: [
+        "{src,scripts}/**/*.test.ts",
+        "scripts/seed-calendar-e2e.ts",
+        "playwright.work-budget.config.ts",
+      ],
       project: ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "integration/**/*.ts", "*.config.ts"],
       bun: true,
     },

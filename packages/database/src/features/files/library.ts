@@ -4,6 +4,7 @@ import {
   updateFileRecord,
   listLibrary,
   fileEntryName,
+  libraryRecordTypes,
   type LibraryRecord,
   type ListLibrary,
 } from "@substrate/contracts/files/library";
@@ -30,7 +31,7 @@ import { publishFiles } from "./publication";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
-const types = ["file", "file_folder"] as const;
+const types = libraryRecordTypes;
 
 export function libraryRepository(ctx: RepositoryContext) {
   const { db, scope } = ctx;
@@ -78,7 +79,7 @@ export function libraryRepository(ctx: RepositoryContext) {
 
   function changed(entity: {
     entityId: string;
-    entityType: "file" | "file_folder";
+    entityType: LibraryRecord["entityType"];
     accessEntityId: string;
   }) {
     ctx.effects.hint(recordHint(org, entity, ["detail"]));

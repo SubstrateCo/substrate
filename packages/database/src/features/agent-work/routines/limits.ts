@@ -4,7 +4,7 @@ import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 
 type Limits = { expiresAt: Date | null; maxRuns: number | null; runsStarted: number };
 
-export function routineEnded(routine: Limits, now: Date) {
+function routineEnded(routine: Limits, now: Date) {
   return (
     (routine.expiresAt !== null && routine.expiresAt <= now) ||
     (routine.maxRuns !== null && routine.runsStarted >= routine.maxRuns)

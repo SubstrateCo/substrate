@@ -135,7 +135,7 @@ export type SubscriptionTrigger = {
 };
 
 /** A setup or weekly review of the agent's subscriptions, in the owner's DM with the agent. */
-export type ReviewTrigger = {
+type ReviewTrigger = {
   type: "review";
   agent: AgentRef;
   reason: "setup" | "weekly";

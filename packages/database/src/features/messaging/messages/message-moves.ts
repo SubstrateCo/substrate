@@ -16,7 +16,7 @@ import { hintDiscussionChange, requireDiscussionPost } from "../discussions";
 import { messagingMessages } from "../schema";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
-export type MessageDestination = "thread" | "top_level" | "new_thread";
+type MessageDestination = "thread" | "top_level" | "new_thread";
 
 export interface MessageMove {
   messageIds: string[];

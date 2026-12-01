@@ -29,7 +29,7 @@ import { requireOwnedAgent } from "./views";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 /** The figures of a subscription view cover this many days. */
-export const subscriptionFiguresDays = 30;
+const subscriptionFiguresDays = 30;
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 

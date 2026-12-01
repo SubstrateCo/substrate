@@ -27,17 +27,17 @@ function subscribe() {
   subscribed = true;
   const channel = tracingChannel("postgres:query");
   channel.start.subscribe((message) => {
-    if (typeof message !== "object" || message === null) return;
+    // SAFETY: postgres.js 4 publishes a query diagnostics object on this channel.
+    const trace = message as QueryTrace;
     const scope = scopes.getStore();
-    if (scope && !scope.closed) queries.set(message, scope);
+    if (scope && !scope.closed) queries.set(trace, scope);
   });
   channel.asyncEnd.subscribe((message) => {
-    if (typeof message !== "object" || message === null) return;
-    const scope = queries.get(message);
-    queries.delete(message);
-    if (!scope || scope.closed) return;
     // SAFETY: These fields are the postgres.js 4 query diagnostics contract.
     const trace = message as QueryTrace;
+    const scope = queries.get(trace);
+    queries.delete(trace);
+    if (!scope || scope.closed) return;
     if (trace.sent === null || trace.complete === null) return;
     scope.statements++;
     // Client-observed send-to-completion time; includes network and result

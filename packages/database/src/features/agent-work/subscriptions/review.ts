@@ -15,7 +15,7 @@ import { agentSubscriptions } from "./subscriptions.schema";
 import { and, asc, eq, gte, isNull, notExists, or, sql } from "drizzle-orm";
 
 /** The period a weekly review covers, and the gap between two reviews of one agent. */
-export const reviewPeriodMs = 7 * 86_400_000;
+const reviewPeriodMs = 7 * 86_400_000;
 const reviewFireLimit = 100;
 
 /** The ISO week of an instant in UTC, such as "2026-W49". One weekly review per agent and week. */
@@ -28,7 +28,7 @@ export function isoWeek(date: Date) {
 }
 
 /** The period of a setup review. Requests in the same minute are one review. */
-export const setupPeriod = (now: Date) => `setup-${now.toISOString().slice(0, 16)}`;
+const setupPeriod = (now: Date) => `setup-${now.toISOString().slice(0, 16)}`;
 
 export const setupReviewBody = [
   "Your owner asked you to set up your subscriptions.",
@@ -44,7 +44,7 @@ function figureLine(subscription: SubscriptionRow, figures: SubscriptionFigures)
 }
 
 /** The weekly review's text: figures by subscription ID only, never record or message text. */
-export function weeklyReviewBody(
+function weeklyReviewBody(
   period: string,
   subscriptions: { subscription: SubscriptionRow; figures: SubscriptionFigures }[],
 ) {

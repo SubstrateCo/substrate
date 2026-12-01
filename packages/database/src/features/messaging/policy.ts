@@ -52,7 +52,7 @@ export const canRenameChannel = (conversation: ConversationFacts, viewer: Viewer
   conversation.kind === "channel" && canManage(conversation, { ...viewer, agent: false });
 
 /** Organization cleanup never grants membership management or private message access. */
-export const canCleanUp = (conversation: ConversationFacts, viewer: Viewer) =>
+const canCleanUp = (conversation: ConversationFacts, viewer: Viewer) =>
   conversation.kind !== "discussion" &&
   !viewer.agent &&
   !isDirectConversation(conversation.kind) &&

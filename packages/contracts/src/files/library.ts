@@ -1,6 +1,10 @@
 import { organizationId } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
+import { fileRecordTypes } from "./records.ts";
 import { z } from "zod";
+
+// SAFETY: The domain registry's own keys are exactly its file record types.
+export const libraryRecordTypes = Object.keys(fileRecordTypes) as (keyof typeof fileRecordTypes)[];
 
 export const fileEntryName = z
   .string()
@@ -56,7 +60,7 @@ export const libraryQuery = libraryWorkspace.extend({
 });
 export const libraryRecord = z.object({
   entityId: z.uuid(),
-  entityType: z.enum(["file", "file_folder"]),
+  entityType: z.enum(libraryRecordTypes),
   name: z.string(),
   parentFolderId: z.uuid().nullable(),
   accessEntityId: z.uuid(),

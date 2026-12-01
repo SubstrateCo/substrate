@@ -1,16 +1,37 @@
+import config from "../../../oxlint.config.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join } from "node:path";
+import { after, test } from "node:test";
 
 const root = join(import.meta.dirname, "../../..");
 const require = createRequire(import.meta.url);
 const cli = join(dirname(require.resolve("oxlint/package.json")), "bin/oxlint");
+const temporary = join(tmpdir(), "opencode");
+mkdirSync(temporary, { recursive: true });
+const fixtureRoot = mkdtempSync(join(temporary, "design-lint-"));
+mkdirSync(join(fixtureRoot, "apps/web/src/components"), { recursive: true });
+const fixtureConfig = join(fixtureRoot, ".oxlintrc.json");
+writeFileSync(
+  fixtureConfig,
+  JSON.stringify({
+    ...config,
+    jsPlugins: config.jsPlugins.map((plugin) => {
+      if (typeof plugin === "string") return require.resolve(plugin);
+      return {
+        ...plugin,
+        specifier: isAbsolute(plugin.specifier) ? plugin.specifier : join(root, plugin.specifier),
+      };
+    }),
+  }),
+);
+after(() => rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 void test("renderer design configuration protects shared components and raw table imports", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/design-lint-test-"));
   try {
     const file = join(directory, "view.tsx");
     writeFileSync(
@@ -59,7 +80,7 @@ export const View = () => (
 });
 
 void test("renderer design configuration protects shared blocks outside components/ui", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/design-lint-test-"));
   try {
     const file = join(directory, "view.tsx");
     writeFileSync(
@@ -94,8 +115,8 @@ export const View = () => <Tag size="sm" className="ml-auto tabular-nums">3</Tag
 });
 
 void test("renderer native dialogs are checked by the built-in rule", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/design-lint-test-"));
-  const outsideRenderer = mkdtempSync(join(root, "design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/design-lint-test-"));
+  const outsideRenderer = mkdtempSync(join(fixtureRoot, "design-lint-test-"));
   try {
     const source = `export const ask = () => window.confirm("Continue?");\n`;
     const rendererFile = join(directory, "view.tsx");
@@ -115,7 +136,7 @@ void test("renderer native dialogs are checked by the built-in rule", () => {
 });
 
 void test("renderer design configuration keeps primitive libraries behind components/ui", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/design-lint-test-"));
   try {
     const file = join(directory, "view.tsx");
     writeFileSync(
@@ -150,7 +171,7 @@ export const saved: Layout = {};
 });
 
 void test("renderer design configuration keeps one icon per concept and quiet classes", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/design-lint-test-"));
   try {
     const file = join(directory, "view.tsx");
     writeFileSync(
@@ -192,7 +213,7 @@ export const title = "text-xl font-medium";
 });
 
 void test("renderer design configuration requires alias imports so contracts apply", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/components/design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/components/design-lint-test-"));
   try {
     const file = join(directory, "view.tsx");
     writeFileSync(
@@ -232,7 +253,7 @@ export const Placed = () => <PageHeader variant="pane" bordered={false} title="N
 });
 
 void test("renderer design configuration keeps the person-or-agent choice in ActorAvatar", () => {
-  const directory = mkdtempSync(join(root, "apps/web/src/components/design-lint-test-"));
+  const directory = mkdtempSync(join(fixtureRoot, "apps/web/src/components/design-lint-test-"));
   try {
     const file = join(directory, "view.tsx");
     writeFileSync(
@@ -255,10 +276,15 @@ export const View = ({ code }: { code: string }) => <AgentAvatarView avatar={cod
 });
 
 function lint(file: string): string[] {
-  const result = spawnSync(process.execPath, [cli, "--format", "json", file], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const fixture = file.startsWith(fixtureRoot);
+  const result = spawnSync(
+    process.execPath,
+    [cli, "--format", "json", ...(fixture ? ["--config", fixtureConfig] : []), file],
+    {
+      cwd: fixture ? fixtureRoot : root,
+      encoding: "utf8",
+    },
+  );
   assert.ifError(result.error);
   assert.ok(result.status === 0 || result.status === 1, result.stderr);
   const output = JSON.parse(result.stdout) as { diagnostics: { code: string }[] };

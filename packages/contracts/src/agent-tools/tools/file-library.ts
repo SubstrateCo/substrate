@@ -2,6 +2,7 @@ import { contextTargetTypes } from "../../context/input.ts";
 import {
   createFolder,
   libraryRecord,
+  libraryRecordTypes,
   listLibrary,
   saveFile,
   updateFileRecord,
@@ -50,7 +51,7 @@ export const fileLibraryTools = {
       "Change only the supplied name or parentFolderId. Null moves to the root. Renaming needs edit access; moving needs owner access on the item and edit access on the destination. Moving a folder moves its contents. When the owner requests a move that changes access, set confirmAccessChange true. Cycles are refused.",
     readOnly: false,
     idempotent: true,
-    targets: [{ field: "recordId", access: "edit", type: ["file", "file_folder"] }, destination],
+    targets: [{ field: "recordId", access: "edit", type: libraryRecordTypes }, destination],
     input: updateFileRecord,
     output: libraryRecord,
   },
