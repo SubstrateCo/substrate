@@ -494,6 +494,8 @@ export async function runScenario(
         places.push({ conversationId: dm.id, threadId: null });
         return sent;
       }
+      if (entry.type === "subscription-setup")
+        return seeded.owner.agentWork.requestSubscriptionReview(agent.id);
       if (entry.type === "routine") {
         await seeded.owner.agentWork.createRoutine(agent.id, {
           name: "Eval routine",

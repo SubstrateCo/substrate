@@ -32,7 +32,7 @@ export const setupPeriod = (now: Date) => `setup-${now.toISOString().slice(0, 16
 
 export const setupReviewBody = [
   "Your owner asked you to set up your subscriptions.",
-  "Read your role and instructions. Then look at what your owner works on and can open: the records they own, are responsible for, or discuss most. Check list_subscriptions so that you do not repeat one.",
+  "Read your role, instructions and current context. Check list_subscriptions so that you do not repeat one. Find candidates from readable owner notifications with list_notifications and from the enabled apps' read tools, using owner or assignee filters where available. Open candidate records before subscribing. Access alone does not mean a record matters to your owner; use their assignments, requests or recent notifications as evidence, not an assumed ranking of what they discuss most.",
   "Call subscribe for a small starter set, at most five, each with instructions that say what matters and when to tell your owner. Choose report, or observe for what you only need to follow.",
   "Then reply once: list what you subscribed to and why, and say that your owner can change, pause or remove each one in your settings.",
 ].join("\n");

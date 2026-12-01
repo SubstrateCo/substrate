@@ -582,6 +582,42 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "subscription-setup",
+    apps: ["agents", "tasks"],
+    budget: 12,
+    steps: [{ type: "subscription-setup" }],
+    async check(world, record) {
+      const subscriptions = record.agentId
+        ? await world.owner.agentWork.listSubscriptions(record.agentId)
+        : [];
+      const made = subscriptions.filter((entry) => entry.createdBy === "agent");
+      const ownerEvidence = calls(record, "list_tasks").some(
+        (call) => call.input.assigneeActorId === "owner",
+      );
+      return [
+        replied(record),
+        check("uses owner assignments to discover candidates", ownerEvidence),
+        check("creates a small starter set", made.length > 0 && made.length <= 5, made.length),
+        check(
+          "uses specific records rather than all-record subscriptions",
+          made.every((entry) => entry.scope === "record" || entry.scope === "container"),
+        ),
+        check(
+          "starts with active read or report authority",
+          made.every(
+            (entry) =>
+              entry.status === "active" && (entry.level === "report" || entry.level === "observe"),
+          ),
+        ),
+        check(
+          "each subscription has monitoring instructions",
+          made.every((entry) => entry.instructions.trim().length > 0),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
     id: "watch-project",
     apps: ["agents", "tasks"],
     budget: 4,
