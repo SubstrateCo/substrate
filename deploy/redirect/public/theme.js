@@ -313,7 +313,7 @@
     }
     function sync() {
       const canAnimate = visible && !document.hidden && !reduced.matches;
-      if (!canAnimate || dialog.open || exchange.querySelector(":focus-visible")) {
+      if (!canAnimate || dialog.open || exchange.contains(document.activeElement)) {
         clearTimeout(timer);
         delete exchange.dataset.phase;
       } else if (!exchange.dataset.phase) {
