@@ -12,6 +12,21 @@ export function AgentWorkProvider({
   return <AgentWorkContext.Provider value={render}>{children}</AgentWorkContext.Provider>;
 }
 
+export function AgentWorkMessages({
+  messageIds,
+  children,
+}: {
+  messageIds: ReadonlySet<string>;
+  children: ReactNode;
+}) {
+  const render = useContext(AgentWorkContext);
+  return (
+    <AgentWorkContext.Provider value={render?.forMessages(messageIds) ?? null}>
+      {children}
+    </AgentWorkContext.Provider>
+  );
+}
+
 export function AgentWorkSlot({ messageId, fromAgent }: { messageId: string; fromAgent: boolean }) {
   const render = useContext(AgentWorkContext);
   return render?.work({ id: messageId, fromAgent });

@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { WorkMood } from "@/lib/agent-work/status";
 
 export type AgentWorkRenderer = {
+  forMessages: (messageIds: ReadonlySet<string>) => AgentWorkRenderer;
   work: (message: { id: string; fromAgent: boolean }) => ReactNode;
   status: (messageId: string) => ReactNode;
   badge: (messageId: string) => ReactNode;
