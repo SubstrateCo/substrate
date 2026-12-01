@@ -22,6 +22,74 @@ async function question(owner: Actor, name: string, prompt: string) {
   return { agent, dm };
 }
 
+for (const layout of [
+  { name: "desktop", viewport: { width: 1440, height: 900 } },
+  { name: "mobile-web", viewport: { width: 390, height: 844 } },
+]) {
+  test.describe(layout.name, () => {
+    test.use({
+      viewport: layout.viewport,
+      hasTouch: layout.name === "mobile-web",
+      isMobile: layout.name === "mobile-web",
+    });
+
+    test("agent notices reserve space between messages and the editor", async ({
+      account,
+      client,
+    }) => {
+      test.setTimeout(90_000);
+      const jarvis = await question(account, "Jarvis", "Should I send the launch announcement?");
+      await question(account, "Nova", "Should I review the launch notes?");
+      await question(account, "Atlas", "Should I update the release checklist?");
+      const user = await client(account);
+      await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+      const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
+      const stack = notice.getByRole("button", { name: "2 agents need you", exact: true });
+      const editor = user.page.getByRole("textbox", { name: "Message Jarvis", exact: true });
+      await expect(stack).toBeVisible();
+      const checkLayout = async () => {
+        const statusBox = await notice.boundingBox();
+        const logBox = await user.page.getByRole("log").last().boundingBox();
+        const editorBox = await editor.boundingBox();
+        expect(statusBox!.height, "notices have their own layout space").toBeGreaterThan(0);
+        expect(
+          logBox!.y + logBox!.height,
+          "notices do not cover messages or decisions",
+        ).toBeLessThanOrEqual(statusBox!.y);
+        expect(
+          statusBox!.y + statusBox!.height,
+          "notices stay above the editor",
+        ).toBeLessThanOrEqual(editorBox!.y);
+        expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(layout.viewport.width);
+      };
+      await checkLayout();
+      for (const colorScheme of ["light", "dark"] as const) {
+        await user.page.emulateMedia({ colorScheme });
+        await editor.focus();
+        await captureScreenshot(user.page, `agent-notice-${layout.name}-${colorScheme}`, {
+          fullPage: false,
+        });
+        await stack.click();
+        await expect(notice.getByRole("group", { name: "Agents needing you" })).toBeVisible();
+        await checkLayout();
+        await captureScreenshot(user.page, `agent-notice-${layout.name}-${colorScheme}-expanded`, {
+          fullPage: false,
+        });
+        await stack.press("Escape");
+        await editor.focus();
+        await user.page.mouse.move(0, 0);
+      }
+      await editor.fill(
+        "Please check the launch.\n\nKeep the announcement concise.\n\nWait for my approval.",
+      );
+      await checkLayout();
+      await user.page.getByRole("radio", { name: "Yes", exact: true }).check();
+      await user.page.getByRole("button", { name: "Submit", exact: true }).click();
+      await expect(user.page.getByText("Answered: Yes", { exact: false })).toBeVisible();
+    });
+  });
+}
+
 test("attention pills group agents, expand accessibly, and hide decisions already on screen", async ({
   account,
   client,

@@ -40,7 +40,10 @@ function DestinationComposer({
   const draftKey = `${organizationId}:${conversationId}:${threadId ?? "channel"}`;
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
   return (
-    <div className="relative h-28 shrink-0" onKeyDownCapture={prefetchReferences}>
+    <div
+      className="relative h-28 shrink-0 peer-data-[slot=agent-notice]/agent-notice:h-auto peer-data-[slot=agent-notice]/agent-notice:[&>div]:static"
+      onKeyDownCapture={prefetchReferences}
+    >
       <FileDropZone
         label="Message attachments"
         disabled={send.isPending}

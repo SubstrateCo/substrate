@@ -5,12 +5,14 @@ import { NoticePill } from "./notice-pill";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 export function ComposerAttentionStack({ lines }: { lines: ComposerNoticeLine[] }) {
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const desktop = useMediaQuery("(min-width: 768px)");
   if (!lines.length) return null;
   if (lines.length === 1) return <NoticePill line={lines[0]!} />;
   return (
@@ -20,7 +22,7 @@ export function ComposerAttentionStack({ lines }: { lines: ComposerNoticeLine[] 
         setPinned(!pinned);
         setExpanded(!pinned);
       }}
-      className="pointer-events-auto max-w-full"
+      className="max-w-full"
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setExpanded(true);
       }}
@@ -52,16 +54,22 @@ export function ComposerAttentionStack({ lines }: { lines: ComposerNoticeLine[] 
         <div
           role="group"
           aria-label="Agents needing you"
-          className="flex max-h-72 flex-col items-start gap-1.5 overflow-y-auto pb-2"
+          className="flex max-h-48 flex-col gap-2 overflow-y-auto pb-2 md:max-h-72 md:items-start md:gap-1"
         >
           {lines.map((line) => (
             <NoticePill key={line.key} line={line} />
           ))}
         </div>
       </CollapsibleContent>
-      <div className="w-fit max-w-full rounded-lg bg-surface shadow-floating">
+      <div className="max-w-full md:w-fit">
         <CollapsibleTrigger asChild>
-          <Button ref={trigger} type="button" variant="outline" size="sm" className="max-w-full">
+          <Button
+            ref={trigger}
+            type="button"
+            variant="outline"
+            size={desktop ? "sm" : "selection"}
+            className="w-full justify-between md:w-auto"
+          >
             <span className="flex shrink-0 -space-x-1">
               {lines.slice(0, 3).map((line) => (
                 <ActorAvatar

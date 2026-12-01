@@ -36,12 +36,18 @@ export function ComposerNotice({
   startingTopic: boolean;
 }) {
   const stack = useListMotion<HTMLDivElement>("bottom", "drop");
+  if (!lines.length && !attention.length && !onNewTopic) return null;
   return (
-    <div role="status" aria-label="Agent status" className="flex items-end gap-2 px-4">
-      <div className="relative min-w-0 flex-1 self-stretch">
+    <div
+      role="status"
+      aria-label="Agent status"
+      data-slot="agent-notice"
+      className="peer/agent-notice flex shrink-0 items-end gap-2 px-4"
+    >
+      <div className="min-w-0 flex-1">
         <div
           ref={stack}
-          className="pointer-events-none absolute inset-x-0 bottom-0 mb-3 flex flex-col items-start gap-1.5"
+          className="flex max-h-60 flex-col gap-2 overflow-y-auto pb-1 md:max-h-80 md:items-start md:gap-1"
         >
           <ComposerAttentionStack lines={attention} />
           {lines.map((line) => (

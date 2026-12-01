@@ -26,7 +26,7 @@ export function NoticePill({ line }: { line: ComposerNoticeLine }) {
     <div
       data-motion-key={line.key}
       className={cn(
-        "pointer-events-auto flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg border bg-surface pr-1 pl-2 text-xs text-muted-foreground shadow-floating",
+        "flex min-h-11 max-w-full min-w-0 items-center gap-2 border-b py-2 text-xs text-muted-foreground md:h-8 md:min-h-0 md:gap-1.5 md:rounded-lg md:border md:bg-surface md:py-0 md:pr-1 md:pl-2",
         enterMotion.rise,
       )}
     >
@@ -38,16 +38,18 @@ export function NoticePill({ line }: { line: ComposerNoticeLine }) {
         />
         <WorkIndicator tone={line.tone} />
       </span>
-      <span className="shrink-0 font-medium text-foreground">{line.agentName}</span>
-      {line.status ?? (
-        <span className={cn("min-w-0 truncate pr-2 tabular-nums", toneText[line.tone])}>
-          {line.label}
-        </span>
-      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 md:flex-initial md:flex-row md:items-center md:gap-1.5">
+        <span className="truncate font-medium text-foreground md:shrink-0">{line.agentName}</span>
+        {line.status ?? (
+          <span className={cn("min-w-0 truncate tabular-nums md:pr-2", toneText[line.tone])}>
+            {line.label}
+          </span>
+        )}
+      </div>
       {line.link && (
         <Link
           {...line.link.link}
-          className="shrink-0 pr-2 font-medium text-primary hover:underline"
+          className="flex min-h-11 shrink-0 items-center px-2 font-medium text-primary hover:underline md:min-h-0 md:py-1 md:pr-2 md:pl-0"
           aria-label={line.link.label === "Show" ? `Show ${line.agentName}’s work` : undefined}
           onClick={(event) => {
             if (line.attentionId && showWork(event.currentTarget, line.attentionId, true))
