@@ -2,12 +2,13 @@ import type { TurnAttentionReason } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentSessions, agentTurns } from "../../../schema";
+import { agentSessions, agentTurns, agentWorkItems } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { insertTurn } from "../../../testing/turns";
+import { helperBySession, startHelper } from "../helpers";
 import { steerTurn } from "../host/steer";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -184,6 +185,57 @@ test("resend and discard settle uncertain items; the turn settles when none is l
   expect(result.item).toMatchObject({ status: "dropped", reason: "discarded" });
   expect((await x.turnRow(x.turnId)).status).toBe("completed");
   expect(await rejection(x.owner.resendItem(itemId))).toBeInstanceOf(ConflictError);
+});
+
+test.each(["pending", "confirmed_unconsumed"] as const)(
+  "the owner removes %s work from the queue before it can be claimed",
+  async (status) => {
+    const x = await hostFixture(f);
+    await x.alice.sendMessage(x.dm.id, "Do not run this");
+    const [item] = await x.items();
+    await f.db
+      .update(agentWorkItems)
+      .set({ status, held: true })
+      .where(eq(agentWorkItems.id, item!.id));
+    const owner = await ownerAgentWork(f.db, x.owner);
+    const bob = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
+    expect(await rejection(bob.discardItem(item!.id))).toBeInstanceOf(AccessDeniedError);
+    const removed = await owner.discardItem(item!.id);
+    expect(removed.result.item).toMatchObject({
+      status: "dropped",
+      reason: "discarded",
+      held: false,
+    });
+    expect(removed.hints).toContainEqual({
+      audience: realtimeKeys.user("alice"),
+      domain: "agent-work",
+    });
+    expect((await owner.agentActivity(x.agent.agentId)).queue).toEqual([]);
+    expect(await x.claim()).toEqual([]);
+    expect(await rejection(owner.discardItem(item!.id))).toBeInstanceOf(ConflictError);
+  },
+);
+
+test("removing queued work cannot discard an item already taken by a turn", async () => {
+  const x = await running();
+  const item = x.claimed.items[0]!;
+  expect(await rejection(x.owner.discardItem(item.id))).toBeInstanceOf(ConflictError);
+  expect(await x.itemRow(item.id)).toMatchObject({ status: "submitted", turnId: x.turnId });
+});
+
+test("removing a helper's initial queued task releases its running slot", async () => {
+  const x = await running();
+  const [parent] = await f.db
+    .select()
+    .from(agentSessions)
+    .where(eq(agentSessions.id, x.claimed.session.id));
+  const helper = await x.run((tx) =>
+    startHelper(tx, parent!, { requestId: crypto.randomUUID(), task: "Check the notes" }),
+  );
+  const item = (await x.items()).find((item) => item.sessionId === helper.sessionId)!;
+  await x.owner.discardItem(item.id);
+  expect(await helperBySession(f.db, helper.sessionId)).toMatchObject({ status: "stopped" });
+  expect(await x.claim()).toEqual([]);
 });
 
 test("resend queues the uncertain item again and settles its turn", async () => {

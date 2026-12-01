@@ -27,8 +27,8 @@ export const inboxItemMachine = defineMachine({
     drop: { from: ["pending", "confirmed_unconsumed", "submitted", "consumed"], to: "dropped" },
     /** The owner dismissed the turn that holds the item. */
     dismiss: { from: ["submitted", "uncertain"], to: "dropped" },
-    /** The owner decides an uncertain item needs nothing more. */
-    discard: { from: ["uncertain"], to: "dropped" },
+    /** The owner removes waiting work or decides an uncertain item needs nothing more. */
+    discard: { from: ["pending", "confirmed_unconsumed", "uncertain"], to: "dropped" },
     /** A newer tick of the same routine replaces it. */
     supersede: { from: ["pending"], to: "superseded" },
   },

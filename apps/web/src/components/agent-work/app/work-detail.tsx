@@ -12,6 +12,7 @@ import { NeedsAttention } from "../needs-attention";
 import { RequestCard } from "../requests/request-card";
 import { useStopTurn } from "../use-stop-turn";
 import { WorkStatusTag } from "../work-status-tag";
+import { RemoveQueuedWork } from "./remove-queued-work";
 import { ScheduledWake } from "./scheduled-wake";
 import { WorkSources } from "./work-sources";
 import { RecordSection } from "@/components/layout/record-section";
@@ -90,6 +91,7 @@ export function WorkDetail({
           Back to work
         </Button>
         <div className="flex items-center gap-2">
+          {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
           {turn && (
             <Button type="button" variant="ghost" size="sm" onClick={() => onTranscript(turn.id)}>
               <FileText aria-hidden="true" />

@@ -3,6 +3,7 @@ import {
   liveTurnStatuses,
   triggerRegistry,
   turnMachine,
+  wakeDedupeKeys,
   type AgentSessionResetReason,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -17,6 +18,7 @@ import {
   ValidationError,
   violatedConstraint,
 } from "../../../errors";
+import { helperBySession, stopHelper } from "../helpers";
 import { homeDeviceOf } from "../home";
 import { settleHelper } from "../host/finish";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
@@ -296,7 +298,15 @@ export async function discardItem(
     reason: "discarded",
     held: false,
   });
-  if (!discarded.length) throw new ConflictError("This item is not uncertain.");
+  if (!discarded.length)
+    throw new ConflictError("This item no longer waits. Refresh to see its current work.");
+  if (
+    item.sourceRef.source === "helper_task" &&
+    item.dedupeKey === wakeDedupeKeys.helperTask(item.sourceRef.helperId)
+  ) {
+    const helper = await helperBySession(db, item.sessionId);
+    if (helper) await stopHelper(db, helper, now);
+  }
   if (item.turnId) await settleUncertainTurn(db, item.turnId, now);
   changed(db, identity);
 }

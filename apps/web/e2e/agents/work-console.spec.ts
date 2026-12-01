@@ -158,3 +158,37 @@ test("a selected queued batch follows its work when the desktop claims it", asyn
   ).toBeVisible();
   await expect(work.getByRole("list", { name: "Waiting work" })).toHaveCount(0);
 });
+
+test("the owner removes a queued batch from the agent work details", async ({ actors, client }) => {
+  const owner = actors.sender;
+  const agent = await createAgent(owner);
+  const dm = await post<{ id: string }>(owner, "messaging/conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  for (const body of ["Review the renewal risks", "Include the latest customer notes"]) {
+    await post(owner, "messaging/messages", { conversationId: dm.id, body });
+  }
+  const user = await client(owner);
+  await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
+  const work = user.page.getByRole("region", { name: "Agent work", exact: true });
+  const waiting = work.getByRole("list", { name: "Waiting work" });
+  await waiting.getByRole("button").click();
+  const details = work.getByRole("region", { name: "Work details", exact: true });
+  await details.getByRole("button", { name: "Remove from queue" }).click();
+  const dialog = user.page.getByRole("dialog", { name: "Remove this work from the queue?" });
+  await expect(dialog.getByText(/all 2 inputs in this batch/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(details.getByText("2 inputs in this batch", { exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Remove from queue" }).click();
+  await dialog.getByRole("button", { name: "Remove from queue" }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(work.getByText("Nothing waiting on this agent")).toBeVisible();
+  await user.page.reload();
+  await expect(work.getByText("Nothing waiting on this agent")).toBeVisible();
+  await visit(user, dm.id);
+  await expect(user.page.getByText("Review the renewal risks", { exact: true })).toBeVisible();
+  await expect(
+    user.page.getByText("Include the latest customer notes", { exact: true }),
+  ).toBeVisible();
+});
