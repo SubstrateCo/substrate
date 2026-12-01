@@ -6,7 +6,7 @@ import {
   type MessageNotice,
   type NativeAlert,
 } from "./message-notifications.ts";
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 
 let clock = 0;
 const notice = (id: string, overrides: Partial<MessageNotice> = {}): MessageNotice => ({
@@ -75,6 +75,34 @@ test("native alerts skip history, deduplicate hints, and recheck access before o
   expect(state.opened).toEqual([]);
 });
 
+test("incoming hints share one device-side batch and disconnect cancels a pending batch", async () => {
+  jest.useFakeTimers();
+  try {
+    const { state, notifications } = harness([]);
+    await notifications.connect("org");
+    state.rows = [notice("one")];
+    const first = notifications.receive(change);
+    state.rows = [notice("two"), ...state.rows];
+    const second = notifications.receive(change);
+    jest.advanceTimersByTime(999);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.shown).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    await Promise.all([first, second]);
+    expect(state.shown.map((entry) => entry.alert.title)).toEqual(["2 new notifications"]);
+
+    state.rows = [notice("late"), ...state.rows];
+    const pending = notifications.receive(change);
+    notifications.disconnect();
+    jest.advanceTimersByTime(1_000);
+    await pending;
+    expect(state.shown).toHaveLength(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("workspace/session changes discard in-flight alerts and old notification clicks", async () => {
   let resolve: ((rows: MessageNotice[]) => void) | undefined;
   let rows = [notice("old")];
@@ -107,7 +135,7 @@ test("workspace/session changes discard in-flight alerts and old notification cl
   expect(opened).toEqual([]);
   await notifications.connect("org");
   delayed = true;
-  const pending = notifications.receive(change);
+  const pending = notifications.reconcile();
   await Promise.resolve();
   notifications.disconnect();
   resolve!([notice("late")]);
@@ -147,12 +175,16 @@ test("notices the recipient's settings silence stay quiet", async () => {
 test("a conversation alert closes once its notices are read or leave the feed, and others stay", async () => {
   const { state, notifications, open } = harness([notice("old")]);
   await notifications.connect("org");
-  state.rows = [
+  const arrivals = [
     notice("unread", { conversationId: "c1" }),
     notice("deleted", { conversationId: "c2" }),
     notice("read", { conversationId: "c3" }),
   ];
-  await notifications.reconcile();
+  state.rows = [];
+  for (const row of arrivals) {
+    state.rows = [row, ...state.rows];
+    await notifications.reconcile();
+  }
   expect(open()).toHaveLength(3);
   state.rows = [
     notice("unread", { conversationId: "c1" }),
@@ -180,16 +212,21 @@ test("new notices in one conversation replace its alert with a count", async () 
   expect(open()).toHaveLength(1);
 });
 
-test("a burst across many conversations shows one summary that opens the feed", async () => {
-  clock = 0;
-  const { state, notifications, open } = harness([]);
-  await notifications.connect("org");
-  state.rows = ["a", "b", "c", "d"].map((id) => notice(id, { conversationId: id }));
-  await notifications.reconcile();
-  expect(open().map((entry) => entry.alert.title)).toEqual(["4 new notifications"]);
-  await open()[0]!.click();
-  expect(state.opened).toEqual([{ kind: "feed", organizationId: "org" }]);
-});
+test.each([2, 4])(
+  "a burst across %i conversations shows one summary that opens the feed",
+  async (count) => {
+    clock = 0;
+    const { state, notifications, open } = harness([]);
+    await notifications.connect("org");
+    state.rows = ["a", "b", "c", "d"]
+      .slice(0, count)
+      .map((id) => notice(id, { conversationId: id }));
+    await notifications.reconcile();
+    expect(open().map((entry) => entry.alert.title)).toEqual([`${count} new notifications`]);
+    await open()[0]!.click();
+    expect(state.opened).toEqual([{ kind: "feed", organizationId: "org" }]);
+  },
+);
 
 test("alerts beyond the rate limit join one summary until the window passes", async () => {
   clock = 0;

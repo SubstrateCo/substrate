@@ -3,6 +3,7 @@ import { pushPayload } from "@substrate/contracts/notifications/push";
 
 import { applyAppBadge, badgeCount } from "../lib/push/app-badge";
 import { applicationServerKey } from "../lib/push/support";
+import { createPushNotifications } from "./push-notifications";
 import { clientsClaim } from "workbox-core";
 import {
   cleanupOutdatedCaches,
@@ -36,6 +37,8 @@ function appURL(url: string) {
     : new URL("/notifications", self.location.origin).href;
 }
 
+const showPushNotification = createPushNotifications(self.registration);
+
 self.addEventListener("push", (event) => {
   const parsed = pushPayload.safeParse(event.data?.json());
   // Browsers require a visible notification for every push.
@@ -43,16 +46,7 @@ self.addEventListener("push", (event) => {
     ? parsed.data
     : { title: "Substrate", body: "Open Substrate to see it.", url: "/notifications", tag: "feed" };
   event.waitUntil(
-    Promise.all([
-      self.registration.showNotification(title, {
-        body,
-        tag,
-        icon: "/pwa-192x192.png",
-        badge: "/notification-badge.png",
-        data: { url: appURL(url) },
-      }),
-      refreshAppBadge(),
-    ]),
+    Promise.all([showPushNotification({ title, body, tag, url: appURL(url) }), refreshAppBadge()]),
   );
 });
 

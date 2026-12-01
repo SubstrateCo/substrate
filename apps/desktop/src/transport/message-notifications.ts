@@ -53,6 +53,11 @@ export function createMessageNotifications(options: {
   let shownAt: number[] = [];
   let soundAt = -Infinity;
   let work = Promise.resolve();
+  let pending: {
+    timer: ReturnType<typeof setTimeout>;
+    done: () => void;
+    promise: Promise<void>;
+  } | null = null;
   const current = (epoch: number) => generation === epoch && options.sessionKey() === sessionKey;
   const resumeKey = () => `${sessionKey}\n${organizationId}`;
   function closeAll() {
@@ -61,6 +66,11 @@ export function createMessageNotifications(options: {
   }
   function disconnect() {
     generation++;
+    if (pending) {
+      clearTimeout(pending.timer);
+      pending.done();
+      pending = null;
+    }
     if (organizationId && newest) resume.set(resumeKey(), newest);
     organizationId = null;
     seen.clear();
@@ -141,7 +151,15 @@ export function createMessageNotifications(options: {
       return refreshPreferences(generation);
     if (event.type !== "change" || event.domain !== "notifications") return Promise.resolve();
     if (!organizationId || event.organizationId !== organizationId) return Promise.resolve();
-    return reconcile();
+    if (!pending) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const timer = setTimeout(() => {
+        pending = null;
+        void reconcile().then(resolve);
+      }, 1_000);
+      pending = { timer, done: resolve, promise };
+    }
+    return pending.promise;
   }
   function reconcile(): Promise<void> {
     if (!organizationId) return Promise.resolve();
@@ -163,7 +181,7 @@ export function createMessageNotifications(options: {
           .filter((row) => row.alert && !row.readAt && noticeTarget(row, id));
         shownAt = shownAt.filter((at) => now() - at < burstWindow);
         const burst =
-          new Set(arrivals.map(groupOf)).size > burstLimit ||
+          new Set(arrivals.map(groupOf)).size > 1 ||
           (arrivals.length > 0 && shownAt.length >= burstLimit);
         if (burst) {
           const ids = new Set(arrivals.map((row) => row.id));
