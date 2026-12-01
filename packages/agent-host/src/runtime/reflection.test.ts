@@ -136,6 +136,137 @@ test("reviews drain old unattended transcript segments across restart without sk
   }
 });
 
+async function reviewInput(f: Fixture) {
+  await f.advance(reflectionIdleMs);
+  await f.tick();
+  return f.turnCommand(keeper(f).turn.id).input.text;
+}
+
+function occurrences(text: string, part: string) {
+  return text.split(part).length - 1;
+}
+
+test("a review shows the work without host bookkeeping and still acknowledges it", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message({ body: "OWNER_REQUEST" });
+    await f.emit(first.turnId, {
+      type: "usage.updated",
+      usage: { contextUsed: 4242, contextWindow: 987_654 },
+    });
+    await f.emit(first.turnId, {
+      type: "item.started",
+      itemId: "tool-1",
+      itemType: "tool",
+      title: "Search the workspace",
+    });
+    await f.emit(first.turnId, { type: "item.completed", itemId: "tool-1", status: "completed" });
+    await f.emit(first.turnId, { type: "text", text: "KEPT_TEXT" });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const through = await f.store.events.cursor(organizationId, agentId);
+    const input = await reviewInput(f);
+    expect(input).toContain("OWNER_REQUEST");
+    expect(input).toContain("KEPT_TEXT");
+    expect(input).toContain("Search the workspace");
+    expect(input).not.toContain("987654");
+    expect(input).not.toContain("turn_started");
+    expect(input).not.toContain("tool_completed");
+    expect(input).not.toContain("reminder&gt;");
+    await commitReview(f);
+    expect(
+      Number((await f.store.memoryReflections.get(organizationId, agentId))?.through),
+    ).toBeGreaterThanOrEqual(Number(through));
+  } finally {
+    await f.close();
+  }
+});
+
+test("a late event of an earlier turn names its turn without repeating either turn's input", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message({ body: "ALPHA_BODY" });
+    await f.emit(first.turnId, { type: "text", text: "ALPHA_TEXT" });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const second = await f.message({ body: "BETA_BODY" });
+    await f.emit(second.turnId, { type: "text", text: "BETA_ONE" });
+    await f.store.events.append(
+      organizationId,
+      { turnId: first.turnId, attempt: 1 },
+      [{ kind: "note", data: { text: "LATE_NOTE" } }],
+      f.now(),
+    );
+    await f.emit(second.turnId, { type: "text", text: "BETA_TWO" });
+    await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const input = await reviewInput(f);
+    expect(occurrences(input, "ALPHA_BODY")).toBe(1);
+    expect(occurrences(input, "BETA_BODY")).toBe(1);
+    const betaOne = input.indexOf("BETA_ONE");
+    const late = input.indexOf("LATE_NOTE");
+    const betaTwo = input.indexOf("BETA_TWO");
+    expect(betaOne).toBeGreaterThan(-1);
+    expect(late).toBeGreaterThan(betaOne);
+    expect(betaTwo).toBeGreaterThan(late);
+    expect(input.lastIndexOf(first.turnId, late)).toBeGreaterThan(betaOne);
+    expect(input.lastIndexOf(second.turnId, betaTwo)).toBeGreaterThan(late);
+  } finally {
+    await f.close();
+  }
+});
+
+test("an attempt with only bookkeeping events still shows its input and is a valid source", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const silent = {
+      turnId: crypto.randomUUID(),
+      attempt: 1,
+      sessionId: crypto.randomUUID(),
+      userAgentId: agentId,
+      epoch: 0,
+      envelope:
+        '<turn time="2026-01-01T00:00:00.000Z" session="subscription" kind="unattended" attempt="1">\n<item id="i" source="subscription_event">ONLY_NOISE_ITEM</item>\n</turn>',
+      prefixHash: "",
+    };
+    await f.store.turnRuns.begin(organizationId, silent, f.now());
+    await f.store.events.append(
+      organizationId,
+      silent,
+      [{ kind: "usage", data: { usage: { contextUsed: 1 } } }],
+      f.now(),
+    );
+    const first = await f.message();
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const input = await reviewInput(f);
+    expect(occurrences(input, "ONLY_NOISE_ITEM")).toBe(1);
+    const review = keeper(f);
+    const result = await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: review.session.id,
+      turn: { turnId: review.turn.id, attempt: review.turn.attempt },
+      tool: "update_memory",
+      input: {
+        operations: [
+          {
+            op: "add",
+            scope: { kind: "notes" },
+            text: "Learned from the silent attempt.",
+            sources: [{ kind: "turn", id: silent.turnId }],
+          },
+        ],
+      },
+    });
+    expect(result.success).toBe(true);
+  } finally {
+    await f.close();
+  }
+});
+
 test("a single oversized transcript event is reviewed intact rather than discarded", async () => {
   const f = await runtimeFixture();
   try {

@@ -14,10 +14,16 @@ export type TestBinding = z.infer<typeof testBinding>;
 const tool = (
   title: string,
   input: z.ZodType<JsonObject>,
-  flags: { readOnly?: boolean; destructive?: boolean; output?: z.ZodObject } = {},
+  flags: {
+    readOnly?: boolean;
+    destructive?: boolean;
+    output?: z.ZodObject;
+    preload?: boolean;
+  } = {},
 ) => ({
   title,
   description: `${title}.`,
+  preload: flags.preload,
   input,
   output: flags.output,
   readOnly: flags.readOnly ?? false,
@@ -42,7 +48,10 @@ const tools = {
   }),
   read_file: tool("Read file", z.strictObject({ file: z.string() }), { readOnly: true }),
   download_file: tool("Download file", z.strictObject({ file: z.string() }), { readOnly: true }),
-  read_private: tool("Read private", z.strictObject({ id: z.string() }), { readOnly: true }),
+  read_private: tool("Read private", z.strictObject({ id: z.string() }), {
+    readOnly: true,
+    preload: true,
+  }),
   read_archive: tool("Read archive", z.strictObject({ id: z.string() }), { readOnly: true }),
 };
 const catalog = new Map(Object.entries(tools));

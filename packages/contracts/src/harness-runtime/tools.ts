@@ -26,6 +26,8 @@ export interface ToolServerIdentity {
 export interface ToolDescriptor {
   title: string;
   description: string;
+  /** Ask supporting harnesses to load this tool without a discovery step. */
+  preload?: boolean;
   /** Both MCP servers validate call input with it before the provider receives the call. */
   input: z.ZodType<JsonObject>;
   /**

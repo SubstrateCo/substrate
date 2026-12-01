@@ -1,8 +1,8 @@
-import type { MemorySource } from "@substrate/contracts/agent-work";
+import type { MemorySource, TurnEventView } from "@substrate/contracts/agent-work";
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 
 import { memorySources } from "../tools/memory-sources.ts";
-import { envelopeKinds, memoryLine } from "../turns/envelope.ts";
+import { envelopeKinds, memoryLine, reviewEnvelope } from "../turns/envelope.ts";
 import type { RuntimeContext } from "./context.ts";
 
 export const reflectionIdleMs = 5 * 60_000;
@@ -43,6 +43,34 @@ async function transcript(
   return { events, runs };
 }
 
+/** One line of what the agent did or said, or null for host bookkeeping the review does not need. */
+function evidence(event: TurnEventView): string | null {
+  switch (event.kind) {
+    case "text":
+    case "note":
+      return `${event.kind}: ${JSON.stringify(event.data.text)}`;
+    case "tool_started":
+      return `tool: ${JSON.stringify(event.data.title)}`;
+    case "tool_completed":
+      return event.data.status === "failed" ? "tool failed" : null;
+    case "request":
+      return `request: ${event.data.kind}`;
+    case "output":
+      return `output: ${event.data.kind === "record" ? event.data.entityType : event.data.kind} ${event.data.id}`;
+    case "error":
+      return `error: ${JSON.stringify(event.data)}`;
+    case "turn_finished":
+      return `finished: ${[event.data.status, event.data.outcome].filter(Boolean).join(", ")}`;
+    case "turn_started":
+    case "activity":
+    case "request_resolved":
+    case "input_submitted":
+    case "input_consumed":
+    case "usage":
+      return null;
+  }
+}
+
 export async function reflectInput(context: RuntimeContext, turn: HostTurn) {
   const ref = turn.items.find((item) => item.sourceRef.source === "reflect")?.sourceRef;
   if (ref?.source !== "reflect") throw new Error("Memory review has no transcript cursor.");
@@ -62,18 +90,26 @@ export async function reflectInput(context: RuntimeContext, turn: HostTurn) {
   let through = reflection?.through ?? "0";
   let chars = 0;
   let previous: string | null = null;
+  /** Attempts whose input this review already shows. */
+  const shown = new Set<string>();
   for (const event of events) {
     const key = `${event.turnId}:${event.attempt}`;
     const run = attempts.get(key);
     if (!run) throw new Error("Memory review is missing a transcript attempt.");
     const { session } = envelopeKinds(run.envelope);
-    if (session !== "memory" && session !== "helper") {
-      const header =
-        previous === key ? "" : `Turn ${run.turnId}, attempt ${run.attempt}\n${run.envelope}\n`;
-      const block = `${header}${event.kind}: ${JSON.stringify(event.data)}`;
+    const line = evidence(event);
+    const first = !shown.has(key);
+    // An attempt's input is evidence even when all of its events are bookkeeping.
+    if (session !== "memory" && session !== "helper" && (line !== null || first)) {
+      const name = `Turn ${run.turnId}, attempt ${run.attempt}`;
+      let label = "";
+      if (first) label = `${name}\n${reviewEnvelope(run.envelope)}`;
+      else if (previous !== key) label = `${name} (continued)`;
+      const block = [label, line].filter(Boolean).join("\n");
       const size = block.length + (blocks.length ? 2 : 0);
       if (blocks.length && chars + size > reflectionTranscriptChars) break;
       blocks.push(block);
+      shown.add(key);
       turns.set(`turn:${run.turnId}`, [
         {
           memoryId: null,

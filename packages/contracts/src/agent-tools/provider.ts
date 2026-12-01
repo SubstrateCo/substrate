@@ -132,6 +132,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       return {
         title: tool.title,
         description: tool.description,
+        preload: name === "update_memory" || name === "save_handoff",
         input: published(name === "upload_file" ? uploadFilePathInput : tool.input, "input"),
         output: publishedOutput(name, tool.output),
         readOnly: tool.readOnly,

@@ -75,6 +75,9 @@ function mcpToolConfig(tool: ToolDescriptor) {
     inputSchema: tool.input,
     // Undefined publishes no output schema.
     outputSchema: tool.output,
+    // Claude Code's per-tool alwaysLoad metadata; other clients may ignore it.
+    // https://code.claude.com/docs/en/mcp#per-tool-alwaysload
+    _meta: tool.preload ? { "anthropic/alwaysLoad": true } : undefined,
     annotations: {
       title: tool.title,
       readOnlyHint: tool.readOnly,

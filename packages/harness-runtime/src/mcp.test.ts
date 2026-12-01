@@ -141,6 +141,25 @@ test("calls carry lease identity and the bound turn; calls outside a turn are re
   }
 });
 
+test("HTTP discovery preloads only marked tools within the lease", async () => {
+  const mcp = await connected(
+    undefined,
+    leaseOptions({ tools: ["read_private", "list_projects"] }),
+  );
+  try {
+    const tools = (await mcp.client.listTools()).tools;
+    expect(tools.map((tool) => tool.name)).toEqual(["read_private", "list_projects"]);
+    expect(tools[0]?._meta).toEqual({ "anthropic/alwaysLoad": true });
+    expect(tools[1]?._meta).toBeUndefined();
+    expect(
+      (await mcp.client.callTool({ name: "read_private", arguments: { id: "a" } })).isError,
+    ).toBe(true);
+    expect(mcp.calls).toEqual([]);
+  } finally {
+    await mcp.close();
+  }
+});
+
 test("input that fails the tool's schema never reaches the provider", async () => {
   const mcp = await connected();
   try {

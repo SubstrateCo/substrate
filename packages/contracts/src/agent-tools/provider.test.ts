@@ -63,6 +63,14 @@ test("object outputs are published as output schemas, except reshaped and union 
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
+test("maintenance tools preload without preloading the workspace catalog", () => {
+  const { tools } = provider();
+  expect(tools.describe("update_memory")?.preload).toBe(true);
+  expect(tools.describe("save_handoff")?.preload).toBe(true);
+  for (const name of ["remember", "forget", "search", "get_record", "reply"])
+    expect(tools.describe(name)?.preload).toBe(false);
+});
+
 test("published schemas drop format patterns and length limits, and calls are still checked", () => {
   const { tools } = provider();
   const input = tools.describe("create_task")!.input;

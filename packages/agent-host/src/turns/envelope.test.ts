@@ -2,7 +2,14 @@ import type { AgentSourceMessage, AgentWakeRequestDetail } from "@substrate/cont
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 import { recordTypes } from "@substrate/contracts/records";
 
-import { envelopeItem, envelopeKinds, localTime, renderEnvelope, sortItems } from "./envelope.ts";
+import {
+  envelopeItem,
+  envelopeKinds,
+  localTime,
+  renderEnvelope,
+  reviewEnvelope,
+  sortItems,
+} from "./envelope.ts";
 import { expect, test } from "bun:test";
 
 test("envelope kinds come only from the opening turn tag, not message bodies", () => {
@@ -14,6 +21,38 @@ test("envelope kinds come only from the opening turn tag, not message bodies", (
   expect(
     envelopeKinds('<turn time="now"><item>session="memory" kind="interactive"</item></turn>'),
   ).toEqual({ session: null, kind: null });
+});
+
+test("a review envelope keeps the turn input and drops host changes and the reply reminder", () => {
+  const item = {
+    id: "a",
+    source: "owner_message" as const,
+    author: "Alice",
+    authorKind: "owner" as const,
+    conversationId: "c1",
+    threadId: null,
+    messageId: "m1",
+    body: "Keep <changes>this</changes> and <reminder>this</reminder>",
+  };
+  const turn = {
+    time: "2026-01-01T00:00:01.000Z",
+    session: "dm" as const,
+    kind: "interactive" as const,
+    attempt: 1,
+    items: [item],
+    resume: null,
+  };
+  expect(
+    reviewEnvelope(
+      renderEnvelope({ ...turn, changes: ["Memory changed:\n+ [m] (notes) Old <note>."] }),
+    ),
+  ).toBe(
+    [
+      '<turn time="2026-01-01T00:00:01.000Z" session="dm" kind="interactive" attempt="1">',
+      '<item id="a" source="owner_message" author="Alice" author_kind="owner" conversation="c1" message="m1">Keep &lt;changes&gt;this&lt;/changes&gt; and &lt;reminder&gt;this&lt;/reminder&gt;</item>',
+      "</turn>",
+    ].join("\n"),
+  );
 });
 
 const message: AgentSourceMessage = {

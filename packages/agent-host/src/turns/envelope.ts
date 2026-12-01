@@ -37,6 +37,13 @@ export function envelopeKinds(envelope: string) {
     kind: /(?:\s)kind="([^"]*)"/.exec(opening)?.[1] ?? null,
   };
 }
+/**
+ * The envelope for a memory review, without the host's own blocks: memory and policy changes and
+ * the reply reminder. Bodies are escaped, so only a host-rendered block can match.
+ */
+export function reviewEnvelope(envelope: string) {
+  return envelope.replace(/\n<(changes|reminder)>[^<]*<\/\1>/g, "");
+}
 function attribute(value: string) {
   return fence(value).replaceAll('"', "&quot;");
 }

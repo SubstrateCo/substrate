@@ -126,6 +126,47 @@ test("an agent that advertises MCP-over-ACP gets the lease's tools over mcp/mess
   await f.adapter.disconnect();
 });
 
+test("MCP-over-ACP discovery preserves preload metadata within the lease", async () => {
+  const lease = host.issue({
+    organizationId: "org-a",
+    agentId: "agent-a",
+    sessionId: "session-a",
+    tools: ["read_private", "list_projects"],
+    folder,
+  });
+  const f = await open(
+    {
+      agentCapabilities: { mcpCapabilities: { acp: true } },
+      defaultTurn: [{ mcp: { server: testServer.name, method: "tools/list" } }],
+    },
+    lease,
+  );
+  try {
+    lease.bind(turn);
+    await f.run();
+    expect(f.record.mcp[0]).toMatchObject({
+      result: {
+        tools: [
+          { name: "read_private", _meta: { "anthropic/alwaysLoad": true } },
+          { name: "list_projects" },
+        ],
+      },
+    });
+    const listed = z
+      .object({
+        result: z.object({
+          tools: z.array(z.object({ _meta: z.record(z.string(), z.unknown()).optional() })),
+        }),
+      })
+      .parse(f.record.mcp[0]);
+    expect(listed.result.tools).toHaveLength(2);
+    expect(listed.result.tools[1]?._meta).toBeUndefined();
+  } finally {
+    lease.unbind();
+    await f.adapter.disconnect();
+  }
+});
+
 test("an image result reaches an MCP-over-ACP agent as an image block", async () => {
   const file = "bug";
   const data = Buffer.from("webp bytes").toString("base64");
