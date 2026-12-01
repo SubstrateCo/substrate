@@ -21,19 +21,16 @@ import { agentTurns } from "./turns.schema";
 import { agentWorkItems } from "./work-items.schema";
 import { and, asc, desc, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 
-type Counts = Map<string, number>;
-
-async function countBy(
+function countMatching(
   db: DatabaseExecutor,
-  table: typeof agentTurns | typeof agentWorkItems | typeof agentRequests,
+  table: typeof agentTurns | typeof agentWorkItems,
   where: SQL | undefined,
-): Promise<Counts> {
-  const rows = await db
-    .select({ userAgentId: table.userAgentId, count: sql<number>`count(*)`.mapWith(Number) })
+) {
+  const query = db
+    .select({ count: sql`count(*)` })
     .from(table)
-    .where(where)
-    .groupBy(table.userAgentId);
-  return new Map(rows.map((row) => [row.userAgentId, row.count]));
+    .where(where);
+  return sql<number>`(${query})`.mapWith(Number);
 }
 
 export function workPlace(
@@ -72,11 +69,48 @@ export async function statusViews(
   db: DatabaseExecutor,
   identity: SessionIdentity,
 ): Promise<AgentStatusView[]> {
+  const owned = <T extends typeof agentTurns | typeof agentWorkItems>(table: T) =>
+    and(
+      eq(table.ownerUserId, identity.userId),
+      eq(table.organizationId, identity.organizationId),
+      eq(table.userAgentId, userAgents.id),
+    );
+  const requests = db
+    .select({
+      userAgentId: agentRequests.userAgentId,
+      count: sql<number>`count(*)`.mapWith(Number).as("open_request_count"),
+    })
+    .from(agentRequests)
+    .where(
+      and(
+        eq(agentRequests.ownerUserId, identity.userId),
+        eq(agentRequests.organizationId, identity.organizationId),
+        answerableBy("answer"),
+      ),
+    )
+    .groupBy(agentRequests.userAgentId)
+    .as("open_requests");
+  // Keep aggregates independent and scoped to each selected agent, without join fanout.
   const agents = await db
     .select({
       userAgentId: userAgents.id,
       agent: { actorId: actors.entityId, name: userAgents.name },
       device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
+      openRequests: sql<number>`coalesce(${requests.count}, 0)`.mapWith(Number),
+      needsAttentionTurns: countMatching(
+        db,
+        agentTurns,
+        and(owned(agentTurns), eq(agentTurns.status, "needs_attention")),
+      ),
+      pendingItems: countMatching(
+        db,
+        agentWorkItems,
+        and(
+          owned(agentWorkItems),
+          inArray(agentWorkItems.status, claimableStatuses),
+          inArray(agentWorkItems.source, startingSources),
+        ),
+      ),
     })
     .from(userAgents)
     .innerJoin(
@@ -87,39 +121,14 @@ export async function statusViews(
       ),
     )
     .leftJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
+    .leftJoin(requests, eq(requests.userAgentId, userAgents.id))
     .where(and(eq(userAgents.userId, identity.userId), isNull(userAgents.deletedAt)))
     .orderBy(asc(userAgents.name), asc(userAgents.id));
   if (!agents.length) return [];
   const ids = agents.map((agent) => agent.userAgentId);
-  const owned = <T extends typeof agentTurns | typeof agentWorkItems | typeof agentRequests>(
-    table: T,
-  ) =>
-    and(
-      eq(table.ownerUserId, identity.userId),
-      eq(table.organizationId, identity.organizationId),
-      inArray(table.userAgentId, ids),
-    );
-  const [requests, attention, queued] = await Promise.all([
-    countBy(db, agentRequests, and(owned(agentRequests), answerableBy("answer"))),
-    countBy(db, agentTurns, and(owned(agentTurns), eq(agentTurns.status, "needs_attention"))),
-    countBy(
-      db,
-      agentWorkItems,
-      and(
-        owned(agentWorkItems),
-        inArray(agentWorkItems.status, claimableStatuses),
-        inArray(agentWorkItems.source, startingSources),
-      ),
-    ),
-  ]);
-  const live = await db
-    .select({ turn: agentTurns, session: agentSessions })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .where(and(owned(agentTurns), inArray(agentTurns.status, [...liveTurnStatuses])))
-    .orderBy(desc(agentTurns.createdAt));
-  const updated = await db
-    .select({ userAgentId: agentSessions.userAgentId, at: max(agentSessions.updatedAt) })
+  // Concrete IDs let PostgreSQL use session-index statistics rather than an outer-row estimate.
+  const updated = db
+    .select({ userAgentId: agentSessions.userAgentId, at: max(agentSessions.updatedAt).as("at") })
     .from(agentSessions)
     .where(
       and(
@@ -128,7 +137,29 @@ export async function statusViews(
         inArray(agentSessions.userAgentId, ids),
       ),
     )
-    .groupBy(agentSessions.userAgentId);
+    .groupBy(agentSessions.userAgentId)
+    .as("updated_sessions");
+  const rows = await db
+    .select({
+      userAgentId: updated.userAgentId,
+      at: updated.at,
+      turn: agentTurns,
+      session: agentSessions,
+    })
+    .from(updated)
+    .leftJoin(
+      agentTurns,
+      and(
+        eq(agentTurns.userAgentId, updated.userAgentId),
+        eq(agentTurns.ownerUserId, identity.userId),
+        eq(agentTurns.organizationId, identity.organizationId),
+        inArray(agentTurns.userAgentId, ids),
+        inArray(agentTurns.status, [...liveTurnStatuses]),
+      ),
+    )
+    .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+    .orderBy(desc(agentTurns.createdAt));
+  const live = rows.flatMap(({ turn, session }) => (turn && session ? [{ turn, session }] : []));
   const visible = await visibleAmong(
     db,
     identity,
@@ -138,28 +169,30 @@ export async function statusViews(
     ]),
   );
   const now = new Date().toISOString();
-  return agents.map(({ userAgentId, agent, device }) => {
-    const turns = live.filter(({ turn }) => turn.userAgentId === userAgentId);
-    const current = turns.at(0);
-    const place = current ? workPlace(current.session, current.turn.kind, visible) : null;
-    const hasPlace = Boolean(
-      current?.session.originConversationId ?? current?.session.destinationConversationId,
-    );
-    return {
-      userAgentId,
-      agent,
-      state: agentStatusState({
-        openRequests: requests.get(userAgentId) ?? 0,
-        needsAttentionTurns: attention.get(userAgentId) ?? 0,
-        liveTurns: turns.length,
-        pendingItems: queued.get(userAgentId) ?? 0,
-      }),
-      queuedCount: queued.get(userAgentId) ?? 0,
-      liveConversationId: place?.conversationId ?? null,
-      liveThreadId: place?.threadId ?? null,
-      activity: current && (place || !hasPlace) ? current.turn.activity : null,
-      updatedAt: updated.find((row) => row.userAgentId === userAgentId)?.at?.toISOString() ?? now,
-      device: device?.id ? device : null,
-    };
-  });
+  return agents.map(
+    ({ userAgentId, agent, device, openRequests, needsAttentionTurns, pendingItems }) => {
+      const turns = live.filter(({ turn }) => turn.userAgentId === userAgentId);
+      const current = turns.at(0);
+      const place = current ? workPlace(current.session, current.turn.kind, visible) : null;
+      const hasPlace = Boolean(
+        current?.session.originConversationId ?? current?.session.destinationConversationId,
+      );
+      return {
+        userAgentId,
+        agent,
+        state: agentStatusState({
+          openRequests,
+          needsAttentionTurns,
+          liveTurns: turns.length,
+          pendingItems,
+        }),
+        queuedCount: pendingItems,
+        liveConversationId: place?.conversationId ?? null,
+        liveThreadId: place?.threadId ?? null,
+        activity: current && (place || !hasPlace) ? current.turn.activity : null,
+        updatedAt: rows.find((row) => row.userAgentId === userAgentId)?.at?.toISOString() ?? now,
+        device: device?.id ? device : null,
+      };
+    },
+  );
 }
