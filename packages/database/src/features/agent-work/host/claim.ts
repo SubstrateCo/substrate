@@ -1,4 +1,9 @@
-import { inboxLaneAgingMs, inboxLanes, triggerRegistry } from "@substrate/contracts/agent-work";
+import {
+  inboxLaneAgingMs,
+  inboxLanes,
+  subscriptionLimits,
+  triggerRegistry,
+} from "@substrate/contracts/agent-work";
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -13,6 +18,7 @@ import { agentRoutines } from "../routines.schema";
 import { runnableRoutine } from "../routines/limits";
 import { folderKey, setSessionStatus, type SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
+import { subscriptionTurnsClaimed } from "../subscriptions/budget";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
@@ -192,6 +198,13 @@ export async function claimTurns(
       group.session.kind !== "memory" &&
       !rotation &&
       batch.some((item) => triggerRegistry[item.source].turnMode === "interactive");
+    if (
+      group.session.kind === "subscription" &&
+      !interactive &&
+      (await subscriptionTurnsClaimed(db, group.session.userAgentId, now)) >=
+        subscriptionLimits.dailyTurns
+    )
+      continue;
     const recovery = batch.find((item) => item.sourceRef.source === "recovery");
     const routineItem = batch.find((item) => item.sourceRef.source === "routine");
     const ref = routineItem?.sourceRef;

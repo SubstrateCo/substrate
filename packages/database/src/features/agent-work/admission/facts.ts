@@ -1,10 +1,5 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
-import {
-  liveTurnStatuses,
-  parseSessionKey,
-  sessionKeys,
-  subscriptionTiming,
-} from "@substrate/contracts/agent-work";
+import { liveTurnStatuses, parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
 import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
@@ -26,7 +21,7 @@ import type {
   ThreadTurnFacts,
 } from "./admission";
 import { threadParticipation } from "./thread-participation";
-import { and, asc, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 const passiveThread = (trigger: MessageTrigger) =>
@@ -129,26 +124,6 @@ export async function recordInputs(
   const conversationId = byOwner ? await ownerDirectMessage(db, agent) : null;
   const place = conversationId ? { conversationId, threadId: null } : null;
   return [{ type: "record", trigger, facts: { agent, place } }];
-}
-
-/** Subscription turns the agent started in the budget window before now. */
-export async function subscriptionTurnsStarted(
-  db: DatabaseExecutor,
-  userAgentId: string,
-  now: Date,
-) {
-  const [row] = await db
-    .select({ count: count() })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .where(
-      and(
-        eq(agentTurns.userAgentId, userAgentId),
-        gt(agentTurns.createdAt, new Date(now.getTime() - subscriptionTiming.budgetWindowMs)),
-        eq(agentSessions.kind, "subscription"),
-      ),
-    );
-  return row?.count ?? 0;
 }
 
 /**

@@ -3,7 +3,6 @@ import {
   parseSessionKey,
   liveTurnStatuses,
   sessionKeys,
-  subscriptionLimits,
   subscriptionTiming,
   wakeDedupeKeys,
   type InboxSource,
@@ -32,7 +31,7 @@ import {
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../sessions";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
-import { messageInputs, recordInputs, requestPlace, subscriptionTurnsStarted } from "./facts";
+import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -201,12 +200,7 @@ export type AdmissionInput =
   | { type: "host"; trigger: HostTrigger; facts: { homeDeviceId: string | null } }
   | { type: "wake"; trigger: WakeTrigger }
   | { type: "review"; trigger: ReviewTrigger }
-  | {
-      type: "subscription";
-      trigger: SubscriptionTrigger;
-      /** Subscription turns the agent started in the current budget window. */
-      facts: { turnsStarted: number };
-    }
+  | { type: "subscription"; trigger: SubscriptionTrigger }
   | {
       type: "record";
       trigger: RecordTrigger;
@@ -222,8 +216,7 @@ type AdmissionDenial =
   | "not_triggered"
   | "invalid_session"
   | "not_homed"
-  | "not_active"
-  | "budget";
+  | "not_active";
 
 export type AdmissionDecision =
   | { type: "deny"; reason: AdmissionDenial }
@@ -378,14 +371,9 @@ function decideRequest(trigger: RequestTrigger, place: TurnPlace | null): Admiss
  * Matched events wake the agent in the subscription's own session. The item names events by ID
  * only; the server builds its text on delivery, from what the owner can read then.
  */
-function decideSubscription(
-  trigger: SubscriptionTrigger,
-  facts: Extract<AdmissionInput, { type: "subscription" }>["facts"],
-): AdmissionDecision {
+function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   const { subscription } = trigger;
   if (subscription.status !== "active") return { type: "deny", reason: "not_active" };
-  if (facts.turnsStarted >= subscriptionLimits.dailyTurns)
-    return { type: "deny", reason: "budget" };
   const first = trigger.activityIds[0] ?? trigger.messageIds[0];
   if (!first) return { type: "deny", reason: "not_triggered" };
   const listed = subscriptionEventIds(
@@ -449,7 +437,7 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
     case "record":
       return decideRecord(input.trigger, input.facts);
     case "subscription":
-      return decideSubscription(input.trigger, input.facts);
+      return decideSubscription(input.trigger);
     case "review": {
       const { trigger } = input;
       return {
@@ -560,7 +548,6 @@ const agentOf = (agent: {
 async function inputsFor(
   db: DatabaseExecutor,
   trigger: AdmissionTrigger,
-  now: Date,
 ): Promise<{ agent: AgentRef; input: AdmissionInput }[]> {
   switch (trigger.type) {
     case "reflect": {
@@ -624,11 +611,8 @@ async function inputsFor(
       return [{ agent: agentOf(trigger.session), input: { type: "wake", trigger } }];
     case "review":
       return [{ agent: trigger.agent, input: { type: "review", trigger } }];
-    case "subscription": {
-      const agent = agentOf(trigger.subscription);
-      const turnsStarted = await subscriptionTurnsStarted(db, agent.userAgentId, now);
-      return [{ agent, input: { type: "subscription", trigger, facts: { turnsStarted } } }];
-    }
+    case "subscription":
+      return [{ agent: agentOf(trigger.subscription), input: { type: "subscription", trigger } }];
     case "record":
       return (await recordInputs(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),
@@ -673,7 +657,7 @@ export async function admit(
 ): Promise<{ items: ItemRow[]; hints: RealtimeHint[] }> {
   const items: ItemRow[] = [];
   for (const trigger of triggers)
-    for (const { agent, input } of await inputsFor(db, trigger, now)) {
+    for (const { agent, input } of await inputsFor(db, trigger)) {
       const decision = decideAdmission(input);
       if (decision.type !== "admit") continue;
       const session = await ensureSession(db, agent, decision.session, now);

@@ -197,7 +197,7 @@ export type SubscriptionMatch = {
 
 /**
  * Admits each match whose events the agent's owner can read now. Counts matched events, or
- * skipped events when admission refused the batch, such as over the daily budget.
+ * skipped events when admission refused the batch.
  */
 export async function admitSubscriptionMatches(
   db: DatabaseExecutor,
