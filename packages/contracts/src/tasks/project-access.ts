@@ -6,14 +6,16 @@ export type ProjectGrant = { actorEntityId: string; level: PermissionLevel };
 type ProjectPeople<T> = { actors: readonly T[]; members: readonly ProjectGrant[] };
 
 /**
- * The server marks actors who can read the project through grants; agents use their owner's.
+ * The server marks humans who can read the project through grants.
  * The current assignee stays in the list so the task keeps showing their name.
  */
 export function assignableActors<T extends ProjectActor>(
   detail: Pick<ProjectPeople<T>, "actors">,
   currentAssignee?: string | null,
 ) {
-  return detail.actors.filter((actor) => actor.entityId === currentAssignee || actor.assignable);
+  return detail.actors.filter(
+    (actor) => actor.entityId === currentAssignee || (actor.type === "human" && actor.assignable),
+  );
 }
 
 /** People who can be given project access. Only people get grants: agents use their owner's. */

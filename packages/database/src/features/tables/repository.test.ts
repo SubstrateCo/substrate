@@ -11,6 +11,7 @@ import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
@@ -46,6 +47,44 @@ async function setup() {
 }
 const mutations = (tableId: string, items: unknown[], expectedSchemaVersion = 1) =>
   mutateRows.parse({ requestId: requestId(), tableId, expectedSchemaVersion, mutations: items });
+
+test("assignee columns list and accept humans but reject agents atomically", async () => {
+  const agent = await ownedAgent(f);
+  const { table, actor, text } = await setup();
+  const candidates = (await repo().availableActors(table.entityId)).map((item) => item.entityId);
+  expect(candidates).toContain(f.alice);
+  expect(candidates).not.toContain(agent.actorId);
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [
+      { action: "create", values: { [actor.id]: [f.alice], [text.id]: "Original" } },
+    ]),
+  );
+  expect(
+    await rejection(
+      repo().mutate(
+        mutations(table.entityId, [
+          {
+            action: "update",
+            rowId: rows[0]!.entityId,
+            expectedVersion: 1,
+            set: { [actor.id]: [agent.actorId], [text.id]: "Denied" },
+          },
+        ]),
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await repo().getRow(table.entityId, rows[0]!.entityId)).values).toEqual({
+    [actor.id]: [f.alice],
+    [text.id]: "Original",
+  });
+  expect(
+    await rejection(
+      repo().mutate(
+        mutations(table.entityId, [{ action: "create", values: { [actor.id]: [agent.actorId] } }]),
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
 
 test("tables allow zero columns and blank rows without titles; request retries do not duplicate rows", async () => {
   const input = createTable.parse({ requestId: requestId(), name: "No required name column" });

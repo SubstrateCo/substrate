@@ -56,6 +56,7 @@ export function mcpContextQueries(ctx: RepositoryContext, identity: SessionIdent
           .where(
             and(
               eq(actors.organizationId, scope.organizationId),
+              eq(actors.type, "human"),
               activeActorCondition(),
               visibleActorCondition(scope),
               isNull(entities.deletedAt),
@@ -69,7 +70,9 @@ export function mcpContextQueries(ctx: RepositoryContext, identity: SessionIdent
       const rows = await projectRepository(ctx).listedActors(input.projectId);
       return {
         items: rows
-          .filter((row) => !query || row.name.toLowerCase().includes(query))
+          .filter(
+            (row) => row.type === "human" && (!query || row.name.toLowerCase().includes(query)),
+          )
           .map((row) => ({
             id: row.entityId,
             name: row.name,

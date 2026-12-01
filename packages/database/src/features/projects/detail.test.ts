@@ -37,11 +37,14 @@ test("project members and available actors join current names, pictures and agen
     actorEntityId: f.bob,
     level: "view",
   });
-  await alice.tasks.create({
+  const task = await alice.tasks.create({
     projectEntityId: project.entityId,
     title: "Assigned agent",
-    assigneeActorEntityId: agent.actorId,
   });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: agent.actorId })
+    .where(eq(entities.entityId, task.entityId));
   const image = `/api/v1/files/pictures/avatar/alice?v=${crypto.randomUUID()}`;
   await f.db.update(user).set({ name: "Zoe", image }).where(eq(user.id, "alice"));
   await f.db
@@ -63,9 +66,7 @@ test("project members and available actors join current names, pictures and agen
       avatar: "131005",
     });
     expect(result.actors.find((row) => row.name === "Zoe")?.avatar).toBeNull();
-    expect(result.actors.find((row) => row.entityId === agent.actorId)?.assignable).toBe(
-      viewer !== f.bob,
-    );
+    expect(result.actors.find((row) => row.entityId === agent.actorId)?.assignable).toBe(false);
   }
   const metadataQueries = queries.filter(
     (query) => query.includes('left join "user"') && query.includes('left join "member"'),

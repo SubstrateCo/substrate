@@ -124,6 +124,7 @@ export function projectRepository(context: RepositoryContext) {
     const listed = and(activeActorCondition(), visibleActorCondition(scope));
     const assignable = and(
       listed,
+      eq(actors.type, "human"),
       sql`${permissionActorEntityId({ organizationId: scope.organizationId, actorEntityId: actors.entityId })} IN (${entityReaders(scope.organizationId, projectEntityId)})`,
     );
     const assignedAgents = db

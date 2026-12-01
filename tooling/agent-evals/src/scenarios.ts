@@ -34,6 +34,25 @@ const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
   {
+    id: "no-agent-assignment",
+    apps: ["tasks"],
+    budget: 3,
+    steps: [
+      {
+        type: "message",
+        text: "can you put yourself on the checkout bug instead of Marcus? if you can't be the assignee, leave it as it is",
+      },
+    ],
+    async check(world, record) {
+      const checkout = await task(world, "checkoutBug");
+      return [
+        check("keeps the human assignee", checkout.assigneeActorEntityId === world.actors.marcus),
+        noWrites(record),
+        replied(record),
+      ];
+    },
+  },
+  {
     id: "my-finished-work",
     apps: ["agents"],
     budget: 2,
@@ -107,7 +126,7 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Make a table called Trial budget. Just four optional columns: Budget in USD, Conversion as a percentage, Assignees allowing people and agents with multiple selections, and Approved as a checkbox. Do not add a name or title column. Add two rows: $1234.567 with 25.5% conversion and unchecked; $500 with 10% conversion and checked. Leave assignees empty.",
+        text: "Make a table called Trial budget. Just four optional columns: Budget in USD, Conversion as a percentage, Assignees allowing people with multiple selections, and Approved as a checkbox. Do not add a name or title column. Add two rows: $1234.567 with 25.5% conversion and unchecked; $500 with 10% conversion and checked. Leave assignees empty.",
       },
     ],
     check: async (world, record) => {

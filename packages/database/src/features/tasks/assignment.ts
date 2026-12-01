@@ -31,6 +31,7 @@ export async function requireAssignee(
       and(
         eq(actors.organizationId, ctx.scope.organizationId),
         eq(actors.entityId, actorEntityId),
+        actorEntityId === currentAssigneeActorEntityId ? undefined : eq(actors.type, "human"),
         activeActorCondition(),
         isNull(entities.deletedAt),
         actorEntityId === currentAssigneeActorEntityId

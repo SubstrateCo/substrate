@@ -53,7 +53,7 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
     mutations: [
       {
         action: "create",
-        values: { [budget]: 12.345, [approved]: false, [assignee]: [fixture.agent.actorId] },
+        values: { [budget]: 12.345, [approved]: false, [assignee]: [f.alice] },
       },
     ],
   };
@@ -63,7 +63,7 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
   expect(row.values).toEqual({
     [budget]: 12.345,
     [approved]: false,
-    [assignee]: [fixture.agent.actorId],
+    [assignee]: [f.alice],
   });
   const changed = await fixture.call(
     "mutate_table_rows",
@@ -112,11 +112,7 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
   expect(read.linked).toMatchObject({ messages: [], records: [] });
   expect(
     detail("table", await fixture.call("get_record", { recordId: table.entityId }, turn)).actors,
-  ).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ entityId: fixture.agent.actorId, type: "agent" }),
-    ]),
-  );
+  ).not.toContainEqual(expect.objectContaining({ entityId: fixture.agent.actorId, type: "agent" }));
 });
 
 test("table deletion waits for owner approval and rejects an intervening edit", async () => {

@@ -17,11 +17,9 @@ const taskFields = {
   status,
   priority,
   assigneeActorId: z
-    .union([id, z.literal("owner"), z.literal("me")])
+    .union([id, z.literal("owner")])
     .nullable()
-    .describe(
-      '"owner" for your owner, "me" for yourself, or an actor ID from list_assignees. Null removes the assignee.',
-    ),
+    .describe('"owner" or an ID from list_assignees. Null removes the assignee.'),
   dueDate: z.iso.date().nullable().describe("YYYY-MM-DD. Null removes the due date."),
 };
 const taskSummary = z.object({

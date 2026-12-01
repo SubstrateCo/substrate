@@ -33,7 +33,7 @@ test("assignee validation checks the candidate's project access in one statement
   );
 });
 
-test("hidden agents may be retained, but not newly assigned, and still need owner access", async () => {
+test("agents cannot be assigned by anyone, while existing assignments keep their access checks", async () => {
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   await alice.permissions.grant({
@@ -60,7 +60,31 @@ test("hidden agents may be retained, but not newly assigned, and still need owne
   expect(
     await rejection(alice.tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId })),
   ).toBeInstanceOf(AccessDeniedError);
-  await f.forActor(f.bob).tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId });
+  expect(
+    await rejection(
+      f.forActor(f.bob).tasks.create({
+        projectEntityId: project.entityId,
+        title: "Denied",
+        assigneeActorEntityId: agent.entityId,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(
+      f.forActor(f.bob).tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(
+      f.forActor(agent.entityId).tasks.update(task.entityId, {
+        assigneeActorEntityId: agent.entityId,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: agent.entityId })
+    .where(eq(entities.entityId, task.entityId));
   expect(
     await alice.tasks.update(task.entityId, {
       assigneeActorEntityId: agent.entityId,

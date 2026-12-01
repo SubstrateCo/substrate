@@ -187,7 +187,7 @@ export const contextTools = {
   search: {
     title: "Search the workspace",
     description:
-      'Find records, messages and conversations across enabled apps, newest first. By default (match content) every word must appear as a whole word or its start in a title, record text or message: "deplo fail" finds "the deploy failed". Not semantic. One call covers titles too, so do not repeat it with match name; use match name only for part of a name, such as a channel or a project whose name you half know. A task hit has its status, due date and project. A message hit lists the records it references; open a message with read_thread and a record with get_record. Use list_conversations for recent activity or a DM by person, and list_assignees for people and agents.',
+      'Find records, messages and conversations across enabled apps, newest first. By default (match content) every word must appear as a whole word or its start in a title, record text or message: "deplo fail" finds "the deploy failed". Not semantic. One call covers titles too, so do not repeat it with match name; use match name only for part of a name, such as a channel or a project whose name you half know. A task hit has its status, due date and project. A message hit lists the records it references; open a message with read_thread and a record with get_record. Use list_conversations for recent activity or a DM by person, and list_assignees for people.',
     readOnly: true,
     input: searchInput([...searchableRecordTypes, "message", "conversation"] as const),
     output: page(
@@ -218,7 +218,7 @@ export const contextTools = {
   list_assignees: {
     title: "List assignees",
     description:
-      "Find people and agents in the workspace by name. Use the returned id to assign work to them, to mention them or to share a record with them. Leave projectId out when the work is not about a project: you get everyone, in one call. With projectId, assignable false means the person cannot open this project yet. When your owner asked you to give them work in it, share the project with them at edit level and then assign; do not leave the work unassigned.",
+      "Find people by name for assignments, mentions or sharing. With projectId, assignable false means they need project access first; share it when your owner asked you to assign them work.",
     readOnly: true,
     input: z
       .object({

@@ -103,16 +103,16 @@ test("agent-created records belong to the owner and keep agent activity attribut
     entityId: actor.entityId,
     name: "Assistant",
     type: "agent",
-    assignable: true,
+    assignable: false,
     image: null,
     avatar: "100000",
   });
   const task = await agent.tasks.create({
     projectEntityId: project.entityId,
     title: "Assigned",
-    assigneeActorEntityId: actor.entityId,
+    assigneeActorEntityId: f.alice,
   });
-  expect((await agent.tasks.get(task.entityId)).assigneeActorEntityId).toBe(actor.entityId);
+  expect((await agent.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.alice);
   const [event] = await f.db
     .select()
     .from(entityActivity)
@@ -151,11 +151,14 @@ test("other members cannot see or assign a user's local agent, but see it on ass
       entityId: actor.entityId,
       name: "Assistant",
       type: "agent",
-      assignable: true,
+      assignable: false,
       image: null,
       avatar: "100000",
     });
-  await alice.tasks.update(task.entityId, { assigneeActorEntityId: actor.entityId });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: actor.entityId })
+    .where(eq(entities.entityId, task.entityId));
   expect(
     (
       await bob.tasks.update(task.entityId, {

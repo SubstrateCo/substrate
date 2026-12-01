@@ -1,8 +1,30 @@
+import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+test("CRM follow-ups reject agent assignees without creating a task", async () => {
+  const agent = await ownedAgent(f);
+  const a = f.forActor(f.alice);
+  const project = await a.projects.create({ name: "Sales" });
+  const contact = await a.contacts.create({ displayName: "Buyer" });
+  expect(
+    await rejection(
+      a.crm.createFollowUp({
+        entityId: contact.entityId,
+        projectEntityId: project.entityId,
+        requestId: crypto.randomUUID(),
+        title: "Call buyer",
+        assigneeActorEntityId: agent.actorId,
+        consentToTaskAudience: true,
+      }),
+    ),
+  ).toMatchObject({ name: "AccessDeniedError" });
+  expect((await a.crm.followUps(contact.entityId)).tasks).toEqual([]);
+  expect((await a.projects.getDetail(project.entityId)).tasks).toEqual([]);
+});
+
 test("follow-up reuses the task, preserves provenance and derives date-only next action", async () => {
   const a = f.forActor(f.alice);
   const project = await a.projects.create({ name: "Sales" });

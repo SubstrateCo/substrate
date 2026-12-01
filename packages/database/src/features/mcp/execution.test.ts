@@ -1399,17 +1399,19 @@ test("get_record returns the parent and counts only live subtasks", async () => 
   });
 });
 
-test("assignees resolve by name and list_tasks accepts me for the agent's own tasks", async () => {
+test("assignees exclude agents while list_tasks can still find existing agent assignments", async () => {
   const { actor, call, createTask, project } = await fixture();
-  const [assignee] = (await call("list_assignees", { projectId: project.entityId, query: "resea" }))
-    .items;
-  expect(assignee).toEqual({
-    id: actor.entityId,
-    name: "Research",
-    type: "agent",
-    assignable: true,
-  });
-  const mine = await createTask({ title: "Mine", assigneeActorId: assignee!.id });
+  expect(
+    (await call("list_assignees", { projectId: project.entityId, query: "resea" })).items,
+  ).toEqual([]);
+  expect(
+    await rejection(createTask({ title: "Denied", assigneeActorId: actor.entityId })),
+  ).toBeInstanceOf(AccessDeniedError);
+  const mine = await createTask({ title: "Mine" });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: actor.entityId })
+    .where(eq(entities.entityId, mine.id));
   await createTask({ title: "Unassigned" });
   expect(
     (await call("list_tasks", { projectId: project.entityId, assigneeActorId: "me" })).items.map(
@@ -1424,12 +1426,14 @@ test("list_assignees also finds a person who cannot open the project yet, marked
   expect(items).toEqual([{ id: f.bob, name: "Bob", type: "human", assignable: false }]);
 });
 
-test("list_assignees without a project finds everyone in the workspace", async () => {
+test("list_assignees without a project finds people but not agents", async () => {
   const { actor, call } = await fixture();
   expect((await call("list_assignees", { query: "bob" })).items).toEqual([
     { id: f.bob, name: "Bob", type: "human" },
   ]);
-  expect((await call("list_assignees", {})).items.map((item) => item.id)).toContain(actor.entityId);
+  expect((await call("list_assignees", {})).items.map((item) => item.id)).not.toContain(
+    actor.entityId,
+  );
 });
 
 test("list_tasks reaches every match while the agent completes the tasks it has read", async () => {
@@ -1606,7 +1610,7 @@ test("failed source validation rolls back task creation; foreign owners and orga
 });
 
 test("list_tasks without a project finds the owner's overdue tasks in every active project", async () => {
-  const { call, project } = await fixture();
+  const { call, project, actor } = await fixture();
   const projects = f.forActor(f.alice).projects;
   const other = await projects.create({ name: "Other" });
   const archived = await projects.create({ name: "Old" });
@@ -1624,7 +1628,14 @@ test("list_tasks without a project finds the owner's overdue tasks in every acti
     dueDate: "2026-01-06",
   });
   await task(project.entityId, "Later", { assigneeActorId: "owner", dueDate: "2026-03-01" });
-  await task(project.entityId, "Late, mine", { assigneeActorId: "me", dueDate: "2026-01-05" });
+  const legacy = await task(project.entityId, "Late, mine", {
+    assigneeActorId: "owner",
+    dueDate: "2026-01-05",
+  });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: actor.entityId })
+    .where(eq(entities.entityId, legacy.id));
   await task(project.entityId, "Late, done", {
     assigneeActorId: "owner",
     dueDate: "2026-01-05",

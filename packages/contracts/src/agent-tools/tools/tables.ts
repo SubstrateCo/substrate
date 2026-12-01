@@ -116,7 +116,7 @@ export const tableTools = {
     shows: [{ field: "rows[].entityId", type: "table_row" }],
     title: "Create or patch table rows",
     description:
-      "Atomically create or patch up to 100 rows. Use column IDs as cell keys. Updates change set cells only; clear explicitly removes cells. Actor cells are arrays of available actor IDs, even for single assignees. Record cells are arrays of IDs of records you can open, of the column's types, even for one record. Supply expectedSchemaVersion and expectedVersion for each update. Conflicts change nothing: read the current state and reconsider before a new request. Never blindly retry a stale edit.",
+      "Atomically create or patch up to 100 rows, using column IDs as keys. Updates change set cells only; clear removes cells. Actor cells take arrays of IDs from detail.actors; record cells take arrays of readable record IDs matching the column's types. Supply expectedSchemaVersion and each update's expectedVersion. Conflicts change nothing; reread before retrying.",
     readOnly: false,
     idempotent: true,
     input: edits,

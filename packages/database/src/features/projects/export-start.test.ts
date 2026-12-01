@@ -41,12 +41,15 @@ test("export startup reads one bounded page with the same export fields as expor
     status: "in_progress",
     priority: "high",
   });
-  await alice.tasks.create({
+  const legacy = await alice.tasks.create({
     projectEntityId: project.entityId,
     title: "Agent",
-    assigneeActorEntityId: agent.entityId,
     parentTaskEntityId: parent.entityId,
   });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: agent.entityId })
+    .where(eq(entities.entityId, legacy.entityId));
   const unassigned = await alice.tasks.create({ projectEntityId: project.entityId, title: "None" });
   await f.db
     .update(entities)

@@ -4,7 +4,7 @@ export const tablesGuide: AppGuide = {
   app: "tables",
   title: "Tables",
   purpose:
-    'Tables that your owner defines: trackers and spreadsheets with typed columns, saved views and people or agent assignments. "Make a table", "start a tracker" and "a spreadsheet of" are about tables. One thing to do or remember is not: a to-do list is not a table.',
+    'Tables that your owner defines: trackers and spreadsheets with typed columns, saved views and human assignments. "Make a table", "start a tracker" and "a spreadsheet of" are about tables. One thing to do or remember is not: a to-do list is not a table.',
   rules: [
     'Create a table only when your owner asks for a table, tracker or spreadsheet to be made, or gives you many rows of structured data to keep. "Give me a list" or "show it as a table" asks for the format of your reply: answer there and create nothing.',
     "A row's title is its primary column cell and may be blank. Never identify a row for mutation by its title alone; use its ID.",
@@ -12,7 +12,7 @@ export const tablesGuide: AppGuide = {
     "Patch only the cells the owner asked to change. An omitted cell stays unchanged; clear explicitly removes it. Assignments neither share records nor notify actors.",
     "Stale row or schema versions reject the whole batch. Read current values, compare the owner's intent, and do not blindly retry an overwrite.",
     "A record column holds references to other workspace records. Write IDs of records you can open, found with search; a reference neither shares the record nor notifies anyone.",
-    "If several people or agents match the requested name, do not guess an assignee. Use an unambiguous identity from context or ask the owner which one they mean.",
+    "Only humans can be assigned. If several people match the requested name, do not guess an assignee. Use an unambiguous identity from context or ask the owner which one they mean.",
   ],
   inputs: [
     "list_tables takes { query? }; returns tables with entityId and schemaVersion, and their columns when at most 5 match.",
@@ -27,7 +27,7 @@ export const tablesGuide: AppGuide = {
       "Use for user-defined trackers and tables: typed cells, number formats, saved views, assignments, filtering, pagination and safe versioned edits.",
     content: `# Tables
 
-Find a table with list_tables and part of its name. The result carries the columns, so go straight to query_table_rows or mutate_table_rows. Call get_record only for saved views, members or the people and agents you can assign; these are in detail.table and detail.actors. Use existing column and option IDs, not labels as keys. Blank rows and tables with no columns are valid.
+Find a table with list_tables and part of its name. The result carries the columns, so go straight to query_table_rows or mutate_table_rows. Call get_record only for saved views, members or the people you can assign; these are in detail.table and detail.actors. Only humans can be assigned. Use existing column and option IDs, not labels as keys. Blank rows and tables with no columns are valid.
 
 Text, number, actor, checkbox, date, datetime, select, multi_select, url and record are supported. Dates use YYYY-MM-DD. Date-times need an explicit offset. URL cells accept HTTP and HTTPS. Number formatting never rounds the stored value. Percentages use fractions; currency uses the column's currency code. Single actor cells still use an array, with at most one ID. Use only actors returned in get_record's detail.actors for the table. A record column's types list the record types it accepts; write an array of record IDs, at most one unless multiple is true. Rows return each reference as { entityType, entityId, title }; a null title is a record you cannot open, so keep its ID when you rewrite the cell.
 

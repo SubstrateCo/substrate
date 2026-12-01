@@ -20,7 +20,7 @@ import { useOrganizationApps } from "@/components/workspace/organization-apps-co
 const labels = {
   text: "Text",
   number: "Number",
-  actor: "People & agents",
+  actor: "People",
   checkbox: "Checkbox",
   date: "Date",
   datetime: "Date and time",
@@ -200,7 +200,7 @@ export function ColumnForm({
               disabled={column?.type === "actor" && column.multiple}
               onCheckedChange={(value) => setMultiple(value === true)}
             />
-            Allow multiple people and agents
+            Allow multiple people
           </Label>
         )}
         {type === "record" && (

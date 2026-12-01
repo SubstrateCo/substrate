@@ -132,6 +132,7 @@ function tableOperations(ctx: RepositoryContext) {
       .where(
         and(
           eq(actors.organizationId, scope.organizationId),
+          eq(actors.type, "human"),
           activeActorCondition(),
           visibleActorCondition(scope),
           isNull(entities.deletedAt),
@@ -519,7 +520,7 @@ function tableOperations(ctx: RepositoryContext) {
       const available = new Set((await availableActors(tableId)).map((actor) => actor.entityId));
       if (actorIds.some((id) => !available.has(id)))
         throw new ValidationError(
-          "An assignee is unavailable in this workspace. Choose an available person or agent.",
+          "An assignee is unavailable in this workspace. Choose an available person; agents cannot be assigned.",
         );
     }
     await db.delete(tableRowActors).where(

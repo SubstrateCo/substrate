@@ -3,6 +3,7 @@ import {
   agentSubscriptions,
   agentWorkItems,
   entityActivity,
+  entities,
   organizationApps,
   userAgents,
 } from "../../../schema";
@@ -66,7 +67,7 @@ test("an agent never hears its own changes, and other agents' only when its owne
   ]);
 });
 
-test("an owner's assignment wakes the agent once, through its record event", async () => {
+test("a legacy assignment event wakes the agent once, through its record event", async () => {
   const x = await subscriptionFixture(f);
   await shareWithBob(x);
   const subscription = await x.subscribe({
@@ -74,7 +75,16 @@ test("an owner's assignment wakes the agent once, through its record event", asy
     recordId: x.task.entityId,
     instructions: "Watch the launch task.",
   });
-  await x.alice.tasks.update(x.task.entityId, { assigneeActorEntityId: x.agent.actorId });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: x.agent.actorId })
+    .where(eq(entities.entityId, x.task.entityId));
+  await x.run((tx) =>
+    recordActivities(
+      new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+      [{ entityId: x.task.entityId, action: "assignee_changed" }],
+    ),
+  );
   const recordEvents = await f.db
     .select()
     .from(agentWorkItems)
@@ -95,15 +105,25 @@ test("an owner's assignment wakes the agent once, through its record event", asy
   ).toMatchObject({ activityIds: [heard] });
 });
 
-test("making an agent responsible keeps one system subscription, which hears others' changes", async () => {
+test("existing agent assignments keep one system subscription, which hears others' changes", async () => {
   const x = await subscriptionFixture(f);
   await shareWithBob(x);
-  await x.alice.tasks.update(x.task.entityId, { assigneeActorEntityId: x.agent.actorId });
   const second = await x.alice.tasks.create({
     projectEntityId: x.project.entityId,
     title: "Second",
-    assigneeActorEntityId: x.agent.actorId,
   });
+  for (const entityId of [x.task.entityId, second.entityId]) {
+    await f.db
+      .update(entities)
+      .set({ responsibleActorEntityId: x.agent.actorId })
+      .where(eq(entities.entityId, entityId));
+    await x.run((tx) =>
+      recordActivities(
+        new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+        [{ entityId, action: "assignee_changed" }],
+      ),
+    );
+  }
   const system = await f.db
     .select()
     .from(agentSubscriptions)

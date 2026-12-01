@@ -179,7 +179,10 @@ test("access removal also checks assignments to the person’s agents, but ignor
     userAgentId: definition!.id,
     organizationId: f.orgA,
   });
-  await f.forActor(f.bob).tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId });
+  await f.db
+    .update(entities)
+    .set({ responsibleActorEntityId: agent.entityId })
+    .where(eq(entities.entityId, task.entityId));
   expect(await rejection(repos.projects.revoke(project.entityId, f.bob))).toBeInstanceOf(
     ValidationError,
   );

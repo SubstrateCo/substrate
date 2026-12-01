@@ -12,9 +12,9 @@ const members = [{ actorEntityId: "member", level: "owner" as const }];
 test("task assignees follow the server's assignable flag and keep the current assignee", () => {
   expect(assignableActors({ actors }, "current").map((actor) => actor.entityId)).toEqual([
     "member",
-    "agent",
     "current",
   ]);
+  expect(assignableActors({ actors }).map((actor) => actor.entityId)).toEqual(["member"]);
 });
 
 test("only people who are not yet members can be given project access", () => {

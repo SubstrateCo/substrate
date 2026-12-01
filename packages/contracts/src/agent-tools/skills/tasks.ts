@@ -26,7 +26,8 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Assignment
 
-- For your owner ("mine", "on my plate", "I will take it"), set \`assigneeActorId: "owner"\`. For yourself, set \`"me"\`. Neither needs a lookup.
+- Only humans can be assigned. Do not assign a task to yourself or another agent.
+- For your owner ("mine", "on my plate", "I will take it"), set \`assigneeActorId: "owner"\`. No lookup is needed.
 - For anyone else:
   1. Call \`list_assignees\` with the project ID and part of the name.
   2. One match: use its \`id\` as \`assigneeActorId\`.
@@ -99,7 +100,7 @@ export const tasksGuide: AppGuide = {
   purpose:
     'Work that someone must do, usually with an owner and a date, grouped in projects. "Remind me", "do not let this slip", "put it on my list", "follow up with them" and "who is doing what" are about tasks, also when your owner calls it a note, a ticket, a to-do list or something to track.',
   rules: [
-    'Task tools take "owner" (your owner) and "me" (you) as an assignee, so they need no lookup of your own IDs.',
+    'Only humans can be assigned to tasks. Use "owner" for your owner without a lookup; do not assign tasks to yourself or another agent.',
   ],
   inputs: [
     "list_tasks { projectId?, assigneeActorId?, statuses?, dueBefore?, sourceRecordId? }",

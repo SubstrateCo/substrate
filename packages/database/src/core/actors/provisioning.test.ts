@@ -132,8 +132,11 @@ describe("actor provisioning", () => {
     const task = await f.forActor(f.alice).tasks.create({
       projectEntityId: project.entityId,
       title: "Assigned",
-      assigneeActorEntityId: actor!.entityId,
     });
+    await f.db
+      .update(entities)
+      .set({ responsibleActorEntityId: actor!.entityId })
+      .where(eq(entities.entityId, task.entityId));
     expect((await assistant.tasks.get(task.entityId)).assigneeActorEntityId).toBe(actor!.entityId);
     expect((await assistant.projects.get(privateProject.entityId)).name).toBe("Private");
     expect(
