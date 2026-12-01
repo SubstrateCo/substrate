@@ -10,7 +10,7 @@ import { StaleNotice } from "@/components/feedback/stale-notice";
 import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
 import { Heading } from "@/components/ui/heading";
-import { Item, ItemContent, ItemHeader, ItemMedia } from "@/components/ui/item";
+import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import type { WorkStatus } from "@/lib/agent-work/status";
 import { listPhase } from "@/lib/resource-state";
 import { cn } from "cn";
@@ -43,7 +43,7 @@ function WorkRow({
   onSelect: (id: string) => void;
 }) {
   return (
-    <Item asChild>
+    <Item asChild className="flex-nowrap items-start">
       <button
         type="button"
         aria-current={row.selected ? "true" : undefined}
@@ -54,16 +54,14 @@ function WorkRow({
           {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemHeader>
-            <span className="min-w-0 flex-1 truncate font-medium">{row.subject}</span>
-            <Timestamp value={row.createdAt} className="shrink-0 text-xs text-muted-foreground" />
-          </ItemHeader>
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="font-medium wrap-anywhere">{row.subject}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <WorkStatusTag status={row.status} />
-            {row.context && (
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{row.context}</span>
-            )}
+            <Timestamp value={row.createdAt} className="shrink-0 text-xs text-muted-foreground" />
           </span>
+          {row.context && (
+            <span className="truncate text-xs text-muted-foreground">{row.context}</span>
+          )}
         </ItemContent>
       </button>
     </Item>
@@ -103,16 +101,20 @@ export function WorkList({
       empty={empty}
     >
       {() => (
-        <div className="grid content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {groups
             .filter((group) => group.rows.length)
             .map((group) => (
-              <section key={group.label} aria-label={group.label} className="grid min-w-0 gap-2">
+              <section
+                key={group.label}
+                aria-label={group.label}
+                className="grid min-w-0 grid-cols-1 gap-2"
+              >
                 <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
                   {group.label}
                   <span className="font-normal tabular-nums">{group.rows.length}</span>
                 </Heading>
-                <ul aria-label={group.listLabel} className="grid gap-1">
+                <ul aria-label={group.listLabel} className="grid min-w-0 grid-cols-1 gap-1">
                   {group.rows.map((row) => (
                     <li key={row.id} className="grid min-w-0">
                       <WorkRow row={row} icon={group.icon} onSelect={onSelect} />

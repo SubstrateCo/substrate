@@ -17,6 +17,71 @@ async function work(owner: Actor, name: string, body: string) {
   return { agent, dm, source, turn };
 }
 
+test("long decision titles stay inside the inbox beside their details", async ({
+  account,
+  client,
+}) => {
+  test.setTimeout(60_000);
+  const chief = await work(account, "ChiefBot", "Check my messages");
+  const question = `Would you like a scheduled check of your messages and a summary of anything that needs a reply? Reference: ${"messages".repeat(20)}`;
+  await callTool(account, chief.turn, "reply", {
+    body: "Choose how to check your messages.",
+    ask: { question, options: [{ label: "Schedule checks" }, { label: "Not now" }] },
+  });
+  await finishTurn(account, chief.turn, { status: "completed", outcome: "asked" });
+  const user = await client(account);
+  await visit(user, undefined, "/agents");
+  const inbox = user.page.getByRole("region", { name: "Needs you inbox", exact: true });
+  const questions = inbox.getByRole("list", { name: "Questions", exact: true });
+  const row = questions.getByRole("button", { name: new RegExp("Would you like") });
+  const title = row.getByText(question, { exact: true });
+  const details = inbox.getByRole("region", { name: "Decision details", exact: true });
+  for (const width of [1440, 1100, 390]) {
+    await user.page.setViewportSize({ width, height: 900 });
+    await expect(row).toBeVisible();
+    const checkBounds = async () => {
+      await expect(title).toBeVisible();
+      expect(
+        await title.evaluate((element) => {
+          const row = element.closest("button")!;
+          const list = element.closest("ul")!;
+          const bounds = row.getBoundingClientRect();
+          const listBounds = list.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return (
+            row.scrollWidth <= row.clientWidth &&
+            bounds.right <= listBounds.right &&
+            Array.from(range.getClientRects()).every(
+              (rect) => rect.left >= bounds.left && rect.right <= bounds.right,
+            )
+          );
+        }),
+        `the whole title wraps inside its row at ${width}px`,
+      ).toBe(true);
+    };
+    await checkBounds();
+    await row.click();
+    await expect(details.getByRole("radio", { name: "Not now", exact: true })).toBeVisible();
+    if (width === 1440) {
+      await checkBounds();
+      const rowBounds = await row.boundingBox();
+      const detailBounds = await details.boundingBox();
+      expect(rowBounds!.x + rowBounds!.width).toBeLessThanOrEqual(detailBounds!.x);
+      await captureScreenshot(user.page, "needs-you-long-title", { fullPage: false });
+    } else {
+      await expect(questions).not.toBeVisible();
+    }
+    await details.getByRole("button", { name: "Back to inbox", exact: true }).click();
+  }
+  await row.click();
+  await details.getByRole("radio", { name: "Not now", exact: true }).click();
+  await details.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(
+    inbox.getByRole("heading", { name: "Nothing needs you", exact: true }),
+  ).toBeVisible();
+});
+
 test("Needs you groups cross-agent decisions, preserves selection, and resolves each without opening work", async ({
   account,
   client,
