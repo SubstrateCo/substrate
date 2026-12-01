@@ -2,14 +2,15 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { ToolGroup } from "./tool-group";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Skeleton } from "@/components/ui/skeleton";
 import { outputLabel } from "@/lib/agent-work/links";
-import type { TranscriptEntry } from "@/lib/agent-work/transcript";
+import { groupTranscriptEntries, type TranscriptEntry } from "@/lib/agent-work/transcript";
 import type { RecordLink } from "@/lib/navigation/record-links";
-import { Bot, Check, CornerDownRight, Hand, MessageSquarePlus, RotateCcw, X } from "lucide-react";
+import { Bot, CornerDownRight, Hand, MessageSquarePlus, RotateCcw, X } from "lucide-react";
 
 function TimelineText({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
@@ -19,16 +20,6 @@ function TimelineText({ icon, children }: { icon: ReactNode; children: ReactNode
     </li>
   );
 }
-
-const stepIcons: Record<Extract<TranscriptEntry, { type: "step" }>["state"], ReactNode> = {
-  current: (
-    <span aria-hidden="true" className="grid size-3.5 shrink-0 place-items-center">
-      <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
-    </span>
-  ),
-  done: <Check aria-hidden="true" className="size-3.5 shrink-0 text-success" />,
-  error: <X aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />,
-};
 
 export function TurnTimelineLoading() {
   return (
@@ -60,8 +51,8 @@ export function TurnTimeline({
       </div>
     );
   return (
-    <ol className="grid gap-3 px-5 py-4">
-      {entries.map((entry) => {
+    <ol aria-label="Turn activity" className="grid gap-4 px-5 py-4">
+      {groupTranscriptEntries(entries).map((entry) => {
         switch (entry.type) {
           case "text":
             return (
@@ -73,19 +64,12 @@ export function TurnTimeline({
                   </span>
                 }
               >
+                <div className="mb-1 text-xs font-medium text-muted-foreground">Agent</div>
                 <MessageMarkdown body={entry.text} />
               </TimelineText>
             );
-          case "step":
-            return (
-              <li
-                key={entry.key}
-                className="flex min-w-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
-              >
-                {stepIcons[entry.state]}
-                <span className="min-w-0 font-mono wrap-anywhere">{entry.text}</span>
-              </li>
-            );
+          case "tools":
+            return <ToolGroup key={entry.key} group={entry} />;
           case "request":
             return (
               <li key={entry.key} className="min-w-0 text-xs text-muted-foreground">
