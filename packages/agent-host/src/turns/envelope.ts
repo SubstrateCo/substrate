@@ -28,6 +28,9 @@ function resume(note: EnvelopeResumeNote) {
   const lines = [
     "An earlier attempt of this turn stopped before it finished. Check what already happened before you repeat any write.",
     ...note.completedTools.map((tool) => `Finished: ${tool}`),
+    ...note.unfinishedTools.map(
+      (tool) => `Not confirmed: ${tool}. Check whether it took effect before you run it again.`,
+    ),
     ...note.outputs.map((output) => `Published: ${output}`),
   ];
   return `<resume${attributes([
@@ -296,6 +299,12 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       ].join("\n"),
     };
   },
+  wake: (item) => ({
+    ...itemBase(item),
+    author: "You",
+    authorKind: "agent",
+    body: `You set this wake at ${item.createdAt}. Your note:\n${item.body ?? ""}`,
+  }),
   system: (item) => ({
     ...itemBase(item),
     author: null,

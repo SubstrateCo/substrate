@@ -164,5 +164,8 @@ export function serverToolHandlers(
     message_helper: (value) => own().messageHelper(value),
     stop_helper: (value) => own().stopHelper(value),
     finish_helper: (value) => own().finishHelper(value),
+    wake_me: (value) => own().wakeMe(value),
+    list_wakes: () => own().listWakes(),
+    cancel_wake: (value) => own().cancelWake(value),
   };
 }

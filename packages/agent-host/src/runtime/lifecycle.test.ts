@@ -108,7 +108,7 @@ test("when the worker exits after finished tools, the turn continues once as its
   const native = opens(f)[0]!;
   await f.emit(turn.turnId, { type: "session.closed", reason: "worker_exited" });
   expect(f.hostCalls("recover").map((call) => call.body)).toEqual([
-    { attempt: 1, unfinishedTool: false },
+    { attempt: 1, unfinishedTool: false, unfinishedToolReplayable: true },
   ]);
   const continued = f.turns().at(-1)!;
   expect(continued).toMatchObject({ turnId: sent.turnId, generation: 2 });
@@ -130,9 +130,37 @@ test("a worker exit during a tool call reports the unfinished tool, and the turn
     title: "write",
   });
   await f.emit(turn.turnId, { type: "session.closed", reason: "worker_exited" });
-  expect(f.hostCalls("recover").at(-1)!.body).toEqual({ attempt: 1, unfinishedTool: true });
+  expect(f.hostCalls("recover").at(-1)!.body).toEqual({
+    attempt: 1,
+    unfinishedTool: true,
+    unfinishedToolReplayable: false,
+  });
   expect(f.status(sent.turnId)).toBe("needs_attention");
   expect(f.turns()).toHaveLength(1);
+});
+
+test("a worker exit during a Substrate tool call continues, and the resume note names the call", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const turn = f.turns()[0]!;
+  await f.emit(turn.turnId, {
+    type: "item.started",
+    itemId: "i1",
+    itemType: "mcp",
+    title: "Create task",
+    hostTool: true,
+  });
+  await f.emit(turn.turnId, { type: "session.closed", reason: "worker_exited" });
+  expect(f.hostCalls("recover").at(-1)!.body).toEqual({
+    attempt: 1,
+    unfinishedTool: true,
+    unfinishedToolReplayable: true,
+  });
+  const continued = f.turns().at(-1)!;
+  expect(continued.context).toEqual({ turnId: sent.turnId, attempt: 2 });
+  expect(continued.input.text).toContain(
+    "Not confirmed: Create task. Check whether it took effect before you run it again.",
+  );
 });
 
 test("after an app restart, a turn that died with the app recovers with the local evidence", async () => {
@@ -142,7 +170,7 @@ test("after an app restart, a turn that died with the app recovers with the loca
   await f.emit(turn.turnId, { type: "turn.started" });
   await f.restart();
   expect(f.hostCalls("recover").map((call) => [call.turnId, call.body])).toEqual([
-    [sent.turnId, { attempt: 1, unfinishedTool: false }],
+    [sent.turnId, { attempt: 1, unfinishedTool: false, unfinishedToolReplayable: true }],
   ]);
   const continued = f.turns().at(-1)!;
   expect(continued).toMatchObject({ turnId: sent.turnId, context: { attempt: 2 } });

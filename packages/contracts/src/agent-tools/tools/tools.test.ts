@@ -133,8 +133,8 @@ test("message and task results from a server without file tools still parse, wit
 });
 
 test("every write with a requestId names what a replay or proposal must check", () => {
-  // Their checks are not about records: a setting, the agent's helper, a published message.
-  const special = ["update_crm_settings", "start_helper", "reply", "upload_file"];
+  // Their checks are not about records: a setting, the agent's helper or wake, a published message.
+  const special = ["update_crm_settings", "start_helper", "wake_me", "reply", "upload_file"];
   const unchecked = Object.entries(mcpTools)
     .filter(([name, tool]: [string, ToolDefinition]) => {
       const fields = z.toJSONSchema(tool.input, { io: "input" }).properties ?? {};

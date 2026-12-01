@@ -60,6 +60,8 @@ export interface NewWorkItem {
   sourceRef: InboxSourceRef;
   dedupeKey: string;
   body?: string | null;
+  /** When the item becomes claimable. Left out: now, or after the batching window. */
+  availableAt?: Date;
 }
 
 async function mergeThreadContext(
@@ -107,8 +109,8 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
     const merged = await mergeThreadContext(db, ref, now);
     if (merged) return merged;
   }
-  let availableAt = passive ? later(now, ownerMessageDebounceMs) : now;
-  let deadlineAt = passive ? later(now, ownerBatchWindowMs) : now;
+  let availableAt = passive ? later(now, ownerMessageDebounceMs) : (item.availableAt ?? now);
+  let deadlineAt = passive ? later(now, ownerBatchWindowMs) : availableAt;
   const debounced = item.source === "owner_message";
   let open: ItemRow[] = [];
   if (debounced) {

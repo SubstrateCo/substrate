@@ -2,7 +2,7 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { LocalTransaction, RunTransaction } from "../database.ts";
 import { nativeSessions, type EpochRotationReason } from "../schema/index.ts";
-import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 
 export type NativeSessionRow = typeof nativeSessions.$inferSelect;
 
@@ -35,6 +35,7 @@ async function rotate(
       policyVersion: null,
       workspace: null,
       rotation: null,
+      threadCursor: null,
       resetGeneration,
       updatedAt: now,
     })
@@ -113,6 +114,22 @@ export function nativeSessionRepository(run: RunTransaction) {
           .set({ epochTurns: row.epochTurns + 1, updatedAt: now })
           .where(scoped(organizationId, sessionId));
       }),
+    /** Moves the epoch's thread cursor forward to a message's creation time. Never back. */
+    advanceThreadCursor: (
+      organizationId: string,
+      sessionId: string,
+      createdAt: string,
+      now: number,
+    ) =>
+      run(async (tx) => {
+        const row = await requireSession(tx, organizationId, sessionId);
+        if (row.threadCursor !== null && Date.parse(createdAt) <= Date.parse(row.threadCursor))
+          return;
+        await tx
+          .update(nativeSessions)
+          .set({ threadCursor: createdAt, updatedAt: now })
+          .where(scoped(organizationId, sessionId));
+      }),
     /**
      * Asks for a new epoch. A session without a native session rotates at once. Otherwise the
      * caller submits the epoch's handoff item to the server; the rotation stays pending until
@@ -150,7 +167,8 @@ export function nativeSessionRepository(run: RunTransaction) {
         await rotate(tx, row, now, resetGeneration);
         return true;
       }),
-    outdatedPolicy: (organizationId: string, policyVersion: number) =>
+    /** Open sessions whose policy is older than `below`, and that do not rotate yet. */
+    outdatedPolicy: (organizationId: string, below: number) =>
       run((tx) =>
         tx
           .select({ sessionId: nativeSessions.sessionId, userAgentId: nativeSessions.userAgentId })
@@ -159,11 +177,30 @@ export function nativeSessionRepository(run: RunTransaction) {
             and(
               eq(nativeSessions.organizationId, organizationId),
               isNotNull(nativeSessions.policyVersion),
-              ne(nativeSessions.policyVersion, policyVersion),
+              lt(nativeSessions.policyVersion, below),
               isNull(nativeSessions.rotation),
             ),
           )
           .all(),
+      ),
+    /** The session read the rule updates up to this version. Its prefix stays as it is. */
+    readPolicyChanges: (
+      organizationId: string,
+      sessionId: string,
+      policyVersion: number,
+      now: number,
+    ) =>
+      run((tx) =>
+        tx
+          .update(nativeSessions)
+          .set({ policyVersion, updatedAt: now })
+          .where(
+            and(
+              scoped(organizationId, sessionId),
+              isNotNull(nativeSessions.policyVersion),
+              lt(nativeSessions.policyVersion, policyVersion),
+            ),
+          ),
       ),
   };
 }

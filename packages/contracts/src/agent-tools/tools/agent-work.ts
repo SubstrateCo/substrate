@@ -61,8 +61,8 @@ const routine = z.object({
 const helperStatus = z.enum(helperStatuses);
 
 /**
- * Tools that manage the agent's own routines and helpers. They change only the agent's own work,
- * so they never wait for approval. Routine changes run only in interactive turns.
+ * Tools that manage the agent's own routines, helpers and wakes. They change only the agent's own
+ * work, so they never wait for approval. Routine changes run only in interactive turns.
  */
 export const agentWorkTools = {
   start_helper: {
@@ -133,6 +133,62 @@ export const agentWorkTools = {
     ownWork: true,
     input: z.object({ report: z.string().trim().min(1).max(20000) }).strict(),
     output: z.object({ saved: z.literal(true) }),
+  },
+  wake_me: {
+    agentOnly: true,
+    title: "Wake me",
+    description:
+      'Wake yourself once at a later time, to check on something or follow up. Use it for "check back in two hours" or "look again tomorrow morning". At that time a background turn starts where this turn works, with your note. It needs no approval. Set afterMinutes or at, not both. For work that repeats, use a routine. At most 10 wakes wait at a time.',
+    readOnly: false,
+    idempotent: true,
+    ownWork: true,
+    input: z
+      .object({
+        requestId,
+        afterMinutes: z
+          .number()
+          .int()
+          .min(1)
+          .max(43_200)
+          .optional()
+          .describe("Minutes from now, 1 to 43200 (30 days). Use it for a delay."),
+        at: timestamp
+          .optional()
+          .describe(
+            "The instant to wake, as an ISO timestamp with offset. Use it for a clock time, and compute it from the turn's local_time. At least 1 minute and at most 30 days ahead.",
+          ),
+        note: z
+          .string()
+          .trim()
+          .min(1)
+          .max(2000)
+          .describe(
+            "What to check and why, with the IDs you will need. You read only this note when you wake.",
+          ),
+      })
+      .strict(),
+    output: z.object({ wakeId: id, at: timestamp, note: z.string() }),
+  },
+  list_wakes: {
+    agentOnly: true,
+    title: "List wakes",
+    description: "List the wakes you set that have not run yet, soonest first.",
+    readOnly: true,
+    input: z.object({}).strict(),
+    output: z.object({
+      items: z.array(
+        z.object({ wakeId: id, at: timestamp, note: z.string(), createdAt: timestamp }),
+      ),
+    }),
+  },
+  cancel_wake: {
+    agentOnly: true,
+    title: "Cancel wake",
+    description: "Cancel a wake that has not run yet, when its check is no longer needed.",
+    readOnly: false,
+    ownWork: true,
+    input: z.object({ wakeId: id }).strict(),
+    output: z.object({ cancelled: z.literal(true) }),
   },
   list_routines: {
     agentOnly: true,

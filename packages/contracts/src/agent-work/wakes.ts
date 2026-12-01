@@ -57,6 +57,7 @@ export const wakeDedupeKeys = {
   recovery: (turnId: string, attempt: number) => `recovery:${turnId}:${attempt}`,
   epoch: (sessionId: string, epoch: number) => `epoch:${sessionId}:${epoch}`,
   recordEvent: (entityId: string, activityId: string) => `record:${entityId}:${activityId}`,
+  selfWake: (requestId: string) => `wake:${requestId}`,
 };
 
 /**

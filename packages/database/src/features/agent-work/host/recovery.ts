@@ -17,6 +17,9 @@ import type { TurnRow } from "./held-turn";
 import { leaseUntil } from "./lease-time";
 import { and, eq, or } from "drizzle-orm";
 
+/** How often a turn whose host died continues by itself before it needs the owner. */
+export const maxAutoRecoveries = 3;
+
 export const neverStarted = (turn: TurnRow) =>
   turn.status === "assigned" && turn.startedAt === null && turn.attempt === 1;
 
@@ -84,7 +87,7 @@ export async function endLostTurn(
 export async function recoverTurn(
   db: DatabaseExecutor,
   turn: TurnRow,
-  evidence: { unfinishedTool: boolean },
+  evidence: { unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   deviceId: string,
   now: Date,
 ): Promise<RecoveryDecision> {
@@ -116,8 +119,9 @@ export async function recoverTurn(
       ),
     );
   let reason: TurnAttentionReason | null = null;
-  if (turn.recoveries > 0 || !turn.autoContinue) reason = "interrupted_again";
-  else if (evidence.unfinishedTool) reason = "unfinished_tool";
+  if (turn.recoveries >= maxAutoRecoveries || !turn.autoContinue) reason = "interrupted_again";
+  else if (evidence.unfinishedTool && !evidence.unfinishedToolReplayable)
+    reason = "unfinished_tool";
   else if (unconfirmed.length) reason = "uncertain_input";
   await setItemStatus(
     db,

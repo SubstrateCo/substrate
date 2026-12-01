@@ -99,6 +99,9 @@ export const useResendItem = (userId: string, organizationId: string) =>
 export const useDiscardItem = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "discard"));
 
+export const useCancelWake = (userId: string, organizationId: string) =>
+  useWorkAction(userId, organizationId, itemCommand(organizationId, "cancel-wake"));
+
 export const useStop = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, (turnId: string) =>
     runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),

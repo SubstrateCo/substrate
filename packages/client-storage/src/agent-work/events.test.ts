@@ -49,20 +49,22 @@ test("a tool call of the attempt without its completion is unfinished", async ()
   const { store } = fixture;
   const run = turnRun();
   await store.turnRuns.begin("org-1", run, 0);
-  const started = (itemId: string) => ({
+  const started = (itemId: string, title: string, hostTool = false) => ({
     kind: "tool_started" as const,
     itemId,
-    data: { itemType: "tool", title: "ls" },
+    data: { itemType: "tool", title, hostTool },
   });
-  await store.events.append("org-1", run, [started("a")], 0);
-  expect(await store.events.unfinishedTool("org-1", run)).toBe(true);
+  const unfinished = (attempt = run.attempt) =>
+    store.events.unfinishedTools("org-1", { ...run, attempt });
+  await store.events.append("org-1", run, [started("a", "ls"), started("b", "Reply", true)], 0);
+  expect(await unfinished()).toEqual({ titles: ["ls", "Reply"], replayable: false });
   await store.events.append(
     "org-1",
     run,
     [{ kind: "tool_completed", itemId: "a", data: { status: "completed" } }],
     1,
   );
-  expect(await store.events.unfinishedTool("org-1", run)).toBe(false);
+  expect(await unfinished()).toEqual({ titles: ["Reply"], replayable: true });
   await store.turnRuns.begin("org-1", { ...run, attempt: 2 }, 2);
-  expect(await store.events.unfinishedTool("org-1", { ...run, attempt: 2 })).toBe(false);
+  expect(await unfinished(2)).toEqual({ titles: [], replayable: true });
 });

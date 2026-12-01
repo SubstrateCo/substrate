@@ -11,7 +11,7 @@ import type { z } from "zod";
 
 type Repository = WorkspaceScope["repositories"]["agentWork"];
 type TurnCommand = "stopTurn" | "retryTurn" | "dismissTurn" | "startFresh";
-type ItemCommand = "sendNow" | "resendItem" | "discardItem";
+type ItemCommand = "sendNow" | "resendItem" | "discardItem" | "cancelWake";
 
 export function createWorkService({ publish }: { publish: CommittedPublisher }) {
   const repository = (scope: WorkspaceScope): Repository => scope.repositories.agentWork;

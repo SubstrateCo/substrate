@@ -56,7 +56,7 @@ export const getTurn = ({
   );
 
 export type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
-export type ItemCommand = "send-now" | "resend" | "discard";
+export type ItemCommand = "send-now" | "resend" | "discard" | "cancel-wake";
 
 export const runTurnCommand = ({
   data: { turnId, command, organizationId },

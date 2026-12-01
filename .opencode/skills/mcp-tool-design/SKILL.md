@@ -134,7 +134,7 @@ Some harnesses run code that calls our tools (code mode), and interface scripts 
 3. Write the handler. Errors by rule 5. When the tool takes `requestId`, declare `targets` (the records and messages its input names, with the access they need), `creates` (the record it makes) and `shows` (other records its output names). A replay and a proposal check them. Add a special case in `tool-execution.ts` only for a check that is not about a record.
 4. Test behaviour in `packages/database/src/features/mcp/*.test.ts` with the fixtures there.
 5. Add the tool's input to its app guide if agents use it often.
-6. If you changed `runtimePolicy`, bump `POLICY_VERSION` and update the hash in `policy.test.ts`.
+6. If you changed `runtimePolicy`, bump `POLICY_VERSION`, add the complete new rule to `policyChanges`, and update the hash in `policy.test.ts`. Raise `POLICY_ROTATE_BELOW` only when open sessions must not work on under the old rules.
 7. Add or extend an eval scenario, then run the evals.
 
 ## Measure with the evals

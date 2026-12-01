@@ -85,6 +85,11 @@ export const hostRecoverInput = z.strictObject({
   attempt,
   /** The host's transcript has a tool call of this attempt that never finished. */
   unfinishedTool: z.boolean(),
+  /**
+   * Every unfinished call is a single Substrate tool call. The server runs each of those in one
+   * transaction and replays a write by its request ID, so the turn can continue.
+   */
+  unfinishedToolReplayable: z.boolean().optional(),
 });
 
 /** POST /host/turns/:id/steer: claims waiting items that can join the live turn. */

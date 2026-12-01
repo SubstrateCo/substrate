@@ -163,6 +163,8 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
     itemId: z.string(),
     itemType: z.string(),
     title: z.string(),
+    /** The item is one call of a tool the host provides, not a native tool. */
+    hostTool: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("item.completed"),

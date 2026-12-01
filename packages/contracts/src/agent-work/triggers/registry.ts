@@ -18,6 +18,7 @@ export interface TriggerDefinition {
     | "helper_result"
     | "routine"
     | "record"
+    | "wake"
     | "system";
 }
 
@@ -77,7 +78,7 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     principal: "agent",
     lane: "background",
     turnMode: "unattended",
-    steerable: false,
+    steerable: true,
     canStartTurn: true,
     recheck: "none",
     envelope: "helper_result",
@@ -122,5 +123,16 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     canStartTurn: true,
     recheck: "none",
     envelope: "record",
+  },
+  /** The agent's own wake. It runs in the session that set it. */
+  self_wake: {
+    origin: "server",
+    principal: "agent",
+    lane: "background",
+    turnMode: "unattended",
+    steerable: false,
+    canStartTurn: true,
+    recheck: "none",
+    envelope: "wake",
   },
 };

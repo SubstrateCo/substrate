@@ -51,7 +51,6 @@ export interface LiveTurn {
   epoch: number;
   handoff: boolean;
   autoContinue: boolean;
-  startedAt: number;
   capabilities: AdapterCapabilities;
   items: HostItem[];
   steered: Set<string>;

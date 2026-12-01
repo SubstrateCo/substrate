@@ -39,6 +39,7 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   z.strictObject({ source: z.literal("recovery"), turnId: ref }),
   z.strictObject({ source: z.literal("epoch"), fromEpoch: z.number().int().min(0) }),
   z.strictObject({ source: z.literal("record_event"), entityId: ref, activityId: ref }),
+  z.strictObject({ source: z.literal("self_wake"), setInTurnId: ref }),
 ]) satisfies z.ZodType<InboxSourceRef>;
 
 /** A work item as the host runs it: in a claimed batch, or steered into a live turn. */

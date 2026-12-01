@@ -62,7 +62,7 @@ export interface HostApi {
   recover(
     organizationId: string,
     turnId: string,
-    input: { attempt: number; unfinishedTool: boolean },
+    input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   ): Promise<RecoveryDecision>;
   steer(
     organizationId: string,

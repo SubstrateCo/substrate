@@ -83,6 +83,16 @@ export type HostTrigger = {
   | { source: "recovery"; turn: { id: string; attempt: number } }
 );
 
+/** A wake the agent set for itself in a live turn. It runs in that turn's session at `at`. */
+type WakeTrigger = {
+  type: "wake";
+  session: ExistingSession;
+  requestId: string;
+  setInTurnId: string;
+  note: string;
+  at: Date;
+};
+
 /**
  * A change that made an actor responsible for a record, such as an assignment. The activity event
  * names the change; changedBy is who made it.
@@ -103,7 +113,8 @@ export type AdmissionTrigger =
   | RoutineTrigger
   | HelperTrigger
   | HostTrigger
-  | RecordTrigger;
+  | RecordTrigger
+  | WakeTrigger;
 
 export type AdmissionAgent = {
   actorId: string;
@@ -135,6 +146,7 @@ export type AdmissionInput =
   | { type: "routine"; trigger: RoutineTrigger }
   | { type: "helper"; trigger: HelperTrigger }
   | { type: "host"; trigger: HostTrigger; facts: { homeDeviceId: string | null } }
+  | { type: "wake"; trigger: WakeTrigger }
   | {
       type: "record";
       trigger: RecordTrigger;
@@ -160,6 +172,8 @@ export type AdmissionDecision =
       session: EnsureSessionInput;
       dedupeKey: string;
       body: string | null;
+      /** When the item becomes claimable. Left out: now. */
+      availableAt?: Date;
     };
 
 function messageKind(trigger: MessageTrigger, facts: MessageFacts) {
@@ -350,6 +364,20 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
         body: trigger.body,
       };
     }
+    case "wake": {
+      const { trigger } = input;
+      const session = existingSession(trigger.session);
+      if (!session || session.kind === "helper") return { type: "deny", reason: "invalid_session" };
+      return {
+        type: "admit",
+        source: "self_wake",
+        sourceRef: { source: "self_wake", setInTurnId: trigger.setInTurnId },
+        session,
+        dedupeKey: wakeDedupeKeys.selfWake(trigger.requestId),
+        body: trigger.note,
+        availableAt: trigger.at,
+      };
+    }
     case "host": {
       const { trigger, facts } = input;
       if (trigger.deviceId !== null && facts.homeDeviceId !== trigger.deviceId)
@@ -411,6 +439,8 @@ async function inputsFor(
       return [{ agent: trigger.agent, input: { type: "routine", trigger } }];
     case "helper":
       return [{ agent: agentOf(trigger.session), input: { type: "helper", trigger } }];
+    case "wake":
+      return [{ agent: agentOf(trigger.session), input: { type: "wake", trigger } }];
     case "record":
       return (await recordInputs(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),
@@ -467,6 +497,7 @@ export async function admit(
           sourceRef: decision.sourceRef,
           dedupeKey: decision.dedupeKey,
           body: decision.body,
+          availableAt: decision.availableAt,
         },
         now,
       );

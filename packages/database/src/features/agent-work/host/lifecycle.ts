@@ -241,7 +241,7 @@ export async function recoverHeldTurn(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
-  input: { attempt: number; unfinishedTool: boolean },
+  input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   now = new Date(),
 ) {
   const turn = await requireHeldTurn(db, identity, turnId, input.attempt);

@@ -1,4 +1,5 @@
 import {
+  callsHostTool,
   toolCallLabel,
   toolInput,
   toolLabel,
@@ -23,6 +24,17 @@ test("host tools use their titles under any harness prefix", () => {
   expect(label("list_tasks")).toBe("List tasks");
   expect(label("mcp__substrate__list_projects")).toBe("List projects");
   expect(label("substrate_create_task")).toBe("Create task");
+});
+
+test("only a name that carries the host's server is a host tool call", () => {
+  const call = (name: string): ToolCall => ({ name, input: {} });
+  expect(callsHostTool(call("mcp__substrate__create_task"), host)).toBe(true);
+  expect(callsHostTool({ title: "substrate_create_task", input: {} }, host)).toBe(true);
+  // A native tool can share a bare name, and code can call other tools too.
+  expect(callsHostTool(call("list_tasks"), host)).toBe(false);
+  expect(callsHostTool(call("execute"), host)).toBe(false);
+  expect(callsHostTool(call("mcp__files__create_task"), host)).toBe(false);
+  expect(callsHostTool(call("mcp__substrate__create_task"))).toBe(false);
 });
 
 test("without host tools, the same names read as any other server's tools", () => {

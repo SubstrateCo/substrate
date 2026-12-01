@@ -1,12 +1,13 @@
 import type {
   AdapterCapabilities,
+  HarnessEventBody,
   TurnInput,
   TurnResult,
   Usage,
 } from "@substrate/contracts/harness-runtime";
 
 import { PendingRequests } from "../adapters/requests.ts";
-import { toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.ts";
+import { callsHostTool, toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.ts";
 import type { AdapterContext, NativeAdapter, TurnOptions } from "../adapters/types.ts";
 import { HarnessError, unsupported } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
@@ -95,16 +96,12 @@ function acpMcpServers(
   return servers;
 }
 
-function toolTitle(
-  update: Extract<AcpUpdate, { type: "tool" }>,
-  servers: readonly string[],
-  host: AdapterContext["hostTools"],
-) {
+function toolCall(update: Extract<AcpUpdate, { type: "tool" }>) {
   const call: ToolCall = { input: toolInput.parse(update.rawInput) };
   if (update.name) call.name = update.name;
   if (update.title) call.title = update.title;
   if (update.kind) call.kind = update.kind;
-  return toolCallLabel(call, servers, host);
+  return call;
 }
 
 class AcpSession {
@@ -176,19 +173,19 @@ class AcpSession {
         this.flush();
         if (!this.started.has(update.toolCallId)) {
           this.started.add(update.toolCallId);
-          this.context.emit(
-            {
-              type: "item.started",
-              itemId: update.toolCallId,
-              itemType: update.kind ?? "tool",
-              title: toolTitle(
-                update,
-                (this.context.mcpServers ?? []).map((server) => server.name),
-                this.context.hostTools,
-              ),
-            },
-            this.scope(),
-          );
+          const call = toolCall(update);
+          const started: Extract<HarnessEventBody, { type: "item.started" }> = {
+            type: "item.started",
+            itemId: update.toolCallId,
+            itemType: update.kind ?? "tool",
+            title: toolCallLabel(
+              call,
+              (this.context.mcpServers ?? []).map((server) => server.name),
+              this.context.hostTools,
+            ),
+          };
+          if (callsHostTool(call, this.context.hostTools)) started.hostTool = true;
+          this.context.emit(started, this.scope());
         }
         if (
           (update.status === "completed" || update.status === "failed") &&

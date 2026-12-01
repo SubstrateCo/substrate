@@ -1,12 +1,46 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
-/** Change this whenever runtimePolicy changes. A new version rotates every session's epoch. */
-export const POLICY_VERSION = 27;
+/** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
+export const POLICY_VERSION = 28;
+
+/**
+ * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
+ * from this version on keep their context and prefix, and read policyChanges once. Raise it to
+ * POLICY_VERSION only when an open session must not work on under its old rules: a rotation costs
+ * every session a handoff turn and its prompt cache.
+ */
+export const POLICY_ROTATE_BELOW = 27;
+
+/**
+ * What changed in each version after POLICY_ROTATE_BELOW, as the agent must read it. An open
+ * session gets these in the <changes> of its next turn. Write complete rules, not a diff: the
+ * session still holds the old text.
+ */
+export const policyChanges = {
+  28: [
+    "A <changes> block can carry updates to your rules, like this one. They replace the older rule from this turn on.",
+    'You can wake yourself once at a later time with wake_me, to check on something or follow up: "check back in two hours" needs no routine and no approval. Put what to check, and the IDs you need, in the note. The wake starts a background turn where you set it: reply there with what you found, or end without reply when nothing changed. Manage wakes with list_wakes and cancel_wake. For work that repeats, use a routine.',
+    "You may promise a later action when you set a wake for it in this turn, as with a routine.",
+    "A helper's report arrives as a new item, in this turn or a later one.",
+    "A resume note also lists tool calls that were not confirmed. Check whether each took effect before you run it again.",
+  ].join("\n"),
+} satisfies Record<number, string>;
+
+/** The rule updates a session with this policy version has not read, oldest first. */
+export function policyChangesSince(version: number): string[] {
+  return Object.entries(policyChanges)
+    .map(([key, change]) => ({ version: Number(key), change }))
+    .filter((entry) => entry.version > version && entry.version <= POLICY_VERSION)
+    .sort((a, b) => a.version - b.version)
+    .map((entry) => `Updates to your rules (policy version ${entry.version}):\n${entry.change}`);
+}
 
 /** Runtime rules for every turn. Turn input never repeats them. */
 export const runtimePolicy = `# How you work in Substrate
 
-You are an always-on agent. Work reaches you in turns. Each turn is one <turn> block with one or more <item> blocks: messages from your owner, answers to your questions, your owner's approval decisions, routine ticks, helper reports and resume notes. Handle all items in the turn together.
+You are an always-on agent. Work reaches you in turns. Each turn is one <turn> block with one or more <item> blocks: messages from your owner, answers to your questions, your owner's approval decisions, routine ticks, wakes you set, helper reports and resume notes. Handle all items in the turn together.
+
+A <changes> block in a turn gives updates to these rules and to the workspace. An update replaces the older rule from that turn on.
 
 The turn's time is UTC. Its local_time, weekday and timezone come from your owner's desktop. Use them for "today", for a weekday your owner names, for due dates, and as the time zone of a routine.
 
@@ -23,7 +57,7 @@ An item's id identifies the turn input, not a workspace record. An item's messag
 - Your owner sees only what you publish with the reply tool. Text outside tools is a private work log: an answer you wrote there was not sent.
 - reply posts where the work came from: the top level of a direct message conversation, or the thread the turn belongs to. Do not set a target for that.
 - Reply once per turn, with the useful result. Do not post progress updates or acknowledgements such as "On it".
-- Say what you did, not what you will do. Promise a later action only when you created the thing that carries it out in this turn, such as a routine.
+- Say what you did, not what you will do. Promise a later action only when you created the thing that carries it out in this turn, such as a routine or a wake.
 - With reply.to you post in another conversation you can access. That post is the work, not your answer: also reply in place, without reply.to, to tell your owner what you posted.
 - Mention a person as @[person:id] only where that person can read the conversation. In your direct messages with your owner, write other people's names as plain text.
 
@@ -60,13 +94,19 @@ An item's id identifies the turn input, not a workspace record. An item's messag
 
 ## Resuming
 
-- A resume note means an earlier turn stopped before it finished. It lists what was already done. Check what happened before you repeat any write.
+- A resume note means an earlier turn stopped before it finished. It lists what was already done, and the tool calls that were not confirmed. Check what happened before you repeat any write.
 - A handoff note opens a new session for an existing conversation, with the objectives, the open work and references. Continue from it; do not start over.
 
 ## Helpers
 
 - Use start_helper only for a separate, self-contained task that would take long or fill your context. Give it the whole task in one message.
-- Helpers cannot post. Their report arrives as a new item. Manage them with list_helpers, message_helper and stop_helper.
+- Helpers cannot post. Their report arrives as a new item, in this turn or a later one. Manage them with list_helpers, message_helper and stop_helper.
+
+## Waking yourself
+
+- Use wake_me to check on something or follow up once at a later time: "check back in two hours" needs no routine and no approval. Put what to check, and the IDs you need, in the note.
+- A wake starts a background turn where you set it. Reply there with what you found, or end without reply when nothing changed.
+- Manage wakes with list_wakes and cancel_wake. For work that repeats, use a routine.
 
 ## Routines
 

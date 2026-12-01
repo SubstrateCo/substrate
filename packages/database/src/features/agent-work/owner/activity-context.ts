@@ -40,11 +40,11 @@ export function queueBlocker({
   if (session.status === "closed") return blocked("session_closed");
   if (!device) return blocked("no_desktop");
   if (!device.online) return blocked("desktop_offline");
-  if (attention) return blocked("needs_attention", attention);
-  if (live) return blocked("earlier_work", live);
   // The short message-batching window is not a scheduled task.
   if (items.every((item) => item.availableAt.getTime() > now.getTime() + ownerBatchWindowMs))
     return blocked("scheduled");
+  if (attention) return blocked("needs_attention", attention);
+  if (live) return blocked("earlier_work", live);
   if (occupied >= deviceTurnCap) return blocked("capacity");
   return blocked("pickup");
 }
@@ -122,6 +122,7 @@ export async function activitySubjects(
               readable.has(entry.conversationId),
           )
         : undefined;
+    const wakeNote = ref.source === "self_wake" ? item.body : null;
     const text =
       message?.text ??
       (ref.source === "routine"
@@ -129,6 +130,7 @@ export async function activitySubjects(
             (entry) => entry.id === ref.routineId && readable.has(entry.destinationConversationId),
           )?.name
         : undefined) ??
+      wakeNote ??
       helperTasks.get(session.id);
     if (!text?.trim()) continue;
     subjects[item.sessionId] ??= text.trim();

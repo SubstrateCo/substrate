@@ -115,12 +115,15 @@ function placeOf(kind: AgentSessionKind, id: string) {
   return null;
 }
 
-function attentionReason(turn: ServerTurn, unfinishedTool: boolean) {
+function attentionReason(
+  turn: ServerTurn,
+  evidence: { unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
+) {
   const unconfirmed = turn.items.some(
     (entry) => (entry.steered && entry.status === "submitted") || entry.status === "uncertain",
   );
-  if (turn.turn.recoveries > 0 || !turn.turn.autoContinue) return "interrupted_again";
-  if (unfinishedTool) return "unfinished_tool";
+  if (turn.turn.recoveries >= 3 || !turn.turn.autoContinue) return "interrupted_again";
+  if (evidence.unfinishedTool && !evidence.unfinishedToolReplayable) return "unfinished_tool";
   if (unconfirmed) return "uncertain_input";
   return null;
 }
@@ -382,7 +385,7 @@ function fakeControlPlane(clock: () => number) {
         end(turn, { attempt: input.attempt, status: action });
         return { action };
       }
-      const reason = attentionReason(turn, input.unfinishedTool);
+      const reason = attentionReason(turn, input);
       if (reason) {
         turn.turn.status = "needs_attention";
         turn.leased = false;
@@ -424,7 +427,9 @@ function fakeControlPlane(clock: () => number) {
       }
       return {
         items: steered,
-        waiting: folder.some((entry) => !steered.some((other) => other.id === entry.id)),
+        waiting: folder.some(
+          (entry) => entry.lane === "owner" && !steered.some((other) => other.id === entry.id),
+        ),
       };
     },
     async steerResult(_organization, itemId, input) {
@@ -590,7 +595,21 @@ export async function runtimeFixture(
         inaccessible: ids.filter((id) => !messages.has(id)),
       };
     },
-    threadMessages: async () => [],
+    threadMessages: async (_organization, _conversation, threadId) =>
+      [...messages.values()].flatMap((message) =>
+        message.threadId === threadId
+          ? [
+              {
+                id: message.id,
+                body: message.body,
+                createdAt: message.createdAt,
+                authorType:
+                  message.author.kind === "agent" ? ("agent" as const) : ("human" as const),
+                originTurnId: null,
+              },
+            ]
+          : [],
+      ),
     async openRequest(body) {
       requestPosts.push({ method: "openRequest", body });
       if (outage.openRequest) throw new TypeError("fetch failed");
@@ -878,6 +897,21 @@ export async function runtimeFixture(
     advance,
     ownerItem,
     revokeMessage: (id: string) => messages.delete(id),
+    /** A teammate's reply in a thread, which wakes no agent. */
+    threadReply(input: { conversationId: string; threadId: string; body: string }) {
+      const id = crypto.randomUUID();
+      messages.set(id, {
+        id,
+        conversationId: input.conversationId,
+        threadId: input.threadId,
+        conversationName: "Owner",
+        conversationKind: "channel",
+        author: { actorId: "member-actor", name: "Dana", kind: "member" },
+        body: input.body,
+        createdAt: iso(now),
+      });
+      return id;
+    },
     answer(delivery: AgentRequestDelivery) {
       answers.push(delivery);
     },

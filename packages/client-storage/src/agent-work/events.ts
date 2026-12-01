@@ -102,10 +102,14 @@ export function eventRepository(run: RunTransaction) {
           (row) => eventView(row) as Extract<TurnEventView, { kind: K }>,
         ),
       ),
-    unfinishedTool: (organizationId: string, turn: { turnId: string; attempt: number }) =>
+    /**
+     * The tool calls of the attempt that never finished, by title. replayable: each one is a
+     * single Substrate tool call, so running it again cannot leave a partial change.
+     */
+    unfinishedTools: (organizationId: string, turn: { turnId: string; attempt: number }) =>
       run(async (tx) => {
         const rows = await tx
-          .select({ kind: turnEvents.kind, itemId: turnEvents.itemId })
+          .select({ kind: turnEvents.kind, itemId: turnEvents.itemId, data: turnEvents.data })
           .from(turnEvents)
           .where(
             and(
@@ -116,11 +120,18 @@ export function eventRepository(run: RunTransaction) {
           )
           .orderBy(asc(turnEvents.seq))
           .all();
-        const started = new Set(
-          rows.filter((row) => row.kind === "tool_started").map((row) => row.itemId),
-        );
-        for (const row of rows) if (row.kind === "tool_completed") started.delete(row.itemId);
-        return started.size > 0;
+        const started = new Map<string | null, TurnEventData["tool_started"]>();
+        for (const row of rows) {
+          if (row.kind === "tool_started")
+            // SAFETY: append pairs each kind with its data shape.
+            started.set(row.itemId, row.data as TurnEventData["tool_started"]);
+          else started.delete(row.itemId);
+        }
+        const open = [...started.values()];
+        return {
+          titles: open.map((tool) => tool.title),
+          replayable: open.every((tool) => tool.hostTool === true),
+        };
       }),
   };
 }

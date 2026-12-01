@@ -61,8 +61,12 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
       retryTurnLater(tx, scope, turnId, input),
     ),
     recover: write(
-      (tx, scope, turnId: string, input: { attempt: number; unfinishedTool: boolean }) =>
-        recoverHeldTurn(tx, scope, turnId, input),
+      (
+        tx,
+        scope,
+        turnId: string,
+        input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
+      ) => recoverHeldTurn(tx, scope, turnId, input),
     ),
     steer: write((tx, scope, turnId: string, input: SteerInput) =>
       steerTurn(tx, scope, turnId, input),

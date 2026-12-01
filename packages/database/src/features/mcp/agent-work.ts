@@ -13,6 +13,7 @@ import {
   startHelper,
   stopHelper,
 } from "../agent-work/helpers";
+import type { ItemRow } from "../agent-work/items";
 import {
   createRoutine,
   deleteRoutine,
@@ -23,10 +24,18 @@ import {
   type RoutineRow,
 } from "../agent-work/routines/routines";
 import { agentSessions } from "../agent-work/sessions.schema";
+import { cancelWake, pendingWakes, setWake } from "../agent-work/wakes";
+import { agentWorkItems } from "../agent-work/work-items.schema";
 import type { ServerTurn } from "./turn";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+const wakeResult = (item: ItemRow) => ({
+  wakeId: item.id,
+  at: item.availableAt.toISOString(),
+  note: item.body ?? "",
+});
 
 function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
   return {
@@ -111,6 +120,36 @@ export function mcpAgentWorkTools(
     async stopHelper(input: McpInput<"stop_helper">) {
       const helper = await stopHelper(db, await requireHelper(db, turn.sessionId, input.helperId));
       return { helperId: helper.id, status: helper.status };
+    },
+    async wakeMe(input: McpInput<"wake_me">) {
+      if ((input.at === undefined) === (input.afterMinutes === undefined))
+        throw new ValidationError(
+          "Set exactly one of afterMinutes and at: afterMinutes for a delay, at for a clock time.",
+        );
+      const now = new Date();
+      const at = input.at
+        ? new Date(input.at)
+        : new Date(now.getTime() + input.afterMinutes! * 60_000);
+      return wakeResult(await setWake(db, await session(), turn.turnId, { ...input, at }, now));
+    },
+    async listWakes() {
+      return {
+        items: (await pendingWakes(db, turn.userAgentId)).map((item) => ({
+          ...wakeResult(item),
+          createdAt: item.createdAt.toISOString(),
+        })),
+      };
+    },
+    async cancelWake(input: McpInput<"cancel_wake">) {
+      const cancelled = await cancelWake(
+        db,
+        and(eq(agentWorkItems.id, input.wakeId), eq(agentWorkItems.userAgentId, turn.userAgentId)),
+      );
+      if (!cancelled)
+        throw new ValidationError(
+          "No waiting wake has this ID. It ran or was cancelled. list_wakes shows the waiting ones.",
+        );
+      return { cancelled: true as const };
     },
     async finishHelper(input: McpInput<"finish_helper">) {
       const helper =

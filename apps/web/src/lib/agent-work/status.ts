@@ -113,7 +113,7 @@ const attentionReasons = {
     "The work stopped while a tool was still running, so it may have finished only part of a change.",
   uncertain_input: (agentName) => uncertainItemLabel(agentName),
   resume_failed: (agentName) => `${agentName} couldn’t pick up its previous session.`,
-  interrupted_again: () => "The work was interrupted twice.",
+  interrupted_again: () => "The work was interrupted again.",
   failed: () => "The work failed.",
 } satisfies Record<TurnAttentionReason, (agentName: string) => string>;
 export const attentionFallback = "The work stopped and needs you to decide what happens next.";

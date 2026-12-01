@@ -12,6 +12,7 @@ import { NeedsAttention } from "../needs-attention";
 import { RequestCard } from "../requests/request-card";
 import { useStopTurn } from "../use-stop-turn";
 import { WorkStatusTag } from "../work-status-tag";
+import { ScheduledWake } from "./scheduled-wake";
 import { WorkSources } from "./work-sources";
 import { RecordSection } from "@/components/layout/record-section";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
@@ -171,6 +172,11 @@ export function WorkDetail({
                   <ArrowRight aria-hidden="true" />
                 </Button>
               )}
+              {queue.items
+                .filter((item) => item.source === "self_wake" && item.status === "pending")
+                .map((item) => (
+                  <ScheduledWake key={item.id} item={item} />
+                ))}
               {queue.items
                 .filter((item) => item.held || item.status === "uncertain")
                 .map((item) => (

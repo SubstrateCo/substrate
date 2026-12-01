@@ -9,6 +9,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { queryNeedsYou } from "./needs-you";
 import {
+  cancelWakeItem,
   discardItem,
   dismissTurn,
   newTopic,
@@ -96,6 +97,10 @@ export function createAgentWorkReadRepository(
     },
     async discardItem(itemId: string): Promise<AgentItemCommandResult> {
       await discardItem(db, identity, itemId);
+      return itemResult(itemId, null);
+    },
+    async cancelWake(itemId: string): Promise<AgentItemCommandResult> {
+      await cancelWakeItem(db, identity, itemId);
       return itemResult(itemId, null);
     },
     async newTopic(conversationId: string) {

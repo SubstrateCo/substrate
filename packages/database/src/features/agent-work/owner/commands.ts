@@ -29,6 +29,7 @@ import { agentSessions } from "../sessions.schema";
 import { visibleAmong } from "../status";
 import { stopTurns } from "../stop";
 import { agentTurns } from "../turns.schema";
+import { cancelWake } from "../wakes";
 import { agentWorkItems } from "../work-items.schema";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -297,6 +298,18 @@ export async function discardItem(
   });
   if (!discarded.length) throw new ConflictError("This item is not uncertain.");
   if (item.turnId) await settleUncertainTurn(db, item.turnId, now);
+  changed(db, identity);
+}
+
+/** The owner cancels a wake their agent set for itself, before it runs. */
+export async function cancelWakeItem(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  itemId: string,
+) {
+  const item = await ownedItem(db, identity, itemId);
+  if (!(await cancelWake(db, eq(agentWorkItems.id, item.id))))
+    throw new ConflictError("This wake no longer waits.");
   changed(db, identity);
 }
 

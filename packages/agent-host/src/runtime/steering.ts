@@ -10,7 +10,6 @@ import { errorCode, type TurnExecutor } from "./turn-executor.ts";
 
 const undeliveredSteerCodes = harnessCodesWithClassification("undelivered");
 
-const softBudgetMs = 10 * 60_000;
 const wrapUpNote = "Your owner is waiting. Wrap up and hand off.";
 
 export function createSteering(context: RuntimeContext, executor: TurnExecutor) {
@@ -36,14 +35,28 @@ export function createSteering(context: RuntimeContext, executor: TurnExecutor) 
     } catch (error) {
       const code = errorCode(error);
       context.log("Could not add a message to the live turn.");
-      return reportSteer(
+      await reportSteer(
         state,
         itemId,
         code !== undefined && undeliveredSteerCodes.has(code) ? "undelivered" : "uncertain",
       );
+      return false;
     }
     await executor.append(state, [{ kind: "input_submitted", data: { inputId: itemId } }]);
     await reportSteer(state, itemId, "delivered");
+    return true;
+  }
+
+  /** The thread messages a steered item added, so that the next turn does not add them again. */
+  async function sawThreadMessages(state: LiveTurn, messages: AgentSourceMessage[]) {
+    if (state.session.kind !== "thread") return;
+    for (const message of messages)
+      await context.store.nativeSessions.advanceThreadCursor(
+        org,
+        state.sessionId,
+        message.createdAt,
+        context.now(),
+      );
   }
 
   async function deliver(state: LiveTurn, items: HostItem[]) {
@@ -77,13 +90,19 @@ export function createSteering(context: RuntimeContext, executor: TurnExecutor) 
         items: rendered,
         resume: null,
       });
-      await steerInput(state, item.id, text);
+      if (await steerInput(state, item.id, text))
+        await sawThreadMessages(
+          state,
+          rendered.flatMap((entry) => {
+            const message = entry.messageId ? messages.get(entry.messageId) : undefined;
+            return message ? [message] : [];
+          }),
+        );
     }
   }
 
   async function wrapUp(state: LiveTurn) {
     if (state.kind !== "unattended" || state.wrappedUp || !state.capabilities.steer) return;
-    if (context.now() - state.startedAt < softBudgetMs) return;
     state.wrappedUp = true;
     await context.harness
       .execute({

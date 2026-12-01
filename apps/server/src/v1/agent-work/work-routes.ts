@@ -70,6 +70,9 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     .post(...command("/items/:id/discard"), async (c) =>
       respond(c, await work.itemCommand(c.var.scope, "discardItem", c.req.valid("param").id)),
     )
+    .post(...command("/items/:id/cancel-wake"), async (c) =>
+      respond(c, await work.itemCommand(c.var.scope, "cancelWake", c.req.valid("param").id)),
+    )
     .post(...command("/conversations/:id/new-topic"), async (c) =>
       respond(c, await work.newTopic(c.var.scope, c.req.valid("param").id)),
     )
