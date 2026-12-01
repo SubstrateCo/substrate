@@ -69,5 +69,6 @@ export interface LiveTurn {
   outputs: TurnOutput[];
   wroteText: boolean;
   nudged: boolean;
+  reflection: { through: string; committed: boolean } | null;
   chain: Promise<void>;
 }

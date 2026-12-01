@@ -404,8 +404,8 @@ export function createTurnExecutor(
         }),
       )
     ).flat();
-    if (session.kind === "memory")
-      for (const item of items) item.body = await reflectInput(context, hostTurn);
+    const reflection = session.kind === "memory" ? await reflectInput(context, hostTurn) : null;
+    if (reflection) for (const item of items) item.body = reflection.text;
     let threadSeenAt: string | null = null;
     if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
       const { conversationId, threadId } = session.origin;
@@ -442,7 +442,7 @@ export function createTurnExecutor(
         ),
       ]);
     }
-    return { sources, messages, inaccessible, remaining, items, threadSeenAt };
+    return { sources, messages, inaccessible, remaining, items, threadSeenAt, reflection };
   }
 
   async function start(hostTurn: HostTurn) {
@@ -633,6 +633,9 @@ export function createTurnExecutor(
       outputs: [],
       wroteText: false,
       nudged: false,
+      reflection: loaded.reflection
+        ? { through: loaded.reflection.through, committed: false }
+        : null,
       chain: Promise.resolve(),
     };
     live.set(turn.id, state);
@@ -685,6 +688,8 @@ export function createTurnExecutor(
   }
 
   function finishedStatus(state: LiveTurn, result: TurnResult): HostFinish["status"] {
+    if (result.status === "completed" && state.reflection && !state.reflection.committed)
+      return "failed";
     if (result.status === "completed") return "completed";
     if (result.status === "failed" && !state.stopping)
       return state.handoff || state.session.kind === "memory" ? "failed" : "needs_attention";
@@ -716,7 +721,10 @@ export function createTurnExecutor(
       attempt: state.attempt,
       status,
       outcome: status === "needs_attention" ? null : turnOutcome(state.outputs),
-      error: result.error ?? null,
+      error:
+        result.status === "completed" && state.reflection && !state.reflection.committed
+          ? "Memory review ended without a successful update_memory call."
+          : (result.error ?? null),
       attentionReason: status === "needs_attention" ? "failed" : null,
       interruption: state.stopping,
       consumedItemIds: [...new Set([...(result.consumedInputIds ?? []), ...state.consumed])],
@@ -736,12 +744,11 @@ export function createTurnExecutor(
         },
       ]).catch(() => {});
       if (state.session.kind === "memory") {
-        const ref = state.items.find((item) => item.sourceRef.source === "reflect")?.sourceRef;
-        if (status === "completed" && ref?.source === "reflect" && !state.released)
+        if (status === "completed" && state.reflection?.committed && !state.released)
           await context.store.memoryReflections.completed(
             org,
             state.userAgentId,
-            ref.through,
+            state.reflection.through,
             context.now(),
           );
         await context.store.nativeSessions.rotate(org, state.sessionId, context.now());

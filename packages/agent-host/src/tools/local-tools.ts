@@ -85,6 +85,7 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
       }
       const input = mcpTools.update_memory.input.parse(request.input);
       const result = await apply(input.operations);
+      if (live.reflection) live.reflection.committed = true;
       return { applied: result.applied };
     }
     if (!main) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");
