@@ -1,8 +1,9 @@
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { member, messagingConversations } from "../../../schema";
+import { member, messagingConversations, userAgents } from "../../../schema";
 import { ownedAgent } from "../../../testing/agents";
 import { setupDatabase } from "../../../testing/database";
 import { rejection } from "../../../testing/rejection";
+import { createAgentRepository } from "../../agents/repository";
 import { createMessagingService } from "../service";
 import { directMessageKey } from "./direct-messages";
 import { expect, test } from "bun:test";
@@ -91,11 +92,41 @@ test("agent DMs deny all membership and sharing changes", async () => {
     () => alice.joinConversation(dm.id),
     () => alice.leaveConversation(dm.id, "bob"),
     () => alice.transferOwnership(dm.id, "bob"),
-    () => alice.deleteConversation(dm.id),
   ]) {
     expect(await rejection(action())).toBeInstanceOf(AccessDeniedError);
   }
   expect((await alice.listConversations())[0]!.members).toHaveLength(2);
+});
+
+test("the owner can delete an agent DM without deleting the agent and start a new one", async () => {
+  const agent = await ownedAgent(f);
+  const alice = f.messaging("alice");
+  const input = { kind: "agent_dm" as const, agentIds: [agent.agentId] };
+  const dm = await alice.createConversation(input);
+  expect((await alice.listConversations())[0]).toMatchObject({
+    canManage: false,
+    canDelete: true,
+    canShare: false,
+  });
+  expect(await alice.deleteConversation(dm.id)).toEqual({ deleted: true });
+  expect(await alice.listConversations()).toEqual([]);
+  expect((await createAgentRepository(f.db, "alice").list()).agents.map(({ id }) => id)).toContain(
+    agent.agentId,
+  );
+  expect((await alice.createConversation(input)).id).not.toBe(dm.id);
+});
+
+test("the owner can delete a DM left behind by a previously deleted agent", async () => {
+  const agent = await ownedAgent(f);
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
+  await f.db
+    .update(userAgents)
+    .set({ deletedAt: new Date(), enabled: false })
+    .where(eq(userAgents.id, agent.agentId));
+  expect((await alice.listConversations())[0]).toMatchObject({ id: dm.id, canDelete: true });
+  expect(await alice.deleteConversation(dm.id)).toEqual({ deleted: true });
+  expect(await alice.listConversations()).toEqual([]);
 });
 
 test("only the owner and the paired agent can read or post, not admins or sibling agents", async () => {

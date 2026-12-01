@@ -58,6 +58,11 @@ export const canCleanUp = (conversation: ConversationFacts, viewer: Viewer) =>
   !isDirectConversation(conversation.kind) &&
   (owns(conversation, viewer) || (viewer.admin && hosts(conversation, viewer)));
 
+/** DMs can be deleted by their owner, but are never part of organization cleanup. */
+export const canDelete = (conversation: ConversationFacts, viewer: Viewer) =>
+  (conversation.kind !== "discussion" && owns(conversation, viewer)) ||
+  canCleanUp(conversation, viewer);
+
 /**
  * Host side: the resource owner shares; channel sharing also needs organization approval.
  * Partner side, with an active connection: an admin for channels and groups, or a DM the

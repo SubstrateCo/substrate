@@ -2,6 +2,7 @@ import { messagingLimits, type ConversationKind } from "@substrate/contracts/mes
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import {
+  canDelete,
   canManage,
   canRenameChannel,
   canShare,
@@ -31,6 +32,17 @@ const viewer = (overrides: Partial<Viewer> = {}): Viewer => ({
   ...overrides,
 });
 const connected = { connected: true, visible: true };
+
+test("DM deletion belongs to the host owner, not other participants, admins, partners or agents", () => {
+  for (const kind of ["dm", "agent_dm"] as const) {
+    expect(canDelete(conversation(kind), viewer())).toBe(true);
+    expect(canDelete(conversation(kind), viewer({ userId: "other" }))).toBe(false);
+    expect(canDelete(conversation(kind), viewer({ userId: "other", admin: true }))).toBe(false);
+    expect(canDelete(conversation(kind), viewer({ agent: true }))).toBe(false);
+    expect(canDelete(conversation(kind), viewer({ organizationId: "partner" }))).toBe(false);
+  }
+  expect(canDelete(conversation("discussion"), viewer())).toBe(false);
+});
 
 describe("canShare", () => {
   test("only host resource owners share; channels also require admin authority", () => {

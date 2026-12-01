@@ -55,13 +55,10 @@ export function ConversationActions({
   });
   const name = conversationTextLabel(conversation);
   const candidates = humanMembers(ownerCandidates(conversation));
-  const { leaveLabel, deleteLabel } =
-    conversation.kind === "channel"
-      ? { leaveLabel: "Leave channel", deleteLabel: "Delete channel" }
-      : { leaveLabel: "Leave group", deleteLabel: "Delete group" };
-  const ownershipActions = conversation.canManage
-    ? { onTransfer: () => open("transfer"), onDelete: () => open("delete") }
-    : undefined;
+  const leaveLabel = conversation.kind === "channel" ? "Leave channel" : "Leave group";
+  let deleteLabel = "Delete conversation";
+  if (conversation.kind === "channel") deleteLabel = "Delete channel";
+  else if (conversation.kind === "group") deleteLabel = "Delete group";
 
   const [wantedFor, setWantedFor] = useState<string>();
   const notifications = useConversationNotifications(conversation, wantedFor === conversation.id);
@@ -75,7 +72,8 @@ export function ConversationActions({
         onIntent={() => setWantedFor(conversation.id)}
         onSharing={conversation.canShare ? () => open("sharing") : undefined}
         onLeave={canLeave(conversation) ? () => open("leave") : undefined}
-        {...ownershipActions}
+        onTransfer={conversation.canManage ? () => open("transfer") : undefined}
+        onDelete={conversation.canDelete ? () => open("delete") : undefined}
       />
       {dialog === "sharing" && (
         <SharingManager

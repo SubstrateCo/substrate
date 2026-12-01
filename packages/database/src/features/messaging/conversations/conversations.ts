@@ -23,7 +23,7 @@ import {
 } from "../access";
 import {
   canManage,
-  canCleanUp,
+  canDelete,
   canShare,
   leaveBlocked,
   leavePlan,
@@ -131,7 +131,7 @@ export function conversationOperations(
       );
     if (
       !conversation ||
-      !(cleanup ? canCleanUp(conversation, viewer) : canManage(conversation, viewer))
+      !(cleanup ? canDelete(conversation, viewer) : canManage(conversation, viewer))
     )
       throw new AccessDeniedError();
     return conversation;
@@ -254,6 +254,7 @@ export function conversationOperations(
             joined: members.some((participant) => participant.userId === scope.userId),
             canShare: canShare(row, viewer, { connected: true, visible: true }),
             canManage: canManage(row, viewer),
+            canDelete: canDelete(row, viewer),
           };
         });
       });

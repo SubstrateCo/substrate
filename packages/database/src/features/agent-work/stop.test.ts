@@ -11,9 +11,16 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-async function claimedTurn() {
+async function claimedTurn(shared = false) {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const destination = shared
+    ? await x.alice.createConversation({
+        kind: "channel",
+        name: "Shared work",
+        agentIds: [x.agent.agentId],
+      })
+    : x.dm;
+  await x.alice.sendMessage(destination.id, `Start @[agent:${x.agent.actorId}]`);
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   const start = () => host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -33,7 +40,7 @@ async function claimedTurn() {
       }),
     );
   };
-  return { ...x, claimed: claimed!, start, agents, disable };
+  return { ...x, destination, claimed: claimed!, start, agents, disable };
 }
 
 test("disabling the agent stops its running turn", async () => {
@@ -56,7 +63,7 @@ test("disabling the agent puts a turn that never started back; its work waits", 
 });
 
 test("deleting the agent ends its work: queued items drop and its routines stop", async () => {
-  const x = await claimedTurn();
+  const x = await claimedTurn(true);
   await x.start();
   const routine = await x.run((tx) =>
     createRoutine(
@@ -69,7 +76,7 @@ test("deleting the agent ends its work: queued items drop and its routines stop"
         cron: "0 9 * * *",
         timezone: "UTC",
         enabled: true,
-        destination: null,
+        destination: { conversationId: x.destination.id, threadId: null },
       },
       "owner",
     ),
@@ -86,4 +93,13 @@ test("deleting the agent ends its work: queued items drop and its routines stop"
   expect(await x.itemRow(queued.id)).toMatchObject({ status: "dropped", reason: "agent_deleted" });
   const [stored] = await f.db.select().from(agentRoutines).where(eq(agentRoutines.id, routine.id));
   expect(stored!.enabled).toBe(false);
+});
+
+test("deleting the agent removes work tied to its deleted DM", async () => {
+  const x = await claimedTurn();
+  await x.start();
+  await x.agents((repository) => repository.deleteAgent(x.agent.agentId));
+  expect(await x.turnRow(x.claimed.turn.id)).toBeUndefined();
+  expect(await x.alice.listConversations()).toEqual([]);
+  expect(await x.claim()).toEqual([]);
 });

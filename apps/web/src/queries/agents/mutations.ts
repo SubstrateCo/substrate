@@ -15,7 +15,10 @@ export function useAgentMutations(userId: string) {
   const client = useQueryClient();
   const onSuccess = () => client.invalidateQueries({ queryKey: queryKeys.agents(userId) });
   const save = useMutation({ mutationFn: saveAgent, onSuccess });
-  const remove = useMutation({ mutationFn: deleteAgent, onSuccess });
+  const remove = useMutation({
+    mutationFn: deleteAgent,
+    onSuccess: () => client.invalidateQueries(),
+  });
   return { save, remove };
 }
 

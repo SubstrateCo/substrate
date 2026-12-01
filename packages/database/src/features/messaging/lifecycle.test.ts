@@ -121,13 +121,30 @@ test("owners pass ownership before leaving, and the last member must delete inst
   );
 });
 
-test("direct messages cannot be left or deleted, even by admins", async () => {
+test("direct messages cannot be left, but their owner can delete them", async () => {
   await verified();
   const dm = await chat("bob").createConversation({ kind: "dm", emails: ["alice@example.com"] });
   expect(await rejection(chat("bob").leaveConversation(dm.id))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(chat("alice").deleteConversation(dm.id))).toBeInstanceOf(
     AccessDeniedError,
   );
+  expect((await chat("bob").listConversations())[0]).toMatchObject({
+    id: dm.id,
+    canManage: false,
+    canDelete: true,
+  });
+  await chat("bob").sendMessage(dm.id, "Remove this history");
+  expect(await chat("bob").deleteConversation(dm.id)).toEqual({ deleted: true });
+  expect(await chat("bob").listConversations()).toEqual([]);
+  expect(await chat("alice").listConversations()).toEqual([]);
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.conversationId, dm.id)),
+  ).toEqual([]);
+  const replacement = await chat("bob").createConversation({
+    kind: "dm",
+    emails: ["alice@example.com"],
+  });
+  expect(replacement.id).not.toBe(dm.id);
 });
 
 test("owners and admins of the owning organization manage conversations without reading them", async () => {

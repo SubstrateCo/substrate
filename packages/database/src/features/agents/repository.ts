@@ -17,6 +17,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { endMovedLeases } from "../agent-work/host/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/stop";
+import { deleteAgentDirectMessages } from "../messaging/conversations/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
 import { userAgentTriggers } from "./triggers.schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -169,9 +170,18 @@ export function createAgentRepository(
       return configuration(row);
     },
     async deleteAgent(id: string): Promise<null> {
-      await updateOwnAgent(id, { deletedAt: new Date(), enabled: false });
-      await endDeletedAgentWork(db, id);
-      return null;
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(userAgents)
+          .set({ deletedAt: new Date(), enabled: false })
+          .where(ownAgent(id))
+          .returning({ id: userAgents.id });
+        if (!row) throw new AccessDeniedError();
+        await endDeletedAgentWork(tx, id);
+        await deleteAgentDirectMessages(tx, userId, id);
+        await changed(tx);
+        return null;
+      });
     },
   };
 }

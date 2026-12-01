@@ -1,8 +1,14 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { ensureUserAgentActor } from "../../core/actors/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
+import { commit } from "../../core/effects";
 import { AccessDeniedError } from "../../errors";
+import { createRepositories } from "../../repositories";
+import { messagingConversations, messagingMessages, member } from "../../schema";
+import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
 import { createAgentRepository } from "./repository";
@@ -96,4 +102,85 @@ test("deletion retains identity and updates cannot restore it", async () => {
   expect(retained?.deletedAt).toBeInstanceOf(Date);
   expect(retained?.enabled).toBe(false);
   await rejection(owner.saveAgent({ ...agent, id: saved.id }));
+});
+
+test("deleting an agent removes its DMs across workspaces but keeps shared conversations", async () => {
+  const agent = await ownedAgent(f);
+  const sibling = await ownedAgent(f, "alice", "Sibling");
+  const other = await ownedAgent(f, "bob", "Other");
+  await f.db.insert(member).values({
+    id: "alice-b",
+    userId: "alice",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  await ensureUserAgentActor(f.db, {
+    organizationId: f.orgB,
+    userId: "alice",
+    userAgentId: agent.agentId,
+  });
+  const alice = f.messaging("alice");
+  const input = { kind: "agent_dm" as const, agentIds: [agent.agentId] };
+  const dm = await alice.createConversation(input);
+  const second = await f.messaging("alice", f.orgB).createConversation(input);
+  const siblingDm = await alice.createConversation({
+    kind: "agent_dm",
+    agentIds: [sibling.agentId],
+  });
+  const otherDm = await f.messaging("bob").createConversation({
+    kind: "agent_dm",
+    agentIds: [other.agentId],
+  });
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "Shared",
+    agentIds: [agent.agentId],
+  });
+  await alice.sendMessage(dm.id, "Private history");
+  await alice.sendMessage(channel.id, "Shared history");
+
+  const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+  const { hints } = await owner.agents.deleteAgent(agent.agentId);
+
+  expect((await alice.listConversations()).map(({ id }) => id)).toEqual(
+    expect.arrayContaining([siblingDm.id, channel.id]),
+  );
+  expect((await f.messaging("bob").listConversations()).map(({ id }) => id)).toContain(otherDm.id);
+  const remaining = await f.db.select().from(messagingConversations);
+  const remainingIds = remaining.map(({ id }) => id);
+  expect(remainingIds).not.toContain(dm.id);
+  expect(remainingIds).not.toContain(second.id);
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.conversationId, dm.id)),
+  ).toEqual([]);
+  expect((await alice.listMessages(channel.id)).map(({ body }) => body)).toEqual([
+    "Shared history",
+  ]);
+  expect(hints).toEqual(
+    expect.arrayContaining([
+      { audience: realtimeKeys.user("alice"), domain: "messaging" },
+      { audience: realtimeKeys.organization(f.orgA), domain: "messaging" },
+      { audience: realtimeKeys.organization(f.orgB), domain: "messaging" },
+    ]),
+  );
+});
+
+test("agent deletion and DM cleanup roll back together", async () => {
+  const agent = await ownedAgent(f);
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
+  await alice.sendMessage(dm.id, "Keep this");
+  const failure = new Error("Abort deletion");
+  expect(
+    await rejection(
+      commit(f.db, async (tx) => {
+        await createAgentRepository(tx, "alice").deleteAgent(agent.agentId);
+        throw failure;
+      }),
+    ),
+  ).toBe(failure);
+  expect((await createAgentRepository(f.db, "alice").list()).agents.map(({ id }) => id)).toContain(
+    agent.agentId,
+  );
+  expect((await alice.listMessages(dm.id)).map(({ body }) => body)).toEqual(["Keep this"]);
 });

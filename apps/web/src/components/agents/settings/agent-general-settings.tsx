@@ -32,9 +32,9 @@ export function AgentGeneralSettings({
       <DangerZoneCard
         title="Delete agent"
         actionLabel={`Delete ${agent.name}`}
-        description="Messages it posted stay. You can’t undo this."
+        description="Its direct conversations are deleted. Messages in shared conversations stay. You can’t undo this."
         confirmTitle={`Delete ${agent.name}?`}
-        confirmDescription="This can’t be undone. Messages it posted will stay."
+        confirmDescription="This deletes its direct conversations and all their messages in every workspace. Messages in shared conversations stay. This can’t be undone."
         pending={pending}
         error={remove.error}
         errorDescription="We couldn’t delete this agent. Try again."

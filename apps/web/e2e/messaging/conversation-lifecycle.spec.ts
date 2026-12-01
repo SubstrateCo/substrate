@@ -1,6 +1,54 @@
+import { createAgent } from "../test-support/agent-work";
 import { conversation, expectChange, post, test, visit } from "../test-support/fixtures";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
+
+test("an owner can delete a direct conversation for both participants", async ({
+  actors,
+  client,
+}) => {
+  const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {
+    kind: "dm",
+    emails: [actors.member.email],
+  });
+  const body = `DM history ${crypto.randomUUID()}`;
+  await post(actors.sender, "messaging/messages", { conversationId: dm.id, body });
+  const [sender, member] = await Promise.all([client(actors.sender), client(actors.member)]);
+  await Promise.all([visit(sender, dm.id), visit(member, dm.id)]);
+  await expect(sender.page.getByRole("article").filter({ hasText: body })).toBeVisible();
+  await sender.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+  await sender.page.getByRole("menuitem", { name: "Delete conversation", exact: true }).click();
+  const dialog = sender.page.getByRole("dialog", { name: `Delete ${actors.member.name}?` });
+  await expect(dialog.getByText(/This deletes every message/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete conversation", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => new URL(sender.page.url()).searchParams.get("conversationId"))
+    .not.toBe(dm.id);
+  await expect(
+    member.page.getByRole("heading", { name: "Conversation unavailable", exact: true }),
+  ).toBeVisible();
+  await expect(member.page.getByRole("article").filter({ hasText: body })).toHaveCount(0);
+});
+
+test("an owner can delete an agent DM from its actions menu", async ({ actors, client }) => {
+  const agent = await createAgent(actors.sender);
+  const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  const sender = await client(actors.sender);
+  await visit(sender, dm.id);
+  await sender.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+  await sender.page.getByRole("menuitem", { name: "Delete conversation", exact: true }).click();
+  const dialog = sender.page.getByRole("dialog", { name: `Delete ${agent.name}?` });
+  await dialog.getByRole("button", { name: "Delete conversation", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => new URL(sender.page.url()).searchParams.get("conversationId"))
+    .not.toBe(dm.id);
+  await expect(sender.page.getByRole("link", { name: agent.name, exact: true })).toHaveCount(0);
+});
 
 test("deleting a channel warns about linked work and removes the channel for every member", async ({
   actors,
