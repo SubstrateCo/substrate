@@ -60,13 +60,27 @@ export function createServerCall(options: {
   onDenied?: () => void;
 }): ServerCall {
   return async (path, body, schema, method = "POST") => {
-    const response = await options.fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: method === "GET" ? undefined : JSON.stringify(body),
-      redirect: "error",
-    });
-    const parsed = result(z.unknown()).safeParse(await response.json().catch(() => null));
+    const signal = AbortSignal.timeout(30_000);
+    let json: unknown;
+    try {
+      const response = await options.fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: method === "GET" ? undefined : JSON.stringify(body),
+        redirect: "error",
+        signal,
+      });
+      json = await response.json().catch(() => {
+        signal.throwIfAborted();
+        return null;
+      });
+    } catch (error) {
+      // The host treats TypeError as a network outage and keeps work retryable.
+      if (signal.aborted)
+        throw new TypeError("Agent work server request timed out.", { cause: error });
+      throw error;
+    }
+    const parsed = result(z.unknown()).safeParse(json);
     if (!parsed.success) throw new AgentWorkServerError("INVALID_RESPONSE", path);
     if (!parsed.data.success) {
       if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
