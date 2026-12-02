@@ -67,6 +67,8 @@ export function createHarnessProcess(
       "TEMP",
       "TMP",
       "HOME",
+      "USER",
+      "LOGNAME",
       "USERPROFILE",
       "APPDATA",
       "LOCALAPPDATA",

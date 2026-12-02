@@ -4,6 +4,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { createHarnessProcess } from "./harness-process.ts";
 import { afterEach, expect, test, vi } from "bun:test";
+import type { ForkOptions } from "electron";
 import { rejects } from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
@@ -98,6 +99,40 @@ function closed(events: HarnessEvent[]) {
       : [],
   );
 }
+
+test("worker keeps OS login identity without inheriting provider credentials", () => {
+  const keys = ["USER", "LOGNAME", "ANTHROPIC_API_KEY"] as const;
+  const previous = keys.map((key) => [key, process.env[key]] as const);
+  const child = new FakeChild();
+  let environment: ForkOptions["env"];
+  process.env.USER = "mac-user";
+  process.env.LOGNAME = "mac-login";
+  process.env.ANTHROPIC_API_KEY = "not-for-the-worker";
+  try {
+    createHarnessProcess(
+      {
+        fork: (_entry, _args, options) => {
+          environment = options.env;
+          return child;
+        },
+      },
+      "entry",
+      "account",
+      () => {},
+      async () => ({ success: true, data: {} }),
+      async () => ({ success: true, data: {} }),
+    );
+    child.answer("initialize");
+    expect(environment).toMatchObject({ USER: "mac-user", LOGNAME: "mac-login" });
+    expect(environment).not.toHaveProperty("ANTHROPIC_API_KEY");
+  } finally {
+    child.kill();
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
 
 test("worker exit closes every open session with its live turn", async () => {
   const f = await started();
