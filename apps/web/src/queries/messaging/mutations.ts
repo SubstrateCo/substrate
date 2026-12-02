@@ -38,10 +38,12 @@ export function invalidateSentMessage(
     }),
     client.invalidateQueries({
       queryKey: queryKeys.related(organizationId),
-      predicate: ({ queryKey }) =>
+      predicate: ({ queryKey, state }) =>
         relatedIds.has(queryKeys.relatedEntityId(queryKey)) ||
         (!!threadId &&
-          (client.getQueryData<RelatedMessage[]>(queryKey) ?? []).some(
+          Array.isArray(state.data) &&
+          // SAFETY: related message feeds cache arrays; related record groups cache pages.
+          (state.data as RelatedMessage[]).some(
             (item) =>
               item.conversationId === conversationId &&
               (item.threadId ?? item.messageId) === threadId,
