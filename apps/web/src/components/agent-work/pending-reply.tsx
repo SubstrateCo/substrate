@@ -54,7 +54,7 @@ export function PendingReply({
                   <LockKeyhole aria-hidden="true" className="size-3" />
                 </span>
               </ActionTooltip>
-              <span className="flex min-w-0 flex-1 self-center">{status}</span>
+              <span className="flex w-full min-w-0 self-center sm:w-auto sm:flex-1">{status}</span>
             </>
           ),
         }}
