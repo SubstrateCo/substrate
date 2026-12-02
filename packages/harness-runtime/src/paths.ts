@@ -43,7 +43,17 @@ export async function safePath(
     });
     if (stat?.isSymbolicLink())
       throw new HarnessError("unsafe-path", "Managed paths cannot contain symlinks or junctions.");
-    if (!stat && (directory || (createParents && index < parts.length - 1))) await mkdir(current);
+    if (!stat && (directory || (createParents && index < parts.length - 1))) {
+      await mkdir(current).catch(async (error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+        const created = await lstat(current);
+        if (created.isSymbolicLink() || !created.isDirectory())
+          throw new HarnessError(
+            "unsafe-path",
+            "Managed paths must be directories, not symlinks or junctions.",
+          );
+      });
+    }
   }
   return target;
 }

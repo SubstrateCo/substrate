@@ -93,7 +93,7 @@ export function createAgentWorkRuntime(
     await executor.reportEnds();
     if (!active()) return;
     const result = await context.host.reconcile(org, {
-      busyFolders: executor.busyFolders(),
+      busySessionIds: executor.busySessionIds(),
       turns: steering.facts(),
     });
     if (!active()) return;

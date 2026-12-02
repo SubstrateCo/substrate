@@ -2,12 +2,12 @@ import type { TurnAttentionReason } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentSessions, agentTurns, agentWorkItems } from "../../../schema";
+import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
-import { insertTurn } from "../../../testing/turns";
+import { insertTurn, routineTurn } from "../../../testing/turns";
 import { helperBySession, startHelper } from "../helpers";
 import { steerTurn } from "../host/steer";
 import { expect, test } from "bun:test";
@@ -99,7 +99,7 @@ test("retry runs the turn again as its next attempt, leased to the home desktop"
   expect(synced.map((turn) => [turn.turn.id, turn.turn.attempt])).toEqual([[x.turnId, 2]]);
 });
 
-test("retry waits while another turn holds the agent's slot", async () => {
+test("retry waits while another turn holds the same session", async () => {
   const x = await running();
   await x.attention();
   const other = await insertTurn(f.db, x.agent, {
@@ -114,6 +114,26 @@ test("retry waits while another turn holds the agent's slot", async () => {
   expect(await rejection(x.owner.retryTurn(x.turnId))).toBeInstanceOf(ConflictError);
   expect(await rejection(x.owner.startFresh(x.turnId))).toBeInstanceOf(ConflictError);
   expect((await x.turnRow(x.turnId)).status).toBe("needs_attention");
+});
+
+test("retry and start-fresh respect the agent limit across independent sessions", async () => {
+  const x = await running();
+  await x.attention();
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const other = await insertTurn(f.db, x.agent, routineTurn(null));
+  expect(await rejection(x.owner.retryTurn(x.turnId))).toBeInstanceOf(ConflictError);
+  expect(await rejection(x.owner.startFresh(x.turnId))).toBeInstanceOf(ConflictError);
+  expect((await x.turnRow(x.turnId)).status).toBe("needs_attention");
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 2 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await x.owner.retryTurn(x.turnId);
+  expect((await x.turnRow(x.turnId)).status).toBe("assigned");
+  expect((await x.turnRow(other.id)).status).toBe("running");
 });
 
 test("retry of a turn that waits only for uncertain input sends that input again", async () => {

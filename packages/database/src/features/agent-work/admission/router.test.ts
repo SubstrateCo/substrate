@@ -37,6 +37,7 @@ test("DM messages admit work in one session per conversation, once per message",
       sourceRef: {
         source: "owner_message",
         messageId: first.id,
+        reason: "direct_message",
         conversationId: dm.id,
         threadId: null,
       },
@@ -47,6 +48,7 @@ test("DM messages admit work in one session per conversation, once per message",
       sourceRef: {
         source: "owner_message",
         messageId: reply.id,
+        reason: "direct_message",
         conversationId: dm.id,
         threadId: first.id,
       },
@@ -85,6 +87,7 @@ test("only the owner's own messages start work; agent messages never do", async 
       sourceRef: {
         source: "owner_message",
         messageId: asked.id,
+        reason: "mention",
         conversationId: channel.id,
         threadId: null,
       },
@@ -92,7 +95,7 @@ test("only the owner's own messages start work; agent messages never do", async 
   ]);
 });
 
-test("human follow-ups admit work for a thread participant, and explicit mentions still take precedence", async () => {
+test("thread participation never wakes an agent without an owner mention", async () => {
   const { agent, alice, call } = await agentWorkFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   await alice.addAgent(channel.id, agent.agentId);
@@ -107,16 +110,9 @@ test("human follow-ups admit work for a thread participant, and explicit mention
   );
   const followUp = await alice.sendMessage(channel.id, "and also this", root.id);
   expect(await wakes()).toEqual([
-    {
-      sessionKey: sessionKeys.thread(root.id),
-      dedupeKey: `msg:${followUp.id}`,
-      sourceRef: {
-        source: "owner_message",
-        messageId: followUp.id,
-        conversationId: channel.id,
-        threadId: root.id,
-      },
-    },
+    expect.objectContaining({
+      sourceRef: expect.objectContaining({ source: "thread_context", messageIds: [followUp.id] }),
+    }),
   ]);
   const later = await alice.sendMessage(
     channel.id,
@@ -129,11 +125,14 @@ test("human follow-ups admit work for a thread participant, and explicit mention
     sourceRef: {
       source: "owner_message",
       messageId: later.id,
+      reason: "mention",
       conversationId: channel.id,
       threadId: root.id,
     },
   });
 
   await alice.sendMessage(channel.id, "one more", root.id);
-  expect(await wakes()).toHaveLength(3);
+  expect((await wakes()).filter((item) => item.sourceRef.source === "owner_message")).toHaveLength(
+    1,
+  );
 });

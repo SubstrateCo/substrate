@@ -37,6 +37,8 @@ export const agentTurns = pgTable(
     ...agentWorkColumns(),
     sessionId: uuid("session_id").notNull(),
     folderKey: text("folder_key").notNull(),
+    executionSlot: integer("execution_slot").notNull().default(0),
+    deviceSlot: integer("device_slot").notNull().default(0),
     kind: text("kind").$type<TurnKind>().notNull(),
     status: text("status").$type<TurnStatus>().notNull().default("assigned"),
     outcome: text("outcome").$type<TurnOutcome>(),
@@ -71,8 +73,14 @@ export const agentTurns = pgTable(
       columns: [table.ownerUserId, table.leaseDeviceId],
       foreignColumns: [desktopDevices.userId, desktopDevices.id],
     }),
-    uniqueIndex("agent_turns_live_folder_unique")
-      .on(table.folderKey)
+    uniqueIndex("agent_turns_live_session_unique")
+      .on(table.sessionId)
+      .where(sql`${table.status} IN ${liveStates}`),
+    uniqueIndex("agent_turns_live_agent_slot_unique")
+      .on(table.userAgentId, table.executionSlot)
+      .where(sql`${table.status} IN ${liveStates}`),
+    uniqueIndex("agent_turns_live_device_slot_unique")
+      .on(table.leaseDeviceId, table.deviceSlot)
       .where(sql`${table.status} IN ${liveStates}`),
     index("agent_turns_live_lease_idx")
       .on(table.leaseDeviceId)

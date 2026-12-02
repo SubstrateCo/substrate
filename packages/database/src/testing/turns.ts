@@ -1,11 +1,17 @@
 import type { TurnContext, TurnPlace } from "@substrate/contracts/agent-tools";
 import { parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
+import { turnMachine } from "@substrate/contracts/agent-work";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../core/executor";
+import {
+  availableAgentSlots,
+  availableDeviceSlots,
+} from "../features/agent-work/host/execution-slots";
 import { leaseUntil } from "../features/agent-work/host/lease-time";
 import { ensureSession } from "../features/agent-work/sessions";
 import { agentTurns } from "../schema";
+import { and, eq, inArray } from "drizzle-orm";
 
 export interface TurnSpec {
   key: string;
@@ -59,11 +65,23 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
     { key: spec.key, kind, origin: spec.origin, destination: spec.destination ?? null },
     now,
   );
+  // Each fixture call represents the next turn in this conversation.
+  await db
+    .update(agentTurns)
+    .set({ status: turnMachine.events.complete.to, finishedAt: now })
+    .where(
+      and(
+        eq(agentTurns.sessionId, session.id),
+        inArray(agentTurns.status, turnMachine.from("complete")),
+      ),
+    );
   const [turn] = await db
     .insert(agentTurns)
     .values({
       ...ref,
       sessionId: session.id,
+      executionSlot: (await availableAgentSlots(db, agent.agentId))[0] ?? 0,
+      deviceSlot: (await availableDeviceSlots(db, spec.leaseDeviceId ?? agent.device.id))[0] ?? 0,
       folderKey: `test:${crypto.randomUUID()}`,
       kind: spec.kind,
       status: "running",

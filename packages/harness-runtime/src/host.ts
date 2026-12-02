@@ -445,7 +445,6 @@ export async function createHarnessHost<Binding = unknown>(
       {
         replaceInstructions: true,
         resetInstructions: keeper,
-        managedPrefix: definition.prefixChannel === "instructions" ? command.prefix : undefined,
       },
     );
     const prefix =

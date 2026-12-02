@@ -39,9 +39,7 @@ test("migration preserves legacy access, deduplicates both directions, and does 
     ) as {
       entries: { tag: string }[];
     };
-    const current = journal.entries.at(-1)!;
-    expect(current.tag).toBe("0020_messy_pixie");
-    journal.entries.pop();
+    journal.entries = journal.entries.filter((entry) => entry.tag < "0020_messy_pixie");
     await mkdir(join(directory, "meta"));
     await writeFile(join(directory, "meta", "_journal.json"), JSON.stringify(journal));
     for (const entry of journal.entries)

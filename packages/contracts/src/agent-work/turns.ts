@@ -67,7 +67,14 @@ export type InboxSourceRef =
       conversationId: string;
       threadId: string;
     }
-  | { source: "owner_message"; messageId: string; conversationId: string; threadId: string | null }
+  | {
+      source: "owner_message";
+      messageId: string;
+      conversationId: string;
+      threadId: string | null;
+      /** Older work predates recorded message-routing reasons. */
+      reason?: "mention" | "direct_message";
+    }
   | { source: "answer" | "approval_result"; requestId: string; anchorMessageId: string | null }
   | { source: "routine"; routineId: string; revision: number; scheduledAt: string }
   | { source: "helper_task" | "helper_result"; helperId: string }

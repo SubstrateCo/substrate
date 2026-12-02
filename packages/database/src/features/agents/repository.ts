@@ -32,6 +32,7 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     enabled: row.enabled,
     disabledApps: row.disabledApps,
     substrateGuide: row.substrateGuide,
+    maxConcurrentTurns: row.maxConcurrentTurns,
   };
   if (row.model !== null) result.model = row.model;
   if (row.memoryModel !== null) result.memoryModel = row.memoryModel;
@@ -108,6 +109,7 @@ export function createAgentRepository(
         harness: input.harness,
         model: input.model ?? null,
         memoryModel: input.memoryModel ?? null,
+        maxConcurrentTurns: input.maxConcurrentTurns,
         enabled: input.enabled,
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,

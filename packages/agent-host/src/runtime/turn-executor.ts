@@ -107,7 +107,7 @@ export function createTurnExecutor(
   const starting = new Map<string, HostTurn["turn"]>();
   const newerAttempt = new Set<string>();
   const ending = new Set<string>();
-  const heldFolders = new Set<string>();
+  const heldSessions = new Set<string>();
   const backoff = new Map<string, { attempts: number; since: number }>();
   const waitUntil = new Map<string, number>();
   const stopRequests = new Map<string, TurnInterruption>();
@@ -740,7 +740,7 @@ export function createTurnExecutor(
     );
     if (received.length) input.decidedRequestIds = received;
     const compactable = status === "completed" && !state.handoff && state.session.kind !== "memory";
-    if (compactable) heldFolders.add(state.folderKey);
+    if (compactable) heldSessions.add(state.sessionId);
     try {
       const finished = state.released ? null : await reportEnd(state, input);
       await append(state, [
@@ -765,7 +765,7 @@ export function createTurnExecutor(
         await deps.epochs.afterTurn(state.sessionId, usage, state.capabilities);
       }
     } finally {
-      heldFolders.delete(state.folderKey);
+      heldSessions.delete(state.sessionId);
     }
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
     keeperTurns.delete(state.turnId);
@@ -1028,12 +1028,12 @@ export function createTurnExecutor(
       );
     },
     live,
-    busyFolders() {
+    busySessionIds() {
       return [
         ...new Set([
-          ...heldFolders,
-          ...[...live.values()].map((turn) => turn.folderKey),
-          ...[...starting.values()].map((turn) => turn.folderKey),
+          ...heldSessions,
+          ...[...live.values()].map((turn) => turn.sessionId),
+          ...[...starting.values()].map((turn) => turn.sessionId),
         ]),
       ];
     },

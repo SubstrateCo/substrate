@@ -228,7 +228,9 @@ test("a wake the agent set reaches it as its own note", async () => {
   await f.hint();
   const command = f.turnCommand(turn.turn.id);
   expect(command.mode).toBe("unattended");
-  expect(command.input.text).toContain('source="self_wake" author="You" author_kind="agent"');
+  expect(command.input.text).toContain(
+    'source="self_wake" reason="Agent scheduled a follow-up" author="You" author_kind="agent"',
+  );
   expect(command.input.text).toContain("Your note:\nCheck whether the invoice was paid.</item>");
 });
 
@@ -253,7 +255,9 @@ test("a subscription event runs unattended in the main folder with the server's 
   const command = f.turnCommand(turn.turn.id);
   expect(command.mode).toBe("unattended");
   expect(command.input.text).toContain('session="subscription" kind="unattended"');
-  expect(command.input.text).toContain('source="subscription_event" author_kind="system"');
+  expect(command.input.text).toContain(
+    'source="subscription_event" reason="Subscribed activity" author_kind="system"',
+  );
   expect(command.input.text).toContain(
     `>${body}\nYour notes for this subscription (id ${subscriptionId}):\n(none)</item>`,
   );
@@ -314,13 +318,61 @@ test("a background turn is told to wrap up as soon as owner work waits behind it
   );
   const turn = f.control.queueTurn({ session, items: [tick] });
   await f.hint();
-  f.control.waiting.push(f.ownerItem().item);
+  f.control.waiting.push({ ...f.ownerItem().item, sessionId: session.id });
   await f.hint();
   expect(f.commands.find((command) => command.type === "steer")).toMatchObject({
     turnId: turn.turn.id,
     text: "Your owner is waiting. Wrap up and hand off.",
   });
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ wrappedUp: true });
+});
+
+test("a slow steer in one agent does not hold up another agent's owner message", async () => {
+  const otherId = crypto.randomUUID();
+  const f = await started({
+    capabilities: { steer: true },
+    agents: [agentId, otherId].map((id) => ({
+      id,
+      name: id,
+      harness: "claude",
+      enabled: true,
+      disabledApps: [],
+      home: true,
+    })),
+  });
+  const first = await f.message();
+  const second = await f.message({ userAgentId: otherId });
+  const slow = f.ownerItem({ conversationId: first.conversationId });
+  const fast = f.ownerItem({ userAgentId: otherId, conversationId: second.conversationId });
+  const gate = Promise.withResolvers<void>();
+  f.hooks.command = (command) =>
+    command.type === "steer" && command.turnId === first.turnId ? gate.promise : undefined;
+  f.control.waiting.push(slow.item, fast.item);
+  try {
+    await f.hint();
+    const receipts = f.hostCalls("receipt").map((call) => call.body);
+    expect(receipts).toContainEqual({
+      turnId: second.turnId,
+      attempt: 1,
+      receipt: { kind: "item", id: fast.item.id, result: "delivered" },
+    });
+    expect(receipts).not.toContainEqual(expect.objectContaining({ turnId: first.turnId }));
+  } finally {
+    gate.resolve();
+    await f.settle();
+  }
+});
+
+test("two conversations of one agent run in separate native sessions in the shared main folder", async () => {
+  const f = await started();
+  const first = await f.message();
+  const second = await f.message();
+  expect(first.sessionId).not.toBe(second.sessionId);
+  expect(f.runtime.liveTurnIds()).toEqual(expect.arrayContaining([first.turnId, second.turnId]));
+  const opens = f.commands.filter((command) => command.type === "open");
+  expect(opens.map((command) => command.folder)).toEqual(["main", "main"]);
+  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.runtime.liveTurnIds()).toEqual([second.turnId]);
 });
 
 test("a helper's report is steered into its parent's live turn", async () => {

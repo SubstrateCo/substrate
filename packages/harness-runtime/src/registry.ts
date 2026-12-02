@@ -5,13 +5,16 @@ import { requireAgent } from "./acp/detect.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import { acpManifest } from "./acp/manifest.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
+import { safePath, readOptional } from "./paths.ts";
+import { createHash } from "node:crypto";
+import { writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface HarnessDefinition {
   instructions: string;
   skills: string;
   prefixChannel: AcpPrefixChannel;
-  managedEnvironment?: (folder: string) => Record<string, string>;
+  managedEnvironment?: (folder: string, prefixFile?: string) => Record<string, string>;
 }
 
 export const harnessDefinitions = {
@@ -22,9 +25,12 @@ export const harnessDefinitions = {
     // opencode 2.4.1 reads neither instructions nor skills from ACP additionalDirectories. It
     // merges OPENCODE_CONFIG_CONTENT over its config files; `instructions` and `skills` take
     // absolute paths (opencode.ai/docs/instructions, opencode.ai/docs/skills).
-    managedEnvironment: (folder) => ({
+    managedEnvironment: (folder, prefixFile) => ({
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
-        instructions: [join(folder, harnessInstructionsFiles.opencode)],
+        instructions: [
+          ...(prefixFile ? [prefixFile] : []),
+          join(folder, harnessInstructionsFiles.opencode),
+        ],
         skills: [join(folder, ".opencode", "skills")],
       }),
     }),
@@ -41,6 +47,30 @@ export const harnessDefinitions = {
   },
 } satisfies Record<HarnessKind, HarnessDefinition>;
 
+export async function prepareHarnessEnvironment(
+  harness: HarnessKind,
+  folder: string,
+  prefix: string,
+) {
+  const definition: HarnessDefinition = harnessDefinitions[harness];
+  let prefixFile: string | undefined;
+  if (definition.prefixChannel === "instructions") {
+    // Immutable prefix files keep concurrent sessions' policy and memory separate in one cwd.
+    const hash = createHash("sha256").update(prefix).digest("hex");
+    prefixFile = await safePath(folder, `.substrate/prefixes/${hash}.md`, false, true);
+    if ((await readOptional(prefixFile)) === undefined) {
+      const temporary = `${prefixFile}.${crypto.randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, prefix, { mode: 0o600 });
+        await rename(temporary, prefixFile);
+      } finally {
+        await unlink(temporary).catch(() => {});
+      }
+    }
+  }
+  return definition.managedEnvironment?.(folder, prefixFile);
+}
+
 export async function connectHarness(
   harness: HarnessKind,
   context: AdapterContext,
@@ -55,8 +85,10 @@ export async function connectHarness(
     prefix,
     resumeId,
     context,
-    launchEnvironment: context.managedDirectory
-      ? definition.managedEnvironment?.(context.managedDirectory)
-      : undefined,
+    launchEnvironment: await prepareHarnessEnvironment(
+      harness,
+      context.managedDirectory || context.directory,
+      prefix,
+    ),
   });
 }

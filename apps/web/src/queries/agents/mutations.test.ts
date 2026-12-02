@@ -14,6 +14,7 @@ const agent = (id: string, avatar: string): AgentConfiguration => ({
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  maxConcurrentTurns: 3,
   avatar,
 });
 const catalog = (): AgentCatalog => ({

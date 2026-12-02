@@ -19,6 +19,7 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   }),
   z.strictObject({
     source: z.literal("owner_message"),
+    reason: z.enum(["mention", "direct_message"]).optional(),
     messageId: ref,
     conversationId: ref,
     threadId: ref.nullable(),

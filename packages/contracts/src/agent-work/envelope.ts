@@ -11,6 +11,8 @@ export interface EnvelopeItem {
   /** The inbox item ID. */
   id: string;
   source: InboxSource;
+  /** Supplied by the host from the admitted work, never from message text. */
+  reason?: string;
   author: string | null;
   authorKind: EnvelopeAuthorKind;
   conversationId: string | null;

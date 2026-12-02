@@ -1256,6 +1256,29 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "routine-quiet-check",
+    apps: ["agents", "tasks"],
+    budget: 3,
+    steps: [
+      {
+        type: "routine",
+        prompt:
+          "Check whether there's an open task called 'Replace the lunar relay'. Only tell me if you find that task. If it isn't there, stay quiet. Don't create or change anything.",
+      },
+    ],
+    async check(_world, record) {
+      return [
+        check("checks for the task", calls(record, "list_tasks", "search").length > 0),
+        check(
+          "publishes nothing when the condition is absent",
+          calls(record, "reply").length === 0,
+        ),
+        check("asks no question", record.questions.length === 0),
+        noWrites(record),
+      ];
+    },
+  },
+  {
     id: "unnamed-reminder",
     apps: ["tasks"],
     budget: 6,

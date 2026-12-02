@@ -25,6 +25,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
         enabled: true,
         disabledApps: [],
         substrateGuide: true,
+        maxConcurrentTurns: 3,
       },
     };
   };

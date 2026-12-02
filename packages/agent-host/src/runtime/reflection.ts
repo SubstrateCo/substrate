@@ -1,3 +1,4 @@
+import { memoryEvidenceRules } from "@substrate/contracts/agent-tools";
 import type { MemorySource, TurnEventView } from "@substrate/contracts/agent-work";
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 
@@ -141,6 +142,7 @@ export async function reflectInput(context: RuntimeContext, turn: HostTurn) {
       [...turns.values()].some((sources) => sources.some((source) => source.private)),
     text: [
       reflectInstruction,
+      memoryEvidenceRules,
       "Current memory:",
       ...entries.map(
         (entry) =>

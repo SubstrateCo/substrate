@@ -9,7 +9,7 @@ const f = setupDatabase();
 test("reconciliation claims work and returns it again after a lost response", async () => {
   const x = await hostFixture(f);
   await x.alice.sendMessage(x.dm.id, "Summarize the week");
-  const input = { busyFolders: [], turns: [] };
+  const input = { busySessionIds: [], turns: [] };
   const first = await x.run((tx) => reconcileHost(tx, x.identity, input, soon()));
   expect(first.turns).toHaveLength(1);
   expect(first.turns[0]!.items[0]!.source).toBe("owner_message");
@@ -30,7 +30,7 @@ test("reconciliation delivers pending input only to the reported live attempt", 
         tx,
         x.identity,
         {
-          busyFolders: [],
+          busySessionIds: [],
           turns: [{ turnId, attempt, harnessCanSteer: true, awaitingRequestIds: [] }],
         },
         soon(),
@@ -55,7 +55,7 @@ test("reconciliation ignores foreign reported turns without exposing their work"
       tx,
       { ...x.identity, userId: "bob", deviceId: crypto.randomUUID() },
       {
-        busyFolders: [],
+        busySessionIds: [],
         turns: [
           {
             turnId: claimed!.turn.id,
@@ -70,11 +70,12 @@ test("reconciliation ignores foreign reported turns without exposing their work"
   expect(result).toEqual({ turns: [], inputs: [] });
 });
 
-test("reconciliation honors locally held folders", async () => {
+test("reconciliation honors locally held sessions", async () => {
   const x = await hostFixture(f);
   await x.alice.sendMessage(x.dm.id, "Wait for compaction");
+  const [item] = await x.items();
   const result = await x.run((tx) =>
-    reconcileHost(tx, x.identity, { busyFolders: [`main:${x.agent.agentId}`], turns: [] }),
+    reconcileHost(tx, x.identity, { busySessionIds: [item!.sessionId], turns: [] }),
   );
   expect(result.turns).toEqual([]);
   expect((await x.items())[0]!.status).toBe("pending");

@@ -246,6 +246,7 @@ test("owner agent writes return committed effects without a workspace", async ()
     name: "Helper",
     instructions: "Help",
     harness: "opencode",
+    maxConcurrentTurns: 3,
     enabled: true,
     disabledApps: [],
     substrateGuide: true,

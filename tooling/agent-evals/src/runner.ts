@@ -143,6 +143,7 @@ export async function runScenario(
       enabled: true,
       disabledApps: [],
       substrateGuide: true,
+      maxConcurrentTurns: 3,
     });
     record.agentId = agent.id;
     const device = await repositories.forDeviceSession({ userId, organizationId, installationId });

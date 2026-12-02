@@ -17,7 +17,7 @@ export const hostParams = z.strictObject({ id });
 export const hostReconcileInput = z.strictObject({
   ...device,
   /** Folders still in use locally, including attempts the server may have ended. */
-  busyFolders: z.array(z.string().min(1).max(200)).max(20).default([]),
+  busySessionIds: z.array(z.string().min(1).max(200)).max(20).default([]),
   turns: z
     .array(
       z.strictObject({

@@ -1,5 +1,6 @@
 import {
   triggerRegistry,
+  wakeReason,
   type AgentSourceMessage,
   type AgentWakeRequestDetail,
   type EnvelopeItem,
@@ -124,6 +125,7 @@ export function renderEnvelope(turn: EnvelopeTurn) {
       `<item${attributes([
         ["id", item.id],
         ["source", item.source],
+        ["reason", item.reason ?? null],
         ["author", item.author],
         ["author_kind", item.authorKind],
         ["conversation", item.conversationId],
@@ -221,6 +223,7 @@ export function envelopeItems(
           {
             id,
             source: item.source,
+            reason: wakeReason(item.sourceRef),
             author: message.author.name,
             authorKind: message.author.kind,
             conversationId: message.conversationId,
@@ -243,6 +246,7 @@ function itemBase(item: HostItem) {
   return {
     id: item.id,
     source: item.source,
+    reason: wakeReason(item.sourceRef),
     conversationId: null,
     threadId: null,
     messageId: null,
@@ -324,7 +328,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       authorKind: "owner",
       body: [
         item.body ?? `Your owner made you responsible for record ${ref.entityId}.`,
-        "Read the record and its linked messages before you act. Tell your owner here what you will do.",
+        "Read the current record, its parent context and linked source messages. Carry out the requested work, preserve other people's edits, and update progress only to match verified results. Report the result or a blocking question here; assignment alone is not a request to post progress in the record's discussion.",
       ].join("\n"),
     };
   },

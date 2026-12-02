@@ -11,18 +11,20 @@ import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError } from "../../../errors";
 import { claimableStatuses, setItemStatus, steerableSources, type ItemRow } from "../items";
 import { inStates } from "../machine-sql";
-import { folderKey, type SessionRow } from "../sessions";
+import type { SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { stopTurns } from "../stop";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
-import { requireDeviceTurn, requireHeldTurn, type TurnRow } from "./held-turn";
+import { deviceTurnCap } from "./claim";
+import { availableAgentSlots } from "./execution-slots";
+import { liveStatuses, requireDeviceTurn, requireHeldTurn, type TurnRow } from "./held-turn";
 import { settleUncertainTurn } from "./uncertain";
 import { hostItems } from "./views";
 import { and, eq, inArray, lte } from "drizzle-orm";
 
 /**
- * How long owner work waits behind an unattended turn in its folder before the server interrupts
+ * How long owner work waits behind an unattended turn before the server interrupts
  * that turn. The host tells the agent to wrap up as soon as the wait starts.
  */
 export const ownerPreemptGraceMs = 60_000;
@@ -78,7 +80,26 @@ export async function steerTurn(
       ),
     )
     .orderBy(agentWorkItems.availableAt, agentWorkItems.id);
-  const waiting = rows.filter(({ session }) => folderKey(session) === turn.folderKey);
+  const deviceTurns = await db
+    .select({ sessionId: agentTurns.sessionId })
+    .from(agentTurns)
+    .where(
+      and(
+        eq(agentTurns.leaseDeviceId, identity.deviceId),
+        inArray(agentTurns.status, liveStatuses),
+      ),
+    );
+  const atCapacity =
+    deviceTurns.length >= deviceTurnCap ||
+    (await availableAgentSlots(db, turn.userAgentId)).length === 0;
+  const waiting = rows.filter(
+    ({ item, session }) =>
+      session.id === turn.sessionId ||
+      (atCapacity &&
+        item.lane === "owner" &&
+        item.source !== "thread_context" &&
+        !deviceTurns.some((live) => live.sessionId === session.id)),
+  );
   const [rotation] = await db
     .select({ id: agentWorkItems.id })
     .from(agentWorkItems)

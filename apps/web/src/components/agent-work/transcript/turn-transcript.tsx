@@ -79,6 +79,7 @@ function transcriptDetails(
     label: turnLabel(turn, now, openRequest),
     startedAt: turn.startedAt ?? turn.createdAt,
     session: sessionKindLabels[turn.sessionKind],
+    wakeReason: turn.wakeReasons.join(" · ") || undefined,
     usage: usageLabel(turn.usage),
     diagnostic: turn.error?.trim() || undefined,
     sources: sources.length ? sources : undefined,

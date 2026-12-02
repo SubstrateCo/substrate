@@ -196,6 +196,7 @@ test("a turn's outputs are the replies and requests it made; the conversation sh
     { kind: "request", id: output.questionId! },
   ]);
   expect(turn).toMatchObject({ status: "running", placeVisible: true, sessionKind: "dm" });
+  expect(turn.wakeReasons).toEqual(["Owner sent a direct message"]);
   await x.alice.sendMessage(x.dm.id, "And then");
   const work = await x.owner.conversationWork(x.dm.id);
   expect(work.sessions.map((session) => [session.key, session.placeVisible])).toEqual([
@@ -372,6 +373,7 @@ test("work in a place the owner cannot open keeps its state but hides its place 
       activity: null,
       error: null,
       sourceMessages: [],
+      wakeReasons: [],
       placeVisible: false,
     }),
   ]);

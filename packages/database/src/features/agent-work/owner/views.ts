@@ -1,4 +1,4 @@
-import { liveTurnStatuses } from "@substrate/contracts/agent-work";
+import { liveTurnStatuses, wakeReason } from "@substrate/contracts/agent-work";
 import type {
   AgentActivityView,
   AgentConversationWorkView,
@@ -22,7 +22,7 @@ import type { TurnRow } from "../host/held-turn";
 import { openStatuses, type ItemRow } from "../items";
 import { answerableBy, queryConversationRequests } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
-import { folderKey, type SessionRow } from "../sessions";
+import type { SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { visibleAmong } from "../status";
 import { statusViews } from "../status";
@@ -228,7 +228,11 @@ async function turnViews(
   if (!turns.length) return [];
   const ids = turns.map((turn) => turn.id);
   const items = await ctx.db
-    .select({ id: agentWorkItems.id, turnId: agentWorkItems.turnId })
+    .select({
+      id: agentWorkItems.id,
+      turnId: agentWorkItems.turnId,
+      sourceRef: agentWorkItems.sourceRef,
+    })
     .from(agentWorkItems)
     .where(inArray(agentWorkItems.turnId, ids))
     .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id));
@@ -252,6 +256,17 @@ async function turnViews(
       generation: turn.generation,
       handoff: turn.handoff,
       itemIds: items.filter((item) => item.turnId === turn.id).map((item) => item.id),
+      wakeReasons: shown
+        ? [
+            ...new Set(
+              items
+                .filter(
+                  (item) => item.turnId === turn.id && item.sourceRef.source !== "thread_context",
+                )
+                .map((item) => wakeReason(item.sourceRef)),
+            ),
+          ]
+        : [],
       outputs: outputs.get(turn.id) ?? [],
       sourceMessages: shown ? (sources.get(turn.id) ?? []) : [],
       requestAnchors: shown ? (anchors.get(turn.id) ?? []) : [],
@@ -384,7 +399,10 @@ export async function agentActivity(
           .select()
           .from(agentTurns)
           .where(
-            and(ownedBy(agentTurns, identity), inArray(agentTurns.status, [...liveTurnStatuses])),
+            and(
+              eq(agentTurns.ownerUserId, identity.userId),
+              inArray(agentTurns.status, [...liveTurnStatuses]),
+            ),
           ),
       ]);
   const sessions = await sessionsOf(db, [
@@ -446,7 +464,14 @@ export async function agentActivity(
           device,
           session,
           items,
-          live: deviceTurns.find((turn) => turn.folderKey === folderKey(session)),
+          live: deviceTurns.find((turn) => turn.sessionId === session.id),
+          agentAtCapacity:
+            deviceTurns.filter((turn) => turn.userAgentId === userAgentId).length >=
+              agent.maxConcurrentTurns ||
+            deviceTurns.some(
+              (turn) =>
+                turn.userAgentId === userAgentId && turn.executionSlot >= agent.maxConcurrentTurns,
+            ),
           attention: current.find(
             (turn) => turn.sessionId === sessionId && turn.status === "needs_attention",
           ),

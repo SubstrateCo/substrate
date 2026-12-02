@@ -5,13 +5,12 @@ import { isDirectConversation, type ConversationKind } from "@substrate/contract
 export function wakeKind(agent: {
   mentioned: boolean;
   directMessage: boolean;
-  workedInThread: boolean;
   disabled: readonly AgentTriggerKind[];
 }): AgentTriggerKind | undefined {
   const matches: Record<AgentTriggerKind, boolean> = {
     mention: agent.mentioned,
     direct_message: agent.directMessage,
-    thread_reply: agent.workedInThread,
+    thread_reply: false,
   };
   const kind = agentTriggerPrecedence.find((candidate) => matches[candidate]);
   return kind && !agent.disabled.includes(kind) ? kind : undefined;

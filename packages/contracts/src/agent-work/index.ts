@@ -14,5 +14,6 @@ export * from "./status.ts";
 export * from "./subscriptions.ts";
 export * from "./turns.ts";
 export * from "./triggers/registry.ts";
+export * from "./triggers/reason.ts";
 export * from "./wakes.ts";
 export * from "./work-views.ts";

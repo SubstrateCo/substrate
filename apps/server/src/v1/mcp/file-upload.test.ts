@@ -10,7 +10,7 @@ import {
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database";
 import { mcpFixture } from "../../../../../packages/database/src/testing/mcp";
-import { dmTurn } from "../../../../../packages/database/src/testing/turns";
+import { dmTurn, routineTurn } from "../../../../../packages/database/src/testing/turns";
 import { scopeFixture } from "../../test-support";
 import { createSharpImageCodec } from "../files/image";
 import { createMcpService } from "./service";
@@ -163,11 +163,11 @@ test("an unpublished upload can go directly to a record and not to another agent
 });
 
 test("upload authorization and invalid bytes fail before storage; background turns cannot share files", async () => {
-  const { call, storage, current, turn, dm } = await fixture();
+  const { call, storage, current, turn } = await fixture();
   expect(
     await call("upload_file", uploadInput(), { ...current, attempt: current.attempt + 1 }),
   ).toMatchObject({ success: false });
-  const background = await turn(dmTurn(dm.id, "unattended"));
+  const background = await turn(routineTurn(null));
   expect(await call("upload_file", uploadInput(), background)).toMatchObject({ success: false });
   expect(await call("upload_file", { ...uploadInput(), data: "Zh==" })).toMatchObject({
     success: false,

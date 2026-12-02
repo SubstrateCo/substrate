@@ -20,7 +20,6 @@ import type {
   RequestTrigger,
   ThreadTurnFacts,
 } from "./admission";
-import { threadParticipation } from "./thread-participation";
 import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -70,7 +69,6 @@ export async function messageInputs(
       organizationId: actors.organizationId,
       userAgentId: userAgents.id,
       ownerUserId: userAgents.userId,
-      participatedInThread: threadParticipation(db, trigger),
       disabled: sql<AgentTriggerKind[]>`coalesce((
         select array_agg(${userAgentTriggers.kind}) from ${userAgentTriggers}
         where ${userAgentTriggers.userAgentId} = ${userAgents.id} and not ${userAgentTriggers.enabled}
@@ -117,13 +115,12 @@ export async function messageInputs(
       .filter((reference) => reference.kind === "agent")
       .map((reference) => reference.id),
   );
-  return rows.map(({ disabled, participatedInThread, ...agent }) => ({
+  return rows.map(({ disabled, ...agent }) => ({
     type: "message",
     trigger,
     facts: {
       agent,
       mentioned: mentioned.has(agent.actorId),
-      participatedInThread,
       disabled,
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },

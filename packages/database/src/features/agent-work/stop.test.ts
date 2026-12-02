@@ -37,6 +37,7 @@ async function claimedTurn(shared = false) {
         enabled: false,
         disabledApps: row!.disabledApps,
         substrateGuide: row!.substrateGuide,
+        maxConcurrentTurns: row!.maxConcurrentTurns,
       }),
     );
   };

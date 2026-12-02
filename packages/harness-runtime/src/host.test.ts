@@ -1,5 +1,4 @@
 import {
-  managedInstructionsMarkers,
   type AdapterCapabilities,
   type HarnessAgent,
   type HarnessEvent,
@@ -397,16 +396,14 @@ test("an open of a session that closes after its live turn waits with session-cl
   }
 });
 
-test("open rewrites the instructions file with the managed prefix and reports failed resumes", async () => {
+test("open keeps session prefixes out of shared instructions and reports failed resumes", async () => {
   const f = await host();
   try {
     await f.host.configure({ organizationId: "org-a", agents: [agent({ harness: "opencode" })] });
     const ref = await f.host.execute({ ...open, nativeSessionId: "lost" });
     expect(ref).toMatchObject({ nativeSessionId: "native-new", resumed: false });
     const instructions = await readFile(join(root, "orgs", "org-a", agentId, "AGENTS.md"), "utf8");
-    expect(instructions.startsWith(`${managedInstructionsMarkers.begin}\n# Managed policy\n`)).toBe(
-      true,
-    );
+    expect(instructions).not.toContain("# Managed policy");
     expect(instructions).toContain("Work locally");
     await rejects(
       f.host.execute({

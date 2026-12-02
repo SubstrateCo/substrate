@@ -7,6 +7,7 @@ export {
   managedPrefix,
   policyChangesSince,
   runtimePolicy,
+  memoryEvidenceRules,
   appAvailability,
   type ManagedPrefixInput,
 } from "./policy.ts";

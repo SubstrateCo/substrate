@@ -12,6 +12,7 @@ const input = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  maxConcurrentTurns: 3,
 };
 
 test("agent reads and avatar changes use the resolved owner repository without a workspace", async () => {

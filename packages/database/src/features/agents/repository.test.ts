@@ -23,6 +23,7 @@ const agent = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  maxConcurrentTurns: 3,
 };
 
 test("saving an agent writes only its configuration fields", async () => {
@@ -76,6 +77,7 @@ test("user definitions do not require organization membership and cannot cross o
     model: "test-model",
     memoryModel: "memory-model",
     enabled: false,
+    maxConcurrentTurns: 2,
     disabledApps: ["crm"],
     substrateGuide: false,
   });
@@ -90,6 +92,7 @@ test("user definitions do not require organization membership and cannot cross o
   });
   expect((await owner.list()).agents[0]).toMatchObject({
     memoryModel: "memory-model",
+    maxConcurrentTurns: 2,
     disabledApps: ["crm"],
     substrateGuide: false,
   });

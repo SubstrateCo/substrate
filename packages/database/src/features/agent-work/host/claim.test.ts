@@ -39,7 +39,13 @@ test("a claim batches the session's owner messages into one interactive turn lea
   });
   expect(claimed!.items.map((item) => [item.sourceRef, item.status, item.body])).toEqual(
     [first, second].map((message) => [
-      { source: "owner_message", messageId: message.id, conversationId: x.dm.id, threadId: null },
+      {
+        source: "owner_message",
+        messageId: message.id,
+        conversationId: x.dm.id,
+        threadId: null,
+        reason: "direct_message",
+      },
       "submitted",
       null,
     ]),
@@ -47,7 +53,7 @@ test("a claim batches the session's owner messages into one interactive turn lea
   expect((await x.turnRow(claimed!.turn.id)).leaseDeviceId).toBe(x.agent.device.id);
 });
 
-test("one live turn per folder: the agent's other session waits for its main folder", async () => {
+test("independent sessions share the agent folder and run concurrently", async () => {
   const x = await hostFixture(f);
   const routine = await x.session({
     key: sessionKeys.routine(crypto.randomUUID()),
@@ -55,15 +61,18 @@ test("one live turn per folder: the agent's other session waits for its main fol
   });
   await x.item(routine, routineRef());
   await x.alice.sendMessage(x.dm.id, "Hello");
-  const [first] = await x.claim();
+  const [first, second] = await x.claim();
   expect(first!.session.key).toBe(sessionKeys.dm(x.dm.id));
+  expect(second!.session.key).toBe(routine.key);
+  expect(second!.turn.folderKey).toBe(first!.turn.folderKey);
+  await x.alice.sendMessage(x.dm.id, "Same conversation waits");
   expect(await x.claim()).toEqual([]);
   await f.db
     .update(agentTurns)
     .set({ status: "completed" })
     .where(eq(agentTurns.id, first!.turn.id));
-  expect(await x.claim({ busyFolders: [`main:${x.agent.agentId}`] })).toEqual([]);
-  expect((await x.claim()).map((turn) => turn.session.key)).toEqual([routine.key]);
+  expect(await x.claim({ busySessionIds: [first!.session.id] })).toEqual([]);
+  expect((await x.claim()).map((turn) => turn.session.key)).toEqual([first!.session.key]);
 });
 
 test("a device runs at most three live turns, and only its own homed, enabled agents", async () => {
@@ -91,6 +100,38 @@ test("a device runs at most three live turns, and only its own homed, enabled ag
   expect(await x.claim()).toEqual([]);
 });
 
+test("the per-agent limit bounds parallel sessions and lowering it drains current turns", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 2 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  for (let index = 0; index < 3; index++) {
+    const session = await x.session({
+      key: sessionKeys.routine(crypto.randomUUID()),
+      kind: "routine",
+    });
+    await x.item(session, routineRef());
+  }
+  const turns = await x.claim();
+  expect(turns).toHaveLength(2);
+  expect(await x.claim()).toEqual([]);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed" })
+    .where(eq(agentTurns.id, turns[0]!.turn.id));
+  expect(await x.claim()).toEqual([]);
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed" })
+    .where(eq(agentTurns.id, turns[1]!.turn.id));
+  expect(await x.claim()).toHaveLength(1);
+});
+
 test("a batch holds at most 20 items; the rest wait for the next turn", async () => {
   const x = await hostFixture(f);
   const routine = await x.session({
@@ -103,8 +144,31 @@ test("a batch holds at most 20 items; the rest wait for the next turn", async ()
   expect((await x.items()).filter((item) => item.status === "pending")).toHaveLength(2);
 });
 
+test("competing claims keep the agent limit and claim each session once", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 2 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  for (let index = 0; index < 5; index++) {
+    const session = await x.session({
+      key: sessionKeys.routine(crypto.randomUUID()),
+      kind: "routine",
+    });
+    await x.item(session, routineRef());
+  }
+  const turns = (await Promise.all([x.claim(), x.claim(), x.claim()])).flat();
+  expect(turns).toHaveLength(2);
+  expect(new Set(turns.map((turn) => turn.session.id)).size).toBe(2);
+  expect(await x.claim()).toEqual([]);
+});
+
 test("owner work goes first, and background work moves up a lane for every 10 minutes it waits", async () => {
   const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
   const routine = await x.session({
     key: sessionKeys.routine(crypto.randomUUID()),
     kind: "routine",

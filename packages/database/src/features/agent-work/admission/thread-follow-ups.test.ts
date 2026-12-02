@@ -13,7 +13,7 @@ const messageWakes = async (id: string) =>
     (item) => "messageId" in item.sourceRef && item.sourceRef.messageId === id,
   );
 
-test("one human follow-up starts work for both admitted participants, but not a mere channel member", async () => {
+test("a general owner follow-up wakes nobody; a mention wakes only the named agent", async () => {
   const x = await agentWorkFixture(f);
   const second = await ownedAgent(f, "alice");
   const observer = await ownedAgent(f, "alice");
@@ -25,9 +25,7 @@ test("one human follow-up starts work for both admitted participants, but not a 
     `@[agent:${x.agent.actorId}] @[agent:${second.actorId}] Research`,
   );
   const followUp = await x.alice.sendMessage(channel.id, "What about funding?", root.id);
-  expect((await messageWakes(followUp.id)).map((wake) => wake.userAgentId).sort()).toEqual(
-    [x.agent.agentId, second.agentId].sort(),
-  );
+  expect(await messageWakes(followUp.id)).toEqual([]);
   const targeted = await x.alice.sendMessage(
     channel.id,
     `@[agent:${second.actorId}] Investors only`,
@@ -51,7 +49,7 @@ test("one human follow-up starts work for both admitted participants, but not a 
   expect(await messageWakes(agentReply.id)).toEqual([]);
 });
 
-test("published participation survives without the thread session, and disabling follow-ups still works", async () => {
+test("a published reply does not make later owner thread messages wake the agent", async () => {
   const x = await agentWorkFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
   await x.alice.addAgent(channel.id, x.agent.agentId);
@@ -63,9 +61,7 @@ test("published participation survives without the thread session, and disabling
   );
   await f.db.delete(agentSessions);
   const followUp = await x.alice.sendMessage(channel.id, "And investors?", root.id);
-  expect((await messageWakes(followUp.id)).map((wake) => wake.userAgentId)).toEqual([
-    x.agent.agentId,
-  ]);
+  expect(await messageWakes(followUp.id)).toEqual([]);
   await createAgentRepository(f.db, "alice").saveTriggers({
     agentId: x.agent.agentId,
     triggers: [{ kind: "thread_reply", enabled: false }],

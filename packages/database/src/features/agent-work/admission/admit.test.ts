@@ -81,6 +81,33 @@ test("other people's and other agents' thread messages join the live thread turn
   expect(JSON.stringify(await x.items())).not.toContain(after.id);
 });
 
+test("an owner's ordinary thread reply is passive during work and cannot restart it", async () => {
+  const x = await liveThreadTurn();
+  const reply = await x.alice.sendMessage(x.channel.id, "Thanks, Bob", x.root.id);
+  const passive = await x.passive();
+  expect(passive).toHaveLength(1);
+  expect(passive[0]!.sourceRef).toMatchObject({
+    source: "thread_context",
+    messageIds: [reply.id],
+    targetTurnId: x.claimed.turn.id,
+  });
+  expect((await x.items()).filter((item) => item.source === "owner_message")).toHaveLength(1);
+  await x.host.finish(x.claimed.turn.id, {
+    attempt: 1,
+    status: "completed",
+    outcome: "replied",
+    error: null,
+    attentionReason: null,
+    interruption: null,
+    consumedItemIds: [],
+    stillQueuedItemIds: [],
+    usage: null,
+  });
+  const later = await x.alice.sendMessage(x.channel.id, "One more thing for Bob", x.root.id);
+  expect(JSON.stringify(await x.items())).not.toContain(later.id);
+  expect(await x.claim()).toEqual([]);
+});
+
 test("an epoch handoff is admitted only from the agent's home device, once per epoch", async () => {
   const x = await hostFixture(f);
   await x.alice.sendMessage(x.dm.id, "Hello");

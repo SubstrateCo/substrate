@@ -1,6 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { agentSessions, agentTurns } from "../../../schema";
+import { agentSessions, agentTurns, userAgents } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
@@ -36,7 +36,13 @@ test("an owner message joins the live interactive turn of its session as steered
   expect(steered.waiting).toBe(false);
   expect(steered.items.map((item) => [item.sourceRef, item.steered, item.status])).toEqual([
     [
-      { source: "owner_message", messageId: next.id, conversationId: x.dm.id, threadId: null },
+      {
+        source: "owner_message",
+        reason: "direct_message",
+        messageId: next.id,
+        conversationId: x.dm.id,
+        threadId: null,
+      },
       true,
       "submitted",
     ],
@@ -78,11 +84,8 @@ test("items wait, held, when the turn cannot take them; passive context that can
     (row) => row.sourceRef.source === "owner_message" && row.sourceRef.messageId === waiting.id,
   );
   expect(item).toMatchObject({ status: "pending", held: true });
-  const routine = await x.session({
-    key: sessionKeys.routine(crypto.randomUUID()),
-    kind: "routine",
-  });
-  const passive = await x.item(routine, {
+  const session = await x.session({ key: x.claimed.session.key, kind: "dm" });
+  const passive = await x.item(session, {
     source: "thread_context",
     messageIds: [crypto.randomUUID()],
     targetTurnId: crypto.randomUUID(),
@@ -141,6 +144,10 @@ test("a helper's report joins its parent's live turn; elsewhere it waits without
 
 test("owner work that waits behind an unattended turn interrupts it after the grace period", async () => {
   const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
   const routine = await x.session({
     key: sessionKeys.routine(crypto.randomUUID()),
     kind: "routine",
@@ -178,6 +185,10 @@ test("owner work that waits behind an unattended turn interrupts it after the gr
 
 test("owner work never interrupts an interactive turn of another session", async () => {
   const x = await liveDmTurn();
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
   const thread = await x.session({ key: sessionKeys.thread(crypto.randomUUID()), kind: "thread" });
   await x.item(thread, {
     source: "owner_message",
@@ -196,6 +207,39 @@ test("owner work never interrupts an interactive turn of another session", async
   );
   expect(result).toEqual({ items: [], waiting: true });
   expect((await x.turnRow(x.claimed.turn.id)).status).toBe("running");
+});
+
+test("owner input for another live session does not preempt background work at capacity", async () => {
+  const x = await liveDmTurn();
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 2 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const routine = await x.session({
+    key: sessionKeys.routine(crypto.randomUUID()),
+    kind: "routine",
+  });
+  await x.item(routine, {
+    source: "routine",
+    routineId: crypto.randomUUID(),
+    revision: 1,
+    scheduledAt: new Date().toISOString(),
+  });
+  const [background] = await x.claim();
+  await x.host.start(background!.turn.id, { attempt: 1, droppedItemIds: [] });
+  await x.alice.sendMessage(x.dm.id, "Continue with this too");
+  const result = await x.run((tx) =>
+    steerTurn(
+      tx,
+      x.identity,
+      background!.turn.id,
+      { attempt: 1, harnessCanSteer: true, awaitingRequestIds: [] },
+      new Date(Date.now() + ownerPreemptGraceMs + 5_000),
+    ),
+  );
+  expect(result).toEqual({ items: [], waiting: false });
+  expect((await x.turnRow(background!.turn.id)).status).toBe("running");
+  expect((await x.steer()).items).toHaveLength(1);
 });
 
 test("an approval result that a held tool call waits on does not steer", async () => {

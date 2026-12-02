@@ -9,6 +9,7 @@ import {
   check,
   foreignKey,
   jsonb,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -28,6 +29,7 @@ export const userAgents = pgTable(
     harness: text("harness", { enum: ["opencode", "claude", "codex"] }).notNull(),
     model: text("model"),
     memoryModel: text("memory_model"),
+    maxConcurrentTurns: integer("max_concurrent_turns").notNull().default(3),
     avatarCode: text("avatar_code").notNull(),
     enabled: boolean("enabled").notNull().default(true),
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),
@@ -43,5 +45,6 @@ export const userAgents = pgTable(
       foreignColumns: [desktopDevices.userId, desktopDevices.id],
     }),
     check("user_agents_avatar_code_check", sql`${table.avatarCode} ~ '^1[0-9a-z]{5}$'`),
+    check("user_agents_concurrency_check", sql`${table.maxConcurrentTurns} BETWEEN 1 AND 3`),
   ],
 );

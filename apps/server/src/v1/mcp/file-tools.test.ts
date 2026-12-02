@@ -5,7 +5,7 @@ import { storedFiles } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database";
 import { detail } from "../../../../../packages/database/src/testing/mcp";
 import { rejection } from "../../../../../packages/database/src/testing/rejection";
-import { dmTurn } from "../../../../../packages/database/src/testing/turns";
+import { dmTurn, routineTurn } from "../../../../../packages/database/src/testing/turns";
 import { agentWorkFixture } from "./test-support";
 import { expect, test } from "bun:test";
 import sharp from "sharp";
@@ -19,7 +19,7 @@ async function tools() {
     tool: K,
     input: Parameters<typeof fixture.call>[1],
     kind: "interactive" | "unattended" = "interactive",
-  ) => fixture.call(tool, input, kind === "interactive" ? turn : dmTurn(fixture.dm.id, kind));
+  ) => fixture.call(tool, input, kind === "interactive" ? turn : routineTurn(null));
   async function stored(
     filename: string,
     contentType: string,

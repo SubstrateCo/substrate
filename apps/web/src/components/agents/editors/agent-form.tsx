@@ -12,7 +12,14 @@ import type { FormDialogEditor } from "@/components/feedback/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsFooter } from "@/components/layout/settings-section";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { z } from "zod";
 
@@ -33,6 +40,7 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
     (values.model ?? undefined) !== (saved.model ?? undefined) ||
     (values.memoryModel ?? undefined) !== (saved.memoryModel ?? undefined) ||
     values.instructions !== saved.instructions ||
+    (values.maxConcurrentTurns ?? 3) !== (saved.maxConcurrentTurns ?? 3) ||
     (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
 }
@@ -79,6 +87,7 @@ export function AgentForm({
         harness: agent.harness,
         model: agent.model,
         memoryModel: agent.memoryModel,
+        maxConcurrentTurns: agent.maxConcurrentTurns,
         enabled: agent.enabled,
         disabledApps: agent.disabledApps,
         substrateGuide: agent.substrateGuide,
@@ -89,6 +98,7 @@ export function AgentForm({
         harness: "opencode",
         model: undefined,
         enabled: true,
+        maxConcurrentTurns: 3,
         disabledApps: [],
         substrateGuide: true,
       };
@@ -200,6 +210,33 @@ export function AgentForm({
             )}
           </form.Subscribe>
         );
+        const concurrencyField = (
+          <form.Field name="maxConcurrentTurns">
+            {(field) => (
+              <Field>
+                <FieldLabel htmlFor={`${formId}-concurrency`}>Max concurrent turns</FieldLabel>
+                <Input
+                  id={`${formId}-concurrency`}
+                  type="number"
+                  min={1}
+                  max={3}
+                  step={1}
+                  value={field.state.value ?? 3}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.valueAsNumber)}
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby={`${formId}-concurrency-description`}
+                />
+                <FieldDescription id={`${formId}-concurrency-description`}>
+                  Run 1–3 turns at once across conversations, helpers, and memory reviews. Each
+                  conversation runs one turn at a time. The desktop runs at most 3 turns in total.
+                  Lowering this limit lets current turns finish.
+                </FieldDescription>
+                <FieldError errors={field.state.meta.errors} />
+              </Field>
+            )}
+          </form.Field>
+        );
         const guideField = (
           <form.Field name="substrateGuide">
             {(field) => (
@@ -254,6 +291,7 @@ export function AgentForm({
                   </FieldDescription>
                 </Field>
                 {memoryModelField}
+                {concurrencyField}
                 {instructionsField}
                 {guideField}
               </>
@@ -288,6 +326,7 @@ export function AgentForm({
                   {modelField}
                 </Field>
                 {memoryModelField}
+                {concurrencyField}
                 {instructionsField}
                 {guideField}
               </fieldset>

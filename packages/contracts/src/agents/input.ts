@@ -19,6 +19,7 @@ export const saveAgentInput = z.strictObject({
   harness: z.enum(harnessKinds),
   model: z.string().trim().min(1).max(500).optional(),
   memoryModel: z.string().trim().min(1).max(500).optional(),
+  maxConcurrentTurns: z.number().int().min(1).max(3).default(3),
   enabled: z.boolean(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
   disabledApps: disabledApps.default([]),
@@ -48,6 +49,7 @@ const agentConfiguration = z.object({
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),
+  maxConcurrentTurns: z.number().int().min(1).max(3),
   enabled: z.boolean(),
   disabledApps: z.array(z.enum(agentOptionalAppIds)),
   substrateGuide: z.boolean(),

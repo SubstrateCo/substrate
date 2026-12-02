@@ -11,7 +11,7 @@ import {
 import { materialize, writeAgentFiles } from "./config.ts";
 import { scanNativeSkills, saveNativeSkill } from "./native-config.ts";
 import { agentDirectory } from "./paths.ts";
-import { harnessDefinitions } from "./registry.ts";
+import { harnessDefinitions, prepareHarnessEnvironment } from "./registry.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
@@ -46,6 +46,27 @@ const block = (text: string) => `${begin}\n${text}${end}\n`;
 const read = (directory: string, path: string) => readFile(join(directory, path), "utf8");
 const exists = (directory: string, path: string) => Bun.file(join(directory, path)).exists();
 const byId = (list: HarnessSkill[]) => list.toSorted((a, b) => a.id.localeCompare(b.id));
+
+test("parallel sessions keep distinct prefixes without replacing shared agent instructions", async () => {
+  const directory = await agentDirectory(root, "org-a", "agent-a");
+  await writeAgentFiles(directory, agent("opencode"));
+  const environments = await Promise.all(
+    ["Private context A", "Private context B"].map((prefix) =>
+      prepareHarnessEnvironment("opencode", directory, prefix),
+    ),
+  );
+  const prefixes: string[] = [];
+  for (const environment of environments) {
+    // SAFETY: prepareHarnessEnvironment writes this instructions-array configuration.
+    const config = JSON.parse(environment!.OPENCODE_CONFIG_CONTENT!) as { instructions: string[] };
+    prefixes.push(await readFile(config.instructions[0]!, "utf8"));
+    expect(config.instructions[1]).toBe(join(directory, "AGENTS.md"));
+  }
+  expect(prefixes).toEqual(["Private context A", "Private context B"]);
+  const shared = await read(directory, "AGENTS.md");
+  expect(shared).toContain("Review only.");
+  expect(shared).not.toContain("Private context");
+});
 
 beforeEach(async () => {
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });

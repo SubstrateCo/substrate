@@ -117,7 +117,7 @@ test("reconciliation publishes one committed decision and accepts only execution
   }));
   const routes = hostApp({ reconcile });
   const facts = {
-    busyFolders: ["main:held"],
+    busySessionIds: ["held"],
     turns: [{ turnId, attempt: 1, harnessCanSteer: true, awaitingRequestIds: [] }],
   };
   const request = (body: typeof facts & { deviceCap?: number }) =>

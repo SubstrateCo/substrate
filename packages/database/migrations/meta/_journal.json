@@ -148,6 +148,20 @@
       "when": 1796150279410,
       "tag": "0020_messy_pixie",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796180370767,
+      "tag": "0021_wonderful_karnak",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796180628545,
+      "tag": "0022_outgoing_squirrel_girl",
+      "breakpoints": true
     }
   ]
 }

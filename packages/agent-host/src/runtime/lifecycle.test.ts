@@ -404,7 +404,7 @@ test("a turn the server no longer gives this desktop stops here without a report
   expect(f.runtime.liveTurnIds()).toEqual([]);
 });
 
-test("a released native session closes before its folder starts replacement work", async () => {
+test("a released native session closes before its session starts replacement work", async () => {
   const f = await started();
   const sent = await f.message();
   f.control.release(sent.turnId);
@@ -417,7 +417,7 @@ test("a released native session closes before its folder starts replacement work
   await f.settle();
   expect(f.turns().map((turn) => turn.turnId)).not.toContain(queued.turn.id);
   expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
-    busyFolders: [`main:${agentId}`],
+    busySessionIds: [sent.sessionId],
   });
   closing.resolve();
   await synced;
@@ -450,7 +450,7 @@ test("a turn end that the server cannot take during an outage is sent again", as
   expect(f.hostCalls("finish")).toHaveLength(1);
 });
 
-test("native compaction holds the agent's folder from claims until it finishes", async () => {
+test("native compaction holds its session from claims until it finishes", async () => {
   const f = await started({ capabilities: { compact: true } });
   const sent = await f.message();
   const gate = deferred<void>();
@@ -463,9 +463,9 @@ test("native compaction holds the agent's folder from claims until it finishes",
   const ended = f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
   await f.settle();
   await f.hint();
-  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busyFolders: [`main:${agentId}`] });
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [sent.sessionId] });
   gate.resolve();
   await ended;
   await f.hint();
-  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busyFolders: [] });
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
 });

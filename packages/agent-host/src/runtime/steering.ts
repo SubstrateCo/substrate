@@ -146,19 +146,24 @@ export function createSteering(
       );
     },
     async dispatch(inputs: HostReconcileResult["inputs"]) {
-      for (const result of inputs) {
-        const state = executor.live.get(result.turnId);
-        if (!state || state.attempt !== result.attempt || !running(state)) {
-          for (const item of result.items)
-            await receipts.record(result, { kind: "item", id: item.id, result: "undelivered" });
-          continue;
-        }
-        if (result.items.length) {
-          await deliver(state, result.items);
-          context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
-        }
-        if (result.waiting) await wrapUp(state);
-      }
+      // Each turn keeps its input order; independent turns must not wait on its harness.
+      const results = await Promise.allSettled(
+        inputs.map(async (result) => {
+          const state = executor.live.get(result.turnId);
+          if (!state || state.attempt !== result.attempt || !running(state)) {
+            for (const item of result.items)
+              await receipts.record(result, { kind: "item", id: item.id, result: "undelivered" });
+            return;
+          }
+          if (result.items.length) {
+            await deliver(state, result.items);
+            context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+          }
+          if (result.waiting) await wrapUp(state);
+        }),
+      );
+      if (results.some((result) => result.status === "rejected"))
+        context.log("Could not deliver input to an agent turn.");
     },
   };
 }

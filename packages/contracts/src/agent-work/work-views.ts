@@ -49,6 +49,8 @@ export interface AgentWorkTurnView {
   /** The epoch handoff turn of its session. */
   handoff: boolean;
   itemIds: string[];
+  /** Reasons for admitted work, including later input; empty when its place is hidden. */
+  wakeReasons: string[];
   /** What the turn published: messages, requests and tasks the owner can still see. */
   outputs: TurnOutputView[];
   sourceMessages: TurnSourceMessage[];

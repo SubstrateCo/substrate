@@ -42,7 +42,7 @@ async function tools() {
         })
       ).record.entityId,
     );
-  return { ...fixture, call, contact, account, interaction };
+  return { ...fixture, call, contact, account, interaction, turn };
 }
 
 const contactDetails = z.object({
@@ -274,7 +274,7 @@ test("archive_record archives and restores companies and contacts, and refuses o
 });
 
 test("an interaction is deleted on approval, only when the owner could delete it", async () => {
-  const { call, contact, interaction, dm, owner, pending } = await tools();
+  const { call, contact, interaction, turn, owner, pending } = await tools();
   const ada = await contact("Ada Park");
   const own = await interaction(ada, "Mine", "2026-11-12T10:00:00Z");
   const bobs = await f.forActor(f.bob).contactInteractions.createInteraction({
@@ -284,7 +284,7 @@ test("an interaction is deleted on approval, only when the owner could delete it
     summary: "Bob's",
   });
   const remove = (entityId: string) =>
-    pending("delete_record", { requestId: crypto.randomUUID(), recordId: entityId }, dmTurn(dm.id));
+    pending("delete_record", { requestId: crypto.randomUUID(), recordId: entityId }, turn);
   const proposalId = await remove(own);
   expect(detail("contact_interaction", await call("get_record", { recordId: own }))).toMatchObject({
     interaction: { entityId: own },

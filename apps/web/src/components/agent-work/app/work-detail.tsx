@@ -4,6 +4,7 @@ import type {
   AgentWorkHelperView,
   AgentWorkSessionView,
 } from "@substrate/contracts/agent-work";
+import { wakeReason } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
@@ -79,6 +80,13 @@ export function WorkDetail({
   ];
   const outputs = turn?.outputs.filter((output) => output.kind !== "request") ?? [];
   const blocked = queue?.blockingTurnId;
+  const reasons = turn?.wakeReasons ?? [
+    ...new Set(
+      queue?.items.flatMap((item) =>
+        item.sourceRef && item.source !== "thread_context" ? [wakeReason(item.sourceRef)] : [],
+      ) ?? [],
+    ),
+  ];
   const settings = queue && ["no_desktop", "agent_off"].includes(queue.waitReason);
   let resultNote = "No published results yet";
   if (turn?.finishedAt) resultNote = "No published results";
@@ -127,6 +135,11 @@ export function WorkDetail({
               )}
             </div>
           </header>
+          {reasons.length > 0 && (
+            <RecordSection title="Why this work started">
+              <p className="text-sm">{reasons.join(" · ")}</p>
+            </RecordSection>
+          )}
           {queue && (
             <RecordSection
               title={queue.waitReason === "uncertain" ? "Needs your decision" : "Why it’s waiting"}

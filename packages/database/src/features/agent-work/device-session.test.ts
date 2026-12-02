@@ -123,7 +123,15 @@ test("resolved device work keeps home checks and current source access", async (
   expect((await claim(agent.device.id)).result).toHaveLength(1);
   expect(await other.host.sync()).toEqual([]);
   expect((await home.host.sync()).map(({ items }) => items.map((item) => item.sourceRef))).toEqual([
-    [{ source: "owner_message", messageId: sent.id, conversationId: dm.id, threadId: null }],
+    [
+      {
+        source: "owner_message",
+        reason: "direct_message",
+        messageId: sent.id,
+        conversationId: dm.id,
+        threadId: null,
+      },
+    ],
   ]);
   expect(
     (await home.agentWork.loadSources([sent.id])).result.messages.map((message) => message.body),

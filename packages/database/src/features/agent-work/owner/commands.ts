@@ -20,13 +20,14 @@ import {
 } from "../../../errors";
 import { helperBySession, stopHelper } from "../helpers";
 import { homeDeviceOf } from "../home";
+import { availableAgentSlots, availableDeviceSlots } from "../host/execution-slots";
 import { settleHelper } from "../host/finish";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/lease-time";
 import { settleUncertainTurn } from "../host/uncertain";
 import { claimableStatuses, setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
-import { folderKey, setSessionStatus } from "../sessions";
+import { setSessionStatus } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { visibleAmong } from "../status";
 import { stopTurns } from "../stop";
@@ -86,15 +87,22 @@ async function rerun(db: DatabaseExecutor, turn: TurnRow, now: Date, resetGenera
     .from(agentTurns)
     .where(
       and(
-        eq(agentTurns.folderKey, turn.folderKey),
+        eq(agentTurns.sessionId, turn.sessionId),
         inArray(agentTurns.status, liveStatuses),
         ne(agentTurns.id, turn.id),
       ),
     )
     .limit(1);
   if (live) throw new ConflictError(busy);
+  const [executionSlot] = await availableAgentSlots(db, turn.userAgentId);
+  if (executionSlot === undefined)
+    throw new ConflictError("The agent is at its concurrency limit.");
+  const [deviceSlot] = await availableDeviceSlots(db, home);
+  if (deviceSlot === undefined) throw new ConflictError("The desktop is at its concurrency limit.");
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
+    executionSlot,
+    deviceSlot,
     attempt: turn.attempt + 1,
     generation: turn.generation + 1,
     attentionReason: null,
@@ -116,7 +124,13 @@ async function rerun(db: DatabaseExecutor, turn: TurnRow, now: Date, resetGenera
     )
     .returning({ id: agentTurns.id })
     .catch((error: Error) => {
-      if (violatedConstraint(error) === "agent_turns_live_folder_unique")
+      if (
+        [
+          "agent_turns_live_session_unique",
+          "agent_turns_live_agent_slot_unique",
+          "agent_turns_live_device_slot_unique",
+        ].includes(violatedConstraint(error) ?? "")
+      )
         throw new ConflictError(busy);
       throw error;
     });
@@ -250,7 +264,7 @@ export async function sendNow(
     .where(eq(agentSessions.id, item.sessionId));
   const [stopped] = await stopTurns(
     db,
-    and(eq(agentTurns.folderKey, folderKey(session!)), inArray(agentTurns.status, liveStatuses)),
+    and(eq(agentTurns.sessionId, session!.id), inArray(agentTurns.status, liveStatuses)),
     "owner",
   );
   changed(db, identity);

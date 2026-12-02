@@ -17,6 +17,7 @@ const agent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  maxConcurrentTurns: 3,
   avatar: "100000",
 };
 

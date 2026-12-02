@@ -312,7 +312,7 @@ function fakeControlPlane(clock: () => number) {
   }
 
   const operations: Omit<HostApi, "reconcile"> & {
-    claim(this: void, organizationId: string, busyFolders: string[]): Promise<HostTurn[]>;
+    claim(this: void, organizationId: string, busySessionIds: string[]): Promise<HostTurn[]>;
     sync(this: void): Promise<HostTurn[]>;
     steer(
       this: void,
@@ -341,12 +341,12 @@ function fakeControlPlane(clock: () => number) {
       });
       return true;
     },
-    async claim(_organization, busyFolders) {
+    async claim(_organization, busySessionIds) {
       reachable();
       const claimed = claimQueue.splice(0).flatMap((id) => {
         const turn = turns.get(id)!;
         if (turn.turn.status !== "assigned") return [];
-        if (busyFolders.includes(turn.turn.folderKey)) {
+        if (busySessionIds.includes(turn.session.id)) {
           claimQueue.push(id);
           return [];
         }
@@ -438,9 +438,7 @@ function fakeControlPlane(clock: () => number) {
       reachable();
       const turn = held(turnId, input.attempt);
       const folder = waiting.filter((entry) => {
-        const owner = sessions.get(entry.sessionId);
-        const key = owner?.kind === "helper" ? owner.key : `main:${owner?.userAgentId}`;
-        return entry.status === "pending" && key === turn.turn.folderKey;
+        return entry.status === "pending" && entry.sessionId === turn.session.id;
       });
       const steered: HostItem[] = [];
       for (const entry of folder) {
@@ -507,7 +505,7 @@ function fakeControlPlane(clock: () => number) {
     async reconcile(organization, input) {
       reachable();
       calls.push({ method: "reconcile", body: input });
-      await claim(organization, input.busyFolders);
+      await claim(organization, input.busySessionIds);
       const inputs = [];
       for (const facts of input.turns) {
         const turn = turns.get(facts.turnId);

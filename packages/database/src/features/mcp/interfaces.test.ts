@@ -184,7 +184,11 @@ test("sharing an interface runs at once in a live turn and never in a background
   expect(background.message).toBe(needsLiveTurn);
   expect(await rejection(f.accessLevel(f.bob, board.entityId))).toBeDefined();
   expect(
-    await fixture.call("share_record", { requestId: crypto.randomUUID(), ...share }, turn),
+    await fixture.call(
+      "share_record",
+      { requestId: crypto.randomUUID(), ...share },
+      dmTurn(fixture.dm.id),
+    ),
   ).toEqual(share);
   expect(await f.accessLevel(f.bob, board.entityId)).toBe("view");
   expect(await f.db.select().from(agentRequests)).toEqual([]);

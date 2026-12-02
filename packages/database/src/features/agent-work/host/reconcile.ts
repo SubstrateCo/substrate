@@ -37,7 +37,7 @@ export async function reconcileHost(
   input: Omit<HostReconcileInput, "organizationId" | "installationId">,
   now = new Date(),
 ): Promise<HostReconcileResult> {
-  await claimTurns(db, identity, { busyFolders: input.busyFolders }, now);
+  await claimTurns(db, identity, { busySessionIds: input.busySessionIds }, now);
   const live = await syncTurns(db, identity);
   const reported = new Map(input.turns.map((turn) => [turn.turnId, turn]));
   const inputs: HostReconcileResult["inputs"] = [];

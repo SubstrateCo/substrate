@@ -40,6 +40,7 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  maxConcurrentTurns: 3,
   avatar: "100000",
 });
 const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][number] => ({

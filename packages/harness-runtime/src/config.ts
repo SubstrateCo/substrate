@@ -8,7 +8,7 @@ import {
 import { HarnessError } from "./errors.ts";
 import { organizationDirectory, readOptional, safeId, safePath } from "./paths.ts";
 import { harnessDefinitions } from "./registry.ts";
-import { readFile, unlink, writeFile } from "node:fs/promises";
+import { readFile, unlink, writeFile, rename } from "node:fs/promises";
 
 function skillFile(skill: HarnessSkill, managed = true) {
   return `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n${managed ? "substrateManaged: true\n" : ""}---\n\n${skill.content}`;
@@ -27,7 +27,7 @@ async function writeManagedSkills(agentRoot: string, agent: HarnessAgent): Promi
       (previous.split("\n---\n", 1)[0]?.includes("\nsubstrateManaged: true") ||
         previous === skillFile(skill, false));
     if (installed) {
-      if (previous === undefined || owned)
+      if ((previous === undefined || owned) && previous !== skillFile(skill))
         await writeFile(target, skillFile(skill), { mode: 0o600 });
     } else if (owned) await unlink(target);
   }
@@ -72,15 +72,21 @@ export async function writeAgentFiles(
     true,
   );
   const previous = await readOptional(target);
-  if (previous === undefined || replaceInstructions)
-    await writeFile(
-      target,
-      mergeInstructions(
-        options.resetInstructions ? undefined : previous,
-        managedPrefix ? `${managedPrefix}\n${content}` : content,
-      ),
-      { mode: 0o600 },
+  if (previous === undefined || replaceInstructions) {
+    const next = mergeInstructions(
+      options.resetInstructions ? undefined : previous,
+      managedPrefix ? `${managedPrefix}\n${content}` : content,
     );
+    if (next !== previous) {
+      const temporary = `${target}.${crypto.randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, next, { mode: 0o600 });
+        await rename(temporary, target);
+      } finally {
+        await unlink(temporary).catch(() => {});
+      }
+    }
+  }
   await writeManagedSkills(folder, agent);
 }
 

@@ -30,6 +30,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 function TranscriptDetails({
   startedAt,
   session,
+  wakeReason,
   sources,
   outputs,
   usage,
@@ -37,6 +38,7 @@ function TranscriptDetails({
 }: {
   startedAt?: string;
   session?: string;
+  wakeReason?: string;
   sources?: ReactNode;
   outputs?: ReactNode;
   usage?: string;
@@ -62,6 +64,7 @@ function TranscriptDetails({
               </Detail>
             )}
             {session && <Detail label="Session">{session}</Detail>}
+            {wakeReason && <Detail label="Why">{wakeReason}</Detail>}
             {sources && <Detail label="From">{sources}</Detail>}
             {outputs && <Detail label="Output">{outputs}</Detail>}
             <Detail label="Usage">{usage ?? "Unavailable"}</Detail>
@@ -151,6 +154,7 @@ export function TurnTranscriptView({
   label,
   startedAt,
   session,
+  wakeReason,
   usage,
   diagnostic,
   sources,
@@ -167,6 +171,7 @@ export function TurnTranscriptView({
   label?: string;
   startedAt?: string;
   session?: string;
+  wakeReason?: string;
   usage?: string;
   diagnostic?: string;
   sources?: ReactNode;
@@ -226,6 +231,7 @@ export function TurnTranscriptView({
           <TranscriptDetails
             startedAt={startedAt}
             session={session}
+            wakeReason={wakeReason}
             sources={sources}
             outputs={outputs}
             usage={usage}

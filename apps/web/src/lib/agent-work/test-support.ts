@@ -25,6 +25,7 @@ export function turn(fields: Partial<AgentWorkTurnView> = {}): AgentWorkTurnView
     generation: 1,
     handoff: false,
     itemIds: [],
+    wakeReasons: [],
     outputs: [],
     sourceMessages: [],
     requestAnchors: [],

@@ -18,7 +18,6 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { messageReferences } from "../../../core/text/references";
 import { homeDeviceOf } from "../home";
 import {
   enqueue,
@@ -182,7 +181,6 @@ export type ThreadTurnFacts = {
 export type MessageFacts = {
   agent: AdmissionAgent;
   mentioned: boolean;
-  participatedInThread: boolean;
   disabled: readonly AgentTriggerKind[];
   threadTurn: ThreadTurnFacts | null;
 };
@@ -234,13 +232,9 @@ export type AdmissionDecision =
     };
 
 function messageKind(trigger: MessageTrigger, facts: MessageFacts) {
-  const addressed = messageReferences(trigger.message.body).some(
-    (reference) => reference.kind === "agent",
-  );
   return wakeKind({
     mentioned: facts.mentioned,
     directMessage: isDirectConversation(trigger.conversationKind),
-    workedInThread: !!trigger.message.threadId && facts.participatedInThread && !addressed,
     disabled: facts.disabled,
   });
 }
@@ -300,6 +294,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
+        reason: kind === "mention" ? "mention" : "direct_message",
       },
       session: {
         key,

@@ -19,7 +19,6 @@ const owner = { kind: "human" as const, userId: "alice" };
 const facts: MessageFacts = {
   agent,
   mentioned: false,
-  participatedInThread: false,
   disabled: [],
   threadTurn: null,
 };
@@ -32,10 +31,19 @@ const sent = (
 const thread = sessionKeys.thread("m1");
 const dm = sessionKeys.dm("c1");
 
-const admitted = (key: string): AdmissionDecision => ({
+const admitted = (
+  key: string,
+  reason: "mention" | "direct_message" = "mention",
+): AdmissionDecision => ({
   type: "admit",
   source: "owner_message",
-  sourceRef: { source: "owner_message", messageId: "m2", conversationId: "c1", threadId: "m1" },
+  sourceRef: {
+    source: "owner_message",
+    messageId: "m2",
+    conversationId: "c1",
+    threadId: "m1",
+    reason,
+  },
   session:
     key === dm
       ? { key, kind: "dm", origin: { conversationId: "c1", threadId: null } }
@@ -70,12 +78,12 @@ const messageCases: [string, MessageTrigger, Partial<MessageFacts>, AdmissionDec
     { type: "deny", reason: "not_triggered" },
   ],
   ["a mention wins over a DM", sent(owner, "dm"), { mentioned: true }, admitted(dm)],
-  ["an owner's DM admits work", sent(owner, "dm"), {}, admitted(dm)],
+  ["an owner's DM admits work", sent(owner, "dm"), {}, admitted(dm, "direct_message")],
   [
     "an owner's agent DM uses one DM session, including replies",
     sent(owner, "agent_dm"),
     {},
-    admitted(dm),
+    admitted(dm, "direct_message"),
   ],
   [
     "agent replies in an agent DM never start more work",
@@ -116,14 +124,14 @@ for (const [name, trigger, overrides, expected] of messageCases)
     ).toEqual(expected);
   });
 
-test("an unmentioned human follow-up admits work for a participating agent in the same thread", () => {
+test("an unmentioned owner follow-up never wakes an idle agent", () => {
   expect(
     decideAdmission({
       type: "message",
       trigger: sent(owner, "channel"),
-      facts: { ...facts, participatedInThread: true },
+      facts,
     }),
-  ).toEqual(admitted(thread));
+  ).toEqual({ type: "deny", reason: "not_triggered" });
 });
 
 test("a mention of another agent narrows the follow-up's recipients", () => {
@@ -134,7 +142,7 @@ test("a mention of another agent narrows the follow-up's recipients", () => {
         ...sent(owner, "channel"),
         message: { ...message, body: "@[agent:00000000-0000-4000-8000-000000000001] check this" },
       },
-      facts: { ...facts, participatedInThread: true },
+      facts,
     }),
   ).toEqual({ type: "deny", reason: "not_triggered" });
 });
@@ -172,7 +180,7 @@ test("another person's or agent's thread message joins the live interactive thre
       decideAdmission({
         type: "message",
         trigger: sent(author, "channel"),
-        facts: { ...facts, mentioned: true, participatedInThread: true, threadTurn: liveTurn },
+        facts: { ...facts, mentioned: true, threadTurn: liveTurn },
       }),
     ).toEqual(passive);
 });
@@ -212,14 +220,14 @@ test("messages outside a thread, or in a DM, are never passive context", () => {
     ).toEqual({ type: "deny", reason: "not_owner" });
 });
 
-test("an owner follow-up that admits work is never passive context too", () => {
+test("an unmentioned owner follow-up only joins the active turn as passive context", () => {
   expect(
     decideAdmission({
       type: "message",
       trigger: sent(owner, "channel"),
-      facts: { ...facts, participatedInThread: true, threadTurn: liveTurn },
+      facts: { ...facts, threadTurn: liveTurn },
     }),
-  ).toEqual(admitted(thread));
+  ).toEqual(passive);
 });
 
 const rootId = crypto.randomUUID();

@@ -22,6 +22,7 @@ import { subscriptionTurnsClaimed } from "../subscriptions/budget";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
+import { availableAgentSlots, availableDeviceSlots } from "./execution-slots";
 import { liveStatuses } from "./held-turn";
 import { sweepExpiredLeases } from "./lease";
 import { leaseUntil } from "./lease-time";
@@ -32,7 +33,7 @@ export const deviceTurnCap = 3;
 const turnBatchLimit = 20;
 
 export interface ClaimOptions {
-  busyFolders?: string[];
+  busySessionIds?: string[];
   deviceCap?: number;
   batchLimit?: number;
 }
@@ -113,7 +114,7 @@ export async function claimTurns(
   await adoptHomeless(db, identity, now);
   const live = await db
     .select({
-      folderKey: agentTurns.folderKey,
+      sessionId: agentTurns.sessionId,
       leaseDeviceId: agentTurns.leaseDeviceId,
       organizationId: agentTurns.organizationId,
     })
@@ -121,13 +122,10 @@ export async function claimTurns(
     .where(
       and(eq(agentTurns.ownerUserId, identity.userId), inArray(agentTurns.status, liveStatuses)),
     );
-  const driven = live.filter(
-    (turn) =>
-      turn.leaseDeviceId === identity.deviceId && turn.organizationId === identity.organizationId,
-  );
+  const driven = live.filter((turn) => turn.leaseDeviceId === identity.deviceId);
   let free = cap - driven.length;
   if (free <= 0) return [];
-  const busy = new Set([...live.map((turn) => turn.folderKey), ...(options.busyFolders ?? [])]);
+  const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
   const rows = await db
     .select({ item: agentWorkItems, session: agentSessions })
     .from(agentWorkItems)
@@ -190,7 +188,7 @@ export async function claimTurns(
   for (const group of ranked) {
     if (free <= 0) break;
     const folder = folderKey(group.session);
-    if (busy.has(folder)) continue;
+    if (busy.has(group.session.id)) continue;
     const rotation = group.items.find((item) => item.source === "epoch");
     const batch = rotation ? [rotation] : group.items.slice(0, limit);
     const interactive =
@@ -232,26 +230,36 @@ export async function claimTurns(
       effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
       continue;
     }
-    const [turn] = await db
-      .insert(agentTurns)
-      .values({
-        organizationId: group.session.organizationId,
-        userAgentId: group.session.userAgentId,
-        agentActorEntityId: group.session.agentActorEntityId,
-        ownerUserId: group.session.ownerUserId,
-        sessionId: group.session.id,
-        folderKey: folder,
-        kind: interactive ? "interactive" : "unattended",
-        handoff: Boolean(rotation),
-        resetGeneration: group.session.resetGeneration,
-        resumesTurnId: recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
-        leaseDeviceId: identity.deviceId,
-        leaseExpiresAt: leaseUntil(now),
-        createdAt: now,
-      })
-      .onConflictDoNothing()
-      .returning({ id: agentTurns.id });
-    busy.add(folder);
+    let turn: { id: string } | undefined;
+    for (const executionSlot of await availableAgentSlots(db, group.session.userAgentId)) {
+      for (const deviceSlot of await availableDeviceSlots(db, identity.deviceId, cap)) {
+        [turn] = await db
+          .insert(agentTurns)
+          .values({
+            organizationId: group.session.organizationId,
+            userAgentId: group.session.userAgentId,
+            agentActorEntityId: group.session.agentActorEntityId,
+            ownerUserId: group.session.ownerUserId,
+            sessionId: group.session.id,
+            folderKey: folder,
+            executionSlot,
+            deviceSlot,
+            kind: interactive ? "interactive" : "unattended",
+            handoff: Boolean(rotation),
+            resetGeneration: group.session.resetGeneration,
+            resumesTurnId:
+              recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
+            leaseDeviceId: identity.deviceId,
+            leaseExpiresAt: leaseUntil(now),
+            createdAt: now,
+          })
+          .onConflictDoNothing()
+          .returning({ id: agentTurns.id });
+        if (turn) break;
+      }
+      if (turn) break;
+    }
+    busy.add(group.session.id);
     if (!turn) continue;
     await setItemStatus(
       db,

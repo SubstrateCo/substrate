@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Owner messages that wake an agent, and the wake kinds. */
+/** Message activation and passive thread-context settings. */
 export const agentTriggerKinds = ["direct_message", "mention", "thread_reply"] as const;
 export type AgentTriggerKind = (typeof agentTriggerKinds)[number];
 
@@ -25,7 +25,7 @@ export const agentTriggers: Record<AgentTriggerKind, { title: string; descriptio
   thread_reply: {
     title: "Thread updates",
     description:
-      "Human follow-ups wake this agent in threads it joined. Agent messages only update current work.",
+      "Thread messages provide context during active work. They never wake the agent; mention it to ask for more work.",
   },
 };
 

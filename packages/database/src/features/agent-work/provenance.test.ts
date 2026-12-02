@@ -144,7 +144,7 @@ test("items and turns stay in their session's agent, and only the owner's device
   ).toMatchObject(foreignKey);
 });
 
-test("one live turn per folder", async () => {
+test("one live turn per session even when another execution slot is free", async () => {
   const { agent, dm } = await agentWorkFixture(f);
   const [session] = await f.db
     .insert(agentSessions)
@@ -168,7 +168,14 @@ test("one live turn per folder", async () => {
   };
   await f.db.insert(agentTurns).values({ ...turn, status: "completed" });
   await f.db.insert(agentTurns).values(turn);
-  expect(await rejection(f.db.insert(agentTurns).values(turn).execute())).toMatchObject({
-    cause: { code: "23505" },
+  expect(
+    await rejection(
+      f.db
+        .insert(agentTurns)
+        .values({ ...turn, executionSlot: 1 })
+        .execute(),
+    ),
+  ).toMatchObject({
+    cause: { code: "23505", constraint_name: "agent_turns_live_session_unique" },
   });
 });

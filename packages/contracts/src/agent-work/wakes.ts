@@ -42,7 +42,7 @@ export const sessionKey = z
   .max(200)
   .refine((key) => parseSessionKey(key) !== null, "Invalid session key");
 
-/** The slot a session's turns run in. One live turn per folder. */
+/** The shared working folder; execution limits are per session and per agent. */
 export const folderKeys = {
   main: (userAgentId: string) => `main:${userAgentId}`,
   /** A helper's folder key is its session key. */
