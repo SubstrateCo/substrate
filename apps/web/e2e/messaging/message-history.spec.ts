@@ -44,7 +44,7 @@ test("scrolling up offers a quiet scroll to latest, and only a newer message off
   const { page } = viewer;
   const log = page.getByRole("log", { name: "Messages", exact: true });
   const message = (body: string) => log.getByRole("article").filter({ hasText: body }).last();
-  const scrollToLatest = page.getByRole("button", { name: "Scroll to latest", exact: true });
+  const scrollToLatest = page.getByRole("button", { name: "Jump to latest", exact: true });
   const newMessages = page.getByRole("button", { name: "New messages", exact: true });
   await expect(message("Scroll message 39")).toBeInViewport();
   await expect(scrollToLatest).toHaveCount(0);

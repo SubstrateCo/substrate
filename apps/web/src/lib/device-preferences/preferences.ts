@@ -35,6 +35,13 @@ export const preferences = {
     schema: z.array(z.string()),
     fallback: [],
   }),
+  conversationOpening: definePreference<"unread" | "latest">(
+    "substrate:messaging:conversation-opening",
+    {
+      schema: z.enum(["unread", "latest"]),
+      fallback: "unread",
+    },
+  ),
   recentEmojis: definePreference("substrate:recent-emojis", {
     schema: z.array(z.string()),
     fallback: [],

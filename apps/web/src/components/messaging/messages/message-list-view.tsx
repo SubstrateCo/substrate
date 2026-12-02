@@ -1,8 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 export function MessageList({
   lastId,
@@ -11,6 +10,7 @@ export function MessageList({
   olderPage = false,
   sending = false,
   positionReady = true,
+  openingPosition = "unread",
   onLatestVisibleChange,
   children,
 }: {
@@ -20,6 +20,7 @@ export function MessageList({
   olderPage?: boolean;
   sending?: boolean;
   positionReady?: boolean;
+  openingPosition?: "unread" | "latest";
   onLatestVisibleChange?: (visible: boolean) => void;
   children: ReactNode;
 }) {
@@ -31,6 +32,7 @@ export function MessageList({
   const positioned = useRef(false);
   const [away, setAway] = useState(false);
   const [unseen, setUnseen] = useState(false);
+  const [unreadAbove, setUnreadAbove] = useState(false);
   const showedOlderPage = useRef(olderPage);
   const measure = () => {
     const node = container.current;
@@ -41,6 +43,10 @@ export function MessageList({
       clientWidth: node.clientWidth,
     };
     follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
+    const divider = node.querySelector<HTMLElement>("[data-unread-divider]");
+    setUnreadAbove(
+      !!divider && divider.getBoundingClientRect().bottom < node.getBoundingClientRect().top,
+    );
     readingAnchor.current = follow.current ? null : readAnchor(node, readingAnchor.current);
     setAway(!follow.current);
     if (follow.current) setUnseen(false);
@@ -48,6 +54,13 @@ export function MessageList({
   };
   const scrollToLatest = () => {
     if (container.current) container.current.scrollTop = container.current.scrollHeight;
+  };
+  const scrollToUnread = () => {
+    const node = container.current;
+    const divider = node?.querySelector<HTMLElement>("[data-unread-divider]");
+    if (!node || !divider) return;
+    node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
+    measure();
   };
   const restorePosition = () => {
     const node = container.current;
@@ -79,7 +92,10 @@ export function MessageList({
     if (!node || !positionReady) return;
     if (!positioned.current) {
       positioned.current = true;
-      const divider = node.querySelector<HTMLElement>("[data-unread-divider]");
+      const divider =
+        openingPosition === "unread"
+          ? node.querySelector<HTMLElement>("[data-unread-divider]")
+          : null;
       node.scrollTop = divider
         ? node.scrollTop + divider.getBoundingClientRect().top - node.getBoundingClientRect().top
         : node.scrollHeight;
@@ -115,6 +131,7 @@ export function MessageList({
     return () => observer.disconnect();
   }, []);
   const showLatest = away && !olderPage;
+  const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -143,14 +160,16 @@ export function MessageList({
       )}
       {showLatest && !unseen && (
         <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-          <IconAction
-            label="Scroll to latest"
-            type="button"
-            variant="outline"
-            onClick={scrollToLatest}
-          >
-            <ArrowDown />
-          </IconAction>
+          <Button type="button" variant="outline" size="sm" onClick={scrollToLatest}>
+            <ArrowDown aria-hidden="true" /> Jump to latest
+          </Button>
+        </span>
+      )}
+      {showUnread && (
+        <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
+          <Button type="button" variant="outline" size="sm" onClick={scrollToUnread}>
+            <ArrowUp aria-hidden="true" /> Jump to first unread
+          </Button>
         </span>
       )}
     </div>

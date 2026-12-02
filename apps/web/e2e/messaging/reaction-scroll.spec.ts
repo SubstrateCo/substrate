@@ -61,7 +61,7 @@ test("latest reactions stay fully visible without moving readers of older messag
   await log.evaluate((node) => {
     node.scrollTop = 120;
   });
-  const jump = page.getByRole("button", { name: "Scroll to latest", exact: true });
+  const jump = page.getByRole("button", { name: "Jump to latest", exact: true });
   await expect(jump).toBeVisible();
   const readingPosition = await log.evaluate((node) => node.scrollTop);
   expect((await react()).ok()).toBe(true);

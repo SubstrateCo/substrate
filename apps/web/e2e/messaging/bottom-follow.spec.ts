@@ -75,7 +75,7 @@ for (const location of ["channel", "thread"] as const) {
     await log.evaluate((node) => {
       node.scrollTop = 120;
     });
-    const jump = pane.getByRole("button", { name: "Scroll to latest", exact: true });
+    const jump = pane.getByRole("button", { name: "Jump to latest", exact: true });
     await expect(jump).toBeVisible();
     const readingPosition = await log.evaluate((node) => node.scrollTop);
     await expand("Revised detail", 18);

@@ -32,6 +32,7 @@ import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/mes
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { ThreadPaneFrame } from "@/components/messaging/threads/thread-pane-frame";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { preferences, usePreference } from "@/lib/device-preferences";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
@@ -230,6 +231,7 @@ function ConversationMessages({
   onOlder: () => void;
   onThread: (messageId: string) => void;
 }) {
+  const openingPosition = usePreference(preferences.conversationOpening);
   if (target.error)
     return (
       <ErrorState
@@ -243,6 +245,7 @@ function ConversationMessages({
     <MessageList
       key={conversation.id}
       {...unread}
+      openingPosition={openingPosition}
       messages={timeline}
       conversationId={conversation.id}
       olderPage={history.hasPrevious}

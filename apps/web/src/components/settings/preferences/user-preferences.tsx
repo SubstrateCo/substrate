@@ -1,6 +1,7 @@
 import { DesktopUpdateSettings } from "@/components/desktop-updates/desktop-update-settings";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { ConversationOpeningSettings } from "@/components/settings/preferences/conversation-opening-settings";
 import { DesktopPreferences } from "@/components/settings/preferences/desktop-preferences";
 import { KeyboardShortcutsSettings } from "@/components/settings/preferences/keyboard-shortcuts-settings";
 import { QuickReactionsSettings } from "@/components/settings/preferences/quick-reactions-settings";
@@ -17,7 +18,10 @@ export function UserPreferences() {
             control={<ThemeControl />}
           />
         </SettingsSection>
-        <QuickReactionsSettings />
+        <SettingsSection title="Messages">
+          <ConversationOpeningSettings />
+          <QuickReactionsSettings />
+        </SettingsSection>
         <KeyboardShortcutsSettings />
         <DesktopPreferences />
         <DesktopUpdateSettings />

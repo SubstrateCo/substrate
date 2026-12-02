@@ -1,5 +1,5 @@
 import { IconAction } from "@/components/feedback/icon-action";
-import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsRow } from "@/components/layout/settings-section";
 import { EmojiPopover } from "@/components/messaging/composer/emoji-picker";
 import {
   defaultQuickReactions,
@@ -17,41 +17,39 @@ export function QuickReactionsSettings() {
   const emojis = quickReactions.map((item) => item.emoji);
   const isDefault = emojis.join() === defaultQuickReactions.join();
   return (
-    <SettingsSection title="Messages">
-      <SettingsRow
-        label="Quick reactions"
-        description={
-          mobile
-            ? "Quick reactions for messages. Select one to replace it."
-            : "Shown first when you point at a message. Select one to replace it."
-        }
-        control={
-          <div role="group" aria-label="Quick reactions" className="flex items-center gap-2">
-            {quickReactions.map(({ emoji, name }, slot) => (
-              <EmojiPopover
-                key={slot}
-                label={`Replace ${name}`}
-                onSelect={(next) => setQuickReactions(replaceQuickReaction(emojis, slot, next))}
-              >
-                <Button type="button" variant="outline" size="icon" aria-label={`Replace ${name}`}>
-                  <span aria-hidden="true" className="text-lg leading-none">
-                    {emoji}
-                  </span>
-                </Button>
-              </EmojiPopover>
-            ))}
-            {!isDefault && (
-              <IconAction
-                label="Reset quick reactions"
-                type="button"
-                onClick={() => setQuickReactions([...defaultQuickReactions])}
-              >
-                <RotateCcw aria-hidden="true" />
-              </IconAction>
-            )}
-          </div>
-        }
-      />
-    </SettingsSection>
+    <SettingsRow
+      label="Quick reactions"
+      description={
+        mobile
+          ? "Quick reactions for messages. Select one to replace it."
+          : "Shown first when you point at a message. Select one to replace it."
+      }
+      control={
+        <div role="group" aria-label="Quick reactions" className="flex items-center gap-2">
+          {quickReactions.map(({ emoji, name }, slot) => (
+            <EmojiPopover
+              key={slot}
+              label={`Replace ${name}`}
+              onSelect={(next) => setQuickReactions(replaceQuickReaction(emojis, slot, next))}
+            >
+              <Button type="button" variant="outline" size="icon" aria-label={`Replace ${name}`}>
+                <span aria-hidden="true" className="text-lg leading-none">
+                  {emoji}
+                </span>
+              </Button>
+            </EmojiPopover>
+          ))}
+          {!isDefault && (
+            <IconAction
+              label="Reset quick reactions"
+              type="button"
+              onClick={() => setQuickReactions([...defaultQuickReactions])}
+            >
+              <RotateCcw aria-hidden="true" />
+            </IconAction>
+          )}
+        </div>
+      }
+    />
   );
 }

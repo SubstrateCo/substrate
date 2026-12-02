@@ -26,6 +26,7 @@ export function MessageList({
   firstUnreadMessageId,
   unreadReplies,
   positionReady,
+  openingPosition,
   onLatestVisibleChange,
 }: {
   messages: Message[];
@@ -40,6 +41,7 @@ export function MessageList({
   firstUnreadMessageId?: string | null;
   unreadReplies?: ReadonlyMap<string, number>;
   positionReady?: boolean;
+  openingPosition?: "unread" | "latest";
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -60,6 +62,7 @@ export function MessageList({
       olderPage={olderPage}
       sending={sending}
       positionReady={positionReady}
+      openingPosition={openingPosition}
       onLatestVisibleChange={onLatestVisibleChange}
     >
       {messageRows(messages).map(({ message, newDay, grouped }, index) => (
