@@ -9,51 +9,60 @@ import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";
 
+export type ImageSize = { width: number; height: number };
+
 export function ImageThumbnail({
   attachment,
   src,
   href,
   onOpen,
+  onSize,
 }: {
   attachment: Attachment;
   src: string;
   href: string;
   onOpen: () => void;
+  onSize: (size: ImageSize | null) => void;
 }) {
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  if (status === "failed")
+    return <AttachmentList attachments={[attachment]} href={() => href} compact />;
   return (
-    <div className="aspect-square max-h-64 w-full overflow-hidden rounded-md bg-muted">
-      {status === "failed" ? (
-        <div className="flex size-full items-center justify-center p-2">
-          <AttachmentList attachments={[attachment]} href={() => href} compact />
-        </div>
-      ) : (
-        <ActionContextMenu
-          actions={[
-            imageFileActions({
-              href,
-              filename: attachment.filename,
-              contentType: attachment.contentType,
-              onOpen,
-            }),
-          ]}
+    <div className="w-fit max-w-full overflow-hidden rounded-md bg-muted">
+      <ActionContextMenu
+        actions={[
+          imageFileActions({
+            href,
+            filename: attachment.filename,
+            contentType: attachment.contentType,
+            onOpen,
+          }),
+        ]}
+      >
+        <Pressable
+          onClick={onOpen}
+          aria-label={`Preview ${attachment.filename}`}
+          className="relative block w-fit max-w-full cursor-zoom-in"
         >
-          <Pressable
-            onClick={onOpen}
-            aria-label={`Preview ${attachment.filename}`}
-            className="relative block size-full cursor-zoom-in"
-          >
-            {status === "loading" && <Skeleton className="absolute inset-0" />}
-            <Image
-              src={src}
-              alt={attachment.filename}
-              className="size-full object-contain"
-              onLoad={() => setStatus("ready")}
-              onError={() => setStatus("failed")}
-            />
-          </Pressable>
-        </ActionContextMenu>
-      )}
+          {status === "loading" && <Skeleton className="absolute inset-0" />}
+          <Image
+            src={src}
+            alt={attachment.filename}
+            className="block h-auto max-h-64 w-auto max-w-full object-contain"
+            onLoad={(event) => {
+              setStatus("ready");
+              onSize({
+                width: event.currentTarget.naturalWidth,
+                height: event.currentTarget.naturalHeight,
+              });
+            }}
+            onError={() => {
+              setStatus("failed");
+              onSize(null);
+            }}
+          />
+        </Pressable>
+      </ActionContextMenu>
     </div>
   );
 }
