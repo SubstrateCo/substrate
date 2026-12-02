@@ -137,7 +137,7 @@
         "drizzle-orm": "catalog:database",
         "hono": "catalog:",
         "nodemailer": "^10.3.1",
-        "psychoscript": "0.4.0",
+        "psychoscript": "0.6.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-email": "^6.11.16",
@@ -182,7 +182,7 @@
         "hono": "catalog:",
         "linkifyjs": "^4.4.0",
         "lucide-react": "^1.69.0",
-        "psychoscript": "0.4.0",
+        "psychoscript": "0.6.0",
         "radix-ui": "^1.8.1",
         "react": "^19.3.1",
         "react-day-picker": "^10.0.2",
@@ -316,7 +316,7 @@
         "@substrate/harness-runtime": "workspace:*",
         "drizzle-orm": "catalog:database",
         "postgres": "^4.0.0",
-        "psychoscript": "0.4.0",
+        "psychoscript": "0.6.0",
         "sharp": "^0.34.5",
         "zod": "catalog:",
       },
@@ -3340,7 +3340,7 @@
 
     "proxy-agent-negotiate": ["proxy-agent-negotiate@1.1.0", "", { "peerDependencies": { "kerberos": "^2.0.0" }, "optionalPeers": ["kerberos"] }, "sha512-N8IBcM3UgCVzz2L2Lqv8DVntDnnC8/hiV4nEDUPkqq72TPUgYWjQc+bdZlBPZK9LzPAvOY//gAt0S0DApoOXWQ=="],
 
-    "psychoscript": ["psychoscript@0.4.0", "", { "dependencies": { "acorn": "8.16.0" }, "peerDependencies": { "effect": "^4.1.0" }, "optionalPeers": ["effect"] }, "sha512-AHzZJ7MdsSpIIDWDAai7vf7qiy5ko2IkSWBpxpiuM/GWeAltqWFU+tHNy1s3Y6JN3Uvg1P0gsXzKt/bXiGUNuQ=="],
+    "psychoscript": ["psychoscript@0.6.0", "", { "dependencies": { "acorn": "8.16.0" }, "peerDependencies": { "effect": "^4.1.0" }, "optionalPeers": ["effect"] }, "sha512-yla1x6GoaIcRIILWQwneCCr1GOJw0dBajGkgdTRXrl7VppHHTolwwPhKwIcqsmog0uRwwKVBTJuS4uLWLCLgeQ=="],
 
     "pump": ["pump@3.0.4", "", { "dependencies": { "end-of-stream": "^1.1.0", "once": "^1.3.1" } }, "sha512-VS7sjc6KR7e1ukRFhQSY5LM2uBWAUPiOPa/A3mkKmiMwSmRFUITt0xuj+/lesgnCv+dPIEYlkzrcyXgquIHMcA=="],
 

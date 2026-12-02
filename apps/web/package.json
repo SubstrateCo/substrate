@@ -35,7 +35,7 @@
     "hono": "catalog:",
     "linkifyjs": "^4.4.0",
     "lucide-react": "^1.69.0",
-    "psychoscript": "0.4.0",
+    "psychoscript": "0.6.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
