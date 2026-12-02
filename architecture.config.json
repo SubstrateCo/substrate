@@ -19,17 +19,27 @@
     {
       "name": "rest",
       "files": ["apps/server/src/**/routes.ts", "apps/server/src/**/*-routes.ts"],
-      "route": "\\.(?<method>get|post|put|patch|delete)\\(\\s*[\"'`](?<path>[^\"'`]*)[\"'`]",
+      "route": "\\.(?<method>get|post|put|patch|delete)\\(\\s*[\"'`](?<path>/[^\"'`]*)[\"'`]",
       "mount": {
-        "files": ["apps/server/src/app.ts"],
-        "pattern": "\\.route\\(\\s*[\"'`](?<prefix>[^\"'`]+)[\"'`]\\s*,\\s*(?<factory>\\w+)\\("
+        "files": [
+          "apps/server/src/app.ts",
+          "apps/server/src/**/routes.ts",
+          "apps/server/src/**/*-routes.ts"
+        ],
+        "roots": ["apps/server/src/app.ts"],
+        "bindings": {
+          "apps/server/src/app.ts": {
+            "realtime.app": "apps/server/src/v1/realtime/routes.ts"
+          }
+        },
+        "pattern": "\\.route\\(\\s*[\"'`](?<prefix>[^\"'`]+)[\"'`]\\s*,\\s*(?<factory>\\w+(?:\\.\\w+)*)(?=\\s*[(),])"
       }
     }
   ],
   "layers": [
     {
       "name": "composition",
-      "files": ["apps/server/src/{app,main,services}.ts"]
+      "files": ["apps/server/src/{app,main,services,product-routes}.ts"]
     },
     {
       "name": "config",
@@ -59,6 +69,7 @@
         "apps/server/src/auth/**",
         "apps/server/src/mail/**",
         "apps/server/src/storage/**",
+        "apps/server/src/integrations/google/**",
         "apps/server/src/infrastructure/database.ts",
         "apps/server/src/v1/realtime/{publisher,subscription,hub}.ts",
         "apps/server/src/v1/files/{image,image-codec}.ts"

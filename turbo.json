@@ -1,6 +1,17 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "@substrate/architecture-lint#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/architecture.config.json",
+        "$TURBO_ROOT$/.opencode/skills/codebase-architecture/scripts/scan.ts"
+      ],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
     "@substrate/web#build": {
       "inputs": [
         "$TURBO_DEFAULT$",

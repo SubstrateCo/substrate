@@ -131,7 +131,7 @@ export function TaskDetail({
           key={`${organizationId}:${task.entityId}`}
           entityType="task"
           entityId={task.entityId}
-          canEdit={capabilities.canEdit && !detail.project.archivedAt}
+          canEdit={capabilities.canEdit}
           visible={visible}
         />
         <TaskSourceAttachments

@@ -8,6 +8,8 @@
   ],
   "type": "module",
   "scripts": {
+    "architecture:scan": "bun .opencode/skills/codebase-architecture/scripts/scan.ts --config architecture.config.json",
+    "test:architecture": "turbo run test --filter=@substrate/architecture-lint",
     "dev": "bun run --filter @substrate/desktop dev",
     "dev:server": "bun run --filter @substrate/server dev",
     "dev:web": "bun run --filter @substrate/web dev",

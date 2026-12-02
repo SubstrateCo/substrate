@@ -15,7 +15,13 @@ interface EntrypointGroup {
   name: string;
   files: string[];
   route: string;
-  mount?: { files: string[]; pattern: string };
+  mount?: {
+    files: string[];
+    pattern: string;
+    roots?: string[];
+    // Injected routers cannot be traced through a local factory assignment.
+    bindings?: Record<string, Record<string, string>>;
+  };
 }
 
 interface Config {
@@ -369,28 +375,56 @@ function main() {
 
   const entrypoints: Entrypoint[] = [];
   for (const group of config.entrypoints) {
-    const mounts: { prefix: string; name: string; file: string }[] = [];
+    const mounts: { prefix: string; target: string; file: string }[] = [];
     if (group.mount) {
+      function targetOf(file: string, name: string, seen = new Set<string>()): string | undefined {
+        if (seen.has(name)) return undefined;
+        seen.add(name);
+        const binding = group.mount?.bindings?.[file]?.[name];
+        if (binding) {
+          if (!sources.has(binding)) fail([`mount binding "${name}" targets missing file "${binding}"`]);
+          return binding;
+        }
+        const text = sources.get(file) ?? "";
+        const assignment = new RegExp(
+          `\\b(?:const|let|var)\\s+${escapeRegExp(name)}\\s*=\\s*(\\w+)\\s*\\(`,
+        ).exec(text);
+        if (assignment) return targetOf(file, assignment[1], seen);
+        for (const match of text.matchAll(/\bimport\s+(?:type\s+)?\{([^}]+)\}\s+from\s+["']([^"']+)["']/g)) {
+          const names = match[1].split(",").map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/));
+          if (names.some((parts) => parts.at(-1) === name)) {
+            return imports.get(file)?.find((record) => record.specifier === match[2])?.file;
+          }
+        }
+        if (new RegExp(`\\b(?:function|const|let|var|def|class|func)\\s+${escapeRegExp(name)}\\b`).test(text)) {
+          return file;
+        }
+        return undefined;
+      }
       const pattern = new RegExp(group.mount.pattern, "g");
       for (const file of files.filter(matcher(group.mount.files))) {
         for (const match of (sources.get(file) ?? "").matchAll(pattern)) {
           const prefix = match.groups?.prefix ?? "";
           const factory = match.groups?.factory;
-          if (factory) mounts.push({ prefix, name: factory, file });
+          const target = factory && targetOf(file, factory);
+          if (target && target !== file) mounts.push({ prefix, target, file });
         }
       }
+    }
+    const roots = matcher(group.mount?.roots ?? group.mount?.files ?? []);
+    function prefixesOf(file: string, seen = new Set<string>()): string[] {
+      if (seen.has(file)) return [];
+      const parents = mounts.filter((mount) => mount.target === file);
+      if (!parents.length) return roots(file) ? [""] : [];
+      const visited = new Set([...seen, file]);
+      return [...new Set(parents.flatMap((mount) =>
+        prefixesOf(mount.file, visited).map((prefix) => `${prefix}/${mount.prefix}`),
+      ))];
     }
     const routePattern = new RegExp(group.route, "g");
     for (const file of files.filter(matcher(group.files))) {
       const text = sources.get(file) ?? "";
-      const defined = mounts.filter(({ name }) =>
-        new RegExp(
-          `\\b(?:function|const|let|var|def|class|func)\\s+${escapeRegExp(name)}\\b|^\\s*${escapeRegExp(name)}\\s*=`,
-          "m",
-        ).test(text),
-      );
-      const local = defined.filter((mount) => mount.file === file);
-      const prefixes = (local.length ? local : defined).map(({ prefix }) => prefix);
+      const prefixes = group.mount ? prefixesOf(file) : [];
       for (const match of text.matchAll(routePattern)) {
         const method = (match.groups?.method ?? "ANY").toUpperCase();
         const routePath = match.groups?.path ?? "";
