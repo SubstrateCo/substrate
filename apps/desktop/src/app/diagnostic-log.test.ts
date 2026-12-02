@@ -1,4 +1,4 @@
-import { createTimingLog } from "./timing-log.ts";
+import { createDiagnosticLog } from "./diagnostic-log.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,7 +26,7 @@ const entries = async (path: string) =>
 test("each event appends one timestamped JSON line in order", async () => {
   const path = await logPath();
   let now = Date.parse("2026-11-29T19:12:07.000Z");
-  const record = createTimingLog(path, () => now);
+  const record = createDiagnosticLog(path, () => now);
   record("shutdown-started", { reason: "update" });
   now += 1_250;
   record("shutdown-finished", { ms: 1_250, timedOut: false });
@@ -38,7 +38,7 @@ test("each event appends one timestamped JSON line in order", async () => {
 
 test("the first launch creates the log folder", async () => {
   const path = join(await logPath(), "..", "new-profile", "timing.log");
-  createTimingLog(path)("launch", { version: "0.1.14" });
+  createDiagnosticLog(path)("launch", { version: "0.1.14" });
   expect(await entries(path)).toEqual([expect.objectContaining({ event: "launch" })]);
 });
 
@@ -48,7 +48,7 @@ test("a full log keeps its newest entries", async () => {
     path,
     `${JSON.stringify({ event: "old", pad: "x".repeat(200) })}\n`.repeat(2_000),
   );
-  createTimingLog(path)("launch", { version: "0.1.14" });
+  createDiagnosticLog(path)("launch", { version: "0.1.14" });
   const kept = await entries(path);
   expect(kept.length).toBeLessThan(2_000);
   expect(kept.at(-1)).toMatchObject({ event: "launch", version: "0.1.14" });
@@ -57,5 +57,5 @@ test("a full log keeps its newest entries", async () => {
 test("a log that cannot be written never throws into the app", async () => {
   const path = await logPath();
   await mkdir(path);
-  expect(() => createTimingLog(path)("launch")).not.toThrow();
+  expect(() => createDiagnosticLog(path)("launch")).not.toThrow();
 });

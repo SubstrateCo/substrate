@@ -503,7 +503,7 @@ export async function createAcpAdapter(
     options.context.directory,
     session.handlers,
     AbortSignal.timeout(setupTimeoutMs),
-    deps,
+    { log: options.log, model: options.context.model, ...deps },
   );
   try {
     await session.setup(live, options, deps);

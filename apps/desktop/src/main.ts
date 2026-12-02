@@ -14,8 +14,8 @@ import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
 import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
+import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
-import { createTimingLog } from "./app/timing-log.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
@@ -108,7 +108,7 @@ function main() {
       ]
     : ["--hidden"];
   const startHidden = process.argv.includes("--hidden");
-  const timing = createTimingLog(join(app.getPath("userData"), "timing.log"));
+  const timing = createDiagnosticLog(join(app.getPath("userData"), "timing.log"));
   const startedAt = Math.round(process.getCreationTime() ?? Date.now());
   const sinceStart = () => Date.now() - startedAt;
   timing("launch", {

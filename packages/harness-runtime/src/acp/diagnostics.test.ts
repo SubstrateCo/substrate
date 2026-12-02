@@ -1,0 +1,58 @@
+import { HarnessError } from "../errors.ts";
+import { diagnosticLog, logOperation, type AcpDiagnosticFields } from "./diagnostics.ts";
+import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+
+test("operation failures retain context and codes without native error content", async () => {
+  const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
+  const log = diagnosticLog((event, fields) => entries.push({ event, fields }), {
+    harness: "claude",
+    model: "test-model",
+  });
+  const error = new HarnessError("native-auth-required", "secret-token private-prompt");
+  await rejects(
+    logOperation(log, "authenticate", () => Promise.reject(error)),
+    error,
+  );
+  expect(entries).toEqual([
+    {
+      event: "acp.operation.started",
+      fields: { harness: "claude", model: "test-model", level: "info", operation: "authenticate" },
+    },
+    {
+      event: "acp.operation.failed",
+      fields: {
+        harness: "claude",
+        model: "test-model",
+        level: "error",
+        operation: "authenticate",
+        code: "native-auth-required",
+        ms: expect.any(Number),
+      },
+    },
+  ]);
+  const serialized = JSON.stringify(entries);
+  expect(serialized).not.toContain("secret-token");
+  expect(serialized).not.toContain("private-prompt");
+});
+
+test("logging failures do not prevent successful ACP operations", async () => {
+  const log = diagnosticLog(() => {
+    throw new Error("disk full");
+  });
+  expect(await logOperation(log, "prompt", async () => "private reply")).toBe("private reply");
+});
+
+test("auth status is recorded without logging arbitrary operation results", async () => {
+  const entries: AcpDiagnosticFields[] = [];
+  const log = diagnosticLog((_event, fields) => entries.push(fields), { harness: "codex" });
+  await logOperation(log, "authStatus", async () => "unauthenticated");
+  await logOperation(log, "prompt", async () => "private reply");
+  expect(entries[1]).toMatchObject({
+    operation: "authStatus",
+    status: "unauthenticated",
+    level: "warn",
+  });
+  expect(JSON.stringify(entries)).not.toContain("private reply");
+  expect(entries.every((entry) => entry.harness === "codex" && !("model" in entry))).toBe(true);
+});

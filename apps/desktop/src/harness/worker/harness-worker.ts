@@ -2,6 +2,7 @@ import { agentToolProvider } from "@substrate/contracts/agent-tools";
 import { isHarnessErrorCode } from "@substrate/contracts/harness-runtime";
 import { createHarnessHost, type RuntimeHarnessHost } from "@substrate/harness-runtime";
 
+import { createDiagnosticLog } from "../../app/diagnostic-log.ts";
 import {
   HarnessWorkerError,
   type HarnessWorkerRequest,
@@ -15,6 +16,7 @@ import {
   type LocalToolResponse,
   type WorkspaceApiResponse,
 } from "./workspace-proxy.ts";
+import { join } from "node:path";
 
 function errorCode(cause: unknown) {
   const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
@@ -120,6 +122,7 @@ port.on(
         if (data.method === "initialize") {
           const initialized = await createHarnessHost({
             accountDirectory: data.value,
+            log: createDiagnosticLog(join(data.value, "logs", "acp.log")),
             tools: agentToolProvider({
               workspace: workspaceProxy.request,
               local: localToolProxy.request,

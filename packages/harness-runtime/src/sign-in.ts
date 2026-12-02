@@ -5,6 +5,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "./acp/api.ts";
+import { diagnosticError, diagnosticLog, type AcpDiagnosticLog } from "./acp/diagnostics.ts";
 import { startTerminalLogin, type TerminalLogin } from "./acp/terminal-login.ts";
 import { HarnessError } from "./errors.ts";
 import { randomUUID } from "node:crypto";
@@ -26,6 +27,7 @@ interface Login {
 }
 
 export interface SignInOptions {
+  log?: AcpDiagnosticLog;
   cwd: string;
   openPeer: OpenAcpPeer;
   requireAgent: (harness: HarnessKind) => Promise<AcpLaunch>;
@@ -124,14 +126,33 @@ export function createSignIns(options: SignInOptions) {
         return state(login);
       }
       await peer.close().catch(() => {});
-      login.terminal = startTerminal(launch, method, {
-        cwd: options.cwd,
-        onOutput: (text) => append(login, text),
-      });
+      const log = diagnosticLog(options.log, { harness: input.harness });
+      log("acp.operation.started", { level: "info", operation: "terminalSignIn" });
+      try {
+        login.terminal = startTerminal(launch, method, {
+          cwd: options.cwd,
+          onOutput: (text) => append(login, text),
+        });
+      } catch (error) {
+        log("acp.operation.failed", {
+          level: "error",
+          operation: "terminalSignIn",
+          ...diagnosticError(error),
+        });
+        throw error;
+      }
       logins.set(input.harness, login);
-      void login.terminal.done.then((succeeded) =>
-        finish(login, succeeded ? "succeeded" : "failed"),
-      );
+      void login.terminal.done.then((succeeded) => {
+        const cancelled = login.status === "cancelled";
+        let status = succeeded ? "succeeded" : "failed";
+        if (cancelled) status = "cancelled";
+        log(succeeded || cancelled ? "acp.operation.completed" : "acp.operation.failed", {
+          level: succeeded || cancelled ? "info" : "error",
+          operation: "terminalSignIn",
+          status,
+        });
+        finish(login, succeeded ? "succeeded" : "failed");
+      });
       return state(login);
     },
     read(input: { loginId: string; cursor: number }): HarnessSignInState {

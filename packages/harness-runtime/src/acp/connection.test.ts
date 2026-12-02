@@ -1,11 +1,92 @@
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
+import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import type { AcpDriverHandlers, AcpTransport, ProtocolDriver } from "./driver.ts";
 import { v1Driver } from "./v1/driver.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";
+
+test("ACP session diagnostics include harness and model but not session content", async () => {
+  const agents = spawner({ protocolVersions: [1] });
+  const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
+  const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
+    spawn: agents.spawn,
+    drivers: [v1Driver],
+    cache: new Map<string, AcpProtocolVersion>(),
+    model: "test-model",
+    log: (event, fields) => entries.push({ event, fields }),
+  });
+  try {
+    await live.connection.newSession(
+      { cwd: "C:/private-workspace", mcpServers: [] },
+      AbortSignal.timeout(5000),
+    );
+  } finally {
+    await live.close();
+  }
+  expect(entries).toContainEqual({
+    event: "acp.operation.completed",
+    fields: expect.objectContaining({
+      operation: "newSession",
+      harness: "codex",
+      model: "test-model",
+      connectionId: expect.any(String),
+    }),
+  });
+  expect(entries.at(-1)?.event).toBe("acp.connect.closed");
+  expect(entries.some((entry) => entry.event === "acp.process.exited")).toBe(false);
+  expect(JSON.stringify(entries)).not.toContain("private-workspace");
+});
+
+test("diagnostics learn the native model and preserve auth failures before fallback handling", async () => {
+  const agents = spawner({
+    protocolVersions: [1],
+    requireAuth: true,
+    agentCapabilities: { sessionCapabilities: { options: {} } },
+    configOptions: [
+      {
+        id: "model",
+        name: "Model",
+        category: "model",
+        type: "select",
+        currentValue: "native-default",
+        options: [{ value: "native-default", name: "Default" }],
+      },
+    ],
+  });
+  const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
+  const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
+    spawn: agents.spawn,
+    drivers: [v1Driver],
+    cache: new Map<string, AcpProtocolVersion>(),
+    log: (event, fields) => entries.push({ event, fields }),
+  });
+  try {
+    await live.connection.sessionOptions("C:/agent", AbortSignal.timeout(5000));
+    await rejects(
+      live.connection.newSession({ cwd: "C:/agent", mcpServers: [] }, AbortSignal.timeout(5000)),
+      { code: "native-auth-required" },
+    );
+  } finally {
+    await live.close();
+  }
+  expect(entries).toContainEqual({
+    event: "acp.operation.completed",
+    fields: expect.objectContaining({ operation: "sessionOptions", model: "native-default" }),
+  });
+  expect(entries).toContainEqual({
+    event: "acp.operation.failed",
+    fields: expect.objectContaining({
+      operation: "newSession",
+      harness: "codex",
+      model: "native-default",
+      level: "error",
+      code: "native-auth-required",
+    }),
+  });
+});
 
 const launch: AcpLaunch = { harness: "codex", command: "fake", args: [], version: "1" };
 const handlers: AcpDriverHandlers = {

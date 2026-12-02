@@ -2,6 +2,7 @@ import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts
 
 import type { AcpPrefixChannel } from "./acp/api.ts";
 import { requireAgent } from "./acp/detect.ts";
+import type { AcpDiagnosticLog } from "./acp/diagnostics.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import { acpManifest } from "./acp/manifest.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
@@ -76,10 +77,12 @@ export async function connectHarness(
   context: AdapterContext,
   prefix: string,
   resumeId?: string,
+  log?: AcpDiagnosticLog,
 ): Promise<NativeAdapter> {
   const launch = await requireAgent(harness);
   const definition: HarnessDefinition = harnessDefinitions[harness];
   return connectAcpAdapter({
+    log,
     launch,
     prefixChannel: definition.prefixChannel,
     prefix,

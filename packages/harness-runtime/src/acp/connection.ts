@@ -1,6 +1,14 @@
 import { HarnessError } from "../errors.ts";
 import { launch, stopProcess } from "../process.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
+import {
+  diagnosticError,
+  diagnosticLog,
+  observeConnection,
+  updateDiagnosticModel,
+  type AcpDiagnosticFields,
+  type AcpDiagnosticLog,
+} from "./diagnostics.ts";
 import type {
   AcpDriverConnection,
   AcpDriverHandlers,
@@ -21,6 +29,8 @@ export interface AcpProcess {
 type AcpSpawn = (launch: AcpLaunch, cwd: string) => AcpProcess;
 
 export interface AcpConnectDeps {
+  log?: AcpDiagnosticLog;
+  model?: string;
   spawn?: AcpSpawn;
   drivers?: ProtocolDriver[];
   cache?: Map<string, AcpProtocolVersion>;
@@ -79,6 +89,19 @@ export async function connectAcp(
   signal: AbortSignal,
   deps: AcpConnectDeps = {},
 ): Promise<AcpLiveConnection> {
+  const context: AcpDiagnosticFields = {
+    harness: agent.harness,
+    connectionId: crypto.randomUUID(),
+  };
+  if (deps.model) context.model = deps.model;
+  const log = diagnosticLog(deps.log, context);
+  const observedHandlers: AcpDriverHandlers = {
+    ...handlers,
+    update(sessionId, update) {
+      if (update.type === "config") updateDiagnosticModel(context, update.options);
+      handlers.update(sessionId, update);
+    },
+  };
   const drivers = enabledDrivers(deps);
   const cache = deps.cache ?? negotiatedVersions;
   const spawn = deps.spawn ?? spawnAcp;
@@ -90,22 +113,39 @@ export async function connectAcp(
   for (;;) {
     tried.add(version);
     const driver = drivers.get(version)!;
-    const child = spawn(agent, cwd);
+    log("acp.connect.started", { level: "info", protocolVersion: version });
+    let child: AcpProcess;
+    try {
+      child = spawn(agent, cwd);
+    } catch (error) {
+      log("acp.connect.failed", { level: "error", ...diagnosticError(error) });
+      throw error;
+    }
     let outcome: AcpInitializeOutcome;
     try {
       outcome = await Promise.race([
-        driver.initialize(child.transport, handlers, bounded),
+        driver.initialize(child.transport, observedHandlers, bounded),
         child.exited.then((error) => Promise.reject(error)),
       ]);
     } catch (error) {
+      log("acp.connect.failed", {
+        level: "error",
+        ...diagnosticError(error),
+        timedOut: bounded.aborted && !signal.aborted,
+      });
       await child.stop();
       if (bounded.aborted && !signal.aborted)
         throw new HarnessError("process-timeout", "ACP initialize timed out.", { cause: error });
       throw error;
     }
     if (outcome.type === "ready") {
-      const connection = outcome.connection;
-      void child.exited.then((error) => connection.close(error));
+      const connection = observeConnection(outcome.connection, log, context);
+      let closing = false;
+      log("acp.connect.ready", { level: "info", protocolVersion: connection.protocolVersion });
+      void child.exited.then((error) => {
+        if (!closing) log("acp.process.exited", { level: "error", ...diagnosticError(error) });
+        connection.close(error);
+      });
       cache.set(launchKey(agent), connection.protocolVersion);
       if (connection.agentInfo)
         cache.set(
@@ -115,20 +155,25 @@ export async function connectAcp(
       return {
         connection,
         close: async () => {
+          closing = true;
           connection.close();
           await child.stop();
+          log("acp.connect.closed", { level: "info" });
         },
       };
     }
+    log("acp.protocol.retry", { level: "warn", protocolVersion: version });
     await child.stop();
     const common = outcome.versions.filter(
       (offered) => drivers.has(offered) && !tried.has(offered),
     );
-    if (!common.length)
+    if (!common.length) {
+      log("acp.connect.failed", { level: "error", code: "unsupported-capability" });
       throw new HarnessError(
         "unsupported-capability",
         `${agent.harness} speaks ACP ${outcome.versions.join(", ") || "an unknown version"}; Substrate speaks ACP ${[...drivers.keys()].join(", ")}.`,
       );
+    }
     version = Math.max(...common);
   }
 }

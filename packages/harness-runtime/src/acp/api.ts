@@ -1,6 +1,7 @@
 import type { HarnessErrorCode, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, NativeAdapter } from "../adapters/types.ts";
+import type { AcpDiagnosticLog } from "./diagnostics.ts";
 
 export type AcpProtocolVersion = 1 | 2;
 
@@ -89,6 +90,7 @@ export interface AcpPeer {
 export const acpAuthRequired = "native-auth-required" satisfies HarnessErrorCode;
 
 export interface AcpConnectOptions {
+  log?: AcpDiagnosticLog;
   launch: AcpLaunch;
   prefixChannel: AcpPrefixChannel;
   prefix: string;
@@ -99,6 +101,6 @@ export interface AcpConnectOptions {
 
 export type OpenAcpPeer = (
   launch: AcpLaunch,
-  options: { cwd: string; signal: AbortSignal },
+  options: { cwd: string; signal: AbortSignal; log?: AcpDiagnosticLog },
 ) => Promise<AcpPeer>;
 export type ConnectAcpAdapter = (options: AcpConnectOptions) => Promise<NativeAdapter>;

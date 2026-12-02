@@ -1,7 +1,7 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 
-import type { TimingLog } from "../app/timing-log.ts";
+import type { DiagnosticLog } from "../app/diagnostic-log.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime-events.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
@@ -32,7 +32,7 @@ export function setupDesktopUpdates(options: {
   showWindow: () => void;
   rendererURL: string;
   prepareInstall: () => Promise<void>;
-  timing: TimingLog;
+  timing: DiagnosticLog;
 }) {
   const repository = options.enabled && app.isPackaged ? readReleaseRepository() : undefined;
   let loggedStatus: string | undefined;

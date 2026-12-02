@@ -14,6 +14,7 @@ import {
   type OpenAcpPeer,
 } from "../acp/api.ts";
 import { requireAgent } from "../acp/detect.ts";
+import type { AcpDiagnosticLog } from "../acp/diagnostics.ts";
 import { openAcpPeer } from "../acp/index.ts";
 import { HarnessError } from "../errors.ts";
 
@@ -88,12 +89,17 @@ export async function discoverModels(
   harness: HarnessKind,
   directory: string,
   signal: AbortSignal = AbortSignal.timeout(30_000),
+  log?: AcpDiagnosticLog,
 ): Promise<HarnessModelCatalog> {
   try {
     const catalog = await discoverAcpModels(
       harness,
       directory,
       AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+      {
+        openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
+        requireAgent,
+      },
     );
     return harnessModelCatalogSchema.parse({ harness, ...catalog });
   } catch {

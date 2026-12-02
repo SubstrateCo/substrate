@@ -16,6 +16,7 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { detectAgent, requireAgent } from "./acp/detect.ts";
+import type { AcpDiagnosticLog } from "./acp/diagnostics.ts";
 import { openAcpPeer } from "./acp/index.ts";
 import type { HostTools } from "./adapters/tool-label.ts";
 import type {
@@ -84,6 +85,7 @@ const systemClock: HostClock = {
 
 export interface HarnessHostOptions<Binding = unknown> {
   accountDirectory: string;
+  log?: AcpDiagnosticLog;
   /**
    * The host's tools. Sessions of agents with tools get an MCP lease that serves them during
    * each turn. Without a provider, sessions get no host MCP server.
@@ -217,11 +219,15 @@ export async function createHarnessHost<Binding = unknown>(
   let disposed = false;
   let disposal: Promise<void> | undefined;
   const modelDiscovery = new AbortController();
-  const connectNative: ConnectNative = options.connect ?? connectHarness;
+  const connectNative: ConnectNative =
+    options.connect ??
+    ((harness, context, prefix, resumeId) =>
+      connectHarness(harness, context, prefix, resumeId, options.log));
   const signIns = createSignIns({
     cwd: accountDirectory,
-    openPeer: openAcpPeer,
+    openPeer: (launch, input) => openAcpPeer(launch, { ...input, log: options.log }),
     requireAgent,
+    log: options.log,
     ...options.signIn,
   });
   const assertOpen = () => {
@@ -742,6 +748,7 @@ export async function createHarnessHost<Binding = unknown>(
         scope.harness,
         scope.agentId ? await directory({ ...scope, agentId: scope.agentId }) : accountDirectory,
         modelDiscovery.signal,
+        options.log,
       );
     },
     async configure(input) {
