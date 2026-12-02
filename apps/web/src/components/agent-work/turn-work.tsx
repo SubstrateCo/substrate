@@ -28,7 +28,6 @@ type TurnProps = {
   openRequest?: AgentRequestView;
   onTranscript: (turnId: string) => void;
   onVisibilityChange?: TurnVisibilityChange;
-  inlineActivity?: boolean;
 };
 
 export function TurnLabel({ turn, openRequest }: Pick<TurnProps, "turn" | "openRequest">) {
@@ -41,13 +40,7 @@ export function TurnStatus(props: TurnProps) {
   return <LiveTurnStatus {...props} />;
 }
 
-function LiveTurnStatus({
-  turn,
-  openRequest,
-  onTranscript,
-  onVisibilityChange,
-  inlineActivity = true,
-}: TurnProps) {
+function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const element = ref.current;
@@ -71,7 +64,6 @@ function LiveTurnStatus({
       <WorkStatus
         tone={tone}
         label={label}
-        activity={inlineActivity ? turn.activity : null}
         onTranscript={() => onTranscript(turn.id)}
         onStop={onStop}
         stopping={stopping}
@@ -81,8 +73,7 @@ function LiveTurnStatus({
 }
 
 function activityLine(turn: AgentWorkTurnView) {
-  if (turn.activity) return turn.activity;
-  return turn.status === "assigned" ? "Getting started…" : "Thinking…";
+  return turn.status === "assigned" ? "Getting started…" : "Working…";
 }
 
 function TurnBody({
@@ -115,7 +106,7 @@ export function TurnWork({
   underReply,
   uncertainItemIds,
   ...props
-}: Omit<TurnProps, "inlineActivity"> & {
+}: TurnProps & {
   agentName: string;
   underReply: boolean;
   uncertainItemIds?: readonly string[];
@@ -144,7 +135,7 @@ export function TurnWork({
       avatar={avatar ?? null}
       mood={turnMood(turn, openRequest)}
       tone={tone}
-      status={<TurnStatus {...props} inlineActivity={false} />}
+      status={<TurnStatus {...props} />}
       line={line}
     >
       {body}

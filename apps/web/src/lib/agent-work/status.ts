@@ -188,9 +188,7 @@ export function agentStatus(status: AgentStatusView): WorkStatus {
   if (status.state === "working")
     return {
       tone: "working",
-      label: status.activity
-        ? `Working on ${device.name} · ${status.activity}`
-        : `Working on ${device.name}`,
+      label: `Working on ${device.name}`,
     };
   if (status.state === "queued")
     return {

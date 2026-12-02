@@ -167,7 +167,7 @@ describe("derived agent status", () => {
         .label,
     ).toBe("Waiting for MacBook · offline");
     expect(agentStatus(status({ state: "working", activity: "Reading files" })).label).toBe(
-      "Working on MacBook · Reading files",
+      "Working on MacBook",
     );
     expect(agentStatus(status({ state: "needs_you" })).tone).toBe("attention");
   });

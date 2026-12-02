@@ -34,6 +34,20 @@ test("one owner-only run status follows its source visibility and keeps run cont
     conversationId: channel.id,
     threadId: null,
   });
+  const activity = "Read apps/web/src/components/agent-work/turn-work.tsx";
+  const progress = await owner.request.post(
+    `/api/v1/agent-work/host/turns/${turn.context.turnId}/progress`,
+    {
+      headers: { "x-substrate-installation": agent.installationId },
+      data: {
+        organizationId: owner.organizationId,
+        installationId: agent.installationId,
+        attempt: turn.context.attempt,
+        activity,
+      },
+    },
+  );
+  expect(progress.ok(), await progress.text()).toBe(true);
   const user = await client(owner);
   await visit(user, channel.id);
   const inline = user.page.getByRole("region", { name: "Jarvis reply", exact: true });
@@ -41,6 +55,8 @@ test("one owner-only run status follows its source visibility and keeps run cont
   const timeline = user.page.getByRole("log", { name: "Messages", exact: true });
   const composer = user.page.getByRole("textbox", { name: /^Message / });
   await expect(inline.getByRole("button", { name: /Working ·/ })).toBeVisible();
+  await expect(inline.getByText("Working…", { exact: true })).toBeVisible();
+  await expect(inline).not.toContainText(activity);
   await expect(inline.getByRole("img", { name: "Agent is working", exact: true })).toBeVisible();
   await expect(inline).toBeInViewport({ ratio: 1 });
   await expect(inline.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
@@ -69,6 +85,7 @@ test("one owner-only run status follows its source visibility and keeps run cont
   await expect(inline).not.toBeInViewport();
   const before = { timeline: await timeline.boundingBox(), composer: await composer.boundingBox() };
   await expect(floating.getByRole("button", { name: /Working ·/ })).toBeVisible();
+  await expect(floating).not.toContainText(activity);
   await expect(floating.getByRole("button", { name: "Stop run", exact: true })).toHaveAttribute(
     "data-variant",
     "destructive-ghost",

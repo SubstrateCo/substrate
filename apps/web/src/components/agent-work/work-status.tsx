@@ -19,14 +19,12 @@ function ToneIcon({ tone }: { tone: WorkTone }) {
 export function WorkStatus({
   tone,
   label,
-  activity,
   onTranscript,
   onStop,
   stopping,
 }: {
   tone: WorkTone;
   label: string;
-  activity: string | null;
   onTranscript: () => void;
   onStop?: () => void;
   stopping: boolean;
@@ -40,9 +38,6 @@ export function WorkStatus({
         >
           <ToneIcon tone={tone} />
           <span className={cn("min-w-0 wrap-anywhere tabular-nums", toneText[tone])}>{label}</span>
-          {tone === "working" && activity && (
-            <span className="max-w-80 min-w-0 truncate">· {activity}</span>
-          )}
           <ChevronRight
             aria-hidden="true"
             className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-100 group-focus-visible/status:opacity-100"
