@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 
-function expectMacIconPadding(png: Buffer) {
+function decodePng(png: Buffer) {
   const size = png.readUInt32BE(16);
   expect(png.readUInt32BE(20)).toBe(size);
   expect(png.readUInt8(24)).toBe(8);
@@ -35,6 +35,33 @@ function expectMacIconPadding(png: Buffer) {
       pixels[index] = (raw[y * (stride + 1) + 1 + x]! + predictor) & 255;
     }
   }
+  return { size, pixels };
+}
+
+function decodeArgb(data: Buffer, size: number) {
+  expect(data.toString("ascii", 0, 4)).toBe("ARGB");
+  const planar: number[] = [];
+  for (let offset = 4; planar.length < size * size * 4;) {
+    expect(offset).toBeLessThan(data.length);
+    const control = data[offset++]!;
+    if (control < 128) {
+      planar.push(...data.subarray(offset, offset + control + 1));
+      offset += control + 1;
+    } else {
+      planar.push(...Array<number>(control - 125).fill(data[offset++]!));
+    }
+  }
+  expect(planar.length).toBe(size * size * 4);
+  const pixels = Buffer.alloc(planar.length);
+  for (let pixel = 0; pixel < size * size; pixel++) {
+    for (const [channel, plane] of [1, 2, 3, 0].entries()) {
+      pixels[pixel * 4 + channel] = planar[plane * size * size + pixel]!;
+    }
+  }
+  return { size, pixels };
+}
+
+function expectMacIconPadding({ size, pixels }: { size: number; pixels: Buffer }) {
   const padding = Math.round(size * 0.1);
   let borderAlpha = 0;
   let visible = false;
@@ -87,20 +114,47 @@ test("the macOS bundle icon includes Dock and Finder resolutions", () => {
     offset += length;
   }
   expect(offset).toBe(icon.length);
-  expect(types).toEqual(["icp4", "icp5", "icp6", "ic07", "ic08", "ic09"]);
+  // PNG in icp4/icp5 renders as scrambled pixels in small macOS application icons.
+  expect(types).toEqual(["ic04", "ic05", "ic11", "ic12", "ic07", "ic08", "ic09"]);
 });
 
 test("the macOS Dock and bundle icons have transparent outer padding", () => {
   const dock = readFileSync(new URL("../assets/icon-mac.png", import.meta.url));
-  expectMacIconPadding(dock);
+  expectMacIconPadding(decodePng(dock));
   const bundle = readFileSync(new URL(`../${config.build.mac.icon}`, import.meta.url));
   let largest: Buffer | undefined;
+  let small: Buffer | undefined;
+  let retina: Buffer | undefined;
   for (let offset = 8; offset < bundle.length;) {
+    const type = bundle.toString("ascii", offset, offset + 4);
     const length = bundle.readUInt32BE(offset + 4);
     largest = bundle.subarray(offset + 8, offset + length);
-    expectMacIconPadding(largest);
+    const image =
+      type === "ic04" || type === "ic05"
+        ? decodeArgb(largest, type === "ic04" ? 16 : 32)
+        : decodePng(largest);
+    expectMacIconPadding(image);
+    if (type === "ic04" || type === "ic05") {
+      // Check the decoded artwork, not just an ICNS header or transparent frame.
+      const pixel = (x: number, y: number) => [
+        ...image.pixels.subarray((y * image.size + x) * 4, (y * image.size + x) * 4 + 4),
+      ];
+      const blue = pixel(image.size / 2, image.size / 4);
+      expect(blue[0]).toBeGreaterThanOrEqual(24);
+      expect(blue[0]).toBeLessThanOrEqual(27);
+      expect(blue.slice(1)).toEqual([93, 170, 255]);
+      const white = pixel((image.size * 3) / 8, (image.size * 3) / 8);
+      expect(Math.min(...white)).toBeGreaterThanOrEqual(245);
+    }
+    if (type === "ic05") small = image.pixels;
+    if (type === "ic11") {
+      expect(image.size).toBe(32);
+      retina = image.pixels;
+    }
+    if (type === "ic12") expect(image.size).toBe(64);
     offset += length;
   }
+  expect(small).toEqual(retina);
   expect(dock.equals(largest!)).toBe(true);
 });
 
