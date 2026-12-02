@@ -1,4 +1,5 @@
 import type {
+  AgentActivityFilters,
   AgentItemCommandResult,
   AgentRequestResponse,
   AgentTurnCommandResult,
@@ -80,8 +81,8 @@ export function createAgentWorkReadRepository(
       queryConversationRequests(db, identity, conversationId),
     listNeedsYou: () => queryNeedsYou(db, identity),
     listStatus: () => statusViews(db, identity),
-    agentActivity: (userAgentId: string, cursor?: string) =>
-      agentActivity(context, identity, userAgentId, cursor),
+    agentActivity: (userAgentId: string, cursor?: string, filters: AgentActivityFilters = {}) =>
+      agentActivity(context, identity, userAgentId, cursor, filters),
     conversationWork: (conversationId: string) =>
       conversationWork(context, identity, conversationId),
     turn: (turnId: string) => ownerTurn(context, identity, turnId),

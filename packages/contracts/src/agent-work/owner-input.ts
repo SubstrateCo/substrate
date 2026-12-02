@@ -27,7 +27,13 @@ export const agentActivityInput = z.strictObject({
   organizationId,
   /** nextCursor of the previous page. */
   cursor: z.string().min(3).max(80).optional(),
+  since: z.iso.datetime({ offset: true }).optional(),
+  sessionKind: z.literal("routine").optional(),
 });
+export type AgentActivityFilters = Pick<
+  z.output<typeof agentActivityInput>,
+  "since" | "sessionKind"
+>;
 
 /** GET /agent-work/conversations/:id/work and GET /agent-work/turns/:id */
 export const workReadInput = z.strictObject({ organizationId });

@@ -1,5 +1,6 @@
 import type {
   AgentActivityView,
+  AgentActivityFilters,
   AgentConversationWorkView,
   AgentItemCommandResult,
   AgentTurnCommandResult,
@@ -22,13 +23,15 @@ const read = <T>(response: Promise<unknown>) =>
 type Scoped<T = object> = ApiInput<T & { organizationId: string }>;
 
 export const getAgentActivity = ({
-  data: { agentId, organizationId, cursor },
+  data: { agentId, organizationId, cursor, since, sessionKind },
   signal,
-}: Scoped<{ agentId: string; cursor?: string }>): Promise<AgentActivityView> =>
+}: Scoped<
+  { agentId: string; cursor?: string } & AgentActivityFilters
+>): Promise<AgentActivityView> =>
   read<AgentActivityView>(
     routes.agents[":id"].activity.$get(
       // The client leaves an undefined cursor out of the query string.
-      { param: { id: agentId }, query: { organizationId, cursor } },
+      { param: { id: agentId }, query: { organizationId, cursor, since, sessionKind } },
       { init: { signal } },
     ),
   );

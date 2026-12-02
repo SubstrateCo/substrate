@@ -96,12 +96,13 @@ export const queryKeys = {
     [...queryKeys.agentWork(userId, organizationId), "conversation", conversationId] as const,
   agentWorkActivity: (userId: string, organizationId: string, agentId: string) =>
     [...queryKeys.agentWork(userId, organizationId), "activity", agentId] as const,
-  routineOverview: (userId: string, organizationId: string, agentIds: string[]) =>
+  routineOverview: (userId: string, organizationId: string, agentIds: string[], since?: string) =>
     [
       ...queryKeys.agentWork(userId, organizationId),
       "activity",
       "routines-overview",
       agentIds,
+      since,
     ] as const,
   agentWorkTurn: (userId: string, organizationId: string, turnId: string) =>
     [...queryKeys.agentWork(userId, organizationId), "turn", turnId] as const,

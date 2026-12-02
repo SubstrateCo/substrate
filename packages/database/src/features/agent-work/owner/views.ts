@@ -1,6 +1,7 @@
 import { liveTurnStatuses, wakeReason } from "@substrate/contracts/agent-work";
 import type {
   AgentActivityView,
+  AgentActivityFilters,
   AgentConversationWorkView,
   AgentWorkHelperView,
   AgentWorkItemView,
@@ -30,7 +31,7 @@ import { turnRequestAnchors, turnSourceMessages } from "../turn-sources";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
 import { activitySubjects, queueBlocker } from "./activity-context";
-import { and, asc, desc, eq, exists, inArray, isNull, not, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, inArray, isNull, not, or, sql } from "drizzle-orm";
 
 export const activityPageSize = 30;
 const conversationTurnLimit = 50;
@@ -329,6 +330,7 @@ export async function agentActivity(
   identity: SessionIdentity,
   userAgentId: string,
   cursor?: string,
+  filters: AgentActivityFilters = {},
 ): Promise<AgentActivityView> {
   const { db } = ctx;
   const agent = await requireOwnedAgent(db, identity, userAgentId);
@@ -357,6 +359,19 @@ export async function agentActivity(
         ownedBy(agentTurns, identity),
         eq(agentTurns.userAgentId, userAgentId),
         not(isCurrent),
+        filters.since ? gte(agentTurns.createdAt, new Date(filters.since)) : undefined,
+        filters.sessionKind &&
+          exists(
+            db
+              .select({ id: agentSessions.id })
+              .from(agentSessions)
+              .where(
+                and(
+                  eq(agentSessions.id, agentTurns.sessionId),
+                  eq(agentSessions.kind, filters.sessionKind),
+                ),
+              ),
+          ),
         before &&
           sql`(${agentTurns.createdAt}, ${agentTurns.id}) < (${before.createdAt.toISOString()}::timestamptz, ${before.id}::uuid)`,
       ),

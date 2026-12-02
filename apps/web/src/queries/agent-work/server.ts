@@ -95,9 +95,10 @@ export const routineOverviewOptions = (
   userId: string,
   organizationId: string,
   agentIds: string[],
+  since?: string,
 ) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.routineOverview(userId, organizationId, agentIds),
+    queryKey: queryKeys.routineOverview(userId, organizationId, agentIds, since),
     queryFn: ({
       pageParam,
       signal,
@@ -110,7 +111,7 @@ export const routineOverviewOptions = (
           async ({ agentId, cursor }) => ({
             agentId,
             activity: await getAgentActivity({
-              data: { organizationId, agentId, cursor },
+              data: { organizationId, agentId, cursor, since, sessionKind: "routine" },
               signal,
             }),
           }),

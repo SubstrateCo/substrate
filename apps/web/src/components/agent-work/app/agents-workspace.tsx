@@ -132,6 +132,7 @@ export function AgentsWorkspace({
       catalog={catalogState}
       onRetryCatalog={retryCatalog}
       onSelect={(id, target) => go({ agentId: id, view: "work", ...target })}
+      onManage={(id) => go({ agentId: id, settings: "routines" })}
     />
   ) : (
     <AgentsContent

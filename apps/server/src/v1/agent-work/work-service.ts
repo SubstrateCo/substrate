@@ -24,7 +24,12 @@ export function createWorkService({ publish }: { publish: CommittedPublisher }) 
       agentId: string,
       input: z.output<typeof agentActivityInput>,
     ) {
-      return serviceResult(() => repository(scope).agentActivity(agentId, input.cursor));
+      return serviceResult(() =>
+        repository(scope).agentActivity(agentId, input.cursor, {
+          since: input.since,
+          sessionKind: input.sessionKind,
+        }),
+      );
     },
     conversationWork(this: void, scope: WorkspaceScope, conversationId: string) {
       return serviceResult(() => repository(scope).conversationWork(conversationId));

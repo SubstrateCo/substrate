@@ -183,12 +183,25 @@ test("a subscription without its record or with an empty change is rejected befo
   expect(updateSubscription).not.toHaveBeenCalled();
 });
 
-test("activity passes its page cursor", async () => {
+test("activity passes its page cursor and routine history filters", async () => {
   // SAFETY: the route passes the page through unchanged.
   const agentActivity = mock(async () => ({ turns: [] }) as never);
   const response = await app({ agentActivity }).request(
-    `/agents/${id}/activity?organizationId=org&cursor=1700000000000:${id}`,
+    `/agents/${id}/activity?organizationId=org&cursor=1700000000000:${id}&since=2026-11-01T00:00:00Z&sessionKind=routine`,
   );
   expect(response.status).toBe(200);
-  expect(agentActivity).toHaveBeenCalledWith(id, `1700000000000:${id}`);
+  expect(agentActivity).toHaveBeenCalledWith(id, `1700000000000:${id}`, {
+    since: "2026-11-01T00:00:00Z",
+    sessionKind: "routine",
+  });
+});
+
+test("activity rejects an invalid history date before reading work", async () => {
+  // SAFETY: validation rejects the request, so the incomplete result is never read.
+  const agentActivity = mock(async () => ({ turns: [] }) as never);
+  const response = await app({ agentActivity }).request(
+    `/agents/${id}/activity?organizationId=org&since=yesterday`,
+  );
+  expect(response.status).toBe(400);
+  expect(agentActivity).not.toHaveBeenCalled();
 });

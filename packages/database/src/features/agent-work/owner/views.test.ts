@@ -12,7 +12,7 @@ import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
-import { insertTurn } from "../../../testing/turns";
+import { insertTurn, routineTurn } from "../../../testing/turns";
 import { executeAgentTool } from "../../mcp/execution";
 import { recordTurnSources } from "../turn-sources";
 import { activityPageSize } from "./views";
@@ -339,6 +339,45 @@ test("activity pages through the agent's turns, newest first; the first page has
   expect(await rejection(x.owner.agentActivity(x.agent.agentId, "nope"))).toBeInstanceOf(
     ValidationError,
   );
+});
+
+test("routine history filters dates before pagination without hiding older current work", async () => {
+  const x = await views();
+  const now = Date.now();
+  const since = new Date(now - 86_400_000).toISOString();
+  const routineIds = [];
+  for (const age of [2 * 86_400_000, 43_200_000, 21_600_000]) {
+    const turn = await insertTurn(f.db, x.agent, routineTurn(null));
+    await f.db
+      .update(agentTurns)
+      .set({
+        status: "completed",
+        createdAt: new Date(now - age),
+        finishedAt: new Date(now - age),
+      })
+      .where(eq(agentTurns.id, turn.id));
+    if (age < 86_400_000) routineIds.unshift(turn.id);
+  }
+  for (let index = 0; index <= activityPageSize; index++) {
+    const turn = await insertTurn(f.db, x.agent, {
+      key: sessionKeys.dm(x.dm.id),
+      kind: "interactive",
+      origin: null,
+    });
+    await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, turn.id));
+  }
+  const current = await insertTurn(f.db, x.agent, routineTurn(null));
+  await f.db
+    .update(agentTurns)
+    .set({ createdAt: new Date(now - 2 * 86_400_000) })
+    .where(eq(agentTurns.id, current.id));
+  const filtered = await x.owner.agentActivity(x.agent.agentId, undefined, {
+    since,
+    sessionKind: "routine",
+  });
+  expect(filtered.turns.map((turn) => turn.id)).toEqual(routineIds);
+  expect(filtered.currentTurns.map((turn) => turn.id)).toEqual([current.id]);
+  expect(filtered.nextCursor).toBeNull();
 });
 
 test("work in a place the owner cannot open keeps its state but hides its place and text", async () => {
