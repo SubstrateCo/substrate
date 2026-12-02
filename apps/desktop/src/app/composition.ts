@@ -24,9 +24,10 @@ import {
   type NativeAlert,
 } from "../transport/message-notifications.ts";
 import { readAlertPreferences, readNotificationFeed } from "../transport/notification-feed.ts";
+import { createDesktopPresenceActivity } from "../transport/presence-activity.ts";
 import { createRealtimeController } from "../transport/realtime-controller.ts";
 import { createLifecycle } from "./lifecycle.ts";
-import { safeStorage, utilityProcess } from "electron";
+import { powerMonitor, safeStorage, utilityProcess } from "electron";
 
 export function composeDesktop(options: {
   backend: string;
@@ -124,11 +125,17 @@ export function composeDesktop(options: {
       else void notifications.receive(event);
     },
   });
+  let stopPresence: (() => void) | undefined;
   const realtime = {
     connect(input: { organizationId: string | null }) {
       notificationOrganization = input.organizationId;
       notifications.disconnect();
       void meetingReminders?.connect(input.organizationId);
+      stopPresence?.();
+      stopPresence = createDesktopPresenceActivity({
+        powerMonitor,
+        onChange: (activity) => socket.setPresenceActivity({ activity }),
+      });
       socket.connect(input);
       clearInterval(notificationRecovery);
       notificationRecovery = setInterval(() => {
@@ -138,11 +145,15 @@ export function composeDesktop(options: {
     },
     disconnect() {
       notificationOrganization = null;
+      stopPresence?.();
+      stopPresence = undefined;
       notifications.disconnect();
       clearInterval(notificationRecovery);
       notificationRecovery = undefined;
       socket.disconnect();
     },
+    watchPresence: (input: { actorIds: string[]; refresh?: boolean }) =>
+      socket.watchPresence(input),
   };
   const lifecycle = createLifecycle({
     stopAgentWork: () => agentWork.stop(),

@@ -3,6 +3,12 @@ import type { NotificationFilter } from "@substrate/contracts/context/notificati
 import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 
 export const queryKeys = {
+  presence: (organizationId: string) =>
+    [...queryKeys.organization(organizationId), "presence"] as const,
+  presencePreferences: (organizationId: string) =>
+    [...queryKeys.presence(organizationId), "preferences"] as const,
+  presenceSnapshot: (organizationId: string) =>
+    [...queryKeys.presence(organizationId), "snapshot"] as const,
   connections: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "connections"] as const,
   fileLibrary: (organizationId: string) =>
@@ -284,6 +290,15 @@ export const queryKeys = {
   messageReactions: (organizationId: string, conversationId: string, messageId: string) =>
     [...queryKeys.conversationReactions(organizationId, conversationId), messageId] as const,
 };
+
+export function isPresencePreferencesKey(queryKey: QueryKey) {
+  return (
+    queryKey.length === 4 &&
+    queryKey[0] === "organizations" &&
+    queryKey[2] === "presence" &&
+    queryKey[3] === "preferences"
+  );
+}
 
 export function isHarnessKey(queryKey: QueryKey, userId: string) {
   return [

@@ -11,7 +11,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-import { isHarnessKey, queryKeys, userKeyOrganization } from "../keys";
+import { isHarnessKey, isPresencePreferencesKey, queryKeys, userKeyOrganization } from "../keys";
 import {
   appendNewMessages,
   canAppendNewMessages,
@@ -72,6 +72,9 @@ export function realtimeQueryTargets(
       break;
     case "notification-preferences":
       targets.push({ queryKey: queryKeys.notificationPreferences(userId) });
+      break;
+    case "presence-preferences":
+      if (organizationId) targets.push({ queryKey: queryKeys.presencePreferences(organizationId) });
       break;
     case "agent-work":
       if (event.scope === "activity" && organizationId)
@@ -449,6 +452,13 @@ export function createRealtimeCache({
       if (isDisposed() || !parsed.success) return;
       const event = parsed.data;
       if (event.type === "ready") return ready();
+      if (event.type === "presence") return;
+      if (event.domain === "presence-preferences" && event.organizationId === null) {
+        await queryClient.invalidateQueries({
+          predicate: (query) => isPresencePreferencesKey(query.queryKey),
+        });
+        return;
+      }
       if (event.organizationId !== organizationId || seen.has(event.id)) return;
       seen.add(event.id);
       if (seen.size > 1000) seen.delete(seen.values().next().value!);
@@ -461,9 +471,10 @@ export function createRealtimeCache({
       }
       if (isDisposed()) return;
       let targets = realtimeQueryTargets(event, userId);
+      const quietChange = event.domain === "presence-preferences" || event.domain === "records";
       if (
         event.scope !== "activity" &&
-        event.domain !== "records" &&
+        !quietChange &&
         !(event.domain === "messaging" && event.scope === "reactions")
       )
         targets.push({ queryKey: queryKeys.attention(userId) });

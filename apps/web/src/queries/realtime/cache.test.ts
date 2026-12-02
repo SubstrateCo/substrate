@@ -65,6 +65,50 @@ test("a preference hint refreshes every notification setting of this user only",
   }
 });
 
+test("presence preference hints refresh only this workspace's synced controls, not attention or live actor states", async () => {
+  const client = new QueryClient();
+  const refreshed = queryKeys.presencePreferences("org");
+  const untouched = [
+    queryKeys.presencePreferences("other-org"),
+    queryKeys.presenceSnapshot("org"),
+    queryKeys.attention("user"),
+  ];
+  for (const key of [refreshed, ...untouched]) client.setQueryData(key, {});
+  const cache = testRealtimeCache(client);
+  try {
+    await cache.receive(change("presence-preferences"));
+    await advanceTimersAsync(100);
+    expect(client.getQueryState(refreshed)?.isInvalidated).toBe(true);
+    for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
+});
+
+test("a private global availability hint refreshes preferences across workspaces without refreshing presence or attention", async () => {
+  const client = new QueryClient();
+  const refreshed = [
+    queryKeys.presencePreferences("org"),
+    queryKeys.presencePreferences("other-org"),
+  ];
+  const untouched = [
+    queryKeys.presenceSnapshot("org"),
+    queryKeys.attention("user"),
+    queryKeys.conversations("org"),
+  ];
+  for (const key of [...refreshed, ...untouched]) client.setQueryData(key, {});
+  const cache = testRealtimeCache(client);
+  try {
+    await cache.receive(change("presence-preferences", null));
+    for (const key of refreshed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
+});
+
 test("spaced reaction hints refresh reactions without attention reads, while message and read hints refresh attention", async () => {
   const client = new QueryClient();
   let count = 0;

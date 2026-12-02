@@ -261,6 +261,7 @@ export function createMeetingReminders(options: {
       return Promise.resolve();
     }
     if (event.type === "ready") return refresh();
+    if (event.type !== "change") return Promise.resolve();
     if (event.domain === "access" || event.domain === "session") return refresh();
     if (event.domain === "context" && organizationId && event.organizationId === organizationId) {
       hint?.();

@@ -1,3 +1,4 @@
+import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { realtimeEvent } from "@substrate/contracts/realtime";
@@ -5,7 +6,7 @@ import { realtimeEvent } from "@substrate/contracts/realtime";
 import { createApp } from "../../app";
 import { appFixture } from "../../test-support";
 import { createRealtimeHub } from "./hub";
-import type { Change } from "./hub";
+import type { Change, HubDependencies } from "./hub";
 import { createRealtimeRoutes } from "./routes";
 import { testReceiver } from "./test-support";
 import type { WebSocketOptions } from "bun";
@@ -22,10 +23,14 @@ afterEach(() => {
   for (const close of cleanup.splice(0)) close();
 });
 
-function fixture(options: Parameters<typeof createRealtimeHub>[1] = {}) {
+function fixture(
+  options: Parameters<typeof createRealtimeHub>[1] = {},
+  presence?: HubDependencies["presence"],
+) {
   let active = true;
   const hub = createRealtimeHub(
     {
+      presence,
       authenticate: async (headers, organizationId) =>
         active && headers.get("cookie") === "session=test"
           ? testReceiver({ userId: "user", organizationId, actorId: organizationId && "actor" })
@@ -84,6 +89,41 @@ function fixture(options: Parameters<typeof createRealtimeHub>[1] = {}) {
     },
   };
 }
+
+test("presence socket validates untrusted payloads before the typed presence port", async () => {
+  const received = Promise.withResolvers<PresenceClientMessage>();
+  let messages = 0;
+  const f = fixture(
+    {},
+    {
+      open: async () => {},
+      close: async () => {},
+      pong: async () => {},
+      message: async (_id, message) => {
+        messages++;
+        received.resolve(message);
+      },
+      receive: async () => {},
+      reauthorize: async () => {},
+      preferencesChanged: async () => {},
+    },
+  );
+  const valid = f.connect("?organizationId=org&presence=1");
+  await valid.next();
+  valid.socket.send(JSON.stringify({ type: "presence.activity", activity: "active" }));
+  expect(await received.promise).toEqual({ type: "presence.activity", activity: "active" });
+  for (const input of [
+    { type: "presence.activity", activity: "active", userId: "victim" },
+    { type: "presence.activity", activity: "unknown" },
+    { type: "presence.watch", actorIds: Array(101).fill(crypto.randomUUID()) },
+  ]) {
+    const invalid = f.connect("?organizationId=org&presence=1");
+    await invalid.next();
+    invalid.socket.send(JSON.stringify(input));
+    expect((await invalid.closed).code).toBe(1008);
+  }
+  expect(messages).toBe(1);
+});
 
 test.each(["/api/v1", "/api/mobile"])(
   "%s Bun transport upgrades, reconnects, and filters delivery",

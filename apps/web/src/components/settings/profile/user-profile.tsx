@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { SettingsPanel } from "@/components/layout/settings-page";
+import { PresenceSettings } from "@/components/presence/presence-settings";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
 import { AccountEmailCard } from "@/components/settings/profile/account-email-card";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
@@ -16,6 +17,7 @@ export function UserProfile() {
   const rename = useUpdateProfileName();
   const resource = resourceState(session);
   const user = resource.data?.user;
+  const organizationId = resource.data?.session.activeOrganizationId;
   return (
     <SettingsPanel title="Profile" description="How you appear to people in every workspace.">
       <div className="min-w-0 divide-y border-y py-6">
@@ -49,6 +51,7 @@ export function UserProfile() {
               }}
             />
             <AccountEmailCard email={user.email} verified={user.emailVerified} />
+            {organizationId && <PresenceSettings organizationId={organizationId} />}
           </>
         )}
       </div>

@@ -156,6 +156,7 @@ export function realtimeTargets(
       return scope ? [{ queryKey: queryKeys.workspace(scope) }] : [];
     case "notifications":
     case "notification-preferences":
+    case "presence-preferences":
     case "session":
     case "access":
     case "interfaces":

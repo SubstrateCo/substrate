@@ -393,6 +393,9 @@ function main() {
         const dispatchRealtime = handleBridge(realtimeChannel, realtimeIPC.methods, {
           connect: (input) => composed.realtime.connect(input),
           disconnect: () => composed.realtime.disconnect(),
+          // Electron main owns native activity. Renderer focus must not override it.
+          setPresenceActivity: () => {},
+          watchPresence: (input) => composed.realtime.watchPresence(input),
         });
         ipcMain.handle(realtimeChannel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))

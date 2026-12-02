@@ -34,7 +34,7 @@ export function organizationRepository(context: RepositoryContext, identity: Ses
           ),
         );
       if (!row) throw new AccessDeniedError();
-      return row;
+      return { ...row, actorId: context.scope.actorEntityId };
     },
     async people() {
       return context.db

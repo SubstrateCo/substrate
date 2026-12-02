@@ -26,6 +26,7 @@ import { createSharingRoutes } from "./v1/messaging/sharing-routes";
 import { createPushRoutes } from "./v1/notifications/push-routes";
 import { createNotificationPreferencesRoutes } from "./v1/notifications/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
+import { createPresenceRoutes } from "./v1/presence/routes";
 import { createTablesRoutes } from "./v1/tables/routes";
 import { createTasksRoutes } from "./v1/tasks/routes";
 import { Hono } from "hono";
@@ -33,6 +34,7 @@ import { Hono } from "hono";
 export function createProductRoutes(services: Services, scopes: Scopes) {
   return new Hono()
     .route("/attention", createAttentionRoutes(services.attention, scopes))
+    .route("/presence", createPresenceRoutes(services.presence, scopes))
     .route("/organizations", createOrganizationRoutes(services.organizations, scopes))
     .route(
       "/notifications",

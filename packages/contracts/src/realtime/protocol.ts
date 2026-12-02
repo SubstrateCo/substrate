@@ -1,3 +1,4 @@
+import { presenceEvent } from "../presence/index.ts";
 import { entityTypes, type EntityType } from "../records/registry.ts";
 import type { RealtimeMethods } from "./ipc.ts";
 import { z } from "zod";
@@ -30,6 +31,7 @@ export const realtimeDomain = z.enum([
   "records",
   "notifications",
   "notification-preferences",
+  "presence-preferences",
   "access",
   "organization",
   "session",
@@ -102,6 +104,7 @@ export type RealtimeHint =
     });
 
 export const realtimeEvent = z.discriminatedUnion("type", [
+  presenceEvent,
   z.object({ version: z.literal(1), type: z.literal("ready") }),
   z.object({
     version: z.literal(1),
@@ -137,6 +140,9 @@ export type RealtimeStatus = "connecting" | "connected" | "disconnected" | "forb
 export type RealtimeUpdate = RealtimeEvent | { type: "status"; status: RealtimeStatus };
 
 export const realtimeEventChannel = "substrate:realtime:event";
-export interface RealtimeAPI extends RealtimeMethods {
+export interface RealtimeAPI
+  extends
+    Pick<RealtimeMethods, "connect" | "disconnect">,
+    Partial<Pick<RealtimeMethods, "setPresenceActivity" | "watchPresence">> {
   onEvent(callback: (event: RealtimeUpdate) => void): () => void;
 }

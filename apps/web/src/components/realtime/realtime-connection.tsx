@@ -6,9 +6,12 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { PresenceProvider } from "@/components/presence/presence-provider";
+import { usePresenceTransport } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { realtimeBridge } from "@/lib/desktop/bridges";
+import { createBrowserPresenceActivity } from "@/lib/presence/activity";
 import { createBrowserRealtime } from "@/lib/realtime/browser";
 import { refreshSession } from "@/queries/auth/session";
 import { createRealtimeCache, type RealtimeHealth } from "@/queries/realtime/cache";
@@ -33,16 +36,50 @@ export function RealtimeConnection({
   organizationId: string | null;
   children: ReactNode;
 }) {
+  const content = (
+    <RealtimeConnectionContent userId={userId} organizationId={organizationId}>
+      {children}
+    </RealtimeConnectionContent>
+  );
+  return organizationId ? (
+    <PresenceProvider key={`${userId}:${organizationId}`} organizationId={organizationId}>
+      {content}
+    </PresenceProvider>
+  ) : (
+    content
+  );
+}
+
+function RealtimeConnectionContent({
+  userId,
+  organizationId,
+  children,
+}: {
+  userId: string;
+  organizationId: string | null;
+  children: ReactNode;
+}) {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const presence = usePresenceTransport();
   const [live, dispatch] = useReducer(liveState, { socket: "connecting", health: "fresh" });
   const status = liveStatus(live);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const bridge = realtimeBridge() ?? createBrowserRealtime();
+    const nativeBridge = realtimeBridge();
+    const bridge = nativeBridge ?? createBrowserRealtime();
+    const detachPresence = presence?.attach(bridge);
+    const activity = !nativeBridge
+      ? createBrowserPresenceActivity({
+          onChange: (activity) => {
+            void bridge.setPresenceActivity?.({ activity }).catch(() => {});
+          },
+        })
+      : undefined;
     let active = true;
     const controller = new AbortController();
     let connected = false;
+    let accessRevision = 0;
     const cache = createRealtimeCache({
       queryClient,
       organizationId,
@@ -57,8 +94,21 @@ export function RealtimeConnection({
     });
     const unsubscribe = bridge.onEvent((event) => {
       if (!active) return;
-      if (event.type !== "status") void cache.receive(event).catch(() => {});
-      else {
+      presence?.receive(event);
+      if (event.type === "presence") return;
+      if (event.type !== "status") {
+        const accessChange =
+          event.type === "change" &&
+          event.domain === "access" &&
+          event.organizationId === organizationId;
+        const revision = accessChange ? ++accessRevision : accessRevision;
+        void cache
+          .receive(event)
+          .then(() => {
+            if (active && accessChange && revision === accessRevision) presence?.refresh();
+          })
+          .catch(() => {});
+      } else {
         connected = event.status === "connected";
         dispatch({ socket: event.status });
         if (event.status === "forbidden") void cache.forbidden().catch(() => {});
@@ -81,10 +131,12 @@ export function RealtimeConnection({
       window.removeEventListener("focus", reconcile);
       document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
+      activity?.stop();
+      detachPresence?.();
       cache.dispose();
       void bridge.disconnect().catch(() => {});
     };
-  }, [organizationId, userId, queryClient, router]);
+  }, [organizationId, userId, queryClient, router, presence]);
   return (
     <RealtimeContainerContext value={setContainer}>
       {status !== "connected" && <RealtimeStatusNotice status={status} container={container} />}

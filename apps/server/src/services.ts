@@ -37,6 +37,7 @@ import { createSharingService } from "./v1/messaging/sharing-service";
 import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
 import { createOrganizationService } from "./v1/organizations/service";
+import { createPresenceService } from "./v1/presence/service";
 import { createTablesService } from "./v1/tables/service";
 import { createTasksService } from "./v1/tasks/service";
 
@@ -54,6 +55,7 @@ export function createServices(deps: {
   const repository = createStorageRepository(deps.db);
   return {
     attention: createAttentionService(),
+    presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
     desktop: createDesktopService(deps.desktop),

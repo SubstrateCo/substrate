@@ -1,3 +1,6 @@
+import type { PresenceState } from "@substrate/contracts/presence";
+
+import { PresenceIndicator } from "@/components/presence/presence-indicator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { initials } from "@/lib/people/initials";
 import { cva } from "class-variance-authority";
@@ -24,11 +27,15 @@ export function PersonAvatar({
   image,
   size = "sm",
   className,
+  presence,
+  presenceCompact,
 }: {
   name?: string;
   image?: string | null;
   size?: PersonAvatarSize;
   className?: string;
+  presence?: PresenceState | "unknown";
+  presenceCompact?: boolean;
 }) {
   if (!name && !image)
     return (
@@ -42,14 +49,19 @@ export function PersonAvatar({
       />
     );
   return (
-    <Avatar
-      aria-hidden="true"
-      size={size === "sm" || size === "xs" ? size : "default"}
-      className={cn(personAvatarVariants({ size }), className)}
+    <span
+      className={cn("relative inline-flex shrink-0", personAvatarVariants({ size }), className)}
     >
-      {image && <AvatarImage src={image} alt="" />}
-      <PersonAvatarFallback name={name} />
-    </Avatar>
+      <Avatar
+        aria-hidden="true"
+        size={size === "sm" || size === "xs" ? size : "default"}
+        className={personAvatarVariants({ size })}
+      >
+        {image && <AvatarImage src={image} alt="" />}
+        <PersonAvatarFallback name={name} />
+      </Avatar>
+      {presence && <PresenceIndicator state={presence} compact={presenceCompact} />}
+    </span>
   );
 }
 

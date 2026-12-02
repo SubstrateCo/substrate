@@ -13,6 +13,7 @@ export interface BrowserRealtimeSocket {
   onclose: ((event: CloseEvent) => void) | null;
   onerror: ((event: Event) => void) | null;
   close(): void;
+  send(text: string): void;
 }
 
 export function createBrowserRealtime({
@@ -29,6 +30,7 @@ export function createBrowserRealtime({
   const listeners = new Set<(event: RealtimeUpdate) => void>();
   const connection = createRealtimeConnection({
     origin,
+    presence: true,
     emit: (event) => {
       for (const listener of listeners) listener(event);
     },
@@ -61,6 +63,12 @@ export function createBrowserRealtime({
     },
     async connect(input) {
       connection.connect(input);
+    },
+    async setPresenceActivity(input) {
+      connection.setPresenceActivity(input);
+    },
+    async watchPresence(input) {
+      connection.watchPresence(input);
     },
   };
 }

@@ -63,6 +63,13 @@ const auth = createAuth({ db, mail, publish, realtime: createAuthPublisher(db, p
 const storage = createS3Storage();
 const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
 const calendarSync = createCalendarSync({ db, publish, providers: calendarProviders });
+const realtime = createRealtimeService({
+  db,
+  auth,
+  onChanges: (changes) => {
+    if (changesWorkspace(changes)) repositories.forgetWorkspaces();
+  },
+});
 const services = createServices({
   db,
   storage,
@@ -85,13 +92,6 @@ const services = createServices({
 const scopes = createScopes({
   api: createSessionApi(auth.api),
   repositories,
-});
-const realtime = createRealtimeService({
-  db,
-  auth,
-  onChanges: (changes) => {
-    if (changesWorkspace(changes)) repositories.forgetWorkspaces();
-  },
 });
 const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
 const app = createApp({

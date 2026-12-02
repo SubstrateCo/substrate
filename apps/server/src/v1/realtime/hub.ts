@@ -1,3 +1,4 @@
+import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type {
   RealtimeAudience,
@@ -7,6 +8,8 @@ import type {
   RecordDetail,
 } from "@substrate/contracts/realtime";
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
+
+import type { PresenceRealtime } from "../presence/realtime";
 
 export interface Change extends Partial<RecordDetail> {
   id: string;
@@ -31,9 +34,12 @@ export interface HubDependencies {
   authenticate(headers: Headers, organizationId: string | null): Promise<RealtimeReceiver | null>;
   recipients(audience: Readonly<RealtimeAudience>): Promise<AudienceFilter>;
   reportFailure(): void;
+  presence?: PresenceRealtime;
 }
 
 interface Connection {
+  id: string;
+  presence: boolean;
   identity: RealtimeReceiver;
   headers: Headers;
   transport?: Transport;
@@ -107,6 +113,7 @@ export function createRealtimeHub(
 
   function remove(connection: Connection, code = 1008, reason = "Reconnect required") {
     if (!connections.delete(connection)) return;
+    if (connection.presence) void deps.presence?.close(connection.id);
     connection.transport?.close(code, reason);
     connection.transport?.terminate();
   }
@@ -166,7 +173,7 @@ export function createRealtimeHub(
   }
 
   return {
-    async reserve(headers: Headers, organizationId: string | null) {
+    async reserve(headers: Headers, organizationId: string | null, presence = false) {
       if (isStopped() || !isAvailable() || connections.size >= maxConnections)
         throw new Error("Realtime capacity reached");
       const verifiedAt = Date.now();
@@ -179,6 +186,8 @@ export function createRealtimeHub(
         if (connection.identity.userId === identity.userId) count++;
       if (count >= maxPerUser) throw new Error("Realtime capacity reached");
       const connection: Connection = {
+        id: crypto.randomUUID(),
+        presence,
         identity,
         headers: new Headers(headers),
         expiresAt: Date.now() + 10_000,
@@ -200,6 +209,15 @@ export function createRealtimeHub(
         if (fresh(connection) || (await revalidate(connection))) {
           send(connection, { version: 1, type: "ready" });
           connection.ready = connections.has(connection);
+          if (connection.ready && connection.presence)
+            await deps.presence?.open(
+              connection.id,
+              connection.identity,
+              (event) => {
+                if (connections.has(connection)) send(connection, event);
+              },
+              () => remove(connection, 1012, "Resync required"),
+            );
         }
       } catch {
         deps.reportFailure();
@@ -207,13 +225,24 @@ export function createRealtimeHub(
       }
     },
     close(connection: Connection) {
-      connections.delete(connection);
+      if (!connections.delete(connection)) return;
+      if (connection.presence) void deps.presence?.close(connection.id);
+    },
+    message(connection: Connection, data: PresenceClientMessage) {
+      if (!connection.presence || !deps.presence) {
+        remove(connection, 1008, "Client messages are not supported");
+        return;
+      }
+      if (!connections.has(connection) || !connection.ready) return;
+      void deps.presence.message(connection.id, data);
     },
     unexpectedMessage(connection: Connection) {
       remove(connection, 1008, "Client messages are not supported");
     },
     pong(connection: Connection) {
       connection.awaitingPong = false;
+      if (connection.presence && connections.has(connection))
+        void deps.presence?.pong(connection.id);
     },
     setAvailable(value: boolean) {
       available = value;
@@ -224,7 +253,11 @@ export function createRealtimeHub(
       const candidates: [Connection, Change[]][] = [];
       for (const connection of connections) {
         if (!connection.transport || !connection.ready) continue;
-        const matching = changes.filter((change) => relevant(connection.identity, change.audience));
+        const matching = changes.filter(
+          (change) =>
+            (connection.presence || change.domain !== "presence-preferences") &&
+            relevant(connection.identity, change.audience),
+        );
         if (matching.length) candidates.push([connection, matching]);
       }
       if (!candidates.length) return;

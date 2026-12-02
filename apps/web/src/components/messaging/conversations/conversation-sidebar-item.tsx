@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 
 import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationKindIcon } from "./conversation-kind-icon";
+import { conversationPresenceActor } from "./conversation-presence";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { badgeCount } from "@/components/feedback/badge-count";
 import { CountBadge } from "@/components/feedback/count-badge";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { emphasisVariants } from "@/components/layout/emphasis";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -105,6 +107,8 @@ function ConversationSidebarIcon({
   conversation: Conversation;
   viewerId: string;
 }) {
+  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
+  const presence = useActorPresence(actorId ? [actorId] : []);
   const agent =
     conversation.kind === "agent_dm"
       ? conversation.members.find((member) => member.type === "agent")
@@ -117,6 +121,8 @@ function ConversationSidebarIcon({
         kind={conversation.kind}
         members={conversation.members}
         viewerId={viewerId}
+        presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+        presenceCompact
       />
     );
   if (conversation.kind === "channel" && conversation.private)

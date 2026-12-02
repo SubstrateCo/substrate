@@ -21,6 +21,7 @@ function fixture() {
       requests.push({ url, headers });
       const socket = Object.assign(new EventEmitter(), {
         terminated: false,
+        send() {},
         terminate() {
           socket.terminated = true;
         },
@@ -39,7 +40,7 @@ function fixture() {
 test("connects with the session cookie and desktop origin and decodes Buffer frames", () => {
   const f = fixture();
   f.controller.connect({ organizationId: null });
-  expect(f.requests[0]?.url.href).toBe("wss://api.example.test/api/v1/realtime");
+  expect(f.requests[0]?.url.href).toBe("wss://api.example.test/api/v1/realtime?presence=1");
   expect(f.requests[0]?.headers).toEqual({ Cookie: "private-cookie", Origin: desktopOrigin });
   f.sockets[0]!.emit("message", ready());
   expect(f.updates.slice(-2)).toEqual([

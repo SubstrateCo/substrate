@@ -1,3 +1,4 @@
+import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeEvent, realtimeKeys } from "@substrate/contracts/realtime";
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import type { RealtimeReceiver } from "@substrate/database/realtime";
@@ -98,6 +99,52 @@ function fixture(options: Parameters<typeof createRealtimeHub>[1] = {}) {
     },
   };
 }
+
+test("presence is opt-in: legacy clients receive no new preference domain or presence hook", async () => {
+  const f = fixture();
+  const opened: string[] = [];
+  const messages: unknown[] = [];
+  const closed: string[] = [];
+  f.deps.presence = {
+    open: async (id) => {
+      opened.push(id);
+    },
+    close: (id) => {
+      closed.push(id);
+      return Promise.resolve();
+    },
+    pong: () => Promise.resolve(),
+    message: (_id, message) => {
+      messages.push(message);
+      return Promise.resolve();
+    },
+    receive: async () => {},
+    reauthorize: async () => {},
+    preferencesChanged: async () => {},
+  };
+  const legacy = await f.connect();
+  const connection = await f.hub.reserve(new Headers({ cookie: legacy.cookie }), "org", true);
+  if (!connection) throw new Error("Reservation rejected");
+  const events: RealtimeEvent[] = [];
+  await f.hub.open(connection, {
+    ...legacy.transport,
+    send: (data) => {
+      events.push(JSON.parse(data));
+      return data.length;
+    },
+  });
+  expect(opened).toEqual([connection.id]);
+  await f.publish(realtimeKeys.user("user"), "presence-preferences");
+  expect(legacy.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(events.at(-1)).toMatchObject({ type: "change", domain: "presence-preferences" });
+  const message: PresenceClientMessage = { type: "presence.activity", activity: "active" };
+  f.hub.message(connection, message);
+  expect(messages).toEqual([message]);
+  f.hub.close(connection);
+  f.hub.close(connection);
+  expect(closed).toEqual([connection.id]);
+  f.hub.stop();
+});
 
 test("routes server-owned audiences and authorizes each viewer in their own workspace", async () => {
   const f = fixture();

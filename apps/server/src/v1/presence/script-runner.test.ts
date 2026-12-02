@@ -1,0 +1,45 @@
+import { createPresenceScriptRunner } from "./script-runner";
+import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+
+const sha = "0123456789012345678901234567890123456789";
+
+test("presence sends the script once then uses SHA for repeated reads and renewals", async () => {
+  let loads = 0;
+  const evaluations: string[][] = [];
+  const run = createPresenceScriptRunner(async (command, args) => {
+    if (command === "SCRIPT") {
+      loads++;
+      return sha;
+    }
+    evaluations.push(args);
+    return "active";
+  });
+  await Promise.all([run(["read"]), run(["renew"]), run(["read"])]);
+  expect(loads).toBe(1);
+  expect(evaluations.filter((args) => args[0] === sha && args[1] === "read")).toHaveLength(2);
+  expect(evaluations.filter((args) => args[0] === sha && args[1] === "renew")).toHaveLength(1);
+});
+
+test("presence reloads after NOSCRIPT once and does not retry an ordinary outage", async () => {
+  let loads = 0;
+  let evaluations = 0;
+  let outage = false;
+  const run = createPresenceScriptRunner(async (command) => {
+    if (command === "SCRIPT") {
+      loads++;
+      return sha;
+    }
+    evaluations++;
+    if (outage) throw new Error("Connection closed");
+    if (evaluations === 1) throw new Error("NOSCRIPT No matching script");
+    return "offline";
+  });
+  expect(await run(["read"])).toBe("offline");
+  expect(loads).toBe(2);
+  expect(evaluations).toBe(2);
+  outage = true;
+  await rejects(run(["renew"]), /Connection closed/);
+  expect(loads).toBe(2);
+  expect(evaluations).toBe(3);
+});

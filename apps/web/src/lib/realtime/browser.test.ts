@@ -19,6 +19,7 @@ function fixture() {
         onclose: null,
         onerror: null,
         closed: false,
+        send() {},
         close() {
           socket.closed = true;
         },
@@ -46,7 +47,7 @@ afterEach(() => {
 test("connects to the same-origin realtime endpoint and delivers text frames", async () => {
   const f = fixture();
   await f.api.connect({ organizationId: "org" });
-  expect(f.urls).toEqual(["wss://app.example.test/api/v1/realtime?organizationId=org"]);
+  expect(f.urls).toEqual(["wss://app.example.test/api/v1/realtime?organizationId=org&presence=1"]);
   f.message(ready);
   expect(f.updates.slice(-2)).toEqual([
     { version: 1, type: "ready" },

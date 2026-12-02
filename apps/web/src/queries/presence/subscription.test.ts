@@ -1,0 +1,303 @@
+import type { PresenceState } from "@substrate/contracts/presence";
+
+import { QueryClient, QueryObserver, skipToken } from "@tanstack/react-query";
+
+import { createPresenceSubscription, type PresenceSnapshot } from "./subscription";
+import { queryKeys } from "@/queries/keys";
+import { createRealtimeCache } from "@/queries/realtime/cache";
+import { expect, test } from "bun:test";
+
+function fixture(organizationId = "workspace") {
+  const queryClient = new QueryClient();
+  const pending: (() => void)[] = [];
+  const requests: string[][] = [];
+  const subscription = createPresenceSubscription({
+    queryClient,
+    organizationId,
+    schedule: (callback) => pending.push(callback),
+  });
+  subscription.attach({
+    watchPresence: async ({ actorIds }) => {
+      requests.push(actorIds);
+    },
+  });
+  return {
+    queryClient,
+    subscription,
+    requests,
+    flush() {
+      while (pending.length) pending.shift()!();
+    },
+    read() {
+      return queryClient.getQueryData<Record<string, PresenceState>>(
+        queryKeys.presenceSnapshot(organizationId),
+      );
+    },
+  };
+}
+
+test("mounted surfaces batch one sorted replacement union and keep shared actors until the last surface leaves", () => {
+  const f = fixture();
+  const removeList = f.subscription.register(["bob", "alice", "bob"]);
+  const removeHeader = f.subscription.register(["bob", "carol"]);
+  f.flush();
+  expect(f.requests).toEqual([]);
+  f.subscription.receive({ type: "ready", version: 1 });
+  expect(f.requests).toEqual([["alice", "bob", "carol"]]);
+  removeList();
+  f.flush();
+  expect(f.requests.at(-1)).toEqual(["bob", "carol"]);
+  const removeDuplicate = f.subscription.register(["carol", "bob"]);
+  f.flush();
+  expect(f.requests).toHaveLength(2);
+  removeHeader();
+  f.flush();
+  expect(f.requests).toHaveLength(2);
+  removeDuplicate();
+  f.flush();
+  expect(f.requests.at(-1)).toEqual([]);
+  f.queryClient.clear();
+});
+
+test("the watch limit leaves excess actors unknown and reserves a slot for the displayed own actor", () => {
+  const f = fixture();
+  f.subscription.register(
+    Array.from({ length: 110 }, (_, i) => `actor-${String(i).padStart(3, "0")}`),
+  );
+  f.subscription.register(["viewer"], "self");
+  f.flush();
+  f.subscription.receive({ type: "ready", version: 1 });
+  expect(f.requests[0]).toHaveLength(100);
+  expect(f.requests[0]).toContain("viewer");
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [
+      ["actor-109", "offline"],
+      ["viewer", "active"],
+    ],
+  });
+  expect(f.read()).toEqual({ viewer: "active" });
+  f.queryClient.clear();
+});
+
+test("the active header and member list displace sidebar watches while the own actor keeps its slot", () => {
+  const f = fixture();
+  f.subscription.register(Array.from({ length: 110 }, (_, i) => `sidebar-${i}`));
+  f.subscription.register(["zz-viewer"], "self");
+  f.subscription.receive({ type: "ready", version: 1 });
+  const closeHeader = f.subscription.register(["zz-dm-partner"], "foreground");
+  const closeMembers = f.subscription.register(
+    ["zz-channel-partner", "zz-dm-partner"],
+    "foreground",
+  );
+  f.flush();
+  const active = f.requests.at(-1);
+  expect(active).toHaveLength(100);
+  expect(active).toContain("zz-viewer");
+  expect(active).toContain("zz-dm-partner");
+  expect(active).toContain("zz-channel-partner");
+  closeHeader();
+  closeMembers();
+  f.flush();
+  const closed = f.requests.at(-1);
+  expect(closed).not.toContain("zz-dm-partner");
+  expect(closed).not.toContain("zz-channel-partner");
+  expect(closed).toContain("zz-viewer");
+  f.subscription.register(
+    Array.from({ length: 110 }, (_, i) => `member-${i}`),
+    "foreground",
+  );
+  f.flush();
+  const crowded = f.requests.at(-1);
+  expect(crowded).toHaveLength(100);
+  expect(crowded).toContain("zz-viewer");
+  expect(crowded?.some((id) => id.startsWith("sidebar-"))).toBe(false);
+  f.queryClient.clear();
+});
+
+test("access rechecks reset a mounted snapshot observer, then force a fresh unchanged watch", async () => {
+  const f = fixture();
+  const key = queryKeys.presenceSnapshot("workspace");
+  const observer = new QueryObserver<PresenceSnapshot>(f.queryClient, {
+    queryKey: key,
+    queryFn: skipToken,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const cache = createRealtimeCache({
+    queryClient: f.queryClient,
+    organizationId: "workspace",
+    userId: "viewer",
+    revalidate: async () => {},
+  });
+  const watches: { actorIds: string[]; refresh?: boolean }[] = [];
+  f.subscription.attach({
+    watchPresence: async (input) => {
+      watches.push(input);
+      if (input.refresh)
+        f.subscription.receive({
+          type: "presence",
+          version: 1,
+          organizationId: "workspace",
+          entries: [["alice", "away"]],
+        });
+    },
+  });
+  try {
+    f.subscription.register(["alice", "bob"]);
+    f.flush();
+    f.subscription.receive({ type: "ready", version: 1 });
+    f.subscription.receive({
+      type: "presence",
+      version: 1,
+      organizationId: "workspace",
+      entries: [
+        ["alice", "active"],
+        ["bob", "active"],
+      ],
+    });
+    expect(observer.getCurrentResult().data).toEqual({ alice: "active", bob: "active" });
+    const event = {
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "workspace",
+      domain: "access",
+    } as const;
+    f.subscription.receive(event);
+    expect(observer.getCurrentResult().data).toEqual({});
+    await cache.receive(event);
+    expect(observer.getCurrentResult().data).toBeUndefined();
+    // Request only after reset finishes, or its fresh response would be erased.
+    f.subscription.refresh();
+    expect(watches).toEqual([
+      { actorIds: ["alice", "bob"] },
+      { actorIds: ["alice", "bob"], refresh: true },
+    ]);
+    expect(observer.getCurrentResult().data).toEqual({ alice: "away" });
+    expect(observer.getCurrentResult().data?.bob).toBeUndefined();
+    f.subscription.register(["bob", "alice"]);
+    f.flush();
+    expect(watches).toHaveLength(2);
+  } finally {
+    unsubscribe();
+    cache.dispose();
+    f.subscription.dispose();
+    f.queryClient.clear();
+  }
+});
+
+test("disconnect clears known state; ready requests a fresh snapshot even when IDs did not change", () => {
+  const f = fixture();
+  f.subscription.register(["alice", "bob"]);
+  f.flush();
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["alice", "active"]],
+  });
+  expect(f.read()).toEqual({ alice: "active" });
+  expect(f.read()?.bob).toBeUndefined();
+  f.subscription.receive({ type: "status", status: "disconnected" });
+  expect(f.read()).toEqual({});
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["alice", "offline"]],
+  });
+  expect(f.read()).toEqual({});
+  f.subscription.receive({ type: "ready", version: 1 });
+  expect(f.requests).toEqual([
+    ["alice", "bob"],
+    ["alice", "bob"],
+  ]);
+  expect(f.read()).toEqual({});
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["bob", "away"]],
+  });
+  expect(f.read()).toEqual({ bob: "away" });
+  f.queryClient.clear();
+});
+
+test("a replacement clears removed and omitted actors, and ignores events from another organization", () => {
+  const f = fixture();
+  const remove = f.subscription.register(["alice"]);
+  f.flush();
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["alice", "offline"]],
+  });
+  expect(f.read()).toEqual({ alice: "offline" });
+  remove();
+  f.subscription.register(["bob"]);
+  f.flush();
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "previous-workspace",
+    entries: [["bob", "active"]],
+  });
+  expect(f.read()).toEqual({});
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["alice", "active"]],
+  });
+  expect(f.read()).toEqual({});
+  f.queryClient.clear();
+});
+
+test("old desktop bridges without presence capability leave actors unknown", () => {
+  const f = fixture();
+  f.subscription.attach({});
+  f.subscription.register(["alice"]);
+  f.flush();
+  f.subscription.receive({ type: "ready", version: 1 });
+  expect(f.requests).toEqual([]);
+  expect(f.read()).toEqual({});
+  f.queryClient.clear();
+});
+
+test("a late rejected watch cannot clear a newer successful subscription", async () => {
+  const f = fixture();
+  let reject!: (reason: Error) => void;
+  let first = true;
+  f.subscription.attach({
+    watchPresence: async () => {
+      if (first) {
+        first = false;
+        await new Promise<void>((_, fail) => {
+          reject = fail;
+        });
+      }
+    },
+  });
+  const remove = f.subscription.register(["alice"]);
+  f.flush();
+  f.subscription.receive({ type: "ready", version: 1 });
+  remove();
+  f.subscription.register(["bob"]);
+  f.flush();
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["bob", "active"]],
+  });
+  reject(new Error("Old transport closed"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(f.read()).toEqual({ bob: "active" });
+  f.queryClient.clear();
+});

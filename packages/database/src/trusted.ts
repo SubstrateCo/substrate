@@ -29,6 +29,15 @@ export { sweepAgentLeases } from "./features/agent-work/host/sweep";
 export { fireRoutines } from "./features/agent-work/routines/scheduler";
 export { fireReviews } from "./features/agent-work/subscriptions/review";
 export { migrateDatabase } from "./migrations";
+export {
+  authorizedPresencePeople,
+  readPresencePreferences,
+  readPresenceAvailability,
+  writePresencePreferences,
+  type PresenceIdentity,
+  type PresencePerson,
+  type StoredPresencePreferences,
+} from "./features/presence/repository";
 
 export function createStorageRepository(db: Database, references = attachmentReferences) {
   return storage.createStorageRepository(db, references);

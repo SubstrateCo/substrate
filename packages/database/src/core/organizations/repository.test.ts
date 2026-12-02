@@ -26,6 +26,7 @@ test("the summary reads the organization and the viewer's own role in one statem
     name: "A",
     logo: "/logo.png",
     role: "member",
+    actorId: f.bob,
   });
   expect(queries).toHaveLength(1);
   expect(await repository(f.db, "alice").summary()).toMatchObject({ role: "owner" });

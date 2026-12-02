@@ -1,9 +1,10 @@
+import type { PresenceClientMessage } from "../presence/index.ts";
 import {
   realtimeConnectionMachine,
   type RealtimeConnectionEvent,
   type RealtimeConnectionState,
 } from "./connection-machine.ts";
-import { realtimeConnectInput } from "./ipc.ts";
+import { presenceActivityInput, presenceWatchInput, realtimeConnectInput } from "./ipc.ts";
 import { realtimeEvent, type RealtimeUpdate } from "./protocol.ts";
 
 /** Callbacks a transport reports through. Calls from a replaced or ended socket are ignored. */
@@ -16,6 +17,7 @@ export interface RealtimeTransportHandlers {
 
 export interface RealtimeTransport {
   close(): void;
+  send?(text: string): void;
 }
 
 /**
@@ -28,6 +30,7 @@ export function createRealtimeConnection({
   emit,
   open: openTransport,
   handshakeTimeout,
+  presence = false,
   random = Math.random,
   schedule = (callback, delay) => setTimeout(callback, delay),
 }: {
@@ -37,6 +40,7 @@ export function createRealtimeConnection({
   open: (url: URL, handlers: RealtimeTransportHandlers) => RealtimeTransport;
   /** End and close a socket that has not become ready within this many milliseconds. */
   handshakeTimeout?: number;
+  presence?: boolean;
   random?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
 }) {
@@ -46,30 +50,64 @@ export function createRealtimeConnection({
   let socket: RealtimeTransport | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let failTransport: (() => void) | undefined;
+  let activity: "active" | "away" | undefined;
+  let actorIds: string[] = [];
+  let hasConnected = false;
+  function send(value: PresenceClientMessage) {
+    if (!presence || state !== "connected") return;
+    try {
+      socket?.send?.(JSON.stringify(value));
+    } catch {
+      failTransport?.();
+    }
+  }
+  function sendActivity() {
+    if (activity !== undefined) send({ type: "presence.activity", activity });
+  }
+  function sendWatch() {
+    send({ type: "presence.watch", actorIds });
+  }
   function transition(event: RealtimeConnectionEvent) {
     const next = realtimeConnectionMachine.next(state, event);
     if (next === null) return false;
     state = next;
     return true;
   }
-  function stop() {
+  function stop(clearWatch = true) {
     epoch++;
+    if (clearWatch) actorIds = [];
     transition("disconnect");
     clearTimeout(retry);
     clearTimeout(timeout);
     retry = undefined;
     const previous = socket;
     socket = undefined;
+    failTransport = undefined;
     previous?.close();
   }
   return {
+    setPresenceActivity(value: { activity: "active" | "away" }) {
+      const next = presenceActivityInput.strict().parse(value).activity;
+      if (activity === next) return;
+      activity = next;
+      sendActivity();
+    },
+    watchPresence(value: { actorIds: string[]; refresh?: boolean }) {
+      const input = presenceWatchInput.strict().parse(value);
+      const next = [...new Set(input.actorIds)].sort();
+      if (!input.refresh && JSON.stringify(actorIds) === JSON.stringify(next)) return;
+      actorIds = next;
+      sendWatch();
+    },
     disconnect() {
       stop();
       emit({ type: "status", status: "disconnected" });
     },
     connect(value: { organizationId: string | null }) {
       const { organizationId } = realtimeConnectInput.strict().parse(value);
-      stop();
+      stop(hasConnected);
+      hasConnected = true;
       const generation = epoch;
       let attempts = 0;
       function open() {
@@ -80,6 +118,7 @@ export function createRealtimeConnection({
         const url = new URL("/api/v1/realtime", origin);
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         if (organizationId !== null) url.searchParams.set("organizationId", organizationId);
+        if (presence) url.searchParams.set("presence", "1");
         function end(forbidden = false) {
           if (!live()) return;
           if (!transition(forbidden ? "forbidden" : "lost")) return;
@@ -97,13 +136,24 @@ export function createRealtimeConnection({
             const result = realtimeEvent.safeParse(JSON.parse(text));
             if (!result.success) return;
             const event = result.data;
-            if (event.type === "change" && event.organizationId !== organizationId) return;
+            if (
+              (event.type === "change" || event.type === "presence") &&
+              event.organizationId !== organizationId
+            )
+              return;
             emit(event);
+            if (!live()) return;
             if (event.type === "ready") {
+              const wasConnected = state === "connected";
               if (!transition("ready")) return;
               clearTimeout(timeout);
               attempts = 0;
-              emit({ type: "status", status: "connected" });
+              if (!wasConnected) {
+                sendActivity();
+                if (actorIds.length > 0) sendWatch();
+              }
+              if (live() && state === "connected" && socket === current)
+                emit({ type: "status", status: "connected" });
             }
           } catch {
             /* Ignore malformed wire data. */
@@ -113,6 +163,16 @@ export function createRealtimeConnection({
         try {
           current = openTransport(url, { message, end });
           socket = current;
+          failTransport = () => {
+            if (!live()) return;
+            socket = undefined;
+            end();
+            try {
+              current.close();
+            } catch {
+              /* Retry is already scheduled, even if closing the failed transport also fails. */
+            }
+          };
         } catch {
           end();
           return;

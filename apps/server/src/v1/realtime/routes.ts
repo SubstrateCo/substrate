@@ -1,3 +1,4 @@
+import { presenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeConnectInput } from "@substrate/contracts/realtime";
 
 import { isTrustedOrigin } from "../../shared/origin-check";
@@ -24,6 +25,7 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
       z
         .object({
           organizationId: realtimeConnectInput.shape.organizationId.unwrap().optional(),
+          presence: z.literal("1").optional(),
         })
         .strict(),
       (result, c) => {
@@ -36,6 +38,7 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
         connection = await hub.reserve(
           c.req.raw.headers,
           c.req.valid("query").organizationId ?? null,
+          c.req.valid("query").presence === "1",
         );
         if (!connection) return c.body(null, 403);
         c.set("connection", connection);
@@ -66,8 +69,22 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
             bufferedAmount: () => raw.getBufferedAmount(),
           });
         },
-        onMessage() {
-          hub.unexpectedMessage(connection);
+        onMessage(event) {
+          try {
+            const text = z.string().max(8192).safeParse(event.data);
+            if (!text.success) {
+              hub.unexpectedMessage(connection);
+              return;
+            }
+            const message = presenceClientMessage.safeParse(JSON.parse(text.data));
+            if (!message.success) {
+              hub.unexpectedMessage(connection);
+              return;
+            }
+            hub.message(connection, message.data);
+          } catch {
+            hub.unexpectedMessage(connection);
+          }
         },
         onClose() {
           hub.close(connection);
@@ -82,7 +99,7 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
     app,
     websocket: {
       ...websocket,
-      maxPayloadLength: 1024,
+      maxPayloadLength: 8192,
       backpressureLimit: 64 * 1024,
       closeOnBackpressureLimit: true,
       idleTimeout: 45,

@@ -11,6 +11,8 @@ import { WorkspaceSearchProvider } from "@/components/context/search/workspace-s
 import { WorkspaceTools } from "@/components/context/search/workspace-tools";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-update-rail";
 import { OrganizationSwitcher } from "@/components/organizations/switcher/organization-switcher";
+import { PresenceControls } from "@/components/presence/presence-controls";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { useAppShortcuts } from "@/components/workspace/use-app-shortcuts";
 import { useDesktopAttention } from "@/components/workspace/use-desktop-attention";
 import { UserMenu } from "@/components/workspace/user-menu";
@@ -36,6 +38,8 @@ export function WorkspaceFrame({
   children: ReactNode;
 }) {
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
+  const actorId = organization.data?.actorId;
+  const presence = useActorPresence(actorId ? [actorId] : [], "self");
   const notifications = useQuery(notificationUnreadOptions(organizationId));
   const unreadMessages = useQuery(unreadCountsOptions(organizationId));
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
@@ -72,6 +76,12 @@ export function WorkspaceFrame({
             image={image}
             showOrganizationSettings={!!organization.data}
             organizationName={organization.data?.name}
+            presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+            availability={
+              organizationId && organization.data ? (
+                <PresenceControls organizationId={organizationId} />
+              ) : undefined
+            }
             signOut={<SignOutButton />}
           />
         }

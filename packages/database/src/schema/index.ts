@@ -26,6 +26,7 @@ export * from "../features/context/schema";
 export * from "../features/activity/schema";
 export * from "../features/notifications/schema";
 export * from "../features/notifications/preferences.schema";
+export * from "../features/presence/schema";
 export * from "../features/notifications/push.schema";
 export * from "../features/agents/triggers.schema";
 export * from "../features/agent-work/sessions.schema";

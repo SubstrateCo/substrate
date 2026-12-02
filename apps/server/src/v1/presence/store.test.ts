@@ -1,0 +1,230 @@
+import { defaultPresencePreferences } from "@substrate/contracts/presence";
+import type { StoredPresencePreferences } from "@substrate/database/trusted";
+
+import { environment } from "../../environment";
+import { createPresenceStore, presencePublication } from "./store";
+import { RedisClient } from "bun";
+import { afterEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+import { z } from "zod";
+
+const close: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of close.splice(0)) await cleanup();
+});
+
+async function fixture() {
+  const topic = `${environment.realtimeChannel}:presence-test:${crypto.randomUUID()}`;
+  const store = createPresenceStore({ topic });
+  const client = new RedisClient(environment.valkeyURL);
+  await client.connect();
+  const person = { actorId: crypto.randomUUID(), organizationId: "org", userId: "user" };
+  const prefix = `${topic}:`;
+  const key = `${prefix}person:${person.userId}`;
+  const preference: StoredPresencePreferences = {
+    preferences: { ...defaultPresencePreferences },
+    revision: 1,
+    checkedAt: Date.now(),
+  };
+  close.push(async () => {
+    const keys = await client.send("KEYS", [`${prefix}*`]);
+    if (Array.isArray(keys) && keys.length) await client.send("DEL", keys.map(String));
+    store.close();
+    client.close();
+  });
+  const mutate = (
+    operation: "open" | "renew" | "close" | "read",
+    id = "",
+    sequence = 0,
+    activity: "active" | "away" = "away",
+    p = preference,
+  ) => store.mutate(person, operation, id, sequence, activity, p);
+  return { topic, store, client, person, preference, prefix, key, mutate };
+}
+
+test("presence leases aggregate active first, fence out-of-order messages and close only their own connection", async () => {
+  const f = await fixture();
+  expect(await f.mutate("open", "one", 1, "active")).toBe("active");
+  expect(await f.mutate("open", "two", 1, "away")).toBe("active");
+  expect(await f.mutate("renew", "one", 3, "away")).toBe("away");
+  await rejects(f.mutate("renew", "one", 2, "active"), /lease expired/);
+  expect(await f.mutate("close", "one", 4)).toBe("away");
+  await rejects(f.mutate("renew", "one", 5, "active"), /lease expired/);
+  expect(await f.mutate("renew", "two", 2, "active")).toBe("active");
+  expect(await f.mutate("close", "one", 3)).toBe("active");
+  expect(await f.mutate("close", "two", 3)).toBe("offline");
+});
+
+test("presence availability is global across workspace actors and stale reads cannot undo global offline", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  const otherActor = { ...f.person, actorId: crypto.randomUUID(), organizationId: "other-org" };
+  expect(await f.store.mutate(otherActor, "read", "", 0, "away", f.preference)).toBe("active");
+  const offline = {
+    preferences: { ...defaultPresencePreferences, mode: "offline" as const },
+    revision: 4,
+    checkedAt: Date.now(),
+  };
+  expect(await f.store.mutate(otherActor, "read", "", 0, "away", offline)).toBe("offline");
+  expect(await f.mutate("renew", "one", 2, "active")).toBe("offline");
+  expect(await f.mutate("open", "two", 1, "active")).toBe("offline");
+});
+
+for (const previouslyConnected of [false, true])
+  test(`presence keeps the offline revision fence with no leases after ${previouslyConnected ? "last close" : "a preference update"}`, async () => {
+    const f = await fixture();
+    if (previouslyConnected) await f.mutate("open", "old", 1, "active");
+    const offline = {
+      preferences: { ...defaultPresencePreferences, mode: "offline" as const },
+      revision: 4,
+      checkedAt: Date.now(),
+    };
+    await f.mutate("read", "", 0, "away", offline);
+    if (previouslyConnected) await f.mutate("close", "old", 2, "away", offline);
+    expect(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId])).toBeNull();
+    // This open loaded automatic revision 1 before the owner's offline revision 4 committed.
+    expect(await f.mutate("open", "delayed", 1, "active")).toBe("offline");
+    expect(await f.mutate("renew", "delayed", 2, "active")).toBe("offline");
+  });
+
+test("presence crash expiration is swept without keyspace notifications and a lost lease cannot be resurrected by renewal", async () => {
+  const f = await fixture();
+  await f.mutate("open", "crashed", 1, "active");
+  const expired = JSON.stringify([1, "active", 1]);
+  await f.client.send("HSET", [f.key, "c:crashed", expired]);
+  await f.client.send("DEL", [`${f.prefix}connection:crashed`]);
+  await f.client.send("ZADD", [`${f.prefix}due`, "1", f.person.userId]);
+  await f.store.sweep();
+  expect(await f.mutate("read")).toBe("offline");
+  expect(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId])).toBeNull();
+  await rejects(f.mutate("renew", "crashed", 2, "active"), /lease expired/);
+});
+
+test("presence finite away expires by server time without a client activity update", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  const away = {
+    preferences: {
+      ...defaultPresencePreferences,
+      mode: "away" as const,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    },
+    revision: 2,
+    checkedAt: Date.now(),
+  };
+  expect(await f.mutate("read", "", 0, "away", away)).toBe("away");
+  // Simulate an elapsed deadline in persisted Valkey state, not the test process clock.
+  await f.client.send("HSET", [
+    f.key,
+    "preference",
+    JSON.stringify({
+      ...away.preferences,
+      revision: 2,
+      checkedAt: Date.now(),
+      expiresAt: 1,
+    }),
+  ]);
+  expect(await f.store.mutate(f.person, "read")).toBe("active");
+});
+
+test("presence renewal before the sweep retains raw away expiration and privately notifies the owner", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  const subscriber = new RedisClient(environment.valkeyURL);
+  await subscriber.connect();
+  const received: unknown[] = [];
+  const finished = Promise.withResolvers<void>();
+  const channel = `${f.topic}:preferences:${f.person.userId}`;
+  await subscriber.subscribe(channel, (message) => {
+    if (message === "barrier") {
+      finished.resolve();
+      return;
+    }
+    received.push(presencePublication.parse(JSON.parse(message)));
+  });
+  try {
+    const expired = {
+      preferences: {
+        ...defaultPresencePreferences,
+        mode: "away" as const,
+        expiresAt: new Date(1).toISOString(),
+      },
+      revision: 2,
+      checkedAt: Date.now(),
+    };
+    expect(await f.mutate("renew", "one", 2, "active", expired)).toBe("active");
+    await f.mutate("renew", "one", 3, "active");
+    await f.client.publish(channel, "barrier");
+    await finished.promise;
+    expect(received).toEqual([
+      { type: "preferences", userId: f.person.userId, organizationId: null },
+    ]);
+  } finally {
+    subscriber.close();
+  }
+});
+
+test("presence a missing connection fence rejects renewal and a fresh connection restores availability", async () => {
+  const f = await fixture();
+  await f.mutate("open", "lost", 1, "active");
+  await f.client.send("DEL", [`${f.prefix}connection:lost`]);
+  await rejects(f.mutate("renew", "lost", 2, "active"), /lease expired/);
+  await f.mutate("close", "lost", 3);
+  expect(await f.mutate("read")).toBe("offline");
+  expect(await f.mutate("open", "fresh", 1, "active")).toBe("active");
+});
+
+test("presence stale SQL preferences become offline at the hard deadline despite healthy cached renewals", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  const checkedAt = Date.now() - 90_001;
+  await f.client.send("HSET", [
+    f.key,
+    "preference",
+    JSON.stringify({
+      mode: "automatic",
+      revision: 1,
+      expiresAt: 0,
+      checkedAt,
+    }),
+  ]);
+  await f.client.send("ZADD", [`${f.prefix}due`, "1", f.person.userId]);
+  await f.store.sweep();
+  expect(await f.store.mutate(f.person, "renew", "one", 2, "active")).toBe("offline");
+  const stored = z
+    .object({ checkedAt: z.number() })
+    .parse(JSON.parse(String(await f.client.send("HGET", [f.key, "preference"]))));
+  expect(stored.checkedAt).toBe(checkedAt);
+  expect(await f.mutate("read")).toBe("active");
+});
+
+test("presence publishes only aggregate transitions and never activity timestamps or preference data", async () => {
+  const f = await fixture();
+  const subscriber = new RedisClient(environment.valkeyURL);
+  await subscriber.connect();
+  const received: unknown[] = [];
+  const finished = Promise.withResolvers<void>();
+  const channel = `${f.topic}:state:${f.person.userId}`;
+  await subscriber.subscribe(channel, (message) => {
+    if (message === "barrier") {
+      finished.resolve();
+      return;
+    }
+    received.push(presencePublication.parse(JSON.parse(message)));
+  });
+  try {
+    await f.mutate("open", "one", 1, "active");
+    await f.mutate("renew", "one", 2, "active");
+    await f.mutate("open", "two", 1, "away");
+    await f.mutate("close", "two", 2);
+    await f.mutate("close", "one", 3);
+    await f.client.publish(channel, "barrier");
+    await finished.promise;
+    expect(received).toEqual([
+      { type: "state", userId: f.person.userId, state: "active" },
+      { type: "state", userId: f.person.userId, state: "offline" },
+    ]);
+  } finally {
+    subscriber.close();
+  }
+});

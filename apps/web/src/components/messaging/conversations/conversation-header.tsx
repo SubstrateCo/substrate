@@ -1,17 +1,19 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
 import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationKindIcon } from "./conversation-kind-icon";
 import { ConversationOrganizations } from "./conversation-organizations";
+import { conversationPresenceActor } from "./conversation-presence";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { IconAction } from "@/components/feedback/icon-action";
 import { Tag } from "@/components/feedback/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -43,8 +45,13 @@ function MembersButton({
 }) {
   const label = `${members.length} ${members.length === 1 ? "member" : "members"}`;
   const list = useRef<HTMLUListElement>(null);
+  const [open, setOpen] = useState(false);
+  const presence = useActorPresence(
+    open ? members.filter((member) => member.type === "human").map((member) => member.actorId) : [],
+    "foreground",
+  );
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <ActionTooltip label="Members">
         <PopoverTrigger asChild>
           <Button
@@ -82,7 +89,12 @@ function MembersButton({
                   key={member.actorId}
                   className="group/row flex h-9 items-center gap-2 rounded-md px-2 text-sm"
                 >
-                  <ActorAvatar actor={actorIdentity(member)} />
+                  <ActorAvatar
+                    actor={actorIdentity(member)}
+                    presence={
+                      member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined
+                    }
+                  />
                   <ActionTooltip label={member.name}>
                     <span
                       className="min-w-0 flex-1 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
@@ -130,6 +142,8 @@ export function ConversationHeader({
   renderMemberAction?: (member: HeaderMember) => ReactNode;
 }) {
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
+  const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
+  const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
   return (
     <PageHeader
       variant="pane"
@@ -145,7 +159,12 @@ export function ConversationHeader({
       }
       icon={
         visibility && visibility.kind !== "channel" && members.length > 0 ? (
-          <ConversationAvatar kind={visibility.kind} members={members} viewerId={viewerId} />
+          <ConversationAvatar
+            kind={visibility.kind}
+            members={members}
+            viewerId={viewerId}
+            presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+          />
         ) : (
           visibility && <ConversationKindIcon {...visibility} />
         )

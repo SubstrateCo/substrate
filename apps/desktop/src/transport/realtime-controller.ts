@@ -14,6 +14,7 @@ interface RealtimeSocket {
   on(event: "close", callback: (code: number) => void): void;
   on(event: "error", callback: () => void): void;
   terminate(): void;
+  send(text: string): void;
 }
 
 export function createRealtimeController({
@@ -34,6 +35,7 @@ export function createRealtimeController({
 }) {
   return createRealtimeConnection({
     origin: backend,
+    presence: true,
     emit,
     random,
     schedule,
@@ -50,7 +52,7 @@ export function createRealtimeController({
         end();
         socket.terminate();
       });
-      return { close: () => socket.terminate() };
+      return { close: () => socket.terminate(), send: (text) => socket.send(text) };
     },
   });
 }
