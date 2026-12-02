@@ -59,9 +59,7 @@ test("a failed delivery stays failed and does not clear attachments", async () =
     },
   });
   try {
-    expect(await mutation.mutate({ body: "Hello" }).catch((error: Error) => error)).toBe(
-      sendError,
-    );
+    expect(await mutation.mutate({ body: "Hello" }).catch((error: Error) => error)).toBe(sendError);
     expect(mutation.getCurrentResult().status).toBe("error");
     expect(onSent).not.toHaveBeenCalled();
   } finally {
