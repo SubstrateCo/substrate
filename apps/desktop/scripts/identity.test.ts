@@ -139,25 +139,12 @@ test("the macOS Dock and bundle icons have transparent outer padding", () => {
       const pixel = (x: number, y: number) => [
         ...image.pixels.subarray((y * image.size + x) * 4, (y * image.size + x) * 4 + 4),
       ];
-      const blue = pixel(image.size / 2, image.size / 8);
+      const blue = pixel(image.size / 2, image.size / 4);
       expect(blue[0]).toBeGreaterThanOrEqual(24);
       expect(blue[0]).toBeLessThanOrEqual(27);
       expect(blue.slice(1)).toEqual([93, 170, 255]);
-    }
-    if (image.size >= 128) {
-      const rows = ["11111", "10000", "11111", "00001", "11111"];
-      for (const [y, row] of rows.entries()) {
-        for (const [x, dot] of row.split("").entries()) {
-          const px = Math.floor(image.size * (0.1 + (0.8 * (5 + x * 3.5)) / 24));
-          const py = Math.floor(image.size * (0.1 + (0.8 * (5 + y * 3.5)) / 24));
-          const index = (py * image.size + px) * 4;
-          const expected = dot === "1" ? [250, 250, 250, 255] : [52, 112, 180, 255];
-          const actual = [...image.pixels.subarray(index, index + 4)];
-          for (const [channel, value] of expected.entries()) {
-            expect(Math.abs(actual[channel]! - value)).toBeLessThanOrEqual(1);
-          }
-        }
-      }
+      const white = pixel((image.size * 3) / 8, (image.size * 3) / 8);
+      expect(Math.min(...white)).toBeGreaterThanOrEqual(245);
     }
     if (type === "ic05") small = image.pixels;
     if (type === "ic11") {

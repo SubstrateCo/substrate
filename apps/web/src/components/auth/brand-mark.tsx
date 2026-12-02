@@ -8,21 +8,10 @@ export function BrandMark({ className }: { className?: string }) {
         viewBox="0 0 24 24"
         className="size-6 shrink-0 rounded-md bg-primary text-primary-foreground shadow-surface"
       >
-        <g fill="currentColor">
-          {["11111", "10000", "11111", "00001", "11111"].flatMap((row, y) =>
-            row
-              .split("")
-              .map((dot, x) => (
-                <circle
-                  key={`${x}-${y}`}
-                  cx={5 + x * 3.5}
-                  cy={5 + y * 3.5}
-                  r="1.2"
-                  opacity={dot === "1" ? 1 : 0.12}
-                />
-              )),
-          )}
-        </g>
+        <rect x="6" y="6" width="5" height="5" rx="1.25" fill="currentColor" />
+        <rect x="13" y="6" width="5" height="5" rx="1.25" fill="currentColor" opacity="0.6" />
+        <rect x="6" y="13" width="5" height="5" rx="1.25" fill="currentColor" opacity="0.6" />
+        <rect x="13" y="13" width="5" height="5" rx="2.5" fill="currentColor" />
       </svg>
       <span className="truncate">Substrate</span>
     </span>
