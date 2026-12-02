@@ -41,7 +41,7 @@ import {
   waits,
 } from "@/lib/agent-work/status";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { agentLink } from "@/lib/navigation/record-links";
 import {
   agentStatusOptions,
   conversationRequestsOptions,
@@ -170,30 +170,13 @@ export function ConversationAgentWork({
         }),
         attentionVisibility.visibleIds,
       ).map(({ agent, entries }): ComposerNoticeLine => {
-        const entry = entries[0]!;
-        const place = entry.kind === "request" ? entry.request.place : undefined;
-        const anchor =
-          entries.length === 1 &&
-          place?.access === "visible" &&
-          place.conversationId === conversation.id &&
-          place.anchorMessageId;
-        let link = agentLink(organizationId, undefined, { attentionId: entry.id });
-        let label = "Open request";
-        if (entries.length > 1) {
-          link = agentLink(organizationId, agent.id, { view: "work" });
-          label = "Review";
-        }
-        const targetLink = anchor ? messageLink(organizationId, conversation.id, anchor) : link;
-        if (anchor || (entries.length === 1 && attentionVisibility.offscreen.has(entry.id)))
-          label = "Show";
         return {
           key: agent.id,
           agentName: agent.name,
           avatar: avatarOf(agent.id),
           tone: "attention",
           label: attentionNoticeLabel(entries),
-          attentionId: entries.length === 1 ? entry.id : undefined,
-          link: { link: targetLink, label },
+          attentionIds: entries.map((entry) => entry.id),
         };
       });
       const lines = noticeLines({

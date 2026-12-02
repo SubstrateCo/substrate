@@ -8,10 +8,8 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
-function showWork(from: HTMLElement, id: string, attention = false) {
-  const selector = attention
-    ? `[data-attention-target="${CSS.escape(id)}"]`
-    : `[data-turn-status="${CSS.escape(id)}"]`;
+function showWork(from: HTMLElement, id: string) {
+  const selector = `[data-turn-status="${CSS.escape(id)}"]`;
   let pane: HTMLElement | null = from;
   while (pane && !pane.querySelector('[role="log"]')) pane = pane.parentElement;
   const target = pane?.querySelector(selector) ?? document.querySelector(selector);
@@ -20,7 +18,13 @@ function showWork(from: HTMLElement, id: string, attention = false) {
   return !!target;
 }
 
-export function NoticePill({ line }: { line: ComposerNoticeLine }) {
+export function NoticePill({
+  line,
+  onReview,
+}: {
+  line: ComposerNoticeLine;
+  onReview?: (line: ComposerNoticeLine) => void;
+}) {
   const { turnId } = line;
   return (
     <div
@@ -46,15 +50,21 @@ export function NoticePill({ line }: { line: ComposerNoticeLine }) {
           </span>
         )}
       </div>
+      {line.attentionIds && onReview && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label={`Review ${line.agentName}’s decisions`}
+          onClick={() => onReview(line)}
+        >
+          Review
+        </Button>
+      )}
       {line.link && (
         <Link
           {...line.link.link}
           className="flex min-h-11 shrink-0 items-center px-2 font-medium text-primary hover:underline md:min-h-0 md:py-1 md:pr-2 md:pl-0"
-          aria-label={line.link.label === "Show" ? `Show ${line.agentName}’s work` : undefined}
-          onClick={(event) => {
-            if (line.attentionId && showWork(event.currentTarget, line.attentionId, true))
-              event.preventDefault();
-          }}
         >
           {line.link.label}
         </Link>

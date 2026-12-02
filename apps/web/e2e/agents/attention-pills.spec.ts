@@ -3,7 +3,7 @@ import { post, test, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 
-async function question(owner: Actor, name: string, prompt: string) {
+async function question(owner: Actor, name: string, prompt: string, withApproval = false) {
   const agent = await createAgent(owner, name);
   const dm = await post<{ id: string }>(owner, "messaging/conversations", {
     kind: "agent_dm",
@@ -18,7 +18,32 @@ async function question(owner: Actor, name: string, prompt: string) {
     body: "One decision before I continue.",
     ask: { question: prompt, options: [{ label: "Yes" }, { label: "Not yet" }] },
   });
-  await finishTurn(owner, turn, { status: "completed", outcome: "asked" });
+  if (withApproval) {
+    const response = await owner.request.post("/api/v1/agent-work/device/requests", {
+      headers: { "x-substrate-installation": agent.installationId },
+      data: {
+        organizationId: owner.organizationId,
+        installationId: agent.installationId,
+        turnId: turn.context.turnId,
+        epoch: 1,
+        kind: "permission",
+        mode: "blocking",
+        nativeRequestId: "launch-notes",
+        anchorMessageId: source.id,
+        conversationId: dm.id,
+        payload: {
+          type: "approval",
+          title: "Allow reading launch notes?",
+          detail: "Read the launch notes folder to check the release risks.",
+          options: [
+            { id: "once", label: "Allow once", style: "approve" },
+            { id: "deny", label: "Deny", style: "deny" },
+          ],
+        },
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  } else await finishTurn(owner, turn, { status: "completed", outcome: "asked" });
   return { agent, dm };
 }
 
@@ -90,6 +115,77 @@ for (const layout of [
   });
 }
 
+for (const layout of [
+  { name: "desktop", viewport: { width: 1440, height: 900 } },
+  { name: "narrow", viewport: { width: 390, height: 844 } },
+]) {
+  test.describe(`Inline decisions ${layout.name}`, () => {
+    test.use({ viewport: layout.viewport, reducedMotion: "no-preference" });
+
+    test("review questions and approvals without leaving the editor", async ({
+      account,
+      client,
+    }) => {
+      test.setTimeout(90_000);
+      const jarvis = await question(account, "Jarvis", "Who should receive the launch update?");
+      await question(account, "Nova", "Should I review the launch notes?", true);
+      const user = await client(account);
+      await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+      const originalUrl = user.page.url();
+      const editor = user.page.getByRole("textbox", { name: "Message Jarvis", exact: true });
+      const draft = "Keep the launch update concise. I’m reviewing Nova’s decisions first.";
+      await editor.fill(draft);
+      const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
+      const review = notice.getByRole("button", { name: "Review Nova’s decisions", exact: true });
+      const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
+      for (const colorScheme of ["light", "dark"] as const) {
+        await user.page.emulateMedia({ colorScheme });
+        await review.click();
+        await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
+        await panel
+          .getByRole("textbox", { name: "Your own answer", exact: true })
+          .pressSequentially("Please check the launch risks before publishing.", { delay: 30 });
+        await captureScreenshot(
+          user.page,
+          `inline-decisions-${layout.name}-${colorScheme}-question`,
+          { fullPage: false },
+        );
+        const bounds = await panel.boundingBox();
+        expect(bounds!.x).toBeGreaterThanOrEqual(0);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(layout.viewport.width);
+        expect(bounds!.y).toBeGreaterThanOrEqual(0);
+        expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(layout.viewport.height);
+        await panel.getByRole("button", { name: "Next", exact: true }).click();
+        await expect(panel.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+        await captureScreenshot(
+          user.page,
+          `inline-decisions-${layout.name}-${colorScheme}-approval`,
+          { fullPage: false },
+        );
+        await panel.press("Escape");
+        await expect(panel).not.toBeVisible();
+        await expect(editor).toBeFocused();
+        await expect(editor).toHaveText(draft);
+      }
+      await review.click();
+      await panel.getByRole("button", { name: "Next", exact: true }).click();
+      await panel.getByRole("button", { name: "Allow once", exact: true }).click();
+      await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
+      await expect(panel.getByText("1 of 2", { exact: true })).toHaveCount(0);
+      await panel.getByRole("radio", { name: "Yes", exact: true }).check();
+      await panel.getByRole("button", { name: "Submit", exact: true }).click();
+      await expect(
+        panel.getByRole("heading", { name: "Nothing left to review", exact: true }),
+      ).toBeVisible();
+      await panel.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveText(draft);
+      expect(user.page.url()).toBe(originalUrl);
+      await expect(review).toHaveCount(0);
+    });
+  });
+}
+
 test("attention pills group agents, expand accessibly, and hide decisions already on screen", async ({
   account,
   client,
@@ -121,11 +217,15 @@ test("attention pills group agents, expand accessibly, and hide decisions alread
   await expect(stack).toHaveAttribute("aria-expanded", "false");
   await stack.click();
   await expect(expanded).toBeVisible();
-  await expanded.getByRole("link", { name: "Open request", exact: true }).first().click();
-  await expect(
-    user.page.getByRole("region", { name: "Decision details", exact: true }),
-  ).toBeVisible();
-  expect(new URL(user.page.url()).searchParams.get("attentionId")).toMatch(/^request:/);
+  const originalUrl = user.page.url();
+  await expanded.getByRole("button", { name: "Review Nova’s decisions", exact: true }).click();
+  const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
+  await expect(panel.getByText("Should I review the launch notes?", { exact: true })).toBeVisible();
+  expect(user.page.url()).toBe(originalUrl);
+  await panel.getByRole("radio", { name: "Yes", exact: true }).check();
+  await panel.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Done", exact: true }).click();
 
   for (let i = 0; i < 40; i++)
     await post(account, "messaging/messages", {
@@ -133,17 +233,18 @@ test("attention pills group agents, expand accessibly, and hide decisions alread
       body: `Launch context ${i + 1}: Keep the announcement clear, check the release notes, and wait for my decision before publishing.`,
     });
   await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
-  const three = user.page.getByRole("button", { name: "3 agents need you", exact: true });
-  await expect(three).toBeVisible();
-  await three.hover();
-  await expanded.getByRole("link", { name: "Show Jarvis’s work", exact: true }).click();
-  await expect(user.page.getByRole("radio", { name: "Yes", exact: true })).toBeInViewport();
   await expect(stack).toBeVisible();
-  await expect(three).toHaveCount(0);
-  await user.page.getByRole("radio", { name: "Yes", exact: true }).check();
-  await user.page.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(user.page.getByText("Answered: Yes", { exact: false })).toBeVisible();
-  await expect(stack).toBeVisible();
+  await stack.hover();
+  await expanded.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }).click();
+  await panel.getByRole("radio", { name: "Yes", exact: true }).check();
+  await panel.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    user.page
+      .getByRole("status", { name: "Agent status", exact: true })
+      .getByText("Atlas", { exact: true }),
+  ).toBeVisible();
 });
 
 test("a single agent has a direct pill off screen and no pill after its question is answered", async ({
@@ -162,16 +263,16 @@ test("a single agent has a direct pill off screen and no pill after its question
   const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
   await expect(notice.getByText("Needs your answer", { exact: true })).toBeVisible();
   await expect(notice.getByRole("button", { name: /agents need you/ })).toHaveCount(0);
-  await notice.getByRole("link", { name: "Show Jarvis’s work", exact: true }).click();
-  const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
-  await expect(thread.getByRole("radio", { name: "Yes", exact: true })).toBeInViewport();
-  await thread.getByRole("radio", { name: "Yes", exact: true }).check();
-  await thread.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(thread.getByText("Answered: Yes", { exact: false })).toBeVisible();
+  await notice.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }).click();
+  const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
+  await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
+  await panel.getByRole("radio", { name: "Yes", exact: true }).check();
+  await panel.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Done", exact: true }).click();
   await expect(
-    user.page.getByRole("link", { name: "Show Jarvis’s work", exact: true }),
+    user.page.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }),
   ).toHaveCount(0);
-  await expect(user.page.getByRole("link", { name: "Open request", exact: true })).toHaveCount(0);
 });
 
 test("visible recovery controls do not produce a redundant attention pill", async ({
@@ -204,4 +305,57 @@ test("visible recovery controls do not produce a redundant attention pill", asyn
   await expect(notice.getByText("Needs you", { exact: true })).toHaveCount(0);
   await user.page.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(user.page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+});
+
+test("recovery can be reviewed inline or opened in the Needs you inbox", async ({
+  account,
+  client,
+}) => {
+  const jarvis = await question(account, "Jarvis", "Should I send the launch update?");
+  const agent = await createAgent(account, "Operations");
+  const dm = await post<{ id: string }>(account, "messaging/conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  const source = await post<{ id: string }>(account, "messaging/messages", {
+    conversationId: dm.id,
+    body: "Review the release checklist.",
+  });
+  const turn = await claimTurn(account, agent, {
+    ...source,
+    conversationId: dm.id,
+    threadId: null,
+  });
+  await finishTurn(account, turn, {
+    status: "needs_attention",
+    attentionReason: "unfinished_tool",
+    error: "The desktop stopped during a tool call.",
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+  const originalUrl = user.page.url();
+  const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
+  await user.page
+    .getByRole("button", { name: "Review Operations’s decisions", exact: true })
+    .click();
+  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await panel.getByRole("link", { name: "Open in Needs you", exact: true }).click();
+  const detail = user.page.getByRole("region", { name: "Decision details", exact: true });
+  await expect(detail.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  expect(new URL(user.page.url()).searchParams.get("attentionId")).toBe(
+    `turn:${turn.context.turnId}`,
+  );
+  await user.page.goto(originalUrl);
+  await user.page
+    .getByRole("button", { name: "Review Operations’s decisions", exact: true })
+    .click();
+  await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(
+    panel.getByRole("heading", { name: "Nothing left to review", exact: true }),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Done", exact: true }).click();
+  expect(user.page.url()).toBe(originalUrl);
+  await expect(
+    user.page.getByRole("button", { name: "Review Operations’s decisions", exact: true }),
+  ).toHaveCount(0);
 });

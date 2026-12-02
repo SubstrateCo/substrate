@@ -5,12 +5,10 @@ import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
-import { NeedsAttention } from "../needs-attention";
-import { RequestCard } from "../requests/request-card";
+import { AttentionEntryBody } from "../attention-entry-body";
 import { AttentionAgentAvatar } from "./attention-agent-avatar";
 import { NeedsYouDetailView } from "./needs-you-detail-view";
 import { NeedsYouView } from "./needs-you-view";
-import { UncertainInput } from "./uncertain-input";
 import type { WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
@@ -121,24 +119,6 @@ export function NeedsYou({
     if (selected.kind === "request") turnId = selected.request.turnId;
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
-    let body: ReactNode;
-    if (selected.kind === "request")
-      body = <RequestCard key={selected.id} request={selected.request} inline />;
-    if (selected.kind === "turn")
-      body = (
-        <NeedsAttention
-          turn={selected.turn}
-          agentName={agent.name}
-          uncertainItemIds={selected.uncertainItemIds}
-        />
-      );
-    if (selected.kind === "item") body = <UncertainInput item={selected.item} />;
-    if (selected.kind === "agent")
-      body = (
-        <p className="text-sm text-muted-foreground">
-          Open the agent’s work to review what stopped and choose how to continue.
-        </p>
-      );
     detail = (
       <NeedsYouDetailView
         key={selected.id}
@@ -164,7 +144,7 @@ export function NeedsYou({
           )
         }
       >
-        {body}
+        <AttentionEntryBody key={selected.id} entry={selected} />
       </NeedsYouDetailView>
     );
   } else if (selectedId && entries.length && !needsYou.error) {

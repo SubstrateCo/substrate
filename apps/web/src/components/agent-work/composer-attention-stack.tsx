@@ -8,16 +8,24 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
-export function ComposerAttentionStack({ lines }: { lines: ComposerNoticeLine[] }) {
+export function ComposerAttentionStack({
+  lines,
+  onReview,
+  reviewing,
+}: {
+  lines: ComposerNoticeLine[];
+  onReview: (line: ComposerNoticeLine) => void;
+  reviewing: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const desktop = useMediaQuery("(min-width: 768px)");
   if (!lines.length) return null;
-  if (lines.length === 1) return <NoticePill line={lines[0]!} />;
+  if (lines.length === 1) return <NoticePill line={lines[0]!} onReview={onReview} />;
   return (
     <Collapsible
-      open={expanded}
+      open={expanded || reviewing}
       onOpenChange={() => {
         setPinned(!pinned);
         setExpanded(!pinned);
@@ -57,7 +65,7 @@ export function ComposerAttentionStack({ lines }: { lines: ComposerNoticeLine[] 
           className="flex max-h-48 flex-col gap-2 overflow-y-auto pb-2 md:max-h-72 md:items-start md:gap-1"
         >
           {lines.map((line) => (
-            <NoticePill key={line.key} line={line} />
+            <NoticePill key={line.key} line={line} onReview={onReview} />
           ))}
         </div>
       </CollapsibleContent>
@@ -80,7 +88,11 @@ export function ComposerAttentionStack({ lines }: { lines: ComposerNoticeLine[] 
               ))}
             </span>
             <span className="truncate">{lines.length} agents need you</span>
-            {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
+            {expanded || reviewing ? (
+              <ChevronDown aria-hidden="true" />
+            ) : (
+              <ChevronUp aria-hidden="true" />
+            )}
           </Button>
         </CollapsibleTrigger>
       </div>
