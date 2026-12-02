@@ -1,6 +1,11 @@
-type Size = { width: number; height: number };
+import type { ImageSize } from "./image-thumbnail";
 
-export function fitViewerImage(image: Size, viewport: Size, rotation: number, zoom: number) {
+export function fitViewerImage(
+  image: ImageSize,
+  viewport: ImageSize,
+  rotation: number,
+  zoom: number,
+) {
   const sideways = Math.abs(rotation % 180) === 90;
   const rotatedWidth = sideways ? image.height : image.width;
   const rotatedHeight = sideways ? image.width : image.height;

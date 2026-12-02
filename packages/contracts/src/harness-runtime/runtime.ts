@@ -41,7 +41,7 @@ const usageSchema = z.object({
 });
 export type Usage = z.infer<typeof usageSchema>;
 
-export const toolProgressSchema = z.enum([
+const toolProgressSchema = z.enum([
   "pending",
   "in_progress",
   "paused",
@@ -51,7 +51,7 @@ export const toolProgressSchema = z.enum([
 ]);
 export type ToolProgress = z.infer<typeof toolProgressSchema>;
 
-export const harnessPlanSchema = z.object({
+const harnessPlanSchema = z.object({
   id: z.string(),
   summary: z.string().optional(),
   steps: z.array(
