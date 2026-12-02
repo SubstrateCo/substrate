@@ -13,6 +13,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { ThreadPane as ThreadPaneView } from "@/components/messaging/threads/thread-pane-view";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { messagePageOptions } from "@/queries/context/links";
@@ -59,9 +60,20 @@ export function ThreadPane({
     threadId,
   );
   const rootContext = useRootContext(organizationId, conversationId, contextMessageIds, root);
+  const presence = useActorPresence(root?.authorType === "human" ? [root.authorActorEntityId] : []);
   const rootMessage = root && (
     <div className="border-b pb-2">
-      <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
+      <MessageItem
+        threadRoot
+        message={root}
+        authorPresence={
+          root.authorType === "human"
+            ? (presence[root.authorActorEntityId] ?? "unknown")
+            : undefined
+        }
+        canPost={canPost}
+        context={rootContext}
+      />
     </div>
   );
   return (

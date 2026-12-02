@@ -48,7 +48,7 @@ const pageHeaderTitleVariants = cva("min-w-0", {
   variants: {
     variant: {
       page: "wrap-anywhere",
-      pane: "flex items-center gap-2 truncate [&_svg]:size-4 [&_svg]:shrink-0",
+      pane: "flex items-center gap-2 truncate [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     },
     withIcon: { true: "", false: "" },
   },

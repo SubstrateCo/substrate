@@ -1,4 +1,5 @@
 import type { Mood } from "@substrate/agent-avatars/config";
+import type { PresenceState } from "@substrate/contracts/presence";
 
 import type { ReactNode } from "react";
 
@@ -35,6 +36,7 @@ export function MessageItem({
   editor,
   actions,
   authorMood,
+  authorPresence,
   avatarBadge,
   status,
   renderReaction,
@@ -46,6 +48,7 @@ export function MessageItem({
   onOpenActions?: () => void;
   actionsOpen?: boolean;
   authorMood?: Mood;
+  authorPresence?: PresenceState | "unknown";
   editor?: ReactNode;
   message: Message;
   grouped?: boolean;
@@ -73,7 +76,12 @@ export function MessageItem({
           : {
               avatar: (
                 <span className="relative mt-0.5 h-fit shrink-0">
-                  <ActorAvatar actor={author} size="lg" mood={authorMood} />
+                  <ActorAvatar
+                    actor={author}
+                    size="lg"
+                    mood={authorMood}
+                    presence={authorPresence}
+                  />
                   {avatarBadge}
                 </span>
               ),

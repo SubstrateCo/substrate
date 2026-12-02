@@ -6,7 +6,7 @@ import { inviteMember, post, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 
-test("DMs use a photo or chat icon and groups use a single group icon", async ({
+test("DMs keep presence on initials and photos while groups use a single group icon", async ({
   account,
   playwright,
   client,
@@ -62,14 +62,11 @@ test("DMs use a photo or chat icon and groups use a single group icon", async ({
     const user = await client(account);
     await visit(user, dm.id);
     const sidebar = user.page.getByRole("complementary", { name: "Conversations", exact: true });
-    const partner = sidebar.getByRole("link", { name: "Olivia Chen", exact: true });
-    await expect(partner.locator(".lucide-message-circle")).toBeVisible();
-    await expect(partner.locator("[data-slot=avatar]")).toHaveCount(0);
-    await expect(
-      user.page
-        .getByRole("heading", { name: "Olivia Chen", exact: true })
-        .locator(".lucide-message-circle"),
-    ).toBeVisible();
+    const partner = sidebar.getByRole("link").filter({ hasText: "Olivia Chen" });
+    const header = user.page.getByRole("heading").filter({ hasText: "Olivia Chen" });
+    await expect(partner.locator("[data-slot=avatar]")).toHaveCount(1);
+    await expect(partner.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
     await captureScreenshot(user.page, "dm-profile-avatar");
 
     for (const [index, name] of ["Design catch-up", "Launch team", "Product planning"].entries()) {
@@ -95,11 +92,9 @@ test("DMs use a photo or chat icon and groups use a single group icon", async ({
     expect(updated.ok()).toBe(true);
     await visit(user, dm.id);
     await expect(partner.locator("[data-slot=avatar-image]")).toHaveAttribute("src", image);
-    await expect(
-      user.page
-        .getByRole("heading", { name: "Olivia Chen", exact: true })
-        .locator("[data-slot=avatar-image]"),
-    ).toHaveAttribute("src", image);
+    await expect(header.locator("[data-slot=avatar-image]")).toHaveAttribute("src", image);
+    await expect(partner.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
   } finally {
     await Promise.all(requests.map(({ request }) => request.dispose()));
   }

@@ -1,3 +1,5 @@
+import type { PresenceState } from "@substrate/contracts/presence";
+
 import { useSearch } from "@tanstack/react-router";
 
 import { Fragment, useRef, useState, type RefObject } from "react";
@@ -49,6 +51,7 @@ type MessageDialog = { kind: "link" } | { kind: "delete" } | { kind: "reactions"
 
 export function MessageItem({
   message,
+  authorPresence,
   grouped = false,
   threadRoot = false,
   onThread,
@@ -57,6 +60,7 @@ export function MessageItem({
   canPost = true,
 }: {
   message: Message;
+  authorPresence?: PresenceState | "unknown";
   grouped?: boolean;
   threadRoot?: boolean;
   onThread?: (id: string) => void;
@@ -116,6 +120,7 @@ export function MessageItem({
       >
         <MessageItemView
           message={message}
+          authorPresence={authorPresence}
           renderReaction={(item) => (
             <MessageReaction
               message={message}
