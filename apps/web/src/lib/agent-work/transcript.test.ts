@@ -1,6 +1,6 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
 
-import { transcriptBody, transcriptEntries } from "./transcript";
+import { groupTranscriptEntries, transcriptBody, transcriptEntries } from "./transcript";
 import { usageLabel } from "./usage";
 import { describe, expect, test } from "bun:test";
 
@@ -8,7 +8,7 @@ let seq = 0;
 function event<K extends TurnEventView["kind"]>(
   kind: K,
   data: Extract<TurnEventView, { kind: K }>["data"],
-  fields: { itemId?: string; attempt?: number } = {},
+  fields: { itemId?: string; attempt?: number; createdAt?: string } = {},
 ) {
   // SAFETY: kind and data come from the same K, which is one member of the TurnEventView union.
   return {
@@ -18,7 +18,7 @@ function event<K extends TurnEventView["kind"]>(
     kind,
     itemId: fields.itemId ?? null,
     data,
-    createdAt: "2026-11-08T10:00:00Z",
+    createdAt: fields.createdAt ?? "2026-11-08T10:00:00Z",
   } as TurnEventView;
 }
 
@@ -43,7 +43,7 @@ describe("transcript entries", () => {
     ]);
   });
 
-  test("a failed tool is an error, and an unfinished tool in a stopped turn is too", () => {
+  test("a failed tool is distinct from an unfinished tool in a stopped turn", () => {
     const events = [
       event("tool_started", { itemType: "shell", title: "Deploy" }, { itemId: "t1" }),
       event("tool_completed", { status: "failed" }, { itemId: "t1" }),
@@ -51,7 +51,7 @@ describe("transcript entries", () => {
     ];
     expect(entryKinds(transcriptEntries(events, false))).toEqual([
       ["step", "Deploy", "error"],
-      ["step", "Retry", "error"],
+      ["step", "Retry", "interrupted"],
     ]);
   });
 
@@ -61,10 +61,72 @@ describe("transcript entries", () => {
       event("text", { text: "Resuming." }, { attempt: 2 }),
     ];
     expect(entryKinds(transcriptEntries(events, true))).toEqual([
-      ["step", "Build", "error"],
+      ["step", "Build", "interrupted"],
       ["attempt"],
       ["text"],
     ]);
+  });
+
+  test("ACP tool kind and measured duration survive the local transcript projection", () => {
+    const entries = transcriptEntries(
+      [
+        event("tool_started", { itemType: "execute", title: "Run checks" }, { itemId: "t1" }),
+        event(
+          "tool_completed",
+          { status: "completed" },
+          {
+            itemId: "t1",
+            createdAt: "2026-11-08T10:00:02.500Z",
+          },
+        ),
+      ],
+      false,
+    );
+    expect(entries[0]).toMatchObject({
+      toolKind: "execute",
+      durationMs: 2500,
+      state: "done",
+      startedAt: "2026-11-08T10:00:00Z",
+    });
+  });
+
+  test("invalid or reversed clocks never show a fabricated duration", () => {
+    for (const createdAt of ["invalid", "2026-11-08T09:59:00Z"]) {
+      const entries = transcriptEntries(
+        [
+          event("tool_started", { itemType: "tool", title: "Check" }, { itemId: "t1" }),
+          event("tool_completed", { status: "completed" }, { itemId: "t1", createdAt }),
+        ],
+        false,
+      );
+      expect(entries[0]).not.toHaveProperty("durationMs");
+    }
+  });
+
+  test("tool groups preserve narrative, approvals and retry boundaries", () => {
+    const entries = transcriptEntries(
+      [
+        event("tool_started", { itemType: "read", title: "Read" }, { itemId: "t1" }),
+        event("tool_started", { itemType: "search", title: "Search" }, { itemId: "t2" }),
+        event("request", { requestId: "r1", kind: "question" }),
+        event("text", { text: "Continuing" }),
+        event("tool_started", { itemType: "shell", title: "Test" }, { itemId: "t1", attempt: 2 }),
+      ],
+      true,
+    );
+    const groups = groupTranscriptEntries(entries);
+    expect(groups.map((group) => group.type)).toEqual([
+      "tools",
+      "request",
+      "text",
+      "attempt",
+      "tools",
+    ]);
+    expect(groups[0]).toMatchObject({
+      steps: [{ state: "interrupted" }, { state: "interrupted" }],
+    });
+    expect(groups.at(-1)).toMatchObject({ steps: [{ state: "current" }] });
+    expect(groupTranscriptEntries([])).toEqual([]);
   });
 
   test("requests, outputs, steered input and errors keep their place", () => {

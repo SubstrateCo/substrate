@@ -11,10 +11,12 @@ import { toneText } from "@/components/feedback/tag-styles";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside, useAsideCovers } from "@/components/layout/page-layout";
 import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { WorkTone } from "@/lib/agent-work/status";
 import type { TranscriptBodyState } from "@/lib/agent-work/transcript";
 import { cn } from "cn";
-import { Bot, Laptop, Square, X } from "lucide-react";
+import { Bot, ChevronRight, Laptop, Square, X } from "lucide-react";
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -41,22 +43,37 @@ function TranscriptDetails({
   diagnostic?: string;
 }) {
   return (
-    <dl className="grid gap-1.5 border-b px-5 py-3 text-xs">
-      {startedAt && (
-        <Detail label="Started">
-          <Timestamp value={startedAt} format="datetime" />
-        </Detail>
-      )}
-      {session && <Detail label="Session">{session}</Detail>}
-      {sources && <Detail label="From">{sources}</Detail>}
-      {outputs && <Detail label="Output">{outputs}</Detail>}
-      <Detail label="Usage">{usage ?? "Unavailable"}</Detail>
-      {diagnostic && (
-        <Detail label="Error">
-          <TechnicalDetails>{diagnostic}</TechnicalDetails>
-        </Detail>
-      )}
-    </dl>
+    <div className="border-b px-5 py-3">
+      <Collapsible className="group/run" defaultOpen={!!diagnostic}>
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+            <ChevronRight
+              aria-hidden="true"
+              className="transition-transform duration-150 ease-out group-data-[state=open]/run:rotate-90 motion-reduce:transition-none"
+            />
+            Run details
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <dl className="grid gap-1.5 pt-2 text-xs">
+            {startedAt && (
+              <Detail label="Started">
+                <Timestamp value={startedAt} format="datetime" />
+              </Detail>
+            )}
+            {session && <Detail label="Session">{session}</Detail>}
+            {sources && <Detail label="From">{sources}</Detail>}
+            {outputs && <Detail label="Output">{outputs}</Detail>}
+            <Detail label="Usage">{usage ?? "Unavailable"}</Detail>
+            {diagnostic && (
+              <Detail label="Error">
+                <TechnicalDetails>{diagnostic}</TechnicalDetails>
+              </Detail>
+            )}
+          </dl>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   );
 }
 
