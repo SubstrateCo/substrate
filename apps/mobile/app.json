@@ -6,12 +6,17 @@
     "orientation": "portrait",
     "scheme": "substrate-mobile",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.substrate.mobile"
     },
     "android": {
-      "package": "com.substrate.mobile"
+      "package": "com.substrate.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#195daa"
+      }
     },
     "web": {
       "bundler": "metro",

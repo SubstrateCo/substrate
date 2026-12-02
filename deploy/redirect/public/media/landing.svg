@@ -1,11 +1,32 @@
 <?xml-stylesheet type="text/css" href="../styles.css"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="-50 -50 100 100">
-  <symbol id="brand" viewBox="0 0 28 28">
+  <symbol id="brand" viewBox="3.8 3.8 16.4 16.4">
     <g fill="currentColor">
-      <rect width="12" height="12" rx="3.1"/>
-      <rect x="16" width="12" height="12" rx="3.1" opacity=".58"/>
-      <rect y="16" width="12" height="12" rx="3.1" opacity=".58"/>
-      <circle cx="22" cy="22" r="6"/>
+      <circle cx="5" cy="5" r="1.2"/>
+      <circle cx="8.5" cy="5" r="1.2"/>
+      <circle cx="12" cy="5" r="1.2"/>
+      <circle cx="15.5" cy="5" r="1.2"/>
+      <circle cx="19" cy="5" r="1.2"/>
+      <circle cx="5" cy="8.5" r="1.2"/>
+      <circle cx="8.5" cy="8.5" r="1.2" opacity=".12"/>
+      <circle cx="12" cy="8.5" r="1.2" opacity=".12"/>
+      <circle cx="15.5" cy="8.5" r="1.2" opacity=".12"/>
+      <circle cx="19" cy="8.5" r="1.2" opacity=".12"/>
+      <circle cx="5" cy="12" r="1.2"/>
+      <circle cx="8.5" cy="12" r="1.2"/>
+      <circle cx="12" cy="12" r="1.2"/>
+      <circle cx="15.5" cy="12" r="1.2"/>
+      <circle cx="19" cy="12" r="1.2"/>
+      <circle cx="5" cy="15.5" r="1.2" opacity=".12"/>
+      <circle cx="8.5" cy="15.5" r="1.2" opacity=".12"/>
+      <circle cx="12" cy="15.5" r="1.2" opacity=".12"/>
+      <circle cx="15.5" cy="15.5" r="1.2" opacity=".12"/>
+      <circle cx="19" cy="15.5" r="1.2"/>
+      <circle cx="5" cy="19" r="1.2"/>
+      <circle cx="8.5" cy="19" r="1.2"/>
+      <circle cx="12" cy="19" r="1.2"/>
+      <circle cx="15.5" cy="19" r="1.2"/>
+      <circle cx="19" cy="19" r="1.2"/>
     </g>
   </symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6.5-6.5L19 12l-6.5 6.5"/></symbol>

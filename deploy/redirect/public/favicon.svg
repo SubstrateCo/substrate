@@ -1,9 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="18" fill="#1c5da3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <rect width="24" height="24" rx="6" fill="#195daa" />
   <g fill="#fafafa">
-    <rect x="16" y="16" width="14" height="14" rx="4"/>
-    <rect x="34" y="16" width="14" height="14" rx="4" opacity=".55"/>
-    <rect x="16" y="34" width="14" height="14" rx="4" opacity=".55"/>
-    <circle cx="41" cy="41" r="7"/>
+    <circle cx="5" cy="5" r="1.2" />
+    <circle cx="8.5" cy="5" r="1.2" />
+    <circle cx="12" cy="5" r="1.2" />
+    <circle cx="15.5" cy="5" r="1.2" />
+    <circle cx="19" cy="5" r="1.2" />
+    <circle cx="5" cy="8.5" r="1.2" />
+    <circle cx="8.5" cy="8.5" r="1.2" opacity="0.12" />
+    <circle cx="12" cy="8.5" r="1.2" opacity="0.12" />
+    <circle cx="15.5" cy="8.5" r="1.2" opacity="0.12" />
+    <circle cx="19" cy="8.5" r="1.2" opacity="0.12" />
+    <circle cx="5" cy="12" r="1.2" />
+    <circle cx="8.5" cy="12" r="1.2" />
+    <circle cx="12" cy="12" r="1.2" />
+    <circle cx="15.5" cy="12" r="1.2" />
+    <circle cx="19" cy="12" r="1.2" />
+    <circle cx="5" cy="15.5" r="1.2" opacity="0.12" />
+    <circle cx="8.5" cy="15.5" r="1.2" opacity="0.12" />
+    <circle cx="12" cy="15.5" r="1.2" opacity="0.12" />
+    <circle cx="15.5" cy="15.5" r="1.2" opacity="0.12" />
+    <circle cx="19" cy="15.5" r="1.2" />
+    <circle cx="5" cy="19" r="1.2" />
+    <circle cx="8.5" cy="19" r="1.2" />
+    <circle cx="12" cy="19" r="1.2" />
+    <circle cx="15.5" cy="19" r="1.2" />
+    <circle cx="19" cy="19" r="1.2" />
   </g>
 </svg>
