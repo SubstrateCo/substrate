@@ -6,6 +6,7 @@ import type { AcpDiagnosticLog } from "./acp/diagnostics.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import { acpManifest } from "./acp/manifest.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
+import { prepareOpenCodeTools } from "./opencode-tools.ts";
 import { safePath, readOptional } from "./paths.ts";
 import { createHash } from "node:crypto";
 import { writeFile, rename, unlink } from "node:fs/promises";
@@ -15,7 +16,11 @@ export interface HarnessDefinition {
   instructions: string;
   skills: string;
   prefixChannel: AcpPrefixChannel;
-  managedEnvironment?: (folder: string, prefixFile?: string) => Record<string, string>;
+  managedEnvironment?: (
+    folder: string,
+    prefixFile?: string,
+    preloadPlugin?: string,
+  ) => Record<string, string>;
 }
 
 export const harnessDefinitions = {
@@ -26,13 +31,14 @@ export const harnessDefinitions = {
     // opencode 2.4.1 reads neither instructions nor skills from ACP additionalDirectories. It
     // merges OPENCODE_CONFIG_CONTENT over its config files; `instructions` and `skills` take
     // absolute paths (opencode.ai/docs/instructions, opencode.ai/docs/skills).
-    managedEnvironment: (folder, prefixFile) => ({
+    managedEnvironment: (folder, prefixFile, preloadPlugin) => ({
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
         instructions: [
           ...(prefixFile ? [prefixFile] : []),
           join(folder, harnessInstructionsFiles.opencode),
         ],
         skills: [join(folder, ".opencode", "skills")],
+        plugins: preloadPlugin ? [preloadPlugin] : undefined,
       }),
     }),
   },
@@ -52,6 +58,7 @@ export async function prepareHarnessEnvironment(
   harness: HarnessKind,
   folder: string,
   prefix: string,
+  preloadTools: readonly string[] = [],
 ) {
   const definition: HarnessDefinition = harnessDefinitions[harness];
   let prefixFile: string | undefined;
@@ -69,7 +76,11 @@ export async function prepareHarnessEnvironment(
       }
     }
   }
-  return definition.managedEnvironment?.(folder, prefixFile);
+  const preloadPlugin =
+    harness === "opencode" && preloadTools.length
+      ? await prepareOpenCodeTools(folder, preloadTools)
+      : undefined;
+  return definition.managedEnvironment?.(folder, prefixFile, preloadPlugin);
 }
 
 export async function connectHarness(
@@ -81,6 +92,7 @@ export async function connectHarness(
 ): Promise<NativeAdapter> {
   const launch = await requireAgent(harness);
   const definition: HarnessDefinition = harnessDefinitions[harness];
+  const endpoint = context.lease?.endpoint;
   return connectAcpAdapter({
     log,
     launch,
@@ -92,6 +104,11 @@ export async function connectHarness(
       harness,
       context.managedDirectory || context.directory,
       prefix,
+      endpoint?.tools.flatMap((name) =>
+        endpoint.config(name)._meta?.["anthropic/alwaysLoad"]
+          ? [`${endpoint.server.name}_${name}`.replace(/[^a-zA-Z0-9_-]/g, "_")]
+          : [],
+      ),
     ),
   });
 }
