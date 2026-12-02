@@ -18,7 +18,7 @@ for (const kind of ["main", "helper"] as const) {
       "create_contact",
       "list_activity",
       "archive_record",
-      "delete_record",
+      "delete_records",
       "share_record",
       "list_file_records",
       "create_folder",

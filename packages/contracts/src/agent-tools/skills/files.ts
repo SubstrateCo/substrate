@@ -12,7 +12,7 @@ export const filesGuide: AppGuide = {
   inputs: [
     "list_file_records { query?, parentFolderId?, kind?, view?, cursor?, limit? }; omit parentFolderId to search all locations, null for the root.",
     "create_folder { requestId, name, parentFolderId? }; save_file { requestId, file, name?, parentFolderId? } uses a locator from upload_file or a readable attachment.",
-    "update_file_record { requestId, recordId, name?, parentFolderId?, confirmAccessChange? }; use generic get_record, share_record, delete_record, link_records, unlink_records and list_related on returned entityId.",
+    "update_file_record { requestId, recordId, name?, parentFolderId?, confirmAccessChange? }; use generic get_record, share_record, delete_records, link_records, unlink_records and list_related on returned entityId.",
   ],
   skill: {
     id: "substrate-files",
@@ -30,7 +30,7 @@ Use link_records to connect a saved file to a meeting, task or other record. Use
 A contextual link does not share content. attach_file explicitly shares bytes with a record's readers; use it only when the owner asks for that sharing.
 Files and folders can be mentioned with @[file:<entityId>] and @[file_folder:<entityId>].
 Share a root with share_record. Nested items inherit access; share the returned accessEntityId instead.
-Use delete_record for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.
+Use delete_records with recordType file or file_folder and recordIds for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.
 `,
   },
 };

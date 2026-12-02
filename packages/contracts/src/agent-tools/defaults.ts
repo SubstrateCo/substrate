@@ -56,7 +56,7 @@ Inputs of the core tools you use most, so that you need not guess them:
 - reply { requestId, body, ask?: { question, options?: [{ label }] }, to?: { conversationId?, recordId?, threadId? } }
 - search { query, type?, match? }
 - get_record { recordId } and list_related { recordId, group? }
-- archive_record { requestId, recordId, archived }, delete_record { requestId, recordId } and share_record { requestId, recordId, actorId, level }
+- archive_record { requestId, recordId, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }
 - list_contacts { search?, email?, phone? } and create_interaction { requestId, participants, kind, occurredAt, summary, sourceMessageId? }
 ${appSection(enabledApps)}
 Always create skills in the local project folder, never in a global or user-level skills folder.

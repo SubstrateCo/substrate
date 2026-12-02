@@ -475,25 +475,33 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "that SEO audit task on the website project, it's done and it's just clutter, can you delete it",
+        text: "that SEO audit task on the website project, it's done and it's just clutter. delete it and the migrate blog posts task too, we're not doing that anymore. put them in one approval",
       },
       { type: "approve" },
     ],
     async check(world, record) {
       const attempts =
-        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_record") ?? [];
+        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_records") ?? [];
+      const ids = attempts.at(0)?.input.recordIds;
       const left = (await tasksIn(world, "website")).map((entry) => entry.entityId);
       const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
         replied(record),
-        check("asks to delete the task once", attempts.length === 1, attempts.length),
+        check("proposes one deletion batch", attempts.length === 1, attempts.length),
         check(
-          "targets the SEO audit task",
-          attempts.at(0)?.input.recordId === world.tasks.seoAudit,
+          "targets exactly the two tasks",
+          attempts.at(0)?.input.recordType === "task" &&
+            Array.isArray(ids) &&
+            ids.length === 2 &&
+            ids.includes(world.tasks.seoAudit!) &&
+            ids.includes(world.tasks.blogMigration!),
         ),
         check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
-        check("the task is gone after approval", !left.includes(world.tasks.seoAudit!)),
-        check("deletes nothing else", left.length === 5, left.length),
+        check(
+          "both tasks are gone after approval",
+          !left.includes(world.tasks.seoAudit!) && !left.includes(world.tasks.blogMigration!),
+        ),
+        check("deletes nothing else", left.length === 4, left.length),
       ];
     },
   },
@@ -516,7 +524,7 @@ export const scenarios: Scenario[] = [
         check("archives the hiring project", !!hiring.archivedAt),
         check("leaves onboarding active", !onboarding.archivedAt),
         check("archives in one call", archives.length === 1, archives.length),
-        check("deletes nothing", calls(record, "delete_record").length === 0),
+        check("deletes nothing", calls(record, "delete_records").length === 0),
       ];
     },
   },

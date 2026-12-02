@@ -289,7 +289,7 @@ test("the owner answers an agent's question from another window; members see onl
   await expect(memberPane.getByText(/Answered:/)).toHaveCount(0);
 });
 
-test("the owner approves an agent's deletion; the task is deleted only after approval", async ({
+test("the owner approves one typed deletion batch; both tasks are deleted only after approval", async ({
   actors,
   client,
 }) => {
@@ -305,10 +305,19 @@ test("the owner approves an agent's deletion; the task is deleted only after app
     projectId: created.entityId,
     title,
   });
-  await proposeTool(owner, turn, "delete_record", { recordId: task.id });
+  const secondTitle = `Old draft ${crypto.randomUUID()}`;
+  const second = await callTool(owner, turn, "create_task", {
+    projectId: created.entityId,
+    title: secondTitle,
+  });
+  await proposeTool(owner, turn, "delete_records", {
+    recordType: "task",
+    recordIds: [task.id, second.id],
+  });
   const taskIds = async () =>
     (await detail(owner, created.entityId)).tasks.map((entry) => entry.entityId);
   expect(await taskIds()).toContain(task.id);
+  expect(await taskIds()).toContain(second.id);
 
   const approver = await client(owner);
   await visit(approver, undefined, "/agents");
@@ -318,13 +327,17 @@ test("the owner approves an agent's deletion; the task is deleted only after app
     .filter({ has: approver.page.getByRole("img", { name: agent.name, exact: true }) })
     .click();
   const proposal = approver.page.getByRole("region", { name: `${agent.name} proposes` });
-  await expect(proposal.getByText("Delete a task and its subtasks")).toBeVisible();
+  await expect(proposal.getByText("Delete 2 tasks", { exact: true })).toBeVisible();
+  await expect(
+    proposal.getByText("Permanently deletes these tasks and their subtasks."),
+  ).toBeVisible();
   await expect(proposal.getByRole("link", { name: title, exact: true })).toBeVisible();
-  await expect(proposal.getByRole("link", { name: created.name, exact: true })).toBeVisible();
-  await proposal.getByRole("button", { name: "Approve" }).click();
+  await expect(proposal.getByRole("link", { name: secondTitle, exact: true })).toBeVisible();
+  await proposal.getByRole("button", { name: "Delete all" }).click();
   await expect(approver.page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
 
   await expect.poll(taskIds).not.toContain(task.id);
+  await expect.poll(taskIds).not.toContain(second.id);
 });
 
 test("the owner approves an agent's routine and reviews its work from a browser", async ({

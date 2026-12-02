@@ -168,7 +168,11 @@ test("only a turn leased by the agent's home desktop, called from that desktop, 
     ).toBeInstanceOf(AccessDeniedError);
     expect(
       await rejection(
-        pending("delete_record", { requestId: crypto.randomUUID(), recordId: task.entityId }, turn),
+        pending(
+          "delete_records",
+          { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.entityId] },
+          turn,
+        ),
       ),
     ).toBeInstanceOf(AccessDeniedError);
     expect(await rejection(call("list_projects", {}, turn))).toBeInstanceOf(AccessDeniedError);
@@ -263,21 +267,24 @@ test("a call that waits stores the exact call once", async () => {
   const tasks = f.forActor(f.alice).tasks;
   const task = await tasks.create({ projectEntityId: project.entityId, title: "Plan" });
   const other = await tasks.create({ projectEntityId: project.entityId, title: "Other" });
-  const input = { requestId: crypto.randomUUID(), recordId: task.entityId };
-  const requestId = await pending("delete_record", input, turn);
+  const input = { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.entityId] };
+  const requestId = await pending("delete_records", input, turn);
   const requests = await f.db.select().from(agentRequests);
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({
     id: requestId,
     kind: "proposal",
     mode: "async",
-    proposedAction: { tool: "delete_record", input: { recordId: task.entityId } },
-    payload: { type: "proposal", summary: "Delete a record" },
+    proposedAction: {
+      tool: "delete_records",
+      input: { recordType: "task", recordIds: [task.entityId] },
+    },
+    payload: { type: "proposal", summary: "Delete 1 task" },
     conversationId: dm.id,
   });
   expect(requests[0]!.actionHash).toMatch(/^[0-9a-f]{64}$/);
   expect(
-    await rejection(pending("delete_record", { ...input, recordId: other.entityId }, turn)),
+    await rejection(pending("delete_records", { ...input, recordIds: [other.entityId] }, turn)),
   ).toBeInstanceOf(ConflictError);
 });
 

@@ -62,7 +62,7 @@ test("workspace reads and ordinary writes work without interface opt-in", () => 
 });
 
 test("an approval-required tool is proposed by agents and denied to interfaces", () => {
-  for (const tool of ["delete_record", "delete_table_rows", "move_messages"] as const) {
+  for (const tool of ["delete_records", "delete_table_rows", "move_messages"] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("approval");
     expect(toolCallPolicy(tool, "interface")).toBe("deny");
   }

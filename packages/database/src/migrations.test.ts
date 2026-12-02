@@ -42,8 +42,12 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
   });
   // The proposal row is made with a current tool, then given the name it had before 0009.
   const proposalId = await fixture.propose(
-    "delete_record",
-    { requestId: crypto.randomUUID(), recordId: interaction.entityId },
+    "delete_records",
+    {
+      requestId: crypto.randomUUID(),
+      recordType: "contact_interaction",
+      recordIds: [interaction.entityId],
+    },
     dmTurn(fixture.dm.id),
   );
   const oldAction = { tool: "delete_crm_interaction", input: { entityId: interaction.entityId } };
@@ -138,9 +142,12 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
   ]);
 });
 
-test("pending proposals for retired tools expire; current and decided proposals stay", async () => {
+test.each([
+  ["0015_retired_tool_proposals", "delete_task"],
+  ["0023_typed_delete_proposals", "delete_record"],
+])("%s expires only pending proposals for retired tools", async (migrationName, oldTool) => {
   const migration = readFileSync(
-    new URL("../migrations/0015_retired_tool_proposals.sql", import.meta.url),
+    new URL(`../migrations/${migrationName}.sql`, import.meta.url),
     "utf8",
   );
   const fixture = await agentWorkFixture(f);
@@ -150,8 +157,8 @@ test("pending proposals for retired tools expire; current and decided proposals 
   const propose = async (title: string) => {
     const task = await alice.tasks.create({ projectEntityId: project.entityId, title });
     const id = await fixture.propose(
-      "delete_record",
-      { requestId: crypto.randomUUID(), recordId: task.entityId },
+      "delete_records",
+      { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.entityId] },
       turn,
     );
     return { id, taskId: task.entityId };
@@ -162,7 +169,10 @@ test("pending proposals for retired tools expire; current and decided proposals 
   await (await ownerAgentWork(f.db, fixture.owner)).declineProposal(decided.id);
   // Proposals saved before the merge name the old tool.
   for (const { id, taskId } of [retired, decided]) {
-    const oldAction = { tool: "delete_task", input: { taskId } };
+    const oldAction = {
+      tool: oldTool!,
+      input: { [oldTool === "delete_task" ? "taskId" : "recordId"]: taskId },
+    };
     await f.db
       .update(agentRequests)
       .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })

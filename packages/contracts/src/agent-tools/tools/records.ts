@@ -172,15 +172,27 @@ export const recordTools = {
     }),
     output: z.object({ recordId: id, type: z.enum(archivableTypes), archived: z.boolean() }),
   },
-  delete_record: {
-    targets: [{ field: "recordId", access: "view", type: deletableTypes }],
-    title: "Delete a record",
-    description: `Delete a record for good. Works for ${deletableTypes.join(", ")}. A task goes with its subtasks. A project must be archived first, goes with all its tasks, and needs owner access. You can delete an interaction your owner wrote, or any interaction when your owner is an organization admin. Your owner approves every deletion: the call returns APPROVAL_PENDING, and the result arrives in a later turn. Do not retry it.`,
+  delete_records: {
+    targets: [{ field: "recordIds[]", access: "view", type: deletableTypes }],
+    title: "Delete records",
+    description: `Delete one or more records of the same recordType for good, in one owner-approved batch. Works for ${deletableTypes.join(", ")}. Supply explicit IDs, all matching recordType. A task goes with its subtasks. A project must be archived first, goes with all its tasks, and needs owner access. Files and empty folders need owner access. You can delete an interaction your owner wrote, or any interaction when your owner is an organization admin. The whole batch succeeds or nothing is deleted. The call returns APPROVAL_PENDING, and the result arrives in a later turn. Do not retry it.`,
     readOnly: false,
     destructive: true,
     approval: "owner",
-    input: z.strictObject({ requestId, recordId: id }),
-    output: z.object({ deleted: z.literal(true), recordId: id }),
+    input: z.strictObject({
+      requestId,
+      recordType: z.enum(deletableTypes),
+      recordIds: z
+        .array(id)
+        .min(1)
+        .max(100)
+        .refine((ids) => new Set(ids).size === ids.length, "Supply each record ID only once."),
+    }),
+    output: z.object({
+      deleted: z.literal(true),
+      recordType: z.enum(deletableTypes),
+      recordIds: z.array(id),
+    }),
   },
   share_record: {
     targets: [{ field: "recordId", access: "owner", type: shareableTypes, replay: false }],

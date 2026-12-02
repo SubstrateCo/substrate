@@ -1,6 +1,7 @@
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { proposalActionHash, type ProposalAction } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordTypes } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
@@ -20,6 +21,15 @@ export async function proposeToolCall(
   action: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
   const targetBasis = await checkProposalAccess(ctx, identity, action);
+  let summary: string = mcpTools[action.tool].title;
+  if (action.tool === "delete_records") {
+    const { recordType, recordIds } = mcpTools.delete_records.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const type = recordTypes[recordType];
+    summary = `Delete ${recordIds.length} ${(recordIds.length === 1 ? type.label : type.plural).toLowerCase()}`;
+  }
   const place = turnPlace(turn);
   const proposalId = await createAsyncRequest(ctx.db, {
     organizationId: identity.organizationId,
@@ -35,7 +45,7 @@ export async function proposeToolCall(
     },
     request: {
       kind: "proposal",
-      summary: mcpTools[action.tool].title,
+      summary,
       action,
       actionHash: await proposalActionHash(action),
       targetBasis,

@@ -1,4 +1,5 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
+import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { Link } from "@tanstack/react-router";
@@ -182,16 +183,23 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           <TaskFields fields={target.input.changes} assignee={target.assignee} />
         </PreviewFields>
       );
-    case "delete_record":
+    case "delete_records":
       return (
         <PreviewFields>
-          <Field label="Action">{deleteActionLabels[target.kind ?? "record"]}</Field>
-          <RecordField
-            label={recordLabels[target.kind ?? "record"]}
-            record={target.record}
-            kind={recordKinds[target.kind ?? "record"]}
-          />
-          {target.project && <RecordField label="Project" record={target.project} kind="project" />}
+          <Field label="Action">
+            Delete {target.records.length}{" "}
+            {recordTypes[target.input.recordType][
+              target.records.length === 1 ? "label" : "plural"
+            ].toLowerCase()}
+          </Field>
+          <Field label="Records">
+            <div className="grid gap-1">
+              {target.records.map((record, index) => (
+                <RecordName key={target.input.recordIds[index]} record={record} kind="record" />
+              ))}
+            </div>
+          </Field>
+          <Field label="Effect">{deleteEffects[target.input.recordType]}</Field>
         </PreviewFields>
       );
     case "archive_record":
@@ -291,11 +299,12 @@ const recordKinds: Record<RecordVerbKind, RecordKind> = {
   record: "record",
 };
 
-const deleteActionLabels: Record<RecordVerbKind, string> = {
-  task: "Delete a task and its subtasks",
-  project: "Delete a project and all its tasks",
-  interaction: "Delete an interaction",
-  record: "Delete a record",
+const deleteEffects = {
+  task: "Permanently deletes these tasks and their subtasks.",
+  project: "Permanently deletes these projects and all their tasks.",
+  contact_interaction: "Permanently deletes these interactions.",
+  file: "Permanently deletes these saved files. Copies attached elsewhere remain.",
+  file_folder: "Permanently deletes these empty folders.",
 };
 
 const archiveActionLabels: Record<RecordVerbKind, string> = {

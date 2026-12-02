@@ -50,7 +50,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 ## Deleting, archiving and sharing
 
 - Do these only when your owner asks, and name the exact record first.
-- One tool does each for every record type it supports: \`archive_record { requestId, recordId, archived }\`, \`delete_record { requestId, recordId }\` and \`share_record { requestId, recordId, actorId, level }\`. Set \`archived: false\` to restore, and \`level: null\` to remove a person's access.
+- One tool does each for every record type it supports: \`archive_record { requestId, recordId, archived }\`, \`delete_records { requestId, recordType, recordIds }\` and \`share_record { requestId, recordId, actorId, level }\`. Set \`archived: false\` to restore, and \`level: null\` to remove a person's access.
 - A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.
 - Sharing runs at once, but only in an interactive turn. Share and assign records only to people, never to agents. Agents use their owner's access.
 

@@ -48,31 +48,36 @@ test("an interaction is deleted only when the owner could delete it", async () =
   const interaction = await interactions();
   const own = await interaction(f.alice, "Mine");
   const bobs = await interaction(f.bob, "Bob's");
-  expect(await approve("delete_record", { recordId: own.entityId })).toMatchObject({
+  expect(
+    await approve("delete_records", {
+      recordType: "contact_interaction",
+      recordIds: [own.entityId],
+    }),
+  ).toMatchObject({
     status: "executed",
     receipt: {
-      kind: "record",
-      entityType: "contact_interaction",
-      entityId: own.entityId,
-      deleted: true,
+      kind: "done",
+      tool: "delete_records",
     },
   });
   expect(await deletedAt(own.entityId)).not.toBeNull();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
-  expect(await rejection(propose("delete_record", { recordId: bobs.entityId }))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(
+    await rejection(
+      propose("delete_records", { recordType: "contact_interaction", recordIds: [bobs.entityId] }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
   expect(await deletedAt(bobs.entityId)).toBeNull();
 });
 
-test("a proposed deletion of a record type delete_record does not cover names the types it does", async () => {
+test("a proposed deletion rejects IDs that do not match its record type", async () => {
   const { propose } = await proposals();
   const ada = await f.forActor(f.alice).contacts.create({ displayName: "Ada Park" });
-  const error = await rejection(propose("delete_record", { recordId: ada.entityId }));
-  expect(error).toBeInstanceOf(ValidationError);
-  expect(error.message).toBe(
-    "delete_record does not work for a contact. It works for task, project, contact_interaction, file, file_folder.",
+  const error = await rejection(
+    propose("delete_records", { recordType: "task", recordIds: [ada.entityId] }),
   );
+  expect(error).toBeInstanceOf(ValidationError);
+  expect(error.message).toBe("Every record ID must be a task.");
   expect(await f.db.select().from(agentRequests)).toEqual([]);
   expect(await deletedAt(ada.entityId)).toBeNull();
 });
@@ -106,7 +111,10 @@ test("an approval fails when the record changed after it was proposed", async ()
   const { propose, work } = await proposals();
   const interaction = await interactions();
   const call = await interaction(f.alice, "Intro call");
-  const proposalId = await propose("delete_record", { recordId: call.entityId });
+  const proposalId = await propose("delete_records", {
+    recordType: "contact_interaction",
+    recordIds: [call.entityId],
+  });
   await f.forActor(f.alice).contactInteractions.updateInteraction(call.entityId, {
     summary: "Corrected",
   });

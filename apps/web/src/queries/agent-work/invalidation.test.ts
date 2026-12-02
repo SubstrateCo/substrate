@@ -217,7 +217,10 @@ describe("agent-work mutation invalidation", () => {
     const crm = [queryKeys.crmRecord("org", "deals", target), queryKeys.contacts("org")];
     const keys = agentWorkInvalidations("user", "org", {
       kind: "approved",
-      action: { tool: "delete_record", input: { recordId: target } },
+      action: {
+        tool: "delete_records",
+        input: { recordType: "contact_interaction", recordIds: [target] },
+      },
     });
     expect(matched([...crm, queryKeys.messages("org", target)], keys)).toEqual(crm);
   });

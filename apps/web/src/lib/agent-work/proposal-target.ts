@@ -40,7 +40,7 @@ const typedInputs = {
   move_messages: mcpTools.move_messages.input.omit({ requestId: true }),
   create_task: mcpTools.create_task.input.omit({ requestId: true }),
   update_task: mcpTools.update_task.input.omit({ requestId: true }),
-  delete_record: mcpTools.delete_record.input.omit({ requestId: true }),
+  delete_records: mcpTools.delete_records.input.omit({ requestId: true }),
   archive_record: mcpTools.archive_record.input.omit({ requestId: true }),
   share_record: mcpTools.share_record.input.omit({ requestId: true }),
   assign_crm_owner: mcpTools.assign_crm_owner.input.omit({ requestId: true }),
@@ -101,11 +101,9 @@ export type ProposalTarget =
       destination: ProposalRecord | null;
     }
   | {
-      type: "delete_record";
-      kind: RecordVerbKind | null;
-      record: ProposalRecord;
-      /** A task's project. */
-      project: ProposalRecord | null;
+      type: "delete_records";
+      input: Input<"delete_records">;
+      records: ProposalRecord[];
     }
   | {
       type: "archive_record";
@@ -265,11 +263,11 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   return [...ids];
 }
 
-/** The task whose project the preview needs, for a task change or a task deletion. */
+/** The task whose project the preview needs for a task change. */
 export function proposalDetailTask(action: ProposalAction): string | undefined {
   const typed = typedAction(action);
   if (typed?.tool === "update_task") return typed.input.taskId;
-  return typed?.tool === "delete_record" ? typed.input.recordId : undefined;
+  return undefined;
 }
 
 function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
@@ -282,8 +280,8 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
       return [target.project, target.parentTask, target.sourceMessage, target.assignee];
     case "update_task":
       return [target.task, target.project, target.parentTask, target.assignee, target.destination];
-    case "delete_record":
-      return [target.record, target.project];
+    case "delete_records":
+      return target.records;
     case "archive_record":
       return [target.record];
     case "share_record":
@@ -399,18 +397,13 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
           : null,
       };
     }
-    case "delete_record": {
-      const { recordId: id } = action.input;
-      const kind = verbKind(lookups, id);
-      const detail = kind === "task" ? taskProject(lookups, id) : null;
+    case "delete_records": {
       return {
-        type: "delete_record",
-        kind: kind ?? null,
-        record: labelRecord(lookups, id, mcpTools.delete_record.targets[0].type),
-        project:
-          kind === "task"
-            ? resolve(detail, (project) => projectRecord(organizationId, project))
-            : null,
+        type: "delete_records",
+        input: action.input,
+        records: action.input.recordIds.map((id) =>
+          labelRecord(lookups, id, [action.input.recordType]),
+        ),
       };
     }
     case "archive_record":

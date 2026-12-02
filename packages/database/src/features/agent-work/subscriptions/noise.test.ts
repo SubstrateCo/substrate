@@ -61,8 +61,8 @@ test.each(["propose", "act"] as const)(
     // Exceed the former three-decline demotion threshold.
     for (let index = 0; index < 4; index++) {
       const proposal = await x.propose(
-        "delete_record",
-        { requestId: crypto.randomUUID(), recordId: x.task.entityId },
+        "delete_records",
+        { requestId: crypto.randomUUID(), recordType: "task", recordIds: [x.task.entityId] },
         spec,
       );
       const now = at();

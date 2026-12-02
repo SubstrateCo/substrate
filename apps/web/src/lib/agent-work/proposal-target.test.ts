@@ -332,74 +332,80 @@ describe("update-task calls", () => {
   });
 });
 
-describe("delete-record calls", () => {
-  test("a task names itself and its project", () => {
-    const action = call("delete_record", { recordId: ids.headline });
-    expect(proposalDetailTask(action)).toBe(ids.headline);
+describe("delete-records calls", () => {
+  test("a batch names and links every task", () => {
+    const input = { recordType: "task", recordIds: [ids.headline, ids.copy] };
+    const action = call("delete_records", input);
+    expect(proposalDetailTask(action)).toBeUndefined();
     const target = proposalTarget(action, lookups);
-    expect(target).toEqual({
-      type: "delete_record",
-      kind: "task",
-      record: {
-        access: "visible",
-        label: "Headline",
-        link: {
-          to: ".",
-          search: expect.any(Function),
-          resetScroll: false,
-        },
-      },
-      project: {
-        access: "visible",
-        label: "Launch",
-        link: {
-          to: "/tasks",
-          search: { workspaceId: "org", projectId: ids.launch, taskId: undefined },
-        },
-      },
+    expect(target).toMatchObject({
+      type: "delete_records",
+      input,
+      records: [
+        { access: "visible", label: "Headline" },
+        { access: "visible", label: "Write copy" },
+      ],
     });
-    if (target.type !== "delete_record") throw new Error("Expected a delete-record preview");
-    expectOverlayRecord(target.record, ids.headline);
+    if (target.type !== "delete_records") throw new Error("Expected a delete-records preview");
+    expectOverlayRecord(target.records[0]!, ids.headline);
+    expectOverlayRecord(target.records[1]!, ids.copy);
   });
 
   test("a record the viewer can't open blocks approval", () => {
-    const task = proposalTarget(call("delete_record", { recordId: ids.secretTask }), lookups);
-    expect(task).toEqual({ type: "delete_record", kind: null, record: hidden, project: null });
+    const task = proposalTarget(
+      call("delete_records", { recordType: "task", recordIds: [ids.headline, ids.secretTask] }),
+      lookups,
+    );
+    expect(task).toMatchObject({
+      type: "delete_records",
+      records: [{ label: "Headline" }, hidden],
+    });
     expect(proposalTargetHidden(task)).toBe(true);
-    const project = proposalTarget(call("delete_record", { recordId: ids.secretProject }), lookups);
+    const project = proposalTarget(
+      call("delete_records", { recordType: "project", recordIds: [ids.secretProject] }),
+      lookups,
+    );
     expect(proposalTargetHidden(project)).toBe(true);
   });
 
-  test("a project and an interaction name themselves, without a project", () => {
-    const project = proposalTarget(call("delete_record", { recordId: ids.launch }), lookups);
+  test("projects and interactions use their declared types", () => {
+    const project = proposalTarget(
+      call("delete_records", { recordType: "project", recordIds: [ids.launch] }),
+      lookups,
+    );
     expect(project).toMatchObject({
-      kind: "project",
-      record: { access: "visible", label: "Launch" },
-      project: null,
+      input: { recordType: "project" },
+      records: [{ access: "visible", label: "Launch" }],
     });
-    const interaction = proposalTarget(call("delete_record", { recordId: ids.intro }), lookups);
+    const interaction = proposalTarget(
+      call("delete_records", { recordType: "contact_interaction", recordIds: [ids.intro] }),
+      lookups,
+    );
     expect(interaction).toMatchObject({
-      kind: "interaction",
-      record: { access: "visible", label: "Ada Park: Intro call", link: { to: "." } },
-      project: null,
+      input: { recordType: "contact_interaction" },
+      records: [{ access: "visible", label: "Ada Park: Intro call", link: { to: "." } }],
     });
   });
 
-  test("a record of a type the tool cannot delete is hidden", () => {
-    const target = proposalTarget(call("delete_record", { recordId: ids.renewal }), lookups);
-    expect(target).toMatchObject({ kind: "record", record: hidden });
+  test("a record that does not match the declared type is hidden", () => {
+    const target = proposalTarget(
+      call("delete_records", { recordType: "task", recordIds: [ids.launch] }),
+      lookups,
+    );
+    expect(target).toMatchObject({ records: [hidden] });
     expect(proposalTargetHidden(target)).toBe(true);
   });
 
-  test("the task's project loads after its label, and approval waits", () => {
-    const target = proposalTarget(call("delete_record", { recordId: ids.copy }), {
-      ...lookups,
-      project: () => undefined,
-    });
+  test("approval waits for every record label", () => {
+    const target = proposalTarget(
+      call("delete_records", { recordType: "task", recordIds: [ids.headline, ids.copy] }),
+      {
+        ...lookups,
+        label: (id) => (id === ids.copy ? undefined : lookups.label(id)),
+      },
+    );
     expect(target).toMatchObject({
-      kind: "task",
-      record: { label: "Write copy" },
-      project: loading,
+      records: [{ label: "Headline" }, loading],
     });
     expect(proposalTargetLoading(target)).toBe(true);
   });

@@ -162,6 +162,13 @@
       "when": 1796180628545,
       "tag": "0022_outgoing_squirrel_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796181442356,
+      "tag": "0023_typed_delete_proposals",
+      "breakpoints": true
     }
   ]
 }

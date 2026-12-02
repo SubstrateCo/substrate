@@ -50,7 +50,7 @@ Approval, retries, source messages, links and background turns follow the substr
 - A call, meeting or note that your owner tells you about is a manual interaction. Record it with \`create_interaction\` at once; their request is the approval. Record the occurrence time your owner gave, in their time zone.
 - One conversation is one interaction. Put every contact who took part in participants; do not record one interaction for each person.
 - Use \`update_interaction\` to correct an interaction. It changes only the fields you supply. You can change the participants, kind and times only of a manual interaction; a meeting or a published message keeps them. participants replaces the whole list.
-- Use \`delete_record\` on an interaction only when your owner asks; it waits for your owner's approval.
+- Use \`delete_records\` with \`recordType: "contact_interaction"\` only when your owner asks; it waits for your owner's approval.
 - Call \`list_activity\` with a contact to see who changed it and when. That is internal change history, not contact with the person: a profile edit is not a call or a meeting.
 - Manual interactions record observed facts and occurrence time. Do not disguise a private-message summary as a manual interaction to bypass source publication controls.
 - Before publishing source-derived text that your owner did not ask you to record, ask your owner to approve the exact summary and its audience: everyone in the workspace can read contacts and retain that summary after source access is removed. Use \`create_interaction\` with \`sourceMessageId\` to preserve structured provenance. Your owner's request in this turn to record this message is that approval. This is different from linking a message, which does not copy its text.

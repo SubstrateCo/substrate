@@ -139,7 +139,7 @@ export function RequestCardView({
             pending={pending?.kind === "approve"}
             onClick={onApprove}
           >
-            Approve
+            {target?.type === "delete_records" ? "Delete all" : "Approve"}
           </PendingButton>
           <PendingButton
             type="button"

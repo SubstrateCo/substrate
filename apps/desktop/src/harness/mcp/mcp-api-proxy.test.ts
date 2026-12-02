@@ -137,15 +137,16 @@ const pending: WorkspaceApiResult = {
   success: false,
   error: { code: "APPROVAL_PENDING", message: "Waiting for approval.", requestId: proposalId },
 };
+const recordIds = [crypto.randomUUID()];
 const deleteTask: WorkspaceApiRequest = {
   ...projects,
-  tool: "delete_record",
-  input: { requestId: crypto.randomUUID(), recordId: crypto.randomUUID() },
+  tool: "delete_records",
+  input: { requestId: crypto.randomUUID(), recordType: "task", recordIds },
 };
-const deleted = { deleted: true, recordId: crypto.randomUUID() };
+const deleted = { deleted: true, recordType: "task", recordIds };
 const executed: ProposalOutcome = {
   status: "executed",
-  receipt: { kind: "record", entityType: "task", entityId: deleted.recordId, deleted: true },
+  receipt: { kind: "done", tool: "delete_records" },
   result: deleted,
 };
 

@@ -87,8 +87,8 @@ test("a view counts its turns and decided proposals of the last 30 days", async 
     .set({ createdAt: new Date(Date.now() - 31 * 86_400_000) })
     .where(eq(agentTurns.id, old.id));
   const declined = await x.propose(
-    "delete_record",
-    { requestId: crypto.randomUUID(), recordId: x.task.entityId },
+    "delete_records",
+    { requestId: crypto.randomUUID(), recordType: "task", recordIds: [x.task.entityId] },
     spec,
   );
   await x.run((tx) => declineProposalInTransaction(tx, x.owner, declined));

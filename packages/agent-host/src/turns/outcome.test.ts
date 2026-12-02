@@ -64,7 +64,7 @@ test("a server reply with ask records the message in its place and the question"
 });
 
 test("a server call that waits for approval records the proposal request", () => {
-  const found = toolOutputs(call("delete_record"), {
+  const found = toolOutputs(call("delete_records"), {
     success: false,
     error: { code: "APPROVAL_PENDING", message: "Waiting for approval.", requestId: ids.proposal },
   });

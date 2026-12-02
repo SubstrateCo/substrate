@@ -1,7 +1,6 @@
 import { activityCursor } from "@substrate/contracts/activity";
 import {
   archivableTypes,
-  deletableTypes,
   shareableTypes,
   type McpInput,
 } from "@substrate/contracts/agent-tools/tools";
@@ -191,17 +190,36 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (type === "company") await companiesRepository(ctx).archiveCompany(recordId, archived);
       return { recordId, type, archived };
     },
-    async delete({ recordId }: McpInput<"delete_record">) {
-      const type = await typeOf(recordId, deletableTypes, "delete_record");
-      if (type === "task") {
-        const task = await taskRepository(ctx).get(recordId);
-        await taskRepository(ctx).delete(recordId, task.projectEntityId);
-      }
-      if (type === "project") await projectRepository(ctx).delete(recordId);
-      if (type === "file" || type === "file_folder") await libraryRepository(ctx).delete(recordId);
-      if (type === "contact_interaction")
-        await contextContactInteractionRepository(ctx).deleteInteraction(recordId);
-      return { deleted: true as const, recordId };
+    async delete({ recordType, recordIds }: McpInput<"delete_records">) {
+      return ctx.transaction(async (tx) => {
+        for (const recordId of recordIds) {
+          const { entity } = await tx.requireAccess(recordId, "view");
+          if (entity.entityType !== recordType)
+            throw new ValidationError(`Every record ID must be a ${recordType}.`);
+        }
+        const tasks = taskRepository(tx);
+        const selected = new Set(recordIds);
+        const roots: string[] = [];
+        for (const recordId of recordIds) {
+          let parent =
+            recordType === "task" ? (await tasks.get(recordId)).parentTaskEntityId : null;
+          while (parent && !selected.has(parent))
+            parent = (await tasks.get(parent)).parentTaskEntityId;
+          if (!parent) roots.push(recordId);
+        }
+        for (const recordId of roots) {
+          if (recordType === "task") {
+            const task = await tasks.get(recordId);
+            await tasks.delete(recordId, task.projectEntityId);
+          }
+          if (recordType === "project") await projectRepository(tx).delete(recordId);
+          if (recordType === "file" || recordType === "file_folder")
+            await libraryRepository(tx).delete(recordId);
+          if (recordType === "contact_interaction")
+            await contextContactInteractionRepository(tx).deleteInteraction(recordId);
+        }
+        return { deleted: true as const, recordType, recordIds };
+      });
     },
     async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
       const type = await typeOf(recordId, shareableTypes, "share_record");

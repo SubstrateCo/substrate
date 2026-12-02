@@ -284,7 +284,11 @@ test("an interaction is deleted on approval, only when the owner could delete it
     summary: "Bob's",
   });
   const remove = (entityId: string) =>
-    pending("delete_record", { requestId: crypto.randomUUID(), recordId: entityId }, turn);
+    pending(
+      "delete_records",
+      { requestId: crypto.randomUUID(), recordType: "contact_interaction", recordIds: [entityId] },
+      turn,
+    );
   const proposalId = await remove(own);
   expect(detail("contact_interaction", await call("get_record", { recordId: own }))).toMatchObject({
     interaction: { entityId: own },
@@ -293,8 +297,8 @@ test("an interaction is deleted on approval, only when the owner could delete it
     .result;
   expect(outcome).toEqual({
     status: "executed",
-    receipt: { kind: "record", entityType: "contact_interaction", entityId: own, deleted: true },
-    result: { deleted: true, recordId: own },
+    receipt: { kind: "done", tool: "delete_records" },
+    result: { deleted: true, recordType: "contact_interaction", recordIds: [own] },
   });
   expect(await rejection(call("get_record", { recordId: own }))).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));

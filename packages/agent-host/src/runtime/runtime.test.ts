@@ -498,7 +498,7 @@ test("a failed inline approval receipt is retried through the same delivery path
   f.control.api.receipt = () => Promise.reject(new TypeError("Network unavailable"));
   await f.runtime.observeToolCall(
     {
-      tool: "delete_record",
+      tool: "delete_records",
       organizationId,
       agentId,
       turn: turn.context,
@@ -519,7 +519,7 @@ test("a decision that a held call waits for, or already returned, never steers i
   await f.message();
   const turn = f.turns()[0]!;
   const call = {
-    tool: "delete_record" as const,
+    tool: "delete_records" as const,
     organizationId,
     agentId,
     turn: turn.context,
@@ -547,7 +547,7 @@ test("a decision that a held call returned is consumed at the server, so it star
   const sent = await f.message();
   const turn = f.turns()[0]!;
   const call = {
-    tool: "delete_record" as const,
+    tool: "delete_records" as const,
     organizationId,
     agentId,
     turn: turn.context,
@@ -579,7 +579,7 @@ test("an approval result from another attempt is not attributed to the running a
   const turn = f.turns()[0]!;
   await f.runtime.observeToolCall(
     {
-      tool: "delete_record",
+      tool: "delete_records",
       organizationId,
       agentId,
       turn: { ...turn.context, attempt: 2 },

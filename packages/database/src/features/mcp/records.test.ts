@@ -5,6 +5,7 @@ import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { entityGrants } from "../../schema";
+import { ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";
 import { mcpFixture } from "../../testing/mcp";
 import { recordFixtures } from "../../testing/records";
@@ -21,6 +22,72 @@ const ownerContext = () =>
     actorEntityId: f.alice,
     userId: "alice",
   });
+
+test.each(["file", "file_folder"] as const)(
+  "a %s batch waits for approval and deletes every selected record",
+  async (recordType) => {
+    const fixture = await mcpFixture(f);
+    const turn = dmTurn(fixture.dm.id);
+    const first = await recordFixtures[recordType](ownerContext());
+    const second = await recordFixtures[recordType](ownerContext());
+    const recordIds = [first.entityId, second.entityId];
+    const proposalId = await fixture.pending(
+      "delete_records",
+      {
+        requestId: crypto.randomUUID(),
+        recordType,
+        recordIds,
+      },
+      turn,
+    );
+    for (const recordId of recordIds)
+      expect((await fixture.call("get_record", { recordId }, turn)).recordId).toBe(recordId);
+    const work = await ownerAgentWork(f.db, fixture.owner);
+    expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
+      status: "executed",
+      result: { deleted: true, recordType, recordIds },
+    });
+    for (const recordId of recordIds)
+      expect(await rejection(fixture.call("get_record", { recordId }, turn))).toBeInstanceOf(
+        AccessDeniedError,
+      );
+  },
+);
+
+test("a folder deletion refuses non-empty folders before proposing", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const folder = await fixture.call(
+    "create_folder",
+    { requestId: crypto.randomUUID(), name: "Parent" },
+    turn,
+  );
+  const child = await fixture.call(
+    "create_folder",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Child",
+      parentFolderId: folder.entityId,
+    },
+    turn,
+  );
+  expect(
+    await rejection(
+      fixture.pending(
+        "delete_records",
+        {
+          requestId: crypto.randomUUID(),
+          recordType: "file_folder",
+          recordIds: [folder.entityId],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await fixture.call("get_record", { recordId: child.entityId }, turn)).recordId).toBe(
+    child.entityId,
+  );
+});
 
 for (const type of recordTypesWith("context", "link", "target")) {
   test(`get_record resolves ${type} and preserves its typed detail`, async () => {
@@ -170,8 +237,8 @@ test("generic verbs reject a record type they do not cover and name the types th
       "archive_record does not work for a task. It works for project, contact, company, deal.",
     ],
     [
-      () => tools.delete({ requestId, recordId: contact.entityId }),
-      "delete_record does not work for a contact. It works for task, project, contact_interaction, file, file_folder.",
+      () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
+      "Every record ID must be a task.",
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),

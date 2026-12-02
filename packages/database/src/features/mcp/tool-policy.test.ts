@@ -10,7 +10,7 @@ const unattended = { ...interactive, kind: "unattended" } as const;
 
 test("a handoff refuses writes but permits reads", () => {
   const turn = { ...interactive, handoff: true };
-  for (const tool of ["reply", "create_task", "delete_record"] as const)
+  for (const tool of ["reply", "create_task", "delete_records"] as const)
     expect(decideToolCall(turn, tool)).toMatchObject({
       type: "refuse",
       message: expect.stringContaining("save_handoff"),
@@ -29,7 +29,7 @@ test("memory reviews refuse server tools, including reads", () => {
 test("background work retains ordinary writes and approval rules, but not live-turn tools", () => {
   for (const tool of ["reply", "create_task", "update_company"] as const)
     expect(decideToolCall(unattended, tool)).toEqual({ type: "execute" });
-  expect(decideToolCall(unattended, "delete_record")).toEqual({ type: "propose" });
+  expect(decideToolCall(unattended, "delete_records")).toEqual({ type: "propose" });
   for (const tool of ["attach_file", "share_record"] as const) {
     expect(decideToolCall(unattended, tool)).toEqual({ type: "refuse", message: needsLiveTurn });
     expect(decideToolCall(interactive, tool)).toEqual({ type: "execute" });
@@ -52,7 +52,7 @@ test("subscription authority and normal tool policy produce one decision", () =>
     ["propose", "share_record", "refuse"],
     ["act", "create_task", "execute"],
     ["act", "start_helper", "execute"],
-    ["act", "delete_record", "propose"],
+    ["act", "delete_records", "propose"],
     ["act", "share_record", "refuse"],
   ];
   for (const [level, tool, outcome] of cases)
@@ -67,7 +67,7 @@ test("below act, subscriptions reply only to their destination", () => {
 });
 
 test("deletions and message moves propose; ordinary writes execute", () => {
-  for (const tool of ["delete_record", "delete_table_rows", "move_messages"] as const)
+  for (const tool of ["delete_records", "delete_table_rows", "move_messages"] as const)
     expect(decideToolCall(interactive, tool)).toEqual({ type: "propose" });
   for (const tool of ["create_task", "reply", "archive_record", "share_record"] as const)
     expect(decideToolCall(interactive, tool)).toEqual({ type: "execute" });

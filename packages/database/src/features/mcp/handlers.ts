@@ -108,7 +108,7 @@ export function serverToolHandlers(
     link_records: (value) => records.link(value),
     unlink_records: (value) => records.unlink(value),
     archive_record: (value) => records.archive(value),
-    delete_record: (value) => records.delete(value),
+    delete_records: (value) => records.delete(value),
     share_record: (value) => records.share(value),
     list_responsible_records: (value) => responsibleRecords(ctx, value),
     list_tables: (value) => tables.list(value),

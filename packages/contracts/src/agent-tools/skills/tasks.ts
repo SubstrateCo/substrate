@@ -71,9 +71,9 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 These follow the substrate-records skill: only when your owner asks, and deletions wait for their approval.
 
-- \`delete_record\` with a task ID deletes the task and all its subtasks.
+- \`delete_records\` with \`recordType: "task"\` deletes the tasks in \`recordIds\` and all their subtasks.
 - \`archive_record\` with a project ID archives the project, and with \`archived: false\` restores it. Both need owner access.
-- \`delete_record\` with a project ID needs owner access and an archived project. Archive it first.
+- \`delete_records\` with \`recordType: "project"\` needs owner access and archived projects. Archive them first.
 - \`share_record\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
 
 ## Shared discussions

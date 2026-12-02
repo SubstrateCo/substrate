@@ -27,6 +27,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { folderSubtreeIds } from "../../files/folder-tree";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireProposalTargets } from "../../mcp/targets";
 import { requireMessage } from "../../messaging/access";
@@ -139,9 +140,13 @@ async function requireDeletable(ctx: RepositoryContext, recordId: string) {
     const { interaction } = await requireInteraction(ctx, recordId);
     const author = interaction.createdByActorEntityId;
     if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+  } else if (entity.entityType === "file" || entity.entityType === "file_folder") {
+    await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
+    if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
+      throw new ValidationError("Move or delete this folder's contents first.");
   } else
     throw new ValidationError(
-      `delete_record does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
+      `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
     );
 }
 
@@ -153,12 +158,16 @@ async function precheck(
 ) {
   const requestId = crypto.randomUUID();
   const parsed = parseInput(tool, input, requestId);
-  // A record type the tool does not delete gets the error that names the supported types.
-  if (tool === "delete_record")
-    await requireDeletable(
-      ctx,
-      mcpTools.delete_record.input.parse({ ...input, requestId }).recordId,
-    );
+  // Validate every target's type and deletion rules before storing the batch.
+  if (tool === "delete_records") {
+    const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
+    for (const recordId of batch.recordIds) {
+      const { entity } = await ctx.requireAccess(recordId, "view");
+      if (entity.entityType !== batch.recordType)
+        throw new ValidationError(`Every record ID must be a ${batch.recordType}.`);
+      await requireDeletable(ctx, recordId);
+    }
+  }
   // A tool that always waits for the owner fails early on missing access. Any other proposed
   // call is checked by its own handler when it runs, as a direct call would be.
   const definition: ToolDefinition = mcpTools[tool];
@@ -309,6 +318,7 @@ async function receiptFor(
 ): Promise<Receipt> {
   const definition: ToolDefinition = mcpTools[tool];
   const message = definition.publishes?.find((entry) => entry.kind === "message");
+  if (tool === "delete_records") return { kind: "done", tool };
   if (message) {
     const posted = z
       .object({

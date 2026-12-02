@@ -42,10 +42,12 @@ test("an approved task deletion removes the task with its subtasks and names wha
     parentTaskEntityId: task.entityId,
     title: "Child",
   });
-  expect(await approve("delete_record", { recordId: task.entityId })).toEqual({
+  expect(
+    await approve("delete_records", { recordType: "task", recordIds: [task.entityId] }),
+  ).toEqual({
     status: "executed",
-    receipt: { kind: "record", entityType: "task", entityId: task.entityId, deleted: true },
-    result: { deleted: true, recordId: task.entityId },
+    receipt: { kind: "done", tool: "delete_records" },
+    result: { deleted: true, recordType: "task", recordIds: [task.entityId] },
   });
   expect(await deletedAt(task.entityId)).not.toBeNull();
   expect(await deletedAt(subtask.entityId)).not.toBeNull();
@@ -55,15 +57,15 @@ test("a project is deleted through approval only once it is archived", async () 
   const { approve, propose } = await proposals();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Work" });
-  const input = { recordId: project.entityId };
-  const active = await rejection(propose("delete_record", input));
+  const input = { recordType: "project", recordIds: [project.entityId] };
+  const active = await rejection(propose("delete_records", input));
   expect(active).toBeInstanceOf(ValidationError);
   expect(active.message).toBe("Archive the project first.");
   expect(await f.db.select().from(agentRequests)).toEqual([]);
   await repos.projects.archive(project.entityId);
-  expect(await approve("delete_record", input)).toMatchObject({
+  expect(await approve("delete_records", input)).toMatchObject({
     status: "executed",
-    receipt: { kind: "record", entityType: "project", entityId: project.entityId, deleted: true },
+    receipt: { kind: "done", tool: "delete_records" },
   });
   expect(await deletedAt(project.entityId)).not.toBeNull();
 });
@@ -79,9 +81,11 @@ test("deleting a project needs owner access, not edit access", async () => {
     level: "edit",
   });
   await bob.projects.archive(project.entityId);
-  expect(await rejection(propose("delete_record", { recordId: project.entityId }))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(
+    await rejection(
+      propose("delete_records", { recordType: "project", recordIds: [project.entityId] }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
   expect(await deletedAt(project.entityId)).toBeNull();
 });
@@ -102,11 +106,54 @@ test("an approval fails when the task changed after it was proposed", async () =
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Work" });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Plan" });
-  const proposalId = await propose("delete_record", { recordId: task.entityId });
+  const other = await repos.tasks.create({ projectEntityId: project.entityId, title: "Keep too" });
+  const proposalId = await propose("delete_records", {
+    recordType: "task",
+    recordIds: [other.entityId, task.entityId],
+  });
   await repos.tasks.update(task.entityId, { title: "Renamed" });
   expect((await work.approveProposal(proposalId)).result.outcome).toEqual({
     status: "failed",
     error: staleProposalError,
   });
   expect(await deletedAt(task.entityId)).toBeNull();
+  expect(await deletedAt(other.entityId)).toBeNull();
+});
+
+test("a later deletion failure rolls back earlier deletions in the batch", async () => {
+  const { propose, work } = await proposals();
+  const repos = f.forActor(f.alice);
+  const active = await repos.projects.create({ name: "Active" });
+  const archived = await repos.projects.create({ name: "Archived" });
+  const first = await repos.tasks.create({ projectEntityId: active.entityId, title: "First" });
+  const second = await repos.tasks.create({ projectEntityId: archived.entityId, title: "Second" });
+  await repos.projects.archive(archived.entityId);
+  const proposalId = await propose("delete_records", {
+    recordType: "task",
+    recordIds: [first.entityId, second.entityId],
+  });
+  expect((await work.approveProposal(proposalId)).result.outcome.status).toBe("failed");
+  expect(await deletedAt(first.entityId)).toBeNull();
+  expect(await deletedAt(second.entityId)).toBeNull();
+});
+
+test("a batch with one inaccessible target creates no proposal and deletes nothing", async () => {
+  const { propose } = await proposals();
+  const repos = f.forActor(f.alice);
+  const own = await repos.projects.create({ name: "Mine" });
+  const task = await repos.tasks.create({ projectEntityId: own.entityId, title: "Keep" });
+  const bob = f.forActor(f.bob);
+  const secret = await bob.projects.create({ name: "Private" });
+  const other = await bob.tasks.create({ projectEntityId: secret.entityId, title: "Secret" });
+  expect(
+    await rejection(
+      propose("delete_records", {
+        recordType: "task",
+        recordIds: [task.entityId, other.entityId],
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
+  expect(await deletedAt(task.entityId)).toBeNull();
+  expect(await deletedAt(other.entityId)).toBeNull();
 });
