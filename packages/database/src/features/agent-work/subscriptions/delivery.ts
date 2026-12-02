@@ -16,6 +16,19 @@ import { and, eq, inArray } from "drizzle-orm";
 
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 
+async function readableRows<T extends { entityId: string }>(
+  db: DatabaseExecutor,
+  subscription: SubscriptionRow,
+  rows: T[],
+) {
+  const pair = (row: T) => ({
+    actorEntityId: subscription.agentActorEntityId,
+    entityId: row.entityId,
+  });
+  const readable = await readablePairs(db, subscription.organizationId, rows.map(pair));
+  return rows.filter((row) => readable.has(pairKey(pair(row))));
+}
+
 export function scopeLine(
   subscription: Pick<SubscriptionRow, "scope" | "scopeEntityId" | "entityTypes">,
 ) {
@@ -62,17 +75,7 @@ async function activityLines(
         inArray(entityActivity.id, activityIds),
       ),
     );
-  const readable = await readablePairs(
-    db,
-    subscription.organizationId,
-    rows.map((row) => ({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId })),
-  );
-  return rows
-    .filter((row) =>
-      readable.has(
-        pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
-      ),
-    )
+  return (await readableRows(db, subscription, rows))
     .sort((left, right) => activityIds.indexOf(left.id) - activityIds.indexOf(right.id))
     .map((row) => {
       const fields = row.changedFields.length
@@ -114,17 +117,7 @@ async function messageLines(
         inArray(messagingMessages.conversationId, visibleConversationIds(db, owner)),
       ),
     );
-  const readable = await readablePairs(
-    db,
-    subscription.organizationId,
-    rows.map((row) => ({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId })),
-  );
-  return rows
-    .filter((row) =>
-      readable.has(
-        pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
-      ),
-    )
+  return (await readableRows(db, subscription, rows))
     .sort((left, right) => messageIds.indexOf(left.id) - messageIds.indexOf(right.id))
     .map((row) => `- comment ${row.id} in the discussion of ${row.entityType} ${row.entityId}`);
 }

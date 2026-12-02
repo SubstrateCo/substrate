@@ -35,6 +35,14 @@ function eventView(row: TurnEventRow): TurnEventView {
 const ofTurn = (organizationId: string, turnId: string) =>
   and(eq(turnEvents.organizationId, organizationId), eq(turnEvents.turnId, turnId));
 
+const eventRun = and(
+  eq(turnRuns.organizationId, turnEvents.organizationId),
+  eq(turnRuns.turnId, turnEvents.turnId),
+  eq(turnRuns.attempt, turnEvents.attempt),
+);
+const ofAgent = (organizationId: string, userAgentId: string) =>
+  and(eq(turnEvents.organizationId, organizationId), eq(turnRuns.userAgentId, userAgentId));
+
 export function eventRepository(run: RunTransaction) {
   return {
     /** Newest local append position of this agent, or "0" before its first event. */
@@ -43,20 +51,8 @@ export function eventRepository(run: RunTransaction) {
         const row = await tx
           .select({ position: max(position) })
           .from(turnEvents)
-          .innerJoin(
-            turnRuns,
-            and(
-              eq(turnRuns.organizationId, turnEvents.organizationId),
-              eq(turnRuns.turnId, turnEvents.turnId),
-              eq(turnRuns.attempt, turnEvents.attempt),
-            ),
-          )
-          .where(
-            and(
-              eq(turnEvents.organizationId, organizationId),
-              eq(turnRuns.userAgentId, userAgentId),
-            ),
-          )
+          .innerJoin(turnRuns, eventRun)
+          .where(ofAgent(organizationId, userAgentId))
           .get();
         return String(row?.position ?? 0);
       }),
@@ -70,18 +66,10 @@ export function eventRepository(run: RunTransaction) {
         const rows = await tx
           .select({ event: turnEvents, position })
           .from(turnEvents)
-          .innerJoin(
-            turnRuns,
-            and(
-              eq(turnRuns.organizationId, turnEvents.organizationId),
-              eq(turnRuns.turnId, turnEvents.turnId),
-              eq(turnRuns.attempt, turnEvents.attempt),
-            ),
-          )
+          .innerJoin(turnRuns, eventRun)
           .where(
             and(
-              eq(turnEvents.organizationId, organizationId),
-              eq(turnRuns.userAgentId, userAgentId),
+              ofAgent(organizationId, userAgentId),
               gt(position, cursorPosition(input.after ?? "0")),
               input.through === undefined
                 ? undefined

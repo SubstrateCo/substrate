@@ -2,7 +2,7 @@ import { MAX_ATTACHMENTS, attachmentFileIds } from "@substrate/contracts/files/a
 import { attachmentTypes, recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { requireOpenRecord } from "../../core/entities/archive";
-import type { RepositoryContext } from "../../core/repository-context";
+import type { EntityAccess, RepositoryContext } from "../../core/repository-context";
 import { messagingSession } from "../../core/session/messaging";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -78,6 +78,27 @@ export function createAttachmentRepository(context: RepositoryContext) {
     return rows;
   }
 
+  async function attachOne(
+    ctx: RepositoryContext,
+    access: EntityAccess,
+    fileId: string,
+    position: number,
+  ) {
+    const entityId = access.entity.entityId;
+    const [row] = await attach(ctx, entityId, [fileId], position);
+    if (!row) {
+      const [winner] = await ctx.db
+        .select({ id: entityAttachments.id })
+        .from(entityAttachments)
+        .where(and(ofRecord(entityId), eq(entityAttachments.fileId, fileId)));
+      if (!winner) throw new AccessDeniedError();
+      return { id: winner.id, changed: false };
+    }
+    for (const hint of recordChangeHints(scope.organizationId, access.entity))
+      ctx.effects.hint(hint);
+    return { id: row.id, changed: true };
+  }
+
   return {
     /** The files attached to a record its reader can open. */
     async list(entityId: string) {
@@ -124,18 +145,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
         if (attached) return { id: attached.id, changed: false };
         if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
         if (!reused) await publishFiles(ctx, access, [fileId]);
-        const [row] = await attach(ctx, entityId, [fileId], next);
-        if (!row) {
-          const [winner] = await ctx.db
-            .select({ id: entityAttachments.id })
-            .from(entityAttachments)
-            .where(and(ofRecord(entityId), eq(entityAttachments.fileId, fileId)));
-          if (!winner) throw new AccessDeniedError();
-          return { id: winner.id, changed: false };
-        }
-        for (const hint of recordChangeHints(scope.organizationId, access.entity))
-          ctx.effects.hint(hint);
-        return { id: row.id, changed: true };
+        return attachOne(ctx, access, fileId, next);
       });
     },
     /**
@@ -165,18 +175,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
         const attached = existing.find((item) => item.fileId === source.fileId);
         if (attached) return { id: attached.id, changed: false };
         if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
-        const [row] = await attach(ctx, input.entityId, [source.fileId], next);
-        if (!row) {
-          const [winner] = await ctx.db
-            .select({ id: entityAttachments.id })
-            .from(entityAttachments)
-            .where(and(ofRecord(input.entityId), eq(entityAttachments.fileId, source.fileId)));
-          if (!winner) throw new AccessDeniedError();
-          return { id: winner.id, changed: false };
-        }
-        for (const hint of recordChangeHints(scope.organizationId, access.entity))
-          ctx.effects.hint(hint);
-        return { id: row.id, changed: true };
+        return attachOne(ctx, access, source.fileId, next);
       });
     },
     remove(entityId: string, attachmentId: string) {

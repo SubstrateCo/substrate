@@ -18,11 +18,10 @@ import {
   type ShareTable,
 } from "@substrate/contracts/tables/input";
 
-import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
 import { actorDisplayName } from "../../core/actors/display-name";
+import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
-import { user } from "../../core/authentication/schema";
 import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { changePermission } from "../../core/permissions/repository";
@@ -38,7 +37,7 @@ import { compileQuery, textArray } from "./query";
 import { readReferences, storedValues, writeReferences } from "./references";
 import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
 import { primaryColumn, retitleRows, rowTitle } from "./titles";
-import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 
 type TableChange =
   | RowValues
@@ -120,33 +119,12 @@ function tableOperations(ctx: RepositoryContext) {
   }
   async function availableActors(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
-    return db
-      .select({
-        entityId: actors.entityId,
-        name: actorDisplayName(),
-        type: actors.type,
-        email: user.email,
-        image: user.image,
-      })
-      .from(actors)
-      .innerJoin(user, eq(user.id, actors.userId))
-      .innerJoin(
-        entities,
-        and(
-          eq(entities.organizationId, actors.organizationId),
-          eq(entities.entityId, actors.entityId),
-        ),
-      )
-      .where(
-        and(
-          eq(actors.organizationId, scope.organizationId),
-          eq(actors.type, "human"),
-          activeActorCondition(),
-          visibleActorCondition(scope),
-          isNull(entities.deletedAt),
-        ),
-      )
-      .orderBy(actorDisplayName(), actors.entityId);
+    const people = await workspacePeople(db, scope).orderBy(actorDisplayName(), actors.entityId);
+    return people.map((person) => ({
+      ...person,
+      // SAFETY: retain the public actor-type union; this query returns only humans.
+      type: "human" as (typeof actors.$inferSelect)["type"],
+    }));
   }
   async function hydrate(rows: (typeof tableRows.$inferSelect)[], columnIds?: string[]) {
     if (!rows.length) return [];

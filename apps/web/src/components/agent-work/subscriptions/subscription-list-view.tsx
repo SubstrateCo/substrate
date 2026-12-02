@@ -1,10 +1,7 @@
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
 
-import {
-  SubscriptionRow,
-  SubscriptionRowLoading,
-  type SubscriptionRowActions,
-} from "./subscription-row";
+import { WorkRowLoading } from "../work-row-loading";
+import { SubscriptionRow, type SubscriptionRowActions } from "./subscription-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
@@ -67,8 +64,8 @@ export function SubscriptionListView({
         loading={
           <div role="status" aria-label="Loading subscriptions">
             <SettingsList hidden>
-              <SubscriptionRowLoading />
-              <SubscriptionRowLoading />
+              <WorkRowLoading />
+              <WorkRowLoading />
             </SettingsList>
           </div>
         }

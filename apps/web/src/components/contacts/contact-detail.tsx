@@ -10,12 +10,8 @@ import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { InteractionEditor } from "@/components/interactions/interaction-editor";
 import { InteractionHistory } from "@/components/interactions/interaction-history";
-import {
-  ParticipantsField,
-  type ParticipantChoice,
-} from "@/components/interactions/participants-field";
+import { NewInteraction } from "@/components/interactions/new-interaction";
 import { PublishInteraction } from "@/components/interactions/publish-interaction";
 import { Property, RecordSectionAction } from "@/components/layout/record-section";
 import { FollowUps } from "@/components/records/follow-ups";
@@ -133,7 +129,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         entityId={entityId}
         profile={profile}
         archived={archived}
-        mutation={mutation}
         onClose={() => setDialog(null)}
       />
     </>
@@ -145,22 +140,19 @@ function ContactDialogs({
   entityId,
   profile,
   archived,
-  mutation,
   onClose,
 }: {
   dialog: ContactDialog | null;
   entityId: string;
   profile: RecordDraft & { displayName: string };
   archived: boolean;
-  mutation: ReturnType<typeof useRecordMutation>;
   onClose: () => void;
 }) {
   if (!dialog) return null;
   if (dialog === "interaction")
     return (
-      <ContactInteraction
+      <NewInteraction
         contact={{ contactEntityId: entityId, name: profile.displayName }}
-        mutation={mutation}
         onClose={onClose}
       />
     );
@@ -175,40 +167,6 @@ function ContactDialogs({
       archived={archived}
       record={profile}
       onClose={onClose}
-    />
-  );
-}
-
-/** A new interaction that starts with this contact; others who took part can be added. */
-function ContactInteraction({
-  contact,
-  mutation,
-  onClose,
-}: {
-  contact: ParticipantChoice;
-  mutation: ReturnType<typeof useRecordMutation>;
-  onClose: () => void;
-}) {
-  const { organizationId } = useWorkspaceScope();
-  const [participants, setParticipants] = useState([contact]);
-  return (
-    <InteractionEditor
-      pending={mutation.isPending}
-      error={mutation.error}
-      canSubmit={participants.length > 0}
-      contactField={<ParticipantsField value={participants} onChange={setParticipants} />}
-      onClose={onClose}
-      onSubmit={(draft) =>
-        mutation.mutate(
-          {
-            action: "createInteraction",
-            organizationId,
-            participants: participants.map((participant) => participant.contactEntityId),
-            ...draft,
-          },
-          { onSuccess: onClose },
-        )
-      }
     />
   );
 }

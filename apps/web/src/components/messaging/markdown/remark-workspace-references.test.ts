@@ -60,6 +60,41 @@ describe("workspace references in message Markdown", () => {
     expect(tree.children).toEqual([{ type: "text", value }]);
   });
 
+  test("transforms nested references and joins their punctuation", () => {
+    const paragraph: Parameters<ReturnType<typeof remarkWorkspaceReferences>>[0] = {
+      type: "paragraph",
+      children: [
+        {
+          type: "strong",
+          children: [{ type: "text", value: `@[task:${id}] , ready` }],
+        },
+      ],
+    };
+
+    remarkWorkspaceReferences()(paragraph);
+
+    const children = paragraph.children?.[0]?.children;
+    expect(children?.[0]?.data?.hProperties).toEqual({
+      "data-reference-kind": "task",
+      "data-reference-id": id,
+    });
+    expect(children?.[1]).toEqual({ type: "text", value: ", ready" });
+  });
+
+  test("keeps unmatched text nodes and their metadata intact", () => {
+    const child = {
+      type: "text",
+      value: "No reference here",
+      data: { hName: "span" },
+    };
+    const tree = { type: "paragraph", children: [child] };
+
+    remarkWorkspaceReferences()(tree);
+
+    expect(tree.children[0]).toBe(child);
+    expect(tree.children[0]?.data).toEqual({ hName: "span" });
+  });
+
   test.each(["agent", "channel", "thread"])(
     "renders a structured %s reference, not plain hashtags",
     (kind) => {

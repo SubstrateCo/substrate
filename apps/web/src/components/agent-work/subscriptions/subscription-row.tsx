@@ -1,7 +1,6 @@
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
 
 import { SubscriptionIcon, SubscriptionTargetName } from "./subscription-target";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
 import {
@@ -106,23 +105,6 @@ export function SubscriptionRow({
             onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
           />
         </ItemActions>
-      </li>
-    </Item>
-  );
-}
-
-export function SubscriptionRowLoading() {
-  return (
-    <Item asChild size="xs">
-      <li>
-        <ItemContent className="min-w-0">
-          <p className="text-sm font-medium">
-            <SkeletonText width="12rem" />
-          </p>
-          <p className="text-xs text-muted-foreground">
-            <SkeletonText width="16rem" />
-          </p>
-        </ItemContent>
       </li>
     </Item>
   );

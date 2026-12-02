@@ -2,7 +2,8 @@ import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
 import { useState } from "react";
 
-import { RoutineRow, RoutineRowLoading, type RoutineRowActions } from "./routine-row";
+import { WorkRowLoading } from "../work-row-loading";
+import { RoutineRow, type RoutineRowActions } from "./routine-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
@@ -93,8 +94,8 @@ export function RoutineListView({
         loading={
           <div role="status" aria-label="Loading routines">
             <SettingsList hidden>
-              <RoutineRowLoading />
-              <RoutineRowLoading />
+              <WorkRowLoading />
+              <WorkRowLoading />
             </SettingsList>
           </div>
         }

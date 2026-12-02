@@ -1,8 +1,7 @@
 import { agentTriggers } from "@substrate/contracts/agents";
 
 import { MemoryLoading } from "./agent-memory-view";
-import { RoutineRowLoading } from "@/components/agent-work/routines/routine-row";
-import { SubscriptionRowLoading } from "@/components/agent-work/subscriptions/subscription-row";
+import { WorkRowLoading } from "@/components/agent-work/work-row-loading";
 import { ConfigurationListLoading } from "@/components/agents/device/configuration-sections";
 import { TriggersGroup } from "@/components/agents/run-settings/agent-run-settings-view";
 import { SettingsList, SettingsRow } from "@/components/layout/settings-section";
@@ -70,15 +69,15 @@ function PageLoading({ page }: { page: AgentSettingsPage }) {
     case "routines":
       return (
         <SettingsList>
-          <RoutineRowLoading />
-          <RoutineRowLoading />
+          <WorkRowLoading />
+          <WorkRowLoading />
         </SettingsList>
       );
     case "subscriptions":
       return (
         <SettingsList>
-          <SubscriptionRowLoading />
-          <SubscriptionRowLoading />
+          <WorkRowLoading />
+          <WorkRowLoading />
         </SettingsList>
       );
     case "skills":

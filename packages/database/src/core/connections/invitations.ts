@@ -126,6 +126,13 @@ export async function acceptConnectionInvitation(
       userId: invite.inviterId,
       organizationId: invite.organizationId,
     });
+    const pending = and(
+      eq(connectionInvitations.id, id),
+      eq(connectionInvitations.status, "pending"),
+      invite.targetOrganizationId
+        ? eq(connectionInvitations.targetOrganizationId, scope.organizationId)
+        : isNull(connectionInvitations.targetOrganizationId),
+    );
     if (!admin) {
       const [requested] = await tx
         .update(connectionInvitations)
@@ -133,15 +140,7 @@ export async function acceptConnectionInvitation(
           targetOrganizationId: scope.organizationId,
           recipientUserId: person.id,
         })
-        .where(
-          and(
-            eq(connectionInvitations.id, id),
-            eq(connectionInvitations.status, "pending"),
-            invite.targetOrganizationId
-              ? eq(connectionInvitations.targetOrganizationId, scope.organizationId)
-              : isNull(connectionInvitations.targetOrganizationId),
-          ),
-        )
+        .where(pending)
         .returning();
       if (!requested) throw new ValidationError("This invitation changed. Try again.");
       await connectionInvitationHints(tx, requested);
@@ -158,15 +157,7 @@ export async function acceptConnectionInvitation(
         targetOrganizationId: scope.organizationId,
         recipientUserId: invite.recipientUserId ?? person.id,
       })
-      .where(
-        and(
-          eq(connectionInvitations.id, id),
-          eq(connectionInvitations.status, "pending"),
-          invite.targetOrganizationId
-            ? eq(connectionInvitations.targetOrganizationId, scope.organizationId)
-            : isNull(connectionInvitations.targetOrganizationId),
-        ),
-      )
+      .where(pending)
       .returning();
     if (!accepted) throw new ValidationError("This invitation changed. Try again.");
     const [connected] = await tx

@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { describeSchedule } from "./schedule";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
 import {
@@ -160,22 +159,6 @@ function RoutineRowLayout({
           </RowActions>
           {control}
         </ItemActions>
-      </li>
-    </Item>
-  );
-}
-export function RoutineRowLoading() {
-  return (
-    <Item asChild size="xs">
-      <li>
-        <ItemContent className="min-w-0">
-          <p className="text-sm font-medium">
-            <SkeletonText width="12rem" />
-          </p>
-          <p className="text-xs text-muted-foreground">
-            <SkeletonText width="16rem" />
-          </p>
-        </ItemContent>
       </li>
     </Item>
   );

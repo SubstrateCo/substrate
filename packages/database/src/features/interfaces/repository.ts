@@ -10,13 +10,11 @@ import {
 import { formatInterfaceIssues, interfaceIssues } from "@substrate/contracts/interfaces/validate";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
 import { actorDisplayName } from "../../core/actors/display-name";
+import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
-import { user } from "../../core/authentication/schema";
 import { headerAlias, headerOn } from "../../core/entities/header";
-import { entities } from "../../core/entities/schema";
 import { changePermission } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -25,7 +23,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
 import { interfaceVersions, interfaces } from "./schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 /** Refuses a definition that would not render, with every problem at once. */
 function requireValidInterface(definition: InterfaceDefinition) {
@@ -108,32 +106,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
   /** People an owner can share the interface with. Agents use their owner's access. */
   async function people(interfaceId: string) {
     await ctx.requireAccess(interfaceId, "view", { type: "interface" });
-    return db
-      .select({
-        entityId: actors.entityId,
-        name: actorDisplayName(),
-        email: user.email,
-        image: user.image,
-      })
-      .from(actors)
-      .innerJoin(user, eq(user.id, actors.userId))
-      .innerJoin(
-        entities,
-        and(
-          eq(entities.organizationId, actors.organizationId),
-          eq(entities.entityId, actors.entityId),
-        ),
-      )
-      .where(
-        and(
-          eq(actors.organizationId, scope.organizationId),
-          eq(actors.type, "human"),
-          activeActorCondition(),
-          visibleActorCondition(scope),
-          isNull(entities.deletedAt),
-        ),
-      )
-      .orderBy(actorDisplayName(), actors.entityId);
+    return workspacePeople(db, scope).orderBy(actorDisplayName(), actors.entityId);
   }
 
   /** Whether the version exists, for calls made by a viewer that still runs an older version. */
