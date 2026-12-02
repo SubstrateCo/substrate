@@ -86,7 +86,7 @@ test("work console exposes queued inputs, blockers, responses and results withou
   await expect(details.getByRole("link", { name: "Published reply" })).toBeVisible();
   await expect(user.page.getByRole("complementary", { name: /Transcript/ })).toHaveCount(0);
   await captureScreenshot(user.page, "work-running-details");
-  await details.getByRole("button", { name: "Back to work" }).click();
+  await details.getByRole("button", { name: "Close work details" }).click();
 
   await work.getByRole("list", { name: "Needs you work" }).getByRole("button").click();
   await expect(
@@ -97,7 +97,6 @@ test("work console exposes queued inputs, blockers, responses and results withou
   await details.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(work.getByRole("list", { name: "Needs you work" })).toHaveCount(0);
 
-  await work.getByRole("radio", { name: "History", exact: true }).click();
   await work
     .getByRole("list", { name: "Work history" })
     .getByRole("button", { name: /Prepare the launch checklist/ })
@@ -109,9 +108,9 @@ test("work console exposes queued inputs, blockers, responses and results withou
   await expect(
     details.getByRole("heading", { name: "Prepare the launch checklist" }),
   ).toBeVisible();
-  await expect(work.getByRole("list", { name: "Work history" })).not.toBeVisible();
+  await expect(user.page.getByRole("dialog", { name: "Work details", exact: true })).toBeVisible();
   await captureScreenshot(user.page, "work-narrow-details");
-  await details.getByRole("button", { name: "Back to work" }).click();
+  await details.getByRole("button", { name: "Close work details" }).click();
   await expect(work.getByRole("list", { name: "Work history" })).toBeVisible();
   expect(
     await user.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -145,7 +144,10 @@ test("a selected queued batch follows its work when the desktop claims it", asyn
   const user = await client(owner);
   await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
   const work = user.page.getByRole("region", { name: "Agent work", exact: true });
-  await work.getByRole("list", { name: "Waiting work" }).getByRole("button").click();
+  await work
+    .getByRole("list", { name: "Waiting work" })
+    .getByRole("button", { name: "Review the renewal risks", exact: true })
+    .click();
   const details = work.getByRole("region", { name: "Work details", exact: true });
   await expect(
     details.getByText("Waiting for the desktop to pick this up", { exact: true }),
@@ -173,7 +175,7 @@ test("the owner removes a queued batch from the agent work details", async ({ ac
   await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
   const work = user.page.getByRole("region", { name: "Agent work", exact: true });
   const waiting = work.getByRole("list", { name: "Waiting work" });
-  await waiting.getByRole("button").click();
+  await waiting.getByRole("button", { name: "Review the renewal risks", exact: true }).click();
   const details = work.getByRole("region", { name: "Work details", exact: true });
   await details.getByRole("button", { name: "Remove from queue" }).click();
   const dialog = user.page.getByRole("dialog", { name: "Remove this work from the queue?" });
@@ -183,12 +185,51 @@ test("the owner removes a queued batch from the agent work details", async ({ ac
   await details.getByRole("button", { name: "Remove from queue" }).click();
   await dialog.getByRole("button", { name: "Remove from queue" }).click();
   await expect(waiting).toHaveCount(0);
-  await expect(work.getByText("Nothing waiting on this agent")).toBeVisible();
+  await expect(work.getByText("Ready for the first task")).toBeVisible();
   await user.page.reload();
-  await expect(work.getByText("Nothing waiting on this agent")).toBeVisible();
+  await expect(work.getByText("Ready for the first task")).toBeVisible();
   await visit(user, dm.id);
   await expect(user.page.getByText("Review the renewal risks", { exact: true })).toBeVisible();
   await expect(
     user.page.getByText("Include the latest customer notes", { exact: true }),
   ).toBeVisible();
+});
+
+test("the owner stops running work and removes queued work directly from the list", async ({
+  account,
+  client,
+}) => {
+  const agent = await createAgent(account, "Atlas");
+  const dm = await post<{ id: string }>(account, "messaging/conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  const source = await post<{ id: string }>(account, "messaging/messages", {
+    conversationId: dm.id,
+    body: "Review the launch plan",
+  });
+  await claimTurn(account, agent, { ...source, conversationId: dm.id, threadId: null });
+  await post(account, "messaging/messages", {
+    conversationId: dm.id,
+    body: "Prepare the support checklist",
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
+  const waiting = user.page.getByRole("list", { name: "Waiting work", exact: true });
+  await waiting.getByRole("button", { name: "Remove from queue", exact: true }).click();
+  const confirm = user.page.getByRole("dialog", { name: "Remove this work from the queue?" });
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(waiting.getByText("Prepare the support checklist", { exact: true })).toBeVisible();
+  await waiting.getByRole("button", { name: "Remove from queue", exact: true }).click();
+  await confirm.getByRole("button", { name: "Remove from queue", exact: true }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(user.page.getByRole("dialog", { name: "Work details", exact: true })).toHaveCount(0);
+  const running = user.page.getByRole("list", { name: "Running work", exact: true });
+  await running.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(running.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  await expect(running.getByText("Stopping", { exact: true })).toBeVisible();
+  await expect(user.page.getByRole("dialog", { name: "Work details", exact: true })).toHaveCount(0);
+  await user.page.reload();
+  await expect(waiting).toHaveCount(0);
+  await expect(running.getByText("Stopping", { exact: true })).toBeVisible();
 });

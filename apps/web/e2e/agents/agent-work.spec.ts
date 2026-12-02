@@ -323,8 +323,9 @@ test("the owner approves one typed deletion batch; both tasks are deleted only a
   await visit(approver, undefined, "/agents");
   await approver.page
     .getByRole("list", { name: "Approvals", exact: true })
-    .getByRole("button")
+    .getByRole("listitem")
     .filter({ has: approver.page.getByRole("img", { name: agent.name, exact: true }) })
+    .getByRole("button")
     .click();
   const proposal = approver.page.getByRole("region", { name: `${agent.name} proposes` });
   await expect(proposal.getByText("Delete 2 tasks", { exact: true })).toBeVisible();
@@ -377,7 +378,6 @@ test("the owner approves an agent's routine and reviews its work from a browser"
   await expect(user.page.getByText(`${name} approved.`)).toBeVisible();
 
   await user.page.getByRole("radio", { name: "Work", exact: true }).click();
-  await user.page.getByRole("radio", { name: "History", exact: true }).click();
   const work = user.page.getByRole("list", { name: "Work history", exact: true });
   await expect(work.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
 });

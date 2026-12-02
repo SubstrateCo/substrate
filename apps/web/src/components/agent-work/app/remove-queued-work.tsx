@@ -13,7 +13,7 @@ export function RemoveQueuedWork({
   onRemoved,
 }: {
   items: readonly AgentWorkItemView[];
-  onRemoved: () => void;
+  onRemoved?: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const remove = useAttentionAction(userId, organizationId);
@@ -45,7 +45,12 @@ export function RemoveQueuedWork({
           onConfirm={() =>
             remove.mutate(
               { kind: "discard", ids: items.map((item) => item.id) },
-              { onSuccess: onRemoved },
+              {
+                onSuccess: () => {
+                  setConfirming(false);
+                  onRemoved?.();
+                },
+              },
             )
           }
         />

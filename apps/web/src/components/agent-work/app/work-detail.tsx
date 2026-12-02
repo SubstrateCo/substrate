@@ -11,11 +11,13 @@ import { Link } from "@tanstack/react-router";
 import { InboxReceipt } from "../inbox-receipt";
 import { NeedsAttention } from "../needs-attention";
 import { RequestCard } from "../requests/request-card";
-import { useStopTurn } from "../use-stop-turn";
 import { WorkStatusTag } from "../work-status-tag";
 import { RemoveQueuedWork } from "./remove-queued-work";
 import { ScheduledWake } from "./scheduled-wake";
+import { StopWorkButton } from "./stop-work-button";
 import { WorkSources } from "./work-sources";
+import { IconAction } from "@/components/feedback/icon-action";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { RecordSection } from "@/components/layout/record-section";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Timestamp } from "@/components/time/timestamp";
@@ -27,7 +29,7 @@ import { isOpenRequest } from "@/lib/agent-work/requests";
 import { turnLabel, turnTone } from "@/lib/agent-work/status";
 import { queueReasons, queueStatus, type WorkEntry } from "@/lib/agent-work/work-console";
 import { agentLink } from "@/lib/navigation/record-links";
-import { ArrowLeft, ArrowRight, ArrowUpRight, FileText, Square } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FileText } from "lucide-react";
 
 export function WorkDetail({
   entry,
@@ -54,14 +56,13 @@ export function WorkDetail({
   onSelectTurn: (id: string) => void;
   onTranscript: (id: string) => void;
 }) {
-  const { userId, organizationId } = useWorkspaceScope();
+  const { organizationId } = useWorkspaceScope();
   const turn = entry.kind === "turn" ? entry.turn : undefined;
   const queue = entry.kind === "queue" ? entry.queue : undefined;
   const open = requests.filter((request) => request.turnId === turn?.id && isOpenRequest(request));
   const workStatus = turn
     ? { tone: turnTone(turn, open[0]), label: turnLabel(turn, now, open[0]) }
     : queueStatus(queue!);
-  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const sources =
     turn?.sourceMessages ??
     queue?.items.flatMap((item) => {
@@ -91,31 +92,50 @@ export function WorkDetail({
   let resultNote = "No published results yet";
   if (turn?.finishedAt) resultNote = "No published results";
   if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
+  const results = turn && (
+    <RecordSection title="Results" count={outputs.length || undefined}>
+      {outputs.length ? (
+        outputs.map((output) => {
+          const link = outputLink(organizationId, output);
+          const label = output.kind === "message" ? "Published reply" : outputLabel(output);
+          return link ? (
+            <Link
+              key={output.id}
+              {...link}
+              className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
+            >
+              {label}
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          ) : (
+            <p key={output.id} className="text-sm">
+              {label}
+            </p>
+          );
+        })
+      ) : (
+        <p className="text-sm text-muted-foreground">{resultNote}</p>
+      )}
+    </RecordSection>
+  );
   return (
     <section aria-label="Work details" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" />
-          Back to work
-        </Button>
-        <div className="flex items-center gap-2">
-          {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
-          {turn && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => onTranscript(turn.id)}>
-              <FileText aria-hidden="true" />
-              Transcript
-            </Button>
-          )}
-          {onStop && (
-            <Button type="button" variant="outline" size="sm" disabled={stopping} onClick={onStop}>
-              <Square aria-hidden="true" />
-              {stopping ? "Stopping…" : "Stop"}
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-6">
-        <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
+      <PageSheetHeader
+        title="Work details"
+        actions={
+          <>
+            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
+            {turn && (
+              <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
+                <FileText aria-hidden="true" />
+              </IconAction>
+            )}
+            {turn && <StopWorkButton turn={turn} />}
+          </>
+        }
+      />
+      <PageSheetBody>
+        <div className="grid min-w-0 content-start gap-6">
           <header className="grid gap-2">
             <Heading level={2} variant="record">
               {entry.subject}
@@ -135,11 +155,24 @@ export function WorkDetail({
               )}
             </div>
           </header>
-          {reasons.length > 0 && (
-            <RecordSection title="Why this work started">
-              <p className="text-sm">{reasons.join(" · ")}</p>
+          {turn?.status === "needs_attention" && (
+            <RecordSection title="Needs you">
+              <NeedsAttention turn={turn} agentName={name} />
             </RecordSection>
           )}
+          {open.length > 0 && (
+            <RecordSection title="Needs your response">
+              {open.map((request) => (
+                <RequestCard key={request.id} request={request} inline />
+              ))}
+            </RecordSection>
+          )}
+          {turn?.activity && (
+            <RecordSection title="Latest activity">
+              <p className="text-sm">{turn.activity}</p>
+            </RecordSection>
+          )}
+          {turn?.finishedAt || outputs.length > 0 ? results : null}
           {queue && (
             <RecordSection
               title={queue.waitReason === "uncertain" ? "Needs your decision" : "Why it’s waiting"}
@@ -204,16 +237,9 @@ export function WorkDetail({
                 ))}
             </RecordSection>
           )}
-          {turn?.status === "needs_attention" && (
-            <RecordSection title="Needs you">
-              <NeedsAttention turn={turn} agentName={name} />
-            </RecordSection>
-          )}
-          {open.length > 0 && (
-            <RecordSection title="Needs your response">
-              {open.map((request) => (
-                <RequestCard key={request.id} request={request} inline />
-              ))}
+          {reasons.length > 0 && (
+            <RecordSection title="Why this work started">
+              <p className="text-sm">{reasons.join(" · ")}</p>
             </RecordSection>
           )}
           <RecordSection title="From" count={links.length > 1 ? links.length : undefined}>
@@ -224,44 +250,13 @@ export function WorkDetail({
               previews={sourcePreviews}
             />
           </RecordSection>
-          {turn?.activity && (
-            <RecordSection title="Latest activity">
-              <p className="text-sm">{turn.activity}</p>
-            </RecordSection>
-          )}
-          {turn && (
-            <RecordSection title="Results" count={outputs.length || undefined}>
-              {outputs.length ? (
-                outputs.map((output) => {
-                  const link = outputLink(organizationId, output);
-                  const label = output.kind === "message" ? "Published reply" : outputLabel(output);
-                  return link ? (
-                    <Link
-                      key={output.id}
-                      {...link}
-                      className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
-                    >
-                      {label}
-                      <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                    </Link>
-                  ) : (
-                    <p key={output.id} className="text-sm">
-                      {label}
-                    </p>
-                  );
-                })
-              ) : (
-                <p className="text-sm text-muted-foreground">{resultNote}</p>
-              )}
-            </RecordSection>
-          )}
           {helper?.report && (
             <RecordSection title="Helper report">
               <MessageMarkdown body={helper.report} />
             </RecordSection>
           )}
         </div>
-      </div>
+      </PageSheetBody>
     </section>
   );
 }

@@ -99,6 +99,7 @@ export function AgentPage({
           onSelectTurn={onTranscript}
           onClearSelection={onClearWorkSelection}
           onTranscript={onOpenTranscript}
+          onMessage={() => onViewChange("messages")}
         />
       }
       settings={settings}

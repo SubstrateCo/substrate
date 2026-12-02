@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+
 import type { ReactNode } from "react";
 
 import { WorkStatusTag } from "../work-status-tag";
@@ -9,12 +11,15 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
-import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Pressable } from "@/components/ui/pressable";
 import type { WorkStatus } from "@/lib/agent-work/status";
+import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
-import { cn } from "cn";
-import type { LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronRight, type LucideIcon } from "lucide-react";
 
 export type WorkListRow = {
   id: string;
@@ -24,6 +29,9 @@ export type WorkListRow = {
   createdAt: string;
   selected: boolean;
   media?: ReactNode;
+  summary?: string;
+  result?: { label: string; link: RecordLink };
+  actions?: ReactNode;
 };
 
 export type WorkListGroup = {
@@ -31,6 +39,7 @@ export type WorkListGroup = {
   listLabel: string;
   icon: LucideIcon;
   rows: WorkListRow[];
+  footer?: ReactNode;
 };
 
 function WorkRow({
@@ -43,28 +52,101 @@ function WorkRow({
   onSelect: (id: string) => void;
 }) {
   return (
-    <Item asChild className="flex-nowrap items-start">
-      <button
-        type="button"
-        aria-current={row.selected ? "true" : undefined}
-        onClick={() => onSelect(row.id)}
-        className={cn("text-left", rowStateVariants({ selected: row.selected }))}
-      >
+    <Item asChild className="items-start">
+      <div className={`relative ${rowStateVariants({ selected: row.selected })}`}>
         <ItemMedia>
           {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <span className="font-medium wrap-anywhere">{row.subject}</span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <WorkStatusTag status={row.status} />
-            <Timestamp value={row.createdAt} className="shrink-0 text-xs text-muted-foreground" />
-          </span>
-          {row.context && (
-            <span className="truncate text-xs text-muted-foreground">{row.context}</span>
+          <Pressable
+            focus="stretched"
+            aria-current={row.selected ? "true" : undefined}
+            onClick={() => onSelect(row.id)}
+            className="text-left font-medium wrap-anywhere"
+          >
+            {row.subject}
+          </Pressable>
+          {row.summary && (
+            <span className="line-clamp-2 text-sm text-muted-foreground">{row.summary}</span>
           )}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {row.context && <span className="truncate">{row.context}</span>}
+            <Timestamp value={row.createdAt} className="shrink-0" />
+            {row.result && (
+              <Link
+                {...row.result.link}
+                className="relative z-10 flex items-center gap-1 text-primary hover:underline"
+              >
+                {row.result.label}
+                <ArrowUpRight aria-hidden className="size-3.5" />
+              </Link>
+            )}
+          </div>
         </ItemContent>
-      </button>
+        <ItemActions className="shrink-0 flex-col items-end max-sm:ml-6 max-sm:basis-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
+          <WorkStatusTag status={row.status} />
+          {row.actions && (
+            <div className="relative z-10 flex items-center gap-2">{row.actions}</div>
+          )}
+        </ItemActions>
+      </div>
     </Item>
+  );
+}
+
+function WorkListSection({
+  group,
+  collapsible,
+  onSelect,
+}: {
+  group: WorkListGroup;
+  collapsible: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const label = (
+    <>
+      {group.label}
+      <span className="font-normal tabular-nums">{group.rows.length}</span>
+    </>
+  );
+  const content = (
+    <>
+      <ul aria-label={group.listLabel} className="grid min-w-0 grid-cols-1 gap-1">
+        {group.rows.map((row) => (
+          <li key={row.id} className="grid min-w-0">
+            <WorkRow row={row} icon={group.icon} onSelect={onSelect} />
+          </li>
+        ))}
+      </ul>
+      {group.footer && <div className="mt-4">{group.footer}</div>}
+    </>
+  );
+  return (
+    <section aria-label={group.label} className="grid min-w-0 grid-cols-1 gap-2">
+      {collapsible ? (
+        <Collapsible defaultOpen className="group/work-section grid min-w-0 grid-cols-1">
+          <Heading level={2} variant="label">
+            <CollapsibleTrigger asChild>
+              <Button variant="disclosure" size="sm" className="w-full justify-start">
+                <ChevronRight
+                  aria-hidden
+                  className="group-data-[state=open]/work-section:rotate-90"
+                />
+                {label}
+              </Button>
+            </CollapsibleTrigger>
+          </Heading>
+          <CollapsibleContent className="mt-2">{content}</CollapsibleContent>
+        </Collapsible>
+      ) : (
+        <>
+          <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
+            {label}
+          </Heading>
+          {content}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -75,6 +157,7 @@ export function WorkList({
   onRetry,
   onSelect,
   empty,
+  collapsible = false,
 }: {
   groups: WorkListGroup[];
   loading: boolean;
@@ -82,6 +165,7 @@ export function WorkList({
   onRetry: () => void;
   onSelect: (id: string) => void;
   empty: ReactNode;
+  collapsible?: boolean;
 }) {
   return (
     <ListBody
@@ -105,23 +189,12 @@ export function WorkList({
           {groups
             .filter((group) => group.rows.length)
             .map((group) => (
-              <section
+              <WorkListSection
                 key={group.label}
-                aria-label={group.label}
-                className="grid min-w-0 grid-cols-1 gap-2"
-              >
-                <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
-                  {group.label}
-                  <span className="font-normal tabular-nums">{group.rows.length}</span>
-                </Heading>
-                <ul aria-label={group.listLabel} className="grid min-w-0 grid-cols-1 gap-1">
-                  {group.rows.map((row) => (
-                    <li key={row.id} className="grid min-w-0">
-                      <WorkRow row={row} icon={group.icon} onSelect={onSelect} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                group={group}
+                collapsible={collapsible}
+                onSelect={onSelect}
+              />
             ))}
         </div>
       )}

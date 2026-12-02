@@ -5,15 +5,18 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { AgentActivityView, type ConsoleRow } from "./agent-activity-view";
+import { RemoveQueuedWork } from "./remove-queued-work";
+import { StopWorkButton } from "./stop-work-button";
 import { WorkDetail } from "./work-detail";
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
-import { Button } from "@/components/ui/button";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
+import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests";
 import { sessionKindLabels, turnLabel, turnTone } from "@/lib/agent-work/status";
 import {
@@ -39,6 +42,7 @@ export function AgentActivity({
   onSelectQueue,
   onClearSelection,
   onTranscript,
+  onMessage,
 }: {
   agentId: string;
   name: string;
@@ -49,9 +53,9 @@ export function AgentActivity({
   onSelectQueue: (itemId: string) => void;
   onClearSelection: () => void;
   onTranscript: (turnId: string) => void;
+  onMessage: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const [mode, setMode] = useState<"current" | "history">("current");
   const [pageIndex, setPageIndex] = useState(0);
   const activity = useInfiniteQuery({
     ...agentActivityOptions(userId, organizationId, agentId),
@@ -82,7 +86,7 @@ export function AgentActivity({
   const history = (page?.turns ?? []).map((turn) =>
     turnEntry(turn, page?.subjects[turn.id], sessions.get(turn.sessionId), requests, true),
   );
-  const entries = mode === "current" ? [...current, ...waiting] : history;
+  const entries = [...current, ...waiting, ...history];
   const all = [
     ...current,
     ...waiting,
@@ -130,19 +134,48 @@ export function AgentActivity({
       entry.kind === "turn"
         ? requests.find((request) => request.turnId === entry.id && isOpenRequest(request))
         : undefined;
+    const output =
+      entry.kind === "turn"
+        ? entry.turn.outputs.find((output) => outputLink(organizationId, output))
+        : undefined;
+    const link = output && outputLink(organizationId, output);
+    let summary =
+      entry.kind === "turn"
+        ? (entry.turn.activity ?? undefined)
+        : queueReasons[entry.queue.waitReason];
+    const prompt = request?.payload;
+    if (prompt?.type === "questions")
+      summary = prompt.questions.map((question) => question.question).join(" · ");
+    else if (prompt?.type === "proposal") summary = prompt.summary;
+    else if (prompt) summary = prompt.title;
+    let actions: ReactNode;
+    if (entry.kind === "queue") actions = <RemoveQueuedWork items={entry.queue.items} />;
+    else if (liveTurnStatuses.includes(entry.turn.status))
+      actions = <StopWorkButton turn={entry.turn} />;
     return {
       id: entry.id,
       subject: entry.subject,
       group: entry.group,
       createdAt: entryTime(entry),
       selected: selected?.id === entry.id,
+      summary,
+      result: output && link ? { label: outputLabel(output), link } : undefined,
+      actions,
       context:
         entry.kind === "queue"
-          ? `${context} · ${queueReasons[entry.queue.waitReason]}${entry.queue.items.length > 1 ? ` · ${entry.queue.items.length} inputs` : ""}`
+          ? `${context}${entry.queue.items.length > 1 ? ` · ${entry.queue.items.length} inputs` : ""}`
           : context,
       status:
         entry.kind === "turn"
-          ? { tone: turnTone(entry.turn, request), label: turnLabel(entry.turn, now, request) }
+          ? {
+              tone: turnTone(entry.turn, request),
+              label:
+                entry.group === "History" &&
+                entry.turn.status === "completed" &&
+                entry.turn.outcome !== "silent"
+                  ? "Completed"
+                  : turnLabel(entry.turn, now, request),
+            }
           : queueStatus(entry.queue),
     };
   });
@@ -152,7 +185,7 @@ export function AgentActivity({
   const selectedSession =
     selected &&
     sessions.get(selected.kind === "turn" ? selected.turn.sessionId : selected.queue.sessionId);
-  let desktopLabel = "Loading desktop status";
+  let desktopLabel: string | undefined;
   if (status) desktopLabel = "No desktop assigned";
   if (status?.device)
     desktopLabel = `${status.device.name} · ${status.device.online ? "online" : "offline"}`;
@@ -186,37 +219,34 @@ export function AgentActivity({
         />
       );
     detail = (
-      <div className="grid content-start gap-4 p-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          onClick={onClearSelection}
-        >
-          Back to work
-        </Button>
-        {body}
-      </div>
+      <>
+        <PageSheetHeader title="Work details" />
+        <PageSheetBody>{body}</PageSheetBody>
+      </>
     );
   }
   return (
     <AgentActivityView
       name={name}
       summary={
-        <>
-          <Laptop aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>{desktopLabel}</span>
-          <span>
-            · {activeCount} active · {waiting.length} waiting
-          </span>
-        </>
+        desktopLabel || activeCount > 0 || waiting.length > 0 ? (
+          <>
+            {desktopLabel && (
+              <span className="flex items-center gap-2">
+                <Laptop aria-hidden="true" className="size-3.5 shrink-0" />
+                {desktopLabel}
+              </span>
+            )}
+            {(activeCount > 0 || waiting.length > 0) && (
+              <span>
+                {activeCount} active · {waiting.length} waiting
+              </span>
+            )}
+          </>
+        ) : null
       }
-      mode={mode}
-      onModeChange={(next) => {
-        setMode(next);
-        onClearSelection();
-      }}
+      onCloseDetail={onClearSelection}
+      onMessage={onMessage}
       rows={rows}
       loading={activity.isPending}
       error={activity.error ?? needsYou.error}
@@ -227,7 +257,7 @@ export function AgentActivity({
       onSelect={onSelect}
       detail={detail}
       pagination={
-        mode === "history" && (pageIndex > 0 || !!page?.nextCursor)
+        pageIndex > 0 || !!page?.nextCursor
           ? {
               name: "Work history",
               pageIndex,
