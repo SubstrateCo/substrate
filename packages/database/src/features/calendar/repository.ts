@@ -76,6 +76,10 @@ import { z } from "zod";
 
 const counterparts = alias(calendarEvents, "counterpart_events");
 const counterpartCalendars = alias(calendars, "counterpart_calendars");
+const eventCalendarOn = and(
+  eq(calendars.organizationId, calendarEvents.organizationId),
+  eq(calendars.entityId, calendarEvents.calendarEntityId),
+);
 
 type CalendarChange = Partial<typeof calendars.$inferInsert> & { name?: string };
 
@@ -220,13 +224,7 @@ export function calendarRepository(context: RepositoryContext) {
       })
       .from(calendarEvents)
       .innerJoin(eventHeader, eventHeaderOn)
-      .innerJoin(
-        calendars,
-        and(
-          eq(calendars.organizationId, calendarEvents.organizationId),
-          eq(calendars.entityId, calendarEvents.calendarEntityId),
-        ),
-      )
+      .innerJoin(calendars, eventCalendarOn)
       .innerJoin(calendarHeader, calendarHeaderOn)
       .where(
         and(
@@ -535,13 +533,7 @@ export function calendarRepository(context: RepositoryContext) {
         })
         .from(calendarEvents)
         .innerJoin(eventHeader, eventHeaderOn)
-        .innerJoin(
-          calendars,
-          and(
-            eq(calendars.organizationId, calendarEvents.organizationId),
-            eq(calendars.entityId, calendarEvents.calendarEntityId),
-          ),
-        )
+        .innerJoin(calendars, eventCalendarOn)
         .innerJoin(calendarHeader, calendarHeaderOn)
         .where(and(eq(calendarEvents.organizationId, org), eq(calendarEvents.entityId, entityId)));
       if (!row) throw new AccessDeniedError();
@@ -725,11 +717,10 @@ export function calendarRepository(context: RepositoryContext) {
           ),
         )
         .orderBy(asc(calendarEvents.startsAt), asc(calendarEvents.entityId));
-      const wanted = new Set(ids);
       const result: Record<string, InteractionSourceEvent> = {};
       for (const row of rows) {
         const { interactionId } = row;
-        if (!wanted.has(interactionId) || result[interactionId]) continue;
+        if (result[interactionId]) continue;
         result[interactionId] = {
           entityId: row.entityId,
           title: row.title,

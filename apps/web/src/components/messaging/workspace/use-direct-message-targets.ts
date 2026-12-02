@@ -8,8 +8,6 @@ export function useDirectMessageTargets(organizationId: string, userId: string) 
   const workspacePeople = useQuery(workspacePeopleQueryOptions(organizationId));
   const people = (workspacePeople.data ?? []).filter((person) => person.id !== userId);
   const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const agents = (catalog.data?.agents ?? [])
-    .filter((agent) => agent.enabled)
-    .map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }));
+  const agents = (catalog.data?.agents ?? []).filter((agent) => agent.enabled);
   return { people, agents };
 }

@@ -151,29 +151,19 @@ describe("agent-work mutation invalidation", () => {
     }
   });
 
-  test("an answer or command refreshes only this owner's server work in this workspace", () => {
-    expect(matched(cached, agentWorkInvalidations("user", "org", { kind: "agent-work" }))).toEqual(
-      cached.slice(0, 3),
-    );
-  });
-
-  test("server work refreshes leave local transcripts and homed agents alone", () => {
+  test("an answer or command refreshes only this owner's server work, not local data or other workspaces", () => {
     const local = [
       queryKeys.agentWorkTurnEvents("user", "org", "t1"),
       queryKeys.agentWorkTurnRuns("user", "org", "t1"),
       queryKeys.agentWorkHomed("user", "org"),
       queryKeys.agentWorkMemory("user", "org", "agent"),
     ];
-    const server = [
-      queryKeys.agentWorkStatus("user", "org"),
-      queryKeys.agentWorkTurn("user", "org", "t1"),
-      queryKeys.agentWorkConversation("user", "org", "c1"),
-    ];
+    const status = queryKeys.agentWorkStatus("user", "org");
     const keys = agentWorkInvalidations("user", "org", { kind: "agent-work" });
-    expect(matched([...local, ...server], keys)).toEqual(server);
+    expect(matched([...cached, status, ...local], keys)).toEqual([...cached.slice(0, 3), status]);
   });
 
-  test("an approval refreshes the reactions, notifications, and searches its record shows in", () => {
+  test("an approval refreshes its domain, reactions, notifications and searches without crossing owner or workspace boundaries", () => {
     const shown = [
       queryKeys.messageReactions("org", target, "m1"),
       queryKeys.notifications("org"),
@@ -189,28 +179,19 @@ describe("agent-work mutation invalidation", () => {
       action: { tool: "create_task", input: { projectId: target, title: "Follow up" } },
     });
     const unknown = agentWorkInvalidations("user", "org", { kind: "approved", action: null });
-    expect(matched(shown, reply)).toEqual([shown[0]!, shown[2]!, shown[3]!]);
-    expect(matched(shown, task)).toEqual(shown.slice(1));
-    expect(matched(shown, unknown)).toEqual(shown);
-  });
-
-  test("an approved reply also refreshes the target conversation's messages", () => {
-    const keys = agentWorkInvalidations("user", "org", {
-      kind: "approved",
-      action: { tool: "reply", input: { body: "Hi", to: { conversationId: target } } },
-    });
-    expect(matched(cached, keys)).toEqual([...cached.slice(0, 4), queryKeys.conversations("org")]);
-  });
-
-  test("an approved task proposal also refreshes tasks, not messages", () => {
-    const keys = agentWorkInvalidations("user", "org", {
-      kind: "approved",
-      action: { tool: "create_task", input: { projectId: target, title: "Follow up" } },
-    });
-    expect(matched(cached, keys)).toEqual([
+    expect(matched([...cached, ...shown], reply)).toEqual([
+      ...cached.slice(0, 4),
+      queryKeys.conversations("org"),
+      shown[0]!,
+      shown[2]!,
+      shown[3]!,
+    ]);
+    expect(matched([...cached, ...shown], task)).toEqual([
       ...cached.slice(0, 3),
       queryKeys.project("org", "project"),
+      ...shown.slice(1),
     ]);
+    expect(matched(shown, unknown)).toEqual(shown);
   });
 
   test("an approved CRM call refreshes CRM records and contacts, not messages", () => {
@@ -227,6 +208,13 @@ describe("agent-work mutation invalidation", () => {
 });
 
 describe("bridge change hints", () => {
+  const server = [
+    queryKeys.agentWorkStatus("user", "org"),
+    queryKeys.agentWorkTurn("user", "org", "t1"),
+    queryKeys.agentWorkConversation("user", "org", "c1"),
+    queryKeys.agentWorkActivity("user", "org", "a1"),
+  ];
+
   test("a turn hint refreshes that turn and agent's local data, not other turns or agents", () => {
     const local = [
       queryKeys.agentWorkTurnEvents("user", "org", "t1"),
@@ -236,20 +224,10 @@ describe("bridge change hints", () => {
       queryKeys.agentWorkMemory("user", "org", "a2"),
       queryKeys.agentWorkTurnEvents("user", "org", "t2"),
       queryKeys.agentWorkTurnEvents("user", "other-org", "t1"),
+      ...server,
     ];
     const change = { userAgentId: "a1", turnId: "t1" };
     expect(matched(local, bridgeChangeTargets("user", "org", change))).toEqual(local.slice(0, 4));
-  });
-
-  test("a bridge hint never refreshes server work", () => {
-    const server = [
-      queryKeys.agentWorkStatus("user", "org"),
-      queryKeys.agentWorkTurn("user", "org", "t1"),
-      queryKeys.agentWorkConversation("user", "org", "c1"),
-      queryKeys.agentWorkActivity("user", "org", "a1"),
-    ];
-    for (const change of [{}, { userAgentId: "a1", turnId: "t1" }])
-      expect(matched(server, bridgeChangeTargets("user", "org", change))).toEqual([]);
   });
 
   test("a hint without IDs refreshes every local read of this workspace", () => {
@@ -257,6 +235,7 @@ describe("bridge change hints", () => {
       queryKeys.agentWorkTurnEvents("user", "org", "t1"),
       queryKeys.agentWorkHomed("user", "org"),
       queryKeys.agentWorkHomed("user", "other-org"),
+      ...server,
     ];
     expect(matched(local, bridgeChangeTargets("user", "org", {}))).toEqual(local.slice(0, 2));
   });

@@ -267,12 +267,10 @@ export function memoryRepository(run: RunTransaction) {
       }),
     purgeExpired: (now: number) =>
       run(async (tx) => {
-        const expired = await tx
-          .select()
-          .from(memories)
-          .where(and(isNull(memories.removedAt), lt(memories.expiresAt, now + 1)))
-          .all();
-        for (const row of expired) await remove(tx, row, row.expiresAt!);
+        await tx
+          .update(memories)
+          .set({ text: "", removedAt: memories.expiresAt, updatedAt: memories.expiresAt })
+          .where(and(isNull(memories.removedAt), lt(memories.expiresAt, now + 1)));
         await tx
           .delete(memories)
           .where(lt(memories.removedAt, now - memoryLimits.tombstoneRetentionMs));

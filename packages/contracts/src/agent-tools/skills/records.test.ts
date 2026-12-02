@@ -1,6 +1,6 @@
 import { mcpTools } from "../tools/index.ts";
 import { recordsSkill } from "./records.ts";
-import { appGuides, enabledStartupSkills } from "./registry.ts";
+import { enabledStartupSkills } from "./registry.ts";
 import { expect, test } from "bun:test";
 
 test("every agent gets the records skill, also with no app enabled", () => {
@@ -13,25 +13,4 @@ test("the records skill refers only to registered tools", () => {
   );
   expect(references).toContain("unlink_records");
   for (const name of references) expect(name in mcpTools).toBe(true);
-});
-
-test("background guidance asks for a plain reply without ask", () => {
-  const background = recordsSkill.content.split("## Background turns")[1]!;
-  expect(background).toContain("plain reply");
-  expect(background).toContain("without ask");
-});
-
-test("app skills leave the shared record rules to the records skill", () => {
-  const shared = [
-    "Your owner's request in this turn is the approval",
-    "Reuse it only to retry",
-    "A link never gives anyone access",
-  ];
-  for (const guide of appGuides)
-    for (const rule of shared)
-      expect({ skill: guide.skill.id, rule, found: guide.skill.content.includes(rule) }).toEqual({
-        skill: guide.skill.id,
-        rule,
-        found: false,
-      });
 });

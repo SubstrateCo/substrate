@@ -7,7 +7,7 @@ import { claimTurns } from "./features/agent-work/host/claim";
 import { proposeToolCall } from "./features/mcp/proposals";
 import { requireLiveTurn } from "./features/mcp/turn";
 import { createRepositories } from "./repositories";
-import { notifications, messagingInvitations, member } from "./schema";
+import { notifications, messagingInvitations, member, user } from "./schema";
 import { agentWorkFixture, hostWork, ownerAgentWork } from "./testing/agent-work";
 import { setupDatabase } from "./testing/database";
 import { recordQueries } from "./testing/queries";
@@ -255,6 +255,20 @@ test("owner agent writes return committed effects without a workspace", async ()
   const deleted = await owner.agents.deleteAgent(saved.result.id);
   expect(deleted.hints).toEqual(saved.hints);
   expect((await owner.agents.list()).agents).toEqual([]);
+});
+
+test("owner writes recheck the account after the repositories were created", async () => {
+  const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+  const id = crypto.randomUUID();
+  await f.db.update(user).set({ emailVerified: false }).where(eq(user.id, "alice"));
+  const writes = [
+    () => owner.notifications.update({ sound: false }),
+    () => owner.push.remove("https://push.example.com/subscription"),
+    () => owner.devices.register({ installationId: id, name: "Desktop", platform: "win32" }),
+    () => owner.agents.deleteAgent(id),
+    () => owner.sharing.decline(id),
+  ];
+  for (const write of writes) expect(await rejection(write())).toBeInstanceOf(AccessDeniedError);
 });
 
 test("MCP proposals and approved actions expose owner and confirmed notification effects", async () => {

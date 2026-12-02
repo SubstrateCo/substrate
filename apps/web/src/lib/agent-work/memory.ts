@@ -13,50 +13,40 @@ export function groupMemories(
   subscriptions: readonly SubscriptionView[],
   routines: readonly { id: string; name: string }[],
 ) {
-  const groups = new Map<
-    string,
-    {
-      key: string;
-      kind: MemoryScope["kind"];
-      title: string;
-      entries: MemoryEntry[];
-    }
-  >();
-  for (const entry of entries) {
-    const scope = entry.scope;
-    const key = memoryScopeKey(scope);
-    let title: string;
-    switch (scope.kind) {
-      case "profile":
-        title = "Profile";
-        break;
-      case "notes":
-        title = "Notes";
-        break;
-      case "subscription": {
-        const subscription = subscriptions.find((item) => item.id === scope.id);
-        title = subscription
-          ? `Subscription: ${subscriptionTargetText(subscriptionTarget(subscription))}`
-          : "Subscription";
-        break;
+  const groups = [...Map.groupBy(entries, (entry) => memoryScopeKey(entry.scope))].map(
+    ([key, entries]) => {
+      const scope = entries[0]!.scope;
+      let title: string;
+      switch (scope.kind) {
+        case "profile":
+          title = "Profile";
+          break;
+        case "notes":
+          title = "Notes";
+          break;
+        case "subscription": {
+          const subscription = subscriptions.find((item) => item.id === scope.id);
+          title = subscription
+            ? `Subscription: ${subscriptionTargetText(subscriptionTarget(subscription))}`
+            : "Subscription";
+          break;
+        }
+        case "routine": {
+          const name = routines.find((item) => item.id === scope.id)?.name;
+          title = name ? `Routine: ${name}` : "Routine";
+          break;
+        }
       }
-      case "routine": {
-        const name = routines.find((item) => item.id === scope.id)?.name;
-        title = name ? `Routine: ${name}` : "Routine";
-        break;
-      }
-    }
-    const group = groups.get(key) ?? { key, kind: scope.kind, title, entries: [] };
-    group.entries.push(entry);
-    groups.set(key, group);
-  }
+      return { key, kind: scope.kind, title, entries };
+    },
+  );
   const order: Record<MemoryScope["kind"], number> = {
     profile: 0,
     notes: 1,
     subscription: 2,
     routine: 3,
   };
-  return [...groups.values()].sort((a, b) => order[a.kind] - order[b.kind]);
+  return groups.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
 export function memoryTextLimit(scope: MemoryScope) {

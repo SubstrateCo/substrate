@@ -19,7 +19,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { messagingParticipants } from "../messaging/schema";
 import { notificationPreferences, notificationWorkspacePreferences } from "./preferences.schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { z } from "zod";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -132,32 +132,6 @@ async function readWorkspacePreferences(
   return { organizationId: identity.organizationId, ...toWorkspace(row) };
 }
 
-async function readConversationPreferences(
-  db: DatabaseExecutor,
-  actorEntityId: string,
-  conversationIds: string[],
-) {
-  const preferences = new Map<string, ConversationNotificationPreferences>();
-  if (!conversationIds.length) return preferences;
-  const rows = await db
-    .select({
-      conversationId: messagingParticipants.conversationId,
-      level: messagingParticipants.notificationLevel,
-      mutedUntil: messagingParticipants.notificationsMutedUntil,
-    })
-    .from(messagingParticipants)
-    .where(
-      and(
-        eq(messagingParticipants.actorEntityId, actorEntityId),
-        inArray(messagingParticipants.conversationId, conversationIds),
-        isNull(messagingParticipants.leftAt),
-      ),
-    );
-  for (const row of rows)
-    preferences.set(row.conversationId, { level: row.level, mutedUntil: iso(row.mutedUntil) });
-  return preferences;
-}
-
 const changed = (db: DatabaseExecutor, userId: string) =>
   effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "notification-preferences" });
 
@@ -195,10 +169,20 @@ export function notificationPreferencesRepository(
 ) {
   const { db } = ctx;
   async function conversation(conversationId: string) {
-    const preferences = await readConversationPreferences(db, ctx.scope.actorEntityId, [
-      conversationId,
-    ]);
-    const found = preferences.get(conversationId);
+    const [row] = await db
+      .select({
+        level: messagingParticipants.notificationLevel,
+        mutedUntil: messagingParticipants.notificationsMutedUntil,
+      })
+      .from(messagingParticipants)
+      .where(
+        and(
+          eq(messagingParticipants.actorEntityId, ctx.scope.actorEntityId),
+          eq(messagingParticipants.conversationId, conversationId),
+          isNull(messagingParticipants.leftAt),
+        ),
+      );
+    const found = toConversation(row);
     if (!found) throw new AccessDeniedError();
     return found;
   }

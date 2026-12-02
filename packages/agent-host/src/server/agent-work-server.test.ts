@@ -1,8 +1,45 @@
 import { runtimeFixture } from "../runtime/test-support.ts";
-import { createServerCall } from "./agent-work-server.ts";
+import { AgentWorkServerError, createServerCall } from "./agent-work-server.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { z } from "zod";
+
+test.each([
+  { success: true, data: { ready: "yes" } },
+  { success: false, error: { message: "Missing code" } },
+  null,
+])("invalid API responses keep the host error code", async (response) => {
+  const call = createServerCall({
+    backend: "https://example.test",
+    fetchAPI: async () => Response.json(response),
+  });
+  await rejects(call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() })), {
+    name: "Error",
+    code: "INVALID_RESPONSE",
+    message: "/agent-work/host/reconcile",
+  });
+});
+
+test.each(["UNAUTHENTICATED", "FORBIDDEN", "WORKSPACE_CHANGED", "NOT_FOUND"])(
+  "server errors preserve %s and notify only on access denial",
+  async (code) => {
+    let denied = false;
+    const call = createServerCall({
+      backend: "https://example.test",
+      fetchAPI: async () =>
+        Response.json({ success: false, error: { code, message: "Request rejected" } }),
+      onDenied: () => {
+        denied = true;
+      },
+    });
+    await rejects(call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() })), {
+      constructor: AgentWorkServerError,
+      code,
+      message: "Request rejected",
+    });
+    expect(denied).toBe(code !== "NOT_FOUND");
+  },
+);
 
 test.each(["headers", "body"] as const)(
   "a stalled response %s times out as a retryable network failure",

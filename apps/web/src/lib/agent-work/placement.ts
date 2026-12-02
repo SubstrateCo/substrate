@@ -118,8 +118,7 @@ export function itemPlacements(
 }
 
 export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
-  const bySession = new Map<string, AgentWorkItemView[]>();
-  for (const item of items) if (waits(item)) add(bySession, item.sessionId, item);
+  const bySession = Map.groupBy(items.filter(waits), (item) => item.sessionId);
   return new Set([...bySession.values()].flatMap((list) => newest(list)?.id ?? []));
 }
 

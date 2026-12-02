@@ -2,12 +2,16 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
 
+import type { listTables } from "@/api/tables/requests";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { tableLink } from "@/lib/navigation/record-links";
 import { Plus, Table2 } from "lucide-react";
 
-export type TableListRow = { entityId: string; name: string; rowCount: number };
+export type TableListRow = Pick<
+  Awaited<ReturnType<typeof listTables>>[number],
+  "entityId" | "name" | "rowCount"
+>;
 
 const column = createAppColumnHelper<TableListRow>();
 

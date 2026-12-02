@@ -148,9 +148,9 @@ const turn = {
   installationId: homeInstallation,
 } satisfies TurnSpec;
 
-async function fixture() {
+async function agentIdentity(userId = "alice", name = "Research") {
   await f.db.update(user).set({ emailVerified: true });
-  const device = await registerDevice(f.db, "alice", {
+  const device = await registerDevice(f.db, userId, {
     installationId: turn.installationId,
     name: "Laptop",
     platform: "win32",
@@ -158,8 +158,8 @@ async function fixture() {
   const [agent] = await f.db
     .insert(userAgents)
     .values({
-      userId: "alice",
-      name: "Research",
+      userId,
+      name,
       instructions: "",
       avatarCode: "100000",
       harness: "opencode",
@@ -168,10 +168,15 @@ async function fixture() {
     .returning();
   const actor = await ensureUserAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
+    userId,
     userAgentId: agent!.id,
   });
-  const identity = { organizationId: f.orgA, userId: "alice", actorEntityId: actor.entityId };
+  const identity = { organizationId: f.orgA, userId, actorEntityId: actor.entityId };
+  return { actor, agentId: agent!.id, identity };
+}
+
+async function fixture() {
+  const { actor, agentId, identity } = await agentIdentity();
   const human = createMessagingService(f.db, { organizationId: f.orgA, userId: "alice" });
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const call = async <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
@@ -181,15 +186,8 @@ async function fixture() {
     ) as McpOutput<K>;
   const createTask = (input: WorkspaceApiRequest["input"]) =>
     call("create_task", { requestId: crypto.randomUUID(), projectId: project.entityId, ...input });
-  return { actor, agentId: agent!.id, identity, human, project, call, createTask };
+  return { actor, agentId, identity, human, project, call, createTask };
 }
-
-const bobDesktop = () =>
-  registerDevice(f.db, "bob", {
-    installationId: turn.installationId,
-    name: "Bob",
-    platform: "linux",
-  });
 
 async function setCreatedAt(id: string, createdAt: string) {
   await f.db
@@ -454,26 +452,11 @@ test("CRM MCP interaction responses redact private agent identity for coworkers"
     occurredAt: "2026-11-12T10:00:00Z",
     summary: "Customer call.",
   });
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "bob",
-      name: "Coworker agent",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-      homeDeviceId: (await bobDesktop()).id,
-    })
-    .returning();
-  const coworker = await ensureUserAgentActor(f.db, {
-    organizationId: f.orgA,
-    userId: "bob",
-    userAgentId: agent!.id,
-  });
+  const coworker = await agentIdentity("bob", "Coworker agent");
   const listed = (
     await executeAgentTool(
       f.db,
-      { organizationId: f.orgA, userId: "bob", actorEntityId: coworker.entityId },
+      coworker.identity,
       "list_interactions",
       { entityId: contact.record.entityId },
       turn,
@@ -510,26 +493,11 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
     .where(eq(entityActivity.entityId, account.record.entityId));
   expect(events).toMatchObject([{ action: "created", actorEntityId: actor.entityId }]);
   // Bob reads the company as a workspace member; companies take no grants.
-  const [coworkerAgent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "bob",
-      name: "Coworker agent",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-      homeDeviceId: (await bobDesktop()).id,
-    })
-    .returning();
-  const coworkerActor = await ensureUserAgentActor(f.db, {
-    organizationId: f.orgA,
-    userId: "bob",
-    userAgentId: coworkerAgent!.id,
-  });
+  const coworker = await agentIdentity("bob", "Coworker agent");
   const activity = (
     await executeAgentTool(
       f.db,
-      { organizationId: f.orgA, userId: "bob", actorEntityId: coworkerActor.entityId },
+      coworker.identity,
       "list_activity",
       { recordId: account.record.entityId },
       turn,

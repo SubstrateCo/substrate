@@ -1,7 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import type { TurnOutput } from "../runtime/context.ts";
 import { turnOutcome } from "./outcome.ts";
 import { toolOutputs } from "./tool-results.ts";
 import { expect, test } from "bun:test";
@@ -40,7 +39,6 @@ const call = (tool: ServerToolName): WorkspaceApiRequest => ({
     attempt: 1,
   },
 });
-const outcomeOf = (outputs: TurnOutput[]) => turnOutcome(outputs);
 
 test("a server reply with ask records the message in its place and the question", () => {
   const found = toolOutputs(call("reply"), {
@@ -60,7 +58,7 @@ test("a server reply with ask records the message in its place and the question"
       { kind: "request", id: ids.question, requestKind: "question" },
     ],
   });
-  expect(outcomeOf(found!.outputs)).toBe("asked");
+  expect(turnOutcome(found!.outputs)).toBe("asked");
 });
 
 test("a server call that waits for approval records the proposal request", () => {
@@ -72,7 +70,7 @@ test("a server call that waits for approval records the proposal request", () =>
     turnId: ids.turn,
     outputs: [{ kind: "request", id: ids.proposal, requestKind: "proposal" }],
   });
-  expect(outcomeOf(found!.outputs)).toBe("proposed");
+  expect(turnOutcome(found!.outputs)).toBe("proposed");
 });
 
 test("a created task is a record output and an updated task is none", () => {

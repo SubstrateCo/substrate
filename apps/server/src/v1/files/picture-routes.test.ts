@@ -47,7 +47,10 @@ test("picture content redirects only after authorization and is not cached", asy
   expect(denied.headers.get("location")).toBeNull();
 });
 
-test("a versioned picture is sent as bytes that only this session's browser may keep", async () => {
+test.each([
+  ["/avatar/alice?v=one", "private, max-age=86400, immutable"],
+  ["/avatar/alice/bytes?v=one", "private, no-store"],
+])("%s serves authorized bytes with %s caching and no redirect", async (path, cacheControl) => {
   let allowed = true;
   const app = createPictureRoutes(
     {
@@ -60,40 +63,16 @@ test("a versioned picture is sent as bytes that only this session's browser may 
     },
     createTestScopes(),
   );
-  const response = await app.request("/avatar/alice?v=one");
-  expect(response.status).toBe(200);
-  expect(await response.text()).toBe("webp-pixels");
-  expect(response.headers.get("content-type")).toBe("image/webp");
-  expect(response.headers.get("cache-control")).toBe("private, max-age=86400, immutable");
-  expect(response.headers.get("vary")).toBe("Cookie");
-  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-  allowed = false;
-  const denied = await app.request("/avatar/alice?v=one");
-  expect(denied.status).toBe(404);
-  expect(denied.headers.get("cache-control")).toBeNull();
-});
-
-test("native picture bytes preserve access and private headers without a storage redirect", async () => {
-  let allowed = true;
-  const app = createPictureRoutes(
-    {
-      upload: async () => failure("FORBIDDEN", "Access denied."),
-      content: async () => success({ url: "https://storage.test/private" }),
-      bytes: async (_scope, purpose, owner) =>
-        allowed && purpose === "avatar" && owner === "alice"
-          ? success({ bytes: new TextEncoder().encode("webp-pixels") })
-          : failure("NOT_FOUND", "Not found."),
-    },
-    createTestScopes(),
-  );
-  const response = await app.request("/avatar/alice/bytes?v=one");
+  const response = await app.request(path);
   expect(response.status).toBe(200);
   expect(await response.text()).toBe("webp-pixels");
   expect(response.headers.get("location")).toBeNull();
   expect(response.headers.get("content-type")).toBe("image/webp");
-  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("cache-control")).toBe(cacheControl);
   expect(response.headers.get("vary")).toBe("Cookie");
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   allowed = false;
-  expect((await app.request("/avatar/alice/bytes")).status).toBe(404);
+  const denied = await app.request(path);
+  expect(denied.status).toBe(404);
+  expect(denied.headers.get("cache-control")).toBeNull();
 });

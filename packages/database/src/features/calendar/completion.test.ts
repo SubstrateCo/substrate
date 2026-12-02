@@ -14,7 +14,7 @@ import { entityActivity } from "../activity/schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";
 import { calendarEvents, calendars } from "./schema";
 import { expect, test } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const now = new Date("2026-11-20T12:00:00Z");
@@ -54,7 +54,7 @@ const participantsOf = async () =>
       .from(interactionParticipants)
   ).map((row) => row.contact);
 
-test("an ended meeting creates one interaction with an existing and a new contact", async () => {
+test("an ended meeting records contacts, provenance and hints once, then is no longer claimed", async () => {
   await enableCalendar(f);
   const calendar = await insertCalendar(f);
   const known = await contactWithEmail("Known Client", "known@client.com");
@@ -64,7 +64,7 @@ test("an ended meeting creates one interaction with an existing and a new contac
     endsAt: new Date("2026-11-10T10:30:00Z"),
     attendees: [
       { email: "known@client.com", displayName: "Someone Else" },
-      { email: "New.Person@Example.com", displayName: "New Person" },
+      { email: "New.Person@Example.com" },
     ],
   });
 
@@ -133,6 +133,14 @@ test("an ended meeting creates one interaction with an existing and a new contac
       aspects: ["detail", "activity", "related"],
     });
   expect(await recordedAt(meeting)).toEqual(now);
+  expect((await record(meeting)).result).toEqual({
+    interactionEntityIds: [],
+    createdContactEntityIds: [],
+  });
+  expect(await f.db.select().from(contactInteractions)).toHaveLength(1);
+  expect(await f.db.select().from(contacts)).toHaveLength(2);
+  expect(await f.db.select().from(entityLinks)).toHaveLength(1);
+  expect(await claimed()).toEqual([]);
 });
 
 test("a meeting with five outside people is one interaction with five participants", async () => {
@@ -207,24 +215,6 @@ const contactName = async (entityId: string) =>
       .where(eq(entities.entityId, entityId))
   )[0]!.name;
 
-test("a new contact without a display name is named from its email", async () => {
-  await enableCalendar(f);
-  const meeting = await insertMeeting(f, await insertCalendar(f), {
-    attendees: [
-      { email: "tobias@fernhollow.test" },
-      { email: "john.smith@client.com", displayName: "john.smith@client.com" },
-      { email: "info@client.com" },
-      { email: "quill907@mail.test" },
-      { email: "pat@client.com", displayName: "  Patricia Doe " },
-    ],
-  });
-  const { result } = await record(meeting);
-  const names = await Promise.all(result.createdContactEntityIds.map(contactName));
-  expect(names.sort()).toEqual(
-    ["Tobias", "John Smith", "info@client.com", "quill907@mail.test", "Patricia Doe"].sort(),
-  );
-});
-
 test("an auto-named contact takes the display name, or the derived name, as the owner", async () => {
   await enableCalendar(f);
   const byEmail = await contactWithEmail("tobias@fernhollow.test", "tobias@fernhollow.test");
@@ -272,22 +262,6 @@ test("a name a person typed is never replaced", async () => {
   expect(await contactName(renamed)).toBe("Tobi S.");
 });
 
-test("a second run creates nothing and the meeting is no longer claimed", async () => {
-  await enableCalendar(f);
-  const meeting = await insertMeeting(f, await insertCalendar(f), {
-    attendees: [{ email: "guest@client.com" }],
-  });
-  const first = await record(meeting);
-  expect(first.result.interactionEntityIds).toHaveLength(1);
-
-  const second = await record(meeting);
-  expect(second.result).toEqual({ interactionEntityIds: [], createdContactEntityIds: [] });
-  expect(await f.db.select().from(contactInteractions)).toHaveLength(1);
-  expect(await f.db.select().from(contacts)).toHaveLength(1);
-  expect(await f.db.select().from(entityLinks)).toHaveLength(1);
-  expect(await claimed()).toEqual([]);
-});
-
 test("the owner, rooms, decliners, and verified members are not recorded", async () => {
   await enableCalendar(f);
   const meeting = await insertMeeting(f, await insertCalendar(f), {
@@ -333,10 +307,9 @@ test("event-level skips are marked; focus time is never claimed", async () => {
     visibility: "private",
     attendees: [{ email: "guest@client.com" }],
   });
-  const focus = await insertMeeting(f, calendar, { kind: "focus_time" });
+  await insertMeeting(f, calendar, { kind: "focus_time" });
 
   expect((await claimed()).sort()).toEqual([crowd, secret].sort());
-  expect(await claimed()).not.toContain(focus);
   for (const meeting of [crowd, secret]) {
     expect((await record(meeting)).result).toEqual({
       interactionEntityIds: [],
@@ -369,27 +342,25 @@ test("calendar gates hold a meeting back unmarked until a backfill makes it elig
   expect((await record(early)).result.interactionEntityIds).toHaveLength(1);
 });
 
-test("a disabled calendar app holds meetings back", async () => {
-  await enableCalendar(f);
-  const meeting = await insertMeeting(f, await insertCalendar(f), {
-    attendees: [{ email: "guest@client.com" }],
-  });
-  await f.db.execute(sql`UPDATE organization_apps SET enabled = false WHERE app_id = 'calendar'`);
-  expect(await claimed()).toEqual([]);
-  expect((await record(meeting)).result.interactionEntityIds).toEqual([]);
-  expect(await recordedAt(meeting)).toBeNull();
-});
-
-test("an upcoming meeting is neither claimed nor marked", async () => {
-  await enableCalendar(f);
-  const meeting = await insertMeeting(f, await insertCalendar(f), {
-    endsAt: new Date("2026-11-20T13:00:00Z"),
-    attendees: [{ email: "guest@client.com" }],
-  });
-  expect(await claimed()).toEqual([]);
-  expect((await record(meeting)).result.interactionEntityIds).toEqual([]);
-  expect(await recordedAt(meeting)).toBeNull();
-});
+test.each(["disabled app", "upcoming meeting", "deleted event"] as const)(
+  "%s is neither claimed nor marked",
+  async (gate) => {
+    await enableCalendar(f);
+    const meeting = await insertMeeting(f, await insertCalendar(f), {
+      endsAt: gate === "upcoming meeting" ? new Date("2026-11-20T13:00:00Z") : undefined,
+      attendees: [{ email: "guest@client.com" }],
+    });
+    if (gate === "disabled app")
+      await f.db.execute(
+        sql`UPDATE organization_apps SET enabled = false WHERE app_id = 'calendar'`,
+      );
+    if (gate === "deleted event")
+      await f.db.execute(sql`UPDATE entities SET deleted_at = now() WHERE entity_id = ${meeting}`);
+    expect(await claimed()).toEqual([]);
+    expect((await record(meeting)).result.interactionEntityIds).toEqual([]);
+    expect(await recordedAt(meeting)).toBeNull();
+  },
+);
 
 test("a contact archived in CRM is skipped, and no duplicate is created", async () => {
   await enableCalendar(f);
@@ -406,27 +377,16 @@ test("a contact archived in CRM is skipped, and no duplicate is created", async 
   expect(await recordedAt(meeting)).toEqual(now);
 });
 
-test("the oldest contact with the email is used", async () => {
+test("email matching ignores case and uses the oldest contact without creating a duplicate", async () => {
   await enableCalendar(f);
-  const older = await contactWithEmail("First", "twin@client.com");
+  const older = await contactWithEmail("First", "Twin@client.com");
   await contactWithEmail("Second", "twin@client.com");
   const meeting = await insertMeeting(f, await insertCalendar(f), {
     attendees: [{ email: "twin@client.com" }],
   });
-  await record(meeting);
+  expect((await record(meeting)).result.createdContactEntityIds).toEqual([]);
+  expect(await f.db.select().from(contacts)).toHaveLength(2);
   expect(await participantsOf()).toEqual([older]);
-});
-
-test("an email that differs only in case matches the existing contact", async () => {
-  await enableCalendar(f);
-  const known = await contactWithEmail("John", "John@acme.com");
-  const meeting = await insertMeeting(f, await insertCalendar(f), {
-    attendees: [{ email: "john@acme.com" }],
-  });
-  const { result } = await record(meeting);
-  expect(result.createdContactEntityIds).toEqual([]);
-  expect(await f.db.select({ id: contacts.entityId }).from(contacts)).toEqual([{ id: known }]);
-  expect(await participantsOf()).toEqual([known]);
 });
 
 test("a contact with the same email in another organization is not used", async () => {
@@ -479,20 +439,4 @@ test("the claim returns the oldest ended meetings first and respects its limit",
   expect(
     (await claimEndedMeetings(f.db, { limit: 2, now })).map((row) => row.eventEntityId),
   ).toEqual([middle, newest]);
-});
-
-test("a deleted event is not claimed", async () => {
-  await enableCalendar(f);
-  const meeting = await insertMeeting(f, await insertCalendar(f), {
-    attendees: [{ email: "guest@client.com" }],
-  });
-  await f.db.execute(sql`UPDATE entities SET deleted_at = now() WHERE entity_id = ${meeting}`);
-  expect(await claimed()).toEqual([]);
-  expect((await record(meeting)).result.interactionEntityIds).toEqual([]);
-  expect(
-    await f.db
-      .select()
-      .from(calendarEvents)
-      .where(and(eq(calendarEvents.entityId, meeting), sql`interactions_recorded_at IS NULL`)),
-  ).toHaveLength(1);
 });

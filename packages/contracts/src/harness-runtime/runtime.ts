@@ -1,6 +1,6 @@
 import type { HarnessConfiguration } from "./configuration.ts";
 import { harnessIdSchema } from "./ids.ts";
-import { harnessKinds, type HarnessKind } from "./kinds.ts";
+import { harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp-connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
@@ -11,11 +11,10 @@ import { z } from "zod";
 export const turnKinds = ["interactive", "unattended"] as const;
 export type TurnKind = (typeof turnKinds)[number];
 
-export interface HarnessLocalScope {
-  organizationId: string;
-  agentId: string;
-  harness: HarnessKind;
-}
+export type HarnessLocalScope = Pick<
+  HarnessNativeConfiguration,
+  "organizationId" | "agentId" | "harness"
+>;
 
 /** What a native harness proved it supports. Anything unproven is false. */
 export const adapterCapabilitiesSchema = z.object({
@@ -63,18 +62,10 @@ const harnessPlanSchema = z.object({
 });
 export type HarnessPlan = z.infer<typeof harnessPlanSchema>;
 
-export interface TurnInput {
-  /** Local inbox item IDs batched into this input. */
-  inputIds: string[];
-  text: string;
-}
+/** Local inbox item IDs batched with their text into one harness input. */
+export type TurnInput = Extract<HarnessCommand, { type: "turn" }>["input"];
 
-export interface TurnResult {
-  status: "completed" | "interrupted" | "failed";
-  error?: string;
-  consumedInputIds?: string[];
-  usage?: Usage;
-}
+export type TurnResult = Extract<HarnessEventBody, { type: "turn.completed" }>["result"];
 
 export interface InterruptReceipt {
   stillQueuedInputIds?: string[];

@@ -4,12 +4,13 @@ import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope-types";
 import { serviceResult } from "../../shared/service-result";
 import { exportCrm } from "./export";
-import { createCrmManagementService } from "./management";
 
 type List = Parameters<WorkspaceScope["repositories"]["crm"]["listDeals"]>[0];
 export function createCrmService(deps: { publish: CommittedPublisher }) {
   return {
-    ...createCrmManagementService(),
+    people: (scope: WorkspaceScope) => serviceResult(() => scope.repositories.crm.people()),
+    grants: (scope: WorkspaceScope, entityId: string) =>
+      serviceResult(() => scope.repositories.crm.grants(entityId)),
     export: exportCrm,
     timeline: (
       scope: WorkspaceScope,

@@ -4,24 +4,13 @@ import {
   validateCellValue,
   validateColumns,
   writtenCellValue,
+  type TableColumn,
 } from "./input.ts";
 import { expect, test } from "bun:test";
 
 const id = crypto.randomUUID();
-const column = (
-  type:
-    | "text"
-    | "number"
-    | "actor"
-    | "checkbox"
-    | "date"
-    | "datetime"
-    | "select"
-    | "multi_select"
-    | "url"
-    | "record",
-  extra = {},
-) => columnDefinition.parse({ id, name: "Field", type, ...extra });
+const column = (type: TableColumn["type"], extra = {}) =>
+  columnDefinition.parse({ id, name: "Field", type, ...extra });
 
 test("column formats require explicit currency and preserve percentage fractions", () => {
   expect(() => column("number", { format: "currency" })).toThrow();

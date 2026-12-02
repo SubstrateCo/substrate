@@ -20,24 +20,20 @@ export const messagePageOptions = (
     queryKey: queryKeys.messagePage(organizationId, conversationId, messageIds),
     queryFn: async ({ signal, client, queryKey }) => {
       const refetch = client.getQueryData(queryKey) !== undefined;
-      const rowsOf = (usable: boolean) =>
-        new Map(
-          client
-            .getQueriesData<MessagePageContext[]>({
-              queryKey: queryKeys.messagePages(organizationId, conversationId),
-              predicate: ({ state }) =>
-                usable ? !refetch && state.status === "success" && !state.isInvalidated : true,
-            })
-            .sort(
-              ([left], [right]) =>
-                (client.getQueryState(left)?.dataUpdatedAt ?? 0) -
-                (client.getQueryState(right)?.dataUpdatedAt ?? 0),
-            )
-            .flatMap(([, rows]) => rows ?? [])
-            .map((row) => [row.messageId, row]),
-        );
-      const cached = rowsOf(true);
-      const previous = rowsOf(false);
+      const pages = client
+        .getQueryCache()
+        .findAll({ queryKey: queryKeys.messagePages(organizationId, conversationId) })
+        .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+      const cached = new Map<string, MessagePageContext>();
+      const previous = new Map<string, MessagePageContext>();
+      for (const { state } of pages) {
+        // SAFETY: message page queries cache message context rows.
+        for (const row of (state.data as MessagePageContext[] | undefined) ?? []) {
+          previous.set(row.messageId, row);
+          if (!refetch && state.status === "success" && !state.isInvalidated)
+            cached.set(row.messageId, row);
+        }
+      }
       const missing = messageIds.filter((id) => !cached.has(id));
       const fetched = new Map(
         (missing.length > 0

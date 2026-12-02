@@ -90,14 +90,22 @@ describe("turn placement", () => {
     ).toEqual({ ask: ["turn"] });
   });
 
-  test("a channel reply still loading keeps its source fallback in the channel", () => {
+  test("a channel reply stays under its source until loaded, but never falls back inside a thread", () => {
     const work = turn({
       sourceMessages: [source("ask", "2026-11-08T10:00:00Z")],
       outputs: [output("reply", "2026-11-08T10:01:00Z")],
     });
-    expect(
-      ids(turnPlacements([work], conversationId, [], new Set(["ask"]), null).placements),
-    ).toEqual({ ask: ["turn"] });
+    for (const threadId of [undefined, null]) {
+      expect(
+        ids(turnPlacements([work], conversationId, [], new Set(["ask"]), threadId).placements),
+      ).toEqual({ ask: ["turn"] });
+      expect(
+        ids(
+          turnPlacements([work], conversationId, [], new Set(["ask", "reply"]), threadId)
+            .placements,
+        ),
+      ).toEqual({ reply: ["turn"] });
+    }
     expect(
       turnPlacements([work], conversationId, [], new Set(["ask"]), "ask").placements.size,
     ).toBe(0);
@@ -109,19 +117,6 @@ describe("turn placement", () => {
     expect(ids(turnPlacements([work], conversationId, [input]).placements)).toEqual({
       m1: ["turn"],
     });
-  });
-
-  test("work stays under its source until its reply is loaded", () => {
-    const work = turn({
-      sourceMessages: [source("ask", "2026-11-08T10:00:00Z")],
-      outputs: [output("reply", "2026-11-08T10:01:00Z")],
-    });
-    expect(ids(turnPlacements([work], conversationId, [], new Set(["ask"])).placements)).toEqual({
-      ask: ["turn"],
-    });
-    expect(
-      ids(turnPlacements([work], conversationId, [], new Set(["ask", "reply"])).placements),
-    ).toEqual({ reply: ["turn"] });
   });
 
   test("work shows under its latest reply in this conversation, not under its source", () => {

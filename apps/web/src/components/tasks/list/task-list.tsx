@@ -232,16 +232,11 @@ function TaskStatusGroupRows({
   const targetStatus = taskStatusValues.find(
     (status) => status === dnd.over?.id && status !== dragged?.status,
   );
-  const tasksByStatus = new Map<TaskStatus, Task[]>();
-  for (const task of tasks) {
-    const rows = tasksByStatus.get(task.status);
-    if (rows) rows.push(task);
-    else tasksByStatus.set(task.status, [task]);
-  }
+  const tasksByStatus = Object.groupBy(tasks, (task) => task.status);
   return (
     <div className="pb-6">
       {taskStatusValues.map((status) => {
-        const rows = tasksByStatus.get(status);
+        const rows = tasksByStatus[status];
         const open = !collapsed[status];
         // Empty groups fold open while a task is dragged, so the rows below glide down. The
         // drop targets are measured again once a fold ends, as it moves every group below.

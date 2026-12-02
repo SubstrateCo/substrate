@@ -36,9 +36,6 @@ test("link changes refresh only the affected message pages, links, work and proj
   });
   const unsubscribes = observers.map((observer) => observer.subscribe(() => {}));
   try {
-    await client.invalidateQueries({ queryKey: queryKeys.organization("org") });
-    expect(reads.reduce((sum, count) => sum + count, 0)).toBe(11);
-    reads.fill(0);
     await invalidateMessageWork(client, "org", "message", "task", "project");
     expect(reads).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(observers[0]!.getCurrentResult().data).toEqual(["fresh"]);

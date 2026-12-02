@@ -1,3 +1,4 @@
+import { permissionLevels } from "../access/levels.ts";
 import { organizationId } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
 import { fileRecordTypes } from "./records.ts";
@@ -52,10 +53,10 @@ export const libraryWorkspace = z.object({ organizationId });
 export const libraryQuery = libraryWorkspace.extend({
   parentFolderId: z.uuid().optional(),
   root: z.enum(["true"]).optional(),
-  query: z.string().trim().max(200).optional(),
-  kind: z.enum(["file", "folder"]).optional(),
-  view: z.enum(["mine", "shared", "all"]).default("all"),
-  cursor: z.uuid().optional(),
+  query: listLibrary.shape.query,
+  kind: listLibrary.shape.kind,
+  view: listLibrary.shape.view,
+  cursor: listLibrary.shape.cursor,
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export const libraryRecord = z.object({
@@ -64,7 +65,7 @@ export const libraryRecord = z.object({
   name: z.string(),
   parentFolderId: z.uuid().nullable(),
   accessEntityId: z.uuid(),
-  level: z.enum(["view", "comment", "edit", "owner"]),
+  level: z.enum(permissionLevels),
   archived: z.boolean(),
   contentType: z.string().nullable(),
   size: z.number().nullable(),

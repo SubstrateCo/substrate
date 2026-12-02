@@ -89,6 +89,21 @@ test("a saved edit gets a new revision, but a token refresh does not", async () 
   });
 });
 
+test("replacing and clearing a secret preserves other organizations' credentials", async () => {
+  const { store } = fixture;
+  await store.mcpConnections.save("org-1", local, 1, { TOOLS_API_KEY: "first" });
+  await store.mcpConnections.save("org-2", local, 1, { TOOLS_API_KEY: "other" });
+  await store.mcpConnections.save("org-1", local, 2, { TOOLS_API_KEY: "replacement" });
+  expect(await store.mcpConnections.secrets("org-1", local.id)).toEqual({
+    TOOLS_API_KEY: "replacement",
+  });
+  await store.mcpConnections.save("org-1", local, 3, { TOOLS_API_KEY: null });
+  expect(await store.mcpConnections.secrets("org-1", local.id)).toEqual({});
+  expect(await store.mcpConnections.secrets("org-2", local.id)).toEqual({
+    TOOLS_API_KEY: "other",
+  });
+});
+
 test("secrets the settings no longer name are deleted", async () => {
   const { store } = fixture;
   await store.mcpConnections.save(

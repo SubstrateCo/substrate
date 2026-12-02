@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-test("overlapping timer, focus and visibility reconciliations share one recovery read", async () => {
+test("overlapping timer, focus and visibility reconciliations keep content visible and share one recovery read", async () => {
   const client = new QueryClient();
   const key = queryKeys.messages("org", "conversation");
   const response = Promise.withResolvers<string[]>();
@@ -34,11 +34,11 @@ test("overlapping timer, focus and visibility reconciliations share one recovery
   try {
     const pending = [cache.reconcile(), cache.reconcile(), cache.reconcile()];
     expect(observer.getCurrentResult().data).toEqual(["visible"]);
-    response.resolve(["missed hint recovered"]);
+    response.resolve(["visible", "missed hint recovered"]);
     await Promise.all(pending);
     expect(reads).toBe(1);
     expect(routes).toBe(1);
-    expect(observer.getCurrentResult().data).toEqual(["missed hint recovered"]);
+    expect(observer.getCurrentResult().data).toEqual(["visible", "missed hint recovered"]);
   } finally {
     response.resolve([]);
     cache.dispose();
@@ -144,33 +144,36 @@ test("resync reads each active query once", async () => {
   }
 });
 
-test("resync keeps content visible while it rechecks access, then removes it when denied", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const key = queryKeys.messages("org", "private");
-  client.setQueryData(key, ["formerly visible"]);
-  const denied = Promise.withResolvers<string[]>();
-  const read = () => denied.promise;
-  const observer = new QueryObserver(client, {
-    queryKey: key,
-    staleTime: Infinity,
-    queryFn: () => read(),
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  const cache = testRealtimeCache(client);
-  try {
-    const pending = cache.resync();
-    expect(observer.getCurrentResult().data).toEqual(["formerly visible"]);
-    expect(observer.getCurrentResult().fetchStatus).toBe("fetching");
-    denied.reject(Object.assign(new Error("Access denied"), { status: 403 }));
-    await pending;
-    expect(observer.getCurrentResult().data).toBeUndefined();
-    expect(client.getQueryData(key)).toBeUndefined();
-  } finally {
-    cache.dispose();
-    unsubscribe();
-    client.clear();
-  }
-});
+test.each(["resync", "reconcile"] as const)(
+  "%s keeps content visible while it rechecks access, then removes it when denied",
+  async (method) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = queryKeys.messages("org", "private");
+    client.setQueryData(key, ["formerly visible"]);
+    const denied = Promise.withResolvers<string[]>();
+    const read = () => denied.promise;
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      staleTime: Infinity,
+      queryFn: () => read(),
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const cache = testRealtimeCache(client);
+    try {
+      const pending = cache[method]();
+      expect(observer.getCurrentResult().data).toEqual(["formerly visible"]);
+      expect(observer.getCurrentResult().fetchStatus).toBe("fetching");
+      denied.reject(Object.assign(new Error("Access denied"), { status: 403 }));
+      await pending;
+      expect(observer.getCurrentResult().data).toBeUndefined();
+      expect(client.getQueryData(key)).toBeUndefined();
+    } finally {
+      cache.dispose();
+      unsubscribe();
+      client.clear();
+    }
+  },
+);
 
 test("reconciliation discovers a committed message without a change hint or reconnect", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -189,30 +192,6 @@ test("reconciliation discovers a committed message without a change hint or reco
     stored = ["first", "committed without a hint"];
     await cache.reconcile();
     expect(observer.getCurrentResult().data).toEqual(stored);
-  } finally {
-    cache.dispose();
-    unsubscribe();
-    client.clear();
-  }
-});
-
-test("reconciliation clears cached private content after a missed revocation", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const key = queryKeys.messages("org", "private");
-  client.setQueryData(key, ["private message"]);
-  const observer = new QueryObserver(client, {
-    queryKey: key,
-    staleTime: Infinity,
-    queryFn: async () => {
-      throw Object.assign(new Error("Forbidden"), { status: 403 });
-    },
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  const cache = testRealtimeCache(client);
-  try {
-    await cache.reconcile();
-    expect(observer.getCurrentResult().data).toBeUndefined();
-    expect(client.getQueryData(key)).toBeUndefined();
   } finally {
     cache.dispose();
     unsubscribe();
@@ -247,32 +226,6 @@ test("reconciliation reports failed reads and returns to fresh after recovery", 
     await cache.reconcile();
     expect(health.at(-1)).toBe("fresh");
     expect(observer.getCurrentResult().data).toEqual(["recovered message"]);
-  } finally {
-    cache.dispose();
-    unsubscribe();
-    client.clear();
-  }
-});
-
-test("background reconciliation keeps healthy messages visible while the read is pending", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const key = queryKeys.messages("org", "conversation");
-  client.setQueryData(key, ["already visible"]);
-  const updated = Promise.withResolvers<string[]>();
-  const read = () => updated.promise;
-  const observer = new QueryObserver(client, {
-    queryKey: key,
-    staleTime: Infinity,
-    queryFn: () => read(),
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  const cache = testRealtimeCache(client);
-  try {
-    const pending = cache.reconcile();
-    expect(observer.getCurrentResult().data).toEqual(["already visible"]);
-    updated.resolve(["already visible", "new message"]);
-    await pending;
-    expect(observer.getCurrentResult().data).toEqual(["already visible", "new message"]);
   } finally {
     cache.dispose();
     unsubscribe();

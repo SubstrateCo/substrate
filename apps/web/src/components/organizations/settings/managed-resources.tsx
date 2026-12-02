@@ -1,4 +1,4 @@
-import type { ManagedResource, ResourceAction } from "@substrate/contracts/organizations/resources";
+import type { ResourceAction } from "@substrate/contracts/organizations/resources";
 import { resourceActionLabels } from "@substrate/contracts/organizations/resources";
 
 import { useQuery } from "@tanstack/react-query";
@@ -17,9 +17,9 @@ export function ManagedResources({ organizationId }: { organizationId: string })
   const list = useQuery(managedResourcesQueryOptions(organizationId));
   const manage = useManageResource(organizationId);
   const fallback = useRef<HTMLDivElement>(null);
-  const dialog = useStateDialog<{ resource: ManagedResource; action: ResourceAction }>(fallback);
+  const dialog = useStateDialog<{ entityId: string; action: ResourceAction }>(fallback);
   const resource = resourceState(list);
-  const target = resource.data?.find((row) => row.entityId === dialog.value?.resource.entityId);
+  const target = resource.data?.find((row) => row.entityId === dialog.value?.entityId);
   const action = dialog.value?.action;
   let description = "The resource becomes active again. Existing access stays unchanged.";
   if (action === "delete")
@@ -42,7 +42,7 @@ export function ManagedResources({ organizationId }: { organizationId: string })
           onRetry={() => void list.refetch()}
           onAction={(resource, action) => {
             manage.reset();
-            dialog.open({ resource, action });
+            dialog.open({ entityId: resource.entityId, action });
           }}
         />
       </div>

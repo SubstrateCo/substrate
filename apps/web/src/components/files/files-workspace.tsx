@@ -24,6 +24,7 @@ import {
   PageSidebarContent,
   SidebarNav,
 } from "@/components/layout/page-layout";
+import { useCursorPages } from "@/components/table/use-cursor-pages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -46,14 +47,13 @@ export function FilesWorkspace({
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"file" | "folder" | undefined>();
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [pageIndex, setPageIndex] = useState(0);
+  const pages = useCursorPages<string>();
   const input = listLibrary.parse({
     parentFolderId: query ? undefined : (folderId ?? null),
     view,
     query: query || undefined,
     kind,
-    cursor: cursors[pageIndex],
+    cursor: pages.cursor,
   });
   const list = useQuery(fileLibraryOptions(organizationId, input));
   const folder = useQuery(fileRecordOptions(organizationId, folderId));
@@ -63,10 +63,6 @@ export function FilesWorkspace({
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
   const canEdit = !folderId || atLeast(folder.data?.level, "edit");
-  const resetPage = () => {
-    setCursors([undefined]);
-    setPageIndex(0);
-  };
   async function upload(files: File[]) {
     if (!canEdit || uploading) return;
     setUploading(true);
@@ -212,7 +208,7 @@ export function FilesWorkspace({
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
-                  resetPage();
+                  pages.reset();
                 }}
               />
               <NativeSelect
@@ -221,7 +217,7 @@ export function FilesWorkspace({
                 onChange={(event) => {
                   const value = event.target.value;
                   setKind(value === "file" || value === "folder" ? value : undefined);
-                  resetPage();
+                  pages.reset();
                 }}
               >
                 <NativeSelectOption value="all">All types</NativeSelectOption>
@@ -235,15 +231,11 @@ export function FilesWorkspace({
               loading={list.isPending}
               error={list.error}
               onRetry={() => void list.refetch()}
-              pageIndex={pageIndex}
+              pageIndex={pages.pageIndex}
               hasNextPage={!!list.data?.nextCursor}
               onPageChange={(index) => {
-                if (index > pageIndex)
-                  setCursors((before) => [
-                    ...before.slice(0, index),
-                    list.data?.nextCursor ?? undefined,
-                  ]);
-                setPageIndex(index);
+                if (index < pages.pageIndex) pages.previous();
+                else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
               }}
             />
           </PageSection>
@@ -260,7 +252,7 @@ export function FilesWorkspace({
                 parentFolderId: folderId ?? null,
               });
               setCreating(false);
-              resetPage();
+              pages.reset();
               await navigate({
                 to: "/files",
                 search: { workspaceId: organizationId, folderId: created.entityId },

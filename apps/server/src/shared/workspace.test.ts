@@ -9,12 +9,9 @@ const requireOrigin = (headers: Headers) => checkOrigin(headers, environment.tru
 test("workspace scope rejects stale or absent active workspaces", () => {
   expect(requireWorkspace("one", "one")).toBe("one");
   for (const active of [undefined, null, "two"]) {
-    expect(() => requireWorkspace("one", active)).toThrow(ServiceError);
-    try {
-      requireWorkspace("one", active);
-    } catch (error) {
-      expect(error).toMatchObject({ code: "WORKSPACE_CHANGED" });
-    }
+    expect(() => requireWorkspace("one", active)).toThrow(
+      expect.objectContaining({ code: "WORKSPACE_CHANGED" }),
+    );
   }
 });
 

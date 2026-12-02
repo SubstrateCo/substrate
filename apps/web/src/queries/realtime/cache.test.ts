@@ -341,7 +341,6 @@ test("messaging targets all thread variants of one conversation, not another", (
 });
 
 test("a read-position hint refreshes only unread counts", () => {
-  const client = new QueryClient();
   const unread = queryKeys.messageUnread("org");
   const untouched = [
     queryKeys.conversations("org"),
@@ -353,16 +352,9 @@ test("a read-position hint refreshes only unread counts", () => {
     queryKeys.search("org"),
     queryKeys.messageUnread("other-org"),
   ];
-  for (const key of [unread, ...untouched]) client.setQueryData(key, []);
-  const matched = realtimeQueryTargets({ ...change("messaging"), scope: "read" }, "user").flatMap(
-    (target) =>
-      client
-        .getQueryCache()
-        .findAll(queryTargetFilter(target))
-        .map((query) => query.queryKey),
-  );
-  expect(matched).toEqual([unread]);
-  client.clear();
+  expect(matchedKeys({ ...change("messaging"), scope: "read" }, [unread, ...untouched])).toEqual([
+    unread,
+  ]);
 });
 
 function matchedKeys(event: Extract<RealtimeEvent, { type: "change" }>, keys: QueryKey[]) {

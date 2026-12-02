@@ -278,10 +278,11 @@ async function writeSecret(
     await tx.delete(mcpSecrets).where(where);
     return;
   }
-  if (await tx.select({ name: mcpSecrets.name }).from(mcpSecrets).where(where).get())
-    await tx.update(mcpSecrets).set({ ciphertext, updatedAt: now }).where(where);
-  else
-    await tx
-      .insert(mcpSecrets)
-      .values({ organizationId, connectionId, name, ciphertext, updatedAt: now });
+  await tx
+    .insert(mcpSecrets)
+    .values({ organizationId, connectionId, name, ciphertext, updatedAt: now })
+    .onConflictDoUpdate({
+      target: [mcpSecrets.organizationId, mcpSecrets.connectionId, mcpSecrets.name],
+      set: { ciphertext, updatedAt: now },
+    });
 }

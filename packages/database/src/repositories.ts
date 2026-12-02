@@ -190,31 +190,7 @@ function standalone(
       return work(new WorkspaceRepositories(resolved.context, identity, resolved));
     });
   function domain<
-    K extends
-      | "contacts"
-      | "companies"
-      | "resources"
-      | "crm"
-      | "calendar"
-      | "tables"
-      | "interfaces"
-      | "library"
-      | "contactInteractions"
-      | "entities"
-      | "links"
-      | "permissions"
-      | "projects"
-      | "tasks"
-      | "messaging"
-      | "context"
-      | "sharing"
-      | "feed"
-      | "activity"
-      | "notificationPreferences"
-      | "files"
-      | "organizations"
-      | "connections"
-      | "agentWork",
+    K extends Exclude<keyof WorkspaceRepositories, "transaction" | "crmFromMessage">,
     R extends keyof WorkspaceRepositories[K],
   >(key: K, reads: readonly R[]) {
     return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
@@ -336,13 +312,23 @@ export function createRepositories(
     },
     async forOwnerSession(identity: OwnerSessionIdentity) {
       const owner = await ownerSession(db, identity);
-      const agents = createAgentRepository(db, owner.userId, owner.installationId);
-      const devices = {
+      function domain<T extends object, Reads extends keyof T>(
+        create: (db: DatabaseExecutor) => T,
+        reads: readonly Reads[],
+      ) {
+        return commitWrites(create(db), reads, (work) =>
+          commit(db, async (tx) => {
+            await ownerSession(tx, identity);
+            return work(create(tx));
+          }),
+        );
+      }
+      const devices = (db: DatabaseExecutor) => ({
         register: (input: Parameters<typeof registerDevice>[2]) =>
           registerDevice(db, owner.userId, input),
         touch: (installationId: string) => touchHost(db, owner.userId, installationId),
-      };
-      const sharing = {
+      });
+      const sharing = (db: DatabaseExecutor) => ({
         invitation: (id: string) => readSharingInvitation(db, owner.userId, id),
         decline: (id: string) => declineSharingInvitation(db, owner.userId, id),
         accept: (id: string, organizationId: string, shareHistory: boolean) =>
@@ -350,53 +336,20 @@ export function createRepositories(
             id,
             shareHistory,
           ),
-      };
+      });
       return {
         attention: () => accountAttention(db, owner.userId),
-        notifications: commitWrites(
-          accountNotificationRepository(db, owner.userId),
+        notifications: domain(
+          (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
           ["get"],
-          (work) =>
-            commit(db, async (tx) => {
-              await ownerSession(tx, identity);
-              return work(accountNotificationRepository(tx, owner.userId));
-            }),
         ),
-        push: commitWrites(pushSubscriptionRepository(db, owner.userId), [], (work) =>
-          commit(db, async (tx) => {
-            await ownerSession(tx, identity);
-            return work(pushSubscriptionRepository(tx, owner.userId));
-          }),
+        push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
+        agents: domain(
+          (db: DatabaseExecutor) => createAgentRepository(db, owner.userId, owner.installationId),
+          ["list"],
         ),
-        agents: commitWrites(agents, ["list"], (work) =>
-          commit(db, async (tx) => {
-            await ownerSession(tx, identity);
-            return work(createAgentRepository(tx, owner.userId, owner.installationId));
-          }),
-        ),
-        devices: commitWrites(devices, [], (work) =>
-          commit(db, async (tx) => {
-            await ownerSession(tx, identity);
-            return work({
-              register: (input) => registerDevice(tx, owner.userId, input),
-              touch: (id) => touchHost(tx, owner.userId, id),
-            });
-          }),
-        ),
-        sharing: commitWrites(sharing, ["invitation"], (work) =>
-          commit(db, async (tx) => {
-            await ownerSession(tx, identity);
-            return work({
-              invitation: (id) => readSharingInvitation(tx, owner.userId, id),
-              decline: (id) => declineSharingInvitation(tx, owner.userId, id),
-              accept: (id, organizationId, shareHistory) =>
-                createSharingService(tx, { userId: owner.userId, organizationId }).accept(
-                  id,
-                  shareHistory,
-                ),
-            });
-          }),
-        ),
+        devices: domain(devices, []),
+        sharing: domain(sharing, ["invitation"]),
       };
     },
     async forSession(identity: SessionIdentity) {

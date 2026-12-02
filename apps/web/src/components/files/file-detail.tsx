@@ -1,4 +1,4 @@
-import { atLeast, permissionVerbs } from "@substrate/contracts/access/levels";
+import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -66,13 +66,8 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     enabled: dialog === "share",
   });
   const sharing = useMutation({
-    mutationFn: ({
-      actorId,
-      level,
-    }: {
-      actorId: string;
-      level: "view" | "comment" | "edit" | "owner" | null;
-    }) => shareFileRecord(organizationId, record.entityId, actorId, level),
+    mutationFn: ({ actorId, level }: { actorId: string; level: PermissionLevel | null }) =>
+      shareFileRecord(organizationId, record.entityId, actorId, level),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) }),
   });
   const owner = atLeast(record.level, "owner");

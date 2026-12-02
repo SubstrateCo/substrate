@@ -1,3 +1,5 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
+
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
@@ -71,7 +73,7 @@ export function InterfacePane({
   const [reloads, setReloads] = useState(0);
   const [sharing, setSharing] = useState(false);
   const share = useMutation({
-    mutationFn: (input: { actorId: string; level: "view" | "comment" | "edit" | "owner" | null }) =>
+    mutationFn: (input: { actorId: string; level: PermissionLevel | null }) =>
       mutateInterfaces({
         data: {
           action: "shareInterface",

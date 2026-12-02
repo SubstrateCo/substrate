@@ -1,6 +1,7 @@
 import { createOrganizationLifecycle } from "./organization-lifecycle";
 import { APIError } from "better-auth/api";
 import { describe, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 function fixture() {
   const effects: unknown[] = [];
@@ -71,16 +72,15 @@ describe("organization endpoint lifecycle", () => {
         effects.push(input);
       },
     });
-    const failed = await handle({
-      path: "/organization/leave",
-      body: { organizationId: "org" },
-      returned: member,
-      session,
-    }).then(
-      () => false,
-      () => true,
+    await rejects(
+      handle({
+        path: "/organization/leave",
+        body: { organizationId: "org" },
+        returned: member,
+        session,
+      }),
+      /Cleanup failed/,
     );
-    expect(failed).toBe(true);
     expect(effects).toEqual([]);
   });
 

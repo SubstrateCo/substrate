@@ -1,12 +1,8 @@
-import {
-  createTable,
-  updateTable,
-  mutateRows,
-  shareTable,
-  type tablesMutation,
-  type tablesQuery,
-  type tableRequest,
-  type tableRowRequest,
+import type {
+  tablesMutation,
+  tablesQuery,
+  tableRequest,
+  tableRowRequest,
 } from "@substrate/contracts/tables/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -45,19 +41,19 @@ export function createTablesService(deps: { publish: CommittedPublisher }) {
             switch (input.action) {
               case "createTable": {
                 const { action: _, organizationId: __, ...data } = input;
-                return repos.tables.create(createTable.parse(data));
+                return repos.tables.create(data);
               }
               case "updateTable": {
                 const { action: _, organizationId: __, ...data } = input;
-                return repos.tables.update(updateTable.parse(data));
+                return repos.tables.update(data);
               }
               case "mutateRows": {
                 const { action: _, organizationId: __, ...data } = input;
-                return repos.tables.mutate(mutateRows.parse(data));
+                return repos.tables.mutate(data);
               }
               case "shareTable": {
                 const { action: _, organizationId: __, ...data } = input;
-                return repos.tables.share(shareTable.parse(data));
+                return repos.tables.share(data);
               }
             }
           }),

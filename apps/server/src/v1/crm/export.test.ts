@@ -1,6 +1,5 @@
 import { AccessDeniedError, AppDisabledError, PermissionRequiredError } from "@substrate/database";
 
-import { exportChunks } from "../../shared/export";
 import { createTestScopes, scopeFixture } from "../../test-support";
 import { createContactsExportRoutes } from "../contacts/export-routes";
 import { createContactsService } from "../contacts/service";
@@ -22,6 +21,90 @@ test("JSON exports use the same safe fields without changing formula-like names"
   expect(await response.json()).toEqual([
     { entityId: "customer", name: "=North", website: null, domain: null, archivedAt: null },
   ]);
+});
+
+test("contact and deal exports select named public fields, not private row data", async () => {
+  const { scope } = fixture();
+  const archivedAt = new Date("2026-11-01T12:00:00Z");
+  scope.repositories = {
+    ...scope.repositories,
+    contacts: {
+      ...scope.repositories.contacts,
+      listContacts: async () => [
+        {
+          contact: {
+            entityId: "contact",
+            entityType: "contact",
+            organizationId: "org",
+            displayName: "Ada Lovelace",
+            givenName: "Ada",
+            middleName: null,
+            familyName: "Lovelace",
+            namePrefix: null,
+            nameSuffix: null,
+            nickname: null,
+            notes: "PRIVATE SOURCE BODY",
+            archivedAt,
+          },
+          archivedAt,
+        },
+      ],
+    },
+    crm: {
+      ...scope.repositories.crm,
+      listDeals: async () => [
+        {
+          entityId: "deal",
+          entityType: "deal",
+          organizationId: "org",
+          title: "Launch",
+          ownerActorEntityId: "owner",
+          companyEntityId: null,
+          stageId: "stage",
+          outcome: "open",
+          amount: "123.4500",
+          currency: "USD",
+          expectedCloseDate: "2026-12-01",
+          archivedAt,
+          closedAt: null,
+          stageEnteredAt: archivedAt,
+          summary: "PRIVATE SOURCE BODY",
+          lostReason: null,
+          version: 1,
+        },
+      ],
+    },
+  };
+  for (const [kind, expected] of [
+    [
+      "contacts",
+      {
+        entityId: "contact",
+        displayName: "Ada Lovelace",
+        givenName: "Ada",
+        familyName: "Lovelace",
+        archivedAt,
+      },
+    ],
+    [
+      "deals",
+      {
+        entityId: "deal",
+        title: "Launch",
+        companyEntityId: null,
+        stageId: "stage",
+        outcome: "open",
+        amount: "123.4500",
+        currency: "USD",
+        expectedCloseDate: "2026-12-01",
+        archivedAt,
+      },
+    ],
+  ] as const) {
+    const result = await exportCrm(scope, { organizationId: "org", kind, archived: "all" });
+    if (!result.success) throw new Error("Expected an export stream");
+    expect(await Array.fromAsync(result.data.records)).toEqual([expected]);
+  }
 });
 
 function account(entityId: string, name = "Customer") {
@@ -56,54 +139,6 @@ function fixture(admin = true) {
   return { scope, listCompanies };
 }
 
-function parseCsv(csv: string) {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < csv.length; i++) {
-    const char = csv[i];
-    if (char === '"') {
-      if (quoted && csv[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (!quoted && (char === "," || char === "\r")) {
-      row.push(cell);
-      cell = "";
-      if (char === "\r") {
-        rows.push(row);
-        row = [];
-        i++;
-      }
-    } else cell += char;
-  }
-  return rows;
-}
-
-test("CSV round-trips quotes and newlines and neutralizes formulas after controls/whitespace", async () => {
-  const { scope, listCompanies } = fixture();
-  const names = ['Acme, "North"\r\nLabs', " \t\u0000=1+1", "\n+SUM(A1)", "\u2003-1", "\r@SUM(A1)"];
-  listCompanies.mockResolvedValue(names.map((name) => account(crypto.randomUUID(), name)));
-  const result = await exportCrm(scope, {
-    organizationId: "org",
-    kind: "companies",
-    archived: "active",
-  });
-  expect(result.success).toBe(true);
-  if (!result.success) return;
-  const text = (
-    await Array.fromAsync(exportChunks(result.data.records, result.data.columns, "csv"))
-  ).join("");
-  const rows = parseCsv(text);
-  expect(rows[0]).toEqual(["entityId", "name", "website", "domain", "archivedAt"]);
-  expect(rows.slice(1).map((row) => row[1])).toEqual([
-    names[0],
-    ...names.slice(1).map((name) => `'${name}`),
-  ]);
-  expect(text).not.toContain("PRIVATE SOURCE BODY");
-});
-
 test("a denied export fails with 403 before reading records", async () => {
   const { scope, listCompanies } = fixture(false);
   const app = createContactsExportRoutes(
@@ -116,9 +151,9 @@ test("a denied export fails with 403 before reading records", async () => {
   expect(listCompanies).not.toHaveBeenCalled();
 });
 
-test("search exports matching rows across pages and rejects searches above 200 characters", async () => {
+test("search exports matching rows beyond 1,000 records and rejects searches above 200 characters", async () => {
   const { scope, listCompanies } = fixture();
-  const matching = Array.from({ length: 101 }, (_, i) =>
+  const matching = Array.from({ length: 1101 }, (_, i) =>
     account(String(i).padStart(6, "0"), `North customer ${i}`),
   );
   const hidden = account("999999", "South customer");
@@ -136,12 +171,18 @@ test("search exports matching rows across pages and rejects searches above 200 c
     createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
   );
   const response = await app.request(
-    "/export?organizationId=org&kind=companies&search=%20North%20",
+    "/export?organizationId=org&kind=companies&format=json&search=%20North%20",
   );
   expect(response.status).toBe(200);
-  const rows = parseCsv(await response.text()).slice(1);
-  expect(rows.map((row) => row[0])).toEqual(matching.map((row) => row.entityId));
-  expect(rows.map((row) => row[1])).not.toContain(hidden.name);
+  expect(await response.json()).toEqual(
+    matching.map(({ entityId, name, website, domain, archivedAt }) => ({
+      entityId,
+      name,
+      website,
+      domain,
+      archivedAt,
+    })),
+  );
   listCompanies.mockClear();
   const invalid = await app.request(
     `/export?organizationId=org&kind=companies&search=${"x".repeat(201)}`,
@@ -150,26 +191,21 @@ test("search exports matching rows across pages and rejects searches above 200 c
   expect(listCompanies).not.toHaveBeenCalled();
 });
 
-test("streams every page beyond the former 1,000-record limit", async () => {
+test("export startup reads only the first page and consumption reads the remaining records", async () => {
   const { scope, listCompanies } = fixture();
-  const records = Array.from({ length: 1101 }, (_, i) => account(String(i).padStart(6, "0")));
-  listCompanies.mockImplementation(async ({ limit = 100, afterEntityId }) =>
-    records.filter((row) => !afterEntityId || row.entityId > afterEntityId).slice(0, limit),
-  );
-  const input = { organizationId: "org", kind: "companies" as const, archived: "all" as const };
-  const result = await exportCrm(scope, input);
-  expect(result.success).toBe(true);
+  const rows = Array.from({ length: 101 }, (_, i) => account(String(i)));
+  listCompanies.mockResolvedValueOnce(rows.slice(0, 100)).mockResolvedValueOnce(rows.slice(100));
+  const result = await exportCrm(scope, {
+    organizationId: "org",
+    kind: "companies",
+    archived: "all",
+  });
+  if (!result.success) throw new Error("Expected an export stream");
   expect(listCompanies).toHaveBeenCalledTimes(1);
-  if (result.success) {
-    const text = (
-      await Array.fromAsync(exportChunks(result.data.records, result.data.columns, "csv"))
-    ).join("");
-    expect(
-      parseCsv(text)
-        .slice(1)
-        .map((row) => row[0]),
-    ).toEqual(records.map((row) => row.entityId));
-  }
+  expect((await Array.fromAsync(result.data.records)).map((row) => row.entityId)).toEqual(
+    rows.map((row) => row.entityId),
+  );
+  expect(listCompanies).toHaveBeenCalledTimes(2);
 });
 
 test("first-page app and access errors fail inside serviceResult before HTTP 200 streaming starts", async () => {

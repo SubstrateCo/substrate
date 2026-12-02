@@ -1,12 +1,14 @@
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 
+import type { AuthSession } from "../shared/scope-types";
+
 export interface RealtimeSessionAPI {
   getSession(input: {
     headers: Headers;
     query: { disableCookieCache: true; disableRefresh: true };
   }): Promise<{
-    user: { id: string; emailVerified: boolean };
-    session: { activeOrganizationId?: string | null };
+    user: Pick<AuthSession["user"], "id" | "emailVerified">;
+    session: Pick<AuthSession["session"], "activeOrganizationId">;
   } | null>;
 }
 

@@ -7,12 +7,19 @@ import type {
   TurnStatus,
 } from "@substrate/contracts/agent-work";
 import type {
-  HostFinishInput,
+  hostFinishInput,
   HostFinishResult,
-  HostProgressInput,
+  hostProgressInput,
+  hostRecoverInput,
   HostReconcileInput,
   HostReconcileResult,
   HostReceiptInput,
+  hostRetryLaterInput,
+  hostRetryLaterResult,
+  hostStartInput,
+  hostSubmitItemInput,
+  hostSubmitReflectInput,
+  InputReceipt,
   RecoveryDecision,
 } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
@@ -28,49 +35,38 @@ import type { AgentRequestState, ThreadMessage } from "./server/agent-work-serve
 import type { z } from "zod";
 
 type Body<T> = Omit<T, "organizationId" | "installationId">;
-type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-
-export type HostFinish = Optional<
-  Body<HostFinishInput>,
-  | "outcome"
-  | "error"
-  | "attentionReason"
-  | "interruption"
-  | "consumedItemIds"
-  | "stillQueuedItemIds"
-  | "usage"
->;
-export type HostProgress = Optional<Body<HostProgressInput>, "consumedItemIds">;
-export type SteerReport = "delivered" | "undelivered" | "uncertain" | "inaccessible";
+export type HostFinish = Body<z.input<typeof hostFinishInput>>;
+export type HostProgress = Body<z.input<typeof hostProgressInput>>;
+export type SteerReport = Extract<InputReceipt, { kind: "item" }>["result"];
 
 export interface HostApi {
   reconcile(organizationId: string, input: Body<HostReconcileInput>): Promise<HostReconcileResult>;
   start(
     organizationId: string,
     turnId: string,
-    input: { attempt: number; droppedItemIds: string[] },
+    input: Body<z.output<typeof hostStartInput>>,
   ): Promise<TurnStatus>;
   progress(organizationId: string, turnId: string, input: HostProgress): Promise<TurnStatus>;
   finish(organizationId: string, turnId: string, input: HostFinish): Promise<HostFinishResult>;
   retryLater(
     organizationId: string,
     turnId: string,
-    input: { attempt: number; delayMs: number },
-  ): Promise<"requeued" | "kept">;
+    input: Body<z.input<typeof hostRetryLaterInput>>,
+  ): Promise<z.output<typeof hostRetryLaterResult>["result"]>;
   recover(
     organizationId: string,
     turnId: string,
-    input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
+    input: Body<z.input<typeof hostRecoverInput>>,
   ): Promise<RecoveryDecision>;
   receipt(organizationId: string, input: Body<HostReceiptInput>): Promise<void>;
   /** Submits the epoch handoff of a session. Returns whether a new item was created. */
   submitEpoch(
     organizationId: string,
-    input: { sessionId: string; fromEpoch: number; body: string },
+    input: Omit<Body<z.input<typeof hostSubmitItemInput>>, "source">,
   ): Promise<boolean>;
   submitReflect(
     organizationId: string,
-    input: { userAgentId: string; through: string },
+    input: Body<z.input<typeof hostSubmitReflectInput>>,
   ): Promise<boolean>;
 }
 

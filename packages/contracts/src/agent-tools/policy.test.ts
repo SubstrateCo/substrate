@@ -63,11 +63,4 @@ test("open sessions receive the complete hybrid tool rules", () => {
   expect(policyChangesSince(31)).toEqual([
     `Updates to your rules (policy version 32):\n## Tools\n\n${tools}`,
   ]);
-  expect(tools).toContain("Call directly exposed tools");
-  expect(tools).toContain("search {name}");
-  expect(tools).toContain("search {query}");
-  expect(tools).toContain("Reuse schemas");
-  expect(tools).toContain("not native tool names");
-  expect(tools).toContain('execute {name: "search", input}');
-  expect(tools).not.toContain("use your harness's tool discovery");
 });

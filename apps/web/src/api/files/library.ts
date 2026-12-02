@@ -1,3 +1,4 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type {
   createFolder,
   saveFile,
@@ -49,7 +50,7 @@ export const shareFileRecord = (
   organizationId: string,
   recordId: string,
   actorEntityId: string,
-  level: "view" | "comment" | "edit" | "owner" | null,
+  level: PermissionLevel | null,
 ) => readResult(library.share.$post({ json: { organizationId, recordId, actorEntityId, level } }));
 export const attachSavedFile = (organizationId: string, recordId: string, fileRecordId: string) =>
   readResult(library.attach.$post({ json: { organizationId, recordId, fileRecordId } }));

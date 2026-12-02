@@ -1,10 +1,11 @@
+import { recordListFields } from "../workspace.ts";
 import { crmWorkspace } from "./input.ts";
 import { z } from "zod";
 
 export const crmExport = crmWorkspace.extend({
   kind: z.enum(["companies", "contacts", "deals"]),
-  archived: z.enum(["active", "archived", "all"]).default("active"),
-  search: z.string().trim().max(200).optional(),
+  archived: recordListFields.archived,
+  search: recordListFields.search,
   format: z.enum(["csv", "json"]).optional(),
 });
 export type CrmExport = z.output<typeof crmExport>;

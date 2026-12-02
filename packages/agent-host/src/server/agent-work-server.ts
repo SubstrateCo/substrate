@@ -20,14 +20,13 @@ const threadMessageSchema = z.object({
 });
 export type ThreadMessage = z.output<typeof threadMessageSchema>;
 
-const result = <T extends z.ZodType>(data: T) =>
-  z.union([
-    z.object({ success: z.literal(true), data }),
-    z.object({
-      success: z.literal(false),
-      error: z.object({ code: z.string(), message: z.string().optional() }),
-    }),
-  ]);
+const result = z.union([
+  z.object({ success: z.literal(true), data: z.unknown() }),
+  z.object({
+    success: z.literal(false),
+    error: z.object({ code: z.string(), message: z.string().optional() }),
+  }),
+]);
 
 export class AgentWorkServerError extends Error {
   readonly code: string;
@@ -80,7 +79,7 @@ export function createServerCall(options: {
         throw new TypeError("Agent work server request timed out.", { cause: error });
       throw error;
     }
-    const parsed = result(z.unknown()).safeParse(json);
+    const parsed = result.safeParse(json);
     if (!parsed.success) throw new AgentWorkServerError("INVALID_RESPONSE", path);
     if (!parsed.data.success) {
       if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();

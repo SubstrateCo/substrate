@@ -18,18 +18,11 @@ import { toast } from "sonner";
 export function ManagedConversations({ organizationId }: { organizationId: string }) {
   const list = useQuery(managedConversationsQueryOptions(organizationId));
   const fallback = useRef<HTMLDivElement>(null);
-  const {
-    value: dialog,
-    open,
-    close,
-    restoreFocus,
-  } = useStateDialog<{ kind: "delete"; id: string }>(fallback);
+  const { value: dialog, open, close, restoreFocus } = useStateDialog<string>(fallback);
   const { remove } = useConversationManagement(organizationId);
-  const impact = useQuery(
-    deleteImpactQueryOptions(organizationId, dialog?.kind === "delete" ? dialog.id : undefined),
-  );
+  const impact = useQuery(deleteImpactQueryOptions(organizationId, dialog ?? undefined));
   const resource = resourceState(list);
-  const target = resource.data?.find((row) => row.id === dialog?.id);
+  const target = resource.data?.find((row) => row.id === dialog);
   const name = target
     ? conversationLabel({ ...target, name: target.name ?? "this group message" })
     : "this group message";
@@ -43,10 +36,10 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         <ManagedConversationsView
           resource={resource}
           onRetry={() => void list.refetch()}
-          onDelete={(id) => open({ kind: "delete", id })}
+          onDelete={open}
         />
       </div>
-      {dialog?.kind === "delete" && target && (
+      {dialog && target && (
         <DeleteConversationDialog
           name={name}
           deleteLabel={deleteLabel}

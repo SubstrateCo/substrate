@@ -1,25 +1,19 @@
-import { liveTurnStatuses } from "@substrate/contracts/agent-work";
-
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
-import type { ReactNode } from "react";
 
 import type { AgentListItem } from "./agents-workspace-view";
 import { AttentionAgentAvatar } from "./attention-agent-avatar";
-import { RemoveQueuedWork } from "./remove-queued-work";
 import { RoutinesOverviewView } from "./routines-overview-view";
-import { StopWorkButton } from "./stop-work-button";
+import { workEntryRow } from "./work-entry-row";
 import type { WorkListGroup } from "./work-list";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
-import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests";
 import { routineActivity } from "@/lib/agent-work/routine-activity";
 import { routineHistorySince, type RoutineDateRange } from "@/lib/agent-work/routine-date-range";
 import { routineEnded } from "@/lib/agent-work/routine-groups";
-import { turnLabel, turnTone } from "@/lib/agent-work/status";
-import { entryTime, queueStatus, type WorkGroup } from "@/lib/agent-work/work-console";
+import type { WorkGroup } from "@/lib/agent-work/work-console";
 import type { ResourceState } from "@/lib/resource-state";
 import {
   needsYouOptions,
@@ -60,6 +54,9 @@ export function RoutinesOverview({
   const schedules = useQueries({
     queries: agents.map((agent) => routinesOptions(userId, organizationId, agent.id)),
   });
+  const routines = schedules
+    .flatMap((query) => query.data ?? [])
+    .filter((routine) => agentId === "all" || routine.userAgentId === agentId);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const requests = needsYou.data?.requests ?? [];
   const pages = activity.data?.pages ?? [];
@@ -95,39 +92,14 @@ export function RoutinesOverview({
       const request = requests.find(
         (request) => request.turnId === entry.id && isOpenRequest(request),
       );
-      const output =
-        entry.kind === "turn"
-          ? entry.turn.outputs.find((output) => outputLink(organizationId, output))
-          : undefined;
-      const link = output && outputLink(organizationId, output);
-      let actions: ReactNode;
-      if (entry.kind === "queue") actions = <RemoveQueuedWork items={entry.queue.items} />;
-      else if (liveTurnStatuses.includes(entry.turn.status))
-        actions = <StopWorkButton turn={entry.turn} />;
       return [
         {
-          id: entry.id,
-          subject: entry.subject,
+          ...workEntryRow(entry, organizationId, now, request),
           context: agent?.name ?? "Agent",
-          createdAt: entryTime(entry),
           selected: false,
-          result: output && link ? { label: outputLabel(output), link } : undefined,
-          actions,
           media: (
             <AttentionAgentAvatar name={agent?.name ?? "Agent"} avatar={agent?.avatar ?? null} />
           ),
-          status:
-            entry.kind === "turn"
-              ? {
-                  tone: turnTone(entry.turn, request),
-                  label:
-                    entry.group === "History" &&
-                    entry.turn.status === "completed" &&
-                    entry.turn.outcome !== "silent"
-                      ? "Completed"
-                      : turnLabel(entry.turn, now, request),
-                }
-              : queueStatus(entry.queue),
         },
       ];
     }),
@@ -164,11 +136,7 @@ export function RoutinesOverview({
         setPageIndex(0);
       }}
       onManage={onManage}
-      routineCount={
-        schedules
-          .flatMap((query) => query.data ?? [])
-          .filter((routine) => agentId === "all" || routine.userAgentId === agentId).length
-      }
+      routineCount={routines.length}
       groups={groups}
       loading={loading}
       error={error}
@@ -181,15 +149,12 @@ export function RoutinesOverview({
       stats={[
         {
           label: "Active routines",
-          value: schedules
-            .flatMap((query) => query.data ?? [])
-            .filter(
-              (routine) =>
-                (agentId === "all" || routine.userAgentId === agentId) &&
-                routine.enabled &&
-                routine.revision === routine.approvedRevision &&
-                !routineEnded(routine, now),
-            ).length,
+          value: routines.filter(
+            (routine) =>
+              routine.enabled &&
+              routine.revision === routine.approvedRevision &&
+              !routineEnded(routine, now),
+          ).length,
         },
         {
           label: "Running now",

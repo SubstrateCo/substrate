@@ -1,5 +1,5 @@
 import type { AppId, OptionalAppId } from "@substrate/contracts/apps";
-import { organizationAppIds } from "@substrate/contracts/apps";
+import { appIds, isOptionalApp } from "@substrate/contracts/apps";
 import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
 
 import { useQuery } from "@tanstack/react-query";
@@ -24,77 +24,68 @@ const catalog = [
     id: "files",
     description:
       "Organize files in folders and connect them to meetings, tasks, and other records.",
-    required: true,
     agentSupport: { mcp: true, skill: "substrate-files" },
   },
   {
     id: "tables",
     description: "Create typed tables and shared trackers with safe user and agent edits.",
-    required: false,
     agentSupport: { mcp: true, skill: "substrate-tables" },
   },
   {
     id: "interfaces",
     description:
       "Let agents build dashboards, boards and small tools that run on each person's device with their own access.",
-    required: false,
     agentSupport: { mcp: true, skill: "substrate-interfaces" },
   },
   {
     id: "messages",
     description: "Keep conversations, channels, and shared context together.",
-    required: true,
     agentSupport: { mcp: true, skill: "substrate-messaging" },
   },
   {
     id: "contacts",
     description: "Keep the people you work with outside the workspace, with their details.",
-    required: true,
     agentSupport: { mcp: true, skill: "substrate-contacts" },
   },
   {
     id: "interactions",
     description:
       "Record calls, meetings, emails and notes with contacts, and review them over time.",
-    required: true,
     agentSupport: { mcp: true, skill: "substrate-contacts" },
   },
   {
     id: "agents",
     description: "Work with your agents, review requests, and manage their home desktops.",
-    required: true,
     agentSupport: { mcp: false },
   },
   {
     id: "tasks",
     description:
       "Plan projects, assign tasks, and track work. Includes Projects and CRM follow-up tasks.",
-    required: false,
     agentSupport: { mcp: true, skill: "substrate-tasks" },
   },
   {
     id: "crm",
     description:
       "Manage accounts, deals, and customer relationships. Enable independently of Tasks.",
-    required: false,
     agentSupport: { mcp: true, skill: "substrate-crm" },
   },
   {
     id: "calendar",
     description:
       "Members sync their calendars read-only. Meetings with outside attendees can create contacts and interactions.",
-    required: false,
     agentSupport: { mcp: false },
   },
 ] as const satisfies ReadonlyArray<{
   id: AppId;
   description: string;
-  required: boolean;
   agentSupport: AppAgentSupport;
 }>;
 
 /** Required apps first; the sort is stable, so each group keeps its catalog order. */
-const orderedCatalog = [...catalog].sort((a, b) => Number(b.required) - Number(a.required));
+const orderedCatalog = [...catalog].sort(
+  (a, b) => Number(isOptionalApp(a.id)) - Number(isOptionalApp(b.id)),
+);
 
 const disableCopy = {
   interfaces: {
@@ -137,9 +128,9 @@ function appCardMode({
   pending: boolean;
   onChange: (app: OptionalAppId, enabled: boolean) => void;
 }): AppCardMode {
-  if (entry.required) return { kind: "required" };
-  if (!canChange) return { kind: "readOnly", enabled };
   const app = entry.id;
+  if (!isOptionalApp(app)) return { kind: "required" };
+  if (!canChange) return { kind: "readOnly", enabled };
   return { kind: "editable", enabled, pending, onChange: (checked) => onChange(app, checked) };
 }
 
@@ -164,9 +155,7 @@ export function OrganizationApps({
     if (!settings.data) return;
     if (!canManage) return;
     const current = settings.data.enabledApps;
-    const next = organizationAppIds.filter((item) =>
-      item === app ? enabled : current.includes(item),
-    );
+    const next = appIds.filter((item) => (item === app ? enabled : current.includes(item)));
     organizationMutation.mutate(next, { onSuccess: () => setDisabling(null) });
   };
   return (

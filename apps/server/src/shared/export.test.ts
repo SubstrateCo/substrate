@@ -1,13 +1,23 @@
 import { exportChunks, exportResponse } from "./export";
 import { expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
+import { rejects } from "node:assert/strict";
 
 test("CSV exports escape multiline cells and neutralize spreadsheet formulas", async () => {
   async function* records() {
-    yield { name: 'North, "Labs"\r\nTeam', notes: " \t=1+1" };
+    for (const name of [
+      'North, "Labs"\r\nTeam',
+      " \t\u0000=1+1",
+      "\n+SUM(A1)",
+      "\u2003-1",
+      "\r@SUM(A1)",
+    ])
+      yield { name };
   }
-  const text = await Array.fromAsync(exportChunks(records(), ["name", "notes"], "csv"));
-  expect(text.join("")).toBe('"name","notes"\r\n"North, ""Labs""\r\nTeam","\' \t=1+1"\r\n');
+  const text = await Array.fromAsync(exportChunks(records(), ["name"], "csv"));
+  expect(text.join("")).toBe(
+    '"name"\r\n"North, ""Labs""\r\nTeam"\r\n"\' \t\u0000=1+1"\r\n"\'\n+SUM(A1)"\r\n"\'\u2003-1"\r\n"\'\r@SUM(A1)"\r\n',
+  );
 });
 
 test("JSON exports preserve structured values and read records only as consumed", async () => {
@@ -43,13 +53,7 @@ test("exportResponse sanitizes mid-stream errors instead of leaking internal err
     );
     const response = await app.request("/export");
     expect(response.status).toBe(200);
-    let caught: Error | null = null;
-    try {
-      await response.text();
-    } catch (error) {
-      if (error instanceof Error) caught = error;
-    }
-    expect(caught?.message).toBe("Export failed.");
+    await rejects(response.text(), { message: "Export failed." });
     expect(errorLog).toHaveBeenCalledWith("Export stream failed", "Error");
   } finally {
     errorLog.mockRestore();

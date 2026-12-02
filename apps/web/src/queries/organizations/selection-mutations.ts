@@ -10,19 +10,20 @@ import { unwrap } from "@/api/auth/result";
 import { activateOrganization } from "@/lib/auth/organization";
 import { queryKeys } from "@/queries/keys";
 
-type WorkspaceActivation = { organizationId: string; destination?: string | null };
-
 export function organizationActivationOptions(activate = activateOrganization) {
-  const activateTarget = ({ organizationId, destination }: WorkspaceActivation) =>
-    activate(organizationId, destination);
   return {
     switchTo: (destination?: string | null) =>
       mutationOptions({
-        mutationFn: (organizationId: string) => activateTarget({ organizationId, destination }),
+        mutationFn: (organizationId: string) => activate(organizationId, destination),
       }),
     openLinked: mutationOptions({
-      mutationFn: (target: { organizationId: string; destination: string }) =>
-        activateTarget(target),
+      mutationFn: ({
+        organizationId,
+        destination,
+      }: {
+        organizationId: string;
+        destination: string;
+      }) => activate(organizationId, destination),
     }),
   };
 }

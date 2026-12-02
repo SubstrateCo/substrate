@@ -1,22 +1,10 @@
 import type { createRepositories } from "@substrate/database";
 
+import type { Session, User } from "better-auth";
+
 export interface AuthSession {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    emailVerified: boolean;
-    image?: string | null;
-    createdAt: Date;
-    updatedAt: Date;
-  };
-  session: {
-    id: string;
-    token: string;
-    userId: string;
-    expiresAt: Date;
-    createdAt: Date;
-    updatedAt: Date;
+  user: Pick<User, "id" | "name" | "email" | "emailVerified" | "image" | "createdAt" | "updatedAt">;
+  session: Pick<Session, "id" | "token" | "userId" | "expiresAt" | "createdAt" | "updatedAt"> & {
     activeOrganizationId?: string | null;
   };
 }

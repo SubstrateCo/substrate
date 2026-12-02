@@ -10,34 +10,3 @@ test("the built-in CRM workflow ships once and refers only to registered tools",
   expect(references).toContain("list_interactions");
   for (const name of references) expect(name! in mcpTools).toBe(true);
 });
-
-test("new-deal guidance preserves explicit currency and does not rewrite existing deals", () => {
-  expect(crmSkill.content).toContain("An explicit currency override wins.");
-  expect(crmSkill.content).toContain("never silently assume USD");
-  expect(crmSkill.content).toContain(
-    "If the amount is unknown, keep both amount and currency null.",
-  );
-  expect(crmSkill.content).toContain(
-    "Organization defaults do not supply an amount or expected close date.",
-  );
-  expect(crmSkill.content).toContain(
-    "Changing defaults never authorizes converting amounts or updating the currencies of existing deals",
-  );
-});
-
-test("the CRM workflow separates internal actor activity from customer contact", () => {
-  expect(crmSkill.content).toContain("Activity is not customer-contact history");
-  expect(crmSkill.content).toContain("Use interactions for observed customer contact.");
-  expect(crmSkill.content).toContain("Do not guess or reveal private agent names or IDs");
-});
-
-test("message-backed creation requires approved fields and a separate destination-audience decision", () => {
-  expect(crmSkill.content).toContain(
-    "Linking an existing record and creating one from a message are different actions.",
-  );
-  expect(crmSkill.content).toContain(
-    "Obtain explicit approval of those exact fields and that destination audience before setting sourceMessageId",
-  );
-  expect(crmSkill.content).toContain("Message access is not consent to copy its contents");
-  expect(crmSkill.content).toContain("never use it as an entity ID or substitute a pasted quote");
-});

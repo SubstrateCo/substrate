@@ -8,7 +8,7 @@ import { z } from "zod";
 export const crmWorkspace = z.object({ organizationId });
 export const crmList = crmWorkspace.extend(recordListFields);
 /** The pipeline board reads only open deals, so closed ones do not fill its pages. */
-export const crmDealList = crmList.extend({ outcome: z.enum(["open", "won", "lost"]).optional() });
+export const crmDealList = crmList.extend({ outcome: crmReportFilters.shape.outcome });
 export type RecordArchiveFilter = z.output<typeof crmList>["archived"];
 export const crmRecord = crmWorkspace.extend({ entityId: z.uuid() });
 export const crmTimeline = crmRecord
@@ -78,7 +78,7 @@ export const crmWrite = z.discriminatedUnion("action", [
     expectedVersion: z.number().int().min(1),
     requestId: z.uuid(),
     stageId: z.uuid(),
-    outcome: z.enum(["open", "won", "lost"]),
+    outcome: crmReportFilters.shape.outcome.unwrap(),
     lostReason: z.string().max(2000).nullable().default(null),
   }),
   crmRecord.extend({ action: z.literal("archive"), archived: z.boolean() }),

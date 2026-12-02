@@ -2,6 +2,7 @@ import type { CrmWrite } from "@substrate/contracts/crm/input";
 
 import { useState } from "react";
 
+import type { getPipeline } from "@/api/crm/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
@@ -19,7 +20,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useCrmMutation } from "@/queries/crm/mutations";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 
-type Stage = { id: string; name: string; retired: boolean };
+type Stage = Pick<Awaited<ReturnType<typeof getPipeline>>[number], "id" | "name" | "retired">;
 type DraftStage = Extract<CrmWrite, { action: "configureStages" }>["stages"][number] & {
   key: string;
 };

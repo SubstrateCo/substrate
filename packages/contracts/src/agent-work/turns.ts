@@ -1,6 +1,9 @@
 import type { HarnessPlan, ToolProgress, Usage } from "../harness-runtime/runtime.ts";
 import type { EntityType } from "../records/registry.ts";
+import type { HostItem } from "./control/items.ts";
+import type { turnSourceMessageSchema } from "./control/turns.ts";
 import type { AgentRequestKind } from "./requests.ts";
+import type { z } from "zod";
 
 export const agentSessionStatuses = ["idle", "working", "closed"] as const;
 export type AgentSessionStatus = (typeof agentSessionStatuses)[number];
@@ -59,45 +62,7 @@ export const inboxStatuses = [
 ] as const;
 export type InboxStatus = (typeof inboxStatuses)[number];
 
-export type InboxSourceRef =
-  | {
-      source: "thread_context";
-      messageIds: string[];
-      targetTurnId: string;
-      conversationId: string;
-      threadId: string;
-    }
-  | {
-      source: "owner_message";
-      messageId: string;
-      conversationId: string;
-      threadId: string | null;
-      /** Older work predates recorded message-routing reasons. */
-      reason?: "mention" | "direct_message";
-    }
-  | { source: "answer" | "approval_result"; requestId: string; anchorMessageId: string | null }
-  | { source: "routine"; routineId: string; revision: number; scheduledAt: string }
-  | { source: "helper_task" | "helper_result"; helperId: string }
-  | { source: "recovery"; turnId: string }
-  | { source: "epoch"; fromEpoch: number }
-  | { source: "reflect"; through: string }
-  /** The record and the activity event that made the agent responsible for it. */
-  | { source: "record_event"; entityId: string; activityId: string }
-  /** The turn that set the wake. The item's body is the agent's note. */
-  | { source: "self_wake"; setInTurnId: string }
-  /**
-   * The matched activity events and discussion messages, oldest first. Beyond the cap, `more`
-   * counts the events left out.
-   */
-  | {
-      source: "subscription_event";
-      subscriptionId: string;
-      activityIds: string[];
-      messageIds: string[];
-      more: number;
-    }
-  /** setup: the owner asked for a starter set. weekly: the review of one period. */
-  | { source: "subscription_review"; reason: "setup" | "weekly"; period: string };
+export type InboxSourceRef = HostItem["sourceRef"];
 
 export const turnStatuses = [
   "assigned",
@@ -151,12 +116,7 @@ export type TurnOutputView =
   | { kind: "request"; id: string; createdAt: string };
 
 /** A source message of the turn that the owner could see when the turn was claimed. */
-export interface TurnSourceMessage {
-  messageId: string;
-  conversationId: string;
-  threadId: string | null;
-  createdAt: string;
-}
+export type TurnSourceMessage = z.infer<typeof turnSourceMessageSchema>;
 
 /** Data for each turn event kind. */
 export interface TurnEventData {

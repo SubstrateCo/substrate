@@ -282,12 +282,17 @@ test("a failed ready replay does not announce a connected socket", () => {
   f.connection.disconnect();
 });
 
-test("an explicit workspace switch drops the previous workspace's watched actors", () => {
+test.each([
+  { name: "workspace switch", organizationId: "second", disconnect: false },
+  { name: "same-workspace reconnect after disconnect", organizationId: "first", disconnect: true },
+  { name: "explicit same-workspace connect", organizationId: "first", disconnect: false },
+])("$name drops previous watches and accepts new ones", ({ organizationId, disconnect }) => {
   const f = fixture({ presence: true });
   f.connection.connect({ organizationId: "first" });
   f.connection.watchPresence({ actorIds: [actorA] });
   f.sockets[0]!.message(ready);
-  f.connection.connect({ organizationId: "second" });
+  if (disconnect) f.connection.disconnect();
+  f.connection.connect({ organizationId });
   f.sockets[1]!.message(ready);
   expect(f.sockets[1]!.sent).toEqual([]);
   f.connection.watchPresence({ actorIds: [actorB] });
@@ -295,29 +300,6 @@ test("an explicit workspace switch drops the previous workspace's watched actors
     type: "presence.watch",
     actorIds: [actorB],
   });
-  f.connection.disconnect();
-});
-
-test("disconnect then same-workspace connect does not reuse another account's watches", () => {
-  const f = fixture({ presence: true });
-  f.connection.connect({ organizationId: "org" });
-  f.connection.watchPresence({ actorIds: [actorA] });
-  f.sockets[0]!.message(ready);
-  f.connection.disconnect();
-  f.connection.connect({ organizationId: "org" });
-  f.sockets[1]!.message(ready);
-  expect(f.sockets[1]!.sent).toEqual([]);
-  f.connection.disconnect();
-});
-
-test("explicit same-workspace connect resets watches when account identity is unknown", () => {
-  const f = fixture({ presence: true });
-  f.connection.connect({ organizationId: "org" });
-  f.connection.watchPresence({ actorIds: [actorA] });
-  f.sockets[0]!.message(ready);
-  f.connection.connect({ organizationId: "org" });
-  f.sockets[1]!.message(ready);
-  expect(f.sockets[1]!.sent).toEqual([]);
   f.connection.disconnect();
 });
 

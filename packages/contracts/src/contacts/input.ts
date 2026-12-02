@@ -22,15 +22,15 @@ const detailFields = {
 };
 export const contactIdentifierFields = z.object({
   ...detailFields,
-  type: z.enum(["email", "phone"]),
-  value: z.string().trim().min(1).max(1000),
+  type: contactIdentifierSearch.shape.type,
+  value: contactIdentifierSearch.shape.value,
   extension: z
     .string()
     .regex(/^[0-9]+$/)
     .max(20)
     .nullable()
     .optional(),
-  countryCode: z.string().length(2).optional(),
+  countryCode: contactIdentifierSearch.shape.countryCode,
 });
 export type ContactIdentifierType = z.output<typeof contactIdentifierFields>["type"];
 const addressText = z.string().trim().min(1).max(1000).nullable().optional();

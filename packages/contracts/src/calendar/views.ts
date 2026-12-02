@@ -1,6 +1,7 @@
 import type {
   CalendarProvider,
   ProviderCalendar,
+  ProviderCalendarAttendee,
   CalendarEventStatus,
   CalendarEventKind,
   AttendeeResponseStatus,
@@ -30,15 +31,10 @@ export type MeetingOutcome =
   | { state: "recorded" }
   | { state: "skipped"; reason: MeetingSkipReason };
 
-export interface CalendarView {
+export interface CalendarView extends ProviderCalendar {
   entityId: string;
   provider: CalendarProvider;
   credentialAccountId: string | null;
-  providerCalendarId: string;
-  name: string;
-  color: string | null;
-  timeZone: string | null;
-  isPrimary: boolean;
   recordsInteractions: boolean;
   syncStatus: CalendarSyncStatus;
   syncErrorCode: string | null;
@@ -98,12 +94,10 @@ export interface CalendarEventSummary {
 
 export type AttendeeRole = "self" | "contact" | "new_contact" | "member" | "resource" | "declined";
 
-export interface CalendarAttendeeView {
-  email: string;
-  displayName: string | null;
-  responseStatus: AttendeeResponseStatus;
-  isOrganizer: boolean;
-  isOptional: boolean;
+export interface CalendarAttendeeView extends Pick<
+  ProviderCalendarAttendee,
+  "email" | "displayName" | "responseStatus" | "isOrganizer" | "isOptional"
+> {
   role: AttendeeRole;
   /** The contact matched by email, if the viewer can read one. */
   contact: { entityId: string; displayName: string } | null;
@@ -123,8 +117,4 @@ export interface CalendarEventDetail extends CalendarEventSummary {
 }
 
 /** The meeting an interaction came from, shown only to readers of the event. */
-export interface InteractionSourceEvent {
-  entityId: string;
-  title: string;
-  startsAt: string;
-}
+export type InteractionSourceEvent = Pick<CalendarEventSummary, "entityId" | "title" | "startsAt">;

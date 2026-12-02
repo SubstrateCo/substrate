@@ -6,18 +6,16 @@ import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
 import { queryKeys } from "@/queries/keys";
 
-const refreshOrganization = (queryClient: QueryClient, organizationId: string) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.organizationDetail(organizationId) }),
-  ]);
-
 export function organizationMutationOptions(queryClient: QueryClient, organizationId: string) {
-  const onSuccess = () => refreshOrganization(queryClient, organizationId);
+  const onSuccess = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organizationDetail(organizationId) }),
+    ]);
   const rename = {
     mutationFn: async (name: string) =>
       unwrap(await authClient.organization.update({ organizationId, data: { name } })),
-    onSuccess: () => refreshOrganization(queryClient, organizationId),
+    onSuccess,
   };
   const changeRole = {
     mutationFn: async ({ memberId, role }: { memberId: string; role: OrganizationRole }) =>

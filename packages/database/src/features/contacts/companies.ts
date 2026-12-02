@@ -122,8 +122,7 @@ export function companiesRepository(context: RepositoryContext) {
         await ctx.updateHeader(id, { title: name });
         const [row] = await ctx.db.update(companies).set(fields).where(target(id)).returning();
         changed(ctx, id);
-        if (changedFields.length)
-          await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
+        await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
         return { ...row!, name, archivedAt: null };
       });
     },

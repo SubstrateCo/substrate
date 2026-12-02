@@ -5,9 +5,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { AgentActivityView, type ConsoleRow } from "./agent-activity-view";
-import { RemoveQueuedWork } from "./remove-queued-work";
-import { StopWorkButton } from "./stop-work-button";
 import { WorkDetail } from "./work-detail";
+import { workEntryRow } from "./work-entry-row";
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -16,16 +15,9 @@ import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
-import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests";
-import { sessionKindLabels, turnLabel, turnTone } from "@/lib/agent-work/status";
-import {
-  entryTime,
-  queueEntry,
-  queueReasons,
-  queueStatus,
-  turnEntry,
-} from "@/lib/agent-work/work-console";
+import { sessionKindLabels } from "@/lib/agent-work/status";
+import { queueEntry, queueReasons, turnEntry } from "@/lib/agent-work/work-console";
 import { conversationName } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
 import { agentActivityOptions, needsYouOptions, turnOptions } from "@/queries/agent-work/server";
@@ -134,11 +126,6 @@ export function AgentActivity({
       entry.kind === "turn"
         ? requests.find((request) => request.turnId === entry.id && isOpenRequest(request))
         : undefined;
-    const output =
-      entry.kind === "turn"
-        ? entry.turn.outputs.find((output) => outputLink(organizationId, output))
-        : undefined;
-    const link = output && outputLink(organizationId, output);
     let summary =
       entry.kind === "turn"
         ? (entry.turn.activity ?? undefined)
@@ -148,35 +135,15 @@ export function AgentActivity({
       summary = prompt.questions.map((question) => question.question).join(" · ");
     else if (prompt?.type === "proposal") summary = prompt.summary;
     else if (prompt) summary = prompt.title;
-    let actions: ReactNode;
-    if (entry.kind === "queue") actions = <RemoveQueuedWork items={entry.queue.items} />;
-    else if (liveTurnStatuses.includes(entry.turn.status))
-      actions = <StopWorkButton turn={entry.turn} />;
     return {
-      id: entry.id,
-      subject: entry.subject,
+      ...workEntryRow(entry, organizationId, now, request),
       group: entry.group,
-      createdAt: entryTime(entry),
       selected: selected?.id === entry.id,
       summary,
-      result: output && link ? { label: outputLabel(output), link } : undefined,
-      actions,
       context:
         entry.kind === "queue"
           ? `${context}${entry.queue.items.length > 1 ? ` · ${entry.queue.items.length} inputs` : ""}`
           : context,
-      status:
-        entry.kind === "turn"
-          ? {
-              tone: turnTone(entry.turn, request),
-              label:
-                entry.group === "History" &&
-                entry.turn.status === "completed" &&
-                entry.turn.outcome !== "silent"
-                  ? "Completed"
-                  : turnLabel(entry.turn, now, request),
-            }
-          : queueStatus(entry.queue),
     };
   });
   const activeCount = current.filter(

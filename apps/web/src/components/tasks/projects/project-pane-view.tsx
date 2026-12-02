@@ -275,28 +275,17 @@ function ProjectPaneState({ state, onRetry }: { state: ResourceStatus; onRetry: 
         <ProjectLoading />
       </PageContent>
     );
-  if (state === "unavailable") return <ProjectUnavailable />;
-  return <ProjectLoadError onRetry={onRetry} />;
-}
-
-function ProjectUnavailable() {
   return (
     <PageContent>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <ErrorState
-          title="Project unavailable"
-          description="This project was removed or you no longer have access."
-        />
-      </div>
-    </PageContent>
-  );
-}
-
-function ProjectLoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <PageContent>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <ErrorState title="Couldn’t load project" onRetry={onRetry} />
+        {state === "unavailable" ? (
+          <ErrorState
+            title="Project unavailable"
+            description="This project was removed or you no longer have access."
+          />
+        ) : (
+          <ErrorState title="Couldn’t load project" onRetry={onRetry} />
+        )}
       </div>
     </PageContent>
   );

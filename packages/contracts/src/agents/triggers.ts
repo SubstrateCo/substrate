@@ -29,10 +29,7 @@ export const agentTriggers: Record<AgentTriggerKind, { title: string; descriptio
   },
 };
 
-export interface AgentTriggerSetting {
-  kind: AgentTriggerKind;
-  enabled: boolean;
-}
+export type AgentTriggerSetting = z.output<typeof saveAgentTriggersInput>["triggers"][number];
 
 export const saveAgentTriggersInput = z.strictObject({
   agentId: z.uuid(),

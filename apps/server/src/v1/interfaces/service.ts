@@ -1,10 +1,7 @@
 import { isInterfaceWriteTool, type InterfaceCall } from "@substrate/contracts/interfaces/calls";
-import {
-  createInterface,
-  shareInterface,
-  updateInterface,
-  type interfaceRequest,
-  type interfacesMutation,
+import type {
+  interfaceRequest,
+  interfacesMutation,
 } from "@substrate/contracts/interfaces/definition";
 import { executeInterfaceCall } from "@substrate/database/interfaces";
 import type { Database } from "@substrate/database/trusted";
@@ -40,20 +37,21 @@ export function createInterfacesService(deps: {
       serviceResult(async () =>
         deps.publish(
           await scope.repositories.transaction(async (repos) => {
-            const { action, organizationId: _, ...data } = input;
-            switch (action) {
+            switch (input.action) {
               case "createInterface": {
-                const value = createInterface.parse(data);
-                requireRunnableInterface(value.definition);
-                return repos.interfaces.create(value);
+                const { action: _, organizationId: __, ...data } = input;
+                requireRunnableInterface(data.definition);
+                return repos.interfaces.create(data);
               }
               case "updateInterface": {
-                const value = updateInterface.parse(data);
-                requireRunnableInterface(value.definition);
-                return repos.interfaces.update(value);
+                const { action: _, organizationId: __, ...data } = input;
+                requireRunnableInterface(data.definition);
+                return repos.interfaces.update(data);
               }
-              case "shareInterface":
-                return repos.interfaces.share(shareInterface.parse(data));
+              case "shareInterface": {
+                const { action: _, organizationId: __, ...data } = input;
+                return repos.interfaces.share(data);
+              }
             }
           }),
         ),

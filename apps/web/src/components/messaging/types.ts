@@ -1,5 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
+import type { Message as ApiMessage } from "@/api/messaging/requests";
+
 export type Message = {
   id: string;
   body: string;
@@ -14,5 +16,5 @@ export type Message = {
   deletedAt?: string | Date | null;
   threadId: string | null;
   replyCount: number;
-  reactions: { emoji: string; count: number; reacted: boolean }[];
+  reactions: ApiMessage["reactions"];
 };

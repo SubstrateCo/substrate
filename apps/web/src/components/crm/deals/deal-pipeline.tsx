@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
+import type { listDeals, getPipeline } from "@/api/crm/requests";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Board, BoardCard, BoardColumn, boardCardTarget } from "@/components/layout/board";
@@ -10,21 +11,17 @@ import { crmLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { Handshake, Plus } from "lucide-react";
 
-export type PipelineDeal = {
-  entityId: string;
-  title: string;
-  stageId: string;
-  outcome: string;
-  amount: string | null;
-  currency: string | null;
-};
+export type PipelineDeal = Pick<
+  Awaited<ReturnType<typeof listDeals>>[number],
+  "entityId" | "title" | "stageId" | "outcome" | "amount" | "currency"
+>;
 
 export function DealPipeline({
   stages,
   deals,
   onCreate,
 }: {
-  stages: { id: string; name: string }[];
+  stages: Pick<Awaited<ReturnType<typeof getPipeline>>[number], "id" | "name">[];
   deals: PipelineDeal[];
   onCreate?: () => void;
 }) {

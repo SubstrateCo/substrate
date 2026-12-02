@@ -119,7 +119,7 @@ test("notes count cap and final transaction state allow a merge at capacity", as
   expect(await list([notes], now + 1)).toHaveLength(50);
 });
 
-test("notes default to 14 days, bound explicit expiry, and expire without a purge", async () => {
+test("notes default to 14 days, bound explicit expiry, and expired entries hide without a purge", async () => {
   const id = await add({ kind: "notes" });
   expect((await list())[0]!.expiresAt).toBe(
     new Date(now + memoryLimits.notesDefaultExpiryMs).toISOString(),
@@ -134,6 +134,7 @@ test("notes default to 14 days, bound explicit expiry, and expire without a purg
   );
   await rejects(add({ kind: "profile" }, "past", new Date(now).toISOString()), /future/);
   const expiry = now + memoryLimits.notesDefaultExpiryMs;
+  await add({ kind: "profile" }, "temporary preference", new Date(expiry).toISOString());
   expect(await list(undefined, expiry)).toEqual([]);
   expect(await fixture.store.memories.changedSince("org", "agent", ["notes"], now, expiry)).toEqual(
     {
@@ -164,8 +165,9 @@ test("notes default to 14 days, bound explicit expiry, and expire without a purg
 });
 
 test("replace keeps the ID and expiry; remember replaces creates an ID and a tombstone", async () => {
-  const scope = { kind: "profile" } as const;
-  const id = await add(scope);
+  const scope = { kind: "notes" } as const;
+  const expiresAt = new Date(now + 1000).toISOString();
+  const id = await add(scope, "old", expiresAt);
   await fixture.store.memories.apply(
     "org",
     "agent",
@@ -176,6 +178,7 @@ test("replace keeps the ID and expiry; remember replaces creates an ID and a tom
   expect((await list(undefined, now + 1))[0]).toMatchObject({
     id,
     text: "edited",
+    expiresAt,
     originTurnId: null,
     createdAt: now,
     updatedAt: now + 1,
@@ -184,7 +187,7 @@ test("replace keeps the ID and expiry; remember replaces creates an ID and a tom
     fixture.store.memories.apply(
       "org",
       "agent",
-      [{ op: "add", scope: { kind: "notes" }, text: "wrong scope", replaces: id }],
+      [{ op: "add", scope: { kind: "profile" }, text: "wrong scope", replaces: id }],
       origin,
       now + 2,
     ),
@@ -198,32 +201,17 @@ test("replace keeps the ID and expiry; remember replaces creates an ID and a tom
     now + 2,
   );
   expect(
-    await fixture.store.memories.changedSince("org", "agent", ["profile"], now + 1, now + 2),
+    await fixture.store.memories.changedSince("org", "agent", ["notes"], now + 1, now + 2),
   ).toMatchObject({
     entries: [{ id: createdIds[0], text: "replacement" }],
     removedIds: [id],
   });
   expect(
-    await fixture.store.memories.changedSince("org", "agent", ["profile"], now + 2, now + 2),
+    await fixture.store.memories.changedSince("org", "agent", ["notes"], now + 2, now + 2),
   ).toEqual({
     entries: [],
     removedIds: [],
   });
-});
-
-test("a text replacement preserves a note's expiry and expired profile entries stay hidden", async () => {
-  const expiresAt = new Date(now + 1000).toISOString();
-  const id = await add({ kind: "notes" }, "old", expiresAt);
-  await fixture.store.memories.apply(
-    "org",
-    "agent",
-    [{ op: "replace", id, text: "new" }],
-    owner,
-    now + 1,
-  );
-  expect((await list(undefined, now + 1))[0]).toMatchObject({ id, text: "new", expiresAt });
-  await add({ kind: "profile" }, "temporary preference", expiresAt);
-  expect(await list(undefined, now + 1000)).toEqual([]);
 });
 
 test("a failed batch rolls back earlier writes and forget is idempotent", async () => {

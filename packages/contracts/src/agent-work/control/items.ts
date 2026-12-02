@@ -1,5 +1,5 @@
 import { subscriptionLimits } from "../subscriptions.ts";
-import { inboxLanes, inboxSources, inboxStatuses, type InboxSourceRef } from "../turns.ts";
+import { inboxLanes, inboxSources, inboxStatuses } from "../turns.ts";
 import { agentWakeRequestDetail } from "../wakes.ts";
 import { z } from "zod";
 
@@ -55,7 +55,7 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
     reason: z.enum(["setup", "weekly"]),
     period: z.string(),
   }),
-]) satisfies z.ZodType<InboxSourceRef>;
+]);
 
 /** A work item as the host runs it: in a claimed batch, or steered into a live turn. */
 export const hostItem = z.object({

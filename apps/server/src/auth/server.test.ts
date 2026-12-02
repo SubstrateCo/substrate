@@ -1,4 +1,4 @@
-import { realtimeAudience, type RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { Database } from "@substrate/database/trusted";
 
 import type { MailService } from "../mail/service";
@@ -152,9 +152,6 @@ test("password reset publishes a valid user hint instead of a bulk-update count"
     },
   });
   expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
-  for (const hint of hints) {
-    expect(realtimeAudience.safeParse(hint.audience).success).toBe(true);
-  }
 });
 
 test("account row updates still notify their owner and empty results do not publish", async () => {

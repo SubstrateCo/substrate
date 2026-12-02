@@ -36,22 +36,6 @@ import { preferences } from "@/lib/device-preferences";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
 
-function useWritePreferredViewToUrl(
-  requestedView: CalendarViewMode | undefined,
-  preferredView: CalendarViewMode,
-) {
-  const navigate = useNavigate({ from: "/calendar/" });
-  useEffect(() => {
-    if (!requestedView)
-      void navigate({
-        to: "/calendar",
-        search: (previous) => ({ ...previous, view: preferredView }),
-        replace: true,
-        resetScroll: false,
-      });
-  }, [navigate, requestedView, preferredView]);
-}
-
 export function CalendarWorkspace({
   section = "calendar",
   ...props
@@ -84,7 +68,15 @@ function CalendarEvents({
   const dismiss = usePanelReturn();
   const [preferredView] = useState(preferences.calendarView.read);
   const view = requestedView ?? preferredView;
-  useWritePreferredViewToUrl(requestedView, preferredView);
+  useEffect(() => {
+    if (!requestedView)
+      void navigate({
+        to: "/calendar",
+        search: (previous) => ({ ...previous, view: preferredView }),
+        replace: true,
+        resetScroll: false,
+      });
+  }, [navigate, requestedView, preferredView]);
   const now = useNow(true, 60_000);
   const anchor = viewAnchor(date, new Date(now));
   const days = visibleDays(view, anchor);

@@ -27,7 +27,7 @@ export function exportCrm(scope: WorkspaceScope, input: CrmExport) {
 
     async function fetchPage(
       afterEntityId?: string,
-    ): Promise<{ id: string; cells: (string | Date | null)[] }[]> {
+    ): Promise<(ExportRecord & { entityId: string })[]> {
       const options = {
         limit: pageLimit,
         afterEntityId,
@@ -35,55 +35,31 @@ export function exportCrm(scope: WorkspaceScope, input: CrmExport) {
         search: input.search,
       };
       if (input.kind === "companies") {
-        return (await scope.repositories.companies.listCompanies(options)).map((row) => ({
-          id: row.entityId,
-          cells: [row.entityId, row.name, row.website, row.domain, row.archivedAt],
-        }));
+        return scope.repositories.companies.listCompanies(options);
       }
       if (input.kind === "contacts") {
         return (await scope.repositories.contacts.listContacts(options)).map(
           ({ contact, archivedAt }) => ({
-            id: contact.entityId,
-            cells: [
-              contact.entityId,
-              contact.displayName,
-              contact.givenName,
-              contact.familyName,
-              archivedAt,
-            ],
+            ...contact,
+            archivedAt,
           }),
         );
       }
-      return (await crm.listDeals(options)).map((row) => ({
-        id: row.entityId,
-        cells: [
-          row.entityId,
-          row.title,
-          row.companyEntityId,
-          row.stageId,
-          row.outcome,
-          row.amount,
-          row.currency,
-          row.expectedCloseDate,
-          row.archivedAt,
-        ],
-      }));
+      return crm.listDeals(options);
     }
 
     const firstPage = await fetchPage();
     return { columns: headers[input.kind], records: records(firstPage) };
 
     async function* records(
-      initialPage: { id: string; cells: (string | Date | null)[] }[],
+      initialPage: (ExportRecord & { entityId: string })[],
     ): AsyncGenerator<ExportRecord> {
       let rows = initialPage;
       for (;;) {
         for (const row of rows)
-          yield Object.fromEntries(
-            headers[input.kind].map((key, index) => [key, row.cells[index]]),
-          );
+          yield Object.fromEntries(headers[input.kind].map((key) => [key, row[key]]));
         if (rows.length < pageLimit) break;
-        rows = await fetchPage(rows.at(-1)!.id);
+        rows = await fetchPage(rows.at(-1)!.entityId);
       }
     }
   });

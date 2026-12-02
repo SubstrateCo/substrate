@@ -1,4 +1,4 @@
-import type { SharingConfirmation as Confirmation } from "@substrate/contracts/messaging/sharing";
+import type { SharingConfirmation } from "@substrate/contracts/messaging/sharing";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -75,9 +75,10 @@ export function SharingManager({
     open: confirm,
     close: closeConfirmation,
     restoreFocus: restoreConfirmFocus,
-  } = useStateDialog<Confirmation>(confirmFallback);
+  } = useStateDialog<SharingConfirmation>(confirmFallback);
   const action = useSharingAction(organizationId, conversationId);
   if (blocked && confirmation) closeConfirmation();
+  const copy = confirmation && confirmCopy[confirmation.kind];
   const retry = () => void details.refetch();
   return (
     <>
@@ -154,11 +155,15 @@ export function SharingManager({
           />
         )}
       </ConversationSharingForm>
-      {!blocked && confirmation && (
-        <SharingConfirmation
-          confirmation={confirmation}
+      {!blocked && confirmation && copy && (
+        <ConfirmDialog
+          title={copy.title(confirmation.name)}
+          description={copy.description}
+          confirmLabel={copy.confirm}
+          destructive
           pending={action.isPending}
           error={action.error}
+          errorDescription="We couldn’t change access. Try again."
           onClose={closeConfirmation}
           onRestoreFocus={restoreConfirmFocus}
           onConfirm={() =>
@@ -197,38 +202,6 @@ function SharingLoadNotice({ status, onRetry }: { status: ResourceStatus; onRetr
       title="Sharing unavailable"
       description="We couldn’t load sharing. Check your connection and try again."
       onRetry={onRetry}
-    />
-  );
-}
-
-function SharingConfirmation({
-  confirmation,
-  pending,
-  error,
-  onClose,
-  onRestoreFocus,
-  onConfirm,
-}: {
-  confirmation: Confirmation;
-  pending: boolean;
-  error: Error | null;
-  onClose: () => void;
-  onRestoreFocus: () => void;
-  onConfirm: () => void;
-}) {
-  const copy = confirmCopy[confirmation.kind];
-  return (
-    <ConfirmDialog
-      title={copy.title(confirmation.name)}
-      description={copy.description}
-      confirmLabel={copy.confirm}
-      destructive
-      pending={pending}
-      error={error}
-      errorDescription="We couldn’t change access. Try again."
-      onClose={onClose}
-      onRestoreFocus={onRestoreFocus}
-      onConfirm={onConfirm}
     />
   );
 }

@@ -29,11 +29,11 @@ test("the pending reply stays visible while claimed work loads its sources", asy
   let turn: { id: string; attempt: number } | undefined;
   await expect
     .poll(async () => {
-      const response = await account.request.post("/api/v1/agent-work/host/claim", {
+      const response = await account.request.post("/api/v1/agent-work/host/reconcile", {
         headers,
         data: device,
       });
-      expect(response.ok()).toBe(true);
+      expect(response.ok(), await response.text()).toBe(true);
       turn = claimed.parse(await response.json()).data.turns[0]?.turn;
       return !!turn;
     })
@@ -44,7 +44,7 @@ test("the pending reply stays visible while claimed work loads its sources", asy
     data: { ...device, attempt: turn!.attempt },
   });
   expect(started.ok()).toBe(true);
-  await expect(pending.getByText("Thinking…", { exact: true })).toBeVisible();
+  await expect(pending.getByText("Working…", { exact: true })).toBeVisible();
   const progress = await account.request.post(
     `/api/v1/agent-work/host/turns/${turn!.id}/progress`,
     {

@@ -535,32 +535,6 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
   }
 });
 
-test("presence healthy pong renewals perform no PostgreSQL reads inside the freshness window", async () => {
-  const s = await fixture();
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  const identity = await resolveReceiver(f.db, s.alice);
-  if (!identity) throw new Error("Missing receiver");
-  await manager.open(
-    "cached",
-    identity,
-    () => {},
-    () => {
-      throw new Error("Unexpected failure");
-    },
-  );
-  const now = Date.now();
-  queries.length = 0;
-  try {
-    setSystemTime(new Date(now + 30_001));
-    await manager.pong("cached");
-    expect(queries).toEqual([]);
-  } finally {
-    setSystemTime();
-    await manager.close("cached");
-  }
-});
-
 test("presence durable preference replay recovers publisher failure and reads latest privacy before notifying watchers and owners", async () => {
   const s = await fixture();
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });

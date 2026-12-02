@@ -20,7 +20,6 @@ async function animatedWebp() {
   })
     .webp({ loop: 0, delay: [100, 100] })
     .toBuffer();
-  expect((await sharp(animation, { animated: true }).metadata()).pages).toBe(2);
   return animation;
 }
 

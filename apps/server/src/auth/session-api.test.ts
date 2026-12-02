@@ -2,6 +2,7 @@ import { serviceResult } from "../shared/service-result";
 import { createSessionApi } from "./session-api";
 import { APIError } from "better-auth/api";
 import { describe, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 describe("session api adapter", () => {
   test.each([
@@ -46,12 +47,9 @@ describe("session api adapter", () => {
         throw unexpected;
       },
     });
-    let caught: unknown;
-    try {
-      await api.getSession({ headers: new Headers(), query: { disableRefresh: true } });
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBe(unexpected);
+    await rejects(
+      api.getSession({ headers: new Headers(), query: { disableRefresh: true } }),
+      (error) => error === unexpected,
+    );
   });
 });

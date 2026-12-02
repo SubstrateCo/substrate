@@ -1,8 +1,5 @@
-import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
+import type { crmList } from "@substrate/contracts/crm/input";
 
-export type RecordListInput = {
-  organizationId: string;
-  search?: string;
-  archived?: RecordArchiveFilter;
-  afterEntityId?: string;
-};
+import type { z } from "zod";
+
+export type RecordListInput = Omit<z.input<typeof crmList>, "limit">;

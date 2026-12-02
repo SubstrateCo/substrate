@@ -3,7 +3,6 @@ import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const optionalAppIds = ["tasks", "crm", "calendar", "tables", "interfaces"] as const;
-export type OrganizationOptionalAppId = (typeof optionalAppIds)[number];
 export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>
   optionalAppIds.some((app) => app === id);
@@ -11,8 +10,6 @@ export const isOptionalApp = (id: string): id is OptionalAppId =>
 export const coreAppIds = ["messages", "contacts", "interactions", "agents", "files"] as const;
 export const appIds = [...coreAppIds, ...optionalAppIds] as const;
 export type AppId = (typeof appIds)[number];
-export const organizationAppIds = [...coreAppIds, ...optionalAppIds] as const;
-export type OrganizationAppId = (typeof organizationAppIds)[number];
 
 export interface AppSettings {
   organizationId: string;
@@ -31,8 +28,8 @@ export function requiredAppsForEntityType(type: string): readonly OptionalAppId[
 export const appsWorkspace = z.object({ organizationId });
 export const updateApps = appsWorkspace.extend({
   enabledApps: z
-    .array(z.enum(organizationAppIds))
-    .max(organizationAppIds.length)
+    .array(z.enum(appIds))
+    .max(appIds.length)
     .refine(
       (apps) => new Set(apps).size === apps.length && coreAppIds.every((app) => apps.includes(app)),
       "Core apps must stay enabled and apps must be unique.",

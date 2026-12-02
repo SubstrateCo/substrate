@@ -29,7 +29,7 @@ export type AgentRequestPlace =
 interface AgentRequestViewBase {
   id: string;
   userAgentId: string;
-  agent: { actorId: string; name: string };
+  agent: AgentStatusView["agent"];
   turnId: string;
   kind: AgentRequestKind;
   mode: AgentRequestMode;
@@ -77,7 +77,7 @@ export type AgentWorkPlace = { conversationId: string; threadId: string | null }
 export interface AgentAttentionTurnView {
   id: string;
   userAgentId: string;
-  agent: { actorId: string; name: string };
+  agent: AgentStatusView["agent"];
   sessionId: string;
   attentionReason: TurnAttentionReason | null;
   place: AgentWorkPlace;
@@ -89,7 +89,7 @@ export interface AgentAttentionTurnView {
 export interface AgentUncertainItemView {
   id: string;
   userAgentId: string;
-  agent: { actorId: string; name: string };
+  agent: AgentStatusView["agent"];
   turnId: string | null;
   source: InboxSource;
   place: AgentWorkPlace;

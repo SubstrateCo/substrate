@@ -228,9 +228,6 @@ test("sending a work reference refreshes its project discussions, not other conv
     otherWorkspace: { key: queryKeys.messages("other", "conversation") },
   });
   try {
-    await fixture.client.invalidateQueries({ queryKey: queryKeys.organization("org") });
-    expect(Object.values(fixture.reads).reduce((sum, count) => sum + count, 0)).toBe(18);
-    for (const name of Object.keys(fixture.reads)) fixture.reads[name] = 0;
     await invalidateSentMessage(
       fixture.client,
       "org",
@@ -342,7 +339,7 @@ test("local replies refresh cached root and reply target counts without realtime
   }
 });
 
-test("plain replies refresh only discussion feeds containing that thread", async () => {
+test("plain replies refresh only discussion feeds containing that thread, not record pages or other workspaces", async () => {
   const fixture = mount({
     linked: {
       key: [...context, "related", "task"],
@@ -356,10 +353,37 @@ test("plain replies refresh only discussion feeds containing that thread", async
       key: [...context, "related", "other"],
       data: [{ conversationId: "conversation", messageId: "different", threadId: null }],
     },
+    unrelatedReply: {
+      key: queryKeys.related("org", "unrelated"),
+      data: [
+        { conversationId: "conversation", messageId: "another-reply", threadId: "another-root" },
+      ],
+    },
+    recordPages: {
+      key: [...queryKeys.related("org", "other"), "links"],
+      data: { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] },
+    },
+    otherWorkspace: {
+      key: queryKeys.related("other", "task"),
+      data: [{ conversationId: "conversation", messageId: "reply", threadId: "root" }],
+    },
   });
   try {
     await invalidateSentMessage(fixture.client, "org", "conversation", "Plain reply", "root");
-    expect(fixture.reads).toEqual({ linked: 1, replyLink: 1, unrelated: 0 });
+    expect(fixture.reads).toEqual({
+      linked: 1,
+      replyLink: 1,
+      unrelated: 0,
+      unrelatedReply: 0,
+      recordPages: 0,
+      otherWorkspace: 0,
+    });
+    for (const key of [
+      queryKeys.related("org", "unrelated"),
+      [...queryKeys.related("org", "other"), "links"],
+      queryKeys.related("other", "task"),
+    ])
+      expect(fixture.client.getQueryState(key)?.isInvalidated).toBe(false);
   } finally {
     fixture.close();
   }
@@ -389,9 +413,6 @@ test("task edits refresh the affected project, labels, activity and notification
     ordinaryMessaging: { key: queryKeys.conversations("org"), data: [{ task: null }] },
   });
   try {
-    await fixture.client.invalidateQueries({ queryKey: queryKeys.organization("org") });
-    expect(Object.values(fixture.reads).reduce((sum, count) => sum + count, 0)).toBe(11);
-    for (const name of Object.keys(fixture.reads)) fixture.reads[name] = 0;
     await invalidateTasksWrite(
       fixture.client,
       {

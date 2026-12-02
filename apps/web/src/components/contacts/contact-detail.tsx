@@ -27,7 +27,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
-import { useRecordMutation } from "@/queries/records/mutations";
 import { Plus } from "lucide-react";
 
 type ContactDialog = RecordChangeDialog | "interaction" | "affiliation";
@@ -40,7 +39,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     ...interactionsOptions(organizationId, entityId),
     retryOnMount: false,
   });
-  const mutation = useRecordMutation(organizationId, "contacts");
   const [dialog, setDialog] = useState<ContactDialog | null>(null);
   const { data, fallback, staleNotice } = crmResource(
     query,
@@ -53,10 +51,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const archived = !!data.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });
   const canChange = capabilities.canEdit;
-  const open = (next: NonNullable<typeof dialog>) => {
-    mutation.reset();
-    setDialog(next);
-  };
   return (
     <>
       <RecordDetailView
@@ -67,8 +61,8 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         summary={profile.notes}
         archived={archived}
         capabilities={capabilities}
-        onEdit={() => open("edit")}
-        onArchive={() => open("archive")}
+        onEdit={() => setDialog("edit")}
+        onArchive={() => setDialog("archive")}
         properties={
           data.urls.length > 0 &&
           data.urls.map((url) => (
@@ -85,7 +79,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           canEdit={canChange}
           structureActions={
             canChange && (
-              <RecordSectionAction label="Link company" onClick={() => open("affiliation")}>
+              <RecordSectionAction label="Link company" onClick={() => setDialog("affiliation")}>
                 <Plus aria-hidden="true" />
               </RecordSectionAction>
             )
@@ -109,7 +103,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <InteractionHistory
           contactEntityId={entityId}
           canEdit={canChange}
-          onCreate={canChange ? () => open("interaction") : undefined}
+          onCreate={canChange ? () => setDialog("interaction") : undefined}
         />
         <ContactMeetings contactEntityId={entityId} />
         <FollowUps entityId={entityId} canCreate={canChange} />
