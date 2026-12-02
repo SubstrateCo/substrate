@@ -5,6 +5,7 @@ import {
 } from "@substrate/contracts/agent-work/desktop";
 import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
+import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { exposeBridge } from "@substrate/contracts/desktop/ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
@@ -34,6 +35,20 @@ const origin = process.argv
   ?.slice("--substrate-origin=".length);
 if (process.isMainFrame && window.location.origin === origin) {
   setupRenderer();
+  const dictation: dictationIPC.DictationAPI = {
+    ...exposeBridge(
+      dictationIPC.channel,
+      dictationIPC.methods,
+      ipcRenderer.invoke.bind(ipcRenderer),
+    ),
+    onChange: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: dictationIPC.DictationStatus) =>
+        callback(status);
+      ipcRenderer.on(dictationIPC.statusChannel, listener);
+      return () => ipcRenderer.removeListener(dictationIPC.statusChannel, listener);
+    },
+  };
+  contextBridge.exposeInMainWorld("substrateDictation", dictation);
   contextBridge.exposeInMainWorld(
     "substrateAttention",
     exposeBridge(attentionIPC.channel, attentionIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),

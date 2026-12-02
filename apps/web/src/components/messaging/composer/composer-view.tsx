@@ -14,6 +14,7 @@ import { ComposerDraftReferences } from "./composer-draft-context";
 import { composerFormats } from "./composer-formats";
 import { ComposerToolbar } from "./composer-toolbar";
 import { EmojiPicker } from "./emoji-picker";
+import type { DictationTarget } from "@/components/dictation/dictation-control";
 import { FormMessage } from "@/components/feedback/form-message";
 import {
   messageMaxLength,
@@ -33,6 +34,7 @@ export function Composer({
   draftKey,
   renderReferences,
   attachmentControls,
+  renderDictation,
   attachmentDrafts,
   onPasteFiles,
   hasAttachments = false,
@@ -58,6 +60,7 @@ export function Composer({
   secondaryAction?: ReactNode;
   autoFocus?: boolean;
   attachmentControls?: ReactNode;
+  renderDictation?: (target: DictationTarget) => ReactNode;
   attachmentDrafts?: ReactNode;
   onPasteFiles?: (files: File[]) => void;
   hasAttachments?: boolean;
@@ -264,6 +267,22 @@ export function Composer({
                   <ComposerToolbar pending={pending} onInsert={insert} />
                   <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
                   {attachmentControls}
+                  {/* oxlint-disable-next-line react/refs -- The slot receives an onCapture event callback; refs are read only when the user starts dictation. */}
+                  {renderDictation?.({
+                    disabled: pending,
+                    onCapture: () => {
+                      const target = editor.current;
+                      const selection = target?.getSelection();
+                      const original = draft;
+                      return (text) =>
+                        Boolean(
+                          target &&
+                          editor.current === target &&
+                          selection &&
+                          target.insertDictation(original, selection, text),
+                        );
+                    },
+                  })}
                   <ComposerSendControls
                     draft={draft}
                     canSend={canSend}

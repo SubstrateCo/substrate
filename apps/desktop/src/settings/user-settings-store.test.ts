@@ -13,6 +13,16 @@ function file() {
   return join(directory, "user-settings.json");
 }
 const saved = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+test("dictation defaults to installation detection and preserves a local opt-out", () => {
+  const path = file();
+  const store = createUserSettingsStore(path);
+  expect(store.dictationEnabled()).toBeUndefined();
+  store.setDictationEnabled(false);
+  const reopened = createUserSettingsStore(path);
+  expect(reopened.dictationEnabled()).toBe(false);
+  reopened.setShortcuts(defaultShortcuts);
+  expect(createUserSettingsStore(path).dictationEnabled()).toBe(false);
+});
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });

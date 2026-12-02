@@ -17,6 +17,7 @@ import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
+import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createAttentionSession } from "./notifications/attention-session.ts";
@@ -96,6 +97,7 @@ function main() {
   let realtime: ReturnType<typeof composeDesktop>["realtime"] | undefined;
   let agentWork: ReturnType<typeof composeDesktop>["agentWork"] | undefined;
   let services: ReturnType<typeof composeDesktop> | undefined;
+  let dictation: ReturnType<typeof registerDictationBridge> | undefined;
   let tray: Tray | undefined;
   let attentionSession: ReturnType<typeof createAttentionSession> | undefined;
   let quitting = false;
@@ -120,6 +122,7 @@ function main() {
   });
   async function stopSession() {
     attentionSession?.clear();
+    await dictation?.cancel();
     await services?.shutdown();
   }
   const { authClient, handleAuthLink, initializeSession } = createDesktopAuthClient(
@@ -194,9 +197,13 @@ function main() {
         void stopSession().catch(console.error);
         mainWindow = undefined;
       },
-      onNavigation: () => realtime?.disconnect(),
+      onNavigation: () => {
+        realtime?.disconnect();
+        void dictation?.cancel();
+      },
     });
     mainWindow = window;
+    window.webContents.on("render-process-gone", () => void dictation?.cancel());
     if (!windowTimed) {
       windowTimed = true;
       window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
@@ -270,7 +277,9 @@ function main() {
       tray = undefined;
       const began = Date.now();
       timing("shutdown-started", { reason: updating ? "update" : "quit" });
-      const shutdown = services?.shutdown().catch(console.error) ?? Promise.resolve();
+      const shutdown = Promise.all([dictation?.cancel(), services?.shutdown()]).catch(
+        console.error,
+      );
       const result = await settleWithin(shutdown, quitShutdownDeadlineMs);
       if (result === "timed-out") console.warn("Shutdown did not finish in time. Quitting.");
       timing("shutdown-finished", { ms: Date.now() - began, timedOut: result === "timed-out" });
@@ -412,6 +421,13 @@ function main() {
         const userSettings = createUserSettingsStore(
           join(app.getPath("userData"), "user-settings.json"),
         );
+        dictation = registerDictationBridge({
+          getWindow: () => mainWindow,
+          rendererURL,
+          preference: userSettings.dictationEnabled,
+          savePreference: userSettings.setDictationEnabled,
+        });
+        powerMonitor.on("suspend", () => void dictation?.cancel());
         const readSettings = () => ({
           launchAtLogin: app.getLoginItemSettings({ args: loginArguments }).openAtLogin,
           meetingReminders: screenNotifications?.store.settings() ?? defaultMeetingReminderSettings,

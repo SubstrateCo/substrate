@@ -9,7 +9,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { z } from "zod";
 
-const settingsFile = z.looseObject({ shortcuts: savedShortcuts });
+const settingsFile = z.looseObject({
+  shortcuts: savedShortcuts,
+  dictationEnabled: z.boolean().optional().catch(undefined),
+});
 
 function read(path: string) {
   if (!existsSync(path)) return settingsFile.parse({});
@@ -35,6 +38,11 @@ export function createUserSettingsStore(path: string) {
 
   if (file && loaded.filled) write();
   return {
+    dictationEnabled: () => file?.dictationEnabled,
+    setDictationEnabled(this: void, value: boolean) {
+      file = { ...file, shortcuts, dictationEnabled: z.boolean().parse(value) };
+      write();
+    },
     shortcuts: (): ShortcutSettings => shortcuts,
     setShortcuts(value: ShortcutSettings) {
       shortcuts = shortcutSettings.parse(value);

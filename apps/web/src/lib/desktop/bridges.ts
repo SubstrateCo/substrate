@@ -1,5 +1,6 @@
 import type { AgentWorkAPI } from "@substrate/contracts/agent-work/desktop";
 import type { DesktopAttentionAPI } from "@substrate/contracts/desktop/attention-ipc";
+import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 import type { ScreenNotificationsBridge } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import type { DesktopUpdatesAPI } from "@substrate/contracts/desktop/updates-ipc";
 import type { DesktopSettingsAPI, DesktopWindowAPI } from "@substrate/contracts/desktop/window";
@@ -12,6 +13,7 @@ import type { ExposedBridges, ElectronClientOptions } from "@better-auth/electro
 declare global {
   interface Window extends Partial<ExposedBridges<ElectronClientOptions>> {
     readonly substrateAttention?: DesktopAttentionAPI;
+    readonly substrateDictation?: DictationAPI;
     readonly substrateHarness?: HarnessAPI;
     readonly substrateAgentWork?: AgentWorkAPI;
     readonly substrateWindow?: DesktopWindowAPI;
@@ -25,6 +27,7 @@ declare global {
 
 export const harnessBridge = () => window.substrateHarness;
 export const attentionBridge = () => window.substrateAttention;
+export const dictationBridge = () => window.substrateDictation;
 export const agentWorkBridge = () => window.substrateAgentWork;
 export const windowBridge = () => window.substrateWindow;
 export const desktopSettingsBridge = () => window.substrateDesktopSettings;

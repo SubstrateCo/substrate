@@ -41,6 +41,11 @@ export type ReferenceEditorHandle = {
   focusAt: (caret: number) => void;
   focusRange: (start: number, end: number) => void;
   getSelection: () => { start: number; end: number };
+  insertDictation: (
+    original: string,
+    selection: { start: number; end: number },
+    text: string,
+  ) => boolean;
 };
 
 export function ReferenceEditor({
@@ -161,6 +166,25 @@ export function ReferenceEditor({
   useImperativeHandle(
     ref,
     () => ({
+      insertDictation: (original, selection, text) => {
+        if (
+          !editor.isEditable ||
+          referenceDraftText(editor.state.doc) !== original ||
+          original.length - (selection.end - selection.start) + text.length > 20000
+        )
+          return false;
+        const from = referenceEditorPosition(editor.state.doc, selection.start);
+        const to = referenceEditorPosition(editor.state.doc, selection.end);
+        const lines = Fragment.fromJSON(editor.state.schema, referenceDocument(text).content);
+        editor.view.dispatch(
+          closeHistory(editor.state.tr)
+            .replaceRange(from, to, new Slice(lines, 1, 1))
+            .scrollIntoView(),
+        );
+        editor.view.dispatch(closeHistory(editor.state.tr));
+        editor.view.focus();
+        return true;
+      },
       getSelection: () => ({
         start: referenceDraftText(editor.state.doc, editor.state.selection.from).length,
         end: referenceDraftText(editor.state.doc, editor.state.selection.to).length,

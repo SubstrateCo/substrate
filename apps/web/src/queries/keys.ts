@@ -25,6 +25,7 @@ export const queryKeys = {
     [...queryKeys.messaging(organizationId), "unread"] as const,
   desktopRelease: ["desktop", "release"] as const,
   desktopSettings: ["desktop", "settings"] as const,
+  desktopDictation: ["desktop", "dictation"] as const,
   desktopShortcuts: ["desktop", "shortcuts"] as const,
   sharingInvitations: ["sharing-invitations"] as const,
   session: ["auth", "session"] as const,

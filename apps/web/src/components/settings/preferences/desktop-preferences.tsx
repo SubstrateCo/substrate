@@ -6,6 +6,7 @@ import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/window";
 
 import { useQuery } from "@tanstack/react-query";
 
+import { DictationPreference } from "@/components/dictation/dictation-preference";
 import { ErrorState } from "@/components/feedback/error-state";
 import { OptionSelect } from "@/components/forms/option-select";
 import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
@@ -71,6 +72,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
             }
           />
           <MeetingReminderRows bridge={bridge} reminders={settings.data?.meetingReminders} />
+          <DictationPreference />
         </div>
       )}
     </SettingsSection>
