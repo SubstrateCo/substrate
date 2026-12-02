@@ -62,7 +62,7 @@ describeMachine("inbox item", inboxItemMachine, [
   ["uncertain", "resend", "pending"],
   ...fromEach(["pending", "confirmed_unconsumed", "submitted", "consumed"], "drop", "dropped"),
   ...fromEach(["submitted", "uncertain"], "dismiss", "dropped"),
-  ["uncertain", "discard", "dropped"],
+  ...fromEach(["pending", "confirmed_unconsumed", "uncertain"], "discard", "dropped"),
   ["pending", "supersede", "superseded"],
 ]);
 
