@@ -343,9 +343,13 @@ test("auth/status reports the v2 agent's sign-in state", async () => {
     driven().handlers,
   );
   expect(f.connection.capabilities.authStatus).toBe(true);
-  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toBe("unauthenticated");
+  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toEqual({
+    state: "unauthenticated",
+  });
   await f.connection.authenticate("agent-login", AbortSignal.timeout(5000));
-  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toBe("authenticated");
+  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toEqual({
+    state: "authenticated",
+  });
   expect(f.calls("auth/status")).toHaveLength(2);
   await f.live.close();
 });

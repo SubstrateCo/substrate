@@ -75,11 +75,15 @@ if (process.isMainFrame && window.location.origin === origin) {
     },
   };
   contextBridge.exposeInMainWorld("substrateUpdates", updates);
-  const api = exposeBridge(
-    harnessIPC.channel,
-    harnessIPC.methods,
-    ipcRenderer.invoke.bind(ipcRenderer),
-  );
+  const api: harnessIPC.HarnessAPI = {
+    ...exposeBridge(harnessIPC.channel, harnessIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    onAuthChange: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, change: harnessIPC.HarnessAuthChange) =>
+        callback(change);
+      ipcRenderer.on(harnessIPC.authChangeChannel, listener);
+      return () => ipcRenderer.removeListener(harnessIPC.authChangeChannel, listener);
+    },
+  };
   contextBridge.exposeInMainWorld("substrateHarness", api);
   contextBridge.exposeInMainWorld(
     "substrateInterfaces",

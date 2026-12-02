@@ -134,9 +134,9 @@ test("authStatus asks auth/status and reads unrecognized states as unknown", asy
   });
   expect(peer.capabilities.authStatus).toBe(true);
   expect(await peer.probeConfigOptions("C:/agent", signal)).toEqual(flattened);
-  expect(await peer.authStatus(signal)).toBe("unauthenticated");
+  expect(await peer.authStatus(signal)).toEqual({ state: "unauthenticated" });
   await peer.authenticate("key", signal);
-  expect(await peer.authStatus(signal)).toBe("authenticated");
+  expect(await peer.authStatus(signal)).toEqual({ state: "authenticated" });
   expect(methods()).toEqual([
     "initialize",
     "session/options",
@@ -147,7 +147,7 @@ test("authStatus asks auth/status and reads unrecognized states as unknown", asy
   await peer.close();
 
   const future = await open({ agentCapabilities: { auth: { status: {} } }, authState: "_vendor" });
-  expect(await future.peer.authStatus(signal)).toBe("unknown");
+  expect(await future.peer.authStatus(signal)).toEqual({ state: "unknown" });
   await future.peer.close();
 });
 

@@ -46,12 +46,12 @@ export async function logOperation<T>(
       ms: Date.now() - started,
     };
     if (operation === "authStatus") {
-      const status = authState.safeParse(result);
+      const status = z.object({ state: authState }).safeParse(result);
       if (status.success) {
         log("acp.operation.completed", {
           ...fields,
-          status: status.data,
-          level: status.data === "unauthenticated" ? "warn" : "info",
+          status: status.data.state,
+          level: status.data.state === "unauthenticated" ? "warn" : "info",
         });
         return result;
       }

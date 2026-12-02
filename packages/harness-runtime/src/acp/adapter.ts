@@ -121,6 +121,7 @@ class AcpSession {
   constructor(private readonly context: AdapterContext) {}
 
   readonly handlers: AcpDriverHandlers = {
+    authStatus: () => this.context.authChanged?.(),
     update: (sessionId, update) => {
       if (this.early) this.early.push({ sessionId, update });
       else if (sessionId === this.sessionId) this.update(update);

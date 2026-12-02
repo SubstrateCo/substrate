@@ -300,9 +300,31 @@ export function fakeAgentAppV2(
         authMethods: options.authMethods ?? [],
       };
     })
-    .onRequest("auth/login", ({ params }) => {
+    .onRequest("auth/login", async ({ params, client, requestId, signal }) => {
       log("auth/login", params);
+      if (script.authUrl) {
+        const answer = await client.request(
+          "elicitation/create",
+          {
+            mode: "url",
+            requestId: requestId ?? 0,
+            ...script.authUrl,
+          },
+          { cancellationSignal: signal },
+        );
+        record.elicitations.push(answer);
+        changed();
+        if (answer.action !== "accept") throw RequestError.authRequired();
+        await client.notify("elicitation/complete", {
+          elicitationId: script.authUrl.elicitationId,
+        });
+      }
       authed = true;
+      if (script.authAccounts)
+        await client.notify("auth/status_update", {
+          state: "authenticated",
+          accounts: script.authAccounts,
+        });
       return {};
     })
     .onRequest("auth/logout", ({ params }) => {
@@ -312,7 +334,10 @@ export function fakeAgentAppV2(
     })
     .onRequest("auth/status", ({ params }) => {
       log("auth/status", params);
-      return { state: script.authState ?? (authed ? "authenticated" : "unauthenticated") };
+      return {
+        state: script.authState ?? (authed ? "authenticated" : "unauthenticated"),
+        accounts: script.authAccounts,
+      };
     })
     .onRequest("session/new", ({ params }) => {
       log("session/new", params);

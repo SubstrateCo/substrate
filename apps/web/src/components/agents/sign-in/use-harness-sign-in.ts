@@ -56,6 +56,7 @@ export function useHarnessSignIn(userId: string, org: string, desktop: boolean) 
           type: active.method.type,
           status: start.isError || progress.isError ? "failed" : (status ?? "starting"),
           output: progress.data?.output ?? "",
+          verification: progress.data?.verification,
         }
       : undefined;
   return {

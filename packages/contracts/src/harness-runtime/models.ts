@@ -19,6 +19,16 @@ export const harnessAuthMethodSchema = z.object({
   description: z.string().max(2000).optional(),
   type: z.enum(["agent", "terminal"]),
 });
+/** Display only, kept in desktop memory. Never an identity or authorization source. */
+export const harnessAuthAccountSchema = z.object({
+  label: z.string().max(500),
+  description: z.string().max(2000).optional().catch(undefined),
+  active: z.boolean().optional().catch(undefined),
+  name: z.string().max(500).optional().catch(undefined),
+  email: z.string().max(500).optional().catch(undefined),
+  organization: z.string().max(500).optional().catch(undefined),
+});
+export type HarnessAuthAccount = z.infer<typeof harnessAuthAccountSchema>;
 export const harnessModelCatalogSchema = z.object({
   harness: z.enum(harnessKinds),
   /**
@@ -36,6 +46,7 @@ export const harnessModelCatalogSchema = z.object({
       methods: z.array(harnessAuthMethodSchema).max(20),
       /** The agent advertised logout. */
       signOut: z.boolean(),
+      accounts: z.array(harnessAuthAccountSchema).max(100).optional(),
     })
     .optional(),
 });
@@ -57,5 +68,6 @@ export const harnessSignInStateSchema = z.object({
   status: z.enum(harnessSignInStatuses),
   output: z.string().max(200_000),
   cursor: z.number().int().min(0),
+  verification: z.object({ url: z.url(), message: z.string().max(4000) }).optional(),
 });
 export type HarnessSignInState = z.infer<typeof harnessSignInStateSchema>;

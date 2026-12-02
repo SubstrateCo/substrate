@@ -74,6 +74,8 @@ export interface FakeAgentScript {
   requireAuth?: boolean;
   /** auth/status answer. Default: authenticated, or unauthenticated until sign-in. */
   authState?: string;
+  authAccounts?: { label: string; email?: string }[];
+  authUrl?: { elicitationId: string; url: string; message: string };
   commands?: string[];
   configOptions?: SessionConfigOption[];
   ignoreConfigChanges?: boolean;
@@ -288,9 +290,31 @@ function fakeAgentApp(
         _meta: script.meta ?? null,
       };
     })
-    .onRequest("authenticate", ({ params }) => {
+    .onRequest("authenticate", async ({ params, client, requestId, signal }) => {
       log("authenticate", params);
+      if (script.authUrl) {
+        const answer = await client.request(
+          "elicitation/create",
+          {
+            mode: "url",
+            requestId,
+            ...script.authUrl,
+          },
+          { cancellationSignal: signal },
+        );
+        record.elicitations.push(answer);
+        changed();
+        if (answer.action !== "accept") throw RequestError.authRequired();
+        await client.notify("elicitation/complete", {
+          elicitationId: script.authUrl.elicitationId,
+        });
+      }
       authed = true;
+      if (script.authAccounts)
+        await client.notify("auth/status_update", {
+          state: "authenticated",
+          accounts: script.authAccounts,
+        });
       return {};
     })
     .onRequest("logout", ({ params }) => {
@@ -300,7 +324,10 @@ function fakeAgentApp(
     })
     .onRequest("auth/status", ({ params }) => {
       log("auth/status", params);
-      return { state: script.authState ?? (authed ? "authenticated" : "unauthenticated") };
+      return {
+        state: script.authState ?? (authed ? "authenticated" : "unauthenticated"),
+        accounts: script.authAccounts,
+      };
     })
     .onRequest("session/new", ({ params, client }) => {
       log("session/new", params);

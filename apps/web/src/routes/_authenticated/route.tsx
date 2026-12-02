@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
+import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-update-notice";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
@@ -28,6 +29,10 @@ function AuthenticatedLayout() {
       organizationId={session.session.activeOrganizationId ?? null}
     >
       <DesktopUpdateNotice />
+      <HarnessAuthUpdates
+        userId={session.user.id}
+        organizationId={session.session.activeOrganizationId ?? null}
+      />
       <InstallAppNotice />
       <Outlet />
     </RealtimeConnection>

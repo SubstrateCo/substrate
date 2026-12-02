@@ -20,6 +20,12 @@ import {
 import { z } from "zod";
 
 export const channel = "substrate:harness";
+export const authChangeChannel = "substrate:harness:auth-change";
+/** Local invalidation hint only. Never carries account details or credentials. */
+export interface HarnessAuthChange {
+  organizationId: string;
+  harness: (typeof harnessKinds)[number];
+}
 const id = harnessIdSchema;
 const harness = z.enum(harnessKinds);
 export const rendererLocalSchemas = {
@@ -153,7 +159,9 @@ export const methods = {
   cancelSignIn: { input: rendererSignInSchemas.cancelSignIn },
   signOut: { input: rendererSignInSchemas.signOut },
 };
-export type HarnessAPI = BridgeAPI<typeof methods>;
+export type HarnessAPI = BridgeAPI<typeof methods> & {
+  onAuthChange(callback: (change: HarnessAuthChange) => void): () => void;
+};
 export type LocalHarnessMethod = keyof typeof rendererLocalSchemas;
 // SAFETY: schema keys are the nonempty allowlist of renderer-local operations.
 export const localHarnessMethods = Object.keys(rendererLocalSchemas) as [

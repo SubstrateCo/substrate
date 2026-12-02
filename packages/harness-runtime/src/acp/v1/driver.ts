@@ -1,5 +1,6 @@
 import { HarnessError } from "../../errors.ts";
-import { acpAuthState, type AcpAuthMethod } from "../api.ts";
+import { type AcpAuthMethod } from "../api.ts";
+import { authSnapshot, requestUrl } from "../auth.ts";
 import { peerCapabilitiesV1 } from "../capabilities.ts";
 import type {
   AcpDriverConnection,
@@ -35,7 +36,8 @@ const steerResponse = z.object({ outcome: z.string() });
 
 /**
  * Advertised client capabilities, from dist/v1/unstable/schema/types.gen.d.ts:
- * elicitation.form (:5230), session.compaction (:4910), session.notices (:4924),
+ * elicitation.form (:5230), elicitation.url (:5237, only with a URL handler),
+ * session.compaction (:4910), session.notices (:4924),
  * session.configOptions.boolean (:4981), auth.terminal (:5208). No fs or terminal methods.
  * Notices are accepted and ignored: they are live hints, not part of a turn.
  */
@@ -209,7 +211,7 @@ function connectionV1(
     authStatus: (signal) =>
       call(async () => {
         const status = await agent.request("auth/status", {}, bounded(signal));
-        return acpAuthState(status.state);
+        return authSnapshot(status);
       }),
     provideMcpServer: (name, handler) => {
       const registration = mcp.registerServer(agent, { name, handler });
@@ -234,6 +236,12 @@ async function initialize(
   // (dist/mcp/core.d.ts McpBindingErrorCode.serverUnavailable).
   const mcp = new McpOverAcpProvider();
   const app = client({ name: "substrate" })
+    .onNotification("auth/status_update", ({ params }) =>
+      handlers.authStatus?.(authSnapshot(params)),
+    )
+    .onNotification("elicitation/complete", ({ params }) =>
+      handlers.urlComplete?.(params.elicitationId),
+    )
     .onRequest("mcp/message", mcp.handleRequest)
     .onNotification("session/update", ({ params }) => {
       const update = updateV1(params.update);
@@ -245,7 +253,7 @@ async function initialize(
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"
         ? handlers.request(elicitationRequestV1(params), request)
-        : { action: "decline" },
+        : requestUrl(params, request, handlers),
     );
   const connection = app.connect(ndJsonStream(transport.output, transport.input));
   let initialized: InitializeResponse;
@@ -254,7 +262,9 @@ async function initialize(
       "initialize",
       {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities,
+        clientCapabilities: handlers.urlRequest
+          ? { ...clientCapabilities, elicitation: { ...clientCapabilities.elicitation, url: {} } }
+          : clientCapabilities,
         clientInfo: { name: "substrate", version: "1.0.0" },
       },
       bounded(signal),

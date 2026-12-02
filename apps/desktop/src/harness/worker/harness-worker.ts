@@ -123,6 +123,7 @@ port.on(
           const initialized = await createHarnessHost({
             accountDirectory: data.value,
             log: createDiagnosticLog(join(data.value, "logs", "acp.log")),
+            onAuthChange: (harness) => port.postMessage({ authChanged: harness }),
             tools: agentToolProvider({
               workspace: workspaceProxy.request,
               local: localToolProxy.request,

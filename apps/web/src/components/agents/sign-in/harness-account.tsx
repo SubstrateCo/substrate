@@ -1,4 +1,8 @@
-import type { HarnessAuthMethod, HarnessKind } from "@substrate/contracts/harness-runtime";
+import type {
+  HarnessAuthAccount,
+  HarnessAuthMethod,
+  HarnessKind,
+} from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -18,12 +22,16 @@ export type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => v
 
 function accountState(
   catalog:
-    | { status: string; auth?: { methods: HarnessAuthMethod[]; signOut: boolean } }
+    | {
+        status: string;
+        auth?: { methods: HarnessAuthMethod[]; signOut: boolean; accounts?: HarnessAuthAccount[] };
+      }
     | undefined,
 ): HarnessAccountState {
   if (!catalog?.auth) return { kind: "hidden" };
   if (catalog.status === "sign-in") return { kind: "sign-in", methods: catalog.auth.methods };
-  if (catalog.status === "ready") return { kind: "signed-in", signOut: catalog.auth.signOut };
+  if (catalog.status === "ready")
+    return { kind: "signed-in", signOut: catalog.auth.signOut, accounts: catalog.auth.accounts };
   return { kind: "hidden" };
 }
 

@@ -3,7 +3,9 @@ import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-run
 import type { JsonValue } from "../json.ts";
 import type {
   AcpAuthMethod,
-  AcpAuthState,
+  AcpAuthStatus,
+  AcpUrlRequest,
+  AcpUrlResponse,
   AcpConfigOption,
   AcpPeerCapabilities,
   AcpProtocolVersion,
@@ -93,6 +95,9 @@ export interface AcpClientRequest<R> {
 }
 
 export interface AcpDriverHandlers {
+  authStatus?(status: AcpAuthStatus): void;
+  urlRequest?(request: AcpUrlRequest, signal: AbortSignal): Promise<AcpUrlResponse>;
+  urlComplete?(elicitationId: string): void;
   update(sessionId: string, update: AcpUpdate): void;
   request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R>;
 }
@@ -143,7 +148,7 @@ export interface AcpDriverConnection {
   authenticate(methodId: string, signal: AbortSignal): Promise<void>;
   logout(signal: AbortSignal): Promise<void>;
   /** auth/status. Call only when capabilities.authStatus. */
-  authStatus(signal: AbortSignal): Promise<AcpAuthState>;
+  authStatus(signal: AbortSignal): Promise<AcpAuthStatus>;
   /**
    * MCP-over-ACP provider side (RFD mcp-over-acp, Draft). Registers a server that answers the
    * agent's `mcp/message` requests on this connection; the driver routes each request to the

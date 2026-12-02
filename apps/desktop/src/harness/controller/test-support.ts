@@ -4,7 +4,9 @@ import type {
   HarnessErrorCode,
   HarnessMcpServer,
   HarnessSignInState,
+  HarnessKind,
 } from "@substrate/contracts/harness-runtime";
+import type { HarnessAuthChange } from "@substrate/contracts/harness/ipc";
 
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
@@ -69,6 +71,8 @@ export function fixture(
   let outage: "network" | "server" | undefined;
   let catalogFails = false;
   let localTools: LocalToolProxy | undefined;
+  let authChanged: ((harness: HarnessKind) => void) | undefined;
+  const authChanges: HarnessAuthChange[] = [];
   const connection = {
     backend: "https://api.example.com",
     fetchAPI: async (url: string) => {
@@ -117,6 +121,7 @@ export function fixture(
   const controller = createHarnessController({
     ...connection,
     authority,
+    onAuthChange: (change) => authChanges.push(change),
     accountsDirectory: options.accountsDirectory ?? "accounts",
     workspaces: {
       get: async (organizationId, agentId) =>
@@ -133,7 +138,8 @@ export function fixture(
       forAgent: async (organizationId, agentId) =>
         mcpServers.get(`${organizationId}/${agentId}`) ?? [],
     },
-    createWorker: (directory, _proxy, local) => {
+    createWorker: (directory, _proxy, local, onAuthChange) => {
+      authChanged = onAuthChange;
       directories.push(directory);
       localTools = local;
       return {
@@ -196,6 +202,8 @@ export function fixture(
     mcpServers,
     workspaces,
     directories,
+    authChanges,
+    authChanged: (harness: HarnessKind) => authChanged?.(harness),
     setSession: (value: typeof session) => {
       session = value;
       authority.invalidate();

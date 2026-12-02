@@ -7,6 +7,8 @@ import type {
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessEventSchema,
+  harnessKinds,
+  type HarnessKind,
   isHarnessErrorCode,
   type HarnessCommand,
   type HarnessEvent,
@@ -55,6 +57,7 @@ export function createHarnessProcess(
   credentials: (request: McpCredentialRequest) => Promise<McpCredentials> = async () => ({
     status: "sign-in-required",
   }),
+  onAuthChange?: (harness: HarnessKind) => void,
 ): HarnessWorker {
   const env = Object.fromEntries(
     [
@@ -134,7 +137,13 @@ export function createHarnessProcess(
       api?: WorkspaceApiRequest;
       local?: LocalToolRequest;
       credential?: McpCredentialRequest;
+      authChanged?: HarnessKind;
     }) => {
+      if (message.authChanged) {
+        if (!disposed && harnessKinds.includes(message.authChanged))
+          onAuthChange?.(message.authChanged);
+        return;
+      }
       if (message.api) {
         answer(message.id, message.api, proxy, "apiResponse");
         return;

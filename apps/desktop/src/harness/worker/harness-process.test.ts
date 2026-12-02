@@ -134,6 +134,31 @@ test("worker keeps OS login identity without inheriting provider credentials", (
   }
 });
 
+test("auth changes use a local hint, not persisted harness events, and stop after exit", () => {
+  const child = new FakeChild();
+  const events: HarnessEvent[] = [];
+  const changes: string[] = [];
+  createHarnessProcess(
+    { fork: () => child },
+    "entry",
+    "account",
+    (event) => events.push(event),
+    async () => ({ success: true, data: {} }),
+    async () => ({ success: true, data: {} }),
+    {},
+    undefined,
+    (harness) => changes.push(harness),
+  );
+  child.answer("initialize");
+  child.emit("message", { authChanged: "codex", accounts: [{ email: "private@example.com" }] });
+  child.emit("message", { authChanged: "not-a-harness" });
+  expect(changes).toEqual(["codex"]);
+  expect(events).toEqual([]);
+  child.kill();
+  child.emit("message", { authChanged: "claude" });
+  expect(changes).toEqual(["codex"]);
+});
+
 test("worker exit closes every open session with its live turn", async () => {
   const f = await started();
   await f.openSession("session-1");

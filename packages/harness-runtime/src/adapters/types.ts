@@ -49,6 +49,8 @@ export interface AdapterContext {
   hostTools?: HostTools;
   /** The agent's MCP connections. The adapter passes them on every session setup. */
   mcpServers?: ResolvedMcpServer[];
+  /** Device-local invalidation hint, separate from transcript and server events. */
+  authChanged?(): void;
   /** The host adds sessionId, organizationId, turnId, generation and timestamp. */
   emit(event: HarnessEventBody, scope?: EventScope): void;
 }

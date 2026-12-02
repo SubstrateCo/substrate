@@ -6,6 +6,18 @@ import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 describe("desktop harness sign-in", () => {
+  test("auth refresh hints stay local and are fenced after disconnect", async () => {
+    const f = fixture();
+    await f.controller.run("synchronize");
+    const requests = f.requests();
+    f.authChanged("codex");
+    expect(f.authChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
+    expect(f.requests()).toEqual(requests);
+    f.controller.disconnect();
+    f.authChanged("claude");
+    expect(f.authChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
+  });
+
   test("starts with only the harness and method ID and returns only the sign-in state", async () => {
     const f = fixture();
     await f.controller.run("synchronize");

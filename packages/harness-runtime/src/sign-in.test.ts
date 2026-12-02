@@ -1,4 +1,4 @@
-import type { AcpAuthMethod, AcpLaunch, AcpPeer, OpenAcpPeer } from "./acp/api.ts";
+import type { AcpAuthMethod, AcpLaunch, AcpPeer, AcpUrlResponse, OpenAcpPeer } from "./acp/api.ts";
 import type { TerminalLogin } from "./acp/terminal-login.ts";
 import { createSignIns } from "./sign-in.ts";
 import { describe, expect, test } from "bun:test";
@@ -28,7 +28,7 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
     },
     authMethods: methods,
     probeConfigOptions: async () => [],
-    authStatus: async () => "unknown",
+    authStatus: async () => ({ state: "unknown" }),
     authenticate: async (methodId: string) => {
       calls.push(`authenticate:${methodId}`);
       await authenticated.promise;
@@ -75,6 +75,97 @@ const terminalMethod: AcpAuthMethod = {
 };
 
 describe("native sign-in", () => {
+  test.each(["http://example.com", "javascript:alert(1)", "https://user:secret@example.com"])(
+    "URL login refuses unsafe verification URL %s",
+    async (url) => {
+      const peer = fakePeer([agentMethod]);
+      const answer = Promise.withResolvers<AcpUrlResponse>();
+      const signIns = createSignIns({
+        cwd: ".",
+        requireAgent: async () => launch,
+        openPeer: async (_launch, options) => ({
+          ...(await peer.openPeer(_launch, options)),
+          authenticate: async () => {
+            answer.resolve(
+              await options.onUrl!(
+                { elicitationId: "device", url, message: "Private code" },
+                options.signal,
+              ),
+            );
+          },
+        }),
+      });
+      const { loginId } = await signIns.start({ harness: "codex", methodId: "oauth" });
+      expect(await answer.promise).toEqual({ action: "decline" });
+      expect(signIns.read({ loginId, cursor: 0 }).verification).toBeUndefined();
+      await peer.closed.promise;
+    },
+  );
+
+  test("URL login waits for the user to open the verification page and keeps it out of output", async () => {
+    const peer = fakePeer([agentMethod]);
+    const answer = Promise.withResolvers<AcpUrlResponse>();
+    const shown = Promise.withResolvers<void>();
+    const signIns = createSignIns({
+      cwd: ".",
+      requireAgent: async () => launch,
+      openPeer: async (_launch, options) => ({
+        ...(await peer.openPeer(_launch, options)),
+        authenticate: async () => {
+          const response = options.onUrl!(
+            {
+              elicitationId: "device",
+              url: "https://example.com/device",
+              message: "Enter ABCD-EFGH",
+            },
+            options.signal,
+          );
+          shown.resolve();
+          answer.resolve(await response);
+        },
+      }),
+    });
+    const { loginId } = await signIns.start({ harness: "codex", methodId: "oauth" });
+    await shown.promise;
+    expect(signIns.read({ loginId, cursor: 0 })).toMatchObject({
+      status: "running",
+      output: "",
+      verification: { url: "https://example.com/device", message: "Enter ABCD-EFGH" },
+    });
+    signIns.write({ loginId, text: "" });
+    expect(await answer.promise).toEqual({ action: "accept" });
+    await peer.closed.promise;
+    expect(signIns.read({ loginId, cursor: 0 }).verification).toBeUndefined();
+  });
+
+  test("cancelling URL login releases the pending elicitation and clears its code", async () => {
+    const peer = fakePeer([agentMethod]);
+    const shown = Promise.withResolvers<void>();
+    const result = Promise.withResolvers<{ action: string }>();
+    const signIns = createSignIns({
+      cwd: ".",
+      requireAgent: async () => launch,
+      openPeer: async (_launch, options) => ({
+        ...(await peer.openPeer(_launch, options)),
+        authenticate: async () => {
+          const response = options.onUrl!(
+            { elicitationId: "device", url: "https://example.com", message: "Private code" },
+            options.signal,
+          );
+          shown.resolve();
+          result.resolve(await response);
+        },
+      }),
+    });
+    const { loginId } = await signIns.start({ harness: "codex", methodId: "oauth" });
+    await shown.promise;
+    await signIns.cancel({ loginId });
+    expect(await result.promise).toEqual({ action: "cancel" });
+    expect(signIns.read({ loginId, cursor: 0 })).toMatchObject({ status: "cancelled" });
+    expect(signIns.read({ loginId, cursor: 0 }).verification).toBeUndefined();
+    await peer.closed.promise;
+  });
+
   test("an agent method runs authenticate and reports success", async () => {
     const peer = fakePeer([agentMethod]);
     const signIns = createSignIns({

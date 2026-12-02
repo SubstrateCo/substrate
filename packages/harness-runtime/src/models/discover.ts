@@ -8,7 +8,7 @@ import {
 
 import {
   acpAuthRequired,
-  type AcpAuthState,
+  type AcpAuthStatus,
   type AcpConfigOption,
   type AcpPeer,
   type OpenAcpPeer,
@@ -40,12 +40,12 @@ function acpAuth(peer: Pick<AcpPeer, "authMethods" | "capabilities">) {
   };
 }
 
-async function authState(peer: AcpPeer, signal: AbortSignal): Promise<AcpAuthState> {
-  if (!peer.capabilities.authStatus) return "unknown";
+async function authState(peer: AcpPeer, signal: AbortSignal): Promise<AcpAuthStatus> {
+  if (!peer.capabilities.authStatus) return { state: "unknown" };
   try {
     return await peer.authStatus(signal);
   } catch {
-    return "unknown";
+    return { state: "unknown" };
   }
 }
 
@@ -61,20 +61,24 @@ export async function discoverAcpModels(
   const peer = await agents.openPeer(await agents.requireAgent(harness), {
     cwd: directory,
     signal,
+    // Discover URL login methods too. Only the dedicated sign-in peer presents requests.
+    onUrl: async () => ({ action: "decline" }),
   });
   try {
     const auth = acpAuth(peer);
     // RFD get-auth-state: session/options and even session/new may succeed without sign-in, so
     // a model list proves nothing. Ask auth/status when advertised. On unknown (or a failed
     // query) fall back to the auth_required error of setup, as the RFD allows.
-    const state = await authState(peer, signal);
+    const snapshot = await authState(peer, signal);
+    const state = snapshot.state;
+    const accountAuth = snapshot.accounts ? { ...auth, accounts: snapshot.accounts } : auth;
     if (state === "unauthenticated") return { status: "sign-in", models: [], auth };
     try {
       const models = acpModels(await peer.probeConfigOptions(directory, signal));
       // not_required: the RFD says to hide sign-in rather than show "signed in".
       return state === "not_required"
         ? { status: "ready", models }
-        : { status: "ready", models, auth };
+        : { status: "ready", models, auth: accountAuth };
     } catch (error) {
       if (error instanceof HarnessError && error.code === acpAuthRequired)
         return { status: "sign-in", models: [], auth };

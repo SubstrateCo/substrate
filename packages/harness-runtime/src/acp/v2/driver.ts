@@ -1,5 +1,6 @@
 import { HarnessError } from "../../errors.ts";
-import { acpAuthState, type AcpAuthMethod } from "../api.ts";
+import { type AcpAuthMethod } from "../api.ts";
+import { authSnapshot, requestUrl } from "../auth.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
 import type {
   AcpDriverConnection,
@@ -39,7 +40,8 @@ const initializeResult = z.object({
 
 /**
  * Advertised client capabilities, from dist/v2/unstable/schema/types.gen.d.ts:
- * elicitation.form (:6087) and auth.terminal (:6046). v2 has no fs or terminal methods, and
+ * elicitation.form (:6087), elicitation.url (:6094, only with a URL handler), and
+ * auth.terminal (:6046). v2 has no fs or terminal methods, and
  * compaction, notices and boolean config options need no client marker.
  */
 const clientCapabilities: ClientCapabilities = {
@@ -244,7 +246,7 @@ function connectionV2(
     authStatus: (signal) =>
       call(async () => {
         const status = await agent.request("auth/status", {}, bounded(signal));
-        return acpAuthState(status.state);
+        return authSnapshot(status);
       }),
     provideMcpServer: (name, handler) => {
       const registration = mcp.registerServer(agent, { name, handler });
@@ -265,6 +267,12 @@ async function initialize(
   // (dist/mcp/core.d.ts McpBindingErrorCode.serverUnavailable).
   const mcp = new McpOverAcpProvider();
   const app = client({ name: "substrate" })
+    .onNotification("auth/status_update", ({ params }) =>
+      handlers.authStatus?.(authSnapshot(params)),
+    )
+    .onNotification("elicitation/complete", ({ params }) =>
+      handlers.urlComplete?.(params.elicitationId),
+    )
     .onRequest("mcp/message", mcp.handleRequest)
     .onNotification("session/update", ({ params }) => {
       const update = params.update;
@@ -281,7 +289,7 @@ async function initialize(
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"
         ? handlers.request(elicitationRequestV2(params), request)
-        : { action: "decline" },
+        : requestUrl(params, request, handlers),
     );
   // A v1 agent answers a v2 initialize with protocolVersion 1 and a v1 result, which the v2
   // SDK rejects before returning it, so the offered version is read off the wire.
@@ -306,7 +314,9 @@ async function initialize(
       {
         protocolVersion: PROTOCOL_VERSION,
         info: { name: "substrate", version: "1.0.0" },
-        capabilities: clientCapabilities,
+        capabilities: handlers.urlRequest
+          ? { ...clientCapabilities, elicitation: { ...clientCapabilities.elicitation, url: {} } }
+          : clientCapabilities,
       },
       bounded(signal),
     );

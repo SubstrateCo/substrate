@@ -1,7 +1,6 @@
 import { HarnessError, unsupported } from "../errors.ts";
-import type { AcpLaunch, AcpPeer } from "./api.ts";
+import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "./api.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
-import type { AcpDiagnosticLog } from "./diagnostics.ts";
 import type { AcpDriverHandlers } from "./driver.ts";
 
 const noAsk: AcpDriverHandlers = {
@@ -11,13 +10,23 @@ const noAsk: AcpDriverHandlers = {
 
 export async function openAcpPeerWith(
   launch: AcpLaunch,
-  options: { cwd: string; signal: AbortSignal; log?: AcpDiagnosticLog },
+  options: Parameters<OpenAcpPeer>[1],
   deps: AcpConnectDeps = {},
 ): Promise<AcpPeer> {
-  const live = await connectAcp(launch, options.cwd, noAsk, options.signal, {
-    log: options.log,
-    ...deps,
-  });
+  const live = await connectAcp(
+    launch,
+    options.cwd,
+    {
+      ...noAsk,
+      urlRequest: options.onUrl,
+      urlComplete: options.onUrlComplete,
+    },
+    options.signal,
+    {
+      log: options.log,
+      ...deps,
+    },
+  );
   const connection = live.connection;
   const capabilities = connection.capabilities;
   return {

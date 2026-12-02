@@ -86,6 +86,7 @@ const systemClock: HostClock = {
 export interface HarnessHostOptions<Binding = unknown> {
   accountDirectory: string;
   log?: AcpDiagnosticLog;
+  onAuthChange?: (harness: HarnessKind) => void;
   /**
    * The host's tools. Sessions of agents with tools get an MCP lease that serves them during
    * each turn. Without a provider, sessions get no host MCP server.
@@ -478,6 +479,9 @@ export async function createHarnessHost<Binding = unknown>(
       );
       if (lifecycle.state === "closing") release(lifecycle);
       const context: AdapterContext = {
+        authChanged: () => {
+          if (!disposed && lifecycle.state !== "closing") options.onAuthChange?.(agent.harness);
+        },
         model: keeper ? (agent.memoryModel ?? agent.model) : agent.model,
         directory: workspace ?? folder,
         managedDirectory: workspace && folder,

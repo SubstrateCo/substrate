@@ -115,10 +115,12 @@ export {
 } from "./runtime.ts";
 export {
   harnessAuthMethodSchema,
+  harnessAuthAccountSchema,
   harnessModelCatalogSchema,
   harnessSignInStateSchema,
   harnessSignInStatuses,
   type HarnessAuthMethod,
+  type HarnessAuthAccount,
   type HarnessModel,
   type HarnessModelCatalog,
   type HarnessSignInState,

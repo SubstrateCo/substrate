@@ -1,4 +1,4 @@
-import type { HarnessAuthMethod } from "@substrate/contracts/harness-runtime";
+import type { HarnessAuthAccount, HarnessAuthMethod } from "@substrate/contracts/harness-runtime";
 
 import { SettingsNote } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { ChevronDown, LogIn, LogOut } from "lucide-react";
 
 export type HarnessAccountState =
   | { kind: "hidden" }
   | { kind: "sign-in"; methods: HarnessAuthMethod[] }
-  | { kind: "signed-in"; signOut: boolean };
+  | { kind: "signed-in"; signOut: boolean; accounts?: HarnessAuthAccount[] };
 
 function SignInButton({
   label,
@@ -117,15 +118,34 @@ export function HarnessAccountView({
 }) {
   if (state.kind === "hidden") return null;
   if (state.kind === "signed-in")
-    return state.signOut ? (
+    return (
       <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{label} account connected</span>
-        <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onSignOut}>
-          <LogOut aria-hidden="true" />
-          Disconnect
-        </Button>
+        <div className="grid min-w-0 gap-1">
+          <span>{label} account connected</span>
+          {state.accounts?.map((account, index) => (
+            <Item key={index} size="xs">
+              <ItemContent>
+                <ItemTitle>
+                  {account.label}
+                  {account.active ? " · Active" : ""}
+                </ItemTitle>
+                <ItemDescription>
+                  {[account.name, account.email, account.organization, account.description]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          ))}
+        </div>
+        {state.signOut && (
+          <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onSignOut}>
+            <LogOut aria-hidden="true" />
+            Disconnect
+          </Button>
+        )}
       </div>
-    ) : null;
+    );
   return (
     <SettingsNote>
       <div className="grid gap-2">

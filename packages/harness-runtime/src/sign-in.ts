@@ -23,6 +23,8 @@ interface Login {
   output: string;
   dropped: number;
   terminal?: TerminalLogin;
+  verification?: HarnessSignInState["verification"];
+  verify?: () => void;
   abort: AbortController;
 }
 
@@ -42,7 +44,7 @@ export function createSignIns(options: SignInOptions) {
     const end = login.dropped + login.output.length;
     const start = Math.min(Math.max(cursor, login.dropped), end);
     const output = login.output.slice(start - login.dropped, start - login.dropped + readLimit);
-    return {
+    const result: HarnessSignInState = {
       loginId: login.id,
       harness: login.harness,
       type: login.type,
@@ -50,6 +52,8 @@ export function createSignIns(options: SignInOptions) {
       output,
       cursor: start + output.length,
     };
+    if (login.verification) result.verification = login.verification;
+    return result;
   }
 
   function append(login: Login, text: string) {
@@ -62,7 +66,11 @@ export function createSignIns(options: SignInOptions) {
   }
 
   function finish(login: Login, status: HarnessSignInStatus) {
-    if (login.status === "running") login.status = status;
+    if (login.status === "running") {
+      login.status = status;
+      login.verification = undefined;
+      login.verify = undefined;
+    }
   }
 
   function find(loginId: string) {
@@ -99,13 +107,42 @@ export function createSignIns(options: SignInOptions) {
       const abort = new AbortController();
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(agentTimeoutMs)]);
       const launch = await options.requireAgent(input.harness);
-      const peer = await options.openPeer(launch, { cwd: options.cwd, signal });
+      let login: Login | undefined;
+      const peer = await options.openPeer(launch, {
+        cwd: options.cwd,
+        signal,
+        onUrl: async (request, requestSignal) => {
+          const url = new URL(request.url);
+          const safeUrl = url.protocol === "https:" && !url.username && !url.password;
+          if (!login || login.status !== "running" || !safeUrl) return { action: "decline" };
+          const current = login;
+          const cancelled = AbortSignal.any([signal, requestSignal]);
+          if (cancelled.aborted) return { action: "cancel" };
+          current.verification = { url: url.href, message: request.message.slice(0, 4000) };
+          return new Promise((resolve) => {
+            const clear = () => {
+              current.verify = undefined;
+              cancelled.removeEventListener("abort", cancel);
+            };
+            const cancel = () => {
+              current.verification = undefined;
+              clear();
+              resolve({ action: "cancel" });
+            };
+            current.verify = () => {
+              clear();
+              resolve({ action: "accept" });
+            };
+            cancelled.addEventListener("abort", cancel, { once: true });
+          });
+        },
+      });
       const method = peer.authMethods.find((entry) => entry.id === input.methodId);
       if (!method) {
         await peer.close().catch(() => {});
         throw new HarnessError("unsupported-capability", "The agent does not offer that sign-in.");
       }
-      const login: Login = {
+      login = {
         id: randomUUID(),
         harness: input.harness,
         type: method.type,
@@ -114,13 +151,14 @@ export function createSignIns(options: SignInOptions) {
         dropped: 0,
         abort,
       };
+      const active = login;
       if (method.type === "agent") {
         logins.set(input.harness, login);
         void peer
           .authenticate(method.id, signal)
           .then(
-            () => finish(login, "succeeded"),
-            () => finish(login, signal.aborted ? "cancelled" : "failed"),
+            () => finish(active, "succeeded"),
+            () => finish(active, signal.aborted ? "cancelled" : "failed"),
           )
           .finally(() => peer.close().catch(() => {}));
         return state(login);
@@ -131,7 +169,7 @@ export function createSignIns(options: SignInOptions) {
       try {
         login.terminal = startTerminal(launch, method, {
           cwd: options.cwd,
-          onOutput: (text) => append(login, text),
+          onOutput: (text) => append(active, text),
         });
       } catch (error) {
         log("acp.operation.failed", {
@@ -143,7 +181,7 @@ export function createSignIns(options: SignInOptions) {
       }
       logins.set(input.harness, login);
       void login.terminal.done.then((succeeded) => {
-        const cancelled = login.status === "cancelled";
+        const cancelled = active.status === "cancelled";
         let status = succeeded ? "succeeded" : "failed";
         if (cancelled) status = "cancelled";
         log(succeeded || cancelled ? "acp.operation.completed" : "acp.operation.failed", {
@@ -151,7 +189,7 @@ export function createSignIns(options: SignInOptions) {
           operation: "terminalSignIn",
           status,
         });
-        finish(login, succeeded ? "succeeded" : "failed");
+        finish(active, succeeded ? "succeeded" : "failed");
       });
       return state(login);
     },
@@ -160,6 +198,11 @@ export function createSignIns(options: SignInOptions) {
     },
     write(input: { loginId: string; text: string }) {
       const login = find(input.loginId);
+      // Opening the verification link acknowledges URL elicitation without sending a code.
+      if (login.status === "running" && login.verification && input.text === "") {
+        login.verify?.();
+        return;
+      }
       if (login.status !== "running" || !login.terminal)
         throw new HarnessError("process-write", "This sign-in does not take input.");
       login.terminal.write(input.text);

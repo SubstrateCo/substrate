@@ -33,6 +33,7 @@
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",
     "hono": "catalog:",
+    "input-otp": "^1.5.0",
     "linkifyjs": "^4.4.0",
     "lucide-react": "^1.69.0",
     "psychoscript": "0.6.0",

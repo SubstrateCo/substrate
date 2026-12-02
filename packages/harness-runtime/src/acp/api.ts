@@ -1,4 +1,8 @@
-import type { HarnessErrorCode, HarnessKind } from "@substrate/contracts/harness-runtime";
+import type {
+  HarnessAuthAccount,
+  HarnessErrorCode,
+  HarnessKind,
+} from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, NativeAdapter } from "../adapters/types.ts";
 import type { AcpDiagnosticLog } from "./diagnostics.ts";
@@ -48,6 +52,18 @@ export interface AcpAuthMethod {
  */
 export type AcpAuthState = "authenticated" | "unauthenticated" | "not_required" | "unknown";
 
+export interface AcpAuthStatus {
+  state: AcpAuthState;
+  accounts?: HarnessAuthAccount[];
+}
+
+export interface AcpUrlRequest {
+  elicitationId: string;
+  url: string;
+  message: string;
+}
+export type AcpUrlResponse = { action: "accept" } | { action: "decline" } | { action: "cancel" };
+
 const knownAuthStates: readonly AcpAuthState[] = [
   "authenticated",
   "unauthenticated",
@@ -81,7 +97,7 @@ export interface AcpPeer {
   readonly authMethods: AcpAuthMethod[];
   probeConfigOptions(cwd: string, signal: AbortSignal): Promise<AcpConfigOption[]>;
   /** auth/status. Needs capabilities.authStatus. */
-  authStatus(signal: AbortSignal): Promise<AcpAuthState>;
+  authStatus(signal: AbortSignal): Promise<AcpAuthStatus>;
   authenticate(methodId: string, signal: AbortSignal): Promise<void>;
   logout(signal: AbortSignal): Promise<void>;
   close(): Promise<void>;
@@ -101,6 +117,12 @@ export interface AcpConnectOptions {
 
 export type OpenAcpPeer = (
   launch: AcpLaunch,
-  options: { cwd: string; signal: AbortSignal; log?: AcpDiagnosticLog },
+  options: {
+    cwd: string;
+    signal: AbortSignal;
+    log?: AcpDiagnosticLog;
+    onUrl?: (request: AcpUrlRequest, signal: AbortSignal) => Promise<AcpUrlResponse>;
+    onUrlComplete?: (elicitationId: string) => void;
+  },
 ) => Promise<AcpPeer>;
 export type ConnectAcpAdapter = (options: AcpConnectOptions) => Promise<NativeAdapter>;

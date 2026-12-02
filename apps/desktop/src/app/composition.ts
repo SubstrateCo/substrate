@@ -2,6 +2,7 @@ import {
   agentWorkChangeChannel,
   type AgentWorkChange,
 } from "@substrate/contracts/agent-work/desktop";
+import { authChangeChannel, type HarnessAuthChange } from "@substrate/contracts/harness/ipc";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 import { realtimeEventChannel, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
@@ -36,7 +37,7 @@ export function composeDesktop(options: {
   device: { name: string; platform: string };
   workerEntry: string;
   migrationsDirectory?: string;
-  emit(channel: string, value: AgentWorkChange | RealtimeUpdate): void;
+  emit(channel: string, value: AgentWorkChange | RealtimeUpdate | HarnessAuthChange): void;
   showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
   openNotification?: (target: NoticeTarget) => void;
   screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "deactivate">;
@@ -68,6 +69,7 @@ export function composeDesktop(options: {
   const harness = createHarnessController({
     ...options,
     authority,
+    onAuthChange: (change) => options.emit(authChangeChannel, change),
     localToolHandler: (request) => agentWork.handleLocalTool(request),
     mcpServers: agentWork.mcpServers,
     workspaces: agentWork.workspaces,
@@ -77,7 +79,7 @@ export function composeDesktop(options: {
       status: (organizationId, requestId) => agentWork.requestStatus(organizationId, requestId),
       waiting: (request, requestId) => agentWork.awaitApproval(request, requestId),
     },
-    createWorker: (directory, proxy, localTools) =>
+    createWorker: (directory, proxy, localTools, onAuthChange) =>
       createHarnessProcess(
         utilityProcess,
         options.workerEntry,
@@ -87,6 +89,7 @@ export function composeDesktop(options: {
         localTools,
         {},
         (request) => mcp.credentials(request),
+        onAuthChange,
       ),
   });
   let notificationOrganization: string | null = null;

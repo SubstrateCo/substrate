@@ -46,13 +46,19 @@ test("logging failures do not prevent successful ACP operations", async () => {
 test("auth status is recorded without logging arbitrary operation results", async () => {
   const entries: AcpDiagnosticFields[] = [];
   const log = diagnosticLog((_event, fields) => entries.push(fields), { harness: "codex" });
-  await logOperation(log, "authStatus", async () => "unauthenticated");
+  await logOperation(log, "authStatus", async () => ({
+    state: "unauthenticated",
+    accounts: [{ label: "Private account", email: "private@example.com" }],
+  }));
   await logOperation(log, "prompt", async () => "private reply");
   expect(entries[1]).toMatchObject({
     operation: "authStatus",
     status: "unauthenticated",
     level: "warn",
   });
-  expect(JSON.stringify(entries)).not.toContain("private reply");
+  const serialized = JSON.stringify(entries);
+  expect(serialized).not.toContain("private reply");
+  expect(serialized).not.toContain("private@example.com");
+  expect(serialized).not.toContain("Private account");
   expect(entries.every((entry) => entry.harness === "codex" && !("model" in entry))).toBe(true);
 });

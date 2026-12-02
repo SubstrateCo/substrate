@@ -60,6 +60,20 @@ const discover = (deps: ReturnType<typeof agents>) =>
   discoverAcpModels("claude", ".", AbortSignal.timeout(1000), deps);
 
 describe("ACP model discovery", () => {
+  test("passes account display data through the desktop model catalog", async () => {
+    const accounts = [{ label: "Claude Max", email: "me@example.com", active: true }];
+    const catalog = await discover(
+      agents(
+        async () => modelOptions,
+        async () => ({
+          state: "authenticated",
+          accounts,
+        }),
+      ),
+    );
+    expect(catalog.auth).toEqual({ ...signInMethods, accounts });
+  });
+
   test("auth_required during session setup reports sign-in with the advertised methods", async () => {
     const catalog = await discover(
       agents(async () => {
@@ -83,7 +97,7 @@ describe("ACP model discovery", () => {
     const catalog = await discover(
       agents(
         async () => modelOptions,
-        async () => "unauthenticated",
+        async () => ({ state: "unauthenticated" }),
       ),
     );
     expect(catalog).toEqual({ status: "sign-in", models: [], auth: signInMethods });
@@ -93,7 +107,7 @@ describe("ACP model discovery", () => {
     const catalog = await discover(
       agents(
         async () => modelOptions,
-        async () => "authenticated",
+        async () => ({ state: "authenticated" }),
       ),
     );
     expect(catalog).toEqual({
@@ -109,7 +123,7 @@ describe("ACP model discovery", () => {
         async () => {
           throw new HarnessError(acpAuthRequired, "Expired.");
         },
-        async () => "authenticated",
+        async () => ({ state: "authenticated" }),
       ),
     );
     expect(catalog.status).toBe("sign-in");
@@ -119,7 +133,7 @@ describe("ACP model discovery", () => {
     const catalog = await discover(
       agents(
         async () => modelOptions,
-        async () => "not_required",
+        async () => ({ state: "not_required" }),
       ),
     );
     expect(catalog).toEqual({
@@ -132,7 +146,7 @@ describe("ACP model discovery", () => {
     const authRequired = async () => {
       throw new HarnessError(acpAuthRequired, "Sign in first.");
     };
-    const unknown = await discover(agents(authRequired, async () => "unknown"));
+    const unknown = await discover(agents(authRequired, async () => ({ state: "unknown" })));
     const failed = await discover(
       agents(authRequired, async () => {
         throw new HarnessError("invalid-protocol", "Bad answer.");

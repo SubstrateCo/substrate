@@ -16,6 +16,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+  InputOTPSeparator,
+} from "@/components/ui/input-otp";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { outputSegments } from "@/lib/agents/sign-in-output";
@@ -27,6 +33,7 @@ export type SignInDialogState = {
   type: "agent" | "terminal";
   status: SignInStatus;
   output: string;
+  verification?: { url: string; message: string };
 };
 
 type StatusLine = { icon: ReactNode; text: string };
@@ -189,10 +196,14 @@ function AgentSignInBody({
   label,
   status,
   error,
+  verification,
+  onSend,
 }: {
   label: string;
   status: SignInStatus;
   error: ReactNode;
+  verification?: SignInDialogState["verification"];
+  onSend: (text: string) => Promise<void>;
 }) {
   return (
     <>
@@ -202,9 +213,57 @@ function AgentSignInBody({
       </DialogHeader>
       <DialogBody>
         <SignInStatusLine status={statusLine(label, status, "Finish in your browser")} />
+        {verification && (
+          <DeviceVerification verification={verification} onOpen={() => onSend("")} />
+        )}
         {error}
       </DialogBody>
     </>
+  );
+}
+
+function DeviceVerification({
+  verification,
+  onOpen,
+}: {
+  verification: NonNullable<SignInDialogState["verification"]>;
+  onOpen: () => Promise<void>;
+}) {
+  // ACP supplies free text, not a structured code. Unrecognized messages stay intact.
+  const code = verification.message.match(/\b([A-Z0-9]{4})-([A-Z0-9]{4})\b/);
+  return (
+    <div className="grid gap-3">
+      <p className="text-sm">{verification.message}</p>
+      {code && (
+        <InputOTP
+          readOnly
+          value={code[1] + code[2]}
+          maxLength={8}
+          aria-label="Device verification code"
+          inputMode="text"
+        >
+          <InputOTPGroup>
+            {Array.from({ length: 4 }, (_, index) => (
+              <InputOTPSlot key={index} index={index} />
+            ))}
+          </InputOTPGroup>
+          <InputOTPSeparator />
+          <InputOTPGroup>
+            {Array.from({ length: 4 }, (_, index) => (
+              <InputOTPSlot key={index} index={index + 4} />
+            ))}
+          </InputOTPGroup>
+        </InputOTP>
+      )}
+      <TextLink
+        href={verification.url}
+        onClick={() => {
+          void onOpen().catch(() => {});
+        }}
+      >
+        Open verification page
+      </TextLink>
+    </div>
   );
 }
 
@@ -278,7 +337,13 @@ export function SignInDialog({
             error={message}
           />
         ) : (
-          <AgentSignInBody label={label} status={state.status} error={message} />
+          <AgentSignInBody
+            label={label}
+            status={state.status}
+            error={message}
+            verification={state.verification}
+            onSend={onSend}
+          />
         )}
         <DialogFooter>
           <SignInFooter

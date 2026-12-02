@@ -21,6 +21,7 @@ import {
   type HarnessCommand,
   type HarnessCommandResult,
   type HarnessErrorCode,
+  type HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 import {
   harnessMethods,
@@ -29,7 +30,11 @@ import {
   rendererSignInSchemas,
   signInHarnessMethods,
 } from "@substrate/contracts/harness/ipc";
-import type { HarnessAPI, HarnessMethod } from "@substrate/contracts/harness/ipc";
+import type {
+  HarnessAPI,
+  HarnessAuthChange,
+  HarnessMethod,
+} from "@substrate/contracts/harness/ipc";
 import { workspaceDirectory } from "@substrate/harness-runtime/paths";
 
 import {
@@ -86,10 +91,12 @@ export function createHarnessController(options: {
   pickWorkspace: () => Promise<string | null>;
   onResult?: Parameters<typeof createMcpApiProxy>[0]["onResult"];
   approval?: Parameters<typeof createMcpApiProxy>[0]["approval"];
+  onAuthChange?: (change: HarnessAuthChange) => void;
   createWorker: (
     accountDirectory: string,
     proxy: WorkspaceApiProxy,
     localTools: LocalToolProxy,
+    onAuthChange: (harness: HarnessKind) => void,
   ) => HarnessWorker;
 }) {
   const authority = options.authority;
@@ -276,6 +283,10 @@ export function createHarnessController(options: {
             approval: options.approval,
           }),
           localTools(sync.current),
+          (harness) => {
+            if (sync.current === generation && identity === auth.identity)
+              options.onAuthChange?.({ organizationId: auth.organizationId, harness });
+          },
         );
         identity = auth.identity;
         await worker.request(
