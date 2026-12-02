@@ -96,14 +96,6 @@ function acpMcpServers(
   return servers;
 }
 
-function toolCall(update: Extract<AcpUpdate, { type: "tool" }>) {
-  const call: ToolCall = { input: toolInput.parse(update.rawInput) };
-  if (update.name) call.name = update.name;
-  if (update.title) call.title = update.title;
-  if (update.kind) call.kind = update.kind;
-  return call;
-}
-
 class AcpSession {
   private readonly requests = new PendingRequests();
   private readonly open = new Map<string, AcpClientRequest<unknown>>();
@@ -111,6 +103,7 @@ class AcpSession {
   private readonly commands = new Set<string>();
   private readonly started = new Set<string>();
   private readonly finished = new Set<string>();
+  private readonly toolCalls = new Map<string, { call: ToolCall; target?: string | null }>();
   private early: { sessionId: string; update: AcpUpdate }[] | undefined = [];
   private commandsSeen = Promise.withResolvers<void>();
   private live: AcpLiveConnection | undefined;
@@ -169,26 +162,45 @@ class AcpSession {
         }
         this.text += update.text;
         return;
-      case "tool":
+      case "tool": {
         this.flush();
+        const state = this.toolCalls.get(update.toolCallId) ?? { call: { input: {} } };
+        const { call } = state;
+        if (update.rawInput !== undefined) call.input = toolInput.parse(update.rawInput);
+        if (update.target !== undefined) state.target = update.target;
+        if (update.name !== undefined) call.name = update.name ?? undefined;
+        if (update.title !== undefined) call.title = update.title ?? undefined;
+        if (update.kind !== undefined) call.kind = update.kind ?? undefined;
+        this.toolCalls.set(update.toolCallId, state);
+        const title = toolCallLabel(
+          { ...call, input: { ...call.input, path: call.input.path ?? state.target ?? undefined } },
+          (this.context.mcpServers ?? []).map((server) => server.name),
+          this.context.hostTools,
+        );
         if (!this.started.has(update.toolCallId)) {
           this.started.add(update.toolCallId);
-          const call = toolCall(update);
           const started: Extract<HarnessEventBody, { type: "item.started" }> = {
             type: "item.started",
             itemId: update.toolCallId,
-            itemType: update.kind ?? "tool",
-            title: toolCallLabel(
-              call,
-              (this.context.mcpServers ?? []).map((server) => server.name),
-              this.context.hostTools,
-            ),
+            itemType: call.kind ?? "tool",
+            title,
           };
           if (callsHostTool(call, this.context.hostTools)) started.hostTool = true;
           this.context.emit(started, this.scope());
         }
+        const progress: Extract<HarnessEventBody, { type: "item.updated" }> = {
+          type: "item.updated",
+          itemId: update.toolCallId,
+          itemType: call.kind ?? "tool",
+          title,
+        };
+        if (update.status) progress.status = update.status;
+        if (update.summary !== undefined) progress.summary = update.summary;
+        this.context.emit(progress, this.scope());
         if (
-          (update.status === "completed" || update.status === "failed") &&
+          (update.status === "completed" ||
+            update.status === "failed" ||
+            update.status === "cancelled") &&
           !this.finished.has(update.toolCallId)
         ) {
           this.finished.add(update.toolCallId);
@@ -197,6 +209,11 @@ class AcpSession {
             this.scope(),
           );
         }
+        return;
+      }
+      case "plan":
+        this.flush();
+        this.context.emit({ type: "plan.updated", plan: update.plan }, this.scope());
         return;
       case "usage": {
         const usage: Usage = { contextUsed: update.used, contextWindow: update.size };

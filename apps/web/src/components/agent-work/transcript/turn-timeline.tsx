@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { PlanProgress } from "./plan-progress";
 import { ToolGroup } from "./tool-group";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
@@ -70,6 +71,8 @@ export function TurnTimeline({
             );
           case "tools":
             return <ToolGroup key={entry.key} group={entry} />;
+          case "plan":
+            return <PlanProgress key={entry.key} plan={entry.plan} />;
           case "request":
             return (
               <li key={entry.key} className="min-w-0 text-xs text-muted-foreground">

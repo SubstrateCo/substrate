@@ -1,3 +1,5 @@
+import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-runtime";
+
 import type { JsonValue } from "../json.ts";
 import type {
   AcpAuthMethod,
@@ -61,20 +63,21 @@ export interface AcpSessionOpened {
   configOptions: AcpConfigOption[];
 }
 
-export type AcpToolStatus = "pending" | "in_progress" | "completed" | "failed";
-
 export type AcpUpdate =
   | { type: "text"; text: string; messageId?: string }
   | {
       type: "tool";
       toolCallId: string;
       created: boolean;
-      title?: string;
-      kind?: string;
-      name?: string;
+      title?: string | null;
+      kind?: string | null;
+      name?: string | null;
       rawInput?: unknown;
-      status?: AcpToolStatus;
+      status?: ToolProgress;
+      target?: string | null;
+      summary?: string | null;
     }
+  | { type: "plan"; plan: HarnessPlan }
   | { type: "usage"; used: number; size: number }
   | { type: "compaction"; status: string }
   | { type: "commands"; names: string[] }

@@ -96,11 +96,13 @@ export type {
   HarnessFolder,
   HarnessHost,
   HarnessLocalScope,
+  HarnessPlan,
   HarnessSessionRef,
   InterruptReceipt,
   TurnInput,
   TurnKind,
   TurnResult,
+  ToolProgress,
   Usage,
 } from "./runtime.ts";
 export {

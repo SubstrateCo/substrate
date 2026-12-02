@@ -1,6 +1,7 @@
 import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
-import type { AcpPromptResult, AcpToolStatus, AcpUpdate } from "../driver.ts";
+import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
+import { progressPlan, progressSummary, toolSummary, toolText } from "../progress.ts";
 import { requestError } from "../request-errors.ts";
 import {
   AvailableCommand,
@@ -70,17 +71,15 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
 const blockText = (block: ContentBlock) => (ContentBlock.isText(block) ? block.text : "");
 
 /** v2 adds cancelled and paused, and the enum is open (types.gen.d.ts:239). */
-function toolStatus(status: ToolCallStatus | null | undefined): AcpToolStatus | undefined {
+function toolStatus(status: ToolCallStatus | null | undefined): ToolProgress | undefined {
   switch (status) {
     case "pending":
     case "in_progress":
     case "completed":
     case "failed":
-      return status;
     case "cancelled":
-      return "failed";
     case "paused":
-      return "in_progress";
+      return status;
     case null:
     case undefined:
     default:
@@ -97,6 +96,7 @@ function toolStatus(status: ToolCallStatus | null | undefined): AcpToolStatus | 
 export class SessionUpdatesV2 {
   private readonly messages = new Map<string, string>();
   private readonly tools = new Set<string>();
+  private readonly summaries = new Map<string, string>();
 
   reduce(update: SessionUpdate): AcpUpdate | undefined {
     if (SessionUpdate.isAgentMessageChunk(update)) {
@@ -120,17 +120,40 @@ export class SessionUpdatesV2 {
         toolCallId: update.toolCallId,
         created,
       };
-      if (update.title) tool.title = update.title;
-      if (update.kind) tool.kind = update.kind;
-      if (update.name) tool.name = update.name;
-      if (update.rawInput !== undefined && update.rawInput !== null)
-        tool.rawInput = update.rawInput;
-      const status = toolStatus(update.status);
+      if (update.title !== undefined) tool.title = update.title;
+      if (update.kind !== undefined) tool.kind = update.kind;
+      if (update.name !== undefined) tool.name = update.name;
+      if (update.rawInput !== undefined) tool.rawInput = update.rawInput;
+      const summary = toolSummary(update.content);
+      if (summary !== undefined) {
+        tool.summary = summary;
+        this.summaries.set(update.toolCallId, toolText(update.content).slice(0, 301));
+      }
+      if (update.locations !== undefined) tool.target = update.locations?.[0]?.path ?? null;
+      const status =
+        update.status === null || (created && update.status === undefined)
+          ? "pending"
+          : toolStatus(update.status);
       if (status) tool.status = status;
-      if (status === "completed" || status === "failed") this.tools.delete(update.toolCallId);
-      else this.tools.add(update.toolCallId);
+      this.tools.add(update.toolCallId);
       return tool;
     }
+    if (SessionUpdate.isToolCallContentChunk(update)) {
+      const text = toolText([update.content]);
+      if (!text) return undefined;
+      const previous = this.summaries.get(update.toolCallId) ?? "";
+      const next = (previous + text).slice(0, 301);
+      this.summaries.set(update.toolCallId, next);
+      const summary = progressSummary(next);
+      if (!summary || summary === progressSummary(previous)) return undefined;
+      return { type: "tool", toolCallId: update.toolCallId, created: false, summary };
+    }
+    if (SessionUpdate.isPlanUpdate(update)) {
+      const plan = progressPlan(update.plan);
+      return plan ? { type: "plan", plan } : undefined;
+    }
+    if (SessionUpdate.isPlanRemoved(update))
+      return { type: "plan", plan: { id: update.planId, steps: [] } };
     if (SessionUpdate.isUsageUpdate(update))
       return { type: "usage", used: update.used, size: update.size };
     if (SessionUpdate.isCompactionUpdate(update))
@@ -144,5 +167,7 @@ export class SessionUpdatesV2 {
 
   endTurn() {
     this.messages.clear();
+    this.summaries.clear();
   }
 }
+import type { ToolProgress } from "@substrate/contracts/harness-runtime";

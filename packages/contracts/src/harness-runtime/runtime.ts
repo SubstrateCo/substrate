@@ -41,6 +41,28 @@ const usageSchema = z.object({
 });
 export type Usage = z.infer<typeof usageSchema>;
 
+export const toolProgressSchema = z.enum([
+  "pending",
+  "in_progress",
+  "paused",
+  "completed",
+  "failed",
+  "cancelled",
+]);
+export type ToolProgress = z.infer<typeof toolProgressSchema>;
+
+export const harnessPlanSchema = z.object({
+  id: z.string(),
+  summary: z.string().optional(),
+  steps: z.array(
+    z.object({
+      text: z.string(),
+      status: z.enum(["pending", "in_progress", "completed"]),
+    }),
+  ),
+});
+export type HarnessPlan = z.infer<typeof harnessPlanSchema>;
+
 export interface TurnInput {
   /** Local inbox item IDs batched into this input. */
   inputIds: string[];
@@ -170,8 +192,17 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("item.completed"),
     itemId: z.string(),
-    status: z.enum(["completed", "failed"]),
+    status: z.enum(["completed", "failed", "cancelled"]),
   }),
+  z.object({
+    type: z.literal("item.updated"),
+    itemId: z.string(),
+    title: z.string(),
+    itemType: z.string(),
+    status: toolProgressSchema.optional(),
+    summary: z.string().nullable().optional(),
+  }),
+  z.object({ type: z.literal("plan.updated"), plan: harnessPlanSchema }),
   z.object({
     type: z.literal("request.opened"),
     requestId: z.string(),

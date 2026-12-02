@@ -3,10 +3,23 @@ import type {
   TurnEventView,
   TurnOutputView,
 } from "@substrate/contracts/agent-work";
+import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-runtime";
 
 import { transcriptNotice } from "./status";
 
-type StepState = "done" | "current" | "error" | "interrupted";
+type StepState = "done" | "current" | "error" | "interrupted" | "pending" | "paused" | "cancelled";
+
+const toolStates: Record<ToolProgress, StepState> = {
+  pending: "pending",
+  in_progress: "current",
+  paused: "paused",
+  completed: "done",
+  failed: "error",
+  cancelled: "cancelled",
+};
+
+const unfinished = (state: StepState) =>
+  state === "current" || state === "pending" || state === "paused";
 
 export type TranscriptEntry =
   | { type: "text"; key: string; text: string }
@@ -18,7 +31,9 @@ export type TranscriptEntry =
       toolKind?: string;
       startedAt?: string;
       durationMs?: number;
+      summary?: string;
     }
+  | { type: "plan"; key: string; plan: HarnessPlan }
   | { type: "request"; key: string; requestId: string; kind: AgentRequestKind }
   | { type: "output"; key: string; output: TurnOutputView }
   | { type: "input"; key: string }
@@ -32,14 +47,16 @@ export function transcriptEntries(
 ): TranscriptEntry[] {
   const entries: TranscriptEntry[] = [];
   const tools = new Map<string, Extract<TranscriptEntry, { type: "step" }>>();
+  const plans = new Map<string, Extract<TranscriptEntry, { type: "plan" }>>();
   let attempt = events[0]?.attempt ?? 1;
   for (const event of events) {
     const key = `${event.attempt}:${event.seq}`;
     if (event.attempt !== attempt) {
       attempt = event.attempt;
       entries.push({ type: "attempt", key: `a${key}`, attempt });
-      for (const step of tools.values()) if (step.state === "current") step.state = "interrupted";
+      for (const step of tools.values()) if (unfinished(step.state)) step.state = "interrupted";
       tools.clear();
+      plans.clear();
     }
     switch (event.kind) {
       case "text":
@@ -64,9 +81,33 @@ export function transcriptEntries(
       case "tool_completed": {
         const step = event.itemId ? tools.get(event.itemId) : undefined;
         if (step) {
-          step.state = event.data.status === "failed" ? "error" : "done";
+          step.state = toolStates[event.data.status];
           const duration = Date.parse(event.createdAt) - Date.parse(step.startedAt ?? "");
           if (Number.isFinite(duration) && duration >= 0) step.durationMs = duration;
+        }
+        break;
+      }
+      case "tool_updated": {
+        const step = event.itemId ? tools.get(event.itemId) : undefined;
+        if (step) {
+          step.text = event.data.title;
+          step.toolKind = event.data.itemType;
+          if (event.data.status) step.state = toolStates[event.data.status];
+          if (event.data.summary !== undefined) step.summary = event.data.summary ?? undefined;
+        }
+        break;
+      }
+      case "plan": {
+        const previous = plans.get(event.data.plan.id);
+        if (previous) previous.plan = event.data.plan;
+        else {
+          const entry: Extract<TranscriptEntry, { type: "plan" }> = {
+            type: "plan",
+            key,
+            plan: event.data.plan,
+          };
+          plans.set(entry.plan.id, entry);
+          entries.push(entry);
         }
         break;
       }
@@ -99,8 +140,10 @@ export function transcriptEntries(
     }
   }
   if (!working)
-    for (const step of tools.values()) if (step.state === "current") step.state = "interrupted";
-  return entries;
+    for (const step of tools.values()) if (unfinished(step.state)) step.state = "interrupted";
+  return entries.filter(
+    (entry) => entry.type !== "plan" || entry.plan.steps.length > 0 || !!entry.plan.summary,
+  );
 }
 
 export type TranscriptGroup =

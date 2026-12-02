@@ -1,4 +1,4 @@
-import type { Usage } from "../harness-runtime/runtime.ts";
+import type { HarnessPlan, ToolProgress, Usage } from "../harness-runtime/runtime.ts";
 import type { EntityType } from "../records/registry.ts";
 import type { AgentRequestKind } from "./requests.ts";
 
@@ -158,7 +158,14 @@ export interface TurnEventData {
   activity: { text: string };
   /** hostTool: the call is one Substrate tool call, which the server can replay. */
   tool_started: { itemType: string; title: string; hostTool?: boolean };
-  tool_completed: { status: "completed" | "failed" };
+  tool_completed: { status: "completed" | "failed" | "cancelled" };
+  tool_updated: {
+    title: string;
+    itemType: string;
+    status?: ToolProgress;
+    summary?: string | null;
+  };
+  plan: { plan: HarnessPlan };
   request: { requestId: string; kind: AgentRequestKind };
   request_resolved: { requestId: string };
   input_submitted: { inputId: string };

@@ -121,6 +121,34 @@ test("ACP calls with a generic title read from their kind and input", () => {
   expect(call("", undefined)).toBe("Tool");
 });
 
+test("ACP kinds supply targets for unfamiliar native tool names without replacing MCP titles", () => {
+  expect(
+    toolCallLabel({
+      name: "read_file",
+      kind: "read",
+      input: { path: "/repo/config.ts" },
+    }),
+  ).toBe("Read · config.ts");
+  expect(
+    toolCallLabel({
+      name: "execute_command",
+      kind: "execute",
+      input: { command: "bun run test" },
+    }),
+  ).toBe("Run · bun run test");
+  expect(
+    toolCallLabel(
+      {
+        name: "mcp__substrate__list_projects",
+        kind: "read",
+        input: { path: "/repo/config.ts" },
+      },
+      [],
+      host,
+    ),
+  ).toBe("List projects");
+});
+
 test("ACP command titles show the command without its wrapper", () => {
   expect(call("pwsh.exe -Command 'bun test src'", "execute")).toBe("Run · bun test src");
   expect(call("`git status`", "execute", { command: "git status" })).toBe("Run · git status");

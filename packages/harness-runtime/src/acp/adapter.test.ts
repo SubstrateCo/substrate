@@ -268,7 +268,9 @@ test("a turn emits whole text messages, labelled tool items and usage", async ()
     ],
   });
   const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
-  expect(f.events.map((event) => event.body)).toEqual([
+  expect(
+    f.events.map((event) => event.body).filter((body) => body.type !== "item.updated"),
+  ).toEqual([
     { type: "text", text: "Hello world" },
     { type: "text", text: "Second" },
     { type: "item.started", itemId: "t1", itemType: "tool", title: "Read · README.md" },
@@ -289,6 +291,58 @@ test("a turn emits whole text messages, labelled tool items and usage", async ()
     },
   });
   await f.adapter.disconnect();
+});
+
+test("late ACP tool details improve the label and expose only a short result", async () => {
+  const f = await open({
+    protocolVersions: [2],
+    defaultTurn: [
+      { toolUpdate: { toolCallId: "t", title: "Tool", kind: "read", status: "pending" } },
+      {
+        toolUpdate: {
+          toolCallId: "t",
+          rawInput: { path: "/project/config.ts" },
+          status: "in_progress",
+        },
+      },
+      {
+        toolUpdate: {
+          toolCallId: "t",
+          status: "cancelled",
+          content: [
+            {
+              type: "content",
+              content: { type: "text", text: "Access was denied.\n\nFull diagnostic output." },
+            },
+          ],
+          rawOutput: { diagnostics: "not part of the transcript" },
+        },
+      },
+    ],
+  });
+  try {
+    await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    const updates = f.events
+      .map((event) => event.body)
+      .filter((body) => body.type === "item.updated");
+    expect(updates[0]).toMatchObject({ title: "Read", status: "pending" });
+    expect(updates[1]).toMatchObject({ title: "Read · config.ts", status: "in_progress" });
+    expect(updates[2]).toEqual({
+      type: "item.updated",
+      itemId: "t",
+      itemType: "read",
+      title: "Read · config.ts",
+      status: "cancelled",
+      summary: "Access was denied.",
+    });
+    expect(f.events.map((event) => event.body)).toContainEqual({
+      type: "item.completed",
+      itemId: "t",
+      status: "cancelled",
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
 });
 
 test("interactive permission requests open a host request and return the chosen option", async () => {

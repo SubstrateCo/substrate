@@ -53,6 +53,9 @@ function evidence(event: TurnEventView): string | null {
       return `tool: ${JSON.stringify(event.data.title)}`;
     case "tool_completed":
       return event.data.status === "failed" ? "tool failed" : null;
+    case "tool_updated":
+    case "plan":
+      return null;
     case "request":
       return `request: ${event.data.kind}`;
     case "output":

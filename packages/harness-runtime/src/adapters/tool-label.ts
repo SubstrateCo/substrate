@@ -282,7 +282,12 @@ export function toolCallLabel(
 ): string {
   const { input } = call;
   const kind = toolKind.parse(call.kind);
-  if (call.name) return toolLabel(call.name, input, servers, hostTools);
+  if (call.name) {
+    const label = toolLabel(call.name, input, servers, hostTools);
+    return kind && kind !== "other" && label === short(humanize(call.name))
+      ? short(kindLabel(kind, input))
+      : label;
+  }
   const title = call.title?.trim() ?? "";
   if (genericTitles.has(title.toLowerCase())) return short(kindLabel(kind, input));
   if (kind === "execute") {

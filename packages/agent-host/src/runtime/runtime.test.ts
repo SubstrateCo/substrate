@@ -87,6 +87,43 @@ test("a tool start reports the activity once the report window passes, without a
   expect(f.hostCalls("reconcile")).toHaveLength(cycles);
 });
 
+test("tool progress and plans survive local persistence without changing the work outcome", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  await f.emit(turn.turnId, { type: "item.started", itemId: "t", itemType: "read", title: "Read" });
+  await f.emit(turn.turnId, {
+    type: "item.updated",
+    itemId: "t",
+    itemType: "read",
+    title: "Read · config.ts",
+    status: "paused",
+    summary: "Waiting for access.",
+  });
+  const plan = {
+    id: "p",
+    steps: [{ text: "Inspect configuration", status: "in_progress" as const }],
+  };
+  await f.emit(turn.turnId, { type: "plan.updated", plan });
+  await f.emit(turn.turnId, { type: "item.completed", itemId: "t", status: "cancelled" });
+  await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
+  const events = await f.runtime.turnEvents(turn.turnId);
+  expect(events.find((event) => event.kind === "tool_updated")).toMatchObject({
+    itemId: "t",
+    data: {
+      title: "Read · config.ts",
+      itemType: "read",
+      status: "paused",
+      summary: "Waiting for access.",
+    },
+  });
+  expect(events.find((event) => event.kind === "plan")).toMatchObject({ data: { plan } });
+  expect(events.find((event) => event.kind === "tool_completed")).toMatchObject({
+    data: { status: "cancelled" },
+  });
+  expect(f.finished(turn.turnId)).toMatchObject({ status: "completed", outcome: "silent" });
+});
+
 test("a reply recorded from the MCP call makes the turn replied", async () => {
   const f = await started();
   const { conversationId } = await f.message();

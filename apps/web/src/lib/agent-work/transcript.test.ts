@@ -28,6 +28,70 @@ const entryKinds = (entries: ReturnType<typeof transcriptEntries>) =>
   );
 
 describe("transcript entries", () => {
+  test("late tool details update the same row and keep cancellation distinct from failure", () => {
+    const entries = transcriptEntries(
+      [
+        event("tool_started", { itemType: "tool", title: "Tool" }, { itemId: "t" }),
+        event(
+          "tool_updated",
+          { itemType: "read", title: "Read · config.ts", status: "pending" },
+          { itemId: "t" },
+        ),
+        event("text", { text: "Checking settings." }),
+        event(
+          "tool_updated",
+          {
+            itemType: "read",
+            title: "Read · config.ts",
+            status: "paused",
+            summary: "Waiting for access.",
+          },
+          { itemId: "t" },
+        ),
+        event("tool_completed", { status: "cancelled" }, { itemId: "t" }),
+      ],
+      false,
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      type: "step",
+      text: "Read · config.ts",
+      toolKind: "read",
+      state: "cancelled",
+      summary: "Waiting for access.",
+    });
+    expect(entries[1]).toMatchObject({ type: "text", text: "Checking settings." });
+  });
+
+  test("waiting and paused tools are not shown as running", () => {
+    for (const status of ["pending", "paused"] as const) {
+      const events = [
+        event("tool_started", { itemType: "read", title: "Read" }, { itemId: "t" }),
+        event("tool_updated", { itemType: "read", title: "Read", status }, { itemId: "t" }),
+      ];
+      expect(transcriptEntries(events, true)[0]).toMatchObject({ state: status });
+      expect(transcriptEntries(events, false)[0]).toMatchObject({ state: "interrupted" });
+    }
+  });
+
+  test("plan updates replace steps in place and removal hides the plan", () => {
+    const events = [
+      event("plan", { plan: { id: "p", steps: [{ text: "Inspect", status: "pending" }] } }),
+      event("text", { text: "Found the issue." }),
+      event("plan", { plan: { id: "p", steps: [{ text: "Inspect", status: "completed" }] } }),
+    ];
+    const entries = transcriptEntries(events, true);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      type: "plan",
+      plan: { steps: [{ text: "Inspect", status: "completed" }] },
+    });
+    expect(entries[1]).toMatchObject({ type: "text", text: "Found the issue." });
+    expect(
+      transcriptEntries([...events, event("plan", { plan: { id: "p", steps: [] } })], false),
+    ).toEqual([expect.objectContaining({ type: "text", text: "Found the issue." })]);
+  });
+
   test("a tool's start and completion are one step; an open tool is current while working", () => {
     const events = [
       event("turn_started", {}),

@@ -22,13 +22,19 @@ const labels: Record<Step["state"], string> = {
   done: "Completed",
   error: "Failed",
   interrupted: "Interrupted",
+  pending: "Waiting",
+  paused: "Paused",
+  cancelled: "Cancelled",
 };
 
-const traceStatuses: Record<Step["state"], "running" | "error" | undefined> = {
+const traceStatuses: Record<Step["state"], "running" | "error" | "pending" | undefined> = {
   current: "running",
   done: undefined,
   error: "error",
   interrupted: undefined,
+  pending: "pending",
+  paused: undefined,
+  cancelled: undefined,
 };
 
 const toolIcons = new Map<string, ReactNode>([
@@ -57,7 +63,7 @@ function ToolStep({ step }: { step: Step }) {
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <div className="space-y-1 text-xs">
-          <p className="wrap-anywhere">{title}</p>
+          {step.summary && <p className="wrap-anywhere">{step.summary}</p>}
           {step.startedAt && (
             <p>
               Started <Timestamp value={step.startedAt} format="datetime" />
@@ -74,12 +80,18 @@ export function ToolGroup({ group }: { group: Extract<TranscriptGroup, { type: "
   const running = group.steps.filter((step) => step.state === "current").length;
   const failed = group.steps.filter((step) => step.state === "error").length;
   const interrupted = group.steps.filter((step) => step.state === "interrupted").length;
+  const waiting = group.steps.filter((step) => step.state === "pending").length;
+  const paused = group.steps.filter((step) => step.state === "paused").length;
+  const cancelled = group.steps.filter((step) => step.state === "cancelled").length;
   let status: "running" | "error" | undefined;
   if (failed) status = "error";
   else if (running) status = "running";
   const summary =
     [
       running ? `${running} running` : undefined,
+      waiting ? `${waiting} waiting` : undefined,
+      paused ? `${paused} paused` : undefined,
+      cancelled ? `${cancelled} cancelled` : undefined,
       failed ? `${failed} failed` : undefined,
       interrupted ? `${interrupted} interrupted` : undefined,
     ]
@@ -89,7 +101,7 @@ export function ToolGroup({ group }: { group: Extract<TranscriptGroup, { type: "
     <li className="min-w-0">
       <Trace>
         <TraceCollapsible
-          open={open ?? !!(running || failed || interrupted)}
+          open={open ?? !!(running || waiting || paused || failed || interrupted)}
           onOpenChange={setOpen}
         >
           <TraceCollapsibleTrigger>

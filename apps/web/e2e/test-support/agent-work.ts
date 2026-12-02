@@ -105,7 +105,7 @@ export async function claimTurn(
   await expect
     .poll(
       async () => {
-        const { data } = claimed.parse(await hostCall(owner, agent, "host/claim"));
+        const { data } = claimed.parse(await hostCall(owner, agent, "host/reconcile"));
         turn = data.turns.find((entry) => entry.turn.userAgentId === agent.id)?.turn;
         return !!turn;
       },

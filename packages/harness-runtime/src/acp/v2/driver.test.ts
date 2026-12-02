@@ -125,7 +125,7 @@ test("the turn ends with the idle state_update, carrying its stop reason and usa
   await f.live.close();
 });
 
-test("tool calls and messages are upserts: first sight creates, null and omission change nothing", async () => {
+test("tool patches preserve clears and cancellation; text remains append-only", async () => {
   const d = driven();
   const f = await connect(
     {
@@ -153,9 +153,9 @@ test("tool calls and messages are upserts: first sight creates, null and omissio
       kind: "read",
       status: "pending",
     },
-    { type: "tool", toolCallId: "t1", created: false, status: "in_progress" },
+    { type: "tool", toolCallId: "t1", created: false, title: null, status: "in_progress" },
     { type: "tool", toolCallId: "t1", created: false, status: "completed" },
-    { type: "tool", toolCallId: "t2", created: true, title: "Stop", status: "failed" },
+    { type: "tool", toolCallId: "t2", created: true, title: "Stop", status: "cancelled" },
   ]);
   expect(textOf(d.updates)).toBe("Hello");
   await f.live.close();

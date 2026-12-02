@@ -1,5 +1,6 @@
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import type { AcpUpdate } from "../driver.ts";
+import { progressPlan, toolSummary } from "../progress.ts";
 import type { SessionConfigOption, SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 export function configOptionsV1(options: SessionConfigOption[] | null | undefined) {
@@ -47,8 +48,12 @@ export function updateV1(update: SessionUpdate): AcpUpdate | undefined {
       if (update.title) tool.title = update.title;
       if (update.kind) tool.kind = update.kind;
       if (update.name) tool.name = update.name;
-      if (update.rawInput !== undefined) tool.rawInput = update.rawInput;
+      if (update.rawInput !== undefined && update.rawInput !== null)
+        tool.rawInput = update.rawInput;
       if (update.status) tool.status = update.status;
+      const summary = toolSummary(update.content ?? undefined);
+      if (summary !== undefined) tool.summary = summary;
+      if (update.locations) tool.target = update.locations[0]?.path ?? null;
       return tool;
     }
     case "usage_update":
@@ -61,9 +66,18 @@ export function updateV1(update: SessionUpdate): AcpUpdate | undefined {
       return { type: "config", options: configOptionsV1(update.configOptions) };
     case "user_message_chunk":
     case "agent_thought_chunk":
+      return undefined;
     case "plan":
-    case "plan_update":
+      return {
+        type: "plan",
+        plan: progressPlan({ type: "items", planId: "default", entries: update.entries })!,
+      };
+    case "plan_update": {
+      const plan = progressPlan(update.plan);
+      return plan ? { type: "plan", plan } : undefined;
+    }
     case "plan_removed":
+      return { type: "plan", plan: { id: update.planId, steps: [] } };
     case "current_mode_update":
     case "session_info_update":
     case "notice":

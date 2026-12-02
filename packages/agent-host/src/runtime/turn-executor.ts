@@ -868,6 +868,28 @@ export function createTurnExecutor(
           { kind: "tool_completed", itemId: event.itemId, data: { status: event.status } },
         ]);
         return;
+      case "item.updated": {
+        const progress: Extract<NewTurnEvent, { kind: "tool_updated" }> = {
+          kind: "tool_updated",
+          itemId: event.itemId,
+          data: { title: event.title, itemType: event.itemType },
+        };
+        if (event.status) progress.data.status = event.status;
+        if (event.summary !== undefined) progress.data.summary = event.summary;
+        await append(state, [progress]);
+        const ongoing =
+          event.status !== "completed" && event.status !== "failed" && event.status !== "cancelled";
+        if (ongoing && event.title !== state.activity) {
+          state.activity = event.title;
+          report(state, { activity: event.title.slice(0, agentActivityMaxLength) });
+        }
+        context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+        return;
+      }
+      case "plan.updated":
+        await append(state, [{ kind: "plan", data: { plan: event.plan } }]);
+        context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+        return;
       case "request.opened":
         await deps.requests.opened(state, event);
         return;

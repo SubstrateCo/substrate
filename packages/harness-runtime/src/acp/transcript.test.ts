@@ -1,0 +1,146 @@
+import { progressSummary } from "./progress.ts";
+import { updateV1 } from "./v1/events.ts";
+import { SessionUpdatesV2 } from "./v2/events.ts";
+import { expect, test } from "bun:test";
+
+test("v1 tool calls retain a short result summary and target", () => {
+  const update = updateV1({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "read",
+    locations: [{ path: "/project/config.ts", line: 12 }],
+    content: [
+      {
+        type: "content",
+        content: { type: "text", text: "Found 3 matching settings.\n\nFull output." },
+      },
+    ],
+  });
+  expect(update).toMatchObject({
+    type: "tool",
+    summary: "Found 3 matching settings.",
+    target: "/project/config.ts",
+  });
+});
+
+test("v2 tool patches retain late input, explicit clears and distinct statuses", () => {
+  const updates = new SessionUpdatesV2();
+  updates.reduce({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "t",
+    title: "Read",
+    status: "pending",
+  });
+  expect(
+    updates.reduce({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      rawInput: { path: "/project/config.ts" },
+      title: null,
+      status: "paused",
+    }),
+  ).toMatchObject({
+    type: "tool",
+    status: "paused",
+    title: null,
+    rawInput: { path: "/project/config.ts" },
+  });
+  expect(
+    updates.reduce({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      status: "cancelled",
+      content: null,
+    }),
+  ).toMatchObject({ status: "cancelled", summary: null });
+});
+
+test("v2 plans retain high-level progress", () => {
+  const updates = new SessionUpdatesV2();
+  expect(
+    updates.reduce({
+      sessionUpdate: "plan_update",
+      plan: {
+        type: "items",
+        planId: "p",
+        entries: [
+          { content: "Inspect configuration", status: "completed", priority: "high" },
+          { content: "Apply the fix", status: "in_progress", priority: "high" },
+        ],
+      },
+    }),
+  ).toMatchObject({
+    type: "plan",
+    plan: {
+      id: "p",
+      steps: [
+        { text: "Inspect configuration", status: "completed" },
+        { text: "Apply the fix", status: "in_progress" },
+      ],
+    },
+  });
+  expect(
+    updates.reduce({
+      sessionUpdate: "plan_update",
+      plan: {
+        type: "markdown",
+        planId: "p",
+        content: "Review settings.\n\nFull implementation details.",
+      },
+    }),
+  ).toMatchObject({
+    type: "plan",
+    plan: { id: "p", steps: [], summary: "Review settings." },
+  });
+  expect(
+    updates.reduce({
+      sessionUpdate: "plan_removed",
+      planId: "p",
+    }),
+  ).toMatchObject({ type: "plan", plan: { id: "p", steps: [] } });
+});
+
+test("summaries stay compact and streamed text is joined before it is summarized", () => {
+  expect(progressSummary("x".repeat(400))).toBe(`${"x".repeat(299)}…`);
+  const updates = new SessionUpdatesV2();
+  for (const text of ["Found ", "3 matches.\n\n", "Full output."]) {
+    const update = updates.reduce({
+      sessionUpdate: "tool_call_content_chunk",
+      toolCallId: "t",
+      content: { type: "content", content: { type: "text", text } },
+    });
+    if (text.startsWith("3")) expect(update).toMatchObject({ summary: "Found 3 matches." });
+    if (text.startsWith("Full")) expect(update).toBeUndefined();
+  }
+  expect(
+    updates.reduce({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      content: [],
+    }),
+  ).toMatchObject({ summary: null });
+  expect(
+    updates.reduce({
+      sessionUpdate: "tool_call_content_chunk",
+      toolCallId: "t",
+      content: { type: "content", content: { type: "text", text: "Replacement." } },
+    }),
+  ).toMatchObject({ summary: "Replacement." });
+});
+
+test("v1 null input is omitted, while a v2 null status resets to waiting", () => {
+  expect(
+    updateV1({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      rawInput: null,
+      content: null,
+    }),
+  ).toEqual({ type: "tool", toolCallId: "t", created: false });
+  expect(
+    new SessionUpdatesV2().reduce({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      status: null,
+    }),
+  ).toMatchObject({ status: "pending" });
+});

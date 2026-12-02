@@ -5,11 +5,11 @@ import { isolateContext, type Client } from "./fixtures";
 
 export async function localAgentWork(
   client: Client,
-  input: { agentId: string; turnId: string; text: string },
+  input: { agentId: string; turnId: string; text: string; events?: TurnEventView[] },
 ) {
   isolateContext(client.page);
   const homed: AgentHomedHere[] = [{ userAgentId: input.agentId, liveTurnIds: [input.turnId] }];
-  const events: TurnEventView[] = [
+  const events: TurnEventView[] = input.events ?? [
     {
       turnId: input.turnId,
       seq: 1,
