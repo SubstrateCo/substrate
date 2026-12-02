@@ -40,7 +40,14 @@ function provider(result: WorkspaceApiResult = { success: true, data: {} }) {
 test("the server explains discovery briefly, and tools keep their catalog hints", () => {
   const { tools } = provider();
   expect(tools.server.name).toBe("substrate");
-  expect(tools.server.instructions).toContain("discover");
+  expect(tools.server.instructions).toContain("Call directly exposed tools");
+  expect(tools.server.instructions).toContain("known operation");
+  expect(tools.server.instructions).toContain("search {name}");
+  expect(tools.server.instructions).toContain("unknown operation");
+  expect(tools.server.instructions).toContain("search {query}");
+  expect(tools.server.instructions).toContain("Reuse schemas");
+  expect(tools.server.instructions).toContain("not native tool names");
+  expect(tools.server.instructions).toContain("execute {name: 'search', input}");
   expect(tools.server.instructions).toContain("skills");
   expect(tools.server.instructions.length).toBeLessThan(1024);
   expect(tools.describe("list_crm_records")).toMatchObject({ readOnly: true, idempotent: true });

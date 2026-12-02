@@ -28,6 +28,11 @@ test("the guide prepends Substrate's instructions, and enabled apps install thei
   const agent = runtimeAgent();
   expect(agent.instructions.startsWith("# Substrate workspace")).toBe(true);
   expect(agent.instructions).toContain("Organization ID: org-a");
+  expect(agent.instructions).toContain("Call directly exposed tools as offered");
+  expect(agent.instructions).toContain(
+    'execute {name: "search", input: { query, type?, match? } }',
+  );
+  expect(agent.instructions).toContain("Input reminders for core operations (not full schemas)");
   expect(agent.instructions.endsWith("## Agent instructions\n\nWork locally")).toBe(true);
   const installed = agent.managedSkills.filter((skill) => skill.installed).map((skill) => skill.id);
   expect(installed).toContain("substrate-tasks");

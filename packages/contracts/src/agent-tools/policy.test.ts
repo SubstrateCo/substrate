@@ -29,8 +29,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 31,
-    hash: "069fc600adfccf2f7080027b905871646fcc61a8887bbd5b12d23fd502793d92",
+    version: 32,
+    hash: "fddbc54095c939cc77873a10f5f2d0e498d739c5bbb763f223cb04f816d896ac",
   });
 });
 
@@ -56,4 +56,18 @@ test("a session reads each update it missed once, oldest first", () => {
     ),
   );
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
+});
+
+test("open sessions receive the complete hybrid tool rules", () => {
+  const tools = runtimePolicy.split("## Tools\n\n")[1]!.split("\n\n## Replying")[0]!;
+  expect(policyChangesSince(31)).toEqual([
+    `Updates to your rules (policy version 32):\n## Tools\n\n${tools}`,
+  ]);
+  expect(tools).toContain("Call directly exposed tools");
+  expect(tools).toContain("search {name}");
+  expect(tools).toContain("search {query}");
+  expect(tools).toContain("Reuse schemas");
+  expect(tools).toContain("not native tool names");
+  expect(tools).toContain('execute {name: "search", input}');
+  expect(tools).not.toContain("use your harness's tool discovery");
 });

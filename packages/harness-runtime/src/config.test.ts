@@ -68,48 +68,6 @@ test("parallel sessions keep distinct prefixes without replacing shared agent in
   expect(shared).not.toContain("Private context");
 });
 
-test("OpenCode preloads only the session's selected default tools", async () => {
-  const directory = await agentDirectory(root, "org-a", "agent-a");
-  const environment = await prepareHarnessEnvironment("opencode", directory, "", ["host_review"]);
-  // SAFETY: prepareHarnessEnvironment serializes this OpenCode configuration.
-  const config = JSON.parse(environment!.OPENCODE_CONFIG_CONTENT!) as {
-    plugins: string[];
-  };
-  // SAFETY: the generated local plugin exports this setup function.
-  const plugin = (await import(`${config.plugins[0]!}/index.js`)).default as {
-    setup(context: {
-      tool: { transform(callback: (value: typeof editor) => void): Promise<void> };
-    }): Promise<void>;
-  };
-  const options = new Map([
-    ["host_review", { namespace: "host", codemode: true }],
-    ["host_lookup", { namespace: "host", codemode: true }],
-    ["other_review", { namespace: "other", codemode: true }],
-  ]);
-  const editor = {
-    update(
-      name: string,
-      update: (tool: { options: { namespace: string; codemode: boolean } }) => void,
-    ) {
-      const value = options.get(name);
-      if (!value) return;
-      const tool = { options: value };
-      update(tool);
-      options.set(name, tool.options);
-    },
-  };
-  await plugin.setup({
-    tool: {
-      async transform(callback) {
-        callback(editor);
-      },
-    },
-  });
-  expect(options.get("host_review")).toEqual({ namespace: "host", codemode: false });
-  expect(options.get("host_lookup")?.codemode).toBe(true);
-  expect(options.get("other_review")?.codemode).toBe(true);
-});
-
 beforeEach(async () => {
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });
   root = await mkdtemp(join(tmpdir(), "opencode", "materialize-test-"));

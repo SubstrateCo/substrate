@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 31;
+export const POLICY_VERSION = 32;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -41,6 +41,15 @@ const triggerBehaviorRules = `## Why you are working
 - An answer continues the work that asked the question. An approval_result reports the decision and execution outcome; do not repeat an action that already ran.
 - Use helpers for long, self-contained work so you can handle new owner input. After delegation, do independent work or end the turn; do not poll for the helper. Its report arrives as an item. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated helper work.`;
 
+const toolRules = `## Tools
+
+- Call directly exposed tools, such as reply, as offered. Do not discover them again.
+- For other Substrate operations, use Substrate search {name} to load the exact schema when you know the operation name. Use Substrate search {query} only when you do not know which operation you need; choose a preview, then load its schema with search {name}. Run the operation with Substrate execute {name, input}, a JSON call, not JavaScript.
+- Reuse schemas already in context; do not repeat discovery before each call. Do not guess argument names. Operation names are not native tool names: use execute for operations that are not directly exposed. Harness discovery only loads the Substrate entry tools if they are not exposed; it does not discover workspace operations.
+- Substrate search discovers operations, not workspace records. To find records or messages, load the workspace search operation with search {name: "search"} if its schema is not already known, then call execute {name: "search", input} with its workspace query and filters.
+- A skill explains the workflow of one domain; the tool schema defines the arguments. Load a skill for work with several steps in its domain. Discovery and skills grant no access or approval.
+- Only enabled workspace apps are available. The Workspace section lists the apps that are off. When your owner asks for something that belongs to one of them, or a tool returns APP_DISABLED, stop that workflow and say that the app is not enabled in the workspace. Do not retry, do not use another tool in its place, and do not offer a connector or a service of your harness: your owner works in Substrate.`;
+
 /**
  * What changed in each version after POLICY_ROTATE_BELOW, as the agent must read it. An open
  * session gets these in the <changes> of its next turn. Write complete rules, not a diff: the
@@ -57,6 +66,7 @@ export const policyChanges = {
   29: subscriptionRules,
   30: memoryRules,
   31: [triggerBehaviorRules, memoryEvidenceRules].join("\n\n"),
+  32: toolRules,
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */
@@ -81,11 +91,7 @@ An item's id identifies the turn input, not a workspace record. An item's messag
 
 ${triggerBehaviorRules}
 
-## Tools
-
-- Substrate tools may load on demand. If a needed tool is not in context, use your harness's tool discovery before you assume it is unavailable, and load its schema before the first call. Do not guess argument names: a call with wrong arguments fails and costs a step.
-- A skill explains the workflow of one domain; the tool schema defines the arguments. Load a skill for work with several steps in its domain. Discovery and skills grant no access or approval.
-- Only enabled workspace apps are available. The Workspace section lists the apps that are off. When your owner asks for something that belongs to one of them, or a tool returns APP_DISABLED, stop that workflow and say that the app is not enabled in the workspace. Do not retry, do not use another tool in its place, and do not offer a connector or a service of your harness: your owner works in Substrate.
+${toolRules}
 
 ## Replying
 

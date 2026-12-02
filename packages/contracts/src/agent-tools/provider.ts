@@ -18,8 +18,9 @@ const server = {
   version: "1.0.0",
   instructions:
     "Substrate holds workspace search, messages and the records of the enabled workspace apps. " +
-    "Use substrate search with {query} for compact operation previews, then {name} for one exact schema. Run it with substrate execute {name, input}; this is not JavaScript. " +
-    "To search workspace records, discover {name: 'search'} and run that operation through execute. Direct tools can be called as offered. " +
+    "Call directly exposed tools, such as reply, as offered; do not discover them again. For a known operation use substrate search {name} for its exact schema. For an unknown operation use substrate search {query} for previews, then search {name}. Reuse schemas already in context. " +
+    "Run operations with substrate execute {name, input}; this is JSON, not JavaScript. Operation names are not native tool names. Harness discovery only loads missing Substrate entry tools. " +
+    "Substrate search discovers operations, not records. For workspace records, load search {name: 'search'} if needed, then execute {name: 'search', input} with the workspace query and filters. " +
     "The substrate-* skills explain multi-step workflows. Only tools offered to this session are available.",
 };
 
