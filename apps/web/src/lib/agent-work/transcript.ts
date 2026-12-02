@@ -6,11 +6,19 @@ import type {
 
 import { transcriptNotice } from "./status";
 
-type StepState = "done" | "current" | "error";
+type StepState = "done" | "current" | "error" | "interrupted";
 
 export type TranscriptEntry =
   | { type: "text"; key: string; text: string }
-  | { type: "step"; key: string; text: string; state: StepState }
+  | {
+      type: "step";
+      key: string;
+      text: string;
+      state: StepState;
+      toolKind?: string;
+      startedAt?: string;
+      durationMs?: number;
+    }
   | { type: "request"; key: string; requestId: string; kind: AgentRequestKind }
   | { type: "output"; key: string; output: TurnOutputView }
   | { type: "input"; key: string }
@@ -30,7 +38,7 @@ export function transcriptEntries(
     if (event.attempt !== attempt) {
       attempt = event.attempt;
       entries.push({ type: "attempt", key: `a${key}`, attempt });
-      for (const step of tools.values()) if (step.state === "current") step.state = "error";
+      for (const step of tools.values()) if (step.state === "current") step.state = "interrupted";
       tools.clear();
     }
     switch (event.kind) {
@@ -46,6 +54,8 @@ export function transcriptEntries(
           key,
           text: event.data.title,
           state: event.itemId ? "current" : "done",
+          toolKind: event.data.itemType,
+          startedAt: event.createdAt,
         };
         entries.push(step);
         if (event.itemId) tools.set(event.itemId, step);
@@ -53,7 +63,11 @@ export function transcriptEntries(
       }
       case "tool_completed": {
         const step = event.itemId ? tools.get(event.itemId) : undefined;
-        if (step) step.state = event.data.status === "failed" ? "error" : "done";
+        if (step) {
+          step.state = event.data.status === "failed" ? "error" : "done";
+          const duration = Date.parse(event.createdAt) - Date.parse(step.startedAt ?? "");
+          if (Number.isFinite(duration) && duration >= 0) step.durationMs = duration;
+        }
         break;
       }
       case "request":
@@ -85,8 +99,27 @@ export function transcriptEntries(
     }
   }
   if (!working)
-    for (const step of tools.values()) if (step.state === "current") step.state = "error";
+    for (const step of tools.values()) if (step.state === "current") step.state = "interrupted";
   return entries;
+}
+
+export type TranscriptGroup =
+  | Exclude<TranscriptEntry, { type: "step" }>
+  | { type: "tools"; key: string; steps: Extract<TranscriptEntry, { type: "step" }>[] };
+
+/** Group only adjacent tool activity, preserving messages, requests and attempt boundaries. */
+export function groupTranscriptEntries(entries: readonly TranscriptEntry[]): TranscriptGroup[] {
+  const groups: TranscriptGroup[] = [];
+  for (const entry of entries) {
+    if (entry.type !== "step") {
+      groups.push(entry);
+      continue;
+    }
+    const previous = groups.at(-1);
+    if (previous?.type === "tools") previous.steps.push(entry);
+    else groups.push({ type: "tools", key: entry.key, steps: [entry] });
+  }
+  return groups;
 }
 
 export type TranscriptBodyState =
