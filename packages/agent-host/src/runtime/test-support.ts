@@ -16,7 +16,13 @@ import {
   type InboxSourceRef,
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
-import type { HostItem, HostSession, HostTurn } from "@substrate/contracts/agent-work/control";
+import type {
+  HostItem,
+  HostSession,
+  HostTurn,
+  HostReconcileInput,
+  HostSteerResult,
+} from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
 import type { AppSettings } from "@substrate/contracts/apps";
 import {
@@ -305,7 +311,16 @@ function fakeControlPlane(clock: () => number) {
     return { status: turn.turn.status, ...settled };
   }
 
-  const api: HostApi = {
+  const operations: Omit<HostApi, "reconcile"> & {
+    claim(this: void, organizationId: string, busyFolders: string[]): Promise<HostTurn[]>;
+    sync(this: void): Promise<HostTurn[]>;
+    steer(
+      this: void,
+      organizationId: string,
+      turnId: string,
+      input: HostReconcileInput["turns"][number],
+    ): Promise<HostSteerResult>;
+  } = {
     async submitReflect(_organization, input) {
       reachable();
       calls.push({ method: "submitReflect", body: input });
@@ -328,7 +343,6 @@ function fakeControlPlane(clock: () => number) {
     },
     async claim(_organization, busyFolders) {
       reachable();
-      calls.push({ method: "claim", body: { busyFolders } });
       const claimed = claimQueue.splice(0).flatMap((id) => {
         const turn = turns.get(id)!;
         if (turn.turn.status !== "assigned") return [];
@@ -343,7 +357,6 @@ function fakeControlPlane(clock: () => number) {
     },
     async sync() {
       reachable();
-      calls.push({ method: "sync", body: null });
       return [...turns.values()].flatMap((turn) => (turn.leased && live(turn) ? [view(turn)] : []));
     },
     async start(_organization, turnId, input) {
@@ -369,7 +382,6 @@ function fakeControlPlane(clock: () => number) {
       reachable();
       calls.push({ method: "progress", turnId, body: input });
       const turn = turns.get(turnId)!;
-      receiveInline(turn, input.decidedRequestIds);
       for (const entry of turn.items)
         if (input.consumedItemIds?.includes(entry.id) && entry.status === "submitted")
           entry.status = "consumed";
@@ -424,7 +436,6 @@ function fakeControlPlane(clock: () => number) {
     },
     async steer(_organization, turnId, input) {
       reachable();
-      calls.push({ method: "steer", turnId, body: input });
       const turn = held(turnId, input.attempt);
       const folder = waiting.filter((entry) => {
         const owner = sessions.get(entry.sessionId);
@@ -456,18 +467,26 @@ function fakeControlPlane(clock: () => number) {
         ),
       };
     },
-    async steerResult(_organization, itemId, input) {
+    async receipt(_organization, input) {
       reachable();
-      calls.push({ method: "steerResult", itemId, turnId: input.turnId, body: input });
+      calls.push({ method: "receipt", turnId: input.turnId, body: input });
       const turn = turns.get(input.turnId)!;
-      const entry = turn.items.find((candidate) => candidate.id === itemId)!;
-      if (input.result === "undelivered") {
+      const { receipt } = input;
+      if (receipt.kind === "approval") {
+        receiveInline(turn, [receipt.id]);
+        return;
+      }
+      if (turn.turn.attempt !== input.attempt) return;
+      const entry = turn.items.find((candidate) => candidate.id === receipt.id);
+      if (!entry)
+        throw new AgentWorkServerError("FORBIDDEN", "Input no longer belongs to this turn.");
+      if (receipt.result === "undelivered") {
         turn.items.splice(turn.items.indexOf(entry), 1);
         entry.status = "pending";
         entry.steered = false;
         waiting.push(entry);
-      } else if (input.result === "uncertain") entry.status = "uncertain";
-      else if (input.result === "inaccessible") entry.status = "dropped";
+      } else if (receipt.result === "uncertain") entry.status = "uncertain";
+      else if (receipt.result === "inaccessible") entry.status = "dropped";
     },
     async submitEpoch(_organization, input) {
       reachable();
@@ -480,6 +499,25 @@ function fakeControlPlane(clock: () => number) {
         handoff: true,
       });
       return true;
+    },
+  };
+  const { claim, sync, steer, ...commands } = operations;
+  const api: HostApi = {
+    ...commands,
+    async reconcile(organization, input) {
+      reachable();
+      calls.push({ method: "reconcile", body: input });
+      await claim(organization, input.busyFolders);
+      const inputs = [];
+      for (const facts of input.turns) {
+        const turn = turns.get(facts.turnId);
+        if (!turn?.leased || !live(turn)) continue;
+        if (turn.turn.attempt !== facts.attempt || turn.turn.status === "stopping") continue;
+        const result = await steer(organization, facts.turnId, facts);
+        if (result.items.length || result.waiting)
+          inputs.push({ turnId: facts.turnId, attempt: facts.attempt, ...result });
+      }
+      return { turns: await sync(), inputs };
     },
   };
 

@@ -404,6 +404,27 @@ test("a turn the server no longer gives this desktop stops here without a report
   expect(f.runtime.liveTurnIds()).toEqual([]);
 });
 
+test("a released native session closes before its folder starts replacement work", async () => {
+  const f = await started();
+  const sent = await f.message();
+  f.control.release(sent.turnId);
+  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Replacement" });
+  const queued = f.control.queueTurn({ session: next.session, items: [next.item] });
+  const closing = deferred<void>();
+  f.hooks.command = (command, run) =>
+    command.type === "close" ? closing.promise.then(run) : undefined;
+  const synced = f.runtime.sync();
+  await f.settle();
+  expect(f.turns().map((turn) => turn.turnId)).not.toContain(queued.turn.id);
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+    busyFolders: [`main:${agentId}`],
+  });
+  closing.resolve();
+  await synced;
+  await f.hint();
+  expect(f.turns().map((turn) => turn.turnId)).toContain(queued.turn.id);
+});
+
 test("an organization switch ends live work as interrupted with its resume note", async () => {
   const f = await started();
   const sent = await f.message();
@@ -442,9 +463,9 @@ test("native compaction holds the agent's folder from claims until it finishes",
   const ended = f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
   await f.settle();
   await f.hint();
-  expect(f.hostCalls("claim").at(-1)!.body).toEqual({ busyFolders: [`main:${agentId}`] });
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busyFolders: [`main:${agentId}`] });
   gate.resolve();
   await ended;
   await f.hint();
-  expect(f.hostCalls("claim").at(-1)!.body).toEqual({ busyFolders: [] });
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busyFolders: [] });
 });

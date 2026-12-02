@@ -48,18 +48,24 @@ test("a steer that failed before delivery waits again; an unknown result never r
   const x = await liveDmTurn();
   await x.alice.sendMessage(x.dm.id, "One");
   const [first] = (await x.steer()).items;
-  const undelivered = await x.host.steerResult(first!.id, {
+  await x.host.receipt({
     turnId: x.claimed.turn.id,
-    result: "undelivered",
+    attempt: 1,
+    receipt: { kind: "item", id: first!.id, result: "undelivered" },
   });
-  expect(undelivered.result).toEqual({ status: "pending" });
-  expect(await x.itemRow(first!.id)).toMatchObject({ steered: false, turnId: null });
+  expect(await x.itemRow(first!.id)).toMatchObject({
+    status: "pending",
+    steered: false,
+    turnId: null,
+  });
   const [again] = (await x.steer()).items;
   expect(again!.id).toBe(first!.id);
-  expect(
-    (await x.host.steerResult(again!.id, { turnId: x.claimed.turn.id, result: "uncertain" }))
-      .result,
-  ).toEqual({ status: "uncertain" });
+  await x.host.receipt({
+    turnId: x.claimed.turn.id,
+    attempt: 1,
+    receipt: { kind: "item", id: again!.id, result: "uncertain" },
+  });
+  expect((await x.itemRow(again!.id)).status).toBe("uncertain");
   expect((await x.steer()).items).toEqual([]);
 });
 

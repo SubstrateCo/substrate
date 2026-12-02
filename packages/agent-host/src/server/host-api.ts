@@ -1,12 +1,12 @@
 import {
   hostFinishResult,
   hostRetryLaterResult,
-  hostSteerResult,
-  hostSteerResultResult,
+  hostReconcileInput,
+  hostReconcileResult,
+  hostReceiptResult,
   hostSubmitItemResult,
   hostSubmitReflectInput,
   hostSubmitReflectResult,
-  hostTurnsResult,
   hostTurnStatusResult,
   recoveryDecision,
 } from "@substrate/contracts/agent-work/control";
@@ -33,16 +33,12 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
       const body = hostSubmitReflectInput.parse({ ...device(organizationId), ...input });
       return (await call("/agent-work/host/reflect", body, hostSubmitReflectResult)).created;
     },
-    async claim(organizationId, busyFolders) {
-      const result = await call(
-        "/agent-work/host/claim",
-        { ...device(organizationId), busyFolders },
-        hostTurnsResult,
+    reconcile(organizationId, input) {
+      return call(
+        "/agent-work/host/reconcile",
+        hostReconcileInput.parse({ ...device(organizationId), ...input }),
+        hostReconcileResult,
       );
-      return result.turns;
-    },
-    async sync(organizationId) {
-      return (await call("/agent-work/host/sync", device(organizationId), hostTurnsResult)).turns;
     },
     async start(organizationId, turnId, input) {
       const result = await call(
@@ -72,13 +68,11 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
     },
     recover: (organizationId, turnId, input) =>
       call(turn(turnId, "recover"), { ...device(organizationId), ...input }, recoveryDecision),
-    steer: (organizationId, turnId, input) =>
-      call(turn(turnId, "steer"), { ...device(organizationId), ...input }, hostSteerResult),
-    async steerResult(organizationId, itemId, input) {
+    async receipt(organizationId, input) {
       await call(
-        `/agent-work/host/items/${encodeURIComponent(itemId)}/steer-result`,
+        "/agent-work/host/receipts",
         { ...device(organizationId), ...input },
-        hostSteerResultResult,
+        hostReceiptResult,
       );
     },
     async submitEpoch(organizationId, input) {

@@ -60,8 +60,7 @@ export interface LiveTurn {
   steered: Set<string>;
   consumed: Set<string>;
   stillQueued: string[];
-  awaitingApprovals: Set<string>;
-  decided: Set<string>;
+  approvals: Map<string, "waiting" | "received">;
   stopping: TurnInterruption | null;
   released: boolean;
   wrappedUp: boolean;

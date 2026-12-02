@@ -1,11 +1,14 @@
-import type { HostFinishInput, HostProgressInput } from "@substrate/contracts/agent-work/control";
+import type {
+  HostFinishInput,
+  HostProgressInput,
+  HostReconcileInput,
+  HostReceiptInput,
+} from "@substrate/contracts/agent-work/control";
 
 import { committedWrite } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
-import { agentTurns } from "../turns.schema";
 import { claimTurns, type ClaimOptions } from "./claim";
-import { liveStatuses } from "./held-turn";
 import {
   finishHeldTurn,
   progressTurn,
@@ -13,29 +16,12 @@ import {
   retryTurnLater,
   startTurn,
 } from "./lifecycle";
-import { reportSteer, steerTurn, type SteerInput, type SteerResult } from "./steer";
+import { receiveInput } from "./receipts";
+import { reconcileHost, syncTurns } from "./reconcile";
+import { steerTurn, type SteerInput } from "./steer";
 import { submitEpoch, submitReflect } from "./submit";
-import { hostTurns } from "./views";
-import { and, eq, inArray } from "drizzle-orm";
 
 type HostInput<T> = Omit<T, "organizationId" | "installationId">;
-
-async function syncTurns(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {
-  const live = await db
-    .select({ id: agentTurns.id })
-    .from(agentTurns)
-    .where(
-      and(
-        eq(agentTurns.leaseDeviceId, identity.deviceId),
-        eq(agentTurns.organizationId, identity.organizationId),
-        inArray(agentTurns.status, liveStatuses),
-      ),
-    );
-  return hostTurns(
-    db,
-    live.map((turn) => turn.id),
-  );
-}
 
 export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {
   const write = <A extends unknown[], R>(
@@ -45,6 +31,12 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
     return (...args: A) => committed(db, identity, ...args);
   };
   return {
+    reconcile: write((tx, scope, input: HostInput<HostReconcileInput>) =>
+      reconcileHost(tx, scope, input),
+    ),
+    receipt: write((tx, scope, input: HostInput<HostReceiptInput>) =>
+      receiveInput(tx, scope, input),
+    ),
     claim: write((tx, scope, options: ClaimOptions) => claimTurns(tx, scope, options)),
     sync: () => syncTurns(db, identity),
     start: write(
@@ -70,10 +62,6 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
     ),
     steer: write((tx, scope, turnId: string, input: SteerInput) =>
       steerTurn(tx, scope, turnId, input),
-    ),
-    steerResult: write(
-      (tx, scope, itemId: string, input: { turnId: string; result: SteerResult }) =>
-        reportSteer(tx, scope, itemId, input),
     ),
     submitReflect: write((tx, scope, input: { userAgentId: string; through: string }) =>
       submitReflect(tx, scope, input),

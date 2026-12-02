@@ -13,15 +13,25 @@ const decidedRequestIds = z.array(id).max(100).optional();
 /** The :id route parameter of turn and item calls. */
 export const hostParams = z.strictObject({ id });
 
-/** POST /host/claim */
-export const hostClaimInput = z.strictObject({
+/** POST /host/reconcile: execution facts, then the server's next work decisions. */
+export const hostReconcileInput = z.strictObject({
   ...device,
-  /** Folders the host holds without a live turn, such as during native compaction. */
+  /** Folders still in use locally, including attempts the server may have ended. */
   busyFolders: z.array(z.string().min(1).max(200)).max(20).default([]),
+  turns: z
+    .array(
+      z.strictObject({
+        turnId: id,
+        attempt,
+        /** The harness proved it can take input during this attempt. */
+        harnessCanSteer: z.boolean(),
+        /** Decisions held by a tool call, or already received inline. */
+        awaitingRequestIds: itemIds(100),
+      }),
+    )
+    .max(20)
+    .default([]),
 });
-
-/** POST /host/sync: this device's live turns. */
-export const hostSyncInput = z.strictObject(device);
 
 /** POST /host/turns/:id/start */
 export const hostStartInput = z.strictObject({
@@ -43,7 +53,6 @@ export const hostProgressInput = z.strictObject({
   sourceMessages: z.array(turnSourceMessageSchema).max(100).optional(),
   /** Items the harness reported as read. */
   consumedItemIds: itemIds(100),
-  decidedRequestIds,
   /** The turn was told to wrap up, so it never continues by itself. */
   wrappedUp: z.literal(true).optional(),
 });
@@ -92,28 +101,25 @@ export const hostRecoverInput = z.strictObject({
   unfinishedToolReplayable: z.boolean().optional(),
 });
 
-/** POST /host/turns/:id/steer: claims waiting items that can join the live turn. */
-export const hostSteerInput = z.strictObject({
-  ...device,
-  attempt,
-  /** The harness proved it can take input during a turn. */
-  harnessCanSteer: z.boolean(),
-  /** Proposals that a held tool call of the turn waits on. Their results do not steer. */
-  awaitingRequestIds: itemIds(100),
-});
+/** A stable item or approval ID identifies the input, independently of its delivery channel. */
+export const inputReceipt = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("item"),
+    id,
+    result: z.enum(["delivered", "undelivered", "uncertain", "inaccessible"]),
+  }),
+  z.strictObject({ kind: z.literal("approval"), id }),
+]);
+export type InputReceipt = z.output<typeof inputReceipt>;
 
-/** POST /host/items/:id/steer-result */
-export const hostSteerResultInput = z.strictObject({
+/** POST /host/receipts: evidence that input reached (or did not reach) an attempt. */
+export const hostReceiptInput = z.strictObject({
   ...device,
-  /** The turn the item was steered into. */
   turnId: id,
-  /**
-   * delivered: the harness took it. undelivered: the steer proved it was not delivered, so it
-   * waits again. uncertain: unknown; the owner resends or discards it. inaccessible: the owner
-   * cannot see its source any more, so it is dropped.
-   */
-  result: z.enum(["delivered", "undelivered", "uncertain", "inaccessible"]),
+  attempt,
+  receipt: inputReceipt,
 });
+export type HostReceiptInput = z.output<typeof hostReceiptInput>;
 
 /** POST /host/items: work the host creates. Only epoch handoffs. */
 export const hostSubmitItemInput = z.strictObject({
@@ -134,3 +140,4 @@ export const hostSubmitReflectInput = z.strictObject({
 
 export type HostFinishInput = z.output<typeof hostFinishInput>;
 export type HostProgressInput = z.output<typeof hostProgressInput>;
+export type HostReconcileInput = z.output<typeof hostReconcileInput>;

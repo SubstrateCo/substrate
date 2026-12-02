@@ -152,11 +152,10 @@ async function serviceFixture(
         registeredOrganizations.push(organizationId);
         await registrationGate?.wait();
       }
-      if (path.endsWith("/host/sync")) {
+      if (path.endsWith("/host/reconcile")) {
         syncedOrganizations.push((await new Response(init.body).json()).organizationId);
-        return ok({ turns: [] });
+        return ok({ turns: claims.splice(0), inputs: [] });
       }
-      if (path.endsWith("/host/claim")) return ok({ turns: claims.splice(0) });
       if (path.endsWith("/requests/answers")) return ok([]);
       return ok(null);
     },
@@ -522,7 +521,7 @@ test("a server call denied with UNAUTHENTICATED verifies the session again", asy
   await flush();
   expect(f.sessionChecks()).toBe(1);
 
-  f.deniedOnce.add("/api/v1/agent-work/host/sync");
+  f.deniedOnce.add("/api/v1/agent-work/host/reconcile");
   const invalidated = f.invalidated();
   f.service.onRealtime(change("agent-work"));
   await advanceTimersAsync(300);

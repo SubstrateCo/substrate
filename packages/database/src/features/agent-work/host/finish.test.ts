@@ -105,10 +105,10 @@ async function decidedProposals(x: Awaited<ReturnType<typeof runningTurn>>) {
 test("a decision that a held tool call received in the turn never starts another turn", async () => {
   const x = await runningTurn();
   const proposals = await decidedProposals(x);
-  await x.host.progress(x.claimed.turn.id, {
+  await x.host.receipt({
+    turnId: x.claimed.turn.id,
     attempt: 1,
-    consumedItemIds: [],
-    decidedRequestIds: [proposals.seenId],
+    receipt: { kind: "approval", id: proposals.seenId },
   });
   expect(await x.itemRow(proposals.seen.id)).toMatchObject({
     status: "consumed",
@@ -138,10 +138,10 @@ test("a turn's inline decisions do not consume the same request's item in anothe
   const other = await x.session({ key: sessionKeys.routine(crypto.randomUUID()), kind: "routine" });
   const requestId = crypto.randomUUID();
   const item = await x.item(other, { source: "approval_result", requestId, anchorMessageId: null });
-  await x.host.progress(x.claimed.turn.id, {
+  await x.host.receipt({
+    turnId: x.claimed.turn.id,
     attempt: 1,
-    consumedItemIds: [],
-    decidedRequestIds: [requestId],
+    receipt: { kind: "approval", id: requestId },
   });
   expect((await x.itemRow(item.id)).status).toBe("pending");
 });

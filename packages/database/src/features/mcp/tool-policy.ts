@@ -19,7 +19,7 @@ const routineWrites: ReadonlySet<ServerToolName> = new Set([
   "delete_routine",
 ]);
 
-export function writeGate(
+function writeGate(
   turn: Pick<ServerTurn, "handoff" | "kind"> & Partial<Pick<ServerTurn, "sessionKind">>,
   tool: ServerToolName,
 ) {
@@ -34,7 +34,7 @@ export function writeGate(
   return null;
 }
 
-export function approvalNeeded(tool: ServerToolName) {
+function approvalNeeded(tool: ServerToolName) {
   return toolCallPolicy(tool, "agent") === "approval";
 }
 
@@ -57,7 +57,7 @@ const refused = (level: SubscriptionLevel) => ({
  * What a subscription's level allows for one server tool call. refuse: the call fails. propose:
  * the call waits for the owner as a proposal. null: it runs as in other turns.
  */
-export function levelGate(
+function levelGate(
   level: SubscriptionLevel,
   tool: ServerToolName,
   /** elsewhere: a reply that names another place than the subscription's destination. */
@@ -73,4 +73,26 @@ export function levelGate(
   if (definition.ownWork) return level === "observe" ? refused(level) : null;
   if (level !== "propose" || definition.liveTurnOnly) return refused(level);
   return { type: "propose" };
+}
+
+export type ToolDecision =
+  | { type: "execute" }
+  | { type: "propose" }
+  | { type: "refuse"; message: string };
+
+/** Resolve mode, subscription authority and approval before executing or replaying a call. */
+export function decideToolCall(
+  turn: Pick<ServerTurn, "handoff" | "kind" | "sessionKind">,
+  tool: ServerToolName,
+  options: { level?: SubscriptionLevel | null; elsewhere?: boolean } = {},
+): ToolDecision {
+  const level = options.level ? levelGate(options.level, tool, options) : null;
+  if (level?.type === "refuse") return level;
+  if (turn.sessionKind === "memory" || !mcpTools[tool].readOnly) {
+    const blocked = writeGate(turn, tool);
+    if (blocked) return { type: "refuse", message: blocked };
+  }
+  return approvalNeeded(tool) || level?.type === "propose"
+    ? { type: "propose" }
+    : { type: "execute" };
 }

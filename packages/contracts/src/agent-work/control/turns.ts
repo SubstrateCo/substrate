@@ -2,7 +2,6 @@ import { turnKinds } from "../../harness-runtime/runtime.ts";
 import {
   agentSessionResetReasons,
   agentSessionStatuses,
-  inboxStatuses,
   turnAttentionReasons,
   turnInterruptions,
   turnStatuses,
@@ -86,9 +85,6 @@ export const hostTurn = z.object({
 });
 export type HostTurn = z.infer<typeof hostTurn>;
 
-/** POST /host/claim and POST /host/sync */
-export const hostTurnsResult = z.object({ turns: z.array(hostTurn) });
-
 /** POST /host/turns/:id/start and /progress: the turn's status after the call. */
 export const hostTurnStatusResult = z.object({ status: z.enum(turnStatuses) });
 
@@ -116,7 +112,7 @@ export const recoveryDecision = z.discriminatedUnion("action", [
 ]);
 export type RecoveryDecision = z.infer<typeof recoveryDecision>;
 
-/** POST /host/turns/:id/steer */
+/** Input claimed for a running attempt during reconciliation. */
 export const hostSteerResult = z.object({
   /** Items now submitted to the turn as steered. Steer each one, then report its result. */
   items: z.array(hostItem),
@@ -125,8 +121,20 @@ export const hostSteerResult = z.object({
 });
 export type HostSteerResult = z.infer<typeof hostSteerResult>;
 
-/** POST /host/items/:id/steer-result */
-export const hostSteerResultResult = z.object({ status: z.enum(inboxStatuses).nullable() });
+export const hostReconcileResult = z.object({
+  /** All live turns leased to this device, including newly claimed and stopping turns. */
+  turns: z.array(hostTurn),
+  inputs: z.array(
+    hostSteerResult.extend({
+      turnId: ref,
+      attempt: z.number().int().min(1),
+    }),
+  ),
+});
+export type HostReconcileResult = z.infer<typeof hostReconcileResult>;
+
+/** POST /host/receipts */
+export const hostReceiptResult = z.object({});
 
 /** POST /host/items */
 export const hostSubmitItemResult = z.object({ created: z.boolean() });

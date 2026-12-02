@@ -1,16 +1,14 @@
 import {
-  hostClaimInput,
+  hostReconcileInput,
   hostFinishInput,
   hostParams,
   hostProgressInput,
   hostRecoverInput,
   hostRetryLaterInput,
   hostStartInput,
-  hostSteerInput,
-  hostSteerResultInput,
+  hostReceiptInput,
   hostSubmitItemInput,
   hostSubmitReflectInput,
-  hostSyncInput,
 } from "@substrate/contracts/agent-work/control";
 
 import { respond, v } from "../../shared/http";
@@ -21,11 +19,8 @@ import { Hono } from "hono";
 
 export function createHostRoutes(host: HostService, scopes: Scopes) {
   return new Hono<ScopeEnv<DeviceScope>>()
-    .post("/host/claim", v("json", hostClaimInput), scopes.device("json"), async (c) =>
-      respond(c, await host.claim(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/host/sync", v("json", hostSyncInput), scopes.device("json"), async (c) =>
-      respond(c, await host.sync(c.var.scope)),
+    .post("/host/reconcile", v("json", hostReconcileInput), scopes.device("json"), async (c) =>
+      respond(c, await host.reconcile(c.var.scope, c.req.valid("json"))),
     )
     .post(
       "/host/turns/:id/start",
@@ -70,24 +65,8 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
       async (c) =>
         respond(c, await host.recover(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
     )
-    .post(
-      "/host/turns/:id/steer",
-      v("param", hostParams),
-      v("json", hostSteerInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(c, await host.steer(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
-    )
-    .post(
-      "/host/items/:id/steer-result",
-      v("param", hostParams),
-      v("json", hostSteerResultInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(
-          c,
-          await host.steerResult(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
-        ),
+    .post("/host/receipts", v("json", hostReceiptInput), scopes.device("json"), async (c) =>
+      respond(c, await host.receipt(c.var.scope, c.req.valid("json"))),
     )
     .post("/host/reflect", v("json", hostSubmitReflectInput), scopes.device("json"), async (c) =>
       respond(c, await host.submitReflect(c.var.scope, c.req.valid("json"))),

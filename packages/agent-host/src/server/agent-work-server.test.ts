@@ -53,8 +53,8 @@ test("a request after a timeout can succeed with a fresh deadline", async () => 
     },
   });
   try {
-    await rejects(call("/agent-work/host/sync", {}, z.unknown()), TypeError);
-    expect(await call("/agent-work/host/sync", {}, z.object({ ready: z.boolean() }))).toEqual({
+    await rejects(call("/agent-work/host/reconcile", {}, z.unknown()), TypeError);
+    expect(await call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() }))).toEqual({
       ready: true,
     });
   } finally {
@@ -62,7 +62,7 @@ test("a request after a timeout can succeed with a fresh deadline", async () => 
   }
 });
 
-test("a stalled sync releases the host cycle so a queued follow-up can start", async () => {
+test("a stalled reconciliation releases the host cycle so a queued follow-up can start", async () => {
   const f = await runtimeFixture();
   const controller = new AbortController();
   const timeout = spyOn(AbortSignal, "timeout")
@@ -72,7 +72,7 @@ test("a stalled sync releases the host cycle so a queued follow-up can start", a
     await f.runtime.start();
     const first = await f.message({ body: "Hi" });
     await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
-    const sync = f.control.api.sync.bind(f.control.api);
+    const reconcile = f.control.api.reconcile.bind(f.control.api);
     let stalled = true;
     const call = createServerCall({
       backend: "https://example.test",
@@ -86,9 +86,9 @@ test("a stalled sync releases the host cycle so a queued follow-up can start", a
         return Response.json({ success: true, data: null });
       },
     });
-    f.control.api.sync = async (...args) => {
-      await call("/agent-work/host/sync", {}, z.null());
-      return sync(...args);
+    f.control.api.reconcile = async (...args) => {
+      await call("/agent-work/host/reconcile", {}, z.null());
+      return reconcile(...args);
     };
     await f.tick();
     const followup = f.ownerItem({

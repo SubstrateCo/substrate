@@ -104,8 +104,7 @@ export function createTurnExecutor(
   deps: { requests: RequestBridge; epochs: Epochs },
 ) {
   const live = new Map<string, LiveTurn>();
-  const starting = new Map<string, number>();
-  const startingAgents = new Map<string, string>();
+  const starting = new Map<string, HostTurn["turn"]>();
   const newerAttempt = new Set<string>();
   const ending = new Set<string>();
   const heldFolders = new Set<string>();
@@ -620,8 +619,7 @@ export function createTurnExecutor(
       steered: new Set(),
       consumed: new Set(),
       stillQueued: [],
-      awaitingApprovals: new Set(),
-      decided: new Set(),
+      approvals: new Map<string, "waiting" | "received">(),
       stopping: null,
       released: false,
       wrappedUp: !turn.autoContinue,
@@ -737,7 +735,10 @@ export function createTurnExecutor(
       usage,
     };
     if (resume !== null && status === "interrupted") input.resume = resume;
-    if (state.decided.size) input.decidedRequestIds = [...state.decided];
+    const received = [...state.approvals].flatMap(([id, status]) =>
+      status === "received" ? [id] : [],
+    );
+    if (received.length) input.decidedRequestIds = received;
     const compactable = status === "completed" && !state.handoff && state.session.kind !== "memory";
     if (compactable) heldFolders.add(state.folderKey);
     try {
@@ -987,13 +988,11 @@ export function createTurnExecutor(
   function launch(hostTurn: HostTurn) {
     const id = hostTurn.turn.id;
     if (hostTurn.session.kind === "memory") keeperTurns.add(id);
-    starting.set(id, hostTurn.turn.attempt);
-    startingAgents.set(id, hostTurn.turn.userAgentId);
+    starting.set(id, hostTurn.turn);
     void start(hostTurn)
       .catch(() => needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."))
       .finally(() => {
         starting.delete(id);
-        startingAgents.delete(id);
         stopRequests.delete(id);
         if (newerAttempt.delete(id)) context.changed({});
       });
@@ -1002,22 +1001,23 @@ export function createTurnExecutor(
   return {
     busy(agentId: string) {
       return (
-        [...startingAgents.values()].includes(agentId) ||
+        [...starting.values()].some((turn) => turn.userAgentId === agentId) ||
         [...live.values()].some((turn) => turn.userAgentId === agentId)
       );
     },
     live,
-    heldFolders,
+    busyFolders() {
+      return [
+        ...new Set([
+          ...heldFolders,
+          ...[...live.values()].map((turn) => turn.folderKey),
+          ...[...starting.values()].map((turn) => turn.folderKey),
+        ]),
+      ];
+    },
     closeNative,
     unsynchronize() {
       synchronized = false;
-    },
-    startClaimed(turns: HostTurn[]) {
-      for (const hostTurn of turns) {
-        const id = hostTurn.turn.id;
-        if (live.has(id) || starting.has(id) || ending.has(id)) continue;
-        launch(hostTurn);
-      }
     },
     async reconcile(turns: HostTurn[]) {
       const now = context.now();
@@ -1027,17 +1027,17 @@ export function createTurnExecutor(
         const turn = byId.get(state.turnId);
         if (!turn || turn.attempt !== state.attempt) {
           state.released = true;
-          void end([state.turnId], "moved", interruptAndCloseSessions).catch(failed);
+          await end([state.turnId], "moved", interruptAndCloseSessions).catch(failed);
         } else if (turn.status === "stopping")
           void requestStop(state.turnId, turn.interruption ?? "stop").catch(failed);
       }
       for (const hostTurn of turns) {
         const { turn } = hostTurn;
         if (live.has(turn.id) || ending.has(turn.id) || unreported.has(turn.id)) continue;
-        const startingAttempt = starting.get(turn.id);
-        if (startingAttempt !== undefined) {
+        const startingTurn = starting.get(turn.id);
+        if (startingTurn) {
           if (turn.status === "stopping") stopRequests.set(turn.id, turn.interruption ?? "stop");
-          if (startingAttempt !== turn.attempt) newerAttempt.add(turn.id);
+          if (startingTurn.attempt !== turn.attempt) newerAttempt.add(turn.id);
           continue;
         }
         const kept = waitUntil.get(turn.id);

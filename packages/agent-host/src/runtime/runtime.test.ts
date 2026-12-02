@@ -74,7 +74,7 @@ test("a tool start reports the activity once the report window passes, without a
   const f = await started();
   await f.message();
   const turn = f.turns()[0]!;
-  const cycles = f.hostCalls("sync").length;
+  const cycles = f.hostCalls("reconcile").length;
   await f.emit(turn.turnId, {
     type: "item.started",
     itemId: "i1",
@@ -84,7 +84,7 @@ test("a tool start reports the activity once the report window passes, without a
   expect(f.hostCalls("progress").filter((call) => call.turnId === turn.turnId)).toHaveLength(1);
   await f.advance(2_000);
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ attempt: 1, activity: "search" });
-  expect(f.hostCalls("sync")).toHaveLength(cycles);
+  expect(f.hostCalls("reconcile")).toHaveLength(cycles);
 });
 
 test("a reply recorded from the MCP call makes the turn replied", async () => {
@@ -251,8 +251,12 @@ test("a new message for the live session is steered, delivered, and read", async
     inputId: next.item.id,
     text: expect.stringContaining("Also this"),
   });
-  expect(f.hostCalls("steerResult").map((call) => call.body)).toEqual([
-    { turnId: turn.turnId, result: "delivered" },
+  expect(f.hostCalls("receipt").map((call) => call.body)).toEqual([
+    {
+      turnId: turn.turnId,
+      attempt: 1,
+      receipt: { kind: "item", id: next.item.id, result: "delivered" },
+    },
   ]);
 
   await f.emit(turn.turnId, { type: "input.consumed", inputId: next.item.id });
@@ -308,7 +312,7 @@ test("a steer refused before delivery puts the message back for the next turn", 
   const next = f.ownerItem({ conversationId: sent.conversationId });
   f.control.waiting.push(next.item);
   await f.hint();
-  expect(f.hostCalls("steerResult").at(-1)!.body).toMatchObject({ result: "undelivered" });
+  expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({ receipt: { result: "undelivered" } });
   expect(f.control.waiting.map((item) => item.id)).toEqual([next.item.id]);
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.status(turn.turnId)).toBe("completed");
@@ -323,7 +327,7 @@ test("a steer that may have been delivered is reported uncertain and never sent 
   const next = f.ownerItem({ conversationId: sent.conversationId });
   f.control.waiting.push(next.item);
   await f.hint();
-  expect(f.hostCalls("steerResult").at(-1)!.body).toMatchObject({ result: "uncertain" });
+  expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({ receipt: { result: "uncertain" } });
   f.hooks.command = undefined;
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   await f.hint();
@@ -363,7 +367,62 @@ test("a source hidden before its steer is dropped instead of sent", async () => 
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.commands.some((command) => command.type === "steer")).toBe(false);
-  expect(f.hostCalls("steerResult").at(-1)!.body).toMatchObject({ result: "inaccessible" });
+  expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({
+    receipt: { result: "inaccessible" },
+  });
+});
+
+test("a failed delivery receipt is retried without delivering the input twice", async () => {
+  const f = await started({ capabilities: { steer: true } });
+  const sent = await f.message();
+  const next = f.ownerItem({ conversationId: sent.conversationId });
+  f.control.waiting.push(next.item);
+  const receipt = f.control.api.receipt.bind(f.control.api);
+  let unavailable = true;
+  f.control.api.receipt = (...args) =>
+    unavailable ? Promise.reject(new TypeError("Network unavailable")) : receipt(...args);
+  await f.hint();
+  expect(f.commands.filter((command) => command.type === "steer")).toHaveLength(1);
+  expect(f.hostCalls("receipt")).toHaveLength(0);
+  unavailable = false;
+  await f.hint();
+  expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({
+    receipt: { kind: "item", id: next.item.id, result: "delivered" },
+  });
+  expect(f.commands.filter((command) => command.type === "steer")).toHaveLength(1);
+  await f.hint();
+  expect(f.hostCalls("receipt")).toHaveLength(1);
+});
+
+test("a failed inline approval receipt is retried through the same delivery path", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const turn = f.turns()[0]!;
+  const proposalId = crypto.randomUUID();
+  const result = f.control.item(sent.sessionId, {
+    source: "approval_result",
+    requestId: proposalId,
+    anchorMessageId: null,
+  });
+  f.control.waiting.push(result);
+  const receipt = f.control.api.receipt.bind(f.control.api);
+  f.control.api.receipt = () => Promise.reject(new TypeError("Network unavailable"));
+  await f.runtime.observeToolCall(
+    {
+      tool: "delete_record",
+      organizationId,
+      agentId,
+      turn: turn.context,
+      input: {},
+    },
+    { success: true, data: {} },
+    { requestId: proposalId },
+  );
+  expect(result.status).toBe("pending");
+  f.control.api.receipt = receipt;
+  await f.hint();
+  expect(result.status).toBe("consumed");
+  expect(f.commands.some((command) => command.type === "steer")).toBe(false);
 });
 
 test("a decision that a held call waits for, or already returned, never steers into its turn", async () => {
@@ -380,11 +439,15 @@ test("a decision that a held call waits for, or already returned, never steers i
   const proposalId = crypto.randomUUID();
   const release = f.runtime.awaitApproval(call, proposalId)!;
   await f.hint();
-  expect(f.hostCalls("steer").at(-1)!.body).toMatchObject({ awaitingRequestIds: [proposalId] });
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+    turns: [{ awaitingRequestIds: [proposalId] }],
+  });
   await f.runtime.observeToolCall(call, { success: true, data: {} }, { requestId: proposalId });
   release();
   await f.settle();
-  expect(f.hostCalls("steer").at(-1)!.body).toMatchObject({ awaitingRequestIds: [proposalId] });
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+    turns: [{ awaitingRequestIds: [proposalId] }],
+  });
   expect(f.runtime.awaitApproval({ ...call, turn: { ...turn.context, attempt: 2 } }, "x")).toBe(
     null,
   );
@@ -412,11 +475,33 @@ test("a decision that a held call returned is consumed at the server, so it star
   await f.runtime.observeToolCall(call, { success: true, data: {} }, { requestId: proposalId });
   release();
   await f.settle();
-  expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ decidedRequestIds: [proposalId] });
+  expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({
+    receipt: { kind: "approval", id: proposalId },
+  });
   expect(result.status).toBe("consumed");
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(turn.turnId)?.decidedRequestIds).toEqual([proposalId]);
   expect(f.control.waiting).toEqual([]);
+});
+
+test("an approval result from another attempt is not attributed to the running attempt", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  await f.runtime.observeToolCall(
+    {
+      tool: "delete_record",
+      organizationId,
+      agentId,
+      turn: { ...turn.context, attempt: 2 },
+      input: {},
+    },
+    { success: true, data: {} },
+    { requestId: crypto.randomUUID() },
+  );
+  expect(f.hostCalls("receipt")).toEqual([]);
+  await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.finished(turn.turnId)?.decidedRequestIds).toBeUndefined();
 });
 
 test("a blocking request opens on the server for the turn, gets the owner's answer, and expires as a denial", async () => {

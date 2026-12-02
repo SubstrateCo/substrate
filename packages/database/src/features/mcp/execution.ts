@@ -10,8 +10,8 @@ import { ValidationError } from "../../errors";
 import { subscriptionTurnLevel } from "../agent-work/subscriptions/level";
 import type { FileContentReader } from "./files";
 import { executeAgentToolInTransaction, parseAgentToolInput } from "./tool-execution";
+import { decideToolCall } from "./tool-policy";
 import { requireLiveTurn, requireTurnPlaces } from "./turn";
-import { levelGate, writeGate } from "./write-gate";
 
 /** Authorize before object storage I/O. Execution rechecks the lease before publishing metadata. */
 export async function authorizeAgentFileUpload(
@@ -24,11 +24,9 @@ export async function authorizeAgentFileUpload(
   await db.transaction(async (tx) => {
     await workspaceContext(tx, identity);
     const live = await requireLiveTurn(tx, identity, turn, owner.installationId);
-    const blocked = writeGate(live, "upload_file");
-    if (blocked) throw new ValidationError(blocked);
     const level = await subscriptionTurnLevel(tx, live);
-    const rule = level ? levelGate(level, "upload_file") : null;
-    if (rule?.type === "refuse") throw new ValidationError(rule.message);
+    const rule = decideToolCall(live, "upload_file", { level });
+    if (rule.type === "refuse") throw new ValidationError(rule.message);
     await requireTurnPlaces(tx, identity, live);
   });
 }

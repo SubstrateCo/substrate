@@ -9,6 +9,7 @@ import { createLocalTools } from "../tools/local-tools.ts";
 import { outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
 import { createEpochs } from "./epochs.ts";
+import { createInputReceipts } from "./input-receipts.ts";
 import { createReflection } from "./reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
@@ -62,7 +63,8 @@ export function createAgentWorkRuntime(
   });
   const epochs = createEpochs(context);
   executor = createTurnExecutor(context, { requests, epochs });
-  const steering = createSteering(context, executor);
+  const receipts = createInputReceipts(context);
+  const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
   const reflection = createReflection(context, { busy: (agentId) => executor.busy(agentId) });
 
@@ -84,12 +86,19 @@ export function createAgentWorkRuntime(
     throw new Error("Memory entry not found on this desktop.");
   }
 
+  const active = () => !draining && !stopped;
+
   async function cycle() {
+    await receipts.flush();
     await executor.reportEnds();
-    await executor.reconcile(await context.host.sync(org));
-    if (draining || stopped) return;
-    executor.startClaimed(await context.host.claim(org, [...executor.heldFolders]));
-    await steering.dispatch();
+    if (!active()) return;
+    const result = await context.host.reconcile(org, {
+      busyFolders: executor.busyFolders(),
+      turns: steering.facts(),
+    });
+    if (!active()) return;
+    await executor.reconcile(result.turns);
+    await steering.dispatch(result.inputs);
     await reflection.dispatch();
   }
 
@@ -206,9 +215,9 @@ export function createAgentWorkRuntime(
     awaitApproval(request: WorkspaceApiRequest, requestId: string) {
       const state = executor.live.get(request.turn.turnId);
       if (state?.attempt !== request.turn.attempt || state.kind !== "interactive") return null;
-      state.awaitingApprovals.add(requestId);
+      if (!state.approvals.has(requestId)) state.approvals.set(requestId, "waiting");
       return () => {
-        state.awaitingApprovals.delete(requestId);
+        if (state.approvals.get(requestId) === "waiting") state.approvals.delete(requestId);
         context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
       };
     },
@@ -225,13 +234,9 @@ export function createAgentWorkRuntime(
       decided?: { requestId: string },
     ) {
       const held = executor.live.get(request.turn.turnId);
-      if (decided && held) {
-        held.decided.add(decided.requestId);
-        await executor.progress(held, {
-          attempt: held.attempt,
-          consumedItemIds: [],
-          decidedRequestIds: [decided.requestId],
-        });
+      if (decided && held?.attempt === request.turn.attempt) {
+        held.approvals.set(decided.requestId, "received");
+        await receipts.record(held, { kind: "approval", id: decided.requestId });
       }
       const found = toolOutputs(request, result);
       if (!found) return;

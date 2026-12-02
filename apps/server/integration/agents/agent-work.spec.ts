@@ -41,10 +41,14 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
   const messageId: string = (await sent.json()).data.id;
 
   const home = host(owner, workspace.id, installationId);
-  expect((await host(anonymous, workspace.id, installationId)("host/claim")).status()).toBe(401);
-  expect((await home("host/claim", {}, "https://evil.example")).status()).toBe(403);
-  expect((await host(other, workspace.id, installationId)("host/claim")).status()).toBe(403);
-  expect((await host(other, otherWorkspace.id, installationId)("host/claim")).status()).toBe(404);
+  expect((await host(anonymous, workspace.id, installationId)("host/reconcile")).status()).toBe(
+    401,
+  );
+  expect((await home("host/reconcile", {}, "https://evil.example")).status()).toBe(403);
+  expect((await host(other, workspace.id, installationId)("host/reconcile")).status()).toBe(403);
+  expect((await host(other, otherWorkspace.id, installationId)("host/reconcile")).status()).toBe(
+    404,
+  );
   const claimed = await claimOne(home);
   expect(claimed.session.key).toBe(sessionKeys.dm(conversationId));
   const sources = await (await home("device/sources", { messageIds: [messageId] })).json();

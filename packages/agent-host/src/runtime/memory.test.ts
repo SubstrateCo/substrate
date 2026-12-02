@@ -501,10 +501,10 @@ test("reflection skips covered and unchanged cursors, throttles checks, and load
     const first = await f.message();
     await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
     await f.advance(60_000);
-    const syncs = f.hostCalls("sync").length;
+    const syncs = f.hostCalls("reconcile").length;
     const runReadCount = runReads.mock.calls.length;
     await f.tick();
-    expect(f.hostCalls("sync").length - syncs).toBe(1);
+    expect(f.hostCalls("reconcile").length - syncs).toBe(1);
     expect(eventReads).toHaveBeenCalledTimes(1);
     expect(runReads.mock.calls.slice(runReadCount).map((args) => args[1])).toEqual([first.turnId]);
     await f.advance(30_000);

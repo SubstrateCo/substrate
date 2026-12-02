@@ -14,7 +14,7 @@ export function host(request: APIRequestContext, organizationId: string, install
 
 export async function claimOne(call: ReturnType<typeof host>): Promise<HostTurn> {
   for (let attempt = 0; attempt < 20; attempt++) {
-    const claimed = await call("host/claim");
+    const claimed = await call("host/reconcile");
     expect(claimed.ok()).toBe(true);
     const turns: HostTurn[] = (await claimed.json()).data.turns;
     const turn = turns.at(0);

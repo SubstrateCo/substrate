@@ -1,12 +1,11 @@
 import type {
-  hostClaimInput,
+  hostReconcileInput,
   hostFinishInput,
   hostProgressInput,
   hostRecoverInput,
   hostRetryLaterInput,
   hostStartInput,
-  hostSteerInput,
-  hostSteerResultInput,
+  hostReceiptInput,
   hostSubmitItemInput,
   hostSubmitReflectInput,
 } from "@substrate/contracts/agent-work/control";
@@ -23,13 +22,8 @@ function body<T extends { organizationId: string; installationId: string }>(inpu
 
 export function createHostService({ publish }: { publish: CommittedPublisher }) {
   return {
-    claim(this: void, scope: DeviceScope, input: z.output<typeof hostClaimInput>) {
-      return serviceResult(async () => ({
-        turns: await publish(await scope.device.host.claim({ busyFolders: input.busyFolders })),
-      }));
-    },
-    sync(this: void, scope: DeviceScope) {
-      return serviceResult(async () => ({ turns: await scope.device.host.sync() }));
+    reconcile(this: void, scope: DeviceScope, input: z.output<typeof hostReconcileInput>) {
+      return serviceResult(async () => publish(await scope.device.host.reconcile(body(input))));
     },
     start(this: void, scope: DeviceScope, turnId: string, input: z.output<typeof hostStartInput>) {
       return serviceResult(async () => publish(await scope.device.host.start(turnId, body(input))));
@@ -74,23 +68,8 @@ export function createHostService({ publish }: { publish: CommittedPublisher }) 
         publish(await scope.device.host.recover(turnId, body(input))),
       );
     },
-    steer(this: void, scope: DeviceScope, turnId: string, input: z.output<typeof hostSteerInput>) {
-      return serviceResult(async () => publish(await scope.device.host.steer(turnId, body(input))));
-    },
-    steerResult(
-      this: void,
-      scope: DeviceScope,
-      itemId: string,
-      input: z.output<typeof hostSteerResultInput>,
-    ) {
-      return serviceResult(async () =>
-        publish(
-          await scope.device.host.steerResult(itemId, {
-            turnId: input.turnId,
-            result: input.result,
-          }),
-        ),
-      );
+    receipt(this: void, scope: DeviceScope, input: z.output<typeof hostReceiptInput>) {
+      return serviceResult(async () => publish(await scope.device.host.receipt(body(input))));
     },
     submitReflect(this: void, scope: DeviceScope, input: z.output<typeof hostSubmitReflectInput>) {
       return serviceResult(async () => publish(await scope.device.host.submitReflect(body(input))));

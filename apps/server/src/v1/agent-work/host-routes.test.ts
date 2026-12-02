@@ -2,6 +2,7 @@ import type { hostFinishInput } from "@substrate/contracts/agent-work/control";
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { ConflictError } from "@substrate/database";
 
+import type { DeviceScope } from "../../shared/scope-types";
 import { createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
@@ -11,10 +12,14 @@ const installationId = crypto.randomUUID();
 const turnId = crypto.randomUUID();
 
 function app(finish: (...args: unknown[]) => Promise<never>) {
+  return hostApp({ finish });
+}
+
+function hostApp(host: Partial<DeviceScope["device"]["host"]>) {
   const scopes = createTestScopes({
     repositories: {
-      // SAFETY: the route under test reaches only host.finish.
-      forDeviceSession: async () => ({ host: { finish } }) as never,
+      // SAFETY: each test supplies the host methods its route reaches.
+      forDeviceSession: async () => ({ host }) as never,
     },
   });
   const services = createTestServices();
@@ -103,4 +108,50 @@ test("reflect validates the host contract and submits only the agent and transcr
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ success: true, data: { created: true } });
   expect(submitReflect).toHaveBeenCalledWith({ userAgentId, through: "42" });
+});
+
+test("reconciliation publishes one committed decision and accepts only execution facts", async () => {
+  const reconcile = mock(async () => ({
+    result: { turns: [], inputs: [] },
+    hints: [],
+  }));
+  const routes = hostApp({ reconcile });
+  const facts = {
+    busyFolders: ["main:held"],
+    turns: [{ turnId, attempt: 1, harnessCanSteer: true, awaitingRequestIds: [] }],
+  };
+  const request = (body: typeof facts & { deviceCap?: number }) =>
+    routes.request("/host/reconcile", {
+      method: "POST",
+      headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+      body: JSON.stringify({ organizationId: "org", installationId, ...body }),
+    });
+  expect((await request({ ...facts, deviceCap: 999 })).status).toBe(400);
+  expect(reconcile).not.toHaveBeenCalled();
+  const accepted = await request(facts);
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toEqual({ success: true, data: { turns: [], inputs: [] } });
+  expect(reconcile).toHaveBeenCalledWith(facts);
+});
+
+test("receipts require an attempt and do not forward caller identity to the repository", async () => {
+  const receipt = mock(async () => ({ result: {}, hints: [] }));
+  const routes = hostApp({ receipt });
+  const input = { turnId, receipt: { kind: "approval", id: crypto.randomUUID() } };
+  const request = (body: typeof input & { attempt?: number }) =>
+    routes.request("/host/receipts", {
+      method: "POST",
+      headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+      body: JSON.stringify({ organizationId: "org", installationId, ...body }),
+    });
+  expect((await request(input)).status).toBe(400);
+  expect(receipt).not.toHaveBeenCalled();
+  expect((await request({ ...input, attempt: 1 })).status).toBe(200);
+  expect(receipt).toHaveBeenCalledWith({ ...input, attempt: 1 });
+});
+
+test("the replaced host coordination endpoints are no longer exposed", async () => {
+  const routes = hostApp({});
+  for (const path of ["/host/sync", "/host/claim", `/host/turns/${turnId}/steer`])
+    expect((await routes.request(path, finish({}))).status).toBe(404);
 });

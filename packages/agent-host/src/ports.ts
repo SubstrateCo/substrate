@@ -10,8 +10,9 @@ import type {
   HostFinishInput,
   HostFinishResult,
   HostProgressInput,
-  HostSteerResult,
-  HostTurn,
+  HostReconcileInput,
+  HostReconcileResult,
+  HostReceiptInput,
   RecoveryDecision,
 } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
@@ -43,10 +44,7 @@ export type HostProgress = Optional<Body<HostProgressInput>, "consumedItemIds">;
 export type SteerReport = "delivered" | "undelivered" | "uncertain" | "inaccessible";
 
 export interface HostApi {
-  /** Claims queued work into free slots. busyFolders are held here without a live turn. */
-  claim(organizationId: string, busyFolders: string[]): Promise<HostTurn[]>;
-  /** This device's live turns, including those the owner stopped. */
-  sync(organizationId: string): Promise<HostTurn[]>;
+  reconcile(organizationId: string, input: Body<HostReconcileInput>): Promise<HostReconcileResult>;
   start(
     organizationId: string,
     turnId: string,
@@ -64,16 +62,7 @@ export interface HostApi {
     turnId: string,
     input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   ): Promise<RecoveryDecision>;
-  steer(
-    organizationId: string,
-    turnId: string,
-    input: { attempt: number; harnessCanSteer: boolean; awaitingRequestIds: string[] },
-  ): Promise<HostSteerResult>;
-  steerResult(
-    organizationId: string,
-    itemId: string,
-    input: { turnId: string; result: SteerReport },
-  ): Promise<void>;
+  receipt(organizationId: string, input: Body<HostReceiptInput>): Promise<void>;
   /** Submits the epoch handoff of a session. Returns whether a new item was created. */
   submitEpoch(
     organizationId: string,

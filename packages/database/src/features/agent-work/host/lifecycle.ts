@@ -143,7 +143,11 @@ async function consumeEvidence(db: DatabaseExecutor, turn: TurnRow, ids: string[
   await settleUncertainTurn(db, turn.id, now);
 }
 
-async function receiveInline(db: DatabaseExecutor, turn: TurnRow, requestIds: string[] = []) {
+export async function receiveInline(
+  db: DatabaseExecutor,
+  turn: TurnRow,
+  requestIds: string[] = [],
+) {
   if (!requestIds.length) return;
   const waiting = await db
     .select({ id: agentWorkItems.id, sourceRef: agentWorkItems.sourceRef })
@@ -172,7 +176,6 @@ export async function progressTurn(
   now = new Date(),
 ) {
   const turn = await requireDeviceTurn(db, identity, turnId);
-  await receiveInline(db, turn, input.decidedRequestIds);
   if (!holds(turn, identity.deviceId, input.attempt)) {
     await consumeEvidence(db, turn, input.consumedItemIds, now);
     return { status: turn.status };

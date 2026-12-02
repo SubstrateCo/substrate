@@ -31,8 +31,8 @@ import type { FileContentReader } from "./files";
 import { serverToolHandlers } from "./handlers";
 import { proposeToolCall } from "./proposals";
 import { requireReplayTargets } from "./targets";
+import { decideToolCall } from "./tool-policy";
 import { requireLiveTurn, requireTurnPlaces } from "./turn";
-import { approvalNeeded, levelGate, writeGate } from "./write-gate";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -108,11 +108,9 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
   const level = await subscriptionTurnLevel(tx, live);
   const elsewhere = tool === "reply" && !!mcpTools.reply.input.parse(input).to;
-  const levelRule = level ? levelGate(level, tool, { elsewhere }) : null;
-  if (levelRule?.type === "refuse") throw new ValidationError(levelRule.message);
+  const decision = decideToolCall(live, tool, { level, elsewhere });
+  if (decision.type === "refuse") throw new ValidationError(decision.message);
   if (live.sessionKind === "memory" || !definition.readOnly) {
-    const blocked = writeGate(live, tool);
-    if (blocked) throw new ValidationError(blocked);
     await requireTurnPlaces(tx, identity, live);
   }
   const { userAgentId } = live;
@@ -128,7 +126,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
   // A propose-level subscription turn proposes every record write.
-  if (!existing && (approvalNeeded(tool) || levelRule?.type === "propose")) {
+  if (!existing && decision.type === "propose") {
     const proposalId = await proposeToolCall(
       ctx,
       identity,

@@ -149,10 +149,11 @@ export async function reportSteer(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   itemId: string,
-  input: { turnId: string; result: SteerResult },
+  input: { turnId: string; attempt: number; result: SteerResult },
   now = new Date(),
 ): Promise<{ status: InboxStatus | null }> {
   const turn = await requireDeviceTurn(db, identity, input.turnId);
+  if (turn.attempt !== input.attempt) return { status: null };
   const mine = and(
     eq(agentWorkItems.id, itemId),
     eq(agentWorkItems.turnId, turn.id),

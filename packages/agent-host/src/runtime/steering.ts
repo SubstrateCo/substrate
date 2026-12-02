@@ -1,10 +1,11 @@
 import type { AgentSourceMessage } from "@substrate/contracts/agent-work";
-import type { HostItem } from "@substrate/contracts/agent-work/control";
+import type { HostItem, HostReconcileResult } from "@substrate/contracts/agent-work/control";
 import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
 
 import type { SteerReport } from "../ports.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
+import type { InputReceipts } from "./input-receipts.ts";
 import { scopedMemory } from "./memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { errorCode, type TurnExecutor } from "./turn-executor.ts";
@@ -13,14 +14,16 @@ const undeliveredSteerCodes = harnessCodesWithClassification("undelivered");
 
 const wrapUpNote = "Your owner is waiting. Wrap up and hand off.";
 
-export function createSteering(context: RuntimeContext, executor: TurnExecutor) {
+export function createSteering(
+  context: RuntimeContext,
+  executor: TurnExecutor,
+  receipts: InputReceipts,
+) {
   const org = context.organizationId;
 
   async function reportSteer(state: LiveTurn, itemId: string, result: SteerReport) {
     if (result === "undelivered") state.steered.delete(itemId);
-    await context.host
-      .steerResult(org, itemId, { turnId: state.turnId, result })
-      .catch(() => context.log("Could not report a message added to the live turn."));
+    await receipts.record(state, { kind: "item", id: itemId, result });
   }
 
   async function steerInput(state: LiveTurn, itemId: string, text: string) {
@@ -128,21 +131,26 @@ export function createSteering(context: RuntimeContext, executor: TurnExecutor) 
     executor.live.get(state.turnId) === state && !state.stopping && !state.released;
 
   return {
-    async dispatch() {
-      for (const state of executor.live.values()) {
-        if (!running(state)) continue;
-        let result;
-        try {
-          result = await context.host.steer(org, state.turnId, {
-            attempt: state.attempt,
-            harnessCanSteer: state.capabilities.steer,
-            awaitingRequestIds: [...state.awaitingApprovals, ...state.decided],
-          });
-        } catch {
-          continue;
-        }
-        if (!running(state)) {
-          for (const item of result.items) await reportSteer(state, item.id, "undelivered");
+    facts() {
+      return [...executor.live.values()].flatMap((state) =>
+        running(state)
+          ? [
+              {
+                turnId: state.turnId,
+                attempt: state.attempt,
+                harnessCanSteer: state.capabilities.steer,
+                awaitingRequestIds: [...state.approvals.keys()],
+              },
+            ]
+          : [],
+      );
+    },
+    async dispatch(inputs: HostReconcileResult["inputs"]) {
+      for (const result of inputs) {
+        const state = executor.live.get(result.turnId);
+        if (!state || state.attempt !== result.attempt || !running(state)) {
+          for (const item of result.items)
+            await receipts.record(result, { kind: "item", id: item.id, result: "undelivered" });
           continue;
         }
         if (result.items.length) {
