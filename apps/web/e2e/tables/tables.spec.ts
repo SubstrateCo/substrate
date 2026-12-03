@@ -437,7 +437,7 @@ for (const viewport of [
   });
 }
 
-test("source messages show the table and exact row, and row details link back", async ({
+test("source links stay hidden until explicitly referenced, and row details link back", async ({
   account,
   client,
 }) => {
@@ -452,7 +452,7 @@ test("source messages show the table and exact row, and row details link back", 
   await expect(
     user.page.getByText("Track this launch review in the table.", { exact: true }),
   ).toBeVisible();
-  await write<{ rows: Row[] }>(account, {
+  const result = await write<{ rows: Row[] }>(account, {
     action: "mutateRows",
     tableId: fixture.table.entityId,
     expectedSchemaVersion: 1,
@@ -465,13 +465,21 @@ test("source messages show the table and exact row, and row details link back", 
       },
     ],
   });
-  const links = user.page.getByLabel("Linked tables and rows");
-  await expect(links.getByRole("link", { name: fixture.table.name, exact: true })).toBeVisible();
-  const rowLink = links.getByRole("link", {
-    // The first text column titles the row.
-    name: `${fixture.table.name} → Source-backed row`,
-    exact: true,
+  await user.page.reload();
+  await expect(
+    user.page.getByText("Track this launch review in the table.", { exact: true }),
+  ).toBeVisible();
+  await expect(user.page.getByLabel("Linked tables and rows")).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: fixture.table.name, exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: "Source-backed row", exact: true })).toHaveCount(0);
+  await post(account, "messaging/messages", {
+    conversationId: channel.id,
+    body: `See @[table:${fixture.table.entityId}] and @[table_row:${result.rows[0]!.entityId}].`,
   });
+  await expect(
+    user.page.getByRole("link", { name: fixture.table.name, exact: true }),
+  ).toBeVisible();
+  const rowLink = user.page.getByRole("link", { name: "Source-backed row", exact: true });
   await expect(rowLink).toBeVisible();
   await captureScreenshot(user.page, "tables-message-row-reference");
   await rowLink.click();
