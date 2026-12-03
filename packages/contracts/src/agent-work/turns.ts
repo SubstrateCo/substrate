@@ -20,10 +20,6 @@ export const inboxSources = [
   "answer",
   "approval_result",
   "routine",
-  /** In a helper's own session: its task, or more instructions from its parent agent. */
-  "helper_task",
-  /** In the parent's session: a helper's report. */
-  "helper_result",
   "recovery",
   "epoch",
   "reflect",
@@ -157,8 +153,3 @@ export type TurnEventView = {
     createdAt: string;
   };
 }[TurnEventKind];
-
-export const helperStatuses = ["running", "finished", "failed", "stopped"] as const;
-export type HelperStatus = (typeof helperStatuses)[number];
-/** Live helpers per agent. */
-export const maxLiveHelpers = 2;

@@ -328,7 +328,6 @@ test("activity pages through the agent's turns, newest first; the first page has
   const second = await x.owner.agentActivity(x.agent.agentId, first.nextCursor!);
   expect(second).toEqual({
     sessions: [expect.anything()],
-    helpers: [],
     currentTurns: [],
     queue: [],
     subjects: {},

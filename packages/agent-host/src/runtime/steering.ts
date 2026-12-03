@@ -92,7 +92,7 @@ export function createSteering(
         attempt: state.attempt,
         changes: [],
         items:
-          state.session.kind === "helper" || state.session.kind === "memory"
+          state.session.kind === "memory"
             ? rendered
             : await Promise.all(
                 rendered.map((entry) => scopedMemory(context, state.userAgentId, item, entry)),

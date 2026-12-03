@@ -287,7 +287,7 @@ test("a failed native start leaves the cursor untouched and rebuilds memory on r
   ).toBeNull();
 });
 
-test("removed IDs arrive once and helper folders receive no stored memory", async () => {
+test("removed IDs arrive once", async () => {
   const added = await f.store.memories.apply(
     organizationId,
     agentId,
@@ -312,33 +312,8 @@ test("removed IDs arrive once and helper folders receive no stored memory", asyn
   const second = await f.message({ conversationId: first.conversationId });
   expect(f.turnCommand(second.turnId).input.text).toContain(`- [${added.createdIds[1]}]`);
   await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
-  const helper = f.control.session("helper", crypto.randomUUID());
-  const turn = f.control.queueTurn({
-    session: helper,
-    items: [
-      f.control.item(
-        helper.id,
-        { source: "helper_task", helperId: helper.helperId! },
-        "A separate task.",
-      ),
-    ],
-  });
-  await f.runtime.sync();
-  await f.settle();
-  const opened = f.commands
-    .filter((command) => command.type === "open" && command.sessionId === helper.id)
-    .at(-1);
-  expect(opened?.type === "open" && opened.prefix).not.toContain("Private owner preference.");
-  expect(f.turnCommand(turn.turn.id).input.text).not.toContain("Memory changed:");
-  const result = await f.runtime.handleLocalTool({
-    organizationId,
-    agentId,
-    sessionId: helper.id,
-    turn: { turnId: turn.turn.id, attempt: 1 },
-    tool: "remember",
-    input: { scope: { kind: "notes" }, text: "Forbidden." },
-  });
-  expect(result).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  const third = await f.message({ conversationId: first.conversationId });
+  expect(f.turnCommand(third.turnId).input.text).not.toContain(`- [${added.createdIds[1]}]`);
 });
 
 test("unattended reflection needs three finished turns", async () => {

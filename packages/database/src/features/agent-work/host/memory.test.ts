@@ -77,19 +77,12 @@ for (const memoryFirst of [true, false]) {
   });
 }
 
-test("memory reviews rank after helper work", async () => {
+test("memory reviews rank after owner work", async () => {
   const x = await hostFixture(f);
   const host = await hostWork(f.db, x.agent.identity);
   await host.submitReflect({ userAgentId: x.agent.agentId, through: "1" });
-  const parent = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
-  const helperId = crypto.randomUUID();
-  const helper = await x.session({
-    key: sessionKeys.helper(helperId),
-    kind: "helper",
-    parentSessionId: parent.id,
-  });
-  await x.item(helper, { source: "helper_task", helperId });
-  expect((await x.claim()).map((turn) => turn.session.kind)).toEqual(["helper", "memory"]);
+  await x.alice.sendMessage(x.dm.id, "Do my work");
+  expect((await x.claim()).map((turn) => turn.session.kind)).toEqual(["dm", "memory"]);
 });
 
 for (const status of ["failed", "cancelled"] as const) {

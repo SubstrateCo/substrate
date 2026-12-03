@@ -36,8 +36,6 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
     revision: z.number().int(),
     scheduledAt: z.string(),
   }),
-  z.strictObject({ source: z.literal("helper_task"), helperId: ref }),
-  z.strictObject({ source: z.literal("helper_result"), helperId: ref }),
   z.strictObject({ source: z.literal("recovery"), turnId: ref }),
   z.strictObject({ source: z.literal("epoch"), fromEpoch: z.number().int().min(0) }),
   z.strictObject({ source: z.literal("reflect"), through: ref }),
@@ -64,7 +62,7 @@ export const hostItem = z.object({
   source: z.enum(inboxSources),
   sourceRef: inboxSourceRefSchema,
   /**
-   * Text the server owns, such as a routine prompt, a helper task or a resume note. Message
+   * Text the server owns, such as a routine prompt or a resume note. Message
    * bodies are never here: load them with /device/sources, which re-checks access.
    */
   body: z.string().nullable(),

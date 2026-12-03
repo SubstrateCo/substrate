@@ -237,7 +237,6 @@ export const sessionKindLabels = {
   dm: "Direct message",
   thread: "Thread",
   routine: "Routine",
-  helper: "Helper",
   subscription: "Subscription",
   memory: "Memory review",
 };

@@ -176,6 +176,13 @@
       "when": 1796228844037,
       "tag": "0024_sloppy_mojo",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796272687719,
+      "tag": "0025_remove_agent_helpers",
+      "breakpoints": true
     }
   ]
 }

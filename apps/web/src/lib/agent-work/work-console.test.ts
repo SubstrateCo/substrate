@@ -8,7 +8,6 @@ test("memory work has a short subject rather than its private reflection instruc
     userAgentId: "agent",
     key: "memory:agent",
     kind: "memory" as const,
-    parentSessionId: null,
     origin: null,
     destination: null,
     status: "idle" as const,

@@ -16,7 +16,7 @@ test("commands cannot smuggle paths or catalog configuration", () => {
   const { epoch: _epoch, ...withoutEpoch } = open;
   expect(() => commandSchema.parse(withoutEpoch)).toThrow();
   expect(() => commandSchema.parse({ ...open, cwd: "C:/other" })).toThrow();
-  expect(() => commandSchema.parse({ ...open, folder: { helperId: "../escape" } })).toThrow();
+  expect(() => commandSchema.parse({ ...open, folder: { keeper: false } })).toThrow();
   expect(() =>
     commandSchema.parse({
       ...open,

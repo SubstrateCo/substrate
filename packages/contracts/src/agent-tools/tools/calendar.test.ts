@@ -6,11 +6,9 @@ const calendarToolNames: McpToolName[] = ["list_calendars", "list_calendar_event
 const events = mcpTools.list_calendar_events.input;
 
 test("calendar tools and skill are offered only while the calendar app is enabled", () => {
-  for (const session of ["main", "helper"] as const) {
-    for (const name of calendarToolNames) {
-      expect(leaseTools(session, ["tasks"])).not.toContain(name);
-      expect(leaseTools(session, ["calendar"])).toContain(name);
-    }
+  for (const name of calendarToolNames) {
+    expect(leaseTools("main", ["tasks"])).not.toContain(name);
+    expect(leaseTools("main", ["calendar"])).toContain(name);
   }
   expect(enabledStartupSkills([]).map((skill) => skill.id)).not.toContain("substrate-calendar");
   expect(enabledStartupSkills(["calendar"]).map((skill) => skill.id)).toContain(

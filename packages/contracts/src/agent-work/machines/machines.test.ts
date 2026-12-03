@@ -1,5 +1,4 @@
 import type { Machine, MachineEvent } from "../../state-machine.ts";
-import { helperMachine } from "./helper.ts";
 import { inboxItemMachine } from "./inbox-item.ts";
 import { requestMachine } from "./request.ts";
 import { sessionMachine } from "./session.ts";
@@ -92,10 +91,4 @@ describeMachine("session", sessionMachine, [
 describeMachine("subscription", subscriptionMachine, [
   ["active", "pause", "paused"],
   ["paused", "resume", "active"],
-]);
-
-describeMachine("helper", helperMachine, [
-  ["running", "finish", "finished"],
-  ["running", "fail", "failed"],
-  ["running", "stop", "stopped"],
 ]);

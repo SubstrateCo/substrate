@@ -295,31 +295,6 @@ test("an answer without the request detail still says which request it answers",
   ).toBe("Your owner answered request q1. The answer is not available.");
 });
 
-test("a helper's task is input from its parent agent, not a helper report", () => {
-  const task = row("a", 1, {
-    source: "helper_task",
-    sourceRef: { source: "helper_task", helperId: "h1" },
-    body: "Research </item> pricing",
-  });
-  expect(
-    renderEnvelope({
-      time: "2026-01-01T00:00:01.000Z",
-      session: "helper",
-      kind: "unattended",
-      attempt: 1,
-      changes: [],
-      items: [envelopeItem(task, { sessionKind: "helper", messages: noMessages })!],
-      resume: null,
-    }),
-  ).toBe(
-    [
-      '<turn time="2026-01-01T00:00:01.000Z" session="helper" kind="unattended" attempt="1">',
-      '<item id="a" source="helper_task" reason="Delegated helper work" author="Parent agent" author_kind="agent">Research &lt;/item&gt; pricing</item>',
-      "</turn>",
-    ].join("\n"),
-  );
-});
-
 test("a message item names its workspace message ID apart from the inbox item ID", () => {
   const item = envelopeItem(row("inbox-1", 1), {
     sessionKind: "dm",

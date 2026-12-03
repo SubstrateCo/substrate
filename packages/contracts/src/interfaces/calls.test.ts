@@ -74,6 +74,6 @@ test("access changes run at once for an agent in a live turn and are denied to i
 });
 
 test("agent-only and device tools never become interface tools, even when read-only", () => {
-  for (const tool of ["get_me", "reply", "list_helpers", "list_routines", "save_handoff"] as const)
+  for (const tool of ["get_me", "reply", "list_routines", "save_handoff"] as const)
     expect(toolCallPolicy(tool, "interface")).toBe("deny");
 });

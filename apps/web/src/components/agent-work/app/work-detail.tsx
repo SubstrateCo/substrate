@@ -1,7 +1,6 @@
 import type {
   AgentRequestView,
   AgentStatusView,
-  AgentWorkHelperView,
   AgentWorkSessionView,
 } from "@substrate/contracts/agent-work";
 import { wakeReason } from "@substrate/contracts/agent-work";
@@ -19,7 +18,6 @@ import { WorkSources } from "./work-sources";
 import { IconAction } from "@/components/feedback/icon-action";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { RecordSection } from "@/components/layout/record-section";
-import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -37,7 +35,6 @@ export function WorkDetail({
   name,
   status,
   requests,
-  helper,
   sourcePreviews,
   now,
   onBack,
@@ -49,7 +46,6 @@ export function WorkDetail({
   name: string;
   status?: AgentStatusView;
   requests: readonly AgentRequestView[];
-  helper?: AgentWorkHelperView;
   sourcePreviews: Record<string, string>;
   now: number;
   onBack: () => void;
@@ -250,11 +246,6 @@ export function WorkDetail({
               previews={sourcePreviews}
             />
           </RecordSection>
-          {helper?.report && (
-            <RecordSection title="Helper report">
-              <MessageMarkdown body={helper.report} />
-            </RecordSection>
-          )}
         </div>
       </PageSheetBody>
     </section>

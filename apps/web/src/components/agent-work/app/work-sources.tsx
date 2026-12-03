@@ -53,7 +53,6 @@ export function WorkSources({
       </Link>
     );
   let label = "No accessible source message";
-  if (session?.kind === "helper") label = "Delegated by this agent";
   if (session?.kind === "routine") label = "Scheduled routine";
   return <p className="text-sm text-muted-foreground">{label}</p>;
 }

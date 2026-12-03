@@ -8,7 +8,7 @@ import {
   subscriptionPauseReasons,
   subscriptionScopes,
 } from "../../agent-work/subscriptions.ts";
-import { helperStatuses, turnOutcomes, turnStatuses } from "../../agent-work/turns.ts";
+import { turnOutcomes, turnStatuses } from "../../agent-work/turns.ts";
 import { agentSessionKinds } from "../../agent-work/wakes.ts";
 import { entityTypes } from "../../records/registry.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
@@ -69,8 +69,6 @@ const routine = z.object({
   lastFiredAt: timestamp.nullable(),
 });
 
-const helperStatus = z.enum(helperStatuses);
-
 const count = z.number().int().nonnegative();
 const subscription = z.object({
   subscriptionId: id,
@@ -126,7 +124,7 @@ const subscriptionFilter = {
 const subscriptionLevel = z.enum(subscriptionLevels);
 
 /**
- * Tools that manage the agent's own routines, helpers and wakes. They change only the agent's own
+ * Tools that manage the agent's own routines and wakes. They change only the agent's own
  * work, so they never wait for approval. Routine changes run only in interactive turns.
  */
 export const agentWorkTools = {
@@ -165,75 +163,6 @@ export const agentWorkTools = {
         ),
       }),
     ),
-  },
-  start_helper: {
-    agentOnly: true,
-    title: "Start helper",
-    description:
-      "Start a helper agent in its own folder for a separate, self-contained task. It cannot post messages. Its report comes back to you as a new item when it finishes. At most 2 helpers run at a time.",
-    readOnly: false,
-    idempotent: true,
-    ownWork: true,
-    input: z
-      .object({
-        requestId,
-        task: z
-          .string()
-          .trim()
-          .min(1)
-          .max(8000)
-          .describe("Everything the helper needs: the goal, the context and the expected report."),
-      })
-      .strict(),
-    output: z.object({ helperId: id, status: helperStatus }),
-  },
-  list_helpers: {
-    agentOnly: true,
-    title: "List helpers",
-    description: "List your helpers in this session, newest first, with their reports.",
-    readOnly: true,
-    input: z.object({}).strict(),
-    output: z.object({
-      items: z.array(
-        z.object({
-          helperId: id,
-          task: z.string(),
-          status: helperStatus,
-          report: z.string().nullable(),
-          createdAt: timestamp,
-        }),
-      ),
-    }),
-  },
-  message_helper: {
-    agentOnly: true,
-    title: "Message helper",
-    description:
-      "Send more instructions to a running helper. The helper reads them in its next turn, after the turn it runs now.",
-    readOnly: false,
-    ownWork: true,
-    input: z.object({ helperId: id, text: z.string().trim().min(1).max(8000) }).strict(),
-    output: z.object({ delivered: z.literal("queued") }),
-  },
-  stop_helper: {
-    agentOnly: true,
-    title: "Stop helper",
-    description: "Stop a running helper. Its report, if any, stays available in list_helpers.",
-    readOnly: false,
-    ownWork: true,
-    input: z.object({ helperId: id }).strict(),
-    output: z.object({ helperId: id, status: helperStatus }),
-  },
-  finish_helper: {
-    agentOnly: true,
-    title: "Finish helper",
-    description:
-      "Helpers only. Report your result to the agent that started you, then end your turn.",
-    readOnly: false,
-    idempotent: true,
-    ownWork: true,
-    input: z.object({ report: z.string().trim().min(1).max(20000) }).strict(),
-    output: z.object({ saved: z.literal(true) }),
   },
   wake_me: {
     agentOnly: true,
@@ -351,7 +280,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, or when you keep coming back to the same record. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. level is observe or report (the default); only your owner raises it. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription. Helper turns cannot subscribe.",
+      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, or when you keep coming back to the same record. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. level is observe or report (the default); only your owner raises it. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
     readOnly: false,
     idempotent: true,
     ownWork: true,

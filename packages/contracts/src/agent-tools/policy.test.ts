@@ -29,8 +29,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 32,
-    hash: "fddbc54095c939cc77873a10f5f2d0e498d739c5bbb763f223cb04f816d896ac",
+    version: 33,
+    hash: "02ff60efc3c3d449567115c62466a511f4968341f923f0b3a2e085ae9893e816",
   });
 });
 
@@ -60,7 +60,7 @@ test("a session reads each update it missed once, oldest first", () => {
 
 test("open sessions receive the complete hybrid tool rules", () => {
   const tools = runtimePolicy.split("## Tools\n\n")[1]!.split("\n\n## Replying")[0]!;
-  expect(policyChangesSince(31)).toEqual([
+  expect(policyChangesSince(31)[0]).toBe(
     `Updates to your rules (policy version 32):\n## Tools\n\n${tools}`,
-  ]);
+  );
 });

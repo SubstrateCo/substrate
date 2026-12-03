@@ -26,7 +26,7 @@ export interface ToolDefinition {
    */
   liveTurnOnly?: true;
   /**
-   * The write changes only the agent's own work, such as its helpers. It never waits for
+   * The write changes only the agent's own work, such as its wakes. It never waits for
    * approval, also in background turns.
    */
   ownWork?: true;

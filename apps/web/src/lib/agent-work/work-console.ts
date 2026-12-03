@@ -20,7 +20,6 @@ const fallbacks: Record<AgentWorkSessionView["kind"], string> = {
   dm: "Your message",
   thread: "Thread discussion",
   routine: "Scheduled work",
-  helper: "Helper task",
   subscription: "Subscribed record events",
   memory: "Memory review",
 };

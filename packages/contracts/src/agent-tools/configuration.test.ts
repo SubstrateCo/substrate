@@ -46,15 +46,11 @@ test("the guide prepends Substrate's instructions, and enabled apps install thei
   });
 });
 
-test("helper folders get no publishing, helper management or local tools", () => {
+test("main folders can publish and keeper folders only update memory", () => {
   const { tools } = runtimeAgent();
   expect(tools?.main).toContain("reply");
   expect(tools?.main).toContain("save_handoff");
-  expect(tools?.main).not.toContain("finish_helper");
-  for (const name of ["reply", "start_helper", "save_handoff"])
-    expect(tools?.helper).not.toContain(name);
-  expect(tools?.helper).toContain("finish_helper");
-  expect(tools?.helper).toContain("list_projects");
+  expect(tools?.keeper).toEqual(["update_memory"]);
 });
 
 test("without the guide the agent runs on its own instructions and keeps its tools", () => {

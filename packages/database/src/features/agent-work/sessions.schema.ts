@@ -27,7 +27,6 @@ export const agentSessions = pgTable(
     ...agentWorkColumns(),
     key: text("key").notNull(),
     kind: text("kind").$type<AgentSessionKind>().notNull(),
-    parentSessionId: uuid("parent_session_id"),
     originConversationId: uuid("origin_conversation_id"),
     originThreadId: uuid("origin_thread_id"),
     destinationConversationId: uuid("destination_conversation_id"),
@@ -46,11 +45,6 @@ export const agentSessions = pgTable(
       table.key,
     ),
     unique("agent_sessions_agent_unique").on(table.organizationId, table.userAgentId, table.id),
-    foreignKey({
-      name: "agent_sessions_parent_fk",
-      columns: [table.organizationId, table.userAgentId, table.parentSessionId],
-      foreignColumns: [table.organizationId, table.userAgentId, table.id],
-    }).onDelete("cascade"),
     foreignKey({
       name: "agent_sessions_origin_conversation_fk",
       columns: [table.originConversationId],
@@ -74,10 +68,6 @@ export const agentSessions = pgTable(
     index("agent_sessions_origin_idx").on(table.originConversationId),
     index("agent_sessions_destination_idx").on(table.destinationConversationId),
     check("agent_sessions_key_check", sql`length(${table.key}) BETWEEN 1 AND 200`),
-    check(
-      "agent_sessions_parent_check",
-      sql`(${table.kind} = 'helper') = (${table.parentSessionId} IS NOT NULL)`,
-    ),
     check("agent_sessions_reset_check", sql`${table.resetGeneration} >= 0`),
   ],
 );

@@ -46,12 +46,9 @@ test("subscription authority and normal tool policy produce one decision", () =>
     ["report", "reply", "execute"],
     ["report", "wake_me", "execute"],
     ["report", "create_task", "refuse"],
-    ["report", "start_helper", "refuse"],
     ["propose", "create_task", "propose"],
-    ["propose", "start_helper", "refuse"],
     ["propose", "share_record", "refuse"],
     ["act", "create_task", "execute"],
-    ["act", "start_helper", "execute"],
     ["act", "delete_records", "propose"],
     ["act", "share_record", "refuse"],
   ];

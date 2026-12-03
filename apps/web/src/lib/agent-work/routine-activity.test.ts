@@ -7,7 +7,6 @@ import { expect, test } from "bun:test";
 function activity(fields: Partial<AgentActivityView> = {}): AgentActivityView {
   return {
     sessions: [],
-    helpers: [],
     currentTurns: [],
     queue: [],
     subjects: {},
@@ -22,7 +21,6 @@ const session: AgentWorkSessionView = {
   userAgentId: "agent",
   key: null,
   kind: "routine",
-  parentSessionId: null,
   origin: null,
   destination: null,
   status: "idle",

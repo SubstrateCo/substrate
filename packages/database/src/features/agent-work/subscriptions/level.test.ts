@@ -58,10 +58,6 @@ test("an observe turn reads, but neither replies nor writes", async () => {
   expect("output" in record).toBe(true);
   await refusal(x.reply(), "observe");
   await refusal(x.createTask(), "observe");
-  await refusal(
-    x.execute("start_helper", { requestId: crypto.randomUUID(), task: "Write for me" }),
-    "observe",
-  );
   expect(await x.taskCount()).toBe(1);
 });
 

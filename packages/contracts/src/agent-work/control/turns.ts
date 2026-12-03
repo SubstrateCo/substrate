@@ -36,10 +36,7 @@ export const hostSession = z.object({
   key: z.string(),
   kind: z.enum(agentSessionKinds),
   status: z.enum(agentSessionStatuses),
-  parentSessionId: ref.nullable(),
-  /** The helper this session belongs to, for helper sessions. */
-  helperId: ref.nullable(),
-  /** Where the work came from. Null for routine and helper sessions. */
+  /** Where the work came from. Null for routine sessions. */
   origin: place.nullable(),
   /** Where unattended work publishes, such as a routine's destination. */
   destination: place.nullable(),
@@ -56,7 +53,7 @@ export const hostTurnSummary = z.object({
   id: ref,
   userAgentId: ref,
   sessionId: ref,
-  /** One live turn per folder: main:<agentId> or helper:<helperId>. */
+  /** The working folder: main:<agentId> or memory:<agentId>. */
   folderKey: z.string(),
   kind: z.enum(turnKinds),
   status: z.enum(turnStatuses),

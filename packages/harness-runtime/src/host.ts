@@ -36,14 +36,7 @@ import {
 import { createStartupMcp, type McpLease } from "./mcp.ts";
 import { discoverModels } from "./models/discover.ts";
 import { deleteNativeSkill, saveNativeSkill, scanNativeSkills } from "./native-config.ts";
-import {
-  agentDirectory,
-  helperDirectory,
-  keeperDirectory,
-  safeId,
-  safePath,
-  workspaceDirectory,
-} from "./paths.ts";
+import { agentDirectory, keeperDirectory, safeId, safePath, workspaceDirectory } from "./paths.ts";
 import { connectHarness, harnessDefinitions, type HarnessDefinition } from "./registry.ts";
 import {
   nativeSessionMachine,
@@ -175,7 +168,7 @@ function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folde
 
 function folderKind(folder: HarnessSessionRef["folder"]) {
   if (folder === "main") return "main";
-  return "keeper" in folder ? "keeper" : "helper";
+  return "keeper";
 }
 
 function bindTurn<Binding>(
@@ -433,15 +426,7 @@ export async function createHarnessHost<Binding = unknown>(
     let folder: string;
     if (command.folder === "main")
       folder = await agentDirectory(accountDirectory, command.organizationId, agent.id);
-    else if ("keeper" in command.folder)
-      folder = await keeperDirectory(accountDirectory, command.organizationId, agent.id);
-    else
-      folder = await helperDirectory(
-        accountDirectory,
-        command.organizationId,
-        agent.id,
-        command.folder.helperId,
-      );
+    else folder = await keeperDirectory(accountDirectory, command.organizationId, agent.id);
     const definition: HarnessDefinition = harnessDefinitions[agent.harness];
     const workspace = command.workspace
       ? await workspaceDirectory(accountDirectory, command.workspace)

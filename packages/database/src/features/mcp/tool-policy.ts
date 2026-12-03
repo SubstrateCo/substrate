@@ -45,8 +45,6 @@ const subscriptionTools: ReadonlySet<string> = new Set([
   "unsubscribe",
   "list_subscriptions",
 ]);
-/** A helper's turns are not subscription turns, so starting one would escape the level. */
-const helperDelegation: ReadonlySet<ServerToolName> = new Set(["start_helper", "message_helper"]);
 
 const refused = (level: SubscriptionLevel) => ({
   type: "refuse" as const,
@@ -69,7 +67,6 @@ function levelGate(
     if (level === "observe") return refused(level);
     return call.elsewhere ? refused(level) : null;
   }
-  if (helperDelegation.has(tool)) return refused(level);
   if (definition.ownWork) return level === "observe" ? refused(level) : null;
   if (level !== "propose" || definition.liveTurnOnly) return refused(level);
   return { type: "propose" };

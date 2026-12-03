@@ -11,15 +11,7 @@ export interface TriggerDefinition {
   canStartTurn: boolean;
   /** owner_source: the owner must still see the message. */
   recheck: "owner_source" | "none";
-  envelope:
-    | "message"
-    | "decision"
-    | "helper_task"
-    | "helper_result"
-    | "routine"
-    | "record"
-    | "wake"
-    | "system";
+  envelope: "message" | "decision" | "routine" | "record" | "wake" | "system";
 }
 
 export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
@@ -72,26 +64,6 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     canStartTurn: true,
     recheck: "none",
     envelope: "routine",
-  },
-  helper_task: {
-    origin: "server",
-    principal: "agent",
-    lane: "system",
-    turnMode: "unattended",
-    steerable: false,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "helper_task",
-  },
-  helper_result: {
-    origin: "server",
-    principal: "agent",
-    lane: "background",
-    turnMode: "unattended",
-    steerable: true,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "helper_result",
   },
   recovery: {
     origin: "host",

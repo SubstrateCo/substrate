@@ -71,10 +71,9 @@ export interface InterruptReceipt {
   stillQueuedInputIds?: string[];
 }
 
-/** The shared main agent folder, or a helper's or keeper's sibling folder. */
+/** The shared main agent folder, or the keeper's sibling folder. */
 export const harnessFolderSchema = z.union([
   z.literal("main"),
-  z.strictObject({ helperId: harnessIdSchema }),
   z.strictObject({ keeper: z.literal(true) }),
 ]);
 export type HarnessFolder = z.infer<typeof harnessFolderSchema>;

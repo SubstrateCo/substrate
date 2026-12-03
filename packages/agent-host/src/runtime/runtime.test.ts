@@ -375,23 +375,6 @@ test("two conversations of one agent run in separate native sessions in the shar
   expect(f.runtime.liveTurnIds()).toEqual([second.turnId]);
 });
 
-test("a helper's report is steered into its parent's live turn", async () => {
-  const f = await started({ capabilities: { steer: true, steerEvidence: true } });
-  const sent = await f.message();
-  const report = f.control.item(
-    sent.sessionId,
-    { source: "helper_result", helperId: crypto.randomUUID() },
-    "Found three invoices.",
-  );
-  f.control.waiting.push(report);
-  await f.hint();
-  expect(f.commands.find((command) => command.type === "steer")).toMatchObject({
-    turnId: sent.turnId,
-    inputId: report.id,
-    text: expect.stringContaining("Found three invoices."),
-  });
-});
-
 test("a steer refused before delivery puts the message back for the next turn", async () => {
   const f = await started({ capabilities: { steer: true } });
   const sent = await f.message();

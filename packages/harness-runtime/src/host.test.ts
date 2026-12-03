@@ -46,7 +46,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const tools = { main: ["list_projects", "read_file"], helper: ["list_projects"] };
+const tools = { main: ["list_projects", "read_file"] };
 
 function agent(overrides: Partial<HarnessAgent> = {}): HarnessAgent {
   return {
@@ -311,7 +311,7 @@ test("changing the folder's tools renews the lease; other folders' tools and man
     const skill = { id: "s", name: "s", description: "", content: "", installed: true };
     await f.host.configure({
       organizationId: "org-a",
-      agents: [agent({ managedSkills: [skill], tools: { ...tools, helper: [] } })],
+      agents: [agent({ managedSkills: [skill], tools: { ...tools, keeper: [] } })],
     });
     expect(old.touch()).toBe(true);
     await f.host.configure({
@@ -441,22 +441,6 @@ test("reopening after a restart keeps the agent's own edits to its instructions 
     expect(instructions.endsWith("\n## Learned\n\nPrefer short replies.\n")).toBe(true);
   } finally {
     await second.host.dispose();
-  }
-});
-
-test("helper sessions open in their own folder", async () => {
-  const f = await host();
-  try {
-    await f.host.execute({ ...open, folder: { helperId: "helper-1" } });
-    expect(f.native.state.context!.directory).toBe(
-      join(await realpath(root), "orgs", "org-a", "_helpers", agentId, "helper-1"),
-    );
-    await rejects(
-      f.host.execute({ ...open, sessionId: "session-c", folder: { helperId: "../x" } }),
-      { code: "invalid-id" },
-    );
-  } finally {
-    await f.host.dispose();
   }
 });
 

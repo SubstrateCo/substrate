@@ -166,7 +166,6 @@ export function AgentActivity({
         name={name}
         status={status}
         requests={requests}
-        helper={first?.helpers.find((helper) => helper.sessionId === selectedSession?.id)}
         sourcePreviews={Object.assign({}, ...pages.map((page) => page.subjects))}
         now={now}
         onBack={onClearSelection}

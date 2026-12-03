@@ -4,7 +4,7 @@ import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ItemRow } from "../items";
 import { agentRequests } from "../requests/requests.schema";
-import { helperIdOf, type SessionRow } from "../sessions";
+import type { SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { subscriptionEventBodies } from "../subscriptions/delivery";
 import { agentTurns } from "../turns.schema";
@@ -72,8 +72,6 @@ function hostSession(session: SessionRow): HostTurn["session"] {
     key: session.key,
     kind: session.kind,
     status: session.status,
-    parentSessionId: session.parentSessionId,
-    helperId: helperIdOf(session),
     origin: place(session.originConversationId, session.originThreadId),
     destination: place(session.destinationConversationId, session.destinationThreadId),
     resetGeneration: session.resetGeneration,

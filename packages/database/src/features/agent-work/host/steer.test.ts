@@ -123,25 +123,6 @@ test("input waits for the fresh session when the owner reset it while the turn r
   expect(held.map((item) => item.status)).toEqual(["pending"]);
 });
 
-test("a helper's report joins its parent's live turn; elsewhere it waits without holding", async () => {
-  const x = await liveDmTurn();
-  const parent = await x.session({ key: x.claimed.session.key, kind: "dm" });
-  const report = await x.item(
-    parent,
-    { source: "helper_result", helperId: crypto.randomUUID() },
-    { body: "Found three." },
-  );
-  const routine = await x.session({
-    key: sessionKeys.routine(crypto.randomUUID()),
-    kind: "routine",
-  });
-  const other = await x.item(routine, { source: "helper_result", helperId: crypto.randomUUID() });
-  const steered = await x.steer();
-  expect(steered.items.map((item) => [item.id, item.body])).toEqual([[report.id, "Found three."]]);
-  expect(steered.waiting).toBe(false);
-  expect(await x.itemRow(other.id)).toMatchObject({ status: "pending", held: false });
-});
-
 test("owner work that waits behind an unattended turn interrupts it after the grace period", async () => {
   const x = await hostFixture(f);
   await f.db

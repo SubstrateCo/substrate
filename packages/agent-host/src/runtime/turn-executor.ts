@@ -78,7 +78,7 @@ function endedStatus(interruption: TurnInterruption | null) {
 
 function folderOf(session: HostTurn["session"]): HarnessFolder {
   if (session.kind === "memory") return { keeper: true };
-  return session.kind === "helper" && session.helperId ? { helperId: session.helperId } : "main";
+  return "main";
 }
 
 type InterruptResult = "sent" | "gone" | "failed";
@@ -395,7 +395,7 @@ export function createTurnExecutor(
           const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
           return rendered
             ? [
-                session.kind === "helper" || session.kind === "memory"
+                session.kind === "memory"
                   ? rendered
                   : await scopedMemory(context, turn.userAgentId, item, rendered),
               ]
@@ -460,7 +460,7 @@ export function createTurnExecutor(
     if (!agent?.enabled)
       return needsAttention(ref, "failed", "The agent is not set up on this desktop.");
     const native = await nativeSession(hostTurn, agent.harness);
-    const main = session.kind !== "helper" && session.kind !== "memory";
+    const main = session.kind !== "memory";
     if (session.kind === "memory") {
       await closeNative(session.id);
       await context.store.nativeSessions.rotate(org, session.id, context.now());

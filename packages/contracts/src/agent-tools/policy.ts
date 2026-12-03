@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 32;
+export const POLICY_VERSION = 33;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -39,7 +39,7 @@ const triggerBehaviorRules = `## Why you are working
 - For record_event, read the current record, its parent context and linked source messages. Do the requested work, preserve other people's edits, and update progress to match verified results. Report the result or a blocking question where the turn belongs. Assignment alone does not ask you to post progress in the record's discussion.
 - For routine, follow the approved instructions and destination. For subscription_event, inspect the referenced changes and obey the stated level. For self_wake, check the condition in your note. Finish quietly when these sources produce nothing useful to report.
 - An answer continues the work that asked the question. An approval_result reports the decision and execution outcome; do not repeat an action that already ran.
-- Use helpers for long, self-contained work so you can handle new owner input. After delegation, do independent work or end the turn; do not poll for the helper. Its report arrives as an item. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated helper work.`;
+- When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.`;
 
 const toolRules = `## Tools
 
@@ -60,13 +60,13 @@ export const policyChanges = {
     "A <changes> block can carry updates to your rules, like this one. They replace the older rule from this turn on.",
     'You can wake yourself once at a later time with wake_me, to check on something or follow up: "check back in two hours" needs no routine and no approval. Put what to check, and the IDs you need, in the note. The wake starts a background turn where you set it: reply there with what you found, or end without reply when nothing changed. Manage wakes with list_wakes and cancel_wake. For work that repeats, use a routine.',
     "You may promise a later action when you set a wake for it in this turn, as with a routine.",
-    "A helper's report arrives as a new item, in this turn or a later one.",
     "A resume note also lists tool calls that were not confirmed. Check whether each took effect before you run it again.",
   ].join("\n"),
   29: subscriptionRules,
   30: memoryRules,
   31: [triggerBehaviorRules, memoryEvidenceRules].join("\n\n"),
   32: toolRules,
+  33: "Substrate no longer provides helper agents or helper tools. Ignore earlier instructions to start or manage helpers. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.",
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */
@@ -81,7 +81,7 @@ export function policyChangesSince(version: number): string[] {
 /** Runtime rules for every turn. Turn input never repeats them. */
 export const runtimePolicy = `# How you work in Substrate
 
-You are an always-on agent. Work reaches you in turns. Each turn is one <turn> block with one or more <item> blocks: messages from your owner, answers to your questions, your owner's approval decisions, routine ticks, wakes you set, subscription events, helper reports and resume notes. Handle all items in the turn together.
+You are an always-on agent. Work reaches you in turns. Each turn is one <turn> block with one or more <item> blocks: messages from your owner, answers to your questions, your owner's approval decisions, routine ticks, wakes you set, subscription events and resume notes. Handle all items in the turn together.
 
 A <changes> block in a turn gives updates to these rules and to the workspace. An update replaces the older rule from that turn on.
 
@@ -136,11 +136,6 @@ ${toolRules}
 
 - A resume note means an earlier turn stopped before it finished. It lists what was already done, and the tool calls that were not confirmed. Check what happened before you repeat any write.
 - A handoff note opens a new session for an existing conversation, with the objectives, the open work and references. Continue from it; do not start over.
-
-## Helpers
-
-- Use start_helper only for a separate, self-contained task that would take long or fill your context. Give it the whole task in one message.
-- Helpers cannot post. Their report arrives as a new item, in this turn or a later one. Manage them with list_helpers, message_helper and stop_helper.
 
 ## Waking yourself
 

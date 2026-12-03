@@ -1,9 +1,8 @@
-import { helperMachine, turnMachine, type TurnInterruption } from "@substrate/contracts/agent-work";
+import { turnMachine, type TurnInterruption } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
-import { agentHelpers } from "./helpers.schema";
 import { liveStatuses, type TurnRow } from "./host/held-turn";
 import { neverStarted, requeueTurn } from "./host/recovery";
 import { claimableStatuses, setItemStatus } from "./items";
@@ -111,15 +110,6 @@ export async function endDeletedAgentWork(
       { reason: "agent_deleted" },
     );
   }
-  await db
-    .update(agentHelpers)
-    .set({ status: helperMachine.events.stop.to, finishedAt: now })
-    .where(
-      and(
-        eq(agentHelpers.userAgentId, userAgentId),
-        inStates(agentHelpers.status, helperMachine.from("stop")),
-      ),
-    );
   await db
     .update(agentRoutines)
     .set({ enabled: false, updatedAt: now })

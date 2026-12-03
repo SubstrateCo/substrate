@@ -74,16 +74,7 @@ type RoutineTrigger = {
   scheduledAt: string;
 };
 
-type ExistingSession = { id: string; key: string; parentSessionId?: string | null } & AgentRef;
-
-type HelperTrigger = {
-  type: "helper";
-  source: "helper_task" | "helper_result";
-  helperId: string;
-  session: ExistingSession;
-  body: string;
-  dedupeKey: string;
-};
+type ExistingSession = { id: string; key: string } & AgentRef;
 
 export type HostTrigger = {
   type: "host";
@@ -148,7 +139,6 @@ export type AdmissionTrigger =
   | MessageTrigger
   | RequestTrigger
   | RoutineTrigger
-  | HelperTrigger
   | HostTrigger
   | RecordTrigger
   | WakeTrigger
@@ -194,7 +184,6 @@ export type AdmissionInput =
   | { type: "message"; trigger: MessageTrigger; facts: MessageFacts }
   | { type: "request"; trigger: RequestTrigger; facts: { place: TurnPlace | null } }
   | { type: "routine"; trigger: RoutineTrigger }
-  | { type: "helper"; trigger: HelperTrigger }
   | { type: "host"; trigger: HostTrigger; facts: { homeDeviceId: string | null } }
   | { type: "wake"; trigger: WakeTrigger }
   | { type: "review"; trigger: ReviewTrigger }
@@ -395,17 +384,10 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   };
 }
 
-/**
- * The input that finds an existing session. It repeats the helper parent: the insert that finds
- * the session checks its constraints before it sees the conflict.
- */
 function existingSession(session: ExistingSession): EnsureSessionInput | null {
   const key = parseSessionKey(session.key);
   if (!key) return null;
-  const { parentSessionId } = session;
-  return parentSessionId
-    ? { key: session.key, kind: key.kind, parentSessionId }
-    : { key: session.key, kind: key.kind };
+  return { key: session.key, kind: key.kind };
 }
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
@@ -472,24 +454,10 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
         body: routine.prompt,
       };
     }
-    case "helper": {
-      const { trigger } = input;
-      const session = existingSession(trigger.session);
-      if (!session) return { type: "deny", reason: "invalid_session" };
-      return {
-        type: "admit",
-        source: trigger.source,
-        sourceRef: { source: trigger.source, helperId: trigger.helperId },
-        session,
-        dedupeKey: trigger.dedupeKey,
-        body: trigger.body,
-      };
-    }
     case "wake": {
       const { trigger } = input;
       const session = existingSession(trigger.session);
-      if (!session || session.kind === "helper" || session.kind === "memory")
-        return { type: "deny", reason: "invalid_session" };
+      if (!session || session.kind === "memory") return { type: "deny", reason: "invalid_session" };
       return {
         type: "admit",
         source: "self_wake",
@@ -600,8 +568,6 @@ async function inputsFor(
       ];
     case "routine":
       return [{ agent: trigger.agent, input: { type: "routine", trigger } }];
-    case "helper":
-      return [{ agent: agentOf(trigger.session), input: { type: "helper", trigger } }];
     case "wake":
       return [{ agent: agentOf(trigger.session), input: { type: "wake", trigger } }];
     case "review":

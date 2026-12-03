@@ -3,7 +3,6 @@ import type {
   AgentActivityView,
   AgentActivityFilters,
   AgentConversationWorkView,
-  AgentWorkHelperView,
   AgentWorkItemView,
   AgentWorkSessionView,
   AgentWorkTurnView,
@@ -17,8 +16,6 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messagingMessages } from "../../messaging/schema";
-import type { HelperRow } from "../helpers";
-import { agentHelpers } from "../helpers.schema";
 import type { TurnRow } from "../host/held-turn";
 import { openStatuses, type ItemRow } from "../items";
 import { answerableBy, queryConversationRequests } from "../requests/request-views";
@@ -41,7 +38,7 @@ const place = (conversationId: string | null, threadId: string | null) =>
   conversationId ? { conversationId, threadId } : null;
 
 export const ownedBy = (
-  table: typeof agentSessions | typeof agentTurns | typeof agentWorkItems | typeof agentHelpers,
+  table: typeof agentSessions | typeof agentTurns | typeof agentWorkItems,
   identity: SessionIdentity,
 ) => and(eq(table.ownerUserId, identity.userId), eq(table.organizationId, identity.organizationId));
 
@@ -56,23 +53,9 @@ export async function sessionVisibility(
   identity: SessionIdentity,
   sessions: SessionRow[],
 ) {
-  const known = new Map(sessions.map((session) => [session.id, session]));
-  const missing = [...new Set(sessions.flatMap((session) => session.parentSessionId ?? []))].filter(
-    (id) => !known.has(id),
-  );
-  if (missing.length)
-    for (const parent of await db
-      .select()
-      .from(agentSessions)
-      .where(inArray(agentSessions.id, missing)))
-      known.set(parent.id, parent);
-  const effective = (session: SessionRow) =>
-    session.kind === "helper" && session.parentSessionId
-      ? (known.get(session.parentSessionId) ?? session)
-      : session;
-  const visible = await visibleAmong(db, identity, [...known.values()].map(placeConversation));
+  const visible = await visibleAmong(db, identity, sessions.map(placeConversation));
   return (session: SessionRow) => {
-    const conversationId = placeConversation(effective(session));
+    const conversationId = placeConversation(session);
     return conversationId === null || visible.has(conversationId);
   };
 }
@@ -83,7 +66,6 @@ function sessionView(session: SessionRow, visible: boolean): AgentWorkSessionVie
     userAgentId: session.userAgentId,
     key: visible ? session.key : null,
     kind: session.kind,
-    parentSessionId: session.parentSessionId,
     origin: visible ? place(session.originConversationId, session.originThreadId) : null,
     destination: visible
       ? place(session.destinationConversationId, session.destinationThreadId)
@@ -111,20 +93,6 @@ function itemView(item: ItemRow, visible: boolean): AgentWorkItemView {
     reason: item.reason,
     availableAt: item.availableAt.toISOString(),
     createdAt: item.createdAt.toISOString(),
-  };
-}
-
-function helperView(helper: HelperRow, visible: boolean): AgentWorkHelperView {
-  return {
-    id: helper.id,
-    parentSessionId: helper.parentSessionId,
-    sessionId: helper.sessionId,
-    userAgentId: helper.userAgentId,
-    task: visible ? helper.task : null,
-    report: visible ? helper.report : null,
-    status: helper.status,
-    createdAt: helper.createdAt.toISOString(),
-    finishedAt: iso(helper.finishedAt),
   };
 }
 
@@ -382,8 +350,8 @@ export async function agentActivity(
   const last = page.at(-1);
   const nextCursor =
     rows.length > activityPageSize && last ? `${last.createdAt.getTime()}:${last.id}` : null;
-  const [current, queued, helpers, statuses, deviceTurns] = before
-    ? [[], [], [], [], []]
+  const [current, queued, statuses, deviceTurns] = before
+    ? [[], [], [], []]
     : await Promise.all([
         db
           .select()
@@ -403,12 +371,6 @@ export async function agentActivity(
             ),
           )
           .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id)),
-        db
-          .select()
-          .from(agentHelpers)
-          .where(and(ownedBy(agentHelpers, identity), eq(agentHelpers.userAgentId, userAgentId)))
-          .orderBy(desc(agentHelpers.createdAt), desc(agentHelpers.id))
-          .limit(100),
         statusViews(db, identity),
         db
           .select()
@@ -424,7 +386,6 @@ export async function agentActivity(
     ...page.map((turn) => turn.sessionId),
     ...current.map((turn) => turn.sessionId),
     ...queued.map((item) => item.sessionId),
-    ...helpers.flatMap((helper) => [helper.parentSessionId, helper.sessionId]),
   ]);
   const visible = await sessionVisibility(db, identity, [...sessions.values()]);
   const turns = [...current, ...page];
@@ -447,12 +408,6 @@ export async function agentActivity(
     turns,
     sessions,
     visible,
-    new Map(
-      helpers.flatMap((helper) => {
-        const parent = sessions.get(helper.parentSessionId);
-        return parent && visible(parent) ? [[helper.sessionId, helper.task]] : [];
-      }),
-    ),
   );
   const groups = new Map<string, ItemRow[]>();
   for (const item of queued) {
@@ -494,10 +449,6 @@ export async function agentActivity(
           now: new Date(),
         }),
       };
-    }),
-    helpers: helpers.map((helper) => {
-      const parent = sessions.get(helper.parentSessionId);
-      return helperView(helper, parent ? visible(parent) : false);
     }),
     turns: await turnViews(ctx, identity, page, sessions, visible),
     nextCursor,

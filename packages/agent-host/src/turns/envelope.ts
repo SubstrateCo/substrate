@@ -293,22 +293,6 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       body: lines.join("\n"),
     };
   },
-  helper_task: (item) => ({
-    ...itemBase(item),
-    author: "Parent agent",
-    authorKind: "agent",
-    body: item.body ?? "",
-  }),
-  helper_result: (item) => {
-    const ref = item.sourceRef;
-    if (ref.source !== "helper_result") return null;
-    return {
-      ...itemBase(item),
-      author: `Helper ${ref.helperId}`,
-      authorKind: "agent",
-      body: item.body ?? "",
-    };
-  },
   routine: (item) => {
     const ref = item.sourceRef;
     if (ref.source !== "routine") return null;

@@ -43,8 +43,6 @@ export async function setWake(
   now = new Date(),
 ): Promise<ItemRow> {
   if (session.kind === "memory") throw new ValidationError("Memory reviews cannot set wakes.");
-  if (session.kind === "helper")
-    throw new ValidationError("Helpers cannot set wakes. Put what is left in your report.");
   const delay = input.at.getTime() - now.getTime();
   if (delay < wakeMinDelayMs) throw new ValidationError(tooSoon);
   if (delay > wakeMaxDelayMs) throw new ValidationError(tooLate);

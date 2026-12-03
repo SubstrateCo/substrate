@@ -158,8 +158,6 @@ function fakeControlPlane(clock: () => number) {
       key,
       kind,
       status: "idle",
-      parentSessionId: null,
-      helperId: kind === "helper" ? id : null,
       origin: placeOf(kind, id),
       destination: null,
       resetGeneration: 0,
@@ -196,14 +194,12 @@ function fakeControlPlane(clock: () => number) {
   }) {
     const kind =
       input.kind ??
-      (input.items.some((entry) => triggerRegistry[entry.source].turnMode === "interactive") &&
-      input.session.kind !== "helper"
+      (input.items.some((entry) => triggerRegistry[entry.source].turnMode === "interactive")
         ? "interactive"
         : "unattended");
     const id = crypto.randomUUID();
     let folderKey = `main:${input.session.userAgentId}`;
     if (input.session.kind === "memory") folderKey = folderKeys.memory(input.session.userAgentId);
-    else if (input.session.kind === "helper") folderKey = input.session.key;
     const turn: ServerTurn = {
       turn: {
         id,

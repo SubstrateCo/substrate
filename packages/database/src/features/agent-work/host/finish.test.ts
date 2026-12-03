@@ -3,7 +3,7 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../../core/devices/repository";
 import { ConflictError } from "../../../errors";
-import { agentHelpers, agentWorkItems } from "../../../schema";
+import { agentWorkItems } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
@@ -201,53 +201,6 @@ test("only the device that holds the current attempt reports the turn", async ()
   expect(
     await rejection(x.host.finish(x.claimed.turn.id, { ...input, attempt: 1 })),
   ).toBeInstanceOf(ConflictError);
-});
-
-test("a helper whose turn ended without a report fails, and its parent learns it", async () => {
-  const x = await hostFixture(f);
-  const parent = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
-  const helperId = crypto.randomUUID();
-  const session = await x.session({
-    key: sessionKeys.helper(helperId),
-    kind: "helper",
-    parentSessionId: parent.id,
-  });
-  await f.db.insert(agentHelpers).values({
-    id: helperId,
-    organizationId: f.orgA,
-    userAgentId: x.agent.agentId,
-    agentActorEntityId: x.agent.actorId,
-    ownerUserId: "alice",
-    parentSessionId: parent.id,
-    sessionId: session.id,
-    requestId: crypto.randomUUID(),
-    task: "Research",
-  });
-  await x.item(session, { source: "helper_task", helperId }, { body: "Research" });
-  const [claimed] = await x.claim();
-  const host = await hostWork(f.db, x.agent.identity);
-  await host.finish(claimed!.turn.id, {
-    attempt: 1,
-    status: "completed",
-    outcome: "silent",
-    error: null,
-    attentionReason: null,
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
-    usage: null,
-  });
-  const [helper] = await f.db.select().from(agentHelpers).where(eq(agentHelpers.id, helperId));
-  expect(helper).toMatchObject({ status: "failed", report: null });
-  const [result] = await f.db
-    .select()
-    .from(agentWorkItems)
-    .where(eq(agentWorkItems.source, "helper_result"));
-  expect(result).toMatchObject({
-    sessionId: parent.id,
-    body: "The helper ended without a report.",
-    sourceRef: { source: "helper_result", helperId },
-  });
 });
 
 test("a start drops batch items the owner cannot see, and a first attempt with nothing left ends", async () => {

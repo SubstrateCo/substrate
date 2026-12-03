@@ -174,7 +174,7 @@ export async function claimTurns(
       ...group,
       best,
       lane: effectiveLane(best, now),
-      rank: group.session.kind === "memory" ? 2 : Number(group.session.kind === "helper"),
+      rank: Number(group.session.kind === "memory"),
     };
   });
   ranked.sort(
@@ -192,7 +192,6 @@ export async function claimTurns(
     const rotation = group.items.find((item) => item.source === "epoch");
     const batch = rotation ? [rotation] : group.items.slice(0, limit);
     const interactive =
-      group.session.kind !== "helper" &&
       group.session.kind !== "memory" &&
       !rotation &&
       batch.some((item) => triggerRegistry[item.source].turnMode === "interactive");

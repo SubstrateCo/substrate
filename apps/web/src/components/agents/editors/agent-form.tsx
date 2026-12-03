@@ -228,9 +228,9 @@ export function AgentForm({
                   aria-describedby={`${formId}-concurrency-description`}
                 />
                 <FieldDescription id={`${formId}-concurrency-description`}>
-                  Run 1–3 turns at once across conversations, helpers, and memory reviews. Each
-                  conversation runs one turn at a time. The desktop runs at most 3 turns in total.
-                  Lowering this limit lets current turns finish.
+                  Run 1–3 turns at once across conversations and memory reviews. Each conversation
+                  runs one turn at a time. The desktop runs at most 3 turns in total. Lowering this
+                  limit lets current turns finish.
                 </FieldDescription>
                 <FieldError errors={field.state.meta.errors} />
               </Field>

@@ -9,8 +9,7 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { admit } from "../admission/admission";
-import { finishHelper, helperBySession } from "../helpers";
-import { claimableStatuses, openStatuses, setItemStatus } from "../items";
+import { claimableStatuses, setItemStatus } from "../items";
 import { inStates } from "../machine-sql";
 import { setSessionStatus } from "../sessions";
 import { agentSessions } from "../sessions.schema";
@@ -43,30 +42,6 @@ const finishEvents = {
 } as const satisfies Record<FinishTurnInput["status"], keyof typeof turnMachine.events>;
 
 export const noLease = { leaseDeviceId: null, leaseExpiresAt: null };
-
-export async function settleHelper(
-  db: DatabaseExecutor,
-  turn: Pick<TurnRow, "sessionId">,
-  status: TurnStatus,
-  now: Date,
-) {
-  const helper = await helperBySession(db, turn.sessionId);
-  if (helper?.status !== "running") return;
-  if (status === "completed" || status === "interrupted") {
-    const queued = await db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.sessionId, turn.sessionId),
-          inArray(agentWorkItems.status, openStatuses),
-        ),
-      )
-      .limit(1);
-    if (queued.length) return;
-  }
-  await finishHelper(db, helper, null, now);
-}
 
 export async function finishTurn(
   db: DatabaseExecutor,
@@ -192,6 +167,5 @@ export async function finishTurn(
       );
   }
   await setSessionStatus(db, turn.sessionId, "rest", now);
-  await settleHelper(db, turn, status, now);
   return { status, ...settle };
 }

@@ -5,15 +5,6 @@ import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-lin
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import {
-  finishHelper,
-  helperBySession,
-  messageHelper,
-  requireHelper,
-  sessionHelpers,
-  startHelper,
-  stopHelper,
-} from "../agent-work/helpers";
 import type { ItemRow } from "../agent-work/items";
 import { subscriptionViews } from "../agent-work/owner/subscriptions";
 import {
@@ -81,8 +72,6 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
   };
 }
 
-const helperSubscriptions =
-  "Helpers cannot manage subscriptions. Name what is worth following in your report; the agent that started you can subscribe.";
 const unknownSubscription =
   "You have no subscription with this ID. list_subscriptions shows your subscriptions.";
 
@@ -128,9 +117,6 @@ export function mcpAgentWorkTools(
     agentActorEntityId: ctx.scope.actorEntityId,
     ownerUserId: owner.userId,
   };
-  const subscriber = () => {
-    if (turn.sessionKind === "helper") throw new ValidationError(helperSubscriptions);
-  };
   const ownSubscription = (subscriptionId: string) =>
     requireSubscription(db, owner, subscriptionId, turn.userAgentId).catch((error: Error) => {
       if (error instanceof AccessDeniedError) throw new ValidationError(unknownSubscription);
@@ -154,31 +140,6 @@ export function mcpAgentWorkTools(
     async deleteRoutine(input: McpInput<"delete_routine">) {
       await deleteRoutine(db, await ownRoutine(input.routineId));
       return { deleted: true as const };
-    },
-    async startHelper(input: McpInput<"start_helper">) {
-      const helper = await startHelper(db, await session(), input);
-      return { helperId: helper.id, status: helper.status };
-    },
-    async listHelpers() {
-      const rows = await sessionHelpers(db, turn.sessionId);
-      return {
-        items: rows.map((helper) => ({
-          helperId: helper.id,
-          task: helper.task,
-          status: helper.status,
-          report: helper.report,
-          createdAt: helper.createdAt.toISOString(),
-        })),
-      };
-    },
-    async messageHelper(input: McpInput<"message_helper">) {
-      const helper = await requireHelper(db, turn.sessionId, input.helperId);
-      await messageHelper(db, helper, input.text);
-      return { delivered: "queued" as const };
-    },
-    async stopHelper(input: McpInput<"stop_helper">) {
-      const helper = await stopHelper(db, await requireHelper(db, turn.sessionId, input.helperId));
-      return { helperId: helper.id, status: helper.status };
     },
     async wakeMe(input: McpInput<"wake_me">) {
       if ((input.at === undefined) === (input.afterMinutes === undefined))
@@ -211,7 +172,6 @@ export function mcpAgentWorkTools(
       return { cancelled: true as const };
     },
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      subscriber();
       const { subscription, created } = await createSubscription(
         db,
         agent,
@@ -229,7 +189,6 @@ export function mcpAgentWorkTools(
       return { ...(await subscriptionResults([subscription]))[0]!, created };
     },
     async updateSubscription(input: McpInput<"update_subscription">) {
-      subscriber();
       const { requestId: _, subscriptionId, events, ...rest } = input;
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
@@ -245,12 +204,10 @@ export function mcpAgentWorkTools(
       return (await subscriptionResults([updated]))[0]!;
     },
     async unsubscribe(input: McpInput<"unsubscribe">) {
-      subscriber();
       await deleteSubscription(db, await ownSubscription(input.subscriptionId));
       return { deleted: true as const };
     },
     async listSubscriptions(input: McpInput<"list_subscriptions">) {
-      subscriber();
       const p = newestFirstPagination(ctx.scope, "list_subscriptions", input);
       const createdAt = newest(agentSubscriptions.createdAt);
       const rows = await db
@@ -267,13 +224,6 @@ export function mcpAgentWorkTools(
         .limit(p.take);
       const page = p.page(rows, (row) => position({ id: row.id, at: row.createdAt }));
       return { ...page, items: await subscriptionResults(page.items) };
-    },
-    async finishHelper(input: McpInput<"finish_helper">) {
-      const helper =
-        turn.sessionKind === "helper" ? await helperBySession(db, turn.sessionId) : undefined;
-      if (!helper) throw new ValidationError("Only helpers can finish.");
-      await finishHelper(db, helper, input.report, new Date());
-      return { saved: true as const };
     },
   };
 }

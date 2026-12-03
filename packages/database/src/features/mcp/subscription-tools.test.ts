@@ -177,7 +177,7 @@ test("list_subscriptions pages the agent's subscriptions, newest first", async (
   });
 });
 
-test("a subscription turn at observe still manages its subscription; a helper cannot subscribe", async () => {
+test("a subscription turn at observe still manages its subscription", async () => {
   const x = await subscriber();
   const created = await x.subscribe({
     scope: "record",
@@ -196,16 +196,4 @@ test("a subscription turn at observe still manages its subscription; a helper ca
       observing,
     ),
   ).toMatchObject({ instructions: "Read quietly." });
-
-  await x.call("start_helper", { requestId: crypto.randomUUID(), task: "Look around" }, x.main);
-  const [helper] = await x.claim();
-  await x.host.start(helper!.turn.id, { attempt: 1, droppedItemIds: [] });
-  const refused = await rejection(
-    x.subscribe(
-      { scope: "record", recordId: x.task.entityId },
-      { turnId: helper!.turn.id, attempt: 1 },
-    ),
-  );
-  expect(refused).toBeInstanceOf(ValidationError);
-  expect(refused.message).toContain("Helpers cannot");
 });

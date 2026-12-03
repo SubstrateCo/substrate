@@ -21,7 +21,6 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { requireHelper } from "../agent-work/helpers";
 import { proposalInput } from "../agent-work/requests/proposals";
 import { subscriptionTurnLevel } from "../agent-work/subscriptions/level";
 import { requireMessage } from "../messaging/access";
@@ -145,10 +144,8 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   ) as McpOutput<K>;
   if (existing) {
     await requireReplayTargets(ctx, identity, tool, input, existing.result);
-    // Checks that the targets metadata cannot state: settings, helpers, messages and uploads.
+    // Checks that the targets metadata cannot state: settings, messages and uploads.
     if (tool === "update_crm_settings") await crm().requireSettingsAdmin();
-    if (tool === "start_helper")
-      await requireHelper(tx, live.sessionId, mcpTools.start_helper.output.parse(result).helperId);
     if (tool === "reply")
       await requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId);
     if (tool === "upload_file") {

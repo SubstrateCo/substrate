@@ -59,7 +59,6 @@ function harnessAgent(
     ],
     tools: {
       main: leaseTools("main", apps),
-      helper: leaseTools("helper", apps),
       keeper: leaseTools("keeper", apps),
     },
   };

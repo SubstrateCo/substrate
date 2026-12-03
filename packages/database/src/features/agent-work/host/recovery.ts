@@ -13,7 +13,7 @@ import { setSessionStatus } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
-import { finishTurn, noLease, settleHelper, type FinishTurnInput } from "./finish";
+import { finishTurn, noLease, type FinishTurnInput } from "./finish";
 import type { TurnRow } from "./held-turn";
 import { leaseUntil } from "./lease-time";
 import { and, eq, or } from "drizzle-orm";
@@ -178,7 +178,6 @@ export async function recoverTurn(
       .returning({ id: agentTurns.id });
     if (changed.length) {
       await setSessionStatus(db, turn.sessionId, "rest", now);
-      await settleHelper(db, turn, "needs_attention", now);
     }
     return { action: "needs_attention", reason };
   }

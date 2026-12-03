@@ -29,7 +29,6 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
   async function run(request: LocalToolRequest) {
     const live = liveTurn(request);
     const keeper = live.session.kind === "memory";
-    const main = live.session.kind !== "helper" && !keeper;
     const origin = {
       turnId: live.turnId,
       conversationId: live.conversationId,
@@ -37,7 +36,7 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
       private: live.session.kind === "dm" || live.reflection?.private === true,
     };
     if (request.tool !== "save_handoff") {
-      if ((!main && !keeper) || keeper !== (request.tool === "update_memory"))
+      if (keeper !== (request.tool === "update_memory"))
         throw new ToolError("FORBIDDEN", "This memory tool is not available in this folder.");
       const entries = await context.store.memories.list(
         context.organizationId,
@@ -100,7 +99,7 @@ export function createLocalTools(context: RuntimeContext, deps: { executor: Turn
       if (live.reflection) live.reflection.committed = true;
       return { applied: result.applied };
     }
-    if (!main) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");
+    if (keeper) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");
     const input = mcpTools.save_handoff.input.parse(request.input);
     await context.store.handoffs.save(
       context.organizationId,

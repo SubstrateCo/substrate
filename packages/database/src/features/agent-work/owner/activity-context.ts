@@ -58,7 +58,6 @@ export async function activitySubjects(
   turns: TurnRow[],
   sessions: Map<string, SessionRow>,
   visible: (session: SessionRow) => boolean,
-  helperTasks: Map<string, string>,
 ) {
   const sources = await turnSourceMessages(
     db,
@@ -137,8 +136,7 @@ export async function activitySubjects(
             (entry) => entry.id === ref.routineId && readable.has(entry.destinationConversationId),
           )?.name
         : undefined) ??
-      wakeNote ??
-      helperTasks.get(session.id);
+      wakeNote;
     if (!text?.trim()) continue;
     subjects[item.sessionId] ??= text.trim();
     if (item.turnId) subjects[item.turnId] ??= text.trim();
@@ -159,7 +157,7 @@ export async function activitySubjects(
           entry.conversationId === source.conversationId &&
           readable.has(entry.conversationId),
       );
-    const text = message?.text ?? helperTasks.get(turn.sessionId);
+    const text = message?.text;
     if (text?.trim()) subjects[turn.id] = text.trim();
   }
   return subjects;

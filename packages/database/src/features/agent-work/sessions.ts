@@ -1,10 +1,5 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
-import {
-  folderKeys,
-  parseSessionKey,
-  sessionMachine,
-  type AgentSessionKind,
-} from "@substrate/contracts/agent-work";
+import { folderKeys, sessionMachine, type AgentSessionKind } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../core/executor";
 import { inStates } from "./machine-sql";
@@ -23,7 +18,6 @@ export interface AgentRef {
 export interface EnsureSessionInput {
   key: string;
   kind: AgentSessionKind;
-  parentSessionId?: string | null;
   origin?: TurnPlace | null;
   destination?: TurnPlace | null;
 }
@@ -35,14 +29,9 @@ export const agentColumns = (agent: AgentRef): AgentRef => ({
   ownerUserId: agent.ownerUserId,
 });
 
-export function helperIdOf(session: Pick<SessionRow, "kind" | "key">) {
-  return session.kind === "helper" ? (parseSessionKey(session.key)?.id ?? null) : null;
-}
-
 export function folderKey(session: Pick<SessionRow, "kind" | "key" | "userAgentId">) {
   if (session.kind === "memory") return folderKeys.memory(session.userAgentId);
-  const helperId = helperIdOf(session);
-  return helperId ? folderKeys.helper(helperId) : folderKeys.main(session.userAgentId);
+  return folderKeys.main(session.userAgentId);
 }
 
 export async function ensureSession(
@@ -57,7 +46,6 @@ export async function ensureSession(
       ...agentColumns(agent),
       key: input.key,
       kind: input.kind,
-      parentSessionId: input.parentSessionId ?? null,
       originConversationId: input.origin?.conversationId ?? null,
       originThreadId: input.origin?.threadId ?? null,
       destinationConversationId: input.destination?.conversationId ?? null,

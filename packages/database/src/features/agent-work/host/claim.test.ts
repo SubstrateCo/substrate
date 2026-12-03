@@ -211,30 +211,6 @@ test("a pending epoch handoff runs alone as an unattended handoff turn", async (
   expect(handoff!.items.map((item) => [item.id, item.body])).toEqual([[epoch.id, "Hand off"]]);
 });
 
-test("a helper session's turn is unattended and runs in the helper's own folder", async () => {
-  const x = await hostFixture(f);
-  const parent = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
-  const helperId = crypto.randomUUID();
-  const helper = await x.session({
-    key: sessionKeys.helper(helperId),
-    kind: "helper",
-    parentSessionId: parent.id,
-  });
-  await x.item(helper, {
-    source: "owner_message",
-    messageId: crypto.randomUUID(),
-    conversationId: x.dm.id,
-    threadId: null,
-  });
-  await x.alice.sendMessage(x.dm.id, "Parent work");
-  const turns = await x.claim();
-  expect(turns.map((turn) => [turn.turn.folderKey, turn.turn.kind])).toEqual([
-    [`main:${x.agent.agentId}`, "interactive"],
-    [`helper:${helperId}`, "unattended"],
-  ]);
-  expect(turns[1]!.session.helperId).toBe(helperId);
-});
-
 test("an agent without a home that has work waiting moves to the claiming device", async () => {
   const x = await hostFixture(f);
   await f.db

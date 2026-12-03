@@ -8,7 +8,6 @@ import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { insertTurn, routineTurn } from "../../../testing/turns";
-import { helperBySession, startHelper } from "../helpers";
 import { steerTurn } from "../host/steer";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -241,21 +240,6 @@ test("removing queued work cannot discard an item already taken by a turn", asyn
   const item = x.claimed.items[0]!;
   expect(await rejection(x.owner.discardItem(item.id))).toBeInstanceOf(ConflictError);
   expect(await x.itemRow(item.id)).toMatchObject({ status: "submitted", turnId: x.turnId });
-});
-
-test("removing a helper's initial queued task releases its running slot", async () => {
-  const x = await running();
-  const [parent] = await f.db
-    .select()
-    .from(agentSessions)
-    .where(eq(agentSessions.id, x.claimed.session.id));
-  const helper = await x.run((tx) =>
-    startHelper(tx, parent!, { requestId: crypto.randomUUID(), task: "Check the notes" }),
-  );
-  const item = (await x.items()).find((item) => item.sessionId === helper.sessionId)!;
-  await x.owner.discardItem(item.id);
-  expect(await helperBySession(f.db, helper.sessionId)).toMatchObject({ status: "stopped" });
-  expect(await x.claim()).toEqual([]);
 });
 
 test("resend queues the uncertain item again and settles its turn", async () => {

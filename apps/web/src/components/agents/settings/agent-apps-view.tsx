@@ -27,7 +27,7 @@ export function AgentAppsView({
       <GroupTitle
         id={`${id}-title`}
         title="Substrate apps"
-        description="Each app adds its skill and tools. It can always reply, message, search and start helpers."
+        description="Each app adds its skill and tools. It can always reply, message and search."
       />
       <div className="grid min-w-0 divide-y border-y">
         {apps.map(({ app, enabled }) => (

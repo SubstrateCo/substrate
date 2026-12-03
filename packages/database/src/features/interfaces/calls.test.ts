@@ -247,7 +247,7 @@ test("workspace tools need no separate interface registration and run with viewe
 
 test("agent-only tools and approval-required tools are denied rather than executed", async () => {
   const { call, run } = await setup();
-  for (const tool of ["list_helpers", "list_routines", "reply", "share_table", "save_handoff"])
+  for (const tool of ["list_routines", "reply", "share_table", "save_handoff"])
     expect(await rejection(run("alice", call(tool, {})))).toHaveProperty("name", "ZodError");
 });
 

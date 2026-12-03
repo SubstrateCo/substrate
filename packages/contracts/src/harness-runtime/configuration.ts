@@ -19,13 +19,12 @@ export const harnessAgentSchema = z.object({
   instructions: z.string(),
   managedSkills: z.array(managedSkillSchema),
   /**
-   * Host tools offered to the agent's main folder and to its helpers' folders, by name. Null:
+   * Host tools offered to the agent's main and keeper folders, by name. Null:
    * the agent's sessions get no host MCP server.
    */
   tools: z
     .object({
       main: z.array(z.string()),
-      helper: z.array(z.string()),
       keeper: z.array(z.string()).optional(),
     })
     .nullable(),

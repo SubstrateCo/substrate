@@ -104,7 +104,7 @@ export async function reflectInput(context: RuntimeContext, turn: HostTurn) {
     const line = evidence(event);
     const first = !shown.has(key);
     // An attempt's input is evidence even when all of its events are bookkeeping.
-    if (session !== "memory" && session !== "helper" && (line !== null || first)) {
+    if (session !== "memory" && (line !== null || first)) {
       const name = `Turn ${run.turnId}, attempt ${run.attempt}`;
       let label = "";
       if (first) label = `${name}\n${reviewEnvelope(run.envelope)}`;
@@ -207,7 +207,7 @@ export function createReflection(
           runs
             .filter((run) => {
               const { session } = envelopeKinds(run.envelope);
-              return session !== null && session !== "memory" && session !== "helper";
+              return session !== null && session !== "memory";
             })
             .map((run) => [`${run.turnId}:${run.attempt}`, run]),
         );

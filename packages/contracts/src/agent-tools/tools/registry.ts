@@ -99,22 +99,16 @@ export const localToolCall = z
   .object({ tool: localToolName, sessionId: z.string().min(1).max(200), ...call })
   .strict();
 
-const mainOnlyServerTools: ReadonlySet<string> = new Set([
-  "reply",
-  ...Object.keys(agentWorkTools).filter((name) => name !== "finish_helper"),
-]);
-
-/** Tools offered on a lease. Helper sessions cannot publish or manage helpers, and use no local tools. */
+/** Tools offered on a lease. Keeper sessions can only update memory. */
 export function leaseTools(
-  session: "main" | "helper" | "keeper",
+  session: "main" | "keeper",
   enabledApps: readonly AppId[] = [],
 ): McpToolName[] {
   if (session === "keeper") return ["update_memory"];
   // SAFETY: Object.keys reads the statically defined registry above.
   return (Object.keys(mcpTools) as McpToolName[]).filter((name) => {
     if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
-    if (session === "main") return name !== "finish_helper" && name !== "update_memory";
-    return mcpTools[name].scope === "server" && !mainOnlyServerTools.has(name);
+    return name !== "update_memory";
   });
 }
 

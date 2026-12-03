@@ -23,7 +23,7 @@ export const inboxItemMachine = defineMachine({
     revertSteer: { from: ["submitted", "uncertain"], to: "pending" },
     /** The owner sends an uncertain item again. */
     resend: { from: ["uncertain"], to: "pending" },
-    /** The source became inaccessible, or the helper or routine behind the item ended. */
+    /** The source became inaccessible, or the routine behind the item ended. */
     drop: { from: ["pending", "confirmed_unconsumed", "submitted", "consumed"], to: "dropped" },
     /** The owner dismissed the turn that holds the item. */
     dismiss: { from: ["submitted", "uncertain"], to: "dropped" },

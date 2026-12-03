@@ -5,8 +5,6 @@ const sourceReasons: Record<InboxSource, string> = {
   answer: "Owner answered a question",
   approval_result: "Owner decided on a proposal",
   routine: "Approved routine",
-  helper_task: "Delegated helper work",
-  helper_result: "Helper reported back",
   recovery: "Interrupted work resumed",
   epoch: "Context handoff",
   reflect: "Memory review",

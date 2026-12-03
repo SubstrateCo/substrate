@@ -566,8 +566,6 @@ test("a claimed turn of an agent the cached catalog does not list reads the cata
       key: "dm:00000000-0000-4000-8000-0000000000c1",
       kind: "dm",
       status: "working",
-      parentSessionId: null,
-      helperId: null,
       origin: { conversationId: "00000000-0000-4000-8000-0000000000c1", threadId: null },
       destination: null,
       resetGeneration: 0,

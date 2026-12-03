@@ -1,10 +1,9 @@
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
 import { offloadOutput as offload } from "./offload.ts";
-import { helperDirectory } from "./paths.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -89,15 +88,4 @@ test("offload refuses path segments and redirected folders", async () => {
     code: "unsafe-path",
   });
   expect(await readdir(outside)).toEqual([]);
-});
-
-test("helper folders sit under _helpers and reject unsafe IDs", async () => {
-  const path = await helperDirectory(root, "org-a", "agent-a", "helper-1");
-  expect(path).toBe(join(await realpath(root), "orgs", "org-a", "_helpers", "agent-a", "helper-1"));
-  await rejects(helperDirectory(root, "org-a", "agent-a", ".."), {
-    code: "invalid-id",
-  });
-  await rejects(helperDirectory(root, "org-a", "../org-b", "helper-1"), {
-    code: "invalid-id",
-  });
 });

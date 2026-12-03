@@ -4,7 +4,6 @@ import type { AgentRequestView } from "./request-views.ts";
 import type {
   AgentSessionResetReason,
   AgentSessionStatus,
-  HelperStatus,
   InboxLane,
   InboxSource,
   InboxSourceRef,
@@ -24,7 +23,6 @@ export interface AgentWorkSessionView {
   /** Null when the place is hidden: the key names the conversation or thread. */
   key: string | null;
   kind: AgentSessionKind;
-  parentSessionId: string | null;
   origin: TurnPlace | null;
   destination: TurnPlace | null;
   status: AgentSessionStatus;
@@ -88,19 +86,6 @@ export interface AgentWorkItemView {
   createdAt: string;
 }
 
-export interface AgentWorkHelperView {
-  id: string;
-  parentSessionId: string;
-  sessionId: string;
-  userAgentId: string;
-  /** Null when the parent session's place is hidden. */
-  task: string | null;
-  report: string | null;
-  status: HelperStatus;
-  createdAt: string;
-  finishedAt: string | null;
-}
-
 export type AgentQueueWaitReason =
   | "agent_off"
   | "no_desktop"
@@ -125,10 +110,9 @@ export interface AgentQueuedWorkView {
 export interface AgentActivityView {
   /** Current work is independent of history pagination. Only the first page carries it. */
   sessions: AgentWorkSessionView[];
-  helpers: AgentWorkHelperView[];
   currentTurns: AgentWorkTurnView[];
   queue: AgentQueuedWorkView[];
-  /** Accessible source excerpts and routine/helper subjects, keyed by work or message ID. */
+  /** Accessible source excerpts and routine subjects, keyed by work or message ID. */
   subjects: Record<string, string>;
   turns: AgentWorkTurnView[];
   nextCursor: string | null;
