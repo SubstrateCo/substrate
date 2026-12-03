@@ -46,10 +46,7 @@ export function SwitcherTrigger({
         </span>
         {mobile && (
           <>
-            <span className="min-w-0 flex-1 text-left">
-              <span className="block truncate">{name}</span>
-              <span className="block text-xs text-muted-foreground">Switch workspace</span>
-            </span>
+            <span className="min-w-0 flex-1 truncate text-left">{name}</span>
             <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
           </>
         )}

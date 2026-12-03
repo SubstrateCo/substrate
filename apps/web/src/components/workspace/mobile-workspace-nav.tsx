@@ -14,6 +14,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -49,7 +50,12 @@ function Destination({
 }) {
   const Icon = app.icon;
   return (
-    <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col" asChild>
+    <Button
+      variant="rail"
+      size="selection"
+      className="min-w-0 flex-1 flex-col text-center"
+      asChild
+    >
       <Link
         to={app.to}
         search={search}
@@ -74,7 +80,7 @@ function Destination({
         </span>
         <span
           className={cn(
-            "text-xs",
+            "mt-1 text-xs",
             !(compact && ["Chat", "Agents", "Tasks", "Alerts"].includes(label)) &&
               "w-full truncate",
           )}
@@ -149,7 +155,7 @@ export function MobileWorkspaceNav({
             onClick={openSearch}
           >
             <Search aria-hidden="true" className="size-5" />
-            <span className="text-xs">Search</span>
+            <span className="mt-1 text-xs">Search</span>
           </Button>
         ),
       )}
@@ -170,7 +176,7 @@ export function MobileWorkspaceNav({
             aria-current={secondaryActive ? "page" : undefined}
           >
             <LayoutGrid aria-hidden="true" className="size-5" />
-            <span className="text-xs">Apps</span>
+            <span className="mt-1 text-xs">Apps</span>
           </Button>
         </DialogTrigger>
         <DialogContent
@@ -190,7 +196,10 @@ export function MobileWorkspaceNav({
               <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
               <div className="flex items-center gap-2">{userMenu}</div>
             </div>
-            <nav aria-label="All workspace apps" className="grid grid-cols-2 gap-2 @xs:grid-cols-3">
+            <nav
+              aria-label="All workspace apps"
+              className="grid grid-cols-2 gap-2 @3xs:grid-cols-3"
+            >
               {onSearch && (
                 <Button
                   variant="rail"
@@ -201,7 +210,7 @@ export function MobileWorkspaceNav({
                   onClick={openSearch}
                 >
                   <Search aria-hidden="true" className="size-5" />
-                  <span className="text-xs">Search</span>
+                  <span className="mt-1 text-xs">Search</span>
                 </Button>
               )}
               {apps.map((app) => (
@@ -221,14 +230,16 @@ export function MobileWorkspaceNav({
                 onSelect={() => setOpen(false)}
               />
             </nav>
-            <Button variant="ghost" size="selection" className="justify-start" asChild>
+            {updateIndicator}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" size="selection" className="w-full justify-start" asChild>
               <Link to="/settings/user" onClick={() => setOpen(false)}>
                 <Settings aria-hidden="true" />
                 Settings
               </Link>
             </Button>
-            {updateIndicator}
-          </DialogBody>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </nav>
