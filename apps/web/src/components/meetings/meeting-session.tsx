@@ -4,6 +4,7 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 
 import type { CameraQuality } from "./media/types";
 import { isAccessFailure } from "@/api/access-failure";
@@ -19,13 +20,18 @@ import { MeetingEnded } from "@/components/meetings/meeting-ended";
 import { MeetingIdleDialog } from "@/components/meetings/meeting-idle-dialog";
 import { meetingMediaError } from "@/components/meetings/meeting-media-error";
 import { MeetingParticipants } from "@/components/meetings/meeting-participants";
+import { MeetingPopoutView } from "@/components/meetings/meeting-popout-view";
 import { MeetingPrejoin } from "@/components/meetings/meeting-prejoin";
 import { meetingReceiverDemand } from "@/components/meetings/meeting-receiver-demand";
 import { MeetingRoomView } from "@/components/meetings/meeting-room-view";
 import { MeetingThreadChat } from "@/components/meetings/meeting-thread-chat";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/meeting-track";
-import type { MeetingParticipantView } from "@/components/meetings/meeting-view-types";
+import type {
+  MeetingControlsProps,
+  MeetingParticipantView,
+} from "@/components/meetings/meeting-view-types";
 import { useIdleCallGuard } from "@/components/meetings/use-idle-call-guard";
+import { useMeetingPopout } from "@/components/meetings/use-meeting-popout";
 import { useMeetingVisibility } from "@/components/meetings/use-meeting-visibility";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
@@ -34,6 +40,10 @@ import {
   setMediaDevicePreference,
   resolveMediaDeviceId,
 } from "@/lib/device-preferences/media";
+import {
+  meetingRingPreference,
+  useMeetingRingPreferences,
+} from "@/lib/device-preferences/meeting-ring";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { useMeetingActions } from "@/queries/meetings/mutations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
@@ -74,7 +84,14 @@ export function MeetingSession({
   const [deviceSettings, setDeviceSettings] = useState(false);
   const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
+  const ringPreferences = useMeetingRingPreferences(userId);
   const [error, setError] = useState<string | null>(null);
+  const returnToMain = useCallback(() => onExpanded(true), [onExpanded]);
+  const popout = useMeetingPopout(returnToMain);
+  const openPopout = () => {
+    if (popout.open()) onExpanded(false);
+    else setError("Couldn’t open the call window. Allow pop-up windows and try again.");
+  };
   const cameraIntent = useMutation({
     mutationFn: (enabled: boolean) => controller.setIntent("camera", enabled),
     onMutate: () => setError(null),
@@ -96,7 +113,8 @@ export function MeetingSession({
   const [visibleCameraIds, setVisibleCameraIds] = useState<string[]>([]);
   const [cameraQualities, setCameraQualities] = useState<Record<string, CameraQuality>>({});
   const [stageVisible, setStageVisible] = useState(true);
-  const windowVisible = useMeetingVisibility();
+  const windowVisible = useMeetingVisibility(popout.target ?? window);
+  const stageExpanded = expanded || !!popout.target;
   const onVisibleParticipantsChange = useCallback(
     (ids: string[], qualities: Record<string, CameraQuality>) => {
       setVisibleCameraIds((previous) => (previous.join(",") === ids.join(",") ? previous : ids));
@@ -121,7 +139,7 @@ export function MeetingSession({
         participantIds.split(",").filter(Boolean),
         participantId,
         visibleCameraIds,
-        expanded && stageVisible && windowVisible,
+        stageExpanded && (!!popout.target || stageVisible) && windowVisible,
         {
           localSharing,
           cameraQualities,
@@ -131,10 +149,11 @@ export function MeetingSession({
     [
       activeScreenParticipantIds,
       cameraQualities,
-      expanded,
+      stageExpanded,
       localSharing,
       participantId,
       participantIds,
+      popout.target,
       stageVisible,
       visibleCameraIds,
       windowVisible,
@@ -148,6 +167,9 @@ export function MeetingSession({
       !call.participants.some((participant) => participant.id === participantId));
   const accessLost = !!joined && isAccessFailure(snapshot.error);
   const ended = endReason !== null || missing || accessLost;
+  useEffect(() => {
+    if (ended || expanded) popout.target?.close();
+  }, [ended, expanded, popout.target]);
   const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
     setEndReason("idle");
     void controller.leave();
@@ -306,6 +328,7 @@ export function MeetingSession({
     [media.remote],
   );
   const openDevices = () => {
+    popout.close();
     setDeviceSettings(true);
     attempt(refreshDevices());
   };
@@ -313,6 +336,21 @@ export function MeetingSession({
     void controller.leave();
     if (participantId && callId) actions.leave.mutate({ participantId, callId });
     onClose();
+  };
+  const controls: MeetingControlsProps = {
+    microphoneEnabled: media.local.microphone.intended,
+    cameraEnabled: media.local.camera.intended,
+    sharing: media.local.screen.intended,
+    onMicrophone: () =>
+      attempt(controller.setIntent("microphone", !media.local.microphone.intended), "microphone"),
+    onCamera: toggleCamera,
+    onShare: () =>
+      attempt(
+        media.local.screen.intended ? controller.stopScreenShare() : controller.startScreenShare(),
+        "screen",
+      ),
+    onDevices: openDevices,
+    onLeave: leave,
   };
   const join = () => actions.join.mutate(undefined, { onSuccess: onJoined });
   const moderationError = actions.end.error || actions.remove.error;
@@ -354,7 +392,7 @@ export function MeetingSession({
   );
   if (ended)
     surface = <MeetingEnded removed={removed} idle={endReason === "idle"} onClose={onClose} />;
-  else if (joined)
+  else if (joined && !popout.target)
     surface = (
       <MeetingRoomView
         title={title}
@@ -376,27 +414,7 @@ export function MeetingSession({
         }
         connection={connection}
         error={error || media.error}
-        controls={{
-          microphoneEnabled: media.local.microphone.intended,
-          cameraEnabled: media.local.camera.intended,
-          sharing: media.local.screen.intended,
-          participantCount: participants.length,
-          onMicrophone: () =>
-            attempt(
-              controller.setIntent("microphone", !media.local.microphone.intended),
-              "microphone",
-            ),
-          onCamera: toggleCamera,
-          onShare: () =>
-            attempt(
-              media.local.screen.intended
-                ? controller.stopScreenShare()
-                : controller.startScreenShare(),
-              "screen",
-            ),
-          onDevices: openDevices,
-          onLeave: leave,
-        }}
+        controls={controls}
         chat={
           call?.threadId ? (
             <MeetingThreadChat
@@ -432,6 +450,7 @@ export function MeetingSession({
           />
         }
         onMinimize={() => onExpanded(false)}
+        onPopOut={openPopout}
         onRetry={() => {
           setError(null);
           attempt(controller.reconnect());
@@ -445,7 +464,7 @@ export function MeetingSession({
         tracks={audio}
         speakerId={resolveMediaDeviceId(preferences.speakerId, "audiooutput", devices)}
       />
-      {!expanded && joined && !ended && (
+      {(!expanded || popout.target) && joined && !ended && (
         <MeetingCallBar
           title={title}
           count={participants.length}
@@ -454,21 +473,41 @@ export function MeetingSession({
           sharing={media.local.screen.intended}
           onCamera={toggleCamera}
           onStopSharing={() => attempt(controller.stopScreenShare(), "screen")}
-          reconnecting={media.connection === "error"}
+          reconnecting={connection !== "connected"}
           onMicrophone={() =>
             attempt(
               controller.setIntent("microphone", !media.local.microphone.intended),
               "microphone",
             )
           }
-          onOpen={() => onExpanded(true)}
+          onOpen={() => {
+            if (popout.target) popout.target.focus();
+            else onExpanded(true);
+          }}
+          onPopOut={openPopout}
+          poppedOut={!!popout.target}
           onLeave={leave}
         />
       )}
+      {popout.target &&
+        joined &&
+        !ended &&
+        createPortal(
+          <MeetingPopoutView
+            title={title}
+            participants={participants}
+            screenShare={screenShare}
+            onVisibleParticipantsChange={onVisibleParticipantsChange}
+            status={error || media.error || (connection !== "connected" ? "Reconnecting…" : null)}
+            onReturn={() => popout.close()}
+            controls={controls}
+          />,
+          popout.target.document.body,
+        )}
       <div
         className={cn(
           "absolute inset-0 z-30 flex min-h-0 min-w-0 flex-col bg-surface",
-          !expanded && !ended && joined && "hidden",
+          (!expanded || popout.target) && !ended && joined && "hidden",
         )}
       >
         {!joined && !ended && (
@@ -478,9 +517,9 @@ export function MeetingSession({
             </IconAction>
           </div>
         )}
-        {surface}
+        {!popout.target && surface}
       </div>
-      {deviceSettings && (
+      {deviceSettings && workspace && (
         <MeetingDeviceDialog
           devices={devices}
           microphoneId={preferences.microphoneId}
@@ -494,6 +533,17 @@ export function MeetingSession({
             setMediaDevicePreference(userId, "cameraId", id);
           }}
           onClose={() => setDeviceSettings(false)}
+          ringVolume={ringPreferences.volume}
+          ringSpeakerId={ringPreferences.speakerId}
+          onRingVolume={(volume) => {
+            const preference = meetingRingPreference(userId);
+            preference.write({ ...preference.read(), volume });
+          }}
+          onRingSpeaker={(speakerId) => {
+            const preference = meetingRingPreference(userId);
+            preference.write({ ...preference.read(), speakerId });
+          }}
+          sounds={workspace.sounds}
         />
       )}
       {idleGuard.prompt && (

@@ -9,6 +9,7 @@ import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { exposeBridge } from "@substrate/contracts/desktop/ipc";
 import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts/desktop/media";
 import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
+import * as meetingAlertIPC from "@substrate/contracts/desktop/meeting-alert-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 import {
@@ -84,6 +85,14 @@ if (isTrustedFrame()) {
     },
   };
   contextBridge.exposeInMainWorld("substrateMedia", media);
+  contextBridge.exposeInMainWorld(
+    "substrateMeetingAlert",
+    exposeBridge(
+      meetingAlertIPC.channel,
+      meetingAlertIPC.methods,
+      ipcRenderer.invoke.bind(ipcRenderer),
+    ),
+  );
   const settings: DesktopSettingsAPI = exposeBridge(
     desktopSettingsChannel,
     settingsIPC.methods,

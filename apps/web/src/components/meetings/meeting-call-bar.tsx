@@ -1,9 +1,15 @@
-import { useState } from "react";
-
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
-import { LogOut, Maximize2, Mic, MicOff, Video, VideoOff, MonitorUp } from "lucide-react";
+import {
+  LogOut,
+  Maximize2,
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  MonitorUp,
+  ArrowUpRight,
+} from "lucide-react";
 
 export function MeetingCallBar({
   title,
@@ -17,6 +23,8 @@ export function MeetingCallBar({
   sharing,
   onCamera,
   onStopSharing,
+  onPopOut,
+  poppedOut,
 }: {
   title: string;
   count: number;
@@ -29,22 +37,31 @@ export function MeetingCallBar({
   sharing: boolean;
   onCamera: () => void;
   onStopSharing: () => void;
+  onPopOut: () => void;
+  poppedOut: boolean;
 }) {
-  const [leaving, setLeaving] = useState(false);
   return (
-    <>
-      <div
-        role="region"
-        aria-label="Ongoing meeting"
-        className="flex min-w-0 shrink-0 items-center gap-2 border-b bg-inset px-4 py-2"
-      >
+    <div
+      role="region"
+      aria-label="Ongoing meeting"
+      className="flex min-w-0 shrink-0 flex-col gap-2 border-b bg-inset px-3 py-2 sm:flex-row sm:items-center"
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <Video aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{title}</p>
           <p role="status" className="text-xs text-muted-foreground">
-            {reconnecting ? "Reconnecting…" : `${count} in meeting`}
+            {reconnecting
+              ? "Reconnecting…"
+              : `${count} in meeting${sharing ? " · Sharing screen" : ""}`}
           </p>
         </div>
+      </div>
+      <div
+        role="group"
+        aria-label="Ongoing meeting controls"
+        className="flex flex-wrap items-center justify-end gap-2"
+      >
         <IconAction
           label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
           aria-pressed={microphoneEnabled}
@@ -71,33 +88,17 @@ export function MeetingCallBar({
         )}
         <Button variant="outline" size="sm" onClick={onOpen}>
           <Maximize2 />
-          Return
+          {poppedOut ? "Show call window" : "Open call"}
         </Button>
-        <IconAction
-          label="Leave meeting"
-          variant="destructive-ghost"
-          onClick={() => setLeaving(true)}
-        >
-          <LogOut />
-        </IconAction>
+        {!poppedOut && (
+          <IconAction label="Pop out call" onClick={onPopOut}>
+            <ArrowUpRight />
+          </IconAction>
+        )}
+        <Button aria-label="Leave meeting" variant="destructive-ghost" size="sm" onClick={onLeave}>
+          <LogOut /> Leave
+        </Button>
       </div>
-      {leaving && (
-        <ConfirmDialog
-          destructive
-          title="Leave meeting?"
-          description={
-            count > 1
-              ? "The meeting will continue for everyone else."
-              : "You are the only person here. Your channel messages will remain available."
-          }
-          confirmLabel="Leave meeting"
-          onConfirm={() => {
-            setLeaving(false);
-            onLeave();
-          }}
-          onClose={() => setLeaving(false)}
-        />
-      )}
-    </>
+    </div>
   );
 }

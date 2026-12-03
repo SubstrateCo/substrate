@@ -1,7 +1,22 @@
-import { bundledApplicationURL, navigationTarget } from "./navigation.ts";
+import { allowsMeetingPopout, bundledApplicationURL, navigationTarget } from "./navigation.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("desktop navigation", () => {
+  test("only the trusted renderer can open a blank meeting presentation window", () => {
+    const renderer = "http://localhost:3000";
+    expect(
+      allowsMeetingPopout("about:blank", "substrate-meeting", `${renderer}/tasks`, renderer),
+    ).toBe(true);
+    for (const [url, name, opener] of [
+      ["https://example.com", "substrate-meeting", renderer],
+      [`${renderer}/messages`, "substrate-meeting", renderer],
+      ["about:blank", "another-window", renderer],
+      ["about:blank", "substrate-meeting", "https://example.com"],
+      ["about:blank", "substrate-meeting", "about:blank"],
+    ]) {
+      expect(allowsMeetingPopout(url, name, opener, renderer)).toBe(false);
+    }
+  });
   test("bundled navigation trusts only the bundled origin, including auth callbacks", () => {
     expect(
       navigationTarget(`${bundledApplicationURL}/api/auth/callback`, bundledApplicationURL),

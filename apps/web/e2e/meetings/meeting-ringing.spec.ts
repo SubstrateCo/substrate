@@ -138,7 +138,7 @@ for (const theme of meetingThemes) {
       name: "Meeting in Design review",
       exact: true,
     });
-    await otherRoom.getByRole("button", { name: "Minimize meeting", exact: true }).click();
+    await otherRoom.getByRole("button", { name: "Back to workspace", exact: true }).click();
     const compact = recipient.page.getByRole("region", { name: "Ongoing meeting", exact: true });
     await expect(compact.getByText("Design review", { exact: true })).toBeVisible();
     await callMembers(caller.page, room, "busy");
@@ -151,10 +151,6 @@ for (const theme of meetingThemes) {
     await expect(incoming).toHaveCount(0);
     await expect(compact.getByText("Design review", { exact: true })).toBeVisible();
     await compact.getByRole("button", { name: "Leave meeting", exact: true }).click();
-    await recipient.page
-      .getByRole("dialog", { name: "Leave meeting?", exact: true })
-      .getByRole("button", { name: "Leave meeting", exact: true })
-      .click();
     await expect(compact).toHaveCount(0);
     await room.getByRole("button", { name: "Participants, 1", exact: true }).click();
     await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();

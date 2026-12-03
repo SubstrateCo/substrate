@@ -1,5 +1,5 @@
 import { allowedMediaPermission } from "./media-policy.ts";
-import { bundledApplicationURL, navigationTarget } from "./navigation.ts";
+import { allowsMeetingPopout, bundledApplicationURL, navigationTarget } from "./navigation.ts";
 import { attachTitleBar, titleBarOptions } from "./title-bar.ts";
 import { BrowserWindow, shell, type Session, type WebContents } from "electron";
 
@@ -79,10 +79,52 @@ export function createShellWindow(options: {
   window.webContents.on("will-redirect", (event, url) => {
     if (target(url) !== "internal") event.preventDefault();
   });
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  window.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (allowsMeetingPopout(url, frameName, window.webContents.getURL(), options.rendererURL))
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          title: "Meeting — Substrate",
+          autoHideMenuBar: true,
+          minWidth: 360,
+          minHeight: 400,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            webSecurity: true,
+            backgroundThrottling: false,
+            preload: "",
+          },
+        },
+      };
     if (target(url) === "internal") void window.loadURL(url).catch(console.error);
     else openExternal(url);
     return { action: "deny" };
+  });
+  window.webContents.on("did-create-window", (child) => {
+    // The child is a blank presentation surface, never another app or an auth context.
+    child.webContents.on("will-navigate", (event) => event.preventDefault());
+    child.webContents.on("will-redirect", (event) => event.preventDefault());
+    child.webContents.on("will-attach-webview", (event) => event.preventDefault());
+    child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    const close = () => {
+      if (!child.isDestroyed()) child.destroy();
+    };
+    const navigated = (
+      _event: Electron.Event,
+      _url: string,
+      isInPlace: boolean,
+      isMainFrame: boolean,
+    ) => {
+      if (!isInPlace && isMainFrame) close();
+    };
+    window.webContents.on("did-start-navigation", navigated);
+    window.once("closed", close);
+    child.once("closed", () => {
+      window.webContents.removeListener("did-start-navigation", navigated);
+      window.removeListener("closed", close);
+    });
   });
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());
   window.webContents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {

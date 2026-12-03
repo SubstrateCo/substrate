@@ -16,3 +16,16 @@ export function navigationTarget(value: string, appURL = applicationURL) {
   }
   return url.origin === appURL ? "internal" : "external";
 }
+
+export function allowsMeetingPopout(
+  url: string,
+  frameName: string,
+  openerURL: string,
+  rendererURL: string,
+) {
+  return (
+    url === "about:blank" &&
+    frameName === "substrate-meeting" &&
+    navigationTarget(openerURL, rendererURL) === "internal"
+  );
+}

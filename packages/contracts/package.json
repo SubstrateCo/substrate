@@ -38,6 +38,7 @@
     "./desktop/ipc": "./src/desktop/ipc.ts",
     "./desktop/media": "./src/desktop/media.ts",
     "./desktop/media-ipc": "./src/desktop/media-ipc.ts",
+    "./desktop/meeting-alert-ipc": "./src/desktop/meeting-alert-ipc.ts",
     "./desktop/dictation-ipc": "./src/desktop/dictation-ipc.ts",
     "./desktop/attention-ipc": "./src/desktop/attention-ipc.ts",
     "./desktop/window-ipc": "./src/desktop/window-ipc.ts",

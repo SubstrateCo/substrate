@@ -101,11 +101,6 @@ for (const theme of meetingThemes) {
     await expectMeetingControlsInView(room);
     await captureMeetingScreen(host.page, theme, "focused-participant-short-synthetic-media");
     await room.getByRole("button", { name: "Show everyone", exact: true }).click();
-    await room.getByRole("button", { name: "Leave", exact: true }).click();
-    const leave = host.page.getByRole("dialog", { name: "Leave meeting?", exact: true });
-    await expect(leave.getByRole("button", { name: "Leave meeting", exact: true })).toBeVisible();
-    await captureMeetingScreen(host.page, theme, "leave-confirm-synthetic-media");
-    await leave.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(room.getByRole("button", { name: "Participants, 3", exact: true })).toBeVisible();
     await room.getByRole("button", { name: "Participants, 3", exact: true }).click();
     await expectMeetingControlsInView(room);
@@ -122,7 +117,7 @@ for (const theme of meetingThemes) {
     await remove.getByRole("button", { name: "Cancel", exact: true }).click();
     await room.getByRole("button", { name: "Share screen", exact: true }).click();
     await expect(room.getByText(/^You (is|are) sharing$/)).toBeVisible();
-    await room.getByRole("button", { name: "Minimize meeting", exact: true }).click();
+    await room.getByRole("button", { name: "Back to workspace", exact: true }).click();
     const compact = host.page.getByRole("region", { name: "Ongoing meeting", exact: true });
     await expect(compact.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
     await expect(
@@ -136,7 +131,7 @@ for (const theme of meetingThemes) {
     await captureMeetingScreen(host.page, theme, "compact-camera-off-sharing-synthetic-media");
     await compact.getByRole("button", { name: "Stop sharing", exact: true }).click();
     await expect(compact.getByRole("button", { name: "Stop sharing", exact: true })).toHaveCount(0);
-    await compact.getByRole("button", { name: "Return", exact: true }).click();
+    await compact.getByRole("button", { name: "Open call", exact: true }).click();
     await expect(room.getByText(/^You (is|are) sharing$/)).toHaveCount(0);
     const snapshotResponse = await actors.sender.request.get("/api/v1/meetings/snapshot", {
       params: { organizationId: actors.sender.organizationId, conversationId: channel.id },

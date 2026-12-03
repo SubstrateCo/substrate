@@ -1,14 +1,16 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
-function subscribe(changed: () => void) {
-  document.addEventListener("visibilitychange", changed);
-  return () => document.removeEventListener("visibilitychange", changed);
-}
-
-export function useMeetingVisibility() {
+export function useMeetingVisibility(owner: Window = window) {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      owner.document.addEventListener("visibilitychange", changed);
+      return () => owner.document.removeEventListener("visibilitychange", changed);
+    },
+    [owner],
+  );
   return useSyncExternalStore(
     subscribe,
-    () => document.visibilityState === "visible",
+    () => owner.document.visibilityState === "visible",
     () => true,
   );
 }

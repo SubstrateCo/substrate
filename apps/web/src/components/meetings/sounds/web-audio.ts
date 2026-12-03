@@ -6,7 +6,7 @@ function supportsOutputRouting(context: AudioContext): context is AudioContext &
   return "setSinkId" in context && typeof context.setSinkId === "function";
 }
 
-// One quiet, shared palette. Each tuple is [frequency, offset, duration].
+// Each tuple is [frequency, offset, duration]. Incoming calls use a stronger envelope.
 const patterns: Record<SoundPattern, readonly (readonly [number, number, number])[]> = {
   incoming: [
     [523.25, 0, 0.16],
@@ -35,6 +35,7 @@ const patterns: Record<SoundPattern, readonly (readonly [number, number, number]
 export function createWebAudioOutput(): SoundOutput {
   let context: AudioContext | undefined;
   let status: MeetingAudioStatus = "inactive";
+  let ringVolume = 80;
   const listeners = new Set<() => void>();
   const voices = new Map<OscillatorNode, GainNode>();
   const routing = createOutputRouting(() => {
@@ -62,6 +63,9 @@ export function createWebAudioOutput(): SoundOutput {
   }
 
   return {
+    setRingVolume(volume) {
+      ringVolume = Math.max(0, Math.min(100, volume));
+    },
     setOutputDevice: routing.setOutputDevice,
     getOutputStatus: routing.getOutputStatus,
     getStatus: () => status,
@@ -118,8 +122,14 @@ export function createWebAudioOutput(): SoundOutput {
         oscillator.type = "sine";
         oscillator.frequency.value = frequency;
         gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(0.045, start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+        const peak = pattern === "incoming" ? 0.28 * (ringVolume / 100) : 0.045;
+        gain.gain.linearRampToValueAtTime(peak, start + 0.015);
+        if (pattern === "incoming") {
+          gain.gain.setValueAtTime(peak, start + duration * 0.65);
+          gain.gain.linearRampToValueAtTime(0, start + duration);
+        } else {
+          gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+        }
         oscillator.connect(gain);
         gain.connect(context.destination);
         voices.set(oscillator, gain);

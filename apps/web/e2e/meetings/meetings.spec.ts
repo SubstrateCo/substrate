@@ -320,7 +320,7 @@ for (const theme of meetingThemes) {
       await expectStagedVideo(guest.page, true);
       await captureMeetingScreen(guest.page, theme, "portrait-screen-stage-synthetic-media");
       await room.getByRole("button", { name: "Stop sharing", exact: true }).click();
-      await room.getByRole("button", { name: "Minimize meeting", exact: true }).click();
+      await room.getByRole("button", { name: "Back to workspace", exact: true }).click();
       const bar = page.getByRole("region", { name: "Ongoing meeting", exact: true });
       await expect(bar.getByText("2 in meeting", { exact: true })).toBeVisible();
       await expect(
@@ -339,7 +339,7 @@ for (const theme of meetingThemes) {
       ).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Open thread", exact: true })).toHaveCount(0);
       await captureMeetingScreen(page, theme, "compact-bar-synthetic-media");
-      await bar.getByRole("button", { name: "Return", exact: true }).click();
+      await bar.getByRole("button", { name: "Open call", exact: true }).click();
       if (!(await participants.isVisible()))
         await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
       await participants

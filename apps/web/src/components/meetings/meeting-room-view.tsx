@@ -12,7 +12,16 @@ import type {
 } from "@/components/meetings/meeting-view-types";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { MessageSquareText, Minimize2, Users, WifiOff, Video, X, CircleAlert } from "lucide-react";
+import {
+  MessageSquareText,
+  ArrowLeft,
+  ArrowUpRight,
+  Users,
+  WifiOff,
+  Video,
+  X,
+  CircleAlert,
+} from "lucide-react";
 
 export function MeetingRoomView({
   title,
@@ -24,6 +33,7 @@ export function MeetingRoomView({
   chat,
   people,
   onMinimize,
+  onPopOut,
   onRetry,
   notice,
   onVisibleParticipantsChange,
@@ -38,6 +48,7 @@ export function MeetingRoomView({
   chat: ReactNode;
   people: ReactNode;
   onMinimize: () => void;
+  onPopOut: () => void;
   onRetry: () => void;
   notice?: ReactNode;
   onVisibleParticipantsChange?: (
@@ -78,9 +89,12 @@ export function MeetingRoomView({
             >
               <Users />
             </IconAction>
-            <IconAction label="Minimize meeting" onClick={onMinimize}>
-              <Minimize2 />
+            <IconAction label="Pop out call" onClick={onPopOut}>
+              <ArrowUpRight />
             </IconAction>
+            <Button variant="outline" size="sm" onClick={onMinimize}>
+              <ArrowLeft /> Back to workspace
+            </Button>
           </>
         }
       />

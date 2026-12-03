@@ -24,6 +24,7 @@ function setup() {
       play: (pattern) => {
         if (status === "ready") sounds.push(pattern);
       },
+      setRingVolume: () => {},
       stop: () => {
         stops++;
       },
@@ -150,4 +151,25 @@ test("dispose clears all scheduled work and prevents further audio", () => {
   expect(pending()).toBe(0);
   expect(sounds).toEqual(["incoming"]);
   expect(controller.getStatus()).toBe("disposed");
+});
+
+test("testing a ring plays one sample without creating a repeating incoming call", async () => {
+  const { controller, sounds, finishActivation, advance, pending } = setup();
+  const sample = controller.testRing();
+  finishActivation();
+  await sample;
+  advance(10_000);
+  expect(sounds).toEqual(["incoming"]);
+  expect(pending()).toBe(0);
+});
+
+test("a test sample cannot interrupt a real ring that arrives during audio activation", async () => {
+  const { controller, sounds, finishActivation, pending } = setup();
+  const sample = controller.testRing();
+  controller.setRing(incoming);
+  finishActivation();
+  await sample;
+  expect(sounds).toEqual(["incoming"]);
+  expect(pending()).toBe(2);
+  controller.dispose();
 });

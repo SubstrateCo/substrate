@@ -1,10 +1,12 @@
+import { useRouter } from "@tanstack/react-router";
+
 import { useEffect, useState, type ReactNode } from "react";
 
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
 import { sameMeetingScope } from "@/components/meetings/meeting-scope";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
-import { useMediaDevicePreferences } from "@/lib/device-preferences/media";
+import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
 import type { Conversation } from "@/lib/messaging/conversations";
 
 type Selection = {
@@ -24,10 +26,21 @@ export function MeetingWorkspaceProvider({
   const [selection, setSelection] = useState<Selection | null>(null);
   const [expanded, setExpanded] = useState(true);
   const [sounds] = useState(createMeetingSoundController);
-  const preferences = useMediaDevicePreferences(userId);
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
+        if (fromLocation && fromLocation.pathname !== toLocation.pathname) setExpanded(false);
+      }),
+    [router],
+  );
+  const preferences = useMeetingRingPreferences(userId);
   useEffect(() => {
     void sounds.setOutputDevice(preferences.speakerId);
   }, [preferences.speakerId, sounds]);
+  useEffect(() => {
+    sounds.setRingVolume(preferences.volume);
+  }, [preferences.volume, sounds]);
   useDisposeOnUnmount(sounds, (controller) => controller.dispose());
   return (
     <MeetingWorkspaceContext

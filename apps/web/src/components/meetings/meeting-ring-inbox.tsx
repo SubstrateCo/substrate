@@ -9,6 +9,7 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { MeetingIncomingNotice } from "@/components/meetings/meeting-incoming-notice";
 import { MeetingRingSoundNotice } from "@/components/meetings/meeting-ring-sound-notice";
+import { useIncomingCallAlert } from "@/components/meetings/use-incoming-call-alert";
 import { useRingSound } from "@/components/meetings/use-ring-sound";
 import { meetingRingInboxOptions } from "@/queries/meetings/rings";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -74,6 +75,7 @@ export function MeetingRingInbox({ organizationId }: { organizationId: string })
   const inbox = useQuery(meetingRingInboxOptions(organizationId));
   const ring = inbox.error ? undefined : inbox.data?.rings.find((item) => item.state === "pending");
   useRingSound(workspace?.sounds, ring, "incoming");
+  useIncomingCallAlert(organizationId, ring?.id);
   if (!ring) return null;
   return (
     <PendingMeetingRing

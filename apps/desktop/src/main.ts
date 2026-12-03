@@ -21,6 +21,7 @@ import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createAttentionSession } from "./notifications/attention-session.ts";
+import { registerMeetingAlert } from "./notifications/meeting-alert.ts";
 import { createNativeAttentionBadge } from "./notifications/native-attention-badge.ts";
 import {
   setupScreenNotifications,
@@ -399,6 +400,14 @@ function main() {
           pickWorkspace,
         });
         const composed = services;
+        const clearMeetingAlert = registerMeetingAlert({
+          rendererURL,
+          backend,
+          getWindow: () => mainWindow,
+          fetchAPI,
+          organization: async () => (await composed.authority.verify()).organizationId,
+        });
+        composed.authority.onChange(clearMeetingAlert);
         ({ agentWork, realtime } = composed);
         const dispatchRealtime = handleBridge(realtimeChannel, realtimeIPC.methods, {
           connect: (input) => composed.realtime.connect(input),

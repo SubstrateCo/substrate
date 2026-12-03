@@ -10,6 +10,7 @@ export interface SoundOutput {
   getStatus: () => MeetingAudioStatus;
   subscribe: (listener: () => void) => () => void;
   play: (pattern: SoundPattern) => void;
+  setRingVolume: (volume: number) => void;
   stop: () => void;
   dispose: () => void;
 }
@@ -38,6 +39,9 @@ export function createSoundLifecycle(output: SoundOutput, timer: SoundClock = cl
   function isDisposed() {
     return disposed;
   }
+  function canTestRing() {
+    return !disposed && !ring;
+  }
 
   function stopAll() {
     if (ring) finishedRings.add(ring.id);
@@ -63,6 +67,13 @@ export function createSoundLifecycle(output: SoundOutput, timer: SoundClock = cl
 
   return {
     setOutputDevice: output.setOutputDevice,
+    setRingVolume: output.setRingVolume,
+    async testRing() {
+      if (!canTestRing()) return;
+      const status = await output.activate();
+      if (canTestRing() && status === "ready") output.play("incoming");
+      return status;
+    },
     getOutputStatus: output.getOutputStatus,
     getStatus: output.getStatus,
     subscribe: output.subscribe,

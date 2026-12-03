@@ -17,7 +17,6 @@ export type MeetingControlsProps = {
   cameraEnabled: boolean;
   sharing: boolean;
   disabled?: boolean;
-  participantCount?: number;
   onMicrophone: () => void;
   onCamera: () => void;
   onShare: () => void;
