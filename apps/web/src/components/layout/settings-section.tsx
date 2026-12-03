@@ -28,7 +28,7 @@ export function SettingsSection({
     <section
       aria-label={label}
       aria-labelledby={label ? undefined : `${id}-title`}
-      className="grid min-w-0 gap-4 sm:gap-6"
+      className="grid min-w-0 gap-4"
     >
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1 basis-72 space-y-1 wrap-anywhere">
@@ -127,7 +127,7 @@ export function SettingsDetail({
   return (
     <section
       aria-labelledby={id}
-      className="grid min-w-0 gap-4 py-6 first:pt-0 last:pb-0 @3xl/content:grid-cols-3 @3xl/content:gap-6"
+      className="grid min-w-0 gap-4 py-5 first:pt-0 last:pb-0 @2xl/content:grid-cols-3 @2xl/content:gap-6"
     >
       <div className="max-w-sm min-w-0 space-y-2">
         <Heading level={3} id={id}>
@@ -135,7 +135,7 @@ export function SettingsDetail({
         </Heading>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
-      <div className="min-w-0 @3xl/content:col-span-2">{children}</div>
+      <div className="min-w-0 @2xl/content:col-span-2">{children}</div>
     </section>
   );
 }
@@ -152,7 +152,7 @@ export function SettingsRow({
   control: ReactNode;
 }) {
   return (
-    <Item className="max-sm:-mx-3 max-sm:w-auto">
+    <Item className="min-w-0">
       <ItemContent className="min-w-0 basis-56 wrap-anywhere">
         {htmlFor ? (
           <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>

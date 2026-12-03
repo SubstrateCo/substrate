@@ -4,7 +4,7 @@ import type {
 } from "@substrate/contracts/desktop/updates-ipc";
 
 import { PendingButton } from "@/components/feedback/pending-button";
-import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { useDesktopUpdates } from "@/hooks/use-desktop-updates";
 import { updatesBridge } from "@/lib/desktop/bridges";
@@ -25,19 +25,21 @@ function ConnectedUpdateSettings({ bridge }: { bridge: DesktopUpdatesAPI }) {
   return (
     <div id="updates" tabIndex={-1} className="scroll-mt-6">
       <SettingsSection title="Updates">
-        <SettingsRow
-          label={`Substrate ${status.appVersion}`}
-          description={<span role="status">{updateDescription(status)}</span>}
-          control={
-            <UpdateControl
-              status={status}
-              pending={command.pending}
-              onCheck={() => command.run("check")}
-              onInstall={() => command.run("install")}
-              onDownload={() => command.run("download")}
-            />
-          }
-        />
+        <SettingsCard>
+          <SettingsRow
+            label={`Substrate ${status.appVersion}`}
+            description={<span role="status">{updateDescription(status)}</span>}
+            control={
+              <UpdateControl
+                status={status}
+                pending={command.pending}
+                onCheck={() => command.run("check")}
+                onInstall={() => command.run("install")}
+                onDownload={() => command.run("download")}
+              />
+            }
+          />
+        </SettingsCard>
       </SettingsSection>
     </div>
   );

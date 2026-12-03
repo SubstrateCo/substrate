@@ -53,7 +53,7 @@ export function NotificationSettings({
       title="Notifications"
       description="Choose when Substrate alerts you and what alerts show."
     >
-      <div className="min-w-0 space-y-8 border-t pt-6">
+      <div className="min-w-0 space-y-6">
         {state.status === "loading" && <LoadingState label="Loading notification settings" />}
         {state.status === "stale" && (
           <StaleNotice title="Couldn’t load notification settings" onRetry={retry} />

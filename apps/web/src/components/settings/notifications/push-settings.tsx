@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { SettingsSection, SettingsToggle } from "@/components/layout/settings-section";
+import {
+  SettingsCard,
+  SettingsSection,
+  SettingsToggle,
+} from "@/components/layout/settings-section";
 import type { PushState } from "@/lib/push/support";
 import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
 import { toast } from "sonner";
@@ -22,7 +26,7 @@ export function PushSettings({ userId }: { userId: string }) {
   if (!publicKey || !state || state === "unavailable") return null;
   return (
     <SettingsSection title="This device">
-      <div className="min-w-0 divide-y">
+      <SettingsCard>
         <SettingsToggle
           label="Push notifications"
           id="notification-push"
@@ -36,7 +40,7 @@ export function PushSettings({ userId }: { userId: string }) {
             )
           }
         />
-      </div>
+      </SettingsCard>
     </SettingsSection>
   );
 }

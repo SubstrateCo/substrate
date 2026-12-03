@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { hotkeySteps, useShortcutLabel } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";
@@ -38,11 +38,13 @@ export function KeyboardShortcutsSettings() {
         )
       }
     >
-      <div className="min-w-0 divide-y">
-        {items.map((item) => (
-          <ShortcutRow key={item.appHotkey.id} item={item} />
-        ))}
-      </div>
+      <SettingsCard>
+        <div className="min-w-0 divide-y">
+          {items.map((item) => (
+            <ShortcutRow key={item.appHotkey.id} item={item} />
+          ))}
+        </div>
+      </SettingsCard>
     </SettingsSection>
   );
 }

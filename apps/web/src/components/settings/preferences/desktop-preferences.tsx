@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { DictationPreference } from "@/components/dictation/dictation-preference";
 import { ErrorState } from "@/components/feedback/error-state";
 import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { desktopSettingsBridge } from "@/lib/desktop/bridges";
@@ -53,27 +53,29 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
           onRetry={() => void settings.refetch()}
         />
       ) : (
-        <div className="min-w-0 divide-y">
-          <SettingsRow
-            label="Open at login"
-            htmlFor="desktop-launch-at-login"
-            description="Start hidden in the tray when you sign in to this computer, so agents keep running."
-            control={
-              settings.data ? (
-                <Switch
-                  id="desktop-launch-at-login"
-                  checked={settings.data.launchAtLogin}
-                  disabled={update.isPending}
-                  onCheckedChange={(enabled) => update.mutate(enabled, { onError: settingError })}
-                />
-              ) : (
-                loading
-              )
-            }
-          />
-          <MeetingReminderRows bridge={bridge} reminders={settings.data?.meetingReminders} />
-          <DictationPreference />
-        </div>
+        <SettingsCard>
+          <div className="min-w-0 divide-y">
+            <SettingsRow
+              label="Open at login"
+              htmlFor="desktop-launch-at-login"
+              description="Start hidden in the tray when you sign in to this computer, so agents keep running."
+              control={
+                settings.data ? (
+                  <Switch
+                    id="desktop-launch-at-login"
+                    checked={settings.data.launchAtLogin}
+                    disabled={update.isPending}
+                    onCheckedChange={(enabled) => update.mutate(enabled, { onError: settingError })}
+                  />
+                ) : (
+                  loading
+                )
+              }
+            />
+            <MeetingReminderRows bridge={bridge} reminders={settings.data?.meetingReminders} />
+            <DictationPreference />
+          </div>
+        </SettingsCard>
       )}
     </SettingsSection>
   );

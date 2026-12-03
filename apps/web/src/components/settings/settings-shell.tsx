@@ -61,7 +61,9 @@ export function SettingsShell({
   return (
     <PageLayout id="settings" aria-label="Settings">
       <SettingsNav groups={groups} />
-      <PageContent variant="page">{children}</PageContent>
+      <PageContent variant="page" width="reading">
+        {children}
+      </PageContent>
     </PageLayout>
   );
 }
