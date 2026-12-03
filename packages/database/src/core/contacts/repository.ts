@@ -1,4 +1,7 @@
+import { recordHint } from "@substrate/contracts/realtime";
+
 import { AccessDeniedError } from "../../errors";
+import { requireUnarchived } from "../entities/archive";
 import { entities } from "../entities/schema";
 import {
   RepositoryContext,
@@ -15,13 +18,22 @@ import { and, asc, eq, gt, or, sql } from "drizzle-orm";
 
 export function contactRepository(context: RepositoryContext, checked?: AuthorizedAccess<"edit">) {
   const { db, scope } = context;
-  async function write(entityId: string, input: Partial<ContactInput>, changedOnly = false) {
+  async function write(
+    entityId: string,
+    input: Partial<ContactInput>,
+    changedOnly = false,
+    previous?: Awaited<ReturnType<typeof readContactProfile>>,
+  ) {
     const { displayName, ...value } = parseInput(contactProfileInput.partial(), input);
-    return db.transaction(async (tx) => {
-      const ctx = new RepositoryContext(tx, scope);
+    const run = async (ctx: RepositoryContext) => {
+      const tx = ctx.db;
       if (checked?.entity.entityId !== entityId)
         await ctx.requireAccess(entityId, "edit", { type: "contact" });
-      await readContactProfile(ctx, entityId);
+      const before =
+        checked?.entity.entityId === entityId && previous
+          ? previous
+          : await readContactProfile(ctx, entityId);
+      requireUnarchived(before);
       // SAFETY: parsing strips unknown keys; every own key is a column of contacts.
       const fields = (Object.keys(value) as (keyof typeof value)[]).filter(
         (key) => value[key] !== undefined,
@@ -40,14 +52,14 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
                   : undefined,
               ),
             )
-            .returning({ entityId: contacts.entityId })
+            .returning()
         : [];
       const header =
         displayName === undefined
           ? []
           : await tx
               .update(entities)
-              .set({ title: displayName })
+              .set({ title: displayName, updatedAt: new Date() })
               .where(
                 and(
                   eq(entities.organizationId, scope.organizationId),
@@ -55,11 +67,26 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
                   changedOnly ? sql`${entities.title} IS DISTINCT FROM ${displayName}` : undefined,
                 ),
               )
-              .returning({ entityId: entities.entityId });
+              .returning({
+                displayName: entities.title,
+                archivedAt: entities.archivedAt,
+                entityId: entities.entityId,
+                entityType: entities.entityType,
+                accessEntityId: entities.accessEntityId,
+              });
       if (changedOnly && !profile.length && !header.length) return undefined;
-      await ctx.touch(entityId);
-      return readContactProfile(ctx, entityId);
-    });
+      if (!header.length) await ctx.touch(entityId);
+      else ctx.effects.hint(recordHint(scope.organizationId, header[0]!, ["detail"]));
+      return {
+        ...before,
+        ...profile[0],
+        displayName: header[0]?.displayName ?? before.displayName,
+        archivedAt: header[0]?.archivedAt ?? before.archivedAt,
+      };
+    };
+    // The application already owns the transaction, access check, and profile read.
+    if (checked?.entity.entityId === entityId && previous) return run(context);
+    return db.transaction((tx) => run(new RepositoryContext(tx, scope)));
   }
   return {
     ...contactDetailsRepository(context, checked),
@@ -109,8 +136,12 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return contact;
     },
 
-    async updateChanged(entityId: string, input: Partial<ContactInput>) {
-      return (await write(entityId, input, true)) ?? null;
+    async updateChanged(
+      entityId: string,
+      input: Partial<ContactInput>,
+      previous?: Awaited<ReturnType<typeof readContactProfile>>,
+    ) {
+      return (await write(entityId, input, true, previous)) ?? null;
     },
   };
 }

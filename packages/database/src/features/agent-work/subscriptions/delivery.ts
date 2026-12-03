@@ -16,19 +16,6 @@ import { and, eq, inArray } from "drizzle-orm";
 
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 
-async function readableRows<T extends { entityId: string }>(
-  db: DatabaseExecutor,
-  subscription: SubscriptionRow,
-  rows: T[],
-) {
-  const pair = (row: T) => ({
-    actorEntityId: subscription.agentActorEntityId,
-    entityId: row.entityId,
-  });
-  const readable = await readablePairs(db, subscription.organizationId, rows.map(pair));
-  return rows.filter((row) => readable.has(pairKey(pair(row))));
-}
-
 export function scopeLine(
   subscription: Pick<SubscriptionRow, "scope" | "scopeEntityId" | "entityTypes">,
 ) {
@@ -44,7 +31,7 @@ export function scopeLine(
   }
 }
 
-async function activityLines(
+async function activityRows(
   db: DatabaseExecutor,
   subscription: SubscriptionRow,
   activityIds: string[],
@@ -75,18 +62,10 @@ async function activityLines(
         inArray(entityActivity.id, activityIds),
       ),
     );
-  return (await readableRows(db, subscription, rows))
-    .sort((left, right) => activityIds.indexOf(left.id) - activityIds.indexOf(right.id))
-    .map((row) => {
-      const fields = row.changedFields.length
-        ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
-        : "";
-      const label = activityLabel(row.entityType, row.action, row.changedFields);
-      return `- ${row.entityType} ${row.entityId}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
-    });
+  return rows;
 }
 
-async function messageLines(
+async function messageRows(
   db: DatabaseExecutor,
   subscription: SubscriptionRow,
   messageIds: string[],
@@ -117,17 +96,11 @@ async function messageLines(
         inArray(messagingMessages.conversationId, visibleConversationIds(db, owner)),
       ),
     );
-  return (await readableRows(db, subscription, rows))
-    .sort((left, right) => messageIds.indexOf(left.id) - messageIds.indexOf(right.id))
-    .map((row) => `- comment ${row.id} in the discussion of ${row.entityType} ${row.entityId}`);
+  return rows;
 }
 
-async function eventBody(db: DatabaseExecutor, subscription: SubscriptionRow, ref: EventRef) {
+function eventBody(subscription: SubscriptionRow, ref: EventRef, lines: string[]) {
   const level = subscription.status === "active" ? subscription.level : "observe";
-  const lines = [
-    ...(await activityLines(db, subscription, ref.activityIds)),
-    ...(await messageLines(db, subscription, ref.messageIds)),
-  ];
   const events = lines.length
     ? [...lines, ...(ref.more ? [`…and ${ref.more} more; read the record's activity.`] : [])]
     : ["None of these events is visible to your owner any more. End the turn without a reply."];
@@ -159,16 +132,65 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
         refs.map(({ ref }) => ref.subscriptionId),
       ),
     );
+  const groups = new Map<
+    string,
+    { item: ItemRow; ref: EventRef; subscription: SubscriptionRow }[]
+  >();
   for (const { item, ref } of refs) {
     const subscription = rows.find(
       (row) => row.id === ref.subscriptionId && row.userAgentId === item.userAgentId,
     );
-    bodies.set(
-      item.id,
-      subscription
-        ? await eventBody(db, subscription, ref)
-        : "This subscription no longer exists. End the turn without a reply.",
+    if (!subscription) {
+      bodies.set(item.id, "This subscription no longer exists. End the turn without a reply.");
+      continue;
+    }
+    const key = `${subscription.organizationId}:${subscription.ownerUserId}`;
+    const group = groups.get(key) ?? [];
+    group.push({ item, ref, subscription });
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    const subscription = group[0]!.subscription;
+    const activities = await activityRows(db, subscription, [
+      ...new Set(group.flatMap(({ ref }) => ref.activityIds)),
+    ]);
+    const messages = await messageRows(db, subscription, [
+      ...new Set(group.flatMap(({ ref }) => ref.messageIds)),
+    ]);
+    const pairs = group.flatMap(({ ref, subscription }) =>
+      [
+        ...activities.filter((row) => ref.activityIds.includes(row.id)),
+        ...messages.filter((row) => ref.messageIds.includes(row.id)),
+      ].map((row) => ({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId })),
     );
+    const readable = await readablePairs(db, subscription.organizationId, pairs);
+    for (const { item, ref, subscription } of group) {
+      const visible = (row: { entityId: string }) =>
+        readable.has(
+          pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
+        );
+      const lines = [
+        ...activities
+          .filter((row) => ref.activityIds.includes(row.id) && visible(row))
+          .sort(
+            (left, right) => ref.activityIds.indexOf(left.id) - ref.activityIds.indexOf(right.id),
+          )
+          .map((row) => {
+            const fields = row.changedFields.length
+              ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
+              : "";
+            const label = activityLabel(row.entityType, row.action, row.changedFields);
+            return `- ${row.entityType} ${row.entityId}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
+          }),
+        ...messages
+          .filter((row) => ref.messageIds.includes(row.id) && visible(row))
+          .sort((left, right) => ref.messageIds.indexOf(left.id) - ref.messageIds.indexOf(right.id))
+          .map(
+            (row) => `- comment ${row.id} in the discussion of ${row.entityType} ${row.entityId}`,
+          ),
+      ];
+      bodies.set(item.id, eventBody(subscription, ref, lines));
+    }
   }
   return bodies;
 }

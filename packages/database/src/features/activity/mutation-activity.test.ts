@@ -42,33 +42,34 @@ test("deal activity omits same-state transitions and request replays", async () 
     companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
-  await a.crm.transitionDeal(deal.entityId, {
-    expectedVersion: 1,
+  const same = await a.crm.transitionDeal(deal.entityId, {
+    expectedVersion: deal.version,
     requestId: crypto.randomUUID(),
     stageId: deal.stageId,
     outcome: "open",
     lostReason: null,
   });
+  expect(same.version).toBe(deal.version);
   expect((await activity(deal.entityId)).items.map((row) => row.action)).toEqual(["created"]);
   const move = {
-    expectedVersion: 2,
+    expectedVersion: same.version,
     requestId: crypto.randomUUID(),
     stageId: stages[1]!.id,
     outcome: "open" as const,
     lostReason: null,
   };
-  await a.crm.transitionDeal(deal.entityId, move);
+  const moved = await a.crm.transitionDeal(deal.entityId, move);
   await a.crm.transitionDeal(deal.entityId, move);
   await a.crm.assignOwner(deal.entityId, {
     expectedOwnerActorEntityId: f.alice,
     ownerActorEntityId: f.bob,
-    expectedVersion: 3,
+    expectedVersion: moved.version,
     accessDecision: "keep_restricted",
   });
   await a.crm.assignOwner(deal.entityId, {
     expectedOwnerActorEntityId: f.bob,
     ownerActorEntityId: f.bob,
-    expectedVersion: 4,
+    expectedVersion: moved.version + 1,
     accessDecision: "keep_restricted",
   });
   const rows = (await activity(deal.entityId)).items;

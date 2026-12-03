@@ -19,8 +19,10 @@ export async function dispatchRealtimeChanges(
     if (change.domain === "presence-preferences" && change.audience[0] === "user")
       await presence.preferencesChanged(change.audience[1]);
   await hub.publish(...changes.filter((change) => change.domain !== "presence-preferences"));
-  if (changes.some((change) => ["access", "organization", "session"].includes(change.domain)))
-    await presence.reauthorize();
+  const authorizationChanges = changes.filter((change) =>
+    ["access", "organization", "session"].includes(change.domain),
+  );
+  if (authorizationChanges.length) await presence.reauthorize(authorizationChanges);
 }
 
 export function createRealtimeService({

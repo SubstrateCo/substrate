@@ -9,7 +9,15 @@ export function createWorkspaceCache(
   ttlMs: number,
   now: () => number = Date.now,
 ) {
-  const entries = new Map<string, { until: number; resolved: Promise<ResolvedWorkspace> }>();
+  const entries = new Map<
+    string,
+    {
+      userId: string;
+      organizationId: string;
+      until: number;
+      resolved: Promise<ResolvedWorkspace>;
+    }
+  >();
   return {
     resolve(identity: SessionIdentity) {
       if (ttlMs <= 0 || identity.actorEntityId) return workspaceContext(db, identity);
@@ -19,15 +27,26 @@ export function createWorkspaceCache(
       if (kept && kept.until > at) return kept.resolved;
       if (entries.size >= sweepSize)
         for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
-      const entry = { until: at + ttlMs, resolved: workspaceContext(db, identity) };
+      const entry = {
+        userId: identity.userId,
+        organizationId: identity.organizationId,
+        until: at + ttlMs,
+        resolved: workspaceContext(db, identity),
+      };
       entries.set(key, entry);
       entry.resolved.catch(() => {
         if (entries.get(key) === entry) entries.delete(key);
       });
       return entry.resolved;
     },
-    forget() {
-      entries.clear();
+    forget(filter?: { userId?: string; organizationId?: string }) {
+      if (!filter) return entries.clear();
+      for (const [key, entry] of entries)
+        if (
+          (filter.userId === undefined || entry.userId === filter.userId) &&
+          (filter.organizationId === undefined || entry.organizationId === filter.organizationId)
+        )
+          entries.delete(key);
     },
   };
 }

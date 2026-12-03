@@ -1,6 +1,6 @@
 import type { AgentCatalog, AgentConfiguration } from "@substrate/contracts/agents";
 
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { agentAvatarMutationOptions } from "./mutations";
 import { queryKeys } from "@/queries/keys";
@@ -20,6 +20,53 @@ const agent = (id: string, avatar: string): AgentConfiguration => ({
 const catalog = (): AgentCatalog => ({
   agents: [agent("a1", "100000"), agent("a2", "111111")],
   runSettings: [],
+});
+
+test("avatar refresh keeps unrelated active queries quiet", async () => {
+  const client = new QueryClient();
+  const affected = [
+    queryKeys.agents("owner"),
+    queryKeys.conversations("org"),
+    queryKeys.organizationPeople("org"),
+    queryKeys.project("org", "project"),
+    queryKeys.recordLabels("org", ["agent"]),
+    queryKeys.messages("org", "conversation"),
+    queryKeys.conversationReactions("org"),
+    queryKeys.messageTargets("org"),
+    queryKeys.related("org", "task"),
+    [...queryKeys.search("org"), { kinds: ["person", "agent"], query: "" }],
+  ];
+  const quiet = [
+    queryKeys.session,
+    queryKeys.crmPipeline("org"),
+    queryKeys.calendar("org"),
+    queryKeys.notifications("org"),
+    queryKeys.presence("org"),
+    [...queryKeys.search("org"), { kind: "task", query: "" }],
+  ];
+  const reads = [...affected, ...quiet].map(() => 0);
+  const stops = [...affected, ...quiet].map((queryKey, i) => {
+    const read = async () => {
+      reads[i]++;
+      return [];
+    };
+    return new QueryObserver(client, {
+      queryKey,
+      initialData: [],
+      staleTime: Infinity,
+      queryFn: () => read(),
+    }).subscribe(() => {});
+  });
+  try {
+    await client.invalidateQueries();
+    expect(reads.reduce((sum, count) => sum + count, 0)).toBe(16);
+    reads.fill(0);
+    await agentAvatarMutationOptions(client, "owner").onSettled();
+    expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
+  }
 });
 
 test("an avatar choice shows on that agent at once and rolls back when the save fails", async () => {

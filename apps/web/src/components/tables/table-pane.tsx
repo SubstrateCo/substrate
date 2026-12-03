@@ -31,8 +31,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { queryKeys } from "@/queries/keys";
 import { tableRowsQueryOptions } from "@/queries/tables/options";
+import { invalidateTableViews } from "@/queries/targets";
 import { Columns3, Plus, UserPlus, Users } from "lucide-react";
 
 /** The server returns at most 100 rows per page. */
@@ -88,11 +88,17 @@ export function TablePane({
   const mutation = useMutation({
     mutationFn: (data: TablesWrite) => mutateTables({ data }),
     onSuccess: () => pages.reset(),
-    onSettled: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.tables(organizationId) }),
-        client.invalidateQueries({ queryKey: queryKeys.context(organizationId) }),
-      ]);
+    onSettled: async (_data, _error, input) => {
+      await invalidateTableViews(
+        client,
+        organizationId,
+        table.entityId,
+        input.action === "mutateRows"
+          ? input.mutations.flatMap((mutation) =>
+              mutation.action === "create" ? [] : [mutation.rowId],
+            )
+          : [],
+      );
     },
   });
   const write = (data: TablesWrite) => mutation.mutateAsync(data);

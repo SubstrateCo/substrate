@@ -41,17 +41,29 @@ export function referenceSearchInput(
   return { ...scope, kinds: [kind] };
 }
 
+export function referencePrefetchKind(event: {
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}): ReferenceTab | undefined {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "@") return "all";
+  if (event.key === "#") return "channel";
+}
+
 export function usePrefetchReferences(conversationId: string) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const client = useQueryClient();
-  const loaded = useRef(false);
-  return () => {
-    if (!apps.ready || loaded.current) return;
-    loaded.current = true;
+  const loaded = useRef(new Set<ReferenceTab>());
+  return (event: Parameters<typeof referencePrefetchKind>[0]) => {
+    const kind = referencePrefetchKind(event);
+    if (!kind || !apps.ready || loaded.current.has(kind)) return;
+    loaded.current.add(kind);
     const input = referenceSearchInput(
       { organizationId, conversationId, query: "" },
-      "all",
+      kind,
       apps.entityEnabled,
     );
     client.query(searchOptions(input)).catch(() => {});

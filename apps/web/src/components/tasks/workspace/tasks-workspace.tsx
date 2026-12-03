@@ -16,8 +16,18 @@ import { resourceState } from "@/lib/resource-state";
 import {
   archivedProjectsQueryOptions,
   projectsQueryOptions,
+  projectQueryOptions,
   taskLocationQueryOptions,
 } from "@/queries/tasks/options";
+
+// oxlint-disable-next-line react/only-export-components -- Keep the workspace query policy beside its consumer and unit test.
+export function taskNeedsLocation(
+  taskId: string | undefined,
+  projectId: string | undefined,
+  tasks: readonly { entityId: string }[] | undefined,
+) {
+  return !!taskId && (!projectId || !tasks?.some((task) => task.entityId === taskId));
+}
 
 export function TasksWorkspace({
   projectId,
@@ -35,9 +45,18 @@ export function TasksWorkspace({
   const archived = useQuery(archivedProjectsQueryOptions(organizationId));
   const restore = useProjectRestore(organizationId);
   const navigate = useNavigate({ from: "/tasks/" });
-  const taskLocation = useQuery(taskLocationQueryOptions(organizationId, taskId));
+  // Observe the pane's existing project without starting another project read.
+  const project = useQuery({
+    ...projectQueryOptions(organizationId, projectId),
+    enabled: false,
+  });
+  const needsLocation = taskNeedsLocation(taskId, projectId, project.data?.tasks);
+  const taskLocation = useQuery({
+    ...taskLocationQueryOptions(organizationId, taskId),
+    enabled: needsLocation,
+  });
   const relocatedProjectId =
-    taskId && !taskLocation.error && taskLocation.data?.projectEntityId !== projectId
+    needsLocation && !taskLocation.error && taskLocation.data?.projectEntityId !== projectId
       ? taskLocation.data?.projectEntityId
       : undefined;
   const [lastSelection, setLastSelection] = useState<{

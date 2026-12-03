@@ -9,7 +9,10 @@ import type {
   TurnOutputView,
 } from "@substrate/contracts/agent-work";
 
+import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
+import { deviceOnline } from "../../../core/devices/repository";
+import { desktopDevices } from "../../../core/devices/schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -23,7 +26,6 @@ import { agentRequests } from "../requests/requests.schema";
 import type { SessionRow } from "../sessions";
 import { agentSessions } from "../sessions.schema";
 import { visibleAmong } from "../status";
-import { statusViews } from "../status";
 import { turnRequestAnchors, turnSourceMessages } from "../turn-sources";
 import { agentTurns } from "../turns.schema";
 import { agentWorkItems } from "../work-items.schema";
@@ -193,18 +195,21 @@ async function turnViews(
   turns: TurnRow[],
   sessions: Map<string, SessionRow>,
   visible: (session: SessionRow) => boolean,
+  knownItems?: Pick<ItemRow, "id" | "turnId" | "sourceRef">[],
 ): Promise<AgentWorkTurnView[]> {
   if (!turns.length) return [];
   const ids = turns.map((turn) => turn.id);
-  const items = await ctx.db
-    .select({
-      id: agentWorkItems.id,
-      turnId: agentWorkItems.turnId,
-      sourceRef: agentWorkItems.sourceRef,
-    })
-    .from(agentWorkItems)
-    .where(inArray(agentWorkItems.turnId, ids))
-    .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id));
+  const items =
+    knownItems ??
+    (await ctx.db
+      .select({
+        id: agentWorkItems.id,
+        turnId: agentWorkItems.turnId,
+        sourceRef: agentWorkItems.sourceRef,
+      })
+      .from(agentWorkItems)
+      .where(inArray(agentWorkItems.turnId, ids))
+      .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id)));
   const [outputs, sources, anchors] = await Promise.all([
     turnOutputs(ctx, identity, ids),
     turnSourceMessages(ctx.db, ids),
@@ -350,7 +355,7 @@ export async function agentActivity(
   const last = page.at(-1);
   const nextCursor =
     rows.length > activityPageSize && last ? `${last.createdAt.getTime()}:${last.id}` : null;
-  const [current, queued, statuses, deviceTurns] = before
+  const [current, queued, home, deviceTurns] = before
     ? [[], [], [], []]
     : await Promise.all([
         db
@@ -371,7 +376,24 @@ export async function agentActivity(
             ),
           )
           .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id)),
-        statusViews(db, identity),
+        db
+          .select({ id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline })
+          .from(userAgents)
+          .innerJoin(
+            actors,
+            and(
+              eq(actors.userAgentId, userAgents.id),
+              eq(actors.organizationId, identity.organizationId),
+            ),
+          )
+          .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
+          .where(
+            and(
+              eq(userAgents.id, agent.id),
+              eq(userAgents.userId, identity.userId),
+              isNull(userAgents.deletedAt),
+            ),
+          ),
         db
           .select()
           .from(agentTurns)
@@ -417,11 +439,12 @@ export async function agentActivity(
     items.push(item);
     groups.set(item.sessionId, items);
   }
-  const device = statuses.find((status) => status.userAgentId === userAgentId)?.device ?? null;
+  const device = home[0] ?? null;
   const occupied = deviceTurns.filter((turn) => turn.leaseDeviceId === device?.id).length;
+  const views = await turnViews(ctx, identity, turns, sessions, visible, turnItems);
   return {
     sessions: [...sessions.values()].map((session) => sessionView(session, visible(session))),
-    currentTurns: await turnViews(ctx, identity, current, sessions, visible),
+    currentTurns: views.slice(0, current.length),
     subjects,
     queue: [...groups].map(([sessionId, items]) => {
       const session = sessions.get(sessionId)!;
@@ -450,7 +473,7 @@ export async function agentActivity(
         }),
       };
     }),
-    turns: await turnViews(ctx, identity, page, sessions, visible),
+    turns: views.slice(current.length),
     nextCursor,
   };
 }

@@ -37,6 +37,21 @@ type Choice = HarnessModel & { harness: HarnessKind; saved?: boolean };
 
 const defaultModelLabel = "Default model";
 
+// oxlint-disable-next-line react/only-export-components -- Keep the picker query policy beside its consumer and unit test.
+export function shouldLoadModelCatalog({
+  selected,
+  open,
+  installed,
+  inView,
+}: {
+  selected: boolean;
+  open: boolean;
+  installed: boolean;
+  inView: boolean;
+}) {
+  return selected || (open && (installed || inView));
+}
+
 function withSavedModel(choices: Choice[], harness: HarnessKind, model: string | undefined) {
   const saved = choices.find((choice) => choice.harness === harness && choice.id === model);
   if (saved || !model) return { choices, saved };
@@ -134,10 +149,15 @@ function useModelCatalogs({
   const visible = (value: HarnessKind) => options.some((option) => option.value === value);
   const includesHarness = (value: HarnessKind) =>
     visible(value) && (searching || value === browseHarness);
-  // Load the catalogs before the picker opens, so tabs and search show cached models at once.
-  // Until status lists the installed harnesses, load only the one in view.
+  // The closed picker needs only the saved model's label.
   const prefetch = (value: HarnessKind) =>
-    visible(value) && (!!status.data || value === harness || (open && includesHarness(value)));
+    visible(value) &&
+    shouldLoadModelCatalog({
+      selected: value === harness,
+      open,
+      installed: !!status.data,
+      inView: includesHarness(value),
+    });
   const catalogs = useQueries({
     queries: harnessOptions.map((option) => ({
       ...harnessModelsQueryOptions(userId, organizationId, option.value, agentId),

@@ -108,6 +108,7 @@ export function ConversationAgentWork({
   const { userId, organizationId } = useWorkspaceScope();
   const { offscreen, onVisibilityChange } = useVisibleTurnStatuses();
   const attentionVisibility = useVisibleTurnStatuses();
+  const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
   const members = conversation.members.flatMap((member) =>
     member.type === "agent" && member.agentId
@@ -116,7 +117,12 @@ export function ConversationAgentWork({
   );
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
-  const { data: statuses } = useQuery(agentStatusOptions(userId, organizationId));
+  // Deleted agents retain conversation turns and requests, but have no live status.
+  const statusQuery = useQuery({
+    ...agentStatusOptions(userId, organizationId),
+    enabled: !!catalog?.agents.length,
+  });
+  const statuses = catalog?.agents.length ? statusQuery.data : undefined;
   const statusByAgent = statusIndex(statuses);
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
@@ -131,7 +137,6 @@ export function ConversationAgentWork({
   });
   const name = (agentId: string) =>
     agents.find((agent) => agent.agentId === agentId)?.name ?? "Agent";
-  const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const avatarOf = (agentId: string) =>
     catalog?.agents.find((agent) => agent.id === agentId)?.avatar ?? null;
   function forMessages(

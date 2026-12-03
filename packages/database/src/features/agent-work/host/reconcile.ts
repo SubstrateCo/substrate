@@ -6,9 +6,9 @@ import type {
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { agentTurns } from "../turns.schema";
-import { claimTurns } from "./claim";
+import { claimTurnIds } from "./claim";
 import { liveStatuses } from "./held-turn";
-import { steerTurn } from "./steer";
+import { steeringDeviceTurns, steerTurnWithChanges } from "./steer";
 import { hostTurns } from "./views";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -37,17 +37,28 @@ export async function reconcileHost(
   input: Omit<HostReconcileInput, "organizationId" | "installationId">,
   now = new Date(),
 ): Promise<HostReconcileResult> {
-  await claimTurns(db, identity, { busySessionIds: input.busySessionIds }, now);
+  await claimTurnIds(db, identity, { busySessionIds: input.busySessionIds }, now);
   const live = await syncTurns(db, identity);
   const reported = new Map(input.turns.map((turn) => [turn.turnId, turn]));
   const inputs: HostReconcileResult["inputs"] = [];
+  let deviceTurns: { sessionId: string }[] | undefined;
+  let changed = false;
   for (const { turn } of live) {
     const facts = reported.get(turn.id);
     if (!facts || facts.attempt !== turn.attempt || turn.status === "stopping") continue;
-    const result = await steerTurn(db, identity, turn.id, facts, now);
+    deviceTurns ??= await steeringDeviceTurns(db, identity.deviceId);
+    const { changed: turnChanged, ...result } = await steerTurnWithChanges(
+      db,
+      identity,
+      turn.id,
+      facts,
+      now,
+      deviceTurns,
+    );
+    changed ||= turnChanged;
     if (result.items.length || result.waiting)
       inputs.push({ turnId: turn.id, attempt: turn.attempt, ...result });
   }
   // Steering can request a stop when owner work has waited beyond the grace period.
-  return { turns: await syncTurns(db, identity), inputs };
+  return { turns: changed ? await syncTurns(db, identity) : live, inputs };
 }

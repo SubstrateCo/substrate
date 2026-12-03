@@ -56,7 +56,9 @@ function linksWork(query: Query, matchesId: (id: string) => boolean) {
 }
 
 function showsConversation(query: Query, conversationId: string) {
-  // SAFETY: inConversation targets only match related lists, which cache these rows.
+  // Paged structure/link groups contain records, not message excerpts.
+  if (!Array.isArray(query.state.data)) return query.state.data === undefined;
+  // SAFETY: unpaged related lists cache message excerpt rows.
   const rows = query.state.data as { conversationId: string }[] | undefined;
   return rows === undefined || rows.some((row) => row.conversationId === conversationId);
 }
@@ -190,7 +192,8 @@ function workTargets(
   taskIds: string[] | undefined,
 ): QueryTarget[] {
   const shared: QueryTarget[] = [
-    { queryKey: queryKeys.crm(organizationId) },
+    { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
+    { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
   ];
@@ -258,6 +261,64 @@ export function searchTargets(organizationId: string): QueryTarget[] {
   }));
 }
 
+export function invalidateTableViews(
+  client: QueryClient,
+  organizationId: string,
+  tableId: string,
+  changedRowIds: string[] = [],
+) {
+  const rowKeys = client
+    .getQueryCache()
+    .findAll({
+      queryKey: [...queryKeys.tables(organizationId), "row"],
+      predicate: (query) => {
+        // SAFETY: table row detail keys cache hydrated rows.
+        const row = query.state.data as { tableEntityId: string } | undefined;
+        return !row || row.tableEntityId === tableId;
+      },
+    })
+    .map((query) => query.queryKey);
+  const pages = client.getQueriesData<{ rows: { entityId: string }[] }>({
+    queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }],
+  });
+  const cachedLabels = client.getQueriesData<{ id: string; location?: string | null }[]>({
+    queryKey: queryKeys.recordLabels(organizationId),
+  });
+  const ids = [
+    ...new Set([
+      tableId,
+      ...changedRowIds,
+      // SAFETY: row detail keys end with the row ID.
+      ...rowKeys.map((key) => key[4] as string),
+      ...pages.flatMap(([, page]) => page?.rows.map((row) => row.entityId) ?? []),
+      ...cachedLabels.flatMap(
+        ([, labels]) =>
+          labels?.filter((label) => label.location === tableId).map((label) => label.id) ?? [],
+      ),
+    ]),
+  ];
+  const labels = client.getQueryCache().findAll({
+    queryKey: queryKeys.recordLabels(organizationId),
+    predicate: (query) => {
+      const requested = query.queryKey[queryKeys.recordLabels(organizationId).length];
+      return !Array.isArray(requested) || requested.some((id) => ids.includes(id));
+    },
+  });
+  return invalidateTargets(client, [
+    { queryKey: [...queryKeys.tables(organizationId), "list"] },
+    { queryKey: [...queryKeys.tables(organizationId), "table", tableId] },
+    { queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] },
+    ...rowKeys.map((queryKey) => ({ queryKey, exact: true })),
+    ...labels.map(({ queryKey }) => ({ queryKey, exact: true })),
+    ...ids.flatMap((id) => [
+      { queryKey: queryKeys.related(organizationId, id) },
+      { queryKey: queryKeys.activity(organizationId, id) },
+    ]),
+    { queryKey: queryKeys.messagePages(organizationId), linksTo: ids },
+    ...searchTargets(organizationId),
+  ]);
+}
+
 export function domainTargets(
   domain: RecordDomain,
   organizationId: string,
@@ -291,7 +352,10 @@ export function domainTargets(
         ...(scope !== "messages"
           ? [messagePagesTarget(organizationId, conversationId, detail.messageId)]
           : []),
-        { queryKey: queryKeys.messageTargets(organizationId, conversationId) },
+        {
+          queryKey: queryKeys.messageTargets(organizationId, conversationId),
+          withReactionMessage: scope === "messages" ? undefined : detail.messageId,
+        },
         ...searchTargets(organizationId).map((target) =>
           scope === "messages"
             ? { ...target, searchesMessages: true as const }
@@ -301,7 +365,8 @@ export function domainTargets(
     case "tasks":
       if (detail.projectId) return workTargets(organizationId, detail.projectId, detail.taskIds);
       return [
-        { queryKey: queryKeys.crm(organizationId) },
+        { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
+        { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
         { queryKey: queryKeys.tasks(organizationId) },
         { queryKey: queryKeys.recordAttachments(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },

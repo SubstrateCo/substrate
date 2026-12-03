@@ -34,7 +34,7 @@ test("CRM creation and deal updates avoid duplicate authorization and participan
     title: "Edited",
   });
   const updateCount = tracked.queries.length;
-  expect([dealCount, updateCount]).toEqual([12, 12]);
+  expect([dealCount, updateCount]).toEqual([12, 9]);
   expect(deal.ownerActorEntityId).toBe(f.alice);
   expect(updated.title).toBe("Edited");
   expect((await a.activity.list(account.entityId)).items).toMatchObject([{ action: "created" }]);

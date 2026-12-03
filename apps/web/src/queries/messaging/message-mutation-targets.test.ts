@@ -14,9 +14,7 @@ test("local message changes refresh their conversation and references, not other
     queryKeys.messageUnread("org"),
     queryKeys.conversations("org"),
     queryKeys.related("org", "task"),
-    queryKeys.activity("org", "task"),
     queryKeys.messagePage("org", "conversation", ["message"]),
-    queryKeys.notifications("org"),
     [...queryKeys.search("org"), "term"],
   ];
   const untouched = [
@@ -24,6 +22,10 @@ test("local message changes refresh their conversation and references, not other
     queryKeys.messageReactions("org", "other", "message"),
     queryKeys.messagingProfile("org", "conversation", "actor"),
     queryKeys.messages("other-org", "conversation"),
+    queryKeys.notifications("org"),
+    queryKeys.contactInteractions("org"),
+    queryKeys.responsible("org"),
+    queryKeys.activity("org", "task"),
   ];
   const reads = [...affected, ...untouched].map(() => 0);
   const stops = [...affected, ...untouched].map((queryKey, index) => {
@@ -101,5 +103,59 @@ test("message edits and deletions refresh open search excerpts without touching 
       unsubscribe();
       client.clear();
     }
+  }
+});
+
+test("editing a loaded reply refreshes only its history, references, preview and label", async () => {
+  const client = new QueryClient();
+  const reply = { id: "reply", threadId: "root" };
+  const affected = [
+    { key: queryKeys.messages("org", "conversation", "root"), data: [reply] },
+    { key: queryKeys.messagePage("org", "conversation", ["reply"]), data: [] },
+    {
+      key: [...queryKeys.messageTargets("org", "conversation"), "reply"],
+      data: { root: { id: "root" }, message: reply },
+    },
+    { key: queryKeys.recordLabels("org", ["reply"]), data: [] },
+    { key: queryKeys.related("org", "task"), data: [{ conversationId: "conversation" }] },
+  ];
+  const quiet = [
+    { key: queryKeys.messages("org", "conversation"), data: [{ id: "root", threadId: null }] },
+    {
+      key: queryKeys.messages("org", "conversation", "other-root"),
+      data: [{ id: "other-reply", threadId: "other-root" }],
+    },
+    { key: queryKeys.messagePage("org", "conversation", ["other"]), data: [] },
+    {
+      key: [...queryKeys.messageTargets("org", "conversation"), "other"],
+      data: { root: { id: "other" }, message: { id: "other" } },
+    },
+    { key: queryKeys.recordLabels("org", ["other"]), data: [] },
+    { key: queryKeys.related("org", "other"), data: [{ conversationId: "other" }] },
+    {
+      key: [...queryKeys.related("org", "task"), "links"],
+      data: { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] },
+    },
+    { key: queryKeys.notifications("org"), data: [] },
+  ];
+  const reads = [...affected, ...quiet].map(() => 0);
+  const stops = [...affected, ...quiet].map(({ key: queryKey, data }, i) => {
+    const read = async () => {
+      reads[i]++;
+      return data;
+    };
+    return new QueryObserver(client, {
+      queryKey,
+      initialData: data,
+      staleTime: Infinity,
+      queryFn: () => read(),
+    }).subscribe(() => {});
+  });
+  try {
+    await invalidateChangedMessage(client, "org", "conversation", "reply");
+    expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
   }
 });

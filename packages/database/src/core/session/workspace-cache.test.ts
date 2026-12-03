@@ -10,6 +10,43 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 const alice = () => ({ userId: "alice", organizationId: f.orgA });
 
+test("forgetting one user keeps unrelated warm workspaces", async () => {
+  await f.verifyEmails();
+  const { db, queries } = recordQueries();
+  const repositories = createRepositories(db, { workspaceCacheMs: 5000 });
+  const identities = [
+    alice(),
+    { userId: "bob", organizationId: f.orgA },
+    { userId: "outsider", organizationId: f.orgB },
+  ];
+  for (const identity of identities) await repositories.forSession(identity);
+  repositories.forgetWorkspaces({ userId: "alice" });
+  queries.length = 0;
+  for (const identity of identities) await repositories.forSession(identity);
+  expect(queries).toHaveLength(1);
+});
+
+test("forgetting one organization keeps other organizations warm and enforces revocation", async () => {
+  await f.verifyEmails();
+  const { db, queries } = recordQueries();
+  const repositories = createRepositories(db, { workspaceCacheMs: 5000 });
+  const bob = { userId: "bob", organizationId: f.orgA };
+  const outsider = { userId: "outsider", organizationId: f.orgB };
+  for (const identity of [alice(), bob, outsider]) await repositories.forSession(identity);
+  await f.db.delete(member).where(eq(member.id, "alice-a"));
+  repositories.forgetWorkspaces({ organizationId: f.orgA });
+  queries.length = 0;
+  expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(AccessDeniedError);
+  await repositories.forSession(bob);
+  await repositories.forSession(outsider);
+  expect(queries).toHaveLength(2);
+  repositories.forgetWorkspaces();
+  queries.length = 0;
+  await repositories.forSession(bob);
+  await repositories.forSession(outsider);
+  expect(queries).toHaveLength(2);
+});
+
 test("a burst of session reads resolves the workspace once, then again after the cache time", async () => {
   await f.verifyEmails();
   const { db, queries } = recordQueries();

@@ -65,6 +65,25 @@ export async function steerTurn(
   input: SteerInput,
   now = new Date(),
 ) {
+  const { items, waiting } = await steerTurnWithChanges(db, identity, turnId, input, now);
+  return { items, waiting };
+}
+
+export function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
+  return db
+    .select({ sessionId: agentTurns.sessionId })
+    .from(agentTurns)
+    .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses)));
+}
+
+export async function steerTurnWithChanges(
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  turnId: string,
+  input: SteerInput,
+  now = new Date(),
+  liveDeviceTurns?: { sessionId: string }[],
+) {
   const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
   const rows = await db
     .select({ item: agentWorkItems, session: agentSessions })
@@ -80,15 +99,7 @@ export async function steerTurn(
       ),
     )
     .orderBy(agentWorkItems.availableAt, agentWorkItems.id);
-  const deviceTurns = await db
-    .select({ sessionId: agentTurns.sessionId })
-    .from(agentTurns)
-    .where(
-      and(
-        eq(agentTurns.leaseDeviceId, identity.deviceId),
-        inArray(agentTurns.status, liveStatuses),
-      ),
-    );
+  const deviceTurns = liveDeviceTurns ?? (await steeringDeviceTurns(db, identity.deviceId));
   const atCapacity =
     deviceTurns.length >= deviceTurnCap ||
     (await availableAgentSlots(db, turn.userAgentId)).length === 0;
@@ -111,13 +122,20 @@ export async function steerTurn(
       ),
     )
     .limit(1);
-  const steered: string[] = [];
+  const eligible: string[] = [];
   const hold: string[] = [];
   const passive: string[] = [];
   const ownerWaiting: ItemRow[] = [];
   for (const { item, session } of waiting) {
-    if (joins(turn, item, session, input, Boolean(rotation))) {
-      const [submitted] = await db
+    if (joins(turn, item, session, input, Boolean(rotation))) eligible.push(item.id);
+    else if (item.source === "thread_context") passive.push(item.id);
+    else if (item.lane === "owner") {
+      ownerWaiting.push(item);
+      if (!item.held) hold.push(item.id);
+    }
+  }
+  const submitted = eligible.length
+    ? await db
         .update(agentWorkItems)
         .set({
           status: inboxItemMachine.events.submit.to,
@@ -127,24 +145,19 @@ export async function steerTurn(
         })
         .where(
           and(
-            eq(agentWorkItems.id, item.id),
+            inArray(agentWorkItems.id, eligible),
             eq(agentWorkItems.status, "pending"),
             inStates(agentWorkItems.status, inboxItemMachine.from("submit")),
           ),
         )
-        .returning({ id: agentWorkItems.id });
-      if (submitted) steered.push(submitted.id);
-    } else if (item.source === "thread_context") passive.push(item.id);
-    else if (item.lane === "owner") {
-      ownerWaiting.push(item);
-      if (!item.held) hold.push(item.id);
-    }
-  }
+        .returning()
+    : [];
+  const steered = new Map(submitted.map((item) => [item.id, item]));
   const preempts =
     turn.kind === "unattended" &&
     !turn.handoff &&
     ownerWaiting.some((item) => now.getTime() - item.availableAt.getTime() >= ownerPreemptGraceMs);
-  if (preempts) await stopTurns(db, eq(agentTurns.id, turn.id), "owner");
+  const stopped = preempts ? await stopTurns(db, eq(agentTurns.id, turn.id), "owner") : [];
   await setItemStatus(db, passive, "drop", { reason: "not_steerable" });
   if (hold.length)
     await db
@@ -153,14 +166,16 @@ export async function steerTurn(
       .where(
         and(inArray(agentWorkItems.id, hold), inArray(agentWorkItems.status, claimableStatuses)),
       );
-  if (steered.length || hold.length)
+  if (steered.size || hold.length)
     effectsFor(db).hint({ audience: realtimeKeys.user(turn.ownerUserId), domain: "agent-work" });
-  const items = steered.length
-    ? await db.select().from(agentWorkItems).where(inArray(agentWorkItems.id, steered))
-    : [];
+  const items = eligible.flatMap((id) => {
+    const item = steered.get(id);
+    return item ? [item] : [];
+  });
   return {
     items: await hostItems(db, items),
     waiting: ownerWaiting.length > 0,
+    changed: steered.size > 0 || stopped.length > 0,
   };
 }
 

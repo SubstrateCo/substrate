@@ -1,5 +1,3 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
-
 import { actors } from "../../core/actors/schema";
 import { contactRepository } from "../../core/contacts/repository";
 import { commit, RepositoryEffects } from "../../core/effects";
@@ -212,7 +210,7 @@ test("contact updates record only changed field names and concurrent retries do 
   ).toMatchObject({ name: "ValidationError" });
 });
 
-test("no-op contact updates retain context hints without adding activity or accepting unknown fields", async () => {
+test("no-op contact updates omit activity and realtime hints without accepting unknown fields", async () => {
   const repo = contactApplicationRepository(ctx());
   const target = await repo.createContact({ displayName: "Customer" });
   for (const input of [
@@ -226,14 +224,7 @@ test("no-op contact updates retain context hints without adding activity or acce
       ).updateContact(target.entityId, input),
     );
     expect(committed.result).toEqual(target);
-    expect(committed.hints).toContainEqual({
-      audience: realtimeKeys.entity(f.orgA, target.entityId),
-      domain: "records",
-      entityType: "contact",
-      entityId: target.entityId,
-      location: null,
-      aspects: ["detail", "activity", "related"],
-    });
+    expect(committed.hints).toEqual([]);
   }
   const page = await listRecordActivity(ctx(), target.entityId);
   expect(page.items).toHaveLength(1);

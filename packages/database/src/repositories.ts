@@ -302,7 +302,8 @@ export function createRepositories(
 ) {
   const workspaces = createWorkspaceCache(db, options.workspaceCacheMs ?? 0, options.now);
   return {
-    forgetWorkspaces: () => workspaces.forget(),
+    forgetWorkspaces: (filter?: { userId?: string; organizationId?: string }) =>
+      workspaces.forget(filter),
     async forDeviceSession(identity: DeviceIdentity) {
       const device = await requireDevice(db, identity);
       const resolved = Object.freeze({ ...identity, deviceId: device.id });

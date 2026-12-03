@@ -8,10 +8,32 @@ export function invalidateChangedMessage(
   client: QueryClient,
   organizationId: string,
   conversationId: string,
+  messageId?: string,
 ) {
+  // Callers have the message ID, but not its thread. Reuse the loaded message when available.
+  const message = messageId
+    ? client
+        .getQueriesData<{ id: string; threadId?: string | null }[]>({
+          queryKey: queryKeys.conversationMessages(organizationId, conversationId),
+        })
+        .flatMap(([, rows]) => (Array.isArray(rows) ? rows : []))
+        .find((row) => row.id === messageId)
+    : undefined;
   return invalidateTargets(client, [
-    ...domainTargets("messaging", organizationId, conversationId),
-    { queryKey: queryKeys.context(organizationId) },
+    ...domainTargets("messaging", organizationId, conversationId, undefined, {
+      messageId,
+      threadId: message ? (message.threadId ?? null) : undefined,
+    }),
+    ...client
+      .getQueryCache()
+      .findAll({
+        queryKey: queryKeys.recordLabels(organizationId),
+        predicate: (query) => {
+          const ids = query.queryKey[queryKeys.recordLabels(organizationId).length];
+          return !messageId || !Array.isArray(ids) || ids.includes(messageId);
+        },
+      })
+      .map(({ queryKey }) => ({ queryKey, exact: true })),
   ]);
 }
 
@@ -21,7 +43,8 @@ export function useMessageMutations(
   messageId: string,
 ) {
   const client = useQueryClient();
-  const invalidate = () => invalidateChangedMessage(client, organizationId, conversationId);
+  const invalidate = () =>
+    invalidateChangedMessage(client, organizationId, conversationId, messageId);
   return {
     edit: useMutation({
       mutationFn: (body: string) => editMessage({ data: { organizationId, messageId, body } }),
@@ -39,9 +62,12 @@ export function useRemoveMember(organizationId: string, conversationId: string, 
   return useMutation({
     mutationFn: () => removeMember({ data: { organizationId, conversationId, actorId } }),
     onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
-        client.invalidateQueries({ queryKey: queryKeys.context(organizationId) }),
+      invalidateTargets(client, [
+        { queryKey: queryKeys.conversations(organizationId) },
+        { queryKey: queryKeys.related(organizationId), inConversation: conversationId },
+        { queryKey: queryKeys.messagePages(organizationId, conversationId) },
+        { queryKey: queryKeys.messageTargets(organizationId, conversationId) },
+        { queryKey: queryKeys.recordDiscussion(organizationId) },
       ]),
   });
 }

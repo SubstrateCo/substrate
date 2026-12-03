@@ -8,7 +8,7 @@ import { contactHeader, contactHeaderOn, contactRecord } from "../../core/contac
 import { companyHeader, companyHeaderOn, companyRecord } from "../../core/contacts/record";
 import { contactRepository } from "../../core/contacts/repository";
 import { contacts } from "../../core/contacts/schema";
-import { archiveFilter, setArchived } from "../../core/entities/archive";
+import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import {
   entityCursor,
   pageSize,
@@ -49,17 +49,17 @@ export function contactApplicationRepository(context: RepositoryContext) {
           await ctx.requireAccess(id, "edit", { type: "contact" }),
         );
         const previous = await repo.get(id);
+        requireUnarchived(previous);
         // SAFETY: parsing above strips unknown keys; every own key belongs to ContactInput.
         const changedFields = (Object.keys(value) as (keyof typeof value)[]).filter(
           (key) => value[key] !== undefined && value[key] !== previous[key],
         );
         if (!changedFields.length) {
-          changed(ctx, previous.entityId);
           return previous;
         }
-        const row = await repo.updateChanged(id, value);
-        changed(ctx, id);
+        const row = await repo.updateChanged(id, value, previous);
         if (!row) return repo.get(id);
+        changed(ctx, id);
         await recordActivity(ctx, { entityId: id, action: "updated", changedFields });
         return row;
       });

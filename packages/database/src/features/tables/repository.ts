@@ -370,7 +370,7 @@ function tableOperations(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
-      await repo.claim(input.tableId, input.expectedSchemaVersion);
+      const claimed = await repo.claim(input.tableId, input.expectedSchemaVersion);
       const before = await repo.get(input.tableId);
       const columns = input.columns ?? before.columns;
       const byId = new Map(columns.map((column) => [column.id, column]));
@@ -425,28 +425,38 @@ function tableOperations(ctx: RepositoryContext) {
         })
         .where(tableWhere(input.tableId));
       await tx.updateHeader(input.tableId, { title: input.name ?? before.name });
-      if (input.columns) {
-        for (const [position, definition] of columns.entries()) {
-          await tx.db
-            .insert(tableColumns)
-            .values({
+      if (input.columns && columns.length) {
+        await tx.db
+          .insert(tableColumns)
+          .values(
+            columns.map((definition, position) => ({
               organizationId: scope.organizationId,
               tableEntityId: input.tableId,
               id: definition.id,
               position,
               definition,
-            })
-            .onConflictDoUpdate({
-              target: [tableColumns.organizationId, tableColumns.tableEntityId, tableColumns.id],
-              set: { definition, position },
-            });
-        }
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [tableColumns.organizationId, tableColumns.tableEntityId, tableColumns.id],
+            set: {
+              definition: sql`excluded.definition`,
+              position: sql`excluded.position`,
+            },
+          });
       }
       if (primaryColumnId !== before.primaryColumnId)
         await tx.db.update(dataTables).set({ primaryColumnId }).where(tableWhere(input.tableId));
       if (retitle) await retitleRows(tx, input.tableId, primary);
-      await tx.touch(input.tableId);
-      const after = await repo.get(input.tableId);
+      const after = {
+        ...before,
+        ...claimed,
+        name: input.name ?? before.name,
+        columns,
+        views,
+        primaryColumnId,
+        schemaVersion: before.schemaVersion + 1,
+      };
       await repo.audit(
         input.tableId,
         input.requestId,
@@ -491,6 +501,7 @@ function tableOperations(ctx: RepositoryContext) {
     columns: TableColumn[],
     set: RowValues,
     clear: string[],
+    loadActors: () => Promise<Set<string>>,
   ) {
     const actorColumns = columns.filter(
       (column) =>
@@ -503,7 +514,7 @@ function tableOperations(ctx: RepositoryContext) {
     };
     const actorIds = actorColumns.flatMap(selectedActors);
     if (actorIds.length) {
-      const available = new Set((await availableActors(tableId)).map((actor) => actor.entityId));
+      const available = await loadActors();
       if (actorIds.some((id) => !available.has(id)))
         throw new ValidationError(
           "An assignee is unavailable in this workspace. Choose an available person; agents cannot be assigned.",
@@ -575,7 +586,7 @@ function tableOperations(ctx: RepositoryContext) {
       throw new ValidationError("Change each row only once in a batch.");
     return ctx.transaction(async (tx) => {
       const repo = tableOperations(tx);
-      await tx.requireAccess(input.tableId, "edit", { type: "table" });
+      const parent = await tx.requireAccess(input.tableId, "edit", { type: "table" });
       const previous = await previousRequest(
         tx,
         "mutate_table_rows",
@@ -588,6 +599,27 @@ function tableOperations(ctx: RepositoryContext) {
         input.mutations.filter((mutation) => mutation.action === "delete").length;
       await repo.claim(input.tableId, input.expectedSchemaVersion, delta);
       const table = await repo.get(input.tableId);
+      const existing = changedIds.length
+        ? await tx.db
+            .select()
+            .from(tableRows)
+            .where(
+              and(
+                eq(tableRows.organizationId, scope.organizationId),
+                eq(tableRows.tableEntityId, input.tableId),
+                inArray(tableRows.entityId, changedIds),
+                tx.readable(tableRows.entityId, "view", "table_row"),
+              ),
+            )
+        : [];
+      const beforeRows = new Map((await repo.hydrate(existing)).map((row) => [row.entityId, row]));
+      const resultRows: (typeof tableRows.$inferSelect)[] = [];
+      const deletedRowIds: string[] = [];
+      let available: Promise<Set<string>> | undefined;
+      const loadActors = () =>
+        (available ??= repo
+          .availableActors(input.tableId)
+          .then((actors) => new Set(actors.map((actor) => actor.entityId))));
       // Actor and record cells are stored as structure, not in the row's values.
       const structuralColumns = new Set(
         table.columns
@@ -599,19 +631,29 @@ function tableOperations(ctx: RepositoryContext) {
       for (const mutation of input.mutations) {
         if (mutation.action === "create") {
           const set = validateValues(table.columns, mutation.values);
-          const parent = await tx.requireAccess(input.tableId, "edit", { type: "table" });
           const entity = await tx.createChildEntity("table_row", parent, {
             title: rowTitle(primary, primary && set[primary.id]),
           });
-          await tx.db.insert(tableRows).values({
-            organizationId: scope.organizationId,
-            entityId: entity.entityId,
-            tableEntityId: input.tableId,
-            values: Object.fromEntries(
-              Object.entries(set).filter(([id]) => !structuralColumns.has(id)),
-            ),
-          });
-          await repo.writeActors(input.tableId, entity.entityId, table.columns, set, []);
+          const [created] = await tx.db
+            .insert(tableRows)
+            .values({
+              organizationId: scope.organizationId,
+              entityId: entity.entityId,
+              tableEntityId: input.tableId,
+              values: Object.fromEntries(
+                Object.entries(set).filter(([id]) => !structuralColumns.has(id)),
+              ),
+            })
+            .returning();
+          resultRows.push(created!);
+          await repo.writeActors(
+            input.tableId,
+            entity.entityId,
+            table.columns,
+            set,
+            [],
+            loadActors,
+          );
           await writeReferences(tx, input.tableId, entity.entityId, table.columns, set, []);
           await recordActivities(tx, [{ entityId: entity.entityId, action: "created" }], [entity]);
           if (mutation.sourceMessageId)
@@ -630,7 +672,8 @@ function tableOperations(ctx: RepositoryContext) {
           );
           continue;
         }
-        const before = await repo.getRow(input.tableId, mutation.rowId);
+        const before = beforeRows.get(mutation.rowId);
+        if (!before) throw new AccessDeniedError();
         if (mutation.action === "delete") {
           const [deleted] = await tx.db
             .update(tableRows)
@@ -656,6 +699,7 @@ function tableOperations(ctx: RepositoryContext) {
               ),
             );
           await releaseDeletedRecords(tx, [mutation.rowId]);
+          deletedRowIds.push(mutation.rowId);
           await repo.audit(
             input.tableId,
             input.requestId,
@@ -692,7 +736,14 @@ function tableOperations(ctx: RepositoryContext) {
           throw new ConflictError(
             `Row ${mutation.rowId} changed. Reload it and compare before retrying.`,
           );
-        await repo.writeActors(input.tableId, mutation.rowId, table.columns, set, mutation.clear);
+        await repo.writeActors(
+          input.tableId,
+          mutation.rowId,
+          table.columns,
+          set,
+          mutation.clear,
+          loadActors,
+        );
         await writeReferences(
           tx,
           input.tableId,
@@ -706,19 +757,41 @@ function tableOperations(ctx: RepositoryContext) {
         await tx.updateHeader(mutation.rowId, {
           title: titleChanged ? rowTitle(primary, set[primary.id]) : undefined,
         });
-        const after = await repo.getRow(input.tableId, mutation.rowId);
+        resultRows.push(updated);
+        const after = storedValues(before.values);
+        for (const id of mutation.clear) delete after[id];
+        Object.assign(after, set);
+        for (const column of table.columns) {
+          if (column.type !== "actor" || !Object.hasOwn(set, column.id)) continue;
+          const ids = set[column.id];
+          if (Array.isArray(ids) && ids.length) after[column.id] = [...ids].sort();
+          else delete after[column.id];
+        }
+        // Kept references can be hidden or no longer live. Read their stored IDs
+        // through the same live-reference filter used by getRow.
+        const recordColumns = table.columns.filter((column) => column.type === "record");
+        if (recordColumns.length) {
+          for (const column of recordColumns) delete after[column.id];
+          const references = await readReferences(tx, [mutation.rowId]);
+          Object.assign(after, storedValues(references.get(mutation.rowId) ?? {}));
+        }
         await repo.audit(
           input.tableId,
           input.requestId,
           "row_updated",
           storedValues(before.values),
-          storedValues(after.values),
+          after,
           mutation.rowId,
         );
       }
       await tx.touch(input.tableId);
       await recordRequest(tx, "mutate_table_rows", input.requestId, input.tableId);
-      return repo.mutationResult(input.tableId, input.requestId);
+      return {
+        tableId: input.tableId,
+        schemaVersion: table.schemaVersion,
+        rows: await repo.hydrate(resultRows),
+        deletedRowIds,
+      };
     });
   }
   return {
@@ -736,6 +809,7 @@ function tableOperations(ctx: RepositoryContext) {
     claim,
     writeActors,
     mutationResult,
+    hydrate,
   };
 }
 

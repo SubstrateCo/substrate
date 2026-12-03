@@ -1,9 +1,107 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { invalidateWorkLabels } from "./context/mutations";
 import { queryKeys } from "./keys";
-import { domainTargets, invalidateTargets } from "./targets";
+import { domainTargets, invalidateTargets, invalidateTableViews } from "./targets";
 import { expect, test } from "bun:test";
+
+test("table edits refresh their rows and labels, leaving other tables and context quiet", async () => {
+  const client = new QueryClient();
+  const affected = [
+    { key: [...queryKeys.tables("org"), "list"], data: [] },
+    { key: [...queryKeys.tables("org"), "table", "table"], data: {} },
+    {
+      key: [...queryKeys.tables("org"), "rows", { tableId: "table", limit: 20 }],
+      data: { rows: [{ entityId: "row" }] },
+    },
+    { key: [...queryKeys.tables("org"), "row", "row"], data: { tableEntityId: "table" } },
+    { key: queryKeys.related("org", "row"), data: [] },
+    { key: queryKeys.activity("org", "table"), data: [] },
+    { key: queryKeys.recordLabels("org", ["row"]), data: [{ id: "row", location: "table" }] },
+    {
+      key: queryKeys.messagePage("org", "conversation", ["message"]),
+      data: [{ links: [{ entityId: "row", location: "table" }] }],
+    },
+  ];
+  const quiet = [
+    { key: [...queryKeys.tables("org"), "table", "other"], data: {} },
+    { key: [...queryKeys.tables("org"), "rows", { tableId: "other" }], data: { rows: [] } },
+    { key: [...queryKeys.tables("org"), "row", "other"], data: { tableEntityId: "other" } },
+    { key: queryKeys.notifications("org"), data: [] },
+    { key: queryKeys.contactInteractions("org"), data: [] },
+    { key: queryKeys.related("org", "other"), data: [] },
+    { key: queryKeys.recordLabels("org", ["other"]), data: [{ id: "other", location: "other" }] },
+    { key: queryKeys.tables("other-org"), data: [] },
+  ];
+  const reads = [...affected, ...quiet].map(() => 0);
+  const stops = [...affected, ...quiet].map(({ key: queryKey, data }, i) => {
+    const read = async () => {
+      reads[i]++;
+      return data;
+    };
+    return new QueryObserver(client, {
+      queryKey,
+      initialData: data,
+      staleTime: Infinity,
+      queryFn: () => read(),
+    }).subscribe(() => {});
+  });
+  try {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: queryKeys.tables("org") }),
+      client.invalidateQueries({ queryKey: queryKeys.context("org") }),
+    ]);
+    expect(reads.reduce((sum, count) => sum + count, 0)).toBe(15);
+    reads.fill(0);
+    await invalidateTableViews(client, "org", "table", ["row"]);
+    expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
+  }
+});
+
+test("task edits refresh CRM follow-ups and timeline without reloading the pipeline", async () => {
+  const client = new QueryClient();
+  const affected = [
+    [...queryKeys.crm("org"), "follow-ups", "deal"],
+    [...queryKeys.crm("org"), "timeline", "deal"],
+    queryKeys.project("org", "project"),
+  ];
+  const quiet = [
+    queryKeys.crmPipeline("org"),
+    queryKeys.crmList("org", "deals", "", false),
+    [...queryKeys.crmList("org", "deals", "", false), "pipeline"],
+    [...queryKeys.crm("org"), "settings"],
+    queryKeys.crm("other"),
+  ];
+  const reads = [...affected, ...quiet].map(() => 0);
+  const stops = [...affected, ...quiet].map((queryKey, i) => {
+    const read = async () => {
+      reads[i]++;
+      return [];
+    };
+    return new QueryObserver(client, {
+      queryKey,
+      initialData: [],
+      staleTime: Infinity,
+      queryFn: () => read(),
+    }).subscribe(() => {});
+  });
+  try {
+    await invalidateTargets(
+      client,
+      domainTargets("tasks", "org", undefined, undefined, {
+        projectId: "project",
+        taskIds: ["task"],
+      }),
+    );
+    expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
+  }
+});
 
 test("multiple task IDs refresh their linked messages and discussions, not other work", async () => {
   const client = new QueryClient();

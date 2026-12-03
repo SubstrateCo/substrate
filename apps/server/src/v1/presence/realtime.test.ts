@@ -26,6 +26,194 @@ import { z } from "zod";
 
 const f = setupDatabase();
 
+test("fresh presence publications use no SQL or store reads per watcher", async () => {
+  const s = await fixture();
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  await manager.open(
+    "viewer",
+    identity,
+    (event) => events.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
+  await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider] });
+  queries.length = 0;
+  const before = s.mutations;
+  s.setState("away");
+  await manager.receive({ type: "state", userId: "outsider", state: "away" });
+  expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "away"]] });
+  expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
+    queries: 0,
+    mutations: 0,
+  });
+});
+
+test("organization reauthorization skips unrelated peers but clears partner revocations", async () => {
+  const s = await fixture();
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const viewer = await resolveReceiver(f.db, s.alice);
+  const partner = await resolveReceiver(f.db, s.outsider);
+  if (!viewer || !partner) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  const fail = () => {
+    throw new Error("Unexpected failure");
+  };
+  await manager.open("viewer", viewer, (event) => events.push(event), fail);
+  await manager.open("partner", partner, () => {}, fail);
+  await manager.message("viewer", { type: "presence.watch", actorIds: [f.bob] });
+  await manager.message("partner", { type: "presence.watch", actorIds: [f.outsider] });
+  queries.length = 0;
+  const unscoped = s.mutations;
+  await manager.reauthorize();
+  expect({ queries: queries.length, mutations: s.mutations - unscoped }).toEqual({
+    queries: 4,
+    mutations: 2,
+  });
+  queries.length = 0;
+  const before = s.mutations;
+  await manager.reauthorize([{ audience: ["organization", "unrelated"], domain: "access" }]);
+  expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
+    queries: 0,
+    mutations: 0,
+  });
+  await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider] });
+  await s.sharing.remove(s.channel.id, f.outsider);
+  await manager.reauthorize([{ audience: ["organization", f.orgB], domain: "access" }]);
+  expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
+});
+
+test("user reauthorization skips unrelated owners and revokes the changed watched user", async () => {
+  const s = await fixture();
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  await manager.open(
+    "viewer",
+    identity,
+    (event) => events.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
+  await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider] });
+  queries.length = 0;
+  const before = s.mutations;
+  await manager.reauthorize([{ audience: ["user", "bob"], domain: "session" }]);
+  expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
+    queries: 0,
+    mutations: 0,
+  });
+  await f.db.delete(member).where(eq(member.id, "outsider-b"));
+  await manager.reauthorize([{ audience: ["user", "outsider"], domain: "organization" }]);
+  expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
+});
+
+test("a stale publication refreshes all watched privacy at the sixty-second boundary", async () => {
+  const s = await fixture();
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  await manager.open(
+    "viewer",
+    identity,
+    (event) => events.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
+  await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider, f.bob] });
+  await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
+  queries.length = 0;
+  const before = s.mutations;
+  try {
+    setSystemTime(new Date(Date.now() + 60_000));
+    await manager.receive({ type: "state", userId: "bob", state: "active" });
+    expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
+    expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
+      queries: 2,
+      mutations: 2,
+    });
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("fresh publications respect cached workspace privacy for every actor alias", async () => {
+  const s = await fixture();
+  await f.db
+    .insert(member)
+    .values({ id: "outsider-a", userId: "outsider", organizationId: f.orgA });
+  const alias = await ensureHumanActor(f.db, { userId: "outsider", organizationId: f.orgA });
+  await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  await manager.open(
+    "viewer",
+    identity,
+    (event) => events.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
+  await manager.message("viewer", {
+    type: "presence.watch",
+    actorIds: [f.outsider, alias.entityId],
+  });
+  queries.length = 0;
+  const before = s.mutations;
+  await manager.receive({ type: "state", userId: "outsider", state: "away" });
+  expect(events.at(-1)).toMatchObject({ entries: [[alias.entityId, "away"]] });
+  expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
+    queries: 0,
+    mutations: 0,
+  });
+  await writePresencePreferences(f.db, s.outsider, { partnerSharing: true });
+  s.setState("away");
+  await manager.preferencesChanged("outsider");
+  expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "away"]] });
+});
+
+test("user changes recheck unresolved requested actors when membership is restored", async () => {
+  const s = await fixture();
+  await f.db.delete(member).where(eq(member.id, "outsider-b"));
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });
+  expect(s.events.at(-1)).toMatchObject({ entries: [] });
+  await f.db
+    .insert(member)
+    .values({ id: "outsider-b", userId: "outsider", organizationId: f.orgB });
+  await s.manager.reauthorize([{ audience: ["user", "outsider"], domain: "organization" }]);
+  // Rejoining does not restore prior external channel consent.
+  expect(s.events.at(-1)).toMatchObject({ entries: [] });
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob] });
+  await f.db.delete(member).where(eq(member.id, "bob-a"));
+  await s.manager.reauthorize([{ audience: ["user", "bob"], domain: "organization" }]);
+  expect(s.events.at(-1)).toMatchObject({ entries: [[f.bob, "offline"]] });
+  await f.db.insert(member).values({ id: "bob-a", userId: "bob", organizationId: f.orgA });
+  await s.manager.reauthorize([{ audience: ["user", "bob"], domain: "organization" }]);
+  expect(s.events.at(-1)).toMatchObject({ entries: [[f.bob, "active"]] });
+});
+
+test("user-scoped revocation rechecks the presence owner's workspace access", async () => {
+  const s = await fixture();
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob] });
+  await f.db.delete(member).where(eq(member.id, "alice-a"));
+  await s.manager.reauthorize([{ audience: ["user", "alice"], domain: "session" }]);
+  expect(s.failures).toBe(1);
+});
+
 async function fixture(interests?: PresenceInterests) {
   await f.verifyEmails();
   const alice = { userId: "alice", organizationId: f.orgA };
@@ -159,10 +347,15 @@ test("presence delivered mode and visibility changes send exactly one owner pref
   const s = await fixture();
   await writePresencePreferences(f.db, s.alice, { mode: "away", sharing: false });
   await s.manager.preferencesChanged("alice");
-  expect(s.events).toEqual([{
-    version: 1, type: "change", id: expect.any(String),
-    organizationId: f.orgA, domain: "presence-preferences",
-  }]);
+  expect(s.events).toEqual([
+    {
+      version: 1,
+      type: "change",
+      id: expect.any(String),
+      organizationId: f.orgA,
+      domain: "presence-preferences",
+    },
+  ]);
   await s.manager.preferencesChanged("alice");
   expect(s.events).toHaveLength(1);
   await writePresencePreferences(f.db, s.alice, { partnerSharing: false });
@@ -176,10 +369,18 @@ test("presence private expiry sends one owner hint and an unchanged freshness re
   const bob = await resolveReceiver(f.db, { userId: "bob", organizationId: f.orgA });
   if (!bob) throw new Error("Missing other user");
   const otherEvents: RealtimeEvent[] = [];
-  await s.manager.open("bob", bob, (event) => otherEvents.push(event), () => { throw new Error("Unexpected failure"); });
+  await s.manager.open(
+    "bob",
+    bob,
+    (event) => otherEvents.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
   const now = Date.now();
   await writePresencePreferences(f.db, s.alice, {
-    mode: "away", expiresAt: new Date(now + 60_000).toISOString(),
+    mode: "away",
+    expiresAt: new Date(now + 60_000).toISOString(),
   });
   await s.manager.preferencesChanged("alice");
   expect(s.events).toHaveLength(1);
@@ -193,7 +394,9 @@ test("presence private expiry sends one owner hint and an unchanged freshness re
     await s.manager.receive({ type: "preferences", userId: "alice", organizationId: null });
     expect(s.events).toHaveLength(2);
     expect(otherEvents).toEqual([]);
-  } finally { setSystemTime(); }
+  } finally {
+    setSystemTime();
+  }
 });
 
 test("presence state is unknown after dependency failure, never manufactured as offline", async () => {

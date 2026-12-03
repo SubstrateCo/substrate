@@ -108,6 +108,15 @@ export async function claimTurns(
   options: ClaimOptions = {},
   now = new Date(),
 ): Promise<HostTurn[]> {
+  return hostTurns(db, await claimTurnIds(db, identity, options, now));
+}
+
+export async function claimTurnIds(
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  options: ClaimOptions = {},
+  now = new Date(),
+): Promise<string[]> {
   const cap = options.deviceCap ?? deviceTurnCap;
   const limit = options.batchLimit ?? turnBatchLimit;
   await sweepExpiredLeases(db, now, { ownerUserId: identity.userId });
@@ -283,5 +292,5 @@ export async function claimTurns(
   }
   if (claimed.length)
     effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
-  return hostTurns(db, claimed);
+  return claimed;
 }

@@ -49,7 +49,7 @@ const outboxRelay = createOutboxRelay({
 const repositories = createRepositories(db, { workspaceCacheMs: 5_000 });
 const publish = createCommittedPublisher({
   publish: (hints, stored) => {
-    if (changesWorkspace(hints)) repositories.forgetWorkspaces();
+    changesWorkspace(hints, (filter) => repositories.forgetWorkspaces(filter));
     return refresh.publish(hints, stored);
   },
   sharingMail: { trigger: () => sharingMail.worker.trigger() },
@@ -67,7 +67,7 @@ const realtime = createRealtimeService({
   db,
   auth,
   onChanges: (changes) => {
-    if (changesWorkspace(changes)) repositories.forgetWorkspaces();
+    changesWorkspace(changes, (filter) => repositories.forgetWorkspaces(filter));
   },
 });
 const services = createServices({

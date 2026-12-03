@@ -5,9 +5,16 @@ import type {
   ListLibrary,
 } from "@substrate/contracts/files/library";
 
-import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets, searchTargets } from "../targets";
 import {
   createFileFolder,
   deleteLibraryRecord,
@@ -38,10 +45,22 @@ export const filePreviewOptions = (organizationId: string, recordId?: string) =>
       : skipToken,
     retry: false,
   });
+
+export function invalidateFileLibrary(client: QueryClient, organizationId: string) {
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.fileLibrary(organizationId) },
+    { queryKey: queryKeys.recordAttachments(organizationId) },
+    { queryKey: queryKeys.related(organizationId) },
+    { queryKey: queryKeys.activity(organizationId) },
+    { queryKey: queryKeys.messagePages(organizationId) },
+    { queryKey: queryKeys.recordLabels(organizationId) },
+    ...searchTargets(organizationId),
+  ]);
+}
+
 export function useFileLibraryMutations(organizationId: string) {
   const client = useQueryClient();
-  const refresh = () =>
-    client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) });
+  const refresh = () => invalidateFileLibrary(client, organizationId);
   return {
     create: useMutation({
       mutationFn: (input: z.output<typeof createFolder>) => createFileFolder(organizationId, input),

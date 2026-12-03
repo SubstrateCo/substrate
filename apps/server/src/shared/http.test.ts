@@ -53,6 +53,22 @@ test("successful results answer 200 with their data", async () => {
   expect(await response.json()).toEqual(success({ id: "one" }));
 });
 
+test("responses serialize the result once and report its UTF-8 byte length", async () => {
+  let serializations = 0;
+  const data = {
+    toJSON() {
+      serializations++;
+      return { name: "café" };
+    },
+  };
+  const response = await new Hono().get("/", (c) => respond(c, success(data))).request("/");
+  const body = await response.text();
+  expect(body).toBe('{"success":true,"data":{"name":"café"}}');
+  expect(response.headers.get("content-length")).toBe(String(Buffer.byteLength(body)));
+  expect(serializations).toBe(1);
+  expect(response.headers.get("content-type")).toBe("application/json; charset=UTF-8");
+});
+
 test("client cancellation answers 499 instead of a server error", async () => {
   const controller = new AbortController();
   const app = new Hono().get("/", (c) =>

@@ -6,8 +6,9 @@ import {
 } from "@substrate/contracts/result";
 
 import { zValidator, type Hook } from "@hono/zod-validator";
-import type { Context, Env, ValidationTargets } from "hono";
+import type { Context, Env, TypedResponse, ValidationTargets } from "hono";
 import type { UnofficialStatusCode } from "hono/utils/http-status";
+import type { JSONParsed } from "hono/utils/types";
 import type { z } from "zod";
 
 const statuses = {
@@ -25,8 +26,13 @@ const statuses = {
 
 export function respond<T extends ServiceResult<unknown>>(c: Context, result: T) {
   // The length lets compression leave small bodies alone: compressing them only adds bytes.
-  c.header("Content-Length", String(Buffer.byteLength(JSON.stringify(result))));
-  return c.json(result, result.success ? 200 : statuses[result.error.code]);
+  const body = JSON.stringify(result);
+  const status = result.success ? 200 : statuses[result.error.code];
+  c.header("Content-Length", String(Buffer.byteLength(body)));
+  c.header("Content-Type", "application/json; charset=UTF-8");
+  const response: Response = c.body(body, status);
+  // SAFETY: The body is JSON-serialized from `result`, so retain the same RPC response type as c.json(result, status).
+  return response as Response & TypedResponse<JSONParsed<T>, typeof status, "json">;
 }
 
 export function respondAccepted<T extends { success: false }>(c: Context, body: T) {

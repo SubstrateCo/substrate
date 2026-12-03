@@ -210,6 +210,8 @@ export function crmDealsRepository(context: RepositoryContext) {
         if (moneyKey(previous.amount) !== moneyKey(value.amount)) changedFields.push("amount");
         if (participantKey(priorParticipants) !== participantKey(nextParticipants))
           changedFields.push("contacts");
+        if (!changedFields.length)
+          return { ...previous, companyEntityId: value.companyEntityId ?? null };
         await ctx.updateHeader(id, { title });
         const [row] = await ctx.db
           .update(crmDeals)
@@ -221,11 +223,11 @@ export function crmDealsRepository(context: RepositoryContext) {
           .where(dealAt(id, previous.version))
           .returning();
         if (!row) throw dealChanged();
-        await participants(ctx, id, value, retained);
+        if (changedFields.includes("contacts")) await participants(ctx, id, value, retained);
         changed(ctx, access.entity);
         if (changedFields.length)
           await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
-        return presentDeal(ctx, { ...previous, ...row, title });
+        return { ...previous, ...row, title, companyEntityId: value.companyEntityId ?? null };
       });
     },
     async transitionDeal(
@@ -247,11 +249,19 @@ export function crmDealsRepository(context: RepositoryContext) {
             .from(crmDeals)
             .innerJoin(dealHeader, dealHeaderOn)
             .where(target(crmDeals, id));
-          changed(ctx, access.entity);
           return presentDeal(ctx, row!);
         }
         const previous = await currentDeal(ctx, id, input.expectedVersion);
         await requireStage(ctx, input.stageId);
+        const lostReason = input.outcome === "lost" ? (input.lostReason ?? null) : null;
+        if (
+          previous.stageId === input.stageId &&
+          previous.outcome === input.outcome &&
+          previous.lostReason === lostReason
+        ) {
+          await recordRequest(ctx, "deal_transition", input.requestId, id);
+          return presentDeal(ctx, previous);
+        }
         const now = new Date();
         let closedAt = previous.outcome === input.outcome ? previous.closedAt : now;
         if (input.outcome === "open") closedAt = null;

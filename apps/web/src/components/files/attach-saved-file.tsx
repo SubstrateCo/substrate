@@ -8,7 +8,7 @@ import { FormDialog } from "@/components/feedback/form-dialog";
 import { IconAction } from "@/components/feedback/icon-action";
 import { RecordPicker } from "@/components/records/record-picker";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { queryKeys } from "@/queries/keys";
+import { invalidateFileLibrary } from "@/queries/files/library";
 import { FolderOpen } from "lucide-react";
 
 export function AttachSavedFile({ recordId, disabled }: { recordId: string; disabled?: boolean }) {
@@ -21,7 +21,7 @@ export function AttachSavedFile({ recordId, disabled }: { recordId: string; disa
   const mutation = useMutation({
     mutationFn: () => attachSavedFile(organizationId, recordId, fileId),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) });
+      await invalidateFileLibrary(client, organizationId);
       setOpen(false);
       setConfirming(false);
     },

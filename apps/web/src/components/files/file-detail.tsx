@@ -28,6 +28,7 @@ import { resourceState } from "@/lib/resource-state";
 import {
   filePreviewOptions,
   fileRecordOptions,
+  invalidateFileLibrary,
   useFileLibraryMutations,
 } from "@/queries/files/library";
 import { queryKeys } from "@/queries/keys";
@@ -68,7 +69,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const sharing = useMutation({
     mutationFn: ({ actorId, level }: { actorId: string; level: PermissionLevel | null }) =>
       shareFileRecord(organizationId, record.entityId, actorId, level),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) }),
+    onSuccess: () => invalidateFileLibrary(client, organizationId),
   });
   const owner = atLeast(record.level, "owner");
   const canEdit = atLeast(record.level, "edit");

@@ -63,6 +63,7 @@ test("assignee columns list and accept humans but reject agents atomically", asy
     await rejection(
       repo().mutate(
         mutations(table.entityId, [
+          { action: "create", values: { [actor.id]: [f.alice] } },
           {
             action: "update",
             rowId: rows[0]!.entityId,
@@ -77,6 +78,7 @@ test("assignee columns list and accept humans but reject agents atomically", asy
     [actor.id]: [f.alice],
     [text.id]: "Original",
   });
+  expect((await repo().get(table.entityId)).rowCount).toBe(1);
   expect(
     await rejection(
       repo().mutate(
@@ -157,6 +159,116 @@ test("a conflicting row rolls back the whole batch and its activity", async () =
   expect((await repo().query(queryRows.parse({ tableId: table.entityId }))).rows).toHaveLength(1);
   expect((await repo().get(table.entityId)).rowCount).toBe(1);
   expect(await f.db.select().from(entityActivity)).toHaveLength(before.length);
+});
+
+test("batch row audits preserve sorted actors, omitted cells, empty assignments and replay", async () => {
+  const { table, actor, text, number } = await setup();
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [
+      { action: "create", values: { [actor.id]: [f.alice], [text.id]: "Before", [number.id]: 0 } },
+      { action: "create", values: { [actor.id]: [f.bob], [text.id]: "Delete" } },
+    ]),
+  );
+  const row = rows.find((row) => row.values[text.id] === "Before")!;
+  const deleted = rows.find((row) => row.values[text.id] === "Delete")!;
+  const input = mutations(table.entityId, [
+    {
+      action: "update",
+      rowId: row.entityId,
+      expectedVersion: 1,
+      set: { [actor.id]: [f.bob, f.alice], [text.id]: " After " },
+    },
+    { action: "delete", rowId: deleted.entityId, expectedVersion: 1 },
+  ]);
+  const result = await repo().mutate(input);
+  expect(result.rows[0]!.title).toBe("After");
+  expect(result.rows[0]!.values).toEqual({
+    [actor.id]: [f.alice, f.bob].sort(),
+    [text.id]: " After ",
+    [number.id]: 0,
+  });
+  expect(result.deletedRowIds).toEqual([deleted.entityId]);
+  expect(await repo().mutate(input)).toEqual(result);
+  const audit = await f.db
+    .select()
+    .from(entityActivity)
+    .where(eq(entityActivity.requestId, input.requestId));
+  expect(audit.map((item) => [item.action, item.changes])).toEqual([
+    [
+      "row_updated",
+      {
+        before: { [actor.id]: [f.alice], [text.id]: "Before", [number.id]: 0 },
+        after: result.rows[0]!.values,
+      },
+    ],
+    ["row_deleted", { before: { [actor.id]: [f.bob], [text.id]: "Delete" }, after: null }],
+  ]);
+  const clear = mutations(table.entityId, [
+    {
+      action: "update",
+      rowId: row.entityId,
+      expectedVersion: 2,
+      set: { [actor.id]: [] },
+      clear: [text.id],
+    },
+  ]);
+  const cleared = await repo().mutate(clear);
+  expect(cleared.rows[0]!.values).toEqual({ [number.id]: 0 });
+  const [clearedAudit] = await f.db
+    .select()
+    .from(entityActivity)
+    .where(eq(entityActivity.requestId, clear.requestId));
+  expect(clearedAudit!.changes).toEqual({
+    before: result.rows[0]!.values,
+    after: { [number.id]: 0 },
+  });
+});
+
+test("batch target reads reject missing, deleted, foreign-table and inaccessible rows atomically", async () => {
+  const { table, text } = await setup();
+  const other = await setup();
+  const otherRows = await repo().mutate(mutations(other.table.entityId, [{ action: "create" }]));
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [
+      { action: "create", values: { [text.id]: "Keep" } },
+      { action: "create" },
+    ]),
+  );
+  await repo().mutate(
+    mutations(table.entityId, [{ action: "delete", rowId: rows[1]!.entityId, expectedVersion: 1 }]),
+  );
+  for (const rowId of [crypto.randomUUID(), rows[1]!.entityId, otherRows.rows[0]!.entityId]) {
+    for (const action of ["update", "delete"]) {
+      expect(
+        await rejection(
+          repo().mutate(
+            mutations(table.entityId, [
+              {
+                action: "update",
+                rowId: rows[0]!.entityId,
+                expectedVersion: 1,
+                set: { [text.id]: "Rollback" },
+              },
+              { action, rowId, expectedVersion: 1 },
+            ]),
+          ),
+        ),
+      ).toBeInstanceOf(AccessDeniedError);
+    }
+  }
+  const bob = tablesRepository(
+    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
+  );
+  expect(
+    await rejection(
+      bob.mutate(
+        mutations(table.entityId, [
+          { action: "update", rowId: rows[0]!.entityId, expectedVersion: 1 },
+        ]),
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect((await repo().getRow(table.entityId, rows[0]!.entityId)).values[text.id]).toBe("Keep");
 });
 
 test("filtering and ordered cursors handle ties, empty values, zero, false and projection", async () => {

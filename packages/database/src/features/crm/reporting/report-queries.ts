@@ -2,7 +2,6 @@ import { crmReportFilters } from "@substrate/contracts/crm/report-input";
 
 import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
-import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
@@ -13,13 +12,19 @@ import type { z } from "zod";
 
 export type ReportFilters = z.input<typeof crmReportFilters>;
 /** `common` reads the deal header: join `dealHeader` in every query that uses it. */
-export function reportQuery(context: RepositoryContext, input: ReportFilters = {}) {
+export function reportQuery(
+  context: RepositoryContext,
+  input: ReportFilters = {},
+  projected = false,
+) {
   const value = parseInput(crmReportFilters, input);
   const asOf = value.asOf ?? new Date().toISOString();
   const today = asOf.slice(0, 10);
   const staleBefore = new Date(+new Date(asOf) - value.staleDays * 86400000).toISOString();
   const org = context.scope.organizationId;
-  const nextActionDueDate = sql<string | null>`(select min(${tasks.dueDate})::text from ${tasks}
+  const nextActionDueDate = projected
+    ? sql<string | null>`"report_metrics"."next_action_due_date"`
+    : sql<string | null>`(select min(${tasks.dueDate})::text from ${tasks}
     where ${tasks.organizationId} = ${org} and ${tasks.status} not in ('completed','canceled')
       and ${context.readable(tasks.entityId)} and exists (
         select 1 from ${entityLinks} where ${entityLinks.organizationId} = ${org}
@@ -27,7 +32,9 @@ export function reportQuery(context: RepositoryContext, input: ReportFilters = {
           and ${entityLinks.relationType} in ('related_to', 'created_from') and (
             (${entityLinks.sourceEntityId} = ${crmDeals.entityId} and ${entityLinks.targetEntityId} = ${tasks.entityId}) or
             (${entityLinks.targetEntityId} = ${crmDeals.entityId} and ${entityLinks.sourceEntityId} = ${tasks.entityId}))))`;
-  const lastMeaningfulInteraction = sql`(select max(${contactInteractions.occurredAt}) from ${contactInteractions}
+  const lastMeaningfulInteraction = projected
+    ? sql`"report_metrics"."last_meaningful_interaction_at"`
+    : sql`(select max(${contactInteractions.occurredAt}) from ${contactInteractions}
     where ${contactInteractions.organizationId} = ${org}
       and ${contactInteractions.kind} in ('email','meeting','call','message')
       and ${contactInteractions.occurredAt} <= ${asOf}::timestamptz
@@ -36,9 +43,8 @@ export function reportQuery(context: RepositoryContext, input: ReportFilters = {
         and ${entityLinks.relationType} = 'related_to' and (
           (${entityLinks.sourceEntityId} = ${crmDeals.entityId} and ${entityLinks.targetEntityId} = ${contactInteractions.entityId}) or
           (${entityLinks.targetEntityId} = ${crmDeals.entityId} and ${entityLinks.sourceEntityId} = ${contactInteractions.entityId}))))`;
-  const freshness = sql`coalesce(${lastMeaningfulInteraction}, (select ${entities.createdAt} from ${entities}
-    where ${entities.organizationId} = ${org} and ${entities.entityId} = ${crmDeals.entityId}))`;
-  const open = eq(crmDeals.outcome, "open");
+  const freshness = sql`coalesce(${lastMeaningfulInteraction}::timestamptz, ${projected ? sql`"report_metrics"."created_at"` : dealHeader.createdAt})`;
+  const open = projected ? sql`"report_metrics"."outcome" = 'open'` : eq(crmDeals.outcome, "open");
   let currencyFilter;
   if (value.currency)
     currencyFilter =

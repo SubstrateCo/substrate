@@ -2,7 +2,9 @@ import { setupDatabase } from "../../../testing/database";
 import { hostFixture, soon } from "../../../testing/host";
 import { startTurn } from "./lifecycle";
 import { reconcileHost } from "./reconcile";
+import { ownerPreemptGraceMs } from "./steer";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -44,6 +46,61 @@ test("reconciliation delivers pending input only to the reported live attempt", 
   expect(current.inputs[0]).toMatchObject({ turnId, attempt: 1, waiting: false });
   expect(current.inputs[0]!.items).toHaveLength(1);
   expect(current.inputs[0]!.items[0]!.steered).toBe(true);
+  expect(current.turns[0]!.items).toEqual(expect.arrayContaining(current.inputs[0]!.items));
+});
+
+test("reconciliation returns an owner-preempted turn in its stopping state", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const routine = await x.session({
+    key: sessionKeys.routine(crypto.randomUUID()),
+    kind: "routine",
+  });
+  await x.item(routine, {
+    source: "routine",
+    routineId: crypto.randomUUID(),
+    revision: 1,
+    scheduledAt: new Date().toISOString(),
+  });
+  const [claimed] = await x.claim();
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  await x.alice.sendMessage(x.dm.id, "Please stop and answer");
+  const result = await x.run((tx) =>
+    reconcileHost(
+      tx,
+      x.identity,
+      {
+        busySessionIds: [],
+        turns: [
+          {
+            turnId: claimed!.turn.id,
+            attempt: 1,
+            harnessCanSteer: true,
+            awaitingRequestIds: [],
+          },
+        ],
+      },
+      new Date(Date.now() + ownerPreemptGraceMs + 5_000),
+    ),
+  );
+  expect(result.turns[0]!.turn).toMatchObject({
+    id: claimed!.turn.id,
+    status: "stopping",
+    interruption: "owner",
+  });
+  expect(result.inputs).toEqual([
+    {
+      turnId: claimed!.turn.id,
+      attempt: 1,
+      items: [],
+      waiting: true,
+    },
+  ]);
 });
 
 test("reconciliation ignores foreign reported turns without exposing their work", async () => {
@@ -80,3 +137,6 @@ test("reconciliation honors locally held sessions", async () => {
   expect(result.turns).toEqual([]);
   expect((await x.items())[0]!.status).toBe("pending");
 });
+import { sessionKeys } from "@substrate/contracts/agent-work";
+
+import { userAgents } from "../../../schema";
