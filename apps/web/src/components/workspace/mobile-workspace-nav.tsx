@@ -2,7 +2,6 @@ import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode } from "react";
 
-import { useMobileShortcuts } from "./use-mobile-shortcuts";
 import {
   contactsApp,
   notificationsApp,
@@ -31,8 +30,6 @@ function Destination({
   badge,
   onSelect,
   search,
-  icon,
-  active,
   compact,
 }: {
   app: {
@@ -44,30 +41,22 @@ function Destination({
   badge?: AppBadge;
   onSelect?: () => void;
   search?: LinkProps["search"];
-  icon?: ReactNode;
-  active?: boolean;
   compact?: boolean;
 }) {
   const Icon = app.icon;
   return (
-    <Button
-      variant="rail"
-      size="selection"
-      className="min-w-0 flex-1 flex-col text-center"
-      asChild
-    >
+    <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>
       <Link
         to={app.to}
         search={search}
-        activeOptions={{ exact: true, includeSearch: true }}
-        activeProps={active === undefined ? { "aria-current": "page" } : undefined}
-        aria-current={active ? "page" : undefined}
+        activeOptions={{ includeSearch: false }}
+        activeProps={{ "aria-current": "page" }}
         aria-label={badge?.unread ? `${label}, ${badge.unreadLabel ?? "unread"}` : label}
         title={label}
         onClick={onSelect}
       >
         <span className="relative">
-          <span aria-hidden="true">{icon ?? <Icon className="size-5" />}</span>
+          <Icon aria-hidden="true" className="size-5" />
           {badge?.unread && (
             <span
               aria-hidden="true"
@@ -114,57 +103,69 @@ export function MobileWorkspaceNav({
   const dialog = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const { pathname } = location;
-  const { shortcuts, selectedKey, organizationId, visitSearch, visit } = useMobileShortcuts(
-    apps,
-    !!onSearch,
+  const [destinations, setDestinations] = useState<Record<string, LinkProps["search"]>>({});
+  const [previousLocation, setPreviousLocation] = useState(location);
+  const workspaceId = String(location.search.workspaceId ?? "");
+  const appPath = `/${pathname.split("/")[1]}`;
+  if (previousLocation !== location) {
+    setPreviousLocation(location);
+    const previousAppPath = `/${previousLocation.pathname.split("/")[1]}`;
+    const previousWorkspace = String(previousLocation.search.workspaceId ?? "");
+    setDestinations((previous) => ({
+      ...previous,
+      [`${previousWorkspace}:${previousAppPath}`]: previousLocation.search,
+    }));
+  }
+  // Reopen other apps where they were left; tapping the current app returns to its start.
+  const searchFor = (to: string) => {
+    if (to !== appPath) return destinations[`${workspaceId}:${to}`] ?? { workspaceId };
+    return { workspaceId };
+  };
+  const appSearch = { workspaceId };
+  const primary = ["messages", "agents", "tasks"].flatMap((id) =>
+    apps.filter((app) => app.id === id),
   );
-  const appSearch = { workspaceId: organizationId };
   const openSearch = () => {
-    visitSearch();
     setOpen(false);
     onSearch?.();
   };
   const secondaryActive =
-    !shortcuts.some((shortcut) => shortcut.key === selectedKey) &&
+    !primary.some((app) => pathname.startsWith(app.to)) &&
     !pathname.startsWith(notificationsApp.to);
   return (
     <nav
       aria-label="Apps"
       className="z-20 flex shrink-0 items-center border-t bg-rail pb-safe-0 text-rail-foreground"
     >
-      {shortcuts.map((shortcut) =>
-        shortcut.to ? (
-          <Destination
-            key={shortcut.key}
-            app={{ label: shortcut.label, to: shortcut.to, icon: Search }}
-            icon={shortcut.icon}
-            compact
-            active={selectedKey === shortcut.key}
-            badge={shortcut.appId ? badges[shortcut.appId] : undefined}
-            search={shortcut.search}
-            onSelect={() => visit(shortcut.target)}
-          />
-        ) : (
-          <Button
-            key={shortcut.key}
-            variant="rail"
-            size="selection"
-            className="min-w-0 flex-1 flex-col"
-            aria-label="Search"
-            data-workspace-search-trigger
-            onClick={openSearch}
-          >
-            <Search aria-hidden="true" className="size-5" />
-            <span className="mt-1 text-xs">Search</span>
-          </Button>
-        ),
+      {primary.map((app) => (
+        <Destination
+          key={app.id}
+          app={app}
+          label={app.id === "messages" ? "Chat" : app.label}
+          compact
+          badge={badges[app.id]}
+          search={searchFor(app.to)}
+        />
+      ))}
+      {onSearch && (
+        <Button
+          variant="rail"
+          size="selection"
+          className="min-w-0 flex-1 flex-col"
+          aria-label="Search"
+          data-workspace-search-trigger
+          onClick={openSearch}
+        >
+          <Search aria-hidden="true" className="size-5" />
+          <span className="mt-1 text-xs">Search</span>
+        </Button>
       )}
       <Destination
         app={notificationsApp}
         label="Alerts"
         compact
         badge={{ unread: hasUnreadNotifications, unreadLabel: "unread notifications" }}
-        search={appSearch}
+        search={searchFor(notificationsApp.to)}
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>

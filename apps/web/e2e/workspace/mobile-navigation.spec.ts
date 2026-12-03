@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test("phone recent shortcuts are labelled, fit, and reopen exact destinations", async ({
+test("phone app tabs stay fixed, fit, and reopen each app's last destination", async ({
   actors,
   client,
 }) => {
@@ -19,11 +19,11 @@ test("phone recent shortcuts are labelled, fit, and reopen exact destinations", 
   const editor = page.getByRole("textbox", { name: /^Message / });
   await editor.fill("Keep this draft while I check the tasks.");
   const navigation = page.getByRole("navigation", { name: "Apps", exact: true });
-  const channelShortcut = navigation.getByRole("link", { name: channel.name, exact: true });
-  const projectShortcut = navigation.getByRole("link", { name: selectedProject.name, exact: true });
+  const chatTab = navigation.getByRole("link", { name: /^Chat(?:,|$)/ });
+  const tasksTab = navigation.getByRole("link", { name: /^Tasks(?:,|$)/ });
   const allApps = navigation.getByRole("button", { name: "All apps", exact: true });
   const apps = page.getByRole("dialog", { name: "Apps", exact: true });
-  await expect(channelShortcut).toHaveAttribute("aria-current", "page");
+  await expect(chatTab).toHaveAttribute("aria-current", "page");
   await allApps.tap();
   await apps.getByRole("link", { name: "Tasks", exact: true }).tap();
   const projects = page.getByRole("region", { name: "Choose a project", exact: true });
@@ -34,10 +34,15 @@ test("phone recent shortcuts are labelled, fit, and reopen exact destinations", 
     page.getByRole("heading", { name: selectedProject.name, exact: true }),
   ).toBeVisible();
   await captureScreenshot(page, "mobile-navigation-project", { fullPage: false });
-  await channelShortcut.tap();
+  await chatTab.tap();
   await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
   await expect(editor).toHaveText("Keep this draft while I check the tasks.");
-  // App links open their landing page; recent shortcuts retain the exact record.
+  // Tapping the current app returns to its landing page.
+  await chatTab.tap();
+  await expect(
+    page.getByRole("complementary", { name: "Conversations", exact: true }),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
   await allApps.tap();
   const messagesApp = apps.getByRole("link", { name: /^Messages(?:,|$)/ });
   await expect(messagesApp).toHaveAttribute("href", /^\/messages(?:\?|$)/);
@@ -47,7 +52,7 @@ test("phone recent shortcuts are labelled, fit, and reopen exact destinations", 
   ).toBeVisible();
   await expect(editor).toBeHidden();
   expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
-  await projectShortcut.tap();
+  await tasksTab.tap();
   await expect(page).toHaveURL(new RegExp(`projectId=${selectedProject.entityId}`));
   await expect(
     page.getByRole("heading", { name: selectedProject.name, exact: true }),
@@ -60,10 +65,7 @@ test("phone recent shortcuts are labelled, fit, and reopen exact destinations", 
   await apps.getByRole("link", { name: "CRM", exact: true }).tap();
   await expect(apps).toBeHidden();
   await expect(page).toHaveURL(/\/crm/);
-  await expect(navigation.getByRole("link", { name: "CRM", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(allApps).toHaveAttribute("aria-current", "page");
   await captureScreenshot(page, "mobile-navigation-crm", { fullPage: false });
 
   for (const width of [320, 390, 430]) {
@@ -87,7 +89,7 @@ test("phone recent shortcuts are labelled, fit, and reopen exact destinations", 
       expect(labelBounds.x + labelBounds.width).toBeLessThanOrEqual(bounds.x + bounds.width);
       if (await control.getAttribute("href")) {
         const title = await control.getAttribute("title");
-        expect(title, "Shortcuts keep the full destination name in their title").toBeTruthy();
+        expect(title, "App tabs keep their full name in their title").toBeTruthy();
         await expect(label).toHaveText(title!);
         const accessibleLabel = await control.getAttribute("aria-label");
         expect(
