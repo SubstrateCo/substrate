@@ -158,7 +158,7 @@ export function createAgentWorkServer(options: {
       return call(
         "/agent-work/device/requests",
         { ...input, installationId: options.installationId },
-        z.object({ id, status: z.string() }),
+        z.object({ id, status: z.enum(agentRequestStatuses) }),
       );
     },
     async closeRequest(organizationId, requestId, status) {

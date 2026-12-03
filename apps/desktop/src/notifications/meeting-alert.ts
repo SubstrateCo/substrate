@@ -1,5 +1,6 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { channel, methods } from "@substrate/contracts/desktop/meeting-alert-ipc";
+import { meetingRingStates } from "@substrate/contracts/meeting-rings";
 
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { createIncomingCallAlert } from "./incoming-call.ts";
@@ -12,7 +13,7 @@ const inbox = z.object({
     rings: z.array(
       z.object({
         id: z.uuid(),
-        state: z.string(),
+        state: z.enum(meetingRingStates),
         expiresAt: z.iso.datetime(),
       }),
     ),

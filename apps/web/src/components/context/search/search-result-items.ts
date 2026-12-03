@@ -1,11 +1,11 @@
-import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { contextTargetTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
 
 type SearchHit = {
   id: string;
-  kind: string;
+  kind: ContextSearchKind;
   conversationId?: string | null;
   location?: string | null;
 };

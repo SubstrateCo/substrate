@@ -1,4 +1,4 @@
-import { contextEntityTypes } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
@@ -20,7 +20,7 @@ import { LockKeyhole, type LucideIcon } from "lucide-react";
 
 export type SearchResultItem = {
   id: string;
-  kind: string;
+  kind: ContextSearchKind;
   title: string;
   link: RecordLink;
   /** The title of a child record's container, such as a task's project. */

@@ -1,10 +1,11 @@
 import type { ContextTargetType } from "../context/input.ts";
 import { recordTypes } from "../records/registry.ts";
+import type { NotificationKind } from "./alerts.ts";
 import type { NotificationPreview } from "./preferences.ts";
 
 /** The parts of a feed row that decide an operating system alert's text and click target. */
 export interface NoticeRow {
-  kind: string;
+  kind: NotificationKind;
   messageId: string | null;
   conversationId: string | null;
   entityId: string | null;

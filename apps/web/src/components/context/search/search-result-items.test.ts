@@ -1,4 +1,5 @@
 import { requiredAppsForEntityType, type AppId } from "@substrate/contracts/apps";
+import type { ContextSearchKind } from "@substrate/contracts/context/input";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { searchResultItems } from "./search-result-items";
@@ -22,7 +23,7 @@ const hits = [
   { id: "lead", kind: "table_row", location: "leads" },
   { id: "review", kind: "calendar_event", location: "work" },
   { id: "board", kind: "interface" },
-];
+] satisfies { id: string; kind: ContextSearchKind; location?: string; conversationId?: string }[];
 const enabled = (...apps: AppId[]) => ({
   entityEnabled: (type: EntityType) =>
     requiredAppsForEntityType(type).every((app) => apps.includes(app)),
@@ -70,7 +71,7 @@ test("a person and their interactions open the exact record also when CRM is off
     { id: "maya", kind: "contact" },
     { id: "call", kind: "contact_interaction", location: "maya" },
     { id: "note", kind: "contact_interaction" },
-  ];
+  ] satisfies { id: string; kind: ContextSearchKind; location?: string }[];
   expect(searchResultItems(people, "team", enabled()).map((i) => destination(i.link))).toEqual([
     overlay("maya"),
     overlay("call"),

@@ -102,7 +102,7 @@ interface FixtureHooks {
     command: HarnessCommand,
     next: () => Promise<HostResult>,
   ) => Promise<HostResult> | undefined;
-  openRequest?: () => Promise<{ id: string; status: string }>;
+  openRequest?: () => ReturnType<AgentWorkServer["openRequest"]>;
 }
 
 interface FakeNative {

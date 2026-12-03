@@ -1,6 +1,6 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
 import { recordTypes } from "@substrate/contracts/records";
-import { taskStatusLabels } from "@substrate/contracts/tasks";
+import { taskStatusLabels, type TaskPriority } from "@substrate/contracts/tasks";
 
 import { Link } from "@tanstack/react-router";
 
@@ -32,7 +32,7 @@ type TaskChanges = Partial<{
   title: string;
   description: string;
   status: keyof typeof taskStatusLabels;
-  priority: string;
+  priority: TaskPriority;
   assigneeActorId: string | null;
   dueDate: string | null;
 }>;
