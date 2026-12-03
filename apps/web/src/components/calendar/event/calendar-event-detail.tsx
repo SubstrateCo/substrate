@@ -9,10 +9,11 @@ import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { Tag } from "@/components/feedback/tag";
 import { Property, PropertyList } from "@/components/layout/record-section";
+import { DomainLink } from "@/components/links/domain-link";
+import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { RecordActivity } from "@/components/records/record-activity";
 import { RecordDetailLayout, RecordSummary } from "@/components/records/record-detail-layout";
 import { RelatedPanel } from "@/components/records/related-panel";
-import { Button } from "@/components/ui/button";
 import { eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/days";
 import { plainTextDescription } from "@/lib/calendar/description";
 import { formatTimeZone, localTimeZone } from "@/lib/format/date";
@@ -57,7 +58,7 @@ export function CalendarEventDetail({
           )}
           {description && (
             <RecordSummary>
-              <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{description}</p>
+              <MessageMarkdown body={description} />
             </RecordSummary>
           )}
         </div>
@@ -79,17 +80,15 @@ export function CalendarEventDetail({
           </Property>
           {event.location && (
             <Property label="Location">
-              <p className="wrap-anywhere">{event.location}</p>
+              <MessageMarkdown body={event.location} />
             </Property>
           )}
           {event.conferenceUrl && (
             <Property label="Meeting">
-              <Button size="sm" asChild>
-                <a href={event.conferenceUrl} target="_blank" rel="noreferrer">
-                  Join
-                  <ArrowUpRight aria-hidden />
-                </a>
-              </Button>
+              <DomainLink href={event.conferenceUrl}>
+                Join meeting
+                <ArrowUpRight aria-hidden className="ml-1 inline size-4" />
+              </DomainLink>
             </Property>
           )}
         </PropertyList>

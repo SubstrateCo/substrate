@@ -197,6 +197,7 @@ export function DiscussionHeader({
   organizations,
   renderMemberAction,
   addMembers,
+  actions,
 }: {
   icon: ReactNode;
   link: ReactNode;
@@ -204,6 +205,7 @@ export function DiscussionHeader({
   organizations: ChannelOrganization[];
   renderMemberAction?: (member: HeaderMember) => ReactNode;
   addMembers?: ReactNode;
+  actions?: ReactNode;
 }) {
   return (
     <PageHeader
@@ -220,6 +222,7 @@ export function DiscussionHeader({
             />
           )}
           {addMembers}
+          {actions}
         </>
       }
     />

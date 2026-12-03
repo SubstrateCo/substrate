@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -49,19 +50,31 @@ export function RecordDiscussion({
       error={lookup.error ?? messages.error}
       onRetry={() => void (lookup.error ? lookup.refetch() : messages.refetch())}
       conversationLink={
-        <DiscussionLink
-          link={conversationId ? messageLink(organizationId, conversationId) : undefined}
-          archived={archived}
-          pending={discussion.isPending || (known === undefined && lookup.isPending)}
-          onStart={() =>
-            discussion.mutate(entityId, {
-              onSuccess: ({ conversationId }) =>
-                void navigate(messageLink(organizationId, conversationId)),
-              onError: (error) =>
-                toast.error(actionErrorMessage(error, "Couldn’t open this discussion. Try again.")),
-            })
-          }
-        />
+        <div className="flex items-center gap-2">
+          <DiscussionLink
+            link={conversationId ? messageLink(organizationId, conversationId) : undefined}
+            archived={archived}
+            pending={discussion.isPending || (known === undefined && lookup.isPending)}
+            onStart={() =>
+              discussion.mutate(entityId, {
+                onSuccess: ({ conversationId }) =>
+                  void navigate(messageLink(organizationId, conversationId)),
+                onError: (error) =>
+                  toast.error(
+                    actionErrorMessage(error, "Couldn’t open this discussion. Try again."),
+                  ),
+              })
+            }
+          />
+          {conversationId && !lookup.error && !messages.error && (
+            <ConversationLinks
+              conversationId={conversationId}
+              onMessage={(messageId) =>
+                void navigate(messageLink(organizationId, conversationId, messageId))
+              }
+            />
+          )}
+        </div>
       }
     />
   );

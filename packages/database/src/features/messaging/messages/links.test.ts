@@ -1,0 +1,92 @@
+import { AccessDeniedError } from "../../../errors";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { messagingMessages } from "../schema";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const f = setupDatabase();
+
+test("link sources retain message and thread context and reflect edits and deletion", async () => {
+  await f.verifyEmails();
+  const service = f.messaging("alice");
+  const conversation = await service.createConversation({ kind: "channel", name: "Links" });
+  const root = await service.sendMessage(
+    conversation.id,
+    "https://github.com/acme/work/issues/1 https://github.com/acme/work/issues/1",
+  );
+  const reply = await service.sendMessage(
+    conversation.id,
+    "[Design](https://www.figma.com/design/abc/Test)",
+    root.id,
+  );
+  const page = await service.listLinkSources(conversation.id);
+  expect(page.items.map((item) => item.messageId)).toEqual([reply.id, root.id]);
+  expect(page.items[0]).toMatchObject({
+    threadId: root.id,
+    authorName: "Alice",
+    body: "[Design](https://www.figma.com/design/abc/Test)",
+  });
+  await service.editMessage(root.id, "https://example.com/new");
+  expect((await service.listLinkSources(conversation.id)).items[1]!.body).toBe(
+    "https://example.com/new",
+  );
+  await service.deleteMessage(reply.id);
+  expect(
+    (await service.listLinkSources(conversation.id)).items.map((item) => item.messageId),
+  ).toEqual([root.id]);
+});
+
+test("private conversation links and foreign cursors do not leak", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const privateChannel = await alice.createConversation({
+    kind: "channel",
+    name: "Private links",
+    private: true,
+  });
+  const message = await alice.sendMessage(privateChannel.id, "https://example.org/private");
+  expect(await rejection(f.messaging("bob").listLinkSources(privateChannel.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  const publicChannel = await alice.createConversation({ kind: "channel", name: "Public links" });
+  expect(
+    await rejection(alice.listLinkSources(publicChannel.id, { beforeMessageId: message.id })),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("source pages paginate equal timestamps without gaps and reread current content", async () => {
+  await f.verifyEmails();
+  const service = f.messaging("alice");
+  const conversation = await service.createConversation({ kind: "channel", name: "History" });
+  const rows = await f.db
+    .insert(messagingMessages)
+    .values(
+      Array.from({ length: 55 }, (_, index) => ({
+        conversationId: conversation.id,
+        authorActorEntityId: f.alice,
+        authorOrganizationId: f.orgA,
+        body: `https://example.org/${index}`,
+        createdAt: new Date("2026-12-01T00:00:00Z"),
+      })),
+    )
+    .returning();
+  const first = await service.listLinkSources(conversation.id);
+  expect(first.items).toHaveLength(50);
+  expect(first.nextCursor).not.toBeNull();
+  const second = await service.listLinkSources(conversation.id, {
+    beforeMessageId: first.nextCursor!,
+  });
+  expect(second.items).toHaveLength(5);
+  expect(second.nextCursor).toBeNull();
+  expect(new Set([...first.items, ...second.items].map((item) => item.messageId))).toEqual(
+    new Set(rows.map((row) => row.id)),
+  );
+  await f.db
+    .update(messagingMessages)
+    .set({ body: "No links" })
+    .where(eq(messagingMessages.conversationId, conversation.id));
+  const changed = await service.listLinkSources(conversation.id);
+  expect(changed.items.every((item) => item.body === "No links")).toBe(true);
+  expect(changed.nextCursor).not.toBeNull();
+});

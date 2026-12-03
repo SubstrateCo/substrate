@@ -2,10 +2,10 @@ import { formatValue } from "./format";
 import type { CatalogProps } from "./types";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Tag, type TagTone } from "@/components/feedback/tag";
+import { DomainLink } from "@/components/links/domain-link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Heading } from "@/components/ui/heading";
 import { Progress } from "@/components/ui/progress";
-import { TextLink } from "@/components/ui/text-link";
 import { cn } from "cn";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 
@@ -114,5 +114,5 @@ export function ProgressView({ element }: CatalogProps<"Progress">) {
 }
 
 export function LinkView({ element }: CatalogProps<"Link">) {
-  return <TextLink href={element.props.href}>{element.props.label}</TextLink>;
+  return <DomainLink href={element.props.href}>{element.props.label}</DomainLink>;
 }

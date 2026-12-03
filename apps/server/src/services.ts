@@ -30,6 +30,7 @@ import { createPictureService } from "./v1/files/pictures";
 import { createFileService } from "./v1/files/service";
 import { createIntegrationService } from "./v1/integrations/service";
 import { createInterfacesService } from "./v1/interfaces/service";
+import { createLinkMetadataService } from "./v1/links/service";
 import { createMcpService } from "./v1/mcp/service";
 import { createReadService } from "./v1/messaging/read-service";
 import { createMessagingService } from "./v1/messaging/service";
@@ -58,6 +59,7 @@ export function createServices(deps: {
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
+    linkMetadata: createLinkMetadataService(),
     desktop: createDesktopService(deps.desktop),
     calendar: createCalendarService({ ...deps.calendar, publish: deps.publish }),
     integrations: createIntegrationService({

@@ -325,6 +325,7 @@ test("messaging targets all thread variants of one conversation, not another", (
     { queryKey: queryKeys.messageUnread("org") },
     { queryKey: queryKeys.conversations("org") },
     { queryKey: queryKeys.conversationMessages("org", "conversation") },
+    { queryKey: queryKeys.conversationLinks("org", "conversation") },
     { queryKey: queryKeys.conversationReactions("org", "conversation") },
     { queryKey: queryKeys.related("org") },
     { queryKey: queryKeys.messagePages("org", "conversation") },

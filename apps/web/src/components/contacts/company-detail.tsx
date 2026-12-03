@@ -9,6 +9,7 @@ import { RecordDiscussion } from "@/components/context/discussions/record-discus
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
 import { InteractionRollup } from "@/components/interactions/interaction-rollup";
 import { NotSet, Property } from "@/components/layout/record-section";
+import { DomainLink } from "@/components/links/domain-link";
 import { FollowUps } from "@/components/records/follow-ups";
 import { RecordActivity } from "@/components/records/record-activity";
 import type { RecordChangeDialog } from "@/components/records/record-change-dialog";
@@ -16,7 +17,6 @@ import { RecordChangeDialogs } from "@/components/records/record-change-dialogs"
 import { RecordDetailView, RecordDetailLoading } from "@/components/records/record-detail-view";
 import { crmResource } from "@/components/records/record-resource";
 import { RelatedPanel } from "@/components/records/related-panel";
-import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { companyOptions } from "@/queries/contacts/options";
 import { crmTimelineOptions } from "@/queries/crm/options";
@@ -59,9 +59,9 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
             <Property label="Domain">{company.domain || <NotSet />}</Property>
             <Property label="Website">
               {company.website ? (
-                <TextLink variant="quiet" href={company.website} className="min-w-0 truncate">
+                <DomainLink variant="quiet" href={company.website} className="min-w-0 truncate">
                   {company.website}
-                </TextLink>
+                </DomainLink>
               ) : (
                 <NotSet />
               )}

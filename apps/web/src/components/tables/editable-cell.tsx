@@ -14,6 +14,7 @@ import { RecordPicker, RecordTags } from "./record-cell";
 import type { DataRow, TableActor } from "./types";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { DateField } from "@/components/forms/date-field";
+import { DomainLink } from "@/components/links/domain-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -55,32 +56,40 @@ export function EditableCell({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const text = cellText(column, value, actors);
+  const hasLink = column.type === "url" && !!value;
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
   const checkboxIcon = value === true ? <Check aria-hidden="true" /> : <Minus aria-hidden="true" />;
   return (
     <>
-      <Button
-        type="button"
-        variant="property"
-        disabled={!editable}
-        className="max-w-full justify-start"
-        aria-label={`Edit ${column.name}: ${text}`}
-        onClick={() => {
-          setDraft({
-            value: writtenCellValue(value),
-            version: row.version,
-            schemaVersion,
-          });
-          setError(null);
-        }}
-      >
-        {column.type === "checkbox" && checkboxIcon}
-        {column.type === "record" ? (
-          <RecordTags references={cellReferences(value)} />
-        ) : (
-          <span className="truncate">{text}</span>
-        )}
-      </Button>
+      {hasLink && (
+        <DomainLink href={text} className="min-w-0 truncate">
+          {text}
+        </DomainLink>
+      )}
+      {(!hasLink || editable) && (
+        <Button
+          type="button"
+          variant="property"
+          disabled={!editable}
+          className="max-w-full justify-start"
+          aria-label={`Edit ${column.name}: ${text}`}
+          onClick={() => {
+            setDraft({
+              value: writtenCellValue(value),
+              version: row.version,
+              schemaVersion,
+            });
+            setError(null);
+          }}
+        >
+          {column.type === "checkbox" && checkboxIcon}
+          {column.type === "record" ? (
+            <RecordTags references={cellReferences(value)} />
+          ) : (
+            <span className="truncate">{hasLink ? "Edit link" : text}</span>
+          )}
+        </Button>
+      )}
       {draft && (
         <FormDialog
           title={`Edit ${column.name}`}

@@ -3,6 +3,8 @@ import type { NotificationFilter } from "@substrate/contracts/context/notificati
 import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 
 export const queryKeys = {
+  linkMetadata: (organizationId: string, href: string) =>
+    [...queryKeys.organization(organizationId), "link-metadata", href] as const,
   presence: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "presence"] as const,
   presencePreferences: (organizationId: string) =>
@@ -279,6 +281,12 @@ export const queryKeys = {
     [
       ...queryKeys.messaging(organizationId),
       "messages",
+      ...(conversationId ? [conversationId] : []),
+    ] as const,
+  conversationLinks: (organizationId: string, conversationId?: string) =>
+    [
+      ...queryKeys.messaging(organizationId),
+      "links",
       ...(conversationId ? [conversationId] : []),
     ] as const,
   messages: (organizationId: string, conversationId: string, threadId?: string) =>

@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     "./connections": "./src/connections.ts",
+    "./urls": "./src/urls/recognition.ts",
+    "./urls/input": "./src/urls/input.ts",
     "./organizations/resources": "./src/organizations/resources.ts",
     "./records": "./src/records/registry.ts",
     "./records/relations": "./src/records/relations.ts",

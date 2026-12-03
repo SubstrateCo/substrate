@@ -99,6 +99,7 @@ function DiscussionPane({
           organizations={conversation.organizations}
           renderMemberAction={renderMemberAction}
           addMembers={canManageOwnAgents(conversation) && addMembers}
+          actions={props.actions}
         />
       }
       composer={props.composer}

@@ -274,6 +274,7 @@ export function domainTargets(
         { queryKey: queryKeys.messageUnread(organizationId) },
         ...(scope !== "messages" ? [{ queryKey: queryKeys.conversations(organizationId) }] : []),
         ...historyTargets(organizationId, conversationId, scope, detail),
+        { queryKey: queryKeys.conversationLinks(organizationId, conversationId) },
         ...(scope !== "messages"
           ? [
               {

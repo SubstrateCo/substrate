@@ -17,10 +17,12 @@ import type {
   messageTargetInput,
   editMessageInput,
 } from "@substrate/contracts/messaging/input";
+import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope-types";
 import { serviceResult } from "../../shared/service-result";
+import { contentLinks } from "./link-content";
 import type { z } from "zod";
 
 export function createMessagingService({
@@ -59,6 +61,21 @@ export function createMessagingService({
       return serviceResult(() =>
         scope.repositories.messaging.listMessages(input.conversationId, input.threadId, input),
       );
+    },
+    listLinks(this: void, scope: WorkspaceScope, input: z.output<typeof conversationLinksInput>) {
+      return serviceResult(async () => {
+        const page = await scope.repositories.messaging.listLinkSources(
+          input.conversationId,
+          input,
+        );
+        return {
+          ...page,
+          items: page.items.flatMap(({ body, ...source }) => {
+            const links = contentLinks(body);
+            return links.length ? [{ ...source, links }] : [];
+          }),
+        };
+      });
     },
     getProfile(this: void, scope: WorkspaceScope, input: z.output<typeof profileInput>) {
       return serviceResult(() =>

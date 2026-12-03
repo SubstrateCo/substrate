@@ -257,6 +257,7 @@ function standalone(
       "deleteImpact",
       "listManagedConversations",
       "listMessages",
+      "listLinkSources",
       "getProfile",
       "listReactions",
     ]),

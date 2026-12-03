@@ -65,7 +65,7 @@ export function PropertyList({ className, ...props }: ComponentProps<"dl">) {
 
 export function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-8 items-center gap-2">
+    <div className="flex min-h-8 min-w-0 items-center gap-2">
       <dt className="w-24 shrink-0 text-xs text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-1 items-center text-sm wrap-anywhere [&>*]:max-w-full [&>*]:min-w-0">
         {children}

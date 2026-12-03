@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { TextLink } from "@/components/ui/text-link";
+import { DomainLink } from "@/components/links/domain-link";
 
 export function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
   const approval = parseRoutineApprovalPath(href);
@@ -14,5 +14,5 @@ export function MarkdownLink({ href, children }: { href?: string; children?: Rea
         {children}
       </Link>
     );
-  return <TextLink href={href}>{children}</TextLink>;
+  return <DomainLink href={href}>{children}</DomainLink>;
 }

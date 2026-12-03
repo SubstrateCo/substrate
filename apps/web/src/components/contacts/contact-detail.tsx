@@ -14,6 +14,7 @@ import { InteractionHistory } from "@/components/interactions/interaction-histor
 import { NewInteraction } from "@/components/interactions/new-interaction";
 import { PublishInteraction } from "@/components/interactions/publish-interaction";
 import { Property, RecordSectionAction } from "@/components/layout/record-section";
+import { DomainLink } from "@/components/links/domain-link";
 import { FollowUps } from "@/components/records/follow-ups";
 import { RecordActivity } from "@/components/records/record-activity";
 import type { RecordChangeDialog } from "@/components/records/record-change-dialog";
@@ -22,7 +23,6 @@ import { RecordDetailView, RecordDetailLoading } from "@/components/records/reco
 import type { RecordDraft } from "@/components/records/record-editor";
 import { crmResource } from "@/components/records/record-resource";
 import { RelatedPanel } from "@/components/records/related-panel";
-import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
@@ -67,9 +67,9 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           data.urls.length > 0 &&
           data.urls.map((url) => (
             <Property key={url.id} label={url.label || "Website"}>
-              <TextLink variant="quiet" href={url.url} className="min-w-0 truncate">
+              <DomainLink variant="quiet" href={url.url} className="min-w-0 truncate">
                 {url.url}
-              </TextLink>
+              </DomainLink>
             </Property>
           ))
         }

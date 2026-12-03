@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { AgentMessagesEmpty } from "./agent-messages-empty";
 import { PaneState } from "@/components/feedback/pane-state";
+import { PageHeader } from "@/components/layout/page-header";
+import { ConversationLinks } from "@/components/links/conversation-links";
 import { ConversationPane } from "@/components/messaging/conversations/conversation-pane";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -37,7 +39,18 @@ export function AgentMessages({
         conversation={conversation}
         messageId={messageId}
         turnId={turnId}
-        header={null}
+        header={
+          <PageHeader
+            variant="pane"
+            title="Messages"
+            actions={
+              <ConversationLinks
+                conversationId={conversation.id}
+                onMessage={(id) => onNavigate({ messageId: id })}
+              />
+            }
+          />
+        }
         onNavigate={onNavigate}
       />
     );

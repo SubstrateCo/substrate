@@ -1,3 +1,5 @@
+import { recognizeUrl } from "@substrate/contracts/urls";
+
 import { createContext, useContext, type ReactNode } from "react";
 import { Linking, Platform, ScrollView, View, type TextStyle, type ViewStyle } from "react-native";
 
@@ -65,15 +67,17 @@ function LinkedText({ text }: { text: string }) {
   for (const match of find(text, { defaultProtocol: "https" })) {
     const url = match.type === "url" ? openableLink(match.href) : undefined;
     if (!url) continue;
+    const recognized = recognizeUrl(url);
     if (match.start > start) children.push(text.slice(start, match.start));
     children.push(
       <Text
         key={match.start}
         accessibilityRole="link"
-        accessibilityHint={url}
+        accessibilityHint={recognized ? `${recognized.site} · ${recognized.hostname}` : url}
         onPress={() => void Linking.openURL(url).catch(() => undefined)}
         className="text-primary underline"
       >
+        {recognized && recognized.provider !== "web" && `${recognized.site} · `}
         {match.value}
       </Text>,
     );
@@ -174,14 +178,16 @@ export class MessageMarkdownRenderer extends Renderer implements RendererInterfa
 
   link(children: string | ReactNode[], href: string) {
     const url = openableLink(href);
+    const recognized = url ? recognizeUrl(url) : null;
     return (
       <LiteralContext.Provider key={this.getKey()} value>
         <Text
           accessibilityRole={url ? "link" : undefined}
-          accessibilityHint={url}
+          accessibilityHint={recognized ? `${recognized.site} · ${recognized.hostname}` : url}
           onPress={url ? () => void Linking.openURL(url).catch(() => undefined) : undefined}
           className={cn(url && "text-primary underline")}
         >
+          {recognized && recognized.provider !== "web" && `${recognized.site} · `}
           {children}
         </Text>
       </LiteralContext.Provider>

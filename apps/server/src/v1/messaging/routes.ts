@@ -17,6 +17,7 @@ import {
   messageTargetInput,
   editMessageInput,
 } from "@substrate/contracts/messaging/input";
+import { conversationLinksInput } from "@substrate/contracts/urls/input";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope";
@@ -39,6 +40,9 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
     )
     .get("/messages", v("query", messageListInput), scopes.workspace("query"), async (c) =>
       respond(c, await services.listMessages(c.var.scope, c.req.valid("query"))),
+    )
+    .get("/links", v("query", conversationLinksInput), scopes.workspace("query"), async (c) =>
+      respond(c, await services.listLinks(c.var.scope, c.req.valid("query"))),
     )
     .post("/messages", v("json", messageInput), scopes.workspace("json"), async (c) =>
       respond(c, await services.sendMessage(c.var.scope, c.req.valid("json"))),

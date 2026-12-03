@@ -1,5 +1,7 @@
 import { MarkdownLink } from "./markdown-link";
+import { remarkLinkPreviews } from "./remark-link-previews";
 import { remarkMessageLinks } from "./remark-message-links";
+import { StandaloneLink } from "@/components/links/standalone-link";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import ReactMarkdown, { type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -9,6 +11,18 @@ const textOf = (node: TextNode | undefined): string =>
   node?.value ?? (node?.children ?? []).map(textOf).join("");
 
 const renderers = {
+  p: ({ node, children }) => {
+    const child = node?.children.length === 1 ? node.children[0] : undefined;
+    const href =
+      child?.type === "element" && child.tagName === "a" ? child.properties.href : undefined;
+    return href && node?.properties["data-link-preview"] ? (
+      <StandaloneLink key={String(href)} href={String(href)}>
+        {children}
+      </StandaloneLink>
+    ) : (
+      <p>{children}</p>
+    );
+  },
   a: ({ children, href }) => <MarkdownLink href={href}>{children}</MarkdownLink>,
   table: ({ children }) => (
     <div className="typeset-scroll" role="region" aria-label="Message table" tabIndex={0}>
@@ -39,7 +53,7 @@ export function MarkdownBody({
       className="typeset typeset-message mt-0.5 min-w-0 text-sm wrap-anywhere"
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, ...remarkPlugins, remarkMessageLinks]}
+        remarkPlugins={[remarkGfm, ...remarkPlugins, remarkMessageLinks, remarkLinkPreviews]}
         skipHtml
         components={{ ...components, ...renderers }}
       >

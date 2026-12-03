@@ -21,6 +21,7 @@ if (
 )
   throw new Error("Calendar fixtures require a local E2E database and NODE_ENV=test.");
 const [email, organizationId, ...extraCalendarNames] = process.argv.slice(2);
+const withLinks = process.env.E2E_CALENDAR_LINKS === "1";
 if (!email || !organizationId) throw new Error("A fixture account and organization are required.");
 
 const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
@@ -105,9 +106,11 @@ try {
       kind: "default",
       status: "confirmed",
       title: privateEvent ? "Private review" : "Pricing review",
-      description: "Review the customer rollout.",
-      location: null,
-      conferenceUrl: null,
+      description: withLinks
+        ? "Review the customer rollout.\n\nhttps://drive.google.com/file/d/release-review/view?usp=sharing#details"
+        : "Review the customer rollout.",
+      location: withLinks ? "https://www.figma.com/design/release/Launch" : null,
+      conferenceUrl: withLinks ? "https://meet.google.com/abc-defg-hij" : null,
       htmlLink: null,
       visibility: privateEvent ? "private" : "default",
       startsAt: "2020-01-15T10:00:00Z",

@@ -37,6 +37,9 @@ export function invalidateSentMessage(
       queryKey: queryKeys.messageTargets(organizationId, conversationId),
     }),
     client.invalidateQueries({
+      queryKey: queryKeys.conversationLinks(organizationId, conversationId),
+    }),
+    client.invalidateQueries({
       queryKey: queryKeys.related(organizationId),
       predicate: ({ queryKey, state }) =>
         relatedIds.has(queryKeys.relatedEntityId(queryKey)) ||
@@ -91,6 +94,7 @@ export function invalidateRemovedConversation(
 ) {
   for (const queryKey of [
     queryKeys.conversationMessages(organizationId, conversationId),
+    queryKeys.conversationLinks(organizationId, conversationId),
     queryKeys.messagePages(organizationId, conversationId),
     queryKeys.messageTargets(organizationId, conversationId),
   ])
