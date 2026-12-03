@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
-    section: z.literal("routines").optional(),
+    section: z.enum(["routines", "needs-you"]).optional(),
   }),
 });
 

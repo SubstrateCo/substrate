@@ -18,6 +18,7 @@ import type { ResourceStatus } from "@/lib/resource-state";
 
 export function MessagingWorkspace({
   conversations,
+  recentConversations,
   viewerId,
   selectedId,
   sidebarOpen,
@@ -34,6 +35,7 @@ export function MessagingWorkspace({
   invitations,
 }: {
   conversations: Conversation[];
+  recentConversations: Conversation[];
   viewerId: string;
   selectedId?: string;
   sidebarOpen: boolean;
@@ -74,6 +76,7 @@ export function MessagingWorkspace({
           invitations={invitations}
           loading={loading}
           conversations={conversations}
+          recentConversations={recentConversations}
           viewerId={viewerId}
           selectedId={selectedId}
           onSelect={onSelect}

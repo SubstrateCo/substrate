@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/layout/page-header";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Button } from "@/components/ui/button";
 import { Bot, Laptop, MessageCircle, Plus, type LucideIcon } from "lucide-react";
 
@@ -30,6 +31,7 @@ export function FirstAgentView({ onCreate }: { onCreate: () => void }) {
           </span>
           <PageHeader
             title="Create your first agent"
+            leading={<MobileBackButton label="Back to agents" />}
             description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
           />
           <Button type="button" onClick={onCreate}>

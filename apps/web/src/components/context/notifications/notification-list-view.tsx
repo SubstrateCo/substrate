@@ -13,6 +13,7 @@ import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatDayLabel } from "@/lib/format/date";
 import { listPhase, type ListPhase, type ResourceStatus } from "@/lib/resource-state";
 import { Bell, CheckCheck, X } from "lucide-react";
@@ -76,6 +77,7 @@ export function NotificationList({
   myWork?: ReactNode;
 }) {
   const phase = listPhase({ items, loading, error });
+  const mobile = useMediaQuery("(max-width: 767px)");
   return (
     <PageLayout id="notifications" aria-label="Notifications">
       <PageContent>
@@ -85,9 +87,11 @@ export function NotificationList({
           aria-busy={loading}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="shrink-0 border-b px-6 pt-6 pb-4">
-            <div className="flex w-full flex-col gap-6">
+          <div className="shrink-0 border-b pb-3 md:px-6 md:pt-6 md:pb-4">
+            <div className="flex w-full flex-col gap-2 md:gap-6">
               <PageHeader
+                variant={mobile ? "pane" : "page"}
+                bordered={false}
                 title="Notifications"
                 actions={
                   <>
@@ -99,8 +103,10 @@ export function NotificationList({
                           pending={readingAll}
                           disabled={!hasUnread || state === "unavailable"}
                           onClick={onReadAll}
+                          aria-label="Mark all as read"
                         >
-                          <CheckCheck aria-hidden="true" /> Mark all as read
+                          <CheckCheck aria-hidden="true" />{" "}
+                          {mobile ? "Read all" : "Mark all as read"}
                         </PendingButton>
                       </span>
                     </ActionTooltip>
@@ -112,15 +118,17 @@ export function NotificationList({
                   </>
                 }
               />
-              <FilterBar
-                aria-label="Notification filters"
-                fields={notificationFilterFields}
-                value={filters}
-                onValueChange={onFilters}
-              />
+              <div className="px-4 md:px-0">
+                <FilterBar
+                  aria-label="Notification filters"
+                  fields={notificationFilterFields}
+                  value={filters}
+                  onValueChange={onFilters}
+                />
+              </div>
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
             <div className="flex min-h-full w-full flex-col gap-4">
               {myWork}
               <NotificationFeedBody

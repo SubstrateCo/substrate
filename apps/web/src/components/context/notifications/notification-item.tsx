@@ -186,8 +186,15 @@ function NotificationRowLayout({
   action?: ReactNode;
 }) {
   return (
-    // oxlint-disable-next-line shadcn/no-restyle -- This multi-control notification is not an anchor; its whole row must respond to hover and link focus.
-    <Item className="group/row relative flex-nowrap items-start hover:bg-row-hover has-[a:focus-visible]:bg-row-hover">
+    <Item
+      data-unread={unread || undefined}
+      className={cn(
+        // oxlint-disable-next-line shadcn/no-restyle -- A multi-control notification needs whole-row hover and link focus.
+        "group/row relative flex-nowrap items-start hover:bg-row-hover has-[a:focus-visible]:bg-row-hover",
+        // oxlint-disable-next-line shadcn/no-restyle -- Unread notifications use the shared attention surface, not a selected control.
+        unread && "bg-row-selected",
+      )}
+    >
       <span
         aria-hidden="true"
         className={cn(

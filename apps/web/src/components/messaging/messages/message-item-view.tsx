@@ -191,9 +191,7 @@ function MessageByline({
       />
       <ActorKindTag actor={author} />
       {message.authorExternal && <Tag>External</Tag>}
-      {status && (
-        <span className="flex min-w-0 flex-1 basis-full self-center sm:basis-auto">{status}</span>
-      )}
+      {status && <span className="flex min-w-max flex-1 self-center">{status}</span>}
     </>
   );
 }

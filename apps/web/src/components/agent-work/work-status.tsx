@@ -37,7 +37,7 @@ export function WorkStatus({
           className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <ToneIcon tone={tone} />
-          <span className={cn("min-w-0 wrap-anywhere tabular-nums", toneText[tone])}>{label}</span>
+          <span className={cn("whitespace-nowrap tabular-nums", toneText[tone])}>{label}</span>
           <ChevronRight
             aria-hidden="true"
             className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-100 group-focus-visible/status:opacity-100"

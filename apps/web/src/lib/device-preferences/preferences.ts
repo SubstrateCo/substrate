@@ -71,6 +71,10 @@ export const preferences = {
     schema: z.uuid().optional(),
     fallback: undefined,
   }),
+  recentConversations: defineScopedPreference(workspaceKey("messaging:recent-conversations"), {
+    schema: z.array(z.uuid()).max(50),
+    fallback: [],
+  }),
   contactsSection: definePreference<"people" | "companies">("substrate:contacts:section", {
     schema: z.enum(["people", "companies"]),
     fallback: "people",

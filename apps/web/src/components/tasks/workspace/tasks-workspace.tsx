@@ -9,6 +9,7 @@ import type { ProjectTab } from "../projects/project-tabs";
 import { useProjectRestore } from "../projects/use-project-restore";
 import { TasksWorkspace as TasksWorkspaceView } from "@/components/tasks/workspace/tasks-workspace-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import { workLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
@@ -28,6 +29,7 @@ export function TasksWorkspace({
   tab?: ProjectTab;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
+  const desktop = useMediaQuery("(min-width: 768px)");
   const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
   const projects = useQuery(projectsQueryOptions(organizationId));
   const archived = useQuery(archivedProjectsQueryOptions(organizationId));
@@ -45,11 +47,11 @@ export function TasksWorkspace({
   const resource = resourceState(projects);
   const projectIds = resource.data?.map((project) => project.entityId) ?? [];
   const defaultProjectId = lastViewed(lastProjectId, projectIds);
-  const selectedProjectId =
-    projectId ??
-    (projects.isPending && lastSelection.organizationId === organizationId
+  const fallbackProjectId =
+    projects.isPending && lastSelection.organizationId === organizationId
       ? lastSelection.projectId
-      : defaultProjectId);
+      : defaultProjectId;
+  const selectedProjectId = projectId ?? (desktop ? fallbackProjectId : undefined);
   if (
     lastSelection.organizationId !== organizationId ||
     lastSelection.projectId !== selectedProjectId

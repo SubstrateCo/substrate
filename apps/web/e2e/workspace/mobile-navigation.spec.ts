@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test("phone app navigation is labelled, fits, and keeps the last place in each app", async ({
+test("phone recent shortcuts are labelled, fit, and reopen exact destinations", async ({
   actors,
   client,
 }) => {
@@ -19,30 +19,40 @@ test("phone app navigation is labelled, fits, and keeps the last place in each a
   const editor = page.getByRole("textbox", { name: /^Message / });
   await editor.fill("Keep this draft while I check the tasks.");
   const navigation = page.getByRole("navigation", { name: "Apps", exact: true });
-  await expect(navigation.getByRole("link", { name: /^Messages/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await navigation.getByRole("link", { name: "Tasks", exact: true }).tap();
-  await page.getByRole("button", { name: /^Projects:/ }).tap();
-  await page.getByRole("menuitem", { name: selectedProject.name, exact: true }).tap();
+  const channelShortcut = navigation.getByRole("link", { name: channel.name, exact: true });
+  const projectShortcut = navigation.getByRole("link", { name: selectedProject.name, exact: true });
+  const allApps = navigation.getByRole("button", { name: "All apps", exact: true });
+  const apps = page.getByRole("dialog", { name: "Apps", exact: true });
+  await expect(channelShortcut).toHaveAttribute("aria-current", "page");
+  await allApps.tap();
+  await apps.getByRole("link", { name: "Tasks", exact: true }).tap();
+  const projects = page.getByRole("region", { name: "Choose a project", exact: true });
+  await expect(projects).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("projectId")).toBe(false);
+  await projects.getByRole("link", { name: selectedProject.name, exact: true }).tap();
   await expect(
     page.getByRole("heading", { name: selectedProject.name, exact: true }),
   ).toBeVisible();
   await captureScreenshot(page, "mobile-navigation-project", { fullPage: false });
-  await navigation.getByRole("link", { name: /^Messages/ }).tap();
+  await channelShortcut.tap();
   await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
   await expect(editor).toHaveText("Keep this draft while I check the tasks.");
-  // Tapping the app you are in returns to its start: Chat goes back to the conversation list.
-  await navigation.getByRole("link", { name: /^Messages/ }).tap();
+  // App links open their landing page; recent shortcuts retain the exact record.
+  await allApps.tap();
+  const messagesApp = apps.getByRole("link", { name: /^Messages(?:,|$)/ });
+  await expect(messagesApp).toHaveAttribute("href", /^\/messages(?:\?|$)/);
+  await messagesApp.tap();
   await expect(
     page.getByRole("complementary", { name: "Conversations", exact: true }),
   ).toBeVisible();
   await expect(editor).toBeHidden();
-  await navigation.getByRole("link", { name: "Tasks", exact: true }).tap();
+  expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
+  await projectShortcut.tap();
   await expect(page).toHaveURL(new RegExp(`projectId=${selectedProject.entityId}`));
-  await navigation.getByRole("button", { name: "All apps", exact: true }).tap();
-  const apps = page.getByRole("dialog", { name: "Apps", exact: true });
+  await expect(
+    page.getByRole("heading", { name: selectedProject.name, exact: true }),
+  ).toBeVisible();
+  await allApps.tap();
   await expect(apps).toBeVisible();
   await expect(apps.getByRole("button", { name: /^Signed in as/ })).toBeVisible();
   await expect(apps.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
@@ -50,7 +60,7 @@ test("phone app navigation is labelled, fits, and keeps the last place in each a
   await apps.getByRole("link", { name: "CRM", exact: true }).tap();
   await expect(apps).toBeHidden();
   await expect(page).toHaveURL(/\/crm/);
-  await expect(navigation.getByRole("button", { name: "All apps", exact: true })).toHaveAttribute(
+  await expect(navigation.getByRole("link", { name: "CRM", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -61,23 +71,38 @@ test("phone app navigation is labelled, fits, and keeps the last place in each a
     expect(await navigation.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
+    await expect(navigation.locator("a,button")).toHaveCount(6);
+    await expect(navigation.getByRole("link", { name: /^Alerts/ })).toBeVisible();
+    await expect(allApps).toBeVisible();
     for (const control of await navigation.locator("a,button").all()) {
       const bounds = (await control.boundingBox())!;
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
       expect(bounds.height).toBeGreaterThanOrEqual(44);
+      await expect(control).toHaveAccessibleName(/.+/);
       const label = control.locator("span").last();
       const labelBounds = (await label.boundingBox())!;
       expect(labelBounds.x).toBeGreaterThanOrEqual(bounds.x);
       expect(labelBounds.x + labelBounds.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-      expect(
-        await label.evaluate((element) => element.scrollWidth <= element.clientWidth),
-        "Navigation labels must not be cut off",
-      ).toBe(true);
+      if (await control.getAttribute("href")) {
+        const title = await control.getAttribute("title");
+        expect(title, "Shortcuts keep the full destination name in their title").toBeTruthy();
+        await expect(label).toHaveText(title!);
+        const accessibleLabel = await control.getAttribute("aria-label");
+        expect(
+          accessibleLabel === title || accessibleLabel?.startsWith(`${title}, `),
+          "The accessible label keeps the full destination name, with optional unread status",
+        ).toBe(true);
+      }
+      if (await label.evaluate((element) => element.scrollWidth > element.clientWidth)) {
+        await expect(label).toHaveCSS("text-overflow", "ellipsis");
+        await expect(label).toHaveCSS("overflow-x", "hidden");
+      }
     }
   }
   await page.setViewportSize({ width: 320, height: 640 });
-  await navigation.getByRole("button", { name: "All apps", exact: true }).tap();
+  await allApps.tap();
   for (const link of await apps
     .getByRole("navigation", { name: "All workspace apps" })
     .getByRole("link")

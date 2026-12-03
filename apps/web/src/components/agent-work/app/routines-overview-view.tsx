@@ -7,6 +7,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody, PageToolbar } from "@/components/layout/page-layout";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Pager, type PagerProps } from "@/components/table/table-pagination";
 import { Button } from "@/components/ui/button";
 import {
@@ -122,6 +123,7 @@ export function RoutinesOverviewView({
           <div className="space-y-4">
             <PageHeader
               title="Routines"
+              leading={<MobileBackButton label="Back to agents" />}
               description="Scheduled work and results across your agents."
               actions={manage}
             />

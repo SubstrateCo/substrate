@@ -7,11 +7,13 @@ import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
+  PageSidebarGroupTitle,
 } from "@/components/layout/page-layout";
 import {
   ConversationSection,
   type ConversationSectionActions,
 } from "@/components/messaging/conversations/conversation-section";
+import { ConversationSidebarItem } from "@/components/messaging/conversations/conversation-sidebar-item";
 import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 
@@ -30,6 +32,7 @@ function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
 
 export function ConversationSidebar({
   conversations,
+  recentConversations,
   viewerId,
   state,
   selectedId,
@@ -40,6 +43,7 @@ export function ConversationSidebar({
   invitations,
 }: {
   conversations: Conversation[];
+  recentConversations: Conversation[];
   viewerId: string;
   state: ResourceStatus;
   selectedId?: string;
@@ -55,6 +59,23 @@ export function ConversationSidebar({
       <PageSidebarHeader title="Messages" />
       {showList && (
         <PageSidebarContent onKeyDown={moveBetweenConversations}>
+          {recentConversations.length > 0 && (
+            <section aria-label="Recent conversations" className="md:hidden">
+              <PageSidebarGroupTitle>Recent conversations</PageSidebarGroupTitle>
+              <div className="flex flex-col gap-0.5">
+                {recentConversations.map((conversation) => (
+                  <ConversationSidebarItem
+                    key={conversation.id}
+                    conversation={conversation}
+                    viewerId={viewerId}
+                    selected={selectedId === conversation.id}
+                    onSelect={() => onSelect(conversation.id)}
+                    link={conversationLink(conversation.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
           {invitations}
           {(["channel", "partner", "dm"] as const).map((section) => (
             <ConversationSection

@@ -2,10 +2,10 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { AgentSidebarAvatar } from "./agent-sidebar-avatar";
 import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationKindIcon } from "./conversation-kind-icon";
 import { conversationPresenceActor } from "./conversation-presence";
-import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { badgeCount } from "@/components/feedback/badge-count";
 import { CountBadge } from "@/components/feedback/count-badge";
@@ -114,7 +114,7 @@ function ConversationSidebarIcon({
       ? conversation.members.find((member) => member.type === "agent")
       : undefined;
   if (agent)
-    return <AgentAvatarView avatar={agent.avatar} size="xs" ambient="off" className="-mx-0.5" />;
+    return <AgentSidebarAvatar agentId={agent.agentId} avatar={agent.avatar} name={agent.name} />;
   if (conversation.kind === "dm" || conversation.kind === "group")
     return (
       <ConversationAvatar

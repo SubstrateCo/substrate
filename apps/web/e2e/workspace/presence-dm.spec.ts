@@ -8,8 +8,35 @@ import { result } from "../../../server/integration/test-support/api";
 import { uploadPicture } from "../../../server/integration/test-support/files";
 import { post, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import { z } from "zod";
+
+async function expectUnclippedPresence(indicator: Locator) {
+  const geometry = await indicator.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const clippedBy: string[] = [];
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      // Mobile pane wrappers use display: contents: they have no box and cannot clip.
+      if (style.display === "contents") continue;
+      const box = parent.getBoundingClientRect();
+      const clipsX = /hidden|clip|auto|scroll/.test(style.overflowX);
+      const clipsY = /hidden|clip|auto|scroll/.test(style.overflowY);
+      if (
+        (clipsX && (bounds.left < box.left - 0.5 || bounds.right > box.right + 0.5)) ||
+        (clipsY && (bounds.top < box.top - 0.5 || bounds.bottom > box.bottom + 0.5))
+      )
+        clippedBy.push(parent.getAttribute("data-slot") ?? parent.tagName);
+    }
+    return { width: bounds.width, height: bounds.height, clippedBy };
+  });
+  expect(geometry.width).toBeGreaterThanOrEqual(10);
+  expect(geometry.height).toBeGreaterThanOrEqual(10);
+  expect(
+    geometry.clippedBy,
+    "The whole presence circle fits inside every clipping ancestor",
+  ).toEqual([]);
+}
 
 for (const viewport of [
   { name: "desktop", width: 1280, height: 900 },
@@ -67,6 +94,15 @@ for (const viewport of [
       await visit(viewer, dm.id);
       const header = viewer.page.getByRole("heading").filter({ hasText: actors.member.name });
       await expect(header.getByRole("img", { name: "Active", exact: true })).toBeVisible();
+      if (viewport.name === "mobile-web") {
+        for (const theme of ["light", "dark"] as const) {
+          await viewer.page.emulateMedia({ colorScheme: theme });
+          await captureScreenshot(viewer.page, `mobile-presence-header-active-${theme}`, {
+            fullPage: false,
+          });
+          await expectUnclippedPresence(header.getByRole("img", { name: "Active", exact: true }));
+        }
+      }
       const messages = viewer.page.getByRole("log", { name: "Messages", exact: true });
       await expect(messages.getByRole("img", { name: "Active", exact: true })).toBeVisible();
       await captureScreenshot(viewer.page, `presence-dm-${viewport.name}`);
@@ -75,7 +111,10 @@ for (const viewport of [
         name: "Conversations",
         exact: true,
       });
-      const row = sidebar.getByRole("link").filter({ hasText: actors.member.name });
+      const row = sidebar
+        .getByRole("region", { name: "Direct messages", exact: true })
+        .getByRole("link")
+        .filter({ hasText: actors.member.name });
       if (viewport.name === "mobile-web")
         await viewer.page
           .getByRole("button", { name: "Back to conversations", exact: true })
@@ -109,6 +148,15 @@ for (const viewport of [
 
       await setMode("away");
       await expect(header.getByRole("img", { name: "Away", exact: true })).toBeVisible();
+      if (viewport.name === "mobile-web") {
+        await expectUnclippedPresence(header.getByRole("img", { name: "Away", exact: true }));
+        for (const theme of ["light", "dark"] as const) {
+          await viewer.page.emulateMedia({ colorScheme: theme });
+          await captureScreenshot(viewer.page, `mobile-presence-header-away-${theme}`, {
+            fullPage: false,
+          });
+        }
+      }
       await expect(header.getByRole("img", { name: "Away", exact: true }).locator("svg")).toHaveCSS(
         "width",
         viewport.name === "mobile-web" ? "6px" : "8px",
@@ -118,6 +166,15 @@ for (const viewport of [
         await expect(row.getByRole("img", { name: "Away", exact: true })).toBeVisible();
       await setMode("offline");
       await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
+      if (viewport.name === "mobile-web") {
+        await expectUnclippedPresence(header.getByRole("img", { name: "Offline", exact: true }));
+        for (const theme of ["light", "dark"] as const) {
+          await viewer.page.emulateMedia({ colorScheme: theme });
+          await captureScreenshot(viewer.page, `mobile-presence-header-offline-${theme}`, {
+            fullPage: false,
+          });
+        }
+      }
       await expect(messages.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
       if (viewport.name === "desktop")
         await expect(row.getByRole("img", { name: "Offline", exact: true })).toBeVisible();

@@ -2,6 +2,7 @@ import type { Attachment } from "@substrate/contracts/files/attachments";
 
 import type { ReactNode } from "react";
 
+import { VideoPreviewLink } from "./video-preview";
 import {
   Item,
   ItemActions,
@@ -30,43 +31,49 @@ export function AttachmentList({
       aria-label="Attachments"
       className={cn("my-2 grid", compact ? "max-w-xs gap-1" : "max-w-md gap-2")}
     >
-      {attachments.map((attachment) => (
-        <Item
-          key={attachment.id}
-          asChild
-          variant="outline"
-          size={compact ? "xs" : "default"}
-          className="group/row min-w-0 flex-nowrap"
-        >
-          <li>
-            <a
-              href={href(attachment)}
-              download={attachment.filename}
-              aria-label={`Download ${attachment.filename}`}
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <ItemMedia variant="icon">
-                <File aria-hidden="true" className="text-muted-foreground" />
-              </ItemMedia>
-              <ItemContent className="min-w-0">
-                <ItemTitle className="max-w-full">
-                  <span className="truncate">{attachment.filename}</span>
-                </ItemTitle>
-                <ItemDescription>
-                  {attachment.size < 1024
-                    ? `${attachment.size} B`
-                    : `${Math.ceil(attachment.size / 1024)} KiB`}{" "}
-                  · Unscanned file
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Download aria-hidden="true" className="size-4 text-muted-foreground" />
-              </ItemActions>
-            </a>
-            {renderActions && <ItemActions>{renderActions(attachment)}</ItemActions>}
-          </li>
-        </Item>
-      ))}
+      {attachments.map((attachment) => {
+        const video = attachment.contentType.startsWith("video/");
+        const AttachmentLink = video ? VideoPreviewLink : "a";
+        return (
+          <Item
+            key={attachment.id}
+            asChild
+            variant="outline"
+            size={compact ? "xs" : "default"}
+            className="group/row min-w-0 flex-nowrap"
+          >
+            <li>
+              <AttachmentLink
+                filename={video ? attachment.filename : undefined}
+                contentType={video ? attachment.contentType : undefined}
+                href={href(attachment)}
+                download={attachment.filename}
+                aria-label={`${video ? "Open" : "Download"} ${attachment.filename}`}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <ItemMedia variant="icon">
+                  <File aria-hidden="true" className="text-muted-foreground" />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="max-w-full">
+                    <span className="truncate">{attachment.filename}</span>
+                  </ItemTitle>
+                  <ItemDescription>
+                    {attachment.size < 1024
+                      ? `${attachment.size} B`
+                      : `${Math.ceil(attachment.size / 1024)} KiB`}{" "}
+                    · Unscanned file
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Download aria-hidden="true" className="size-4 text-muted-foreground" />
+                </ItemActions>
+              </AttachmentLink>
+              {renderActions && <ItemActions>{renderActions(attachment)}</ItemActions>}
+            </li>
+          </Item>
+        );
+      })}
     </ul>
   );
 }

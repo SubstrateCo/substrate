@@ -13,7 +13,6 @@ import { ListBody } from "@/components/feedback/list-body";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { toneFill } from "@/components/feedback/tag-styles";
-import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageContent,
   PageLayout,
@@ -23,6 +22,7 @@ import {
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { WorkStatus } from "@/lib/agent-work/status";
 import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
@@ -41,6 +41,8 @@ export function AgentsWorkspaceView({
   onRetryCatalog,
   needsYouCount,
   selectedAgentId,
+  needsYouSelected,
+  onMobileBack,
   routinesSelected,
   routinesLink,
   agentLink,
@@ -55,6 +57,8 @@ export function AgentsWorkspaceView({
   onRetryCatalog: () => void;
   needsYouCount: number;
   selectedAgentId?: string;
+  needsYouSelected: boolean;
+  onMobileBack: () => void;
   routinesSelected: boolean;
   routinesLink: LinkProps;
   agentLink: (agentId?: string) => LinkProps;
@@ -64,72 +68,30 @@ export function AgentsWorkspaceView({
   content: ReactNode;
   aside?: ReactNode;
 }) {
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const routines = (
+    <Button
+      asChild
+      variant="sidebar"
+      size={desktop ? "default" : "selection"}
+      aria-current={routinesSelected ? "page" : undefined}
+      className="w-full justify-start"
+    >
+      <Link {...routinesLink} activeOptions={{ explicitUndefined: true }}>
+        <Repeat aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate text-left">Routines</span>
+      </Link>
+    </Button>
+  );
   return (
     <>
       <PageLayout
         id="agents"
         aria-label="Agents"
-        mobileView={selectedAgentId || routinesSelected ? "content" : undefined}
+        mobileView={selectedAgentId || routinesSelected || needsYouSelected ? "content" : "sidebar"}
+        onMobileBack={onMobileBack}
       >
-        <PageSidebar
-          aria-label="Agents"
-          mobileNavigation={
-            <MobileSectionNav
-              label="Agents"
-              current={
-                routinesSelected
-                  ? "Routines"
-                  : (agents.find((agent) => agent.id === selectedAgentId)?.name ?? "Needs you")
-              }
-              items={[
-                {
-                  key: "needs-you",
-                  label: needsYouCount ? `Needs you (${needsYouCount})` : "Needs you",
-                  link: agentLink(),
-                  icon: <Hand aria-hidden="true" />,
-                  current: !selectedAgentId && !routinesSelected,
-                },
-                {
-                  key: "routines",
-                  label: "Routines",
-                  link: routinesLink,
-                  icon: <Repeat aria-hidden="true" />,
-                  current: routinesSelected,
-                },
-                ...agents.map((agent) => ({
-                  key: agent.id,
-                  label: agent.name,
-                  link: agentLink(agent.id),
-                  icon: (
-                    <span className="relative grid size-6 shrink-0 place-items-center">
-                      <AgentAvatarView avatar={agent.avatar} />
-                      {agent.status && (
-                        <WorkIndicator
-                          tone={agent.status.tone}
-                          label={agent.status.label}
-                          compact
-                        />
-                      )}
-                    </span>
-                  ),
-                  current: agent.id === selectedAgentId,
-                })),
-              ]}
-              actions={
-                <Button
-                  ref={createButtonRef}
-                  variant="ghost"
-                  size="selection"
-                  aria-label="New agent"
-                  onClick={onCreate}
-                >
-                  <Plus aria-hidden="true" />
-                  New agent
-                </Button>
-              }
-            />
-          }
-        >
+        <PageSidebar aria-label="Agents">
           <PageSidebarHeader
             title="Agents"
             actions={
@@ -143,7 +105,12 @@ export function AgentsWorkspaceView({
               <Button
                 asChild
                 variant="sidebar"
-                aria-current={!selectedAgentId && !routinesSelected ? "page" : undefined}
+                size={desktop ? "default" : "selection"}
+                aria-current={
+                  !selectedAgentId && !routinesSelected && (desktop || needsYouSelected)
+                    ? "page"
+                    : undefined
+                }
                 className="w-full justify-start"
               >
                 <Link {...agentLink()} activeOptions={{ explicitUndefined: true }}>
@@ -162,17 +129,7 @@ export function AgentsWorkspaceView({
                   )}
                 </Link>
               </Button>
-              <Button
-                asChild
-                variant="sidebar"
-                aria-current={routinesSelected ? "page" : undefined}
-                className="w-full justify-start"
-              >
-                <Link {...routinesLink} activeOptions={{ explicitUndefined: true }}>
-                  <Repeat aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-left">Routines</span>
-                </Link>
-              </Button>
+              {desktop && routines}
             </nav>
             <section
               aria-label="Your agents"
@@ -219,6 +176,7 @@ export function AgentsWorkspaceView({
                       key={agent.id}
                       asChild
                       variant="sidebar"
+                      size={desktop ? "default" : "selection"}
                       aria-current={agent.id === selectedAgentId ? "page" : undefined}
                       className="w-full justify-start"
                     >
@@ -240,6 +198,7 @@ export function AgentsWorkspaceView({
                 }
               </ListBody>
             </section>
+            {!desktop && routines}
           </PageSidebarContent>
         </PageSidebar>
         <PageContent>{content}</PageContent>

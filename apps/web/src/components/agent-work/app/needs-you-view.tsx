@@ -5,6 +5,7 @@ import { WorkList, type WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { CheckCheck, Hand } from "lucide-react";
 
 export function NeedsYouView({
@@ -37,6 +38,7 @@ export function NeedsYouView({
         <>
           <PageHeader
             variant="pane"
+            leading={<MobileBackButton label="Back to agents" />}
             title="Needs you"
             icon={<Hand aria-hidden="true" className="size-5" />}
           />

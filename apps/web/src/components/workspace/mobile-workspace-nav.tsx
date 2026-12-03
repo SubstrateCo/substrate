@@ -2,6 +2,7 @@ import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode } from "react";
 
+import { useMobileShortcuts } from "./use-mobile-shortcuts";
 import {
   contactsApp,
   notificationsApp,
@@ -29,6 +30,9 @@ function Destination({
   badge,
   onSelect,
   search,
+  icon,
+  active,
+  compact,
 }: {
   app: {
     label: string;
@@ -39,6 +43,9 @@ function Destination({
   badge?: AppBadge;
   onSelect?: () => void;
   search?: LinkProps["search"];
+  icon?: ReactNode;
+  active?: boolean;
+  compact?: boolean;
 }) {
   const Icon = app.icon;
   return (
@@ -46,13 +53,15 @@ function Destination({
       <Link
         to={app.to}
         search={search}
-        activeOptions={{ includeSearch: false }}
-        activeProps={{ "aria-current": "page" }}
-        aria-label={badge?.unread ? `${app.label}, ${badge.unreadLabel ?? "unread"}` : app.label}
+        activeOptions={{ exact: true, includeSearch: true }}
+        activeProps={active === undefined ? { "aria-current": "page" } : undefined}
+        aria-current={active ? "page" : undefined}
+        aria-label={badge?.unread ? `${label}, ${badge.unreadLabel ?? "unread"}` : label}
+        title={label}
         onClick={onSelect}
       >
         <span className="relative">
-          <Icon aria-hidden="true" className="size-5" />
+          <span aria-hidden="true">{icon ?? <Icon className="size-5" />}</span>
           {badge?.unread && (
             <span
               aria-hidden="true"
@@ -63,7 +72,15 @@ function Destination({
             />
           )}
         </span>
-        <span className="text-xs">{label}</span>
+        <span
+          className={cn(
+            "text-xs",
+            !(compact && ["Chat", "Agents", "Tasks", "Alerts"].includes(label)) &&
+              "w-full truncate",
+          )}
+        >
+          {label}
+        </span>
       </Link>
     </Button>
   );
@@ -76,7 +93,6 @@ export function MobileWorkspaceNav({
   switcher,
   userMenu,
   updateIndicator,
-  workspaceName,
   onSearch,
 }: {
   apps: readonly App[];
@@ -92,61 +108,57 @@ export function MobileWorkspaceNav({
   const dialog = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const { pathname } = location;
-  const [destinations, setDestinations] = useState<Record<string, LinkProps["search"]>>({});
-  const [previousLocation, setPreviousLocation] = useState(location);
-  const workspaceId = String(location.search.workspaceId ?? "");
-  const appPath = `/${pathname.split("/")[1]}`;
-  if (previousLocation !== location) {
-    setPreviousLocation(location);
-    const previousAppPath = `/${previousLocation.pathname.split("/")[1]}`;
-    const previousWorkspace = String(previousLocation.search.workspaceId ?? "");
-    setDestinations((previous) => ({
-      ...previous,
-      [`${previousWorkspace}:${previousAppPath}`]: previousLocation.search,
-    }));
-  }
-  // Tapping the app you are in returns to its start, as phone tab bars do. Other apps reopen
-  // where you left them.
-  const searchFor = (to: string) => {
-    if (to !== appPath) return destinations[`${workspaceId}:${to}`];
-    return workspaceId ? { workspaceId } : {};
+  const { shortcuts, selectedKey, organizationId, visitSearch, visit } = useMobileShortcuts(
+    apps,
+    !!onSearch,
+  );
+  const appSearch = { workspaceId: organizationId };
+  const openSearch = () => {
+    visitSearch();
+    setOpen(false);
+    onSearch?.();
   };
-  const primary = apps.filter(({ id }) => ["messages", "tasks", "agents"].includes(id));
   const secondaryActive =
-    !primary.some((app) => pathname.startsWith(app.to)) &&
+    !shortcuts.some((shortcut) => shortcut.key === selectedKey) &&
     !pathname.startsWith(notificationsApp.to);
   return (
     <nav
       aria-label="Apps"
-      className="z-20 flex shrink-0 items-center border-t bg-rail pt-1 pb-safe-1 text-rail-foreground"
+      className="z-20 flex shrink-0 items-center border-t bg-rail pb-safe-0 text-rail-foreground"
     >
-      {primary.map((app) => (
-        <Destination
-          key={app.id}
-          app={app}
-          label={app.id === "messages" ? "Chat" : app.label}
-          badge={badges[app.id]}
-          search={searchFor(app.to)}
-        />
-      ))}
-      {onSearch && (
-        <Button
-          variant="rail"
-          size="selection"
-          className="min-w-0 flex-1 flex-col"
-          aria-label="Search"
-          data-workspace-search-trigger
-          onClick={onSearch}
-        >
-          <Search aria-hidden="true" className="size-5" />
-          <span className="text-xs">Search</span>
-        </Button>
+      {shortcuts.map((shortcut) =>
+        shortcut.to ? (
+          <Destination
+            key={shortcut.key}
+            app={{ label: shortcut.label, to: shortcut.to, icon: Search }}
+            icon={shortcut.icon}
+            compact
+            active={selectedKey === shortcut.key}
+            badge={shortcut.appId ? badges[shortcut.appId] : undefined}
+            search={shortcut.search}
+            onSelect={() => visit(shortcut.target)}
+          />
+        ) : (
+          <Button
+            key={shortcut.key}
+            variant="rail"
+            size="selection"
+            className="min-w-0 flex-1 flex-col"
+            aria-label="Search"
+            data-workspace-search-trigger
+            onClick={openSearch}
+          >
+            <Search aria-hidden="true" className="size-5" />
+            <span className="text-xs">Search</span>
+          </Button>
+        ),
       )}
       <Destination
         app={notificationsApp}
         label="Alerts"
+        compact
         badge={{ unread: hasUnreadNotifications, unreadLabel: "unread notifications" }}
-        search={searchFor(notificationsApp.to)}
+        search={appSearch}
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
@@ -175,31 +187,37 @@ export function MobileWorkspaceNav({
           {/* One shrinkable column keeps a long workspace or account name from widening the sheet. */}
           <DialogBody className="@container grid-cols-1">
             <div className="flex items-center justify-between gap-3 border-b pb-4">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                {switcher}
-                <span className="truncate">{workspaceName ?? "Workspace"}</span>
-              </div>
+              <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
               <div className="flex items-center gap-2">{userMenu}</div>
             </div>
             <nav aria-label="All workspace apps" className="grid grid-cols-2 gap-2 @xs:grid-cols-3">
+              {onSearch && (
+                <Button
+                  variant="rail"
+                  size="selection"
+                  className="min-w-0 flex-col"
+                  aria-label="Search"
+                  data-workspace-search-trigger
+                  onClick={openSearch}
+                >
+                  <Search aria-hidden="true" className="size-5" />
+                  <span className="text-xs">Search</span>
+                </Button>
+              )}
               {apps.map((app) => (
                 <Destination
                   key={app.id}
                   app={app}
                   badge={badges[app.id]}
-                  search={searchFor(app.to)}
+                  search={appSearch}
                   onSelect={() => setOpen(false)}
                 />
               ))}
-              <Destination
-                app={contactsApp}
-                search={searchFor(contactsApp.to)}
-                onSelect={() => setOpen(false)}
-              />
+              <Destination app={contactsApp} search={appSearch} onSelect={() => setOpen(false)} />
               <Destination
                 app={notificationsApp}
                 badge={{ unread: hasUnreadNotifications, unreadLabel: "unread notifications" }}
-                search={searchFor(notificationsApp.to)}
+                search={appSearch}
                 onSelect={() => setOpen(false)}
               />
             </nav>

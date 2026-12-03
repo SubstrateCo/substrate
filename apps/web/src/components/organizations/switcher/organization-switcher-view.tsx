@@ -15,6 +15,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { Settings } from "lucide-react";
 
@@ -47,8 +48,9 @@ export function OrganizationSwitcher({
   onSelect: (id: string) => void;
   manageHref: string;
 }) {
+  const mobile = useMediaQuery("(max-width: 767px)");
   return (
-    <div className="relative">
+    <div className="relative min-w-0 md:shrink-0">
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <SwitcherTrigger
           name={name}
@@ -60,7 +62,7 @@ export function OrganizationSwitcher({
         />
         <DropdownMenuContent
           align="start"
-          side="right"
+          side={mobile ? "bottom" : "right"}
           sideOffset={12}
           // oxlint-disable-next-line shadcn/no-restyle -- Workspace names need a wider content-sized menu, capped at 24rem; this is specific to the organization switcher.
           className="max-w-sm min-w-64"

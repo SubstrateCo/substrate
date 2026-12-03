@@ -24,8 +24,10 @@ import { useDirectMessageTargets } from "@/components/messaging/workspace/use-di
 import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
 import { AppAvailability } from "@/components/workspace/app-availability";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
+import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useDirectMessage } from "@/queries/messaging/conversations";
@@ -62,6 +64,8 @@ export function MessagingWorkspace({
   const lastConversationId = usePreference(
     preferences.lastConversation({ userId, organizationId }),
   );
+  const visitedIds = usePreference(preferences.recentConversations({ userId, organizationId }));
+  const isMobile = useMediaQuery("(max-width: 767px)");
   const { people, agents } = useDirectMessageTargets(organizationId, userId);
   const navigate = useNavigate({ from: "/messages" });
   // A phone opened on Messages without a conversation starts at the list, like other chat apps.
@@ -110,11 +114,14 @@ export function MessagingWorkspace({
     });
   const sidebarIds = sidebarConversations.map((conversation) => conversation.id);
   const restoredId = lastViewed(lastConversationId, sidebarIds);
+  const restored = isMobile
+    ? undefined
+    : sidebarConversations.find((conversation) => conversation.id === restoredId);
   const selected = conversationId
     ? (listed ? visibleConversations : (selection.data ?? [])).find(
         (conversation) => conversation.id === conversationId,
       )
-    : sidebarConversations.find((conversation) => conversation.id === restoredId);
+    : restored;
   const selectedId = selected?.id;
   useEffect(() => {
     if (!conversationId && selectedId)
@@ -129,9 +136,12 @@ export function MessagingWorkspace({
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
   useEffect(() => {
-    if (sidebarSelectedId)
+    if (sidebarSelectedId && !(isMobile && sidebarOpen)) {
       preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
-  }, [organizationId, sidebarSelectedId, userId]);
+      const history = preferences.recentConversations({ userId, organizationId });
+      history.write(visitConversation(history.read(), sidebarSelectedId));
+    }
+  }, [isMobile, organizationId, sidebarOpen, sidebarSelectedId, userId]);
   const loading = conversations.isPending || selecting;
   return (
     <MessagingWorkspaceView
@@ -139,6 +149,7 @@ export function MessagingWorkspace({
       invitations={<SharingInbox organizationId={organizationId} />}
       state={resource.status}
       conversations={sidebarConversations}
+      recentConversations={isMobile ? recentConversations(sidebarConversations, visitedIds) : []}
       selectedId={selected?.id}
       sidebarOpen={sidebarOpen}
       onSidebarOpenChange={setSidebarOpen}

@@ -9,6 +9,7 @@ import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { toneText } from "@/components/feedback/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import type { AgentHeaderStatus } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
@@ -88,6 +89,8 @@ export function AgentPageView({
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       <PageHeader
         variant="pane"
+        leading={<MobileBackButton label="Back to agents" />}
+        className="max-md:h-auto max-md:flex-wrap"
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="truncate">{name}</span>

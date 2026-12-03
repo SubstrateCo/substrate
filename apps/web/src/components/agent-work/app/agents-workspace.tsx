@@ -96,7 +96,7 @@ export function AgentsWorkspace({
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
-  section?: "routines";
+  section?: "routines" | "needs-you";
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
@@ -146,7 +146,9 @@ export function AgentsWorkspace({
           agentAvatars={agents}
           selectedId={attentionId}
           onSelect={(id) => go({ attentionId: id })}
-          onBack={() => go({})}
+          onBack={() =>
+            void navigate(agentLink(organizationId, undefined, { section: "needs-you" }))
+          }
         />
       }
       agent={
@@ -220,9 +222,11 @@ export function AgentsWorkspace({
       onRetryCatalog={retryCatalog}
       needsYouCount={needsYouCount(needsYou.data)}
       selectedAgentId={agentId}
+      needsYouSelected={section === "needs-you" || !!attentionId}
+      onMobileBack={() => go({})}
       routinesSelected={routinesSelected}
       routinesLink={agentLink(organizationId, undefined, { section: "routines" })}
-      agentLink={(id) => agentLink(organizationId, id)}
+      agentLink={(id) => agentLink(organizationId, id, id ? undefined : { section: "needs-you" })}
       onCreate={() => setCreating(true)}
       createButtonRef={newAgentButton}
       editor={
