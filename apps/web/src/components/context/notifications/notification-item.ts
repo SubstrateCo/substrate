@@ -1,12 +1,13 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 
 import type { RecordLink } from "@/lib/navigation/record-links";
 
 export type Notification = {
   id: string;
-  kind: "assignment" | "mention" | "reply" | "message";
+  kind: NotificationKind;
   title: string;
   actorName: string | null;
   actorImage: string | null;

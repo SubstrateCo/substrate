@@ -7,7 +7,8 @@ import type {
   WorkspaceNotificationPreferences,
 } from "./preferences.ts";
 
-export type NotificationKind = "assignment" | "mention" | "reply" | "message";
+export const notificationKinds = ["assignment", "mention", "reply", "message"] as const;
+export type NotificationKind = (typeof notificationKinds)[number];
 
 /** A mute that lasts until the user turns it off. */
 export const mutedIndefinitely = "9999-12-31T00:00:00.000Z";

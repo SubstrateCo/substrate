@@ -1,4 +1,5 @@
 import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { notificationKinds } from "@substrate/contracts/notifications/alerts";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 import { utcTimestamp } from "@substrate/contracts/timestamps";
 
@@ -12,7 +13,7 @@ const feed = z.object({
       id: z.uuid(),
       createdAt: utcTimestamp,
       readAt: utcTimestamp.nullable(),
-      kind: z.enum(["message", "mention", "reply", "assignment"]),
+      kind: z.enum(notificationKinds),
       alert: z.boolean().default(true),
       conversationId: z.uuid().nullable(),
       messageId: z.uuid().nullable(),

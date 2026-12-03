@@ -1,11 +1,12 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
 
 export interface FeedRow {
   id: string;
-  kind: "assignment" | "mention" | "reply" | "message";
+  kind: NotificationKind;
   readAt: Date | null;
   createdAt: Date;
   entityId: string | null;
