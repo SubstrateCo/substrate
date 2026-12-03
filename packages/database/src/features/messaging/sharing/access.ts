@@ -1,4 +1,4 @@
-import { user } from "../../../core/authentication/schema";
+import { requireVerifiedUser } from "../../../core/authentication/verified-user";
 import { connectedOrganizations } from "../../../core/connections/access";
 import { organizationConnections } from "../../../core/connections/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -100,11 +100,7 @@ export async function requireSharingRecipient(
   userId: string,
   invitation: typeof messagingInvitations.$inferSelect,
 ) {
-  const [person] = await db
-    .select()
-    .from(user)
-    .where(and(eq(user.id, userId), eq(user.emailVerified, true)));
-  if (!person) throw new AccessDeniedError();
+  const person = await requireVerifiedUser(db, userId);
   if (
     invitation.purpose === "organization" &&
     invitation.targetOrganizationId &&

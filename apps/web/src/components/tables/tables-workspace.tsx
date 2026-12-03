@@ -1,19 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { RowDetails } from "./row-details";
+import { CreateTableDialog } from "./create-table-dialog";
+import { RowDetailsContent } from "./row-details";
 import { TableList } from "./table-list";
 import { TablePane } from "./table-pane";
 import { mutateTables } from "@/api/tables/requests";
-import { FormDialog } from "@/components/feedback/form-dialog";
 import { ResourceBoundary } from "@/components/feedback/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
+import { PageSheet } from "@/components/layout/page-sheet";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
@@ -25,7 +24,15 @@ import {
 } from "@/queries/tables/options";
 import { Plus } from "lucide-react";
 
-export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: string }) {
+export function TablesWorkspace({
+  tableId,
+  rowId,
+  viewId,
+}: {
+  tableId?: string;
+  rowId?: string;
+  viewId?: string;
+}) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -38,25 +45,29 @@ export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: 
   const detail = useQuery(tableQueryOptions(organizationId, selectedId));
   const detailState = resourceState(detail);
   const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [requestId, setRequestId] = useState(crypto.randomUUID());
+  /** One create request per opened dialog, so a retry cannot create a second table. */
+  const requestId = useRef("");
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (name: string) =>
       mutateTables({
-        data: { action: "createTable", organizationId, requestId, name, columns: [] },
+        data: {
+          action: "createTable",
+          organizationId,
+          requestId: requestId.current,
+          name,
+          columns: [],
+        },
       }),
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: queryKeys.tables(organizationId) });
       if ("entityId" in result) {
         setCreating(false);
-        setName("");
         await navigate(tableLink(organizationId, result.entityId));
       }
     },
   });
   const openCreate = () => {
-    setRequestId(crypto.randomUUID());
-    setName("");
+    requestId.current = crypto.randomUUID();
     create.reset();
     setCreating(true);
   };
@@ -67,6 +78,14 @@ export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: 
           key={`${organizationId}:${data.table.entityId}`}
           organizationId={organizationId}
           detail={data}
+          viewId={viewId}
+          onViewChange={(viewId) =>
+            void navigate({
+              to: "/tables",
+              search: (previous) => ({ ...previous, viewId }),
+              resetScroll: false,
+            })
+          }
           onOpenRow={(row) => {
             void navigate(
               recordLink(organizationId, {
@@ -138,37 +157,27 @@ export function TablesWorkspace({ tableId, rowId }: { tableId?: string; rowId?: 
           </PageSection>
         )}
         {rowId && rowState.data && detailState.data && (
-          <RowDetails
-            organizationId={organizationId}
-            rowId={rowId}
-            detail={detailState.data}
-            onClose={() => {
-              void navigate(tableLink(organizationId, selectedId));
+          <PageSheet
+            open
+            onOpenChange={(open) => {
+              if (!open) void navigate(tableLink(organizationId, selectedId));
             }}
-          />
+            label="Table row"
+          >
+            <RowDetailsContent
+              organizationId={organizationId}
+              rowId={rowId}
+              detail={detailState.data}
+            />
+          </PageSheet>
         )}
         {creating && (
-          <FormDialog
-            title="New table"
-            description="Create a blank table. A row name or title column is never required."
-            saveLabel="Create table"
+          <CreateTableDialog
             pending={create.isPending}
             error={create.error}
-            disabled={!name.trim()}
             onClose={() => setCreating(false)}
-            onSubmit={() => create.mutate()}
-          >
-            <div className="grid gap-2">
-              <Label htmlFor="table-name">Table name</Label>
-              <Input
-                id="table-name"
-                autoFocus
-                maxLength={200}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-          </FormDialog>
+            onCreate={(name) => create.mutate(name)}
+          />
         )}
       </PageContent>
     </PageLayout>

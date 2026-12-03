@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { DeclineInvitationDialog } from "./decline-invitation-dialog";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useDeclineInvitation } from "@/queries/organizations/user-invitation-mutations";
 
 type DeclineTarget = { id: string; organizationName?: string };
@@ -13,10 +13,14 @@ export function useDeclineInvitationConfirm({ onDeclined }: { onDeclined?: () =>
     decline.reset();
   };
   const dialog = target && (
-    <DeclineInvitationDialog
-      organizationName={target.organizationName}
+    <ConfirmDialog
+      destructive
+      title={`Decline invitation to ${target.organizationName || "this workspace"}?`}
+      description="You won’t join this workspace. To join later, ask the owner for a new invitation."
+      confirmLabel="Decline invitation"
       pending={decline.isPending}
       error={decline.error}
+      errorDescription="We couldn’t decline this invitation. Please try again."
       onConfirm={() =>
         decline.mutate(target.id, {
           onSuccess: () => {

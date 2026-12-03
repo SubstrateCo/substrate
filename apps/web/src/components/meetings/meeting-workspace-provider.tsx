@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
 import { sameMeetingScope } from "@/components/meetings/meeting-scope";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
+import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevicePreferences } from "@/lib/device-preferences/media";
 import type { Conversation } from "@/lib/messaging/conversations";
 
@@ -27,15 +28,7 @@ export function MeetingWorkspaceProvider({
   useEffect(() => {
     void sounds.setOutputDevice(preferences.speakerId);
   }, [preferences.speakerId, sounds]);
-  const lifecycle = useRef(0);
-  useEffect(() => {
-    const generation = ++lifecycle.current;
-    return () =>
-      queueMicrotask(() => {
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- This is a lifecycle counter, not a DOM ref; the latest generation detects an effect replay.
-        if (lifecycle.current === generation) sounds.dispose();
-      });
-  }, [sounds]);
+  useDisposeOnUnmount(sounds, (controller) => controller.dispose());
   return (
     <MeetingWorkspaceContext
       value={{

@@ -41,7 +41,17 @@ import {
   requireSharingRecipient,
   recordSharingEvents,
 } from "./access";
-import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql, type SQL } from "drizzle-orm";
+
+/** The emails of a conversation's participants that match `filter`. */
+export function participantEmails(db: DatabaseExecutor, conversationId: string, filter: SQL) {
+  return db
+    .select({ email: user.email })
+    .from(messagingParticipants)
+    .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
+    .innerJoin(user, eq(user.id, actors.userId))
+    .where(and(eq(messagingParticipants.conversationId, conversationId), filter));
+}
 
 /**
  * Queues invitations for the emails, all or none. Callers that just authorized the caller as an
@@ -90,17 +100,11 @@ export async function queueSharingInvitations(
   if ((totals?.pending ?? 0) + emails.length > 100)
     throw new ValidationError("Resolve pending invitations before sending more.");
   if (conversation.kind === "dm") {
-    const otherPeople = await db
-      .select({ email: user.email })
-      .from(messagingParticipants)
-      .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-      .innerJoin(user, eq(user.id, actors.userId))
-      .where(
-        and(
-          eq(messagingParticipants.conversationId, conversation.id),
-          ne(user.id, conversation.createdBy),
-        ),
-      );
+    const otherPeople = await participantEmails(
+      db,
+      conversation.id,
+      ne(user.id, conversation.createdBy),
+    );
     if (otherPeople.some((person) => emails.some((email) => person.email !== email)))
       throw new ValidationError("A direct message can only have two people.");
   }

@@ -1,15 +1,14 @@
-import type { InteractionKind } from "@substrate/contracts/context/interactions";
+import { toInteractionInput } from "@substrate/contracts/context/interaction-forms";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { interactionTypes } from "./interaction-types";
-import { ParticipantsField, type ParticipantChoice } from "./participants-field";
+import { InteractionFormFields } from "./interaction-form";
+import type { ParticipantChoice } from "./participants-field";
+import { interactionKindOptions, useInteractionForm } from "./use-interaction-form";
 import { FormDialog } from "@/components/feedback/form-dialog";
-import { formText } from "@/components/forms/form-text";
-import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
@@ -45,10 +44,6 @@ function PublicationEditor({
   const { organizationId } = useWorkspaceScope();
   const related = useQuery(relatedContextOptions(organizationId, contact.contactEntityId));
   const mutation = useInteractionMutation(organizationId);
-  const [participants, setParticipants] = useState([contact]);
-  const [messageId, setMessageId] = useState("");
-  const [kind, setKind] = useState<InteractionKind>("message");
-  const [consent, setConsent] = useState(false);
   const seen = new Set<string>();
   const relatedState = resourceState(related);
   const sources = (relatedState.data ?? []).filter((row) => {
@@ -56,99 +51,126 @@ function PublicationEditor({
     seen.add(row.messageId);
     return true;
   });
-  const source = sources.find((row) => row.messageId === messageId);
-  const ready = !!source && consent && participants.length > 0 && !related.error;
+  const sourceOf = (messageId: string) => sources.find((row) => row.messageId === messageId);
+  const form = useInteractionForm({
+    defaultValues: { participants: [contact], kind: "message" },
+    rules: { publication: true },
+    onSubmit: (values) => {
+      const source = sourceOf(values.messageId);
+      if (!source || related.error || mutation.isPending) return;
+      const { participants, kind, occurredAt, summary } = toInteractionInput(values);
+      mutation.mutate(
+        {
+          action: "publishInteraction",
+          organizationId,
+          participants,
+          messageId: source.messageId,
+          kind,
+          occurredAt,
+          summary,
+          consentToContactAudience: true,
+        },
+        { onSuccess: onClose },
+      );
+    },
+  });
   return (
-    <FormDialog
-      title="Record interaction from discussion"
-      description="Choose a linked message you can read. Confirm who this interaction was with; a message author is not automatically a customer identity."
-      size="lg"
-      saveLabel="Create interaction"
-      nativeValidation
-      disabled={!ready}
-      pending={mutation.isPending}
-      error={mutation.error}
-      errorDescription="Couldn’t publish this interaction. Check your source access, then try again."
-      onClose={onClose}
-      onSubmit={(form) => {
-        if (!ready) return;
-        mutation.mutate(
-          {
-            action: "publishInteraction",
-            organizationId,
-            participants: participants.map((participant) => participant.contactEntityId),
-            messageId: source.messageId,
-            kind,
-            occurredAt: new Date(formText(form, "occurredAt")).toISOString(),
-            summary: formText(form, "summary"),
-            consentToContactAudience: true,
-          },
-          { onSuccess: onClose },
+    <form.Subscribe
+      selector={(state) =>
+        [state.values.messageId, state.values.consent, state.values.participants.length] as const
+      }
+    >
+      {([messageId, consent, participantCount]) => {
+        const source = sourceOf(messageId);
+        const ready = !!source && consent && participantCount > 0 && !related.error;
+        return (
+          <FormDialog
+            title="Record interaction from discussion"
+            description="Choose a linked message you can read. Confirm who this interaction was with; a message author is not automatically a customer identity."
+            size="lg"
+            saveLabel="Create interaction"
+            disabled={!ready}
+            pending={mutation.isPending}
+            error={mutation.error}
+            errorDescription="Couldn’t publish this interaction. Check your source access, then try again."
+            onClose={onClose}
+            onSubmit={() => form.handleSubmit()}
+          >
+            <CrmResourceBoundary
+              compact
+              state={relatedState}
+              onRetry={() => void related.refetch()}
+            >
+              {() => (
+                <>
+                  <form.Field name="messageId">
+                    {(field) => (
+                      <SelectField
+                        label="Source message"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                        errors={field.state.meta.errors}
+                        options={[
+                          { value: "", label: "None" },
+                          ...sources.map((row) => ({
+                            value: row.messageId,
+                            label: `${row.authorName} · ${row.conversationName ?? "Discussion"} · ${formatDateTime(row.createdAt)}`,
+                          })),
+                        ]}
+                      />
+                    )}
+                  </form.Field>
+                  {source && (
+                    <Button variant="link" size="sm" asChild>
+                      <Link
+                        {...messageLink(organizationId, source.conversationId, source.messageId)}
+                      >
+                        Review source message
+                      </Link>
+                    </Button>
+                  )}
+                </>
+              )}
+            </CrmResourceBoundary>
+            <InteractionFormFields
+              form={form}
+              participants
+              times
+              ended={false}
+              kinds={publicationKinds}
+              summaryLabel="Approved summary"
+              summaryDescription="Write only the customer facts you approve for everyone in the workspace. Source content is not copied automatically."
+            />
+            <form.Field name="consent">
+              {(field) => (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="publication-consent"
+                    checked={field.state.value}
+                    onCheckedChange={(checked) => field.handleChange(checked === true)}
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor="publication-consent">
+                      I approve this summary becoming visible to everyone in the workspace. It can
+                      remain visible after the source message is restricted or deleted.
+                    </FieldLabel>
+                  </FieldContent>
+                </Field>
+              )}
+            </form.Field>
+          </FormDialog>
         );
       }}
-    >
-      <CrmResourceBoundary compact state={relatedState} onRetry={() => void related.refetch()}>
-        {() => (
-          <>
-            <SelectField
-              label="Source message"
-              value={messageId}
-              onChange={setMessageId}
-              options={[
-                { value: "", label: "None" },
-                ...sources.map((row) => ({
-                  value: row.messageId,
-                  label: `${row.authorName} · ${row.conversationName ?? "Discussion"} · ${formatDateTime(row.createdAt)}`,
-                })),
-              ]}
-            />
-            {source && (
-              <Button variant="link" size="sm" asChild>
-                <Link {...messageLink(organizationId, source.conversationId, source.messageId)}>
-                  Review source message
-                </Link>
-              </Button>
-            )}
-          </>
-        )}
-      </CrmResourceBoundary>
-      <ParticipantsField value={participants} onChange={setParticipants} />
-      <SelectField label="Kind" value={kind} onChange={setKind} options={publicationKinds} />
-      <NativeField
-        id="publication-occurred"
-        name="occurredAt"
-        label="Occurred at"
-        type="datetime-local"
-        required
-        missingMessage="Choose when it happened."
-      />
-      <NativeField
-        id="publication-summary"
-        name="summary"
-        label="Approved summary"
-        multiline
-        required
-        missingMessage="Enter the approved summary."
-        maxLength={10000}
-        description="Write only the customer facts you approve for everyone in the workspace. Source content is not copied automatically."
-      />
-      <Field orientation="horizontal">
-        <Checkbox
-          id="publication-consent"
-          checked={consent}
-          onCheckedChange={(checked) => setConsent(checked === true)}
-        />
-        <FieldContent>
-          <FieldLabel htmlFor="publication-consent">
-            I approve this summary becoming visible to everyone in the workspace. It can remain
-            visible after the source message is restricted or deleted.
-          </FieldLabel>
-        </FieldContent>
-      </Field>
-    </FormDialog>
+    </form.Subscribe>
   );
 }
 
-const publicationKinds = (["message", "email", "meeting", "call", "note", "other"] as const).map(
-  (value) => ({ value, label: interactionTypes[value].label }),
-);
+const publicationKinds = interactionKindOptions([
+  "message",
+  "email",
+  "meeting",
+  "call",
+  "note",
+  "other",
+]);

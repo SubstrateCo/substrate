@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
 import { AppAvailability } from "@/components/workspace/app-availability";
+import { preferences } from "@/lib/device-preferences";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar/")({
@@ -15,14 +16,30 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
       .optional()
       .catch(undefined),
     eventId: z.uuid().optional().catch(undefined),
+    hidden: z.array(z.uuid()).optional().catch(undefined),
   }),
+  beforeLoad: ({ search }) => {
+    if (search.section !== "settings" && !search.view)
+      throw redirect({
+        to: "/calendar",
+        search: { ...search, view: preferences.calendarView.read() },
+        replace: true,
+        resetScroll: false,
+      });
+  },
 });
 
 function CalendarRoute() {
-  const { section, view, date, eventId } = Route.useSearch();
+  const { section, view, date, eventId, hidden } = Route.useSearch();
   return (
     <AppAvailability app="calendar">
-      <CalendarWorkspace section={section} view={view} date={date} eventId={eventId} />
+      <CalendarWorkspace
+        section={section}
+        view={view}
+        date={date}
+        eventId={eventId}
+        hidden={hidden}
+      />
     </AppAvailability>
   );
 }

@@ -1,13 +1,9 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
 import type { Conversation, ConversationMember } from "../types";
 
 type Named = Pick<Conversation, "name" | "kind"> & { subject?: Conversation["subject"] };
-
-export function conversationName(conversation: Named): string {
-  if (conversation.subject) return conversation.subject.title;
-  return conversation.name || (conversation.kind === "channel" ? "Untitled channel" : "Only you");
-}
 
 export function conversationLabel(conversation: Named & { private: boolean }): string {
   const name = conversationName(conversation);
@@ -42,12 +38,6 @@ export function sidebarSections(
 export function browsableChannels(conversations: readonly Conversation[]) {
   return conversations.filter(
     (conversation) => conversation.kind === "channel" && !conversation.joined,
-  );
-}
-
-export function humanMembers(members: readonly ConversationMember[]) {
-  return members.flatMap((member) =>
-    member.type === "human" && member.userId ? [{ userId: member.userId, name: member.name }] : [],
   );
 }
 
@@ -91,13 +81,4 @@ export function conversationAgentOptions(
           ],
     ),
   ];
-}
-
-export function agentDirectMessage(conversations: readonly Conversation[], agentId: string) {
-  return conversations.find(
-    (conversation) =>
-      conversation.kind === "agent_dm" &&
-      conversation.joined &&
-      conversation.members.some((member) => member.type === "agent" && member.agentId === agentId),
-  );
 }

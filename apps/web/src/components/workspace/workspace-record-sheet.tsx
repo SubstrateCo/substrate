@@ -103,7 +103,21 @@ function RecordSheetContent({ record }: { record: SheetRecord }) {
       <InteractionDetail
         key={record.id}
         entityId={record.id}
-        renderContact={(contact) => <ContactNameLink contact={contact} />}
+        renderContact={(contact) => (
+          <Link
+            to="."
+            search={(previous) => ({
+              ...previous,
+              record: contact.entityId,
+              contactId: undefined,
+              interactionId: undefined,
+            })}
+            resetScroll={false}
+            className="min-w-0 truncate underline-offset-4 hover:underline"
+          >
+            {contact.name}
+          </Link>
+        )}
       />
     );
   return (
@@ -153,23 +167,5 @@ function RowSheetContent({ rowId, tableId }: { rowId: string; tableId?: string }
     <RecordUnavailable
       onRetry={state.status === "error" ? () => void query.refetch() : undefined}
     />
-  );
-}
-
-function ContactNameLink({ contact }: { contact: { entityId: string; name: string } }) {
-  return (
-    <Link
-      to="."
-      search={(previous) => ({
-        ...previous,
-        record: contact.entityId,
-        contactId: undefined,
-        interactionId: undefined,
-      })}
-      resetScroll={false}
-      className="min-w-0 truncate underline-offset-4 hover:underline"
-    >
-      {contact.name}
-    </Link>
   );
 }

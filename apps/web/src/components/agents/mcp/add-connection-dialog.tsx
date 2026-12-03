@@ -1,5 +1,7 @@
 import type { McpCatalogEntry } from "@substrate/contracts/harness-runtime";
 
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
+
 import { useId, useState } from "react";
 
 import { CatalogBrowser, type CatalogCategory } from "./catalog-browser";
@@ -20,11 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldSet } from "@/components/ui/field";
-import {
-  catalogSetup,
-  emptyCatalogSetup,
-  type CatalogSetupValues,
-} from "@/lib/agents/mcp-catalog-setup";
+import { catalogSetup, emptyCatalogSetup } from "@/lib/agents/mcp-catalog-setup";
 import type { McpConnectionSave } from "@/lib/desktop/agents/mcp-connections";
 import { ArrowLeft } from "lucide-react";
 
@@ -90,25 +88,30 @@ export function AddConnectionDialog({
   const [step, setStep] = useState<Step>({ kind: "browse" });
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<CatalogCategory>("all");
-  const [values, setValues] = useState<CatalogSetupValues>(emptyCatalogSetup);
-  const [submitted, setSubmitted] = useState(false);
   const entry = step.kind === "browse" ? undefined : step.entry;
-  const result = entry && submitted ? catalogSetup(entry, values) : undefined;
+  const form = useForm({
+    // The setup is one value: CatalogSetup sends partial changes across its fields.
+    defaultValues: { setup: emptyCatalogSetup() },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: {
+      onDynamic: ({ value }) => entry && catalogSetup(entry, value.setup).errors,
+    },
+    onSubmit: ({ value }) => {
+      const setup = entry && catalogSetup(entry, value.setup);
+      if (!entry || !setup?.connection) return;
+      const { signIn: needsSignIn, ...input } = setup;
+      onSave(input, (connectionId) => {
+        if (!needsSignIn) return onAdded(entry.name);
+        setStep({ kind: "signIn", entry });
+        onSignIn(connectionId, entry.name);
+      });
+    },
+  });
+  const values = useSelector(form.store, (state) => state.values.setup);
+  const errors = useSelector(form.store, (state) => state.errorMap.onDynamic);
   const copy = stepCopy(step);
   const close = () => (step.kind === "signIn" && signIn.pending ? signIn.onCancel() : onClose());
   const modal = modalDialogProps({ pending: saving, onClose: close, onRestoreFocus });
-  const submit = () => {
-    if (!entry) return;
-    setSubmitted(true);
-    const setup = catalogSetup(entry, values);
-    if (!setup.connection) return;
-    const { signIn: needsSignIn, ...input } = setup;
-    onSave(input, (connectionId) => {
-      if (!needsSignIn) return onAdded(entry.name);
-      setStep({ kind: "signIn", entry });
-      onSignIn(connectionId, entry.name);
-    });
-  };
   const signsIn = entry && (entry.auth[values.method] ?? entry.auth[0]).type !== "token";
   return (
     <Dialog {...modal.root}>
@@ -128,8 +131,7 @@ export function AddConnectionDialog({
               logos={logos}
               onCustom={onCustom}
               onSelect={(next) => {
-                setValues(emptyCatalogSetup());
-                setSubmitted(false);
+                form.reset({ setup: emptyCatalogSetup() });
                 onResetSave();
                 setStep({ kind: "setup", entry: next });
               }}
@@ -141,7 +143,7 @@ export function AddConnectionDialog({
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (!saving) submit();
+              if (!saving) void form.handleSubmit();
             }}
           >
             <DialogBody>
@@ -151,8 +153,10 @@ export function AddConnectionDialog({
                   entry={step.entry}
                   logo={logos?.[step.entry.id]}
                   values={values}
-                  errors={result?.errors}
-                  onChange={(change) => setValues((current) => ({ ...current, ...change }))}
+                  errors={errors}
+                  onChange={(change) =>
+                    form.setFieldValue("setup", (current) => ({ ...current, ...change }))
+                  }
                 />
               </FieldSet>
               {saveError && (

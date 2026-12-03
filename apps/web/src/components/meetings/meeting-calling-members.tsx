@@ -1,11 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { useEffect } from "react";
-
 import { cancelMeetingRing, createMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
+import { useRingSound } from "@/components/meetings/use-ring-sound";
 import { Button } from "@/components/ui/button";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { meetingRingListOptions } from "@/queries/meetings/rings";
@@ -62,18 +61,9 @@ export function MeetingCallingMembers({
       void rings.refetch();
     },
   });
-  const ringingId = pending[0]?.id;
-  const expiresAt = pending[0]?.expiresAt;
   const sounds = workspace?.sounds;
   const error = call.error || cancel.error;
-  useEffect(() => {
-    if (!sounds) return;
-    if (!ringingId || !expiresAt) {
-      sounds.setRing(null);
-      return;
-    }
-    sounds.setRing({ id: ringingId, direction: "outgoing", expiresAt: Date.parse(expiresAt) });
-  }, [expiresAt, ringingId, sounds]);
+  useRingSound(sounds, pending[0], "outgoing");
   if (!targets.length && !pending.length) return null;
   return (
     <div className="shrink-0 border-b px-4 py-2">

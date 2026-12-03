@@ -3,6 +3,8 @@ import type { Task } from "../types";
 import type { FilterValue } from "@/components/filters";
 import { isClosedTask } from "@/lib/tasks/task-status";
 
+export type TaskView = "list" | "board";
+
 export type TaskSort = "default" | "priority" | "dueDate" | "title";
 
 export type TaskFilters = {

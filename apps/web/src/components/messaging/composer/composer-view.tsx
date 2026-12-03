@@ -90,7 +90,7 @@ export function Composer({
     autoFocus,
   });
   const [references, setReferences] = useState(false);
-  const [dismissedAt, setDismissedAt] = useState<number>();
+  const dismissedAt = useRef<number>(undefined);
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
@@ -107,7 +107,7 @@ export function Composer({
     setReferences(false);
   };
   const dismissReferences = () => {
-    if (activeReference) setDismissedAt(activeReference.start);
+    if (activeReference) dismissedAt.current = activeReference.start;
     closeReferences();
   };
   const insertReference = (token: string, reference: WorkspaceReference) => {
@@ -169,8 +169,8 @@ export function Composer({
                       setDraft(value);
                       setCaret(position);
                       const next = referenceQuery(value, position);
-                      const dismissed = next?.start === dismissedAt;
-                      if (!dismissed) setDismissedAt(undefined);
+                      const dismissed = next?.start === dismissedAt.current;
+                      if (!dismissed) dismissedAt.current = undefined;
                       if (!isComposing()) setReferences(!!next && !dismissed);
                     }}
                     onSelectionChange={(position) => {

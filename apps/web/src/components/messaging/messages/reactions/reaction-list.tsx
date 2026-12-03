@@ -1,7 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
-import { useEffect } from "react";
-
 import type { Message } from "@/api/messaging/requests";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PendingButton } from "@/components/feedback/pending-button";
@@ -15,14 +13,9 @@ import { messageReactionsOptions } from "@/queries/messaging/reactions";
 export function ReactionList({ message, emoji }: { message: Message; emoji?: string }) {
   const { organizationId } = useWorkspaceScope();
   const people = useInfiniteQuery(
-    messageReactionsOptions(organizationId, message.conversationId, message.id, emoji),
+    messageReactionsOptions(organizationId, message.conversationId, message.id, emoji, "list"),
   );
-  const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    people;
-  const canExpandPreview = data?.pages.length === 1 && hasNextPage;
-  useEffect(() => {
-    if (canExpandPreview && !isFetching && !isFetchNextPageError) void fetchNextPage();
-  }, [canExpandPreview, isFetching, isFetchNextPageError, fetchNextPage]);
+  const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = people;
   if (people.isPending || (people.isError && !data))
     return <ReactionNotice error={people.error} onRetry={() => void people.refetch()} />;
   const items = data?.pages.flatMap((page) => page.items) ?? [];

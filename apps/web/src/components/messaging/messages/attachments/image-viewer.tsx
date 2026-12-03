@@ -55,11 +55,7 @@ type ImageViewerProps = {
   onClose: () => void;
 };
 
-export function ImageViewer(props: ImageViewerProps) {
-  return <ImageViewerContent {...props} />;
-}
-
-function ImageViewerContent({
+export function ImageViewer({
   attachment,
   src,
   href,
@@ -72,21 +68,21 @@ function ImageViewerContent({
 }: ImageViewerProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [idle, setIdle] = useState(false);
-  const [status, setStatus] = useState<ViewerStatus>("loading");
-  const [rotation, setRotation] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [natural, setNatural] = useState({ width: 0, height: 0 });
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  const [selectedId, setSelectedId] = useState(attachment.id);
-  if (selectedId !== attachment.id) {
-    setSelectedId(attachment.id);
-    setStatus("loading");
-    setRotation(0);
-    setZoom(1);
-    setNatural({ width: 0, height: 0 });
-    setIdle(false);
-  }
+  // State for the image on screen. Another attachment ID means a new image, which starts fresh.
+  const [stored, setStored] = useState(() => initialView(attachment.id));
+  const view = stored.id === attachment.id ? stored : initialView(attachment.id);
+  const { idle, status, rotation, zoom, natural } = view;
+  const updateView = (patch: (current: ImageView) => Partial<ImageView>) =>
+    setStored((previous) => {
+      const base = previous.id === attachment.id ? previous : initialView(attachment.id);
+      const next = patch(base);
+      // SAFETY: `next` is a Partial<ImageView>, so its own keys are ImageView keys.
+      const unchanged = (Object.keys(next) as (keyof ImageView)[]).every((key) =>
+        Object.is(base[key], next[key]),
+      );
+      return unchanged && base === previous ? previous : { ...base, ...next };
+    });
   const actions = imageFileActions({
     href,
     filename: attachment.filename,
@@ -105,13 +101,16 @@ function ImageViewerContent({
 
   const showControls = () => {
     clearTimeout(idleTimer.current);
-    setIdle(false);
+    updateView(() => ({ idle: false }));
   };
   const viewingImage = () => {
     showControls();
     if (status !== "ready") return;
+    const id = attachment.id;
     idleTimer.current = setTimeout(() => {
-      if (!dialog.current?.querySelector("[data-viewer-controls]:focus-within")) setIdle(true);
+      if (dialog.current?.querySelector("[data-viewer-controls]:focus-within")) return;
+      // Only the image that started the timer goes idle.
+      setStored((previous) => (previous.id === id ? { ...previous, idle: true } : previous));
     }, 2500);
   };
 
@@ -225,13 +224,10 @@ function ImageViewerContent({
                     )}
                     style={imageStyle}
                     onLoad={(event) => {
-                      setNatural({
-                        width: event.currentTarget.naturalWidth,
-                        height: event.currentTarget.naturalHeight,
-                      });
-                      setStatus("ready");
+                      const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+                      updateView(() => ({ natural: { width, height }, status: "ready" }));
                     }}
-                    onError={() => setStatus("failed")}
+                    onError={() => updateView(() => ({ status: "failed" }))}
                     onPointerMove={(event) => {
                       event.stopPropagation();
                       viewingImage();
@@ -258,8 +254,8 @@ function ImageViewerContent({
           <ViewerTools
             ready={status === "ready"}
             zoom={zoom}
-            onRotate={() => setRotation((value) => (value + 90) % 360)}
-            onZoom={setZoom}
+            onRotate={() => updateView((current) => ({ rotation: (current.rotation + 90) % 360 }))}
+            onZoom={(update) => updateView((current) => ({ zoom: update(current.zoom) }))}
           />
           {count > 1 && (
             <div role="group" aria-label="Image navigation" className="flex gap-0.5">
@@ -297,6 +293,26 @@ function ImageViewerContent({
 }
 
 type ViewerStatus = "loading" | "ready" | "failed";
+
+type ImageView = {
+  id: string;
+  status: ViewerStatus;
+  rotation: number;
+  zoom: number;
+  natural: { width: number; height: number };
+  idle: boolean;
+};
+
+function initialView(id: string): ImageView {
+  return {
+    id,
+    status: "loading",
+    rotation: 0,
+    zoom: 1,
+    natural: { width: 0, height: 0 },
+    idle: false,
+  };
+}
 
 function ViewerStage({ status, image }: { status: ViewerStatus; image: ReactNode }) {
   if (status === "failed")

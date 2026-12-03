@@ -1,3 +1,5 @@
+import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
+
 import { useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
@@ -202,6 +204,41 @@ export function ActionSheet({
         </View>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Actions for one person's access: change to each other level, or remove the grant. */
+export function AccessLevelSheet({
+  title,
+  level,
+  labels,
+  removeLabel,
+  onChange,
+  onRemove,
+  onClose,
+}: {
+  title: string;
+  level: PermissionLevel;
+  labels: Record<PermissionLevel, string>;
+  removeLabel: string;
+  onChange: (level: PermissionLevel) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <ActionSheet
+      title={title}
+      onClose={onClose}
+      actions={[
+        ...permissionLevels
+          .filter((other) => other !== level)
+          .map((other) => ({
+            label: `Change to ${labels[other].toLowerCase()}`,
+            onPress: () => onChange(other),
+          })),
+        { label: removeLabel, destructive: true, onPress: onRemove },
+      ]}
+    />
   );
 }
 

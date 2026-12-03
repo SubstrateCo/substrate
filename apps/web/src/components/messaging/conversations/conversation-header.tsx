@@ -8,7 +8,6 @@ import { ConversationKindIcon } from "./conversation-kind-icon";
 import { ConversationOrganizations } from "./conversation-organizations";
 import { conversationPresenceActor } from "./conversation-presence";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { IconAction } from "@/components/feedback/icon-action";
 import { Tag } from "@/components/feedback/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
@@ -18,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
-import { UserPlus, Users } from "lucide-react";
+import { Users } from "lucide-react";
 
 export type HeaderMember = {
   actorId: string;
@@ -111,14 +110,6 @@ function MembersButton({
         </ul>
       </PopoverContent>
     </Popover>
-  );
-}
-
-export function AddPeopleButton({ expanded, onClick }: { expanded: boolean; onClick: () => void }) {
-  return (
-    <IconAction label="Add people and agents" onClick={onClick} aria-expanded={expanded}>
-      <UserPlus />
-    </IconAction>
   );
 }
 

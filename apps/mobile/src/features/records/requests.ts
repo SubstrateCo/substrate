@@ -1,10 +1,11 @@
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import type { RelatedGroup } from "@substrate/contracts/context/input";
-import type {
-  InteractionDirectory,
-  InteractionPeriod,
-  InteractionTimeline,
-  InteractionWrite,
+import {
+  interactionDirectoryQuery,
+  type InteractionDirectory,
+  type InteractionPeriod,
+  type InteractionTimeline,
+  type InteractionWrite,
 } from "@substrate/contracts/context/interactions";
 import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
@@ -138,15 +139,7 @@ export const recordRequests = {
   interactionDirectory: (data: InteractionDirectory, options: Init = {}) =>
     readResult(
       api.context.interactions.directory.$get(
-        {
-          query: {
-            ...data,
-            offset: data.offset?.toString(),
-            pageSize: data.pageSize?.toString(),
-            count: data.count?.toString(),
-            countUntil: data.countUntil?.toString(),
-          },
-        },
+        { query: interactionDirectoryQuery(data) },
         init(options),
       ),
     ),

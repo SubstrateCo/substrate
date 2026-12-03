@@ -12,16 +12,17 @@ import { SkillSearchPaused } from "@/api/agents/skill-catalog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { GroupTitle } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   skillPackageController,
   skillSearchOptions,
   skillSourceOptions,
   useSkillPackageMutations,
-  useSkillSearchInput,
 } from "@/queries/agents/skill-catalog";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -54,7 +55,8 @@ export function CatalogSkills({
     controller,
   );
   const [query, setQuery] = useState("");
-  const debounced = useSkillSearchInput(query);
+  // Debounce only query input; TanStack Query owns all fetched state.
+  const debounced = useDebouncedValue(query.trim(), 400);
   const search = useQuery({
     ...skillSearchOptions(userId, debounced),
     enabled: view === "discover",
@@ -70,7 +72,8 @@ export function CatalogSkills({
     ),
     enabled: view === "discover" && !!selected && !!controller,
   });
-  const [removing, setRemoving] = useState<string | null>(null);
+  const removal = useStateDialog<string>();
+  const removing = removal.value;
   const installed = packages.data?.skills ?? [];
   const busy =
     mutations.install.isPending || mutations.remove.isPending || mutations.update.isPending;
@@ -131,7 +134,7 @@ export function CatalogSkills({
                           destructive
                           label={`Remove ${skill.name}`}
                           disabled={busy || !available}
-                          onClick={() => setRemoving(skill.name)}
+                          onClick={() => removal.open(skill.name)}
                         >
                           <Trash2 />
                         </RowAction>
@@ -222,14 +225,15 @@ export function CatalogSkills({
           pending={mutations.remove.isPending}
           error={mutations.remove.error}
           errorDescription="Could not remove this skill. Wait until the agent is idle and try again."
+          onRestoreFocus={removal.restoreFocus}
           onClose={() => {
-            setRemoving(null);
+            removal.close();
             mutations.remove.reset();
           }}
           onConfirm={() =>
             mutations.remove.mutate(removing, {
               onSuccess: () => {
-                setRemoving(null);
+                removal.close();
                 toast.success("Skill removed.");
               },
             })

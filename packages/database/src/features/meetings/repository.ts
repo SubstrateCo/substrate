@@ -12,12 +12,12 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { commit, committedWrite, effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
-import { workspaceContext, type ResolvedWorkspace } from "../../core/session/workspace";
+import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { threadRoot } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
-import { meetingMembers } from "./access";
+import { meetingMembers, meetingSession } from "./access";
 import { demanded, receives } from "./demand";
 import { hasAnyPendingMeetingRings, reconcileMeetingRings, ringMeetingMembers } from "./rings";
 import {
@@ -416,12 +416,7 @@ export function createMeetingRepository(
   identity: SessionIdentity,
   session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
 ) {
-  const run = <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
-    session?.inTransaction ? work(db) : db.transaction(work);
-  async function resolveWorkspace(tx: DatabaseExecutor) {
-    if (identity.actorEntityId) throw new AccessDeniedError();
-    return session?.resolved ?? workspaceContext(tx, identity);
-  }
+  const { run, workspace: resolveWorkspace } = meetingSession(db, identity, session);
   async function access(tx: DatabaseExecutor, conversationId: string, threadId?: string) {
     const resolved = await resolveWorkspace(tx);
     const [channel] = await tx

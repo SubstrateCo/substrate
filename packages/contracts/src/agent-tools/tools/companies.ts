@@ -1,6 +1,6 @@
 import { companyWrite, contactsList, contactWrite } from "../../contacts/input.ts";
 import { recordLinks } from "./links.ts";
-import { id, requestId } from "./shared.ts";
+import { byAction, id, page, pageInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
 const record = z.record(z.string(), z.json());
@@ -9,14 +9,7 @@ const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.js
 const contactResult = z.object({
   record: record.describe("The full company record."),
 });
-const mutationSchemas = [...companyWrite.options, ...contactWrite.options];
-type MutationSchemas = {
-  [S in (typeof mutationSchemas)[number] as S["shape"]["action"]["value"]]: S;
-};
-// SAFETY: each union member is keyed by its own literal discriminator.
-const mutations = Object.fromEntries(
-  mutationSchemas.map((schema) => [schema.shape.action.value, schema]),
-) as MutationSchemas;
+const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
 
 /** Companies and which company a contact works at. They are core: every workspace has them. */
 export const companyTools = {
@@ -28,10 +21,10 @@ export const companyTools = {
     input: contactsList
       .omit({ organizationId: true, afterEntityId: true })
       .extend({
-        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+        cursor: pageInput.cursor,
       })
       .strict(),
-    output: z.object({ items: z.array(record), nextCursor: z.string().nullable() }),
+    output: page(record),
   },
   create_company: {
     targets: [{ field: "sourceMessageId", access: "message" }],

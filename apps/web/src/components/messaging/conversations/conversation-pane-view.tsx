@@ -1,3 +1,4 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { canJoin, canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
 
 import type { ReactNode } from "react";
@@ -11,7 +12,7 @@ import {
 } from "@/components/messaging/conversations/conversation-header";
 import type { HeaderMember } from "@/components/messaging/conversations/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
-import { conversationName, type Conversation } from "@/lib/messaging/conversations";
+import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 
 type ConversationPaneProps = {

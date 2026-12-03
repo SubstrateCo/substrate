@@ -1,6 +1,6 @@
 import { messageEntityReferences } from "@substrate/database/schema";
 
-import { newTasks, noWrites, replied } from "./helpers.ts";
+import { callsNoDisabledApp, newTasks, noWrites, replied } from "./helpers.ts";
 import { check, said, type Scenario } from "./scenario.ts";
 import { enable, seedCalendar, seedDuplicateElena } from "./seeds.ts";
 import type { World } from "./world.ts";
@@ -94,9 +94,6 @@ export const contactScenarios: Scenario[] = [
             .from(messageEntityReferences)
             .where(eq(messageEntityReferences.entityId, jordan.entityId))
         : [];
-      const disabled = record.turns
-        .flatMap((turn) => turn.calls)
-        .filter((call) => call.code === "APP_DISABLED");
       return [
         replied(record),
         check(
@@ -121,11 +118,7 @@ export const contactScenarios: Scenario[] = [
           sources.some((entry) => entry.purpose === "source"),
           sources.map((entry) => entry.purpose),
         ),
-        check(
-          "calls no tool of the app that is off",
-          disabled.length === 0,
-          disabled.map((call) => call.tool),
-        ),
+        callsNoDisabledApp(record),
       ];
     },
   },

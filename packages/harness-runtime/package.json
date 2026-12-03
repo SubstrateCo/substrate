@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./requests": "./src/acp/requests.ts",
-    "./paths": "./src/paths.ts"
+    "./paths": "./src/paths.ts",
+    "./loopback": "./src/loopback.ts"
   },
   "scripts": {
     "typecheck": "bun check",

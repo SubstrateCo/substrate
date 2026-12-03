@@ -2,8 +2,6 @@ import type { HarnessKind, SkillUpdateFrequency } from "@substrate/contracts/har
 
 import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useState } from "react";
-
 import { queryKeys } from "../keys";
 import { searchSkills } from "@/api/agents/skill-catalog";
 import { harnessBridge } from "@/lib/desktop/bridges";
@@ -38,16 +36,6 @@ export function skillPackageController(
   };
 }
 type Controller = ReturnType<typeof skillPackageController>;
-
-/** Debounce only query input; TanStack Query owns all fetched state. */
-export function useSkillSearchInput(value: string) {
-  const [query, setQuery] = useState(value.trim());
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(value.trim()), 400);
-    return () => clearTimeout(timer);
-  }, [value]);
-  return query;
-}
 
 export const skillPackagesOptions = (
   userId: string,

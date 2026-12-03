@@ -2,14 +2,13 @@ import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { attachWork, searchContext, type SearchInput } from "../api/context";
-import { messagingKeys } from "../keys";
+import { attachWork } from "../api/context";
 import { settleLinks, type LinkableRecord } from "../references/linkable-records";
 import { useMessagingScope } from "../scope";
 import type { SearchResult } from "../types";
-import { useDebounced, useMessagingApps } from "./use-reference-search";
+import { useContextSearch, useMessagingApps } from "./use-reference-search";
 import { refreshRecords } from "@/features/records/invalidation";
 
 function detail(result: SearchResult) {
@@ -41,27 +40,19 @@ export function useLinkableRecords({
   query: string;
   enabled: boolean;
 }) {
-  const scope = useMessagingScope(organizationId);
-  const debounced = useDebounced(query);
-  const input: SearchInput = { organizationId, query: debounced.value, kind, editable: true };
-  const result = useQuery({
-    queryKey: messagingKeys.search(scope, input),
-    queryFn: ({ signal }) => searchContext(input, signal),
-    enabled: enabled && !debounced.pending,
-    retry: false,
-  });
-  const records: LinkableRecord[] = (result.data ?? []).map((row) => ({
+  const { rows, ...search } = useContextSearch(organizationId, query, enabled, (value) => ({
+    organizationId,
+    query: value,
+    kind,
+    editable: true,
+  }));
+  const records: LinkableRecord[] = rows.map((row) => ({
     id: row.id,
     kind,
     title: row.title,
     detail: detail(row),
   }));
-  return {
-    records: debounced.pending ? [] : records,
-    loading: debounced.pending || result.isPending,
-    error: debounced.pending ? null : result.error,
-    retry: () => void result.refetch(),
-  };
+  return { records, ...search };
 }
 
 export function useLinkRecords(organizationId: string, messageId: string) {

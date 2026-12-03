@@ -1,6 +1,7 @@
+import { Link } from "@tanstack/react-router";
+
 import type { ReactNode } from "react";
 
-import { RecordRefProperty } from "./record-ref-property";
 import { relationLabel } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
 import { entityKinds } from "@/components/context/entity-kinds";
@@ -15,6 +16,8 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { recordLink } from "@/lib/navigation/record-links";
 
 export type RecordRelation = NonNullable<
   Awaited<ReturnType<typeof getRelatedContext>>["links"]
@@ -29,6 +32,7 @@ export function RelatedRecords({
   renderActions?: (record: RecordRelation) => ReactNode;
   renderDescription?: (record: RecordRelation) => ReactNode;
 }) {
+  const { organizationId } = useWorkspaceScope();
   return (
     <ul className={recordRows}>
       {records.map((record) => {
@@ -42,7 +46,12 @@ export function RelatedRecords({
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>
-                  <RecordRefProperty record={record} />
+                  <Link
+                    {...recordLink(organizationId, record)}
+                    className="min-w-0 wrap-anywhere underline-offset-4 hover:underline"
+                  >
+                    {record.title}
+                  </Link>
                   {record.archived && <Tag>Archived</Tag>}
                 </ItemTitle>
                 <ItemDescription>

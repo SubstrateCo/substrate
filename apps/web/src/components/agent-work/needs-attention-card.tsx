@@ -2,9 +2,7 @@ import type { ReactNode } from "react";
 
 import { TechnicalDetails } from "./technical-details";
 import { PendingButton } from "@/components/feedback/pending-button";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
-import { stoppedNeedsYouLabel } from "@/lib/agent-work/status";
-import { CircleAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 
 export type NeedsAttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
 
@@ -99,13 +97,5 @@ function AttentionActions({
         Dismiss
       </StopAction>
     </>
-  );
-}
-
-export function NeedsAttentionCard({ children }: { children: ReactNode }) {
-  return (
-    <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
-      <MessageCardBody>{children}</MessageCardBody>
-    </MessageCard>
   );
 }

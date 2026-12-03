@@ -8,12 +8,10 @@ import {
   type ScreenNotificationsBridge,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
+import { isTrustedFrame } from "./trusted-frame.ts";
 import { contextBridge, ipcRenderer } from "electron";
 
-const origin = process.argv
-  .find((value) => value.startsWith("--substrate-origin="))
-  ?.slice("--substrate-origin=".length);
-if (process.isMainFrame && window.location.origin === origin) {
+if (isTrustedFrame()) {
   const bridge: ScreenNotificationsBridge = {
     ...exposeBridge(channel, methods, ipcRenderer.invoke.bind(ipcRenderer)),
     onEvent: (callback: (event: ScreenNotificationEvent) => void) => {

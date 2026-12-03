@@ -1,5 +1,5 @@
-import { tasksWrite, taskFields as taskFieldSchema } from "@substrate/contracts/tasks/input";
-
+import { tasksWrite, taskFields as taskFieldSchema } from "./input.ts";
+import { taskLinkRelations } from "./links.ts";
 import { z } from "zod";
 
 const taskFields = taskFieldSchema.shape;
@@ -25,3 +25,8 @@ export function taskFormSchema(assigneeIds: string[]) {
     dueDate: z.union([z.literal(""), taskFields.dueDate.unwrap()]),
   });
 }
+
+export const taskLinkFormSchema = z.object({
+  relation: z.enum(taskLinkRelations),
+  otherTaskEntityId: z.uuid("Choose a task."),
+});

@@ -1,10 +1,11 @@
+import { skillRepositoryFormSchema } from "@substrate/contracts/agents/forms";
 import type { CatalogSkill } from "@substrate/contracts/agents/skill-catalog";
 import {
   skillRepositorySchema,
   type SkillSourcePreview,
 } from "@substrate/contracts/harness-runtime";
 
-import { useState } from "react";
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { ConfigurationList } from "./configuration-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -49,8 +50,12 @@ export function SkillCatalogBrowser({
   installed: string[];
   available: boolean;
 }) {
-  const [repository, setRepository] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const form = useForm({
+    defaultValues: { repository: "" },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: skillRepositoryFormSchema },
+    onSubmit: ({ value }) => onSelect({ source: skillRepositorySchema.parse(value.repository) }),
+  });
   if (selected)
     return (
       <div className="grid min-w-0 gap-6">
@@ -191,28 +196,30 @@ export function SkillCatalogBrowser({
           className="flex flex-wrap items-start gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const parsed = skillRepositorySchema.safeParse(repository);
-            setInvalid(!parsed.success);
-            if (parsed.success) onSelect({ source: parsed.data });
+            void form.handleSubmit();
           }}
         >
-          <div className="min-w-0 flex-1 basis-48">
-            <Input
-              aria-label="GitHub repository"
-              placeholder="owner/repository"
-              value={repository}
-              aria-invalid={invalid}
-              onChange={(event) => {
-                setRepository(event.target.value);
-                setInvalid(false);
-              }}
-            />
-            {invalid && (
-              <p role="alert" className="mt-2 text-sm text-destructive">
-                Use owner/repository, without a URL.
-              </p>
-            )}
-          </div>
+          <form.Field name="repository">
+            {(field) => {
+              const message = field.state.meta.errors.find(Boolean)?.message;
+              return (
+                <div className="min-w-0 flex-1 basis-48">
+                  <Input
+                    aria-label="GitHub repository"
+                    placeholder="owner/repository"
+                    value={field.state.value}
+                    aria-invalid={!!message}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                  />
+                  {message && (
+                    <p role="alert" className="mt-2 text-sm text-destructive">
+                      {message}
+                    </p>
+                  )}
+                </div>
+              );
+            }}
+          </form.Field>
           <Button type="submit" variant="outline">
             <Link2 /> Import
           </Button>

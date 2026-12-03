@@ -16,6 +16,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { FieldDescription, FieldError } from "@/components/ui/field";
 import { Pressable } from "@/components/ui/pressable";
@@ -139,7 +140,10 @@ export function PeoplePicker({
   const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const focusAfterChange = useRef<"input" | "chip">(undefined);
+  const focusAfterRender = useFocusAfterRender();
+  const focusInput = () => focusAfterRender(() => document.getElementById(id));
+  const focusLastChip = () =>
+    focusAfterRender(() => anchor.current?.querySelector<HTMLElement>("button:last-of-type"));
   const noticeId = `${listId}-limit`;
   const options = suggestionsFor(query, people, agents, value, allowEmail);
   const { full, notice, expanded, showInput, showOptions, description } = pickerInputState({
@@ -164,7 +168,7 @@ export function PeoplePicker({
     onPendingTextChange?.(text);
   };
   const choose = (recipient: PickedRecipient, keepOpen: boolean) => {
-    if (max !== undefined && value.length + 1 >= max) focusAfterChange.current = "chip";
+    if (max !== undefined && value.length + 1 >= max) focusLastChip();
     onValueChange([...value, recipient]);
     setText("");
     setActive(0);
@@ -174,7 +178,8 @@ export function PeoplePicker({
     const result = addTypedRecipients(value, text, people, { allowEmail, max });
     if (result.value.length !== value.length) {
       if (refocus && max !== undefined && result.value.length >= max) {
-        focusAfterChange.current = result.rest ? "input" : "chip";
+        if (result.rest) focusInput();
+        else focusLastChip();
       }
       onValueChange(result.value);
     }
@@ -183,7 +188,7 @@ export function PeoplePicker({
     setOpen(false);
   };
   const remove = (key: string) => {
-    focusAfterChange.current = "input";
+    focusInput();
     onValueChange(value.filter((entry) => recipientKey(entry) !== key));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -211,15 +216,6 @@ export function PeoplePicker({
       addTyped(query, true);
     }
   };
-
-  useEffect(() => {
-    const target = focusAfterChange.current;
-    focusAfterChange.current = undefined;
-    if (target === "input") input.current?.focus();
-    else if (target === "chip")
-      anchor.current?.querySelector<HTMLElement>("button:last-of-type")?.focus();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Move focus after the chips change, once the input has mounted or unmounted.
-  }, [value.length]);
 
   // Escape closes the suggestions first. The dialog around the field listens at the document, so
   // this must run earlier, on the window.

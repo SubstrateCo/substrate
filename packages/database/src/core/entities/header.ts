@@ -38,6 +38,14 @@ export function displayTitleOf(entity: { entityType: EntityType; title: string }
   return entity.title.trim() ? entity.title : (untitled[entity.entityType] ?? entity.title);
 }
 
+/** Joins an `entities` alias to the access container of the `entities` row. */
+export function accessContainerOn(container: Keys) {
+  return and(
+    eq(container.organizationId, entities.organizationId),
+    eq(container.entityId, entities.accessEntityId),
+  );
+}
+
 /** Joins a header alias to the domain row with the same entity. */
 export function headerOn(header: Keys, row: Keys) {
   return and(eq(header.organizationId, row.organizationId), eq(header.entityId, row.entityId));

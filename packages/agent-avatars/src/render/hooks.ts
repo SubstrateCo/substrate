@@ -3,6 +3,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
+  useRef,
   type Ref,
   type RefObject,
 } from "react";
@@ -69,6 +70,20 @@ export function useAvatarModel(props: AvatarModelProps, reducedMotion: boolean) 
   const reactId = useId();
   const id = `agent-avatar-${reactId.replace(/[^\w-]/g, "")}`;
   return { palette, input, id, live: animated && !reducedMotion };
+}
+
+/**
+ * The refs a live avatar's frame loop reads: its controller, its refresh callback, and the
+ * latest render options, written after every render.
+ */
+export function useLiveRefs<Options>(options: Options) {
+  const controllerRef = useRef<AvatarController | null>(null);
+  const refreshRef = useRef<(() => void) | null>(null);
+  const optionsRef = useRef<Options | null>(null);
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
+  return { controllerRef, refreshRef, optionsRef };
 }
 
 export function useControllerSync(

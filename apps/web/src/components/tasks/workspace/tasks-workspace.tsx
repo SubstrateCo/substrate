@@ -8,6 +8,7 @@ import { ProjectPane } from "../projects/project-pane";
 import type { ProjectTab } from "../projects/project-tabs";
 import { useProjectRestore } from "../projects/use-project-restore";
 import { TasksWorkspace as TasksWorkspaceView } from "@/components/tasks/workspace/tasks-workspace-view";
+import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
@@ -76,16 +77,8 @@ export function TasksWorkspace({
     lastSelection.projectId !== selectedProjectId
   )
     setLastSelection({ organizationId, projectId: selectedProjectId });
-  useEffect(() => {
-    const defaultSelection = !projectId && !taskId && projects.isSuccess;
-    if (defaultSelection && selectedProjectId)
-      void navigate({
-        to: "/tasks",
-        search: (previous) => ({ ...previous, projectId: selectedProjectId }),
-        replace: true,
-        resetScroll: false,
-      });
-  }, [navigate, projectId, projects.isSuccess, selectedProjectId, taskId]);
+  const defaultSelection = !projectId && !taskId && projects.isSuccess;
+  useRestoreSelection("/tasks", defaultSelection ? selectedProjectId : undefined);
   // Only an active project the person can see is reopened, so only that kind is remembered.
   const visibleProject = projectId && projectIds.includes(projectId) ? projectId : undefined;
   useEffect(() => {

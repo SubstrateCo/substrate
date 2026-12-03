@@ -1,11 +1,11 @@
+import { fileNameFormSchema } from "@substrate/contracts/files/forms";
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
-import { useState } from "react";
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { RecordPicker } from "@/components/records/record-picker";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 export function FileNameDialog({
   record,
@@ -20,7 +20,13 @@ export function FileNameDialog({
   onSave: (name: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(record?.name ?? "");
+  const form = useForm({
+    defaultValues: { name: record?.name ?? "" },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: fileNameFormSchema },
+    onSubmit: ({ value }) => onSave(fileNameFormSchema.parse(value).name).catch(() => {}),
+  });
+  const empty = useSelector(form.store, (state) => !state.values.name.trim());
   return (
     <FormDialog
       title={record ? "Rename" : "New folder"}
@@ -28,20 +34,15 @@ export function FileNameDialog({
       description={null}
       pending={pending}
       error={error}
-      disabled={!name.trim()}
+      disabled={empty}
       onClose={onClose}
-      onSubmit={() => onSave(name.trim()).catch(() => {})}
+      onSubmit={() => form.handleSubmit()}
     >
-      <div className="grid gap-2">
-        <Label htmlFor="file-name">Name</Label>
-        <Input
-          id="file-name"
-          autoFocus
-          maxLength={255}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
+      <form.Field name="name">
+        {(field) => (
+          <FormTextField field={field} id="file-name" label="Name" autoFocus maxLength={255} />
+        )}
+      </form.Field>
     </FormDialog>
   );
 }
@@ -58,7 +59,10 @@ export function FileMoveDialog({
   onSave: (parentFolderId: string | null) => Promise<void>;
   onClose: () => void;
 }) {
-  const [folder, setFolder] = useState("");
+  const form = useForm({
+    defaultValues: { folder: "" },
+    onSubmit: ({ value }) => onSave(value.folder || null).catch(() => {}),
+  });
   return (
     <FormDialog
       title={`Move ${record.name}`}
@@ -67,16 +71,20 @@ export function FileMoveDialog({
       pending={pending}
       error={error}
       onClose={onClose}
-      onSubmit={() => onSave(folder || null).catch(() => {})}
+      onSubmit={() => form.handleSubmit()}
     >
-      <RecordPicker
-        kinds={["file_folder"]}
-        label="Destination folder"
-        editable
-        excludeIds={[record.entityId]}
-        value={folder}
-        onChange={setFolder}
-      />
+      <form.Field name="folder">
+        {(field) => (
+          <RecordPicker
+            kinds={["file_folder"]}
+            label="Destination folder"
+            editable
+            excludeIds={[record.entityId]}
+            value={field.state.value}
+            onChange={field.handleChange}
+          />
+        )}
+      </form.Field>
     </FormDialog>
   );
 }

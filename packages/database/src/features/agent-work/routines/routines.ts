@@ -12,11 +12,10 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
-import { setItemStatus } from "../items";
+import { dropPendingSessionItems } from "../items";
 import { requirePlace } from "../place";
 import { agentRoutines } from "../routines.schema";
 import { agentSessions } from "../sessions.schema";
-import { agentWorkItems } from "../work-items.schema";
 import { limitedNextFire } from "./limits";
 import { nextOccurrence, validCron } from "./schedule";
 import { and, desc, eq } from "drizzle-orm";
@@ -257,22 +256,10 @@ export async function updateRoutine(
 }
 
 export async function deleteRoutine(db: DatabaseExecutor, routine: RoutineRow) {
-  const pending = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
-    .where(
-      and(
-        eq(agentSessions.userAgentId, routine.userAgentId),
-        eq(agentSessions.key, sessionKeys.routine(routine.id)),
-        eq(agentWorkItems.status, "pending"),
-      ),
-    );
-  await setItemStatus(
+  await dropPendingSessionItems(
     db,
-    pending.map((item) => item.id),
-    "drop",
-    { reason: "routine_deleted" },
+    { userAgentId: routine.userAgentId, key: sessionKeys.routine(routine.id) },
+    "routine_deleted",
   );
   await db.delete(agentRoutines).where(eq(agentRoutines.id, routine.id));
   changed(db, routine);

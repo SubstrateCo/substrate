@@ -1,4 +1,5 @@
 import type { Message } from "@/api/messaging/requests";
+import type { MessageLocation } from "@/queries/messaging/new-messages";
 
 export function threadMeetingTarget(root: Pick<Message, "id" | "meeting">) {
   return {
@@ -7,13 +8,7 @@ export function threadMeetingTarget(root: Pick<Message, "id" | "meeting">) {
   };
 }
 
-export type MeetingScope = {
-  organizationId: string;
-  conversationId: string;
-  threadId?: string;
-};
-
-export function sameMeetingScope(left: MeetingScope, right: MeetingScope) {
+export function sameMeetingScope(left: MessageLocation, right: MessageLocation) {
   return (
     left.organizationId === right.organizationId &&
     left.conversationId === right.conversationId &&

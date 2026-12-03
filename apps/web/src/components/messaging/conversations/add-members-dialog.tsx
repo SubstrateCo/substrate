@@ -1,3 +1,4 @@
+import { humanMembers } from "@substrate/contracts/messaging/conversations";
 import { canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
 
 import { useQuery } from "@tanstack/react-query";
@@ -5,11 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AddMembersDialog as AddMembersDialogView } from "@/components/messaging/conversations/add-members-dialog-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { AddMembersError } from "@/lib/messaging/add-members";
-import {
-  conversationTextLabel,
-  humanMembers,
-  type Conversation,
-} from "@/lib/messaging/conversations";
+import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAddMembers } from "@/queries/messaging/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";

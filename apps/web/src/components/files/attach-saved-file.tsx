@@ -14,16 +14,13 @@ import { FolderOpen } from "lucide-react";
 export function AttachSavedFile({ recordId, disabled }: { recordId: string; disabled?: boolean }) {
   const { organizationId } = useWorkspaceScope();
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [fileId, setFileId] = useState("");
-  const [name, setName] = useState("");
+  const [step, setStep] = useState<"closed" | "choose" | "confirm">("closed");
+  const [file, setFile] = useState<{ id: string; label: string } | null>(null);
   const mutation = useMutation({
-    mutationFn: () => attachSavedFile(organizationId, recordId, fileId),
+    mutationFn: (fileId: string) => attachSavedFile(organizationId, recordId, fileId),
     onSuccess: async () => {
       await invalidateFileLibrary(client, organizationId);
-      setOpen(false);
-      setConfirming(false);
+      setStep("closed");
     },
   });
   return (
@@ -33,42 +30,39 @@ export function AttachSavedFile({ recordId, disabled }: { recordId: string; disa
         disabled={disabled}
         onClick={() => {
           mutation.reset();
-          setFileId("");
-          setOpen(true);
+          setFile(null);
+          setStep("choose");
         }}
       >
         <FolderOpen aria-hidden="true" />
       </IconAction>
-      {open && !confirming && (
+      {step === "choose" && (
         <FormDialog
           title="Choose from Files"
           saveLabel="Review attachment"
           description="Select a saved file to attach to this record. The original stays in its folder."
           pending={false}
-          disabled={!fileId}
-          onClose={() => setOpen(false)}
-          onSubmit={() => setConfirming(true)}
+          disabled={!file}
+          onClose={() => setStep("closed")}
+          onSubmit={() => setStep("confirm")}
         >
           <RecordPicker
             label="File"
             kinds={["file"]}
-            value={fileId}
-            onChange={(id, label) => {
-              setFileId(id);
-              setName(label);
-            }}
+            value={file?.id ?? ""}
+            onChange={(id, label) => setFile(id ? { id, label } : null)}
           />
         </FormDialog>
       )}
-      {open && confirming && (
+      {step === "confirm" && file && (
         <ConfirmDialog
-          title={`Attach ${name}?`}
+          title={`Attach ${file.label}?`}
           confirmLabel="Attach file"
           description="Everyone who can open this record will be able to download this file, even if they cannot open its folder. This does not share the rest of the folder."
           pending={mutation.isPending}
           error={mutation.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() => mutation.mutate()}
+          onClose={() => setStep("choose")}
+          onConfirm={() => mutation.mutate(file.id)}
         />
       )}
     </>

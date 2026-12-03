@@ -1,3 +1,4 @@
+import { agentDirectMessage } from "@substrate/contracts/messaging/conversations";
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
@@ -7,7 +8,7 @@ import { queryKeys } from "../keys";
 import { invalidateAddedMembers, invalidateDirectMessage } from "./mutations";
 import { addAgent, addMembers, createConversation } from "@/api/messaging/requests";
 import { addConversationRecipients } from "@/lib/messaging/add-members";
-import { agentDirectMessage, type Conversation } from "@/lib/messaging/conversations";
+import type { Conversation } from "@/lib/messaging/conversations";
 
 type ConversationInput = Omit<
   Parameters<typeof createConversation>[0]["data"],

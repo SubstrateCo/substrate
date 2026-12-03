@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { View, type GestureResponderEvent } from "react-native";
 
 import { hashSeed } from "../config/generate.ts";
@@ -7,7 +7,7 @@ import { AvatarController, type ControllerInput, type Environment } from "../mot
 import { VIEW_BOX, type EyeFrame, type Frame, type ParticleFrame } from "../motion/frame.ts";
 import type { LumenFragment } from "../motion/lumen.ts";
 import { compose, rotation, scaling, translation, type Matrix } from "../motion/matrix.ts";
-import { useAvatarModel, useControllerSync } from "../render/hooks.ts";
+import { useAvatarModel, useControllerSync, useLiveRefs } from "../render/hooks.ts";
 import { DETAIL_SLOTS, detailPaint, gradients, LAYERS, PARTICLES } from "../render/paint.ts";
 import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
 import { appSignals, noteActivity, reduceMotion, subscribeAppSignals } from "./app-signals.ts";
@@ -314,12 +314,11 @@ function AgentAvatarView(props: NativeAgentAvatarProps) {
   const ink = useMarkColor(markColor);
 
   const [store] = useState(createFrameStore);
-  const controllerRef = useRef<AvatarController | null>(null);
-  const refreshRef = useRef<(() => void) | null>(null);
-  const optionsRef = useRef<LiveOptions | null>(null);
-
-  useLayoutEffect(() => {
-    optionsRef.current = { input, live, size, seed: seed ?? id };
+  const { controllerRef, refreshRef, optionsRef } = useLiveRefs<LiveOptions>({
+    input,
+    live,
+    size,
+    seed: seed ?? id,
   });
 
   useLayoutEffect(() => {
@@ -365,7 +364,7 @@ function AgentAvatarView(props: NativeAgentAvatarProps) {
       controllerRef.current = null;
       refreshRef.current = null;
     };
-  }, [id, store]);
+  }, [id, store, controllerRef, refreshRef, optionsRef]);
 
   useControllerSync(ref, controllerRef, refreshRef, model);
   const point = (event: GestureResponderEvent) => ({

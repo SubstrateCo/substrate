@@ -23,13 +23,23 @@ function ConnectedUpdateSettings({ bridge }: { bridge: DesktopUpdatesAPI }) {
   if (!status || status.install === "unavailable") return null;
 
   return (
-    <DesktopUpdateSettingsView
-      status={status}
-      pending={command.pending}
-      onCheck={() => command.run("check")}
-      onInstall={() => command.run("install")}
-      onDownload={() => command.run("download")}
-    />
+    <div id="updates" tabIndex={-1} className="scroll-mt-6">
+      <SettingsSection title="Updates">
+        <SettingsRow
+          label={`Substrate ${status.appVersion}`}
+          description={<span role="status">{updateDescription(status)}</span>}
+          control={
+            <UpdateControl
+              status={status}
+              pending={command.pending}
+              onCheck={() => command.run("check")}
+              onInstall={() => command.run("install")}
+              onDownload={() => command.run("download")}
+            />
+          }
+        />
+      </SettingsSection>
+    </div>
   );
 }
 
@@ -54,40 +64,6 @@ function updateDescription({ install, state }: DesktopUpdateStatus) {
     case "idle":
       return;
   }
-}
-
-function DesktopUpdateSettingsView({
-  status,
-  pending,
-  onCheck,
-  onInstall,
-  onDownload,
-}: {
-  status: DesktopUpdateStatus;
-  pending: boolean;
-  onCheck: () => void;
-  onInstall: () => void;
-  onDownload: () => void;
-}) {
-  return (
-    <div id="updates" tabIndex={-1} className="scroll-mt-6">
-      <SettingsSection title="Updates">
-        <SettingsRow
-          label={`Substrate ${status.appVersion}`}
-          description={<span role="status">{updateDescription(status)}</span>}
-          control={
-            <UpdateControl
-              status={status}
-              pending={pending}
-              onCheck={onCheck}
-              onInstall={onInstall}
-              onDownload={onDownload}
-            />
-          }
-        />
-      </SettingsSection>
-    </div>
-  );
 }
 
 function UpdateControl({

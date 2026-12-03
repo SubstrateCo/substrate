@@ -1,4 +1,3 @@
-import { formText } from "@/components/auth/form-values";
 import { FormMessage } from "@/components/feedback/form-message";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { CreateOrganizationForm as CreateOrganizationFormView } from "@/components/organizations/selection/create-organization-form-view";
@@ -34,14 +33,10 @@ export function CreateOrganizationForm({ destination = "/messages" }: { destinat
     <CreateOrganizationFormView
       pending={create.isPending}
       error={create.error}
-      onSubmit={(form) =>
-        create.mutate(
-          {
-            name: formText(form, "name").trim(),
-            slug: formText(form, "slug").trim(),
-          },
-          { onSuccess: (organization) => activate.mutate(organization.id) },
-        )
+      onSubmit={(organization) =>
+        create.mutate(organization, {
+          onSuccess: (created) => activate.mutate(created.id),
+        })
       }
     />
   );

@@ -36,6 +36,13 @@ export async function claimConnectionMail(db: DatabaseExecutor) {
   return row ?? null;
 }
 
+/** Marks an invitation email delivered, or backs off its next attempt after a failure. */
+export function invitationMailOutcome(attempt: number, sent: boolean) {
+  return sent
+    ? { deliveredAt: new Date() }
+    : { nextDeliveryAt: new Date(Date.now() + Math.min(60, 2 ** attempt) * 60_000) };
+}
+
 export async function finishConnectionMail(
   db: DatabaseExecutor,
   id: string,
@@ -44,11 +51,7 @@ export async function finishConnectionMail(
 ) {
   const [invite] = await db
     .update(connectionInvitations)
-    .set(
-      sent
-        ? { deliveredAt: new Date() }
-        : { nextDeliveryAt: new Date(Date.now() + Math.min(60, 2 ** attempt) * 60_000) },
-    )
+    .set(invitationMailOutcome(attempt, sent))
     .where(
       and(
         eq(connectionInvitations.id, id),

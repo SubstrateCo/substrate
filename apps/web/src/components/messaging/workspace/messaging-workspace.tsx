@@ -23,6 +23,7 @@ import {
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
 import { AppAvailability } from "@/components/workspace/app-availability";
+import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
@@ -122,16 +123,7 @@ export function MessagingWorkspace({
         (conversation) => conversation.id === conversationId,
       )
     : restored;
-  const selectedId = selected?.id;
-  useEffect(() => {
-    if (!conversationId && selectedId)
-      void navigate({
-        to: "/messages",
-        search: (previous) => ({ ...previous, conversationId: selectedId }),
-        replace: true,
-        resetScroll: false,
-      });
-  }, [conversationId, navigate, selectedId]);
+  useRestoreSelection("/messages", conversationId ? undefined : selected?.id);
   // Only a sidebar conversation is reopened, so a linked record discussion is not remembered.
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;

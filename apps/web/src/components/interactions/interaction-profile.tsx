@@ -3,7 +3,7 @@ import type { InteractionTimeline as TimelineInput } from "@substrate/contracts/
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { RelationshipMap } from "./interaction-connections";
 import type {
@@ -12,6 +12,7 @@ import type {
   SourceCalendarFilter,
 } from "./interaction-filters";
 import { InteractionTimeline } from "./interaction-timeline";
+import { useInteractionSearch } from "./use-interaction-search";
 import { ContactLink } from "@/components/contacts/contact-link";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
@@ -72,7 +73,8 @@ export function InteractionProfile({
   const { organizationId } = useWorkspaceScope();
   const profile = useQuery(interactionProfileOptions(organizationId, entityId, type));
   const navigate = useNavigate({ from: "/interactions/" });
-  const [scope, setScope] = useState<InteractionScope>("related");
+  const [params, setParams] = useInteractionSearch();
+  const scope: InteractionScope = params.profileScope ?? "related";
   if (profile.error)
     return (
       <ErrorState
@@ -95,6 +97,10 @@ export function InteractionProfile({
               section: kind.section,
               profileId: undefined,
               tab: undefined,
+              profileScope: undefined,
+              search: undefined,
+              kind: undefined,
+              origin: undefined,
             })}
           >
             {kind.back}
@@ -145,7 +151,7 @@ export function InteractionProfile({
             days={days}
             onDaysChange={onDaysChange}
             scope={kind.scoped ? scope : undefined}
-            onScopeChange={setScope}
+            onScopeChange={(value) => setParams({ profileScope: value })}
             onSourceCalendarChange={onSourceCalendarChange}
           />
         </TabsContent>

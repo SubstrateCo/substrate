@@ -1,10 +1,11 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
+
 import { FlatList, View } from "react-native";
 
 import { ConversationKindIcon } from "../shared/conversation-icon";
 import { PanelSheet } from "../shared/panel-sheet";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { conversationName } from "@/features/messaging/conversations/conversation-rules";
 import { countLabel } from "@/features/messaging/format";
 import type { Conversation } from "@/features/messaging/types";
 import { EmptyState, MutationError } from "@/features/records/ui/states";

@@ -1,10 +1,9 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
-
 import type { AgentListItem } from "./agents-workspace-view";
 import { AttentionAgentAvatar } from "./attention-agent-avatar";
 import { RoutinesOverviewView } from "./routines-overview-view";
+import { useAgentsSearch } from "./use-agents-search";
 import { workEntryRow } from "./work-entry-row";
 import type { WorkListGroup } from "./work-list";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -36,10 +35,10 @@ export function RoutinesOverview({
   onManage: (agentId: string) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const [search, setSearch] = useState("");
-  const [agentId, setAgentId] = useState("all");
-  const [dateRange, setDateRange] = useState<RoutineDateRange>("all");
-  const [pageIndex, setPageIndex] = useState(0);
+  const [filters, setFilters] = useAgentsSearch();
+  const search = filters.query ?? "";
+  const agentId = filters.agentFilter ?? "all";
+  const dateRange: RoutineDateRange = filters.dateRange ?? "all";
   const now = useNow(true);
   const since = routineHistorySince(dateRange, now);
   const selectedAgents = agents.filter((agent) => agentId === "all" || agent.id === agentId);
@@ -60,7 +59,9 @@ export function RoutinesOverview({
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const requests = needsYou.data?.requests ?? [];
   const pages = activity.data?.pages ?? [];
-  const page = pages.at(Math.min(pageIndex, pages.length - 1));
+  // History pages load by cursor, so a page index past the loaded pages starts over.
+  const pageIndex = Math.min(filters.page ?? 0, Math.max(pages.length - 1, 0));
+  const page = pages.at(pageIndex);
   const current = routineActivity(pages[0] ? [pages[0]] : [], requests).filter(
     ({ entry }) => entry.group !== "History",
   );
@@ -118,23 +119,23 @@ export function RoutinesOverview({
     <RoutinesOverviewView
       agents={agents}
       agentId={agentId}
-      onAgentChange={(id) => {
-        setAgentId(id);
-        setPageIndex(0);
-      }}
+      onAgentChange={(id) =>
+        setFilters({ agentFilter: id === "all" ? undefined : id, page: undefined })
+      }
       search={search}
-      onSearchChange={setSearch}
+      onSearchChange={(query) => setFilters({ query: query || undefined })}
       dateRange={dateRange}
-      onDateRangeChange={(range) => {
-        setDateRange(range);
-        setPageIndex(0);
-      }}
-      onClearFilters={() => {
-        setSearch("");
-        setAgentId("all");
-        setDateRange("all");
-        setPageIndex(0);
-      }}
+      onDateRangeChange={(range) =>
+        setFilters({ dateRange: range === "all" ? undefined : range, page: undefined })
+      }
+      onClearFilters={() =>
+        setFilters({
+          query: undefined,
+          agentFilter: undefined,
+          dateRange: undefined,
+          page: undefined,
+        })
+      }
       onManage={onManage}
       routineCount={routines.length}
       groups={groups}
@@ -188,12 +189,14 @@ export function RoutinesOverview({
               canNext: !!page?.some(({ activity }) => !!activity.nextCursor),
               disabled: activity.isFetching,
               onPageChange: (index) => {
-                setSearch("");
-                if (index < pages.length) setPageIndex(index);
-                else
+                const next = index || undefined;
+                if (index < pages.length) setFilters({ query: undefined, page: next });
+                else {
+                  setFilters({ query: undefined });
                   void activity.fetchNextPage().then((result) => {
-                    if (!result.isError) setPageIndex(index);
+                    if (!result.isError) setFilters({ page: next });
                   });
+                }
               },
             }
           : undefined

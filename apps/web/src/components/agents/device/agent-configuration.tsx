@@ -33,27 +33,6 @@ function skillLists(scannedSkills: HarnessSkill[] | undefined, showDefaults: boo
   };
 }
 
-function RefreshConfiguration({
-  disabled,
-  fetching,
-  onRefresh,
-}: {
-  disabled: boolean;
-  fetching: boolean;
-  onRefresh: () => void;
-}) {
-  return (
-    <IconAction
-      label="Read the agent’s files again"
-      type="button"
-      disabled={disabled}
-      onClick={onRefresh}
-    >
-      <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
-    </IconAction>
-  );
-}
-
 type ConfigurationDialog =
   | { kind: "editSkill"; id?: string }
   | { kind: "deleteSkill"; skill: { id: string; name: string } }
@@ -101,11 +80,14 @@ export function AgentConfiguration({
   const skill =
     dialog?.kind === "editSkill" ? skills.find((item) => item.id === dialog.id) : undefined;
   const refresh = (
-    <RefreshConfiguration
+    <IconAction
+      label="Read the agent’s files again"
+      type="button"
       disabled={!available || configuration.isFetching}
-      fetching={configuration.isFetching}
-      onRefresh={() => void configuration.refetch()}
-    />
+      onClick={() => void configuration.refetch()}
+    >
+      <RefreshCw className={configuration.isFetching ? "motion-safe:animate-spin" : ""} />
+    </IconAction>
   );
   const status = (
     <ConfigurationStatus

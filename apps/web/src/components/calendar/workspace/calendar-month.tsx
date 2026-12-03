@@ -1,9 +1,8 @@
-import type { CalendarEventSummary } from "@substrate/contracts/calendar";
-
-import { Link, type LinkProps } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarMonthMobile } from "./calendar-month-mobile";
+import type { CalendarGridProps } from "./calendar-week";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
@@ -22,13 +21,7 @@ export function CalendarMonth({
   now,
   selectedEventId,
   eventLink,
-}: {
-  days: readonly Date[];
-  events: readonly CalendarEventSummary[];
-  now: number;
-  selectedEventId?: string;
-  eventLink: (event: CalendarEventSummary) => LinkProps;
-}) {
+}: CalendarGridProps) {
   const mobile = useMediaQuery("(max-width: 767px)");
   const offset = days[0]!.getDay();
   const cells = Math.ceil((offset + days.length) / 7) * 7;

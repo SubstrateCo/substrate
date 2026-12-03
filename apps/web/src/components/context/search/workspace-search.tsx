@@ -38,10 +38,8 @@ export function WorkspaceSearch({
   const directMessage = useDirectMessage(organizationId);
   const navigate = useNavigate();
   const people = personSearchMatches(query, targets.people, targets.agents);
-  const [opening, setOpening] = useState<string>();
   const openDirectMessage = (match: PersonSearchMatch) => {
     if (directMessage.isPending) return;
-    setOpening(match.item.id);
     directMessage.mutate(
       match.kind === "agent" ? { agentIds: [match.agent.id] } : { emails: [match.person.email] },
       {
@@ -54,7 +52,14 @@ export function WorkspaceSearch({
       },
     );
   };
-  const pendingId = directMessage.isPending ? opening : undefined;
+  const opening = directMessage.isPending ? directMessage.variables : undefined;
+  const pendingId = opening
+    ? people.find((match) =>
+        match.kind === "agent"
+          ? opening.agentIds?.[0] === match.agent.id
+          : opening.emails?.[0] === match.person.email,
+      )?.item.id
+    : undefined;
   const kinds: SearchKind[] = apps.enabled("tasks")
     ? ["all", "task", "project", "message", "channel"]
     : ["all", "message", "channel"];

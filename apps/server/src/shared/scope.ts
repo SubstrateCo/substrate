@@ -1,6 +1,7 @@
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import type { createRepositories } from "@substrate/database";
 
+import type { AuthSessionAPI } from "../auth/session-api";
 import { respond } from "./http";
 import type {
   AuthSession,
@@ -23,16 +24,7 @@ type Repositories = Pick<
 export type ScopeEnv<S = WorkspaceScope> = Env & { Variables: { scope: S } };
 
 export interface ScopeDependencies {
-  api: {
-    getSession(input: {
-      headers: Headers;
-      query: { disableRefresh: true };
-    }): Promise<AuthSession | null>;
-    getActiveMemberRole(input: {
-      headers: Headers;
-      query: { organizationId: string };
-    }): Promise<{ role: string }>;
-  };
+  api: AuthSessionAPI;
   repositories: Repositories;
 }
 

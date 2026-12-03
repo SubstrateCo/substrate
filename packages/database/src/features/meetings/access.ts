@@ -6,9 +6,29 @@ import { connectedOrganizations } from "../../core/connections/access";
 import { organizationConnections } from "../../core/connections/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import type { SessionIdentity } from "../../core/session/identity";
+import { workspaceContext, type ResolvedWorkspace } from "../../core/session/workspace";
+import { AccessDeniedError } from "../../errors";
 import { liveApprovedParticipant } from "../messaging/access";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
+
+/** Runs meeting work in the caller's transaction or a new one, for a signed-in person. */
+export function meetingSession(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
+) {
+  return {
+    run: <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
+      session?.inTransaction ? work(db) : db.transaction(work),
+    /** Agents do not join meetings. */
+    workspace: async (tx: DatabaseExecutor) => {
+      if (identity.actorEntityId) throw new AccessDeniedError();
+      return session?.resolved ?? workspaceContext(tx, identity);
+    },
+  };
+}
 
 /** Channel consent is necessary but does not replace global organization approval. */
 export function meetingMembers(db: DatabaseExecutor, conversationId: string) {

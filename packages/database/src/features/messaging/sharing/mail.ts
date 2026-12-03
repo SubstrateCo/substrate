@@ -1,3 +1,4 @@
+import { invitationMailOutcome } from "../../../core/connections/mail";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { organization } from "../../../core/organizations/schema";
@@ -48,11 +49,7 @@ export async function finishSharingMail(
 ) {
   const [finished] = await db
     .update(messagingInvitations)
-    .set(
-      sent
-        ? { deliveredAt: new Date() }
-        : { nextDeliveryAt: new Date(Date.now() + Math.min(60, 2 ** attempt) * 60_000) },
-    )
+    .set(invitationMailOutcome(attempt, sent))
     .where(
       and(
         eq(messagingInvitations.id, id),

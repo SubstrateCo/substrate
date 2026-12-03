@@ -3,12 +3,10 @@ import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { linkOptions, useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState, type ComponentProps } from "react";
-
 import { CalendarEventPanel } from "../event/calendar-event-panel";
 import { CalendarSettings } from "../settings/calendar-settings";
 import { CalendarMonth } from "./calendar-month";
-import { CalendarWeek } from "./calendar-week";
+import { CalendarWeek, type CalendarGridProps } from "./calendar-week";
 import {
   CalendarAgendaBody,
   CalendarEventsView,
@@ -44,6 +42,7 @@ export function CalendarWorkspace({
   view?: CalendarViewMode;
   date?: string;
   eventId?: string;
+  hidden?: readonly string[];
 }) {
   if (section === "settings")
     return (
@@ -58,25 +57,26 @@ function CalendarEvents({
   view: requestedView,
   date,
   eventId,
+  hidden: hiddenIds,
 }: {
   view?: CalendarViewMode;
   date?: string;
   eventId?: string;
+  hidden?: readonly string[];
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
-  const [preferredView] = useState(preferences.calendarView.read);
-  const view = requestedView ?? preferredView;
-  useEffect(() => {
-    if (!requestedView)
-      void navigate({
-        to: "/calendar",
-        search: (previous) => ({ ...previous, view: preferredView }),
-        replace: true,
-        resetScroll: false,
-      });
-  }, [navigate, requestedView, preferredView]);
+  // The route fills `view` from the saved preference before it renders.
+  const view = requestedView ?? preferences.calendarView.read();
+  const hidden: ReadonlySet<string> = new Set(hiddenIds);
+  const setHidden = (next: ReadonlySet<string>) =>
+    void navigate({
+      to: "/calendar",
+      search: (previous) => ({ ...previous, hidden: next.size ? [...next] : undefined }),
+      replace: true,
+      resetScroll: false,
+    });
   const now = useNow(true, 60_000);
   const anchor = viewAnchor(date, new Date(now));
   const days = visibleDays(view, anchor);
@@ -86,7 +86,6 @@ function CalendarEvents({
     ...calendarEventsOptions(organizationId, range),
     placeholderData: keepPreviousData,
   });
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const calendarGroups = settings.data ? groupCalendarsByAccount(settings.data) : [];
   const accessRequired = isCalendarAccessRequired(events.error);
   let state: CalendarBodyState = "ready";
@@ -132,13 +131,12 @@ function CalendarEvents({
       calendars={{
         groups: calendarGroups,
         hidden,
-        onToggle: (calendarEntityId, show) =>
-          setHidden((current) => {
-            const next = new Set(current);
-            if (show) next.delete(calendarEntityId);
-            else next.add(calendarEntityId);
-            return next;
-          }),
+        onToggle: (calendarEntityId, show) => {
+          const next = new Set(hidden);
+          if (show) next.delete(calendarEntityId);
+          else next.add(calendarEntityId);
+          setHidden(next);
+        },
       }}
       aside={
         <CalendarEventPanel
@@ -192,7 +190,7 @@ function CalendarBody({
   view,
   today,
   ...grid
-}: ComponentProps<typeof CalendarWeek> & {
+}: CalendarGridProps & {
   view: CalendarViewMode;
   today: Date | undefined;
 }) {

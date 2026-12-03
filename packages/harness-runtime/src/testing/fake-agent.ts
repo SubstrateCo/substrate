@@ -1,5 +1,6 @@
 import type { AcpProcess } from "../acp/connection.ts";
 import type { JsonValue } from "../json.ts";
+import { fakeRecorder, promptText } from "./fake-agent-record.ts";
 import {
   fakeAgentAppV2,
   type FakeV2Answers,
@@ -113,10 +114,6 @@ const permissionOptions: PermissionOption[] = [
   { optionId: "reject", name: "Reject", kind: "reject_once" },
 ];
 
-function promptText(prompt: { type: string; text?: string }[]) {
-  return prompt.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
-}
-
 function fakeAgentApp(
   script: FakeAgentScript,
   record: FakeAgentRecord,
@@ -139,14 +136,7 @@ function fakeAgentApp(
         ),
       ),
     );
-  const log = <Params extends object>(method: string, params: Params) => {
-    record.calls.push({ method, params });
-    changed();
-  };
-  const wait = (step: FakeAgentRecord["waits"][number]) => {
-    record.waits.push(step);
-    changed();
-  };
+  const { log, wait } = fakeRecorder(record, changed);
   const send = (client: AgentContext, sessionId: string, update: SessionUpdate) =>
     client.notify("session/update", { sessionId, update });
   const announceCommands = (client: AgentContext, sessionId: string) => {

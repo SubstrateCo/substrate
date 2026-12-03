@@ -2,7 +2,9 @@ import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import { subscriptionLevels, subscriptionLimits } from "@substrate/contracts/agent-work";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
-import { useId, useState } from "react";
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
+
+import { useId } from "react";
 
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -85,11 +87,21 @@ export function SubscriptionEditor({
 }) {
   const id = useId();
   const apps = useOrganizationApps();
-  const [draft, setDraft] = useState(initial);
-  const [submitted, setSubmitted] = useState(false);
-  const errors = submitted ? subscriptionDraftErrors(draft, editing) : {};
-  const change = (fields: Partial<SubscriptionDraft>) =>
-    setDraft((last) => ({ ...last, ...fields }));
+  const form = useForm({
+    defaultValues: initial,
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: {
+      onDynamic: ({ value }) => {
+        const errors = subscriptionDraftErrors(value, editing);
+        return Object.keys(errors).length > 0 ? errors : undefined;
+      },
+    },
+    onSubmit: ({ value }) => {
+      if (!pending) onSave(value);
+    },
+  });
+  const draft = useSelector(form.store, (state) => state.values);
+  const errors = useSelector(form.store, (state) => state.errorMap.onDynamic) ?? {};
   const fieldId = (name: string) => `${id}-${name}`;
   const fieldError = (name: SubscriptionDraftField) =>
     errors[name] && (
@@ -110,11 +122,7 @@ export function SubscriptionEditor({
       error={error}
       onClose={onCancel}
       onRestoreFocus={onRestoreFocus}
-      onSubmit={() => {
-        setSubmitted(true);
-        if (!pending && Object.keys(subscriptionDraftErrors(draft, editing)).length === 0)
-          onSave(draft);
-      }}
+      onSubmit={() => void form.handleSubmit()}
     >
       {!editing && (
         <FieldSet className="min-w-0">
@@ -124,14 +132,17 @@ export function SubscriptionEditor({
             value={draft.scope}
             options={scopeOptions}
             disabled={pending}
-            onValueChange={(scope) => change({ scope, recordId: "" })}
+            onValueChange={(scope) => {
+              form.setFieldValue("scope", scope);
+              form.setFieldValue("recordId", "");
+            }}
           />
           {draft.scope === "type" ? (
             <TypeChoices
               idPrefix={fieldId("type")}
               types={types}
               value={draft.recordTypes}
-              onChange={(recordTypes) => change({ recordTypes })}
+              onChange={(recordTypes) => form.setFieldValue("recordTypes", recordTypes)}
             />
           ) : (
             <RecordPicker
@@ -142,7 +153,7 @@ export function SubscriptionEditor({
               label={draft.scope === "record" ? "Record" : containerLabel}
               value={draft.recordId}
               disabled={pending}
-              onChange={(recordId) => change({ recordId })}
+              onChange={(recordId) => form.setFieldValue("recordId", recordId)}
             />
           )}
           {fieldError("record")}
@@ -158,7 +169,10 @@ export function SubscriptionEditor({
                 id={fieldId(`event-${group}`)}
                 checked={draft.events.includes(group)}
                 onCheckedChange={(checked) =>
-                  change({ events: toggle<EventGroup>(draft.events, group, checked === true) })
+                  form.setFieldValue(
+                    "events",
+                    toggle<EventGroup>(draft.events, group, checked === true),
+                  )
                 }
               />
               <FieldContent>
@@ -182,7 +196,7 @@ export function SubscriptionEditor({
           value={draft.instructions}
           aria-invalid={errors.instructions ? true : undefined}
           aria-describedby={errors.instructions ? fieldId("instructions-error") : undefined}
-          onChange={(event) => change({ instructions: event.target.value })}
+          onChange={(event) => form.setFieldValue("instructions", event.target.value)}
         />
         {fieldError("instructions")}
       </Field>
@@ -192,7 +206,7 @@ export function SubscriptionEditor({
         options={levelOptions}
         description={subscriptionLevelDescriptions[draft.level]}
         disabled={pending}
-        onChange={(level) => change({ level })}
+        onChange={(level) => form.setFieldValue("level", level)}
       />
       <Field orientation="horizontal" className="items-center">
         <FieldContent>
@@ -204,7 +218,7 @@ export function SubscriptionEditor({
         <Switch
           id={fieldId("include-agents")}
           checked={draft.includeAgents}
-          onCheckedChange={(includeAgents) => change({ includeAgents })}
+          onCheckedChange={(includeAgents) => form.setFieldValue("includeAgents", includeAgents)}
         />
       </Field>
     </FormDialog>

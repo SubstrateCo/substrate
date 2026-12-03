@@ -109,6 +109,15 @@ function MeetingAudioTrack({
   return <audio ref={ref} autoPlay />;
 }
 
+/** Returns the set with or without the item, or the same set when nothing changes. */
+function withMember<T>(set: Set<T>, item: T, member: boolean) {
+  if (set.has(item) === member) return set;
+  const next = new Set(set);
+  if (member) next.add(item);
+  else next.delete(item);
+  return next;
+}
+
 export function MeetingAudio({
   tracks,
   speakerId = "",
@@ -126,22 +135,10 @@ export function MeetingAudio({
     };
   }, []);
   const onBlocked = useCallback((audio: HTMLAudioElement, failed: boolean) => {
-    setBlocked((previous) => {
-      if (previous.has(audio) === failed) return previous;
-      const next = new Set(previous);
-      if (failed) next.add(audio);
-      else next.delete(audio);
-      return next;
-    });
+    setBlocked((previous) => withMember(previous, audio, failed));
   }, []);
   const onOutputError = useCallback((audio: HTMLAudioElement, failed: boolean) => {
-    setOutputErrors((previous) => {
-      if (previous.has(audio) === failed) return previous;
-      const next = new Set(previous);
-      if (failed) next.add(audio);
-      else next.delete(audio);
-      return next;
-    });
+    setOutputErrors((previous) => withMember(previous, audio, failed));
   }, []);
   return (
     <>

@@ -1,3 +1,5 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
+
 import { Link, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -15,7 +17,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
-import { conversationName, type Conversation } from "@/lib/messaging/conversations";
+import type { Conversation } from "@/lib/messaging/conversations";
 import { cn } from "cn";
 import { Globe } from "lucide-react";
 

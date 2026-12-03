@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
 import { WorkspaceLinkBoundary } from "@/components/workspace/workspace-link-boundary";
 import { WorkspaceRecordSheet } from "@/components/workspace/workspace-record-sheet";
@@ -13,11 +13,19 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
     interactionId: z.uuid().optional(),
     record: z.uuid().optional(),
   }),
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, search }) => {
     const { organizationId } = await requireActiveOrganization(
       context.queryClient,
       context.session.session.activeOrganizationId,
     );
+    if (!search.workspaceId)
+      throw redirect({
+        to: ".",
+        search: (previous) => ({ ...previous, workspaceId: organizationId }),
+        hash: true,
+        replace: true,
+        resetScroll: false,
+      });
     return { organizationId, userId: context.session.user.id };
   },
 });

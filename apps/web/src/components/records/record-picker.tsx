@@ -3,7 +3,7 @@ import { recordTypes } from "@substrate/contracts/records";
 
 import { useQueries } from "@tanstack/react-query";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Button } from "@/components/ui/button";
@@ -74,12 +74,16 @@ export function RecordPicker(
   const results = useQueries({ queries }).at(0);
   const state = resourceState(results ?? { data: undefined });
   const unavailable = state.status === "unavailable";
-  useEffect(() => {
-    if (!unavailable) return;
+  // The picker is disabled once search access is lost, so drop a selection the person can no
+  // longer change. Runs once when access fails, not on every render.
+  const clearUnavailable = useEffectEvent(() => {
     if (props.multiple) {
       if (props.value.length) props.onChange([]);
     } else if (props.value) props.onChange("", "");
-  }, [props, unavailable]);
+  });
+  useEffect(() => {
+    if (unavailable) clearUnavailable();
+  }, [unavailable]);
   const options: RecordChoice[] = (search.pending ? [] : (state.data ?? [])).flatMap((hit) => {
     const kind = kinds.find((candidate) => candidate === hit.kind);
     return kind && !props.excludeIds?.includes(hit.id)

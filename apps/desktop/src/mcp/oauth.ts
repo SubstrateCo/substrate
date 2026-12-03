@@ -3,6 +3,7 @@ import {
   type McpConnectionAuth,
   type McpSignInState,
 } from "@substrate/contracts/harness-runtime";
+import { listenOnLoopback } from "@substrate/harness-runtime/loopback";
 
 import {
   auth,
@@ -189,8 +190,6 @@ const issParameterSupported = z.object({
   authorization_response_iss_parameter_supported: z.literal(true),
 });
 
-const tcpAddress = z.object({ port: z.number() });
-
 const callbackQuery = z.object({
   code: z.string().min(1).optional(),
   state: z.string().optional(),
@@ -221,16 +220,7 @@ async function listenForCallback(port: number): Promise<LoopbackCallback> {
     );
     received.resolve(url.searchParams);
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  const address = tcpAddress.safeParse(server.address());
-  if (!address.success) throw new Error("The sign-in listener did not start.");
-  const actual = address.data.port;
+  const actual = await listenOnLoopback(server, port, "The sign-in listener did not start.");
   return {
     redirectUri: redirectFor(actual),
     received: received.promise,

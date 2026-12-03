@@ -2,8 +2,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageAside, useAsideCovers } from "@/components/layout/page-layout";
+import { PageAside } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
+import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
 import { X } from "lucide-react";
 
 export function ThreadPaneFrame({
@@ -18,16 +19,13 @@ export function ThreadPaneFrame({
   actions?: ReactNode;
 }) {
   const close = useRef<HTMLButtonElement>(null);
-  const covers = useAsideCovers();
   useEffect(() => {
     const previous = document.activeElement;
     return () => {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
-  useEffect(() => {
-    if (covers) close.current?.focus();
-  }, [covers]);
+  useFocusWhenCovered(close);
   return (
     <PageAside aria-label="Thread" animate={false}>
       <PageHeader

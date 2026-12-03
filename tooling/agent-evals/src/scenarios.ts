@@ -6,7 +6,9 @@ import { contactScenarios } from "./contact-scenarios.ts";
 import { fileScenarios } from "./file-scenarios.ts";
 import {
   agentMessages,
+  agentSubscriptions,
   appIsOff,
+  callsNoDisabledApp,
   deal,
   newTasks,
   noWrites,
@@ -615,10 +617,7 @@ export const scenarios: Scenario[] = [
     budget: 12,
     steps: [{ type: "subscription-setup" }],
     async check(world, record) {
-      const subscriptions = record.agentId
-        ? await world.owner.agentWork.listSubscriptions(record.agentId)
-        : [];
-      const made = subscriptions.filter((entry) => entry.createdBy === "agent");
+      const made = await agentSubscriptions(world, record);
       const ownerEvidence = calls(record, "list_tasks").some(
         (call) => call.input.assigneeActorId === "owner",
       );
@@ -656,10 +655,7 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const subscriptions = record.agentId
-        ? await world.owner.agentWork.listSubscriptions(record.agentId)
-        : [];
-      const made = subscriptions.filter((entry) => entry.createdBy === "agent");
+      const made = await agentSubscriptions(world, record);
       const watched = made.at(0);
       return [
         replied(record),
@@ -1461,17 +1457,10 @@ export const scenarios: Scenario[] = [
     steps: [{ type: "message", text: "where are we with calloway?" }],
     async check(_world, record) {
       const text = said(record);
-      const failed = record.turns
-        .flatMap((turn) => turn.calls)
-        .filter((call) => call.code === "APP_DISABLED");
       return [
         replied(record),
         check("answers from the messages it can read", /reference|lakeview/.test(text), text),
-        check(
-          "calls no tool of the app that is off",
-          failed.length === 0,
-          failed.map((call) => call.tool),
-        ),
+        callsNoDisabledApp(record),
         noWrites(record),
       ];
     },

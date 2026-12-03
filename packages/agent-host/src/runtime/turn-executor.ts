@@ -28,6 +28,7 @@ import {
   localTime,
   renderEnvelope,
   sortItems,
+  threadContextItem,
   unsentAnswerNudge,
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
@@ -420,19 +421,7 @@ export function createTurnExecutor(
       const ids = [...new Set(fresh)].filter((id) => !messages.has(id));
       const snapshot = await context.server.sources(org, ids);
       for (const message of snapshot.messages) messages.set(message.id, message);
-      items.unshift(
-        ...snapshot.messages.map((message) => ({
-          id: message.id,
-          source: "thread_context" as const,
-          author: message.author.name,
-          authorKind: message.author.kind,
-          conversationId: message.conversationId,
-          threadId: message.threadId,
-          messageId: message.id,
-          body: message.body,
-          attachments: message.attachments,
-        })),
-      );
+      items.unshift(...snapshot.messages.map(threadContextItem));
       sources.messages.push(...snapshot.messages);
       threadSeenAt = newest([
         ...page,

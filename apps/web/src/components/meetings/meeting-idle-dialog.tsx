@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useNow } from "@/hooks/use-now";
 
 export function MeetingIdleDialog({
   deadline,
@@ -19,11 +18,7 @@ export function MeetingIdleDialog({
   onStay: () => void;
   onLeave: () => void;
 }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(true);
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1_000));
   return (
     <Dialog open>

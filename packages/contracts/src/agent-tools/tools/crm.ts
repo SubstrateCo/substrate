@@ -1,20 +1,14 @@
 import { crmList, crmWrite } from "../../crm/input.ts";
 import { recordLinks } from "./links.ts";
-import { id, requestId, type ToolTarget } from "./shared.ts";
+import { byAction, id, page, pageInput, requestId, type ToolTarget } from "./shared.ts";
 import { z } from "zod";
 
 const kind = z.enum(["company", "contact", "deal"]);
 const record = z.record(z.string(), z.json());
 export const crmRecordDetail = z.object({ record, linked: recordLinks });
 const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });
-const mutationSchemas = crmWrite.options;
-type MutationSchemas = {
-  [S in (typeof mutationSchemas)[number] as S["shape"]["action"]["value"]]: S;
-};
-// SAFETY: each union member is keyed by its own literal discriminator.
-const mutations = Object.fromEntries(
-  mutationSchemas.map((schema) => [schema.shape.action.value, schema]),
-) as MutationSchemas;
+const mutations = byAction(crmWrite.options);
+
 /** The company and contacts a deal names. */
 const dealRelations: readonly ToolTarget[] = [
   { field: "companyEntityId", access: "view", type: "company" },
@@ -60,10 +54,10 @@ export const crmTools = {
         kind: kind
           .optional()
           .describe("Omit to search companies, contacts and deals in one call, one page of each."),
-        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+        cursor: pageInput.cursor,
       })
       .strict(),
-    output: z.object({ items: z.array(record), nextCursor: z.string().nullable() }),
+    output: page(record),
   },
   create_crm_deal: {
     targets: [...dealRelations, { field: "sourceMessageId", access: "message" }],

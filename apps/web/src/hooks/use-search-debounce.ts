@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useDebouncedValue } from "./use-debounced-value";
 
 type Settled = { query: string; scope: string };
 
@@ -10,10 +10,7 @@ export function debouncedSearch(settled: Settled | null, query: string, scope: s
 }
 
 export function useSearchDebounce(query: string, scope: string) {
-  const [settled, setSettled] = useState<Settled>(() => ({ query, scope }));
-  useEffect(() => {
-    const timeout = setTimeout(() => setSettled({ query, scope }), 200);
-    return () => clearTimeout(timeout);
-  }, [query, scope]);
-  return debouncedSearch(settled, query, scope);
+  const settledQuery = useDebouncedValue(query, 200);
+  const settledScope = useDebouncedValue(scope, 200);
+  return debouncedSearch({ query: settledQuery, scope: settledScope }, query, scope);
 }

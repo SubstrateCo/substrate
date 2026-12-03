@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { changeField } from "@/lib/forms/change-field";
 
 type TextFieldApi = {
   state: {
@@ -48,10 +49,7 @@ export function FormTextField({
     "aria-invalid": invalid,
     "aria-describedby": describedBy || undefined,
   };
-  const onChange = (value: string) => {
-    field.handleChange(value);
-    if (!field.state.meta.isValid) field.validate("blur");
-  };
+  const onChange = (value: string) => changeField(field, value);
   return (
     <Field data-invalid={invalid} className={fieldClassName}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>

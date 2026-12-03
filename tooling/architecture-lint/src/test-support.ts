@@ -1,16 +1,9 @@
 import type { ArchitectureConfig } from "./layers/config.ts";
 import { layerModel } from "./layers/model.ts";
+import { createRuleTester } from "./rule-tester.ts";
 import { join, resolve } from "node:path";
-import { describe, it } from "node:test";
-import { RuleTester } from "oxlint/plugins-dev";
 
-// oxlint's RuleTester needs Node's raw-transfer parser, so these tests run under `node --test`.
-RuleTester.describe = describe;
-RuleTester.it = it;
-
-export const ruleTester = new RuleTester({
-  languageOptions: { parserOptions: { lang: "ts" } },
-});
+export const ruleTester = createRuleTester("ts");
 
 export const root = resolve("/fixture-repo");
 export const at = (file: string) => join(root, file);

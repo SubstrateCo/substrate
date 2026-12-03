@@ -1,3 +1,4 @@
+import { agentDirectMessage } from "@substrate/contracts/messaging/conversations";
 import type { conversationInput } from "@substrate/contracts/messaging/input";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,6 @@ import {
   removeMember,
   transferOwnership,
 } from "../api/conversations";
-import { agentDirectMessage } from "../conversations/conversation-rules";
 import { messagingKeys } from "../keys";
 import { useMessagingScope } from "../scope";
 import type { Conversation } from "../types";

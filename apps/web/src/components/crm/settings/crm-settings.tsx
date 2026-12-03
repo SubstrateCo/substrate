@@ -1,8 +1,8 @@
 import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
+import { crmDefaultsFormSchema } from "@substrate/contracts/crm/forms";
 
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-
-import { useState } from "react";
 
 import { PipelineSettings, PipelineSettingsLoading } from "./pipeline-settings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -32,13 +32,9 @@ export function CrmSettings() {
   const query = useQuery(crmSettingsOptions(organizationId));
   const pipeline = useQuery(pipelineOptions(organizationId));
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
-  const mutation = useCrmMutation(organizationId);
-  const [draft, setDraft] = useState<{ currency: string | null } | null>(null);
   const state = resourceState(query);
   const canEdit =
     !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
-  const currency = draft ? draft.currency : (state.data?.defaultCurrency ?? null);
-  const dirty = !!state.data && currency !== state.data.defaultCurrency;
   return (
     <PageBody width="reading">
       <SettingsPanel
@@ -59,62 +55,8 @@ export function CrmSettings() {
               </div>
             }
           >
-            {() => (
-              <>
-                <UnsavedChangesGuard
-                  dirty={dirty}
-                  name="CRM defaults"
-                  description="Your CRM defaults haven’t been saved."
-                />
-                <DealDefaultsSection
-                  footer={
-                    canEdit && (
-                      <SettingsFooter
-                        dirty={dirty}
-                        pending={mutation.isPending}
-                        error={
-                          mutation.error
-                            ? actionErrorMessage(
-                                mutation.error,
-                                "Couldn’t save CRM defaults. Try again.",
-                              )
-                            : undefined
-                        }
-                        onDiscard={() => {
-                          setDraft(null);
-                          mutation.reset();
-                        }}
-                        onSave={() =>
-                          mutation.mutate(
-                            { action: "updateSettings", organizationId, defaultCurrency: currency },
-                            { onSuccess: () => setDraft(null) },
-                          )
-                        }
-                      />
-                    )
-                  }
-                >
-                  <div className="max-w-56">
-                    <SelectField
-                      label="Default currency"
-                      value={currency ?? ""}
-                      onChange={(next) => setDraft({ currency: next || null })}
-                      options={[{ value: "", label: "Not set" }, ...currencyChoices]}
-                      disabled={!canEdit || mutation.isPending}
-                    />
-                  </div>
-                  {!currency && (
-                    <p className="text-sm text-muted-foreground">
-                      No default set. Choose a currency when you add an amount to a deal.
-                    </p>
-                  )}
-                  {!canEdit && (
-                    <p className="text-sm text-muted-foreground">
-                      Only workspace owners and admins can change CRM settings.
-                    </p>
-                  )}
-                </DealDefaultsSection>
-              </>
+            {(settings) => (
+              <DealDefaultsForm saved={settings.defaultCurrency ?? ""} canEdit={canEdit} />
             )}
           </CrmResourceBoundary>
         </div>
@@ -127,6 +69,84 @@ export function CrmSettings() {
         </CrmResourceBoundary>
       </SettingsPanel>
     </PageBody>
+  );
+}
+
+function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean }) {
+  const { organizationId } = useWorkspaceScope();
+  const mutation = useCrmMutation(organizationId);
+  const form = useForm({
+    defaultValues: { currency: saved },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: crmDefaultsFormSchema },
+    onSubmit: ({ value }) =>
+      mutation.mutate(
+        { action: "updateSettings", organizationId, defaultCurrency: value.currency || null },
+        { onSuccess: () => form.reset(value) },
+      ),
+  });
+  return (
+    <form.Subscribe selector={(state) => state.values.currency}>
+      {(currency) => {
+        const dirty = currency !== saved;
+        return (
+          <>
+            <UnsavedChangesGuard
+              dirty={dirty}
+              name="CRM defaults"
+              description="Your CRM defaults haven’t been saved."
+            />
+            <DealDefaultsSection
+              footer={
+                canEdit && (
+                  <SettingsFooter
+                    dirty={dirty}
+                    pending={mutation.isPending}
+                    error={
+                      mutation.error
+                        ? actionErrorMessage(
+                            mutation.error,
+                            "Couldn’t save CRM defaults. Try again.",
+                          )
+                        : undefined
+                    }
+                    onDiscard={() => {
+                      form.reset({ currency: saved });
+                      mutation.reset();
+                    }}
+                    onSave={() => void form.handleSubmit()}
+                  />
+                )
+              }
+            >
+              <div className="max-w-56">
+                <form.Field name="currency">
+                  {(field) => (
+                    <SelectField
+                      label="Default currency"
+                      value={field.state.value}
+                      onChange={(next) => field.handleChange(next)}
+                      options={[{ value: "", label: "Not set" }, ...currencyChoices]}
+                      disabled={!canEdit || mutation.isPending}
+                    />
+                  )}
+                </form.Field>
+              </div>
+              {!currency && (
+                <p className="text-sm text-muted-foreground">
+                  No default set. Choose a currency when you add an amount to a deal.
+                </p>
+              )}
+              {!canEdit && (
+                <p className="text-sm text-muted-foreground">
+                  Only workspace owners and admins can change CRM settings.
+                </p>
+              )}
+            </DealDefaultsSection>
+          </>
+        );
+      }}
+    </form.Subscribe>
   );
 }
 

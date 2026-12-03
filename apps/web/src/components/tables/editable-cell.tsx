@@ -7,6 +7,8 @@ import {
   type TableColumn,
 } from "@substrate/contracts/tables/input";
 
+import { useMutation } from "@tanstack/react-query";
+
 import { useState } from "react";
 
 import { cellText } from "./cell-value";
@@ -32,6 +34,8 @@ export type SaveCell = (input: {
   value: CellValue | undefined;
 }) => Promise<void>;
 
+type CellDraft = { value: CellValue | undefined; version: number; schemaVersion: number };
+
 export function EditableCell({
   column,
   row,
@@ -48,13 +52,38 @@ export function EditableCell({
   onSave: SaveCell;
 }) {
   const value = row.values[column.id];
-  const [draft, setDraft] = useState<{
-    value: CellValue | undefined;
-    version: number;
-    schemaVersion: number;
-  } | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [draft, setDraft] = useState<CellDraft | null>(null);
+  const save = useMutation({
+    mutationFn: async (draft: CellDraft) => {
+      let next = draft.value;
+      try {
+        if (next !== undefined && column.type === "number") {
+          if (next === "") next = undefined;
+          else if (String(next).trim() === "") throw new Error("Enter a number.");
+          else next = Number(next);
+        }
+        if (
+          (column.type === "date" ||
+            column.type === "datetime" ||
+            column.type === "select" ||
+            column.type === "url") &&
+          next === ""
+        )
+          next = undefined;
+        if (next !== undefined) next = validateCellValue(column, next);
+      } catch {
+        throw new Error(`Enter a valid ${column.type} value.`);
+      }
+      await onSave({
+        rowId: row.entityId,
+        expectedVersion: draft.version,
+        expectedSchemaVersion: draft.schemaVersion,
+        columnId: column.id,
+        value: next,
+      });
+    },
+    onSuccess: () => setDraft(null),
+  });
   const text = cellText(column, value, actors);
   const hasLink = column.type === "url" && !!value;
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
@@ -79,7 +108,7 @@ export function EditableCell({
               version: row.version,
               schemaVersion,
             });
-            setError(null);
+            save.reset();
           }}
         >
           {column.type === "checkbox" && checkboxIcon}
@@ -95,47 +124,12 @@ export function EditableCell({
           title={`Edit ${column.name}`}
           description={`${row.title}. Only this cell will change.`}
           saveLabel="Save value"
-          pending={pending}
+          pending={save.isPending}
           disabled={!!stale}
-          error={error}
+          error={save.error}
           onClose={() => setDraft(null)}
-          onSubmit={async () => {
-            if (stale) return;
-            let next = draft.value;
-            try {
-              if (next !== undefined && column.type === "number") {
-                if (next === "") next = undefined;
-                else if (String(next).trim() === "") throw new Error("Enter a number.");
-                else next = Number(next);
-              }
-              if (
-                (column.type === "date" ||
-                  column.type === "datetime" ||
-                  column.type === "select" ||
-                  column.type === "url") &&
-                next === ""
-              )
-                next = undefined;
-              if (next !== undefined) next = validateCellValue(column, next);
-            } catch {
-              setError(new Error(`Enter a valid ${column.type} value.`));
-              return;
-            }
-            setPending(true);
-            try {
-              await onSave({
-                rowId: row.entityId,
-                expectedVersion: draft.version,
-                expectedSchemaVersion: draft.schemaVersion,
-                columnId: column.id,
-                value: next,
-              });
-              setDraft(null);
-            } catch (error) {
-              setError(error instanceof Error ? error : new Error("Could not save this value."));
-            } finally {
-              setPending(false);
-            }
+          onSubmit={() => {
+            if (!stale) save.mutate(draft);
           }}
         >
           <div className="grid gap-4">
@@ -175,7 +169,7 @@ export function EditableCell({
                       version: row.version,
                       schemaVersion,
                     });
-                    setError(null);
+                    save.reset();
                   }}
                 >
                   Discard draft and load latest

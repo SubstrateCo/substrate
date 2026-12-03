@@ -23,3 +23,17 @@ export function SkeletonText({
     />
   );
 }
+
+/** Label and value placeholders for rows in a three-column property grid. */
+export function SkeletonPropertyRows({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    <div key={index} className="col-span-3 grid grid-cols-subgrid">
+      <div className="flex h-lh items-center">
+        <SkeletonText />
+      </div>
+      <div className="col-span-2 flex h-lh items-center">
+        <SkeletonText width="70%" />
+      </div>
+    </div>
+  ));
+}

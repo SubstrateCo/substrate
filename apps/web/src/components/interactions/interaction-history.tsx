@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
-
 import { InteractionChangeDialog, type InteractionChange } from "./interaction-change-dialog";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { InteractionLink } from "@/components/interactions/interaction-link";
 import { InteractionRow } from "@/components/interactions/interaction-row";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
@@ -34,8 +33,8 @@ export function InteractionHistory({
   const state = resourceState(query);
   const apps = useOrganizationApps();
   const sources = useInteractionSources(organizationId, state.data ?? [], apps.enabled("calendar"));
-  const [selected, setSelected] = useState<InteractionChange | null>(null);
-  const change = openChange(selected, canEdit);
+  const selected = useStateDialog<InteractionChange>();
+  const change = openChange(selected.value, canEdit);
   return (
     <RecordSection
       aria-label="Interaction history"
@@ -86,7 +85,7 @@ export function InteractionHistory({
                           {canEdit && (
                             <RowAction
                               label="Edit interaction"
-                              onClick={() => setSelected({ ...interaction, action: "edit" })}
+                              onClick={() => selected.open({ ...interaction, action: "edit" })}
                             >
                               <Pencil aria-hidden />
                             </RowAction>
@@ -95,7 +94,7 @@ export function InteractionHistory({
                             <RowAction
                               label="Delete interaction"
                               destructive
-                              onClick={() => setSelected({ ...interaction, action: "delete" })}
+                              onClick={() => selected.open({ ...interaction, action: "delete" })}
                             >
                               <Trash2 aria-hidden />
                             </RowAction>
@@ -110,12 +109,18 @@ export function InteractionHistory({
           )
         }
       </CrmResourceBoundary>
-      {change && <InteractionChangeDialog change={change} onClose={() => setSelected(null)} />}
+      {change && (
+        <InteractionChangeDialog
+          change={change}
+          onClose={selected.close}
+          onRestoreFocus={selected.restoreFocus}
+        />
+      )}
     </RecordSection>
   );
 }
 
-function openChange(change: InteractionChange | null, canEdit: boolean) {
-  if (change?.action === "edit" && !canEdit) return null;
+function openChange(change: InteractionChange | undefined, canEdit: boolean) {
+  if (change?.action === "edit" && !canEdit) return undefined;
   return change;
 }

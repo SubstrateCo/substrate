@@ -1,8 +1,9 @@
+import { projectFormSchema } from "@substrate/contracts/tasks/forms";
+
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId, type ReactNode } from "react";
 
-import { projectFormSchema } from "../../editor/task-form-validation";
 import type { Project } from "../../types";
 import type { FormDialogEditor } from "@/components/feedback/form-dialog";
 import { FormMessage } from "@/components/feedback/form-message";

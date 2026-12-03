@@ -52,6 +52,13 @@ const projectOfTask = headerOn(projectHeader, {
   organizationId: tasks.organizationId,
   entityId: tasks.projectEntityId,
 });
+const assigneeColumns = { id: actors.entityId, name: assigneeDisplayName, type: actors.type };
+/** Left-joins the task's assignee, its responsible actor, in the organization. */
+const assigneeOn = (organizationId: string) =>
+  and(
+    eq(actors.entityId, entities.responsibleActorEntityId),
+    eq(actors.organizationId, organizationId),
+  );
 const parentHeader = headerAlias("parent_task_header");
 // Whole milliseconds, so the order and a JavaScript cursor agree on equal times.
 const updatedMs = sql`date_trunc('milliseconds', ${entities.updatedAt})`;
@@ -95,20 +102,14 @@ export async function queryTasks(
     ctx.db
       .select({
         task: taskColumns,
-        assignee: { id: actors.entityId, name: assigneeDisplayName, type: actors.type },
+        assignee: assigneeColumns,
         projectName: projectHeader.title,
         updatedAt: entities.updatedAt,
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
       .innerJoin(projectHeader, projectOfTask)
-      .leftJoin(
-        actors,
-        and(
-          eq(actors.entityId, entities.responsibleActorEntityId),
-          eq(actors.organizationId, ctx.scope.organizationId),
-        ),
-      )
+      .leftJoin(actors, assigneeOn(ctx.scope.organizationId))
       .$dynamic(),
   )
     .where(
@@ -190,7 +191,7 @@ export async function queryTaskDetail(
   const [row] = await joinActorAccount(
     db
       .select({
-        assignee: { id: actors.entityId, name: assigneeDisplayName, type: actors.type },
+        assignee: assigneeColumns,
         projectName: projectHeader.title,
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
@@ -207,13 +208,7 @@ export async function queryTaskDetail(
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
       .innerJoin(projectHeader, projectOfTask)
-      .leftJoin(
-        actors,
-        and(
-          eq(actors.entityId, entities.responsibleActorEntityId),
-          eq(actors.organizationId, scope.organizationId),
-        ),
-      )
+      .leftJoin(actors, assigneeOn(scope.organizationId))
       .$dynamic(),
   )
     .leftJoin(

@@ -14,13 +14,14 @@ import { taskRepository } from "../tasks/repository";
 import { hintFileRecords } from "./library-hints";
 import { libraryFiles } from "./library.schema";
 import {
+  attachedLiveMessage,
   insertRecordAttachments,
   messageAttachmentMetadata,
   recordAttachmentMetadata,
 } from "./metadata";
 import { publishFiles } from "./publication";
 import { entityAttachments, messageAttachments } from "./schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 /** A stored file is still in use while a record or a message has it attached. */
 export const attachmentReferences = sql`(exists (select 1 from ${entityAttachments} where ${entityAttachments.fileId} = ${storedFiles.id})
@@ -217,13 +218,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
         const [row] = await tx
           .select({ file: storedFiles })
           .from(messageAttachments)
-          .innerJoin(
-            messagingMessages,
-            and(
-              eq(messagingMessages.id, messageAttachments.messageId),
-              isNull(messagingMessages.deletedAt),
-            ),
-          )
+          .innerJoin(messagingMessages, attachedLiveMessage)
           .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
           .where(
             and(

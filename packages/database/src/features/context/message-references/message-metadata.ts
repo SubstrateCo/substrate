@@ -115,6 +115,15 @@ function collectMentions(
   return { tokens, conversationTokens };
 }
 
+/** Joins each conversation to the actors that its messages mention. */
+function mentionedIn(conversationTokens: Map<string, Set<string>>) {
+  return or(
+    ...[...conversationTokens].map(([conversationId, ids]) =>
+      and(eq(messagingConversations.id, conversationId), inArray(actors.entityId, [...ids])),
+    ),
+  );
+}
+
 export async function messagePeople(
   db: DatabaseExecutor,
   scope: SessionIdentity,
@@ -131,17 +140,7 @@ export async function messagePeople(
         .from(actors)
         .innerJoin(user, eq(user.id, actors.userId))
         .innerJoin(entities, eq(entities.entityId, actors.entityId))
-        .innerJoin(
-          messagingConversations,
-          or(
-            ...[...conversationTokens].map(([conversationId, ids]) =>
-              and(
-                eq(messagingConversations.id, conversationId),
-                inArray(actors.entityId, [...ids]),
-              ),
-            ),
-          ),
-        )
+        .innerJoin(messagingConversations, mentionedIn(conversationTokens))
         .where(mentionablePerson(db, scope.organizationId))
     : [];
   const peopleByConversation = new Map<string, Map<string, (typeof people)[number]>>();
@@ -184,17 +183,7 @@ export async function messageAgents(
         .from(actors)
         .innerJoin(entities, eq(entities.entityId, actors.entityId))
         .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-        .innerJoin(
-          messagingConversations,
-          or(
-            ...[...conversationTokens].map(([conversationId, ids]) =>
-              and(
-                eq(messagingConversations.id, conversationId),
-                inArray(actors.entityId, [...ids]),
-              ),
-            ),
-          ),
-        )
+        .innerJoin(messagingConversations, mentionedIn(conversationTokens))
         .where(
           and(
             eq(actors.type, "agent"),

@@ -5,7 +5,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
-import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
   currencyOptions,
@@ -24,7 +23,7 @@ import type { OnOpenRecord } from "@/features/records/types";
 import { SelectField } from "@/features/records/ui/fields";
 import { FilterBar } from "@/features/records/ui/filter-bar";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";
-import { SectionQuery } from "@/features/records/ui/states";
+import { SectionQuery, ShowMoreButton } from "@/features/records/ui/states";
 import { queryKeys, type QueryScope } from "@/queries/keys";
 import { CalendarRange, CircleCheck, Clock, Coins, Layers, UserRound } from "lucide-react-native";
 import type { z } from "zod";
@@ -301,15 +300,7 @@ function ReportDeals({
               onPress={() => onOpenRecord({ kind: "deal", id: row.entityId })}
             />
           ))}
-        {query.hasNextPage ? (
-          <Button
-            variant="ghost"
-            disabled={query.isFetchingNextPage}
-            onPress={() => void query.fetchNextPage()}
-          >
-            <Text>Show more deals</Text>
-          </Button>
-        ) : null}
+        <ShowMoreButton query={query} label="Show more deals" />
       </SectionQuery>
     </DetailSection>
   );

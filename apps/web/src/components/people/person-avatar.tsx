@@ -58,24 +58,18 @@ export function PersonAvatar({
         className={personAvatarVariants({ size })}
       >
         {image && <AvatarImage src={image} alt="" />}
-        <PersonAvatarFallback name={name} />
+        <AvatarFallback>
+          {name?.trim() ? (
+            initials(name)
+          ) : (
+            <UserRound
+              aria-hidden="true"
+              className="size-3.5 group-data-[size=default]/avatar:size-5"
+            />
+          )}
+        </AvatarFallback>
       </Avatar>
       {presence && <PresenceIndicator state={presence} compact={presenceCompact} />}
     </span>
-  );
-}
-
-function PersonAvatarFallback({ name }: { name?: string }) {
-  return (
-    <AvatarFallback>
-      {name?.trim() ? (
-        initials(name)
-      ) : (
-        <UserRound
-          aria-hidden="true"
-          className="size-3.5 group-data-[size=default]/avatar:size-5"
-        />
-      )}
-    </AvatarFallback>
   );
 }

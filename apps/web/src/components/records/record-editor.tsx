@@ -1,10 +1,19 @@
-import { useState, type ReactNode } from "react";
+import {
+  companyFormSchema,
+  contactFormSchema,
+  toCompanyFields,
+  toContactFields,
+} from "@substrate/contracts/contacts/forms";
+import { dealFormSchema, toDealFields } from "@substrate/contracts/crm/forms";
+
+import { revalidateLogic, useForm } from "@tanstack/react-form";
+
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { singularLabels, type CrmKind } from "./record-kinds";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { DateField } from "@/components/forms/date-field";
-import { formText } from "@/components/forms/form-text";
-import { NativeField } from "@/components/forms/native-form";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordPicker } from "@/components/records/record-picker";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -57,34 +66,75 @@ function useOpenedRecord(record: RecordDraft | undefined) {
   return useState(record)[0];
 }
 
+const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
+
+function recordName(record?: RecordDraft) {
+  return record?.name ?? record?.displayName ?? record?.title ?? "";
+}
+
+function recordSummary(record?: RecordDraft) {
+  return record?.summary ?? record?.notes ?? "";
+}
+
 function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProps) {
   const { organizationId } = useWorkspaceScope();
   const record = useOpenedRecord(openedRecord);
   const [requestId] = useState(() => crypto.randomUUID());
+  const form = useForm({
+    defaultValues: {
+      name: recordName(record),
+      website: record?.website ?? "",
+      domain: record?.domain ?? "",
+      summary: recordSummary(record),
+    },
+    validationLogic,
+    validators: { onDynamic: companyFormSchema },
+    onSubmit: ({ value }) => {
+      const fields = { organizationId, ...toCompanyFields(value) };
+      onSubmit(
+        record
+          ? { action: "updateCompany", entityId: record.entityId, ...fields }
+          : { action: "createCompany", requestId, ...fields },
+      );
+    },
+  });
   return (
     <RecordEditorDialog
       kind="companies"
       editing={!!record}
       {...dialog}
-      onSubmit={(form) => {
-        const text = (name: string) => formText(form, name);
-        const fields = {
-          organizationId,
-          name: text("name"),
-          website: text("website") || null,
-          domain: text("domain") || null,
-          summary: text("summary"),
-        };
-        onSubmit(
-          record
-            ? { action: "updateCompany", entityId: record.entityId, ...fields }
-            : { action: "createCompany", requestId, ...fields },
-        );
-      }}
+      onSubmit={() => void form.handleSubmit()}
     >
-      <RecordNameField kind="companies" record={record} />
-      <CompanyFields record={record} />
-      <RecordSummaryField label="Summary" record={record} />
+      <form.Field name="name">
+        {(field) => <RecordNameField kind="companies" field={field} />}
+      </form.Field>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <form.Field name="website">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id="crm-website"
+              label="Website"
+              type="url"
+              placeholder="https://example.com"
+            />
+          )}
+        </form.Field>
+        <form.Field name="domain">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id="crm-domain"
+              label="Domain"
+              placeholder="example.com"
+              maxLength={253}
+            />
+          )}
+        </form.Field>
+      </div>
+      <form.Field name="summary">
+        {(field) => <RecordSummaryField label="Summary" field={field} />}
+      </form.Field>
     </RecordEditorDialog>
   );
 }
@@ -92,27 +142,32 @@ function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProp
 function ContactEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProps) {
   const { organizationId } = useWorkspaceScope();
   const record = useOpenedRecord(openedRecord);
+  const form = useForm({
+    defaultValues: { name: recordName(record), summary: recordSummary(record) },
+    validationLogic,
+    validators: { onDynamic: contactFormSchema },
+    onSubmit: ({ value }) => {
+      const fields = { organizationId, ...toContactFields(value) };
+      onSubmit(
+        record
+          ? { action: "updateContact", entityId: record.entityId, ...fields }
+          : { action: "createContact", ...fields },
+      );
+    },
+  });
   return (
     <RecordEditorDialog
       kind="contacts"
       editing={!!record}
       {...dialog}
-      onSubmit={(form) => {
-        const text = (name: string) => formText(form, name);
-        const fields = {
-          organizationId,
-          displayName: text("name"),
-          notes: text("summary") || null,
-        };
-        onSubmit(
-          record
-            ? { action: "updateContact", entityId: record.entityId, ...fields }
-            : { action: "createContact", ...fields },
-        );
-      }}
+      onSubmit={() => void form.handleSubmit()}
     >
-      <RecordNameField kind="contacts" record={record} />
-      <RecordSummaryField label="Notes" record={record} />
+      <form.Field name="name">
+        {(field) => <RecordNameField kind="contacts" field={field} />}
+      </form.Field>
+      <form.Field name="summary">
+        {(field) => <RecordSummaryField label="Notes" field={field} />}
+      </form.Field>
     </RecordEditorDialog>
   );
 }
@@ -127,88 +182,135 @@ function DealEditor({
   const { organizationId } = useWorkspaceScope();
   const record = useOpenedRecord(openedRecord);
   const { options: stages } = useActiveStages(organizationId, true);
-  const [companyId, setCompanyId] = useState(record?.companyEntityId ?? "");
-  const [contactId, setContactId] = useState(record?.primaryContactEntityId ?? "");
-  const [stageId, setStageId] = useState(record?.stageId ?? stages.at(0)?.value ?? "");
-  const [validation, setValidation] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
-  function submit(form: FormData) {
-    const text = (name: string) => formText(form, name);
-    if (!record && !companyId && !contactId) {
-      setValidation("Choose a company or contact for this deal.");
-      return;
-    }
-    if (!stageId) {
-      setValidation("Choose a stage for this deal.");
-      return;
-    }
-    const amount = text("amount") || null;
-    const currency = amount === null ? null : text("currency") || null;
-    if (amount !== null && currency === null) {
-      setValidation("Choose a currency for this amount.");
-      return;
-    }
-    const fields = {
-      organizationId,
-      title: text("name"),
-      companyEntityId: companyId || null,
-      contactEntityIds: [
-        ...new Set([...(record?.contactEntityIds ?? []), ...(contactId ? [contactId] : [])]),
-      ],
-      primaryContactEntityId: contactId || null,
-      stageId,
-      amount,
-      currency,
-      expectedCloseDate: text("closeDate") || null,
-      summary: text("summary"),
-    };
-    onSubmit(
-      record
-        ? {
-            action: "updateDeal",
-            entityId: record.entityId,
-            expectedVersion: record.version ?? 1,
-            ...fields,
-          }
-        : { action: "createDeal", requestId, ...fields },
-    );
-  }
+  const form = useForm({
+    defaultValues: {
+      title: recordName(record),
+      companyId: record?.companyEntityId ?? "",
+      contactId: record?.primaryContactEntityId ?? "",
+      stageId: record?.stageId ?? stages.at(0)?.value ?? "",
+      amount: record?.amount ?? "",
+      currency: (record ? record.currency : defaultCurrency) ?? "",
+      closeDate: record?.expectedCloseDate ?? "",
+      summary: recordSummary(record),
+    },
+    validationLogic,
+    validators: { onDynamic: dealFormSchema({ creating: !record }) },
+    onSubmit: ({ value }) => {
+      const fields = {
+        organizationId,
+        ...toDealFields(value),
+        contactEntityIds: [
+          ...new Set([
+            ...(record?.contactEntityIds ?? []),
+            ...(value.contactId ? [value.contactId] : []),
+          ]),
+        ],
+      };
+      onSubmit(
+        record
+          ? {
+              action: "updateDeal",
+              entityId: record.entityId,
+              expectedVersion: record.version ?? 1,
+              ...fields,
+            }
+          : { action: "createDeal", requestId, ...fields },
+      );
+    },
+  });
   return (
-    <RecordEditorDialog
-      kind="deals"
-      editing={!!record}
-      size="lg"
-      error={validation ?? error}
-      {...dialog}
-      onSubmit={submit}
+    // The pickers have no error slot, so a missing customer shows as the dialog error after submit.
+    <form.Subscribe
+      selector={(state) =>
+        state.submissionAttempts > 0 ? state.fieldMeta.companyId?.errors[0]?.message : undefined
+      }
     >
-      <RecordNameField kind="deals" record={record} />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <RecordPicker
-          kinds={["company"]}
-          label="Company"
-          value={companyId}
-          onChange={setCompanyId}
-          initialLabel={record?.companyName}
-        />
-        <RecordPicker
-          kinds={["contact"]}
-          label="Primary contact"
-          value={contactId}
-          onChange={setContactId}
-          initialLabel={record?.primaryContactName}
-        />
-      </div>
-      <SelectField
-        label="Stage"
-        value={stageId}
-        onChange={setStageId}
-        options={stages}
-        disabled={!!record}
-      />
-      <DealTermsFields record={record} defaultCurrency={defaultCurrency} />
-      <RecordSummaryField label="Summary" record={record} />
-    </RecordEditorDialog>
+      {(customerError) => (
+        <RecordEditorDialog
+          kind="deals"
+          editing={!!record}
+          size="lg"
+          error={customerError ?? error}
+          {...dialog}
+          onSubmit={() => void form.handleSubmit()}
+        >
+          <form.Field name="title">
+            {(field) => <RecordNameField kind="deals" field={field} />}
+          </form.Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <form.Field name="companyId">
+              {(field) => (
+                <RecordPicker
+                  kinds={["company"]}
+                  label="Company"
+                  value={field.state.value}
+                  onChange={(value) => field.handleChange(value)}
+                  initialLabel={record?.companyName}
+                />
+              )}
+            </form.Field>
+            <form.Field name="contactId">
+              {(field) => (
+                <RecordPicker
+                  kinds={["contact"]}
+                  label="Primary contact"
+                  value={field.state.value}
+                  onChange={(value) => field.handleChange(value)}
+                  initialLabel={record?.primaryContactName}
+                />
+              )}
+            </form.Field>
+          </div>
+          <form.Field name="stageId">
+            {(field) => (
+              <SelectField
+                label="Stage"
+                value={field.state.value}
+                onChange={(value) => field.handleChange(value)}
+                onBlur={field.handleBlur}
+                errors={field.state.meta.errors}
+                options={stages}
+                disabled={!!record}
+              />
+            )}
+          </form.Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <form.Field name="amount">
+              {(field) => (
+                <FormTextField field={field} id="crm-amount" label="Amount" inputMode="decimal" />
+              )}
+            </form.Field>
+            <form.Field name="currency">
+              {(field) => (
+                <FormTextField
+                  field={field}
+                  id="crm-currency"
+                  label="Currency"
+                  maxLength={3}
+                  placeholder="Not set"
+                  description="Used only when an amount is entered."
+                />
+              )}
+            </form.Field>
+            <form.Field name="closeDate">
+              {(field) => (
+                <DateField
+                  label="Expected close"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                  errors={field.state.meta.errors}
+                />
+              )}
+            </form.Field>
+          </div>
+          <form.Field name="summary">
+            {(field) => <RecordSummaryField label="Summary" field={field} />}
+          </form.Field>
+        </RecordEditorDialog>
+      )}
+    </form.Subscribe>
   );
 }
 
@@ -228,7 +330,7 @@ function RecordEditorDialog({
   pending: boolean;
   error: Error | string | null;
   onClose: () => void;
-  onSubmit: (form: FormData) => void;
+  onSubmit: () => void;
   children: ReactNode;
 }) {
   const singular = singularLabels[kind];
@@ -243,7 +345,6 @@ function RecordEditorDialog({
       description={description}
       size={size}
       saveLabel={editing ? "Save" : `Create ${singular}`}
-      nativeValidation
       pending={pending}
       error={error}
       errorDescription="Couldn’t save this record. Refresh it and try again."
@@ -255,95 +356,18 @@ function RecordEditorDialog({
   );
 }
 
+type TextField = ComponentProps<typeof FormTextField>["field"];
+
 const nameFields = {
-  companies: { label: "Name", missingMessage: "Enter a company name.", maxLength: 300 },
-  contacts: { label: "Name", missingMessage: "Enter a contact name.", maxLength: 1000 },
-  deals: { label: "Title", missingMessage: "Enter a deal title.", maxLength: 300 },
-} satisfies Record<CrmKind, { label: string; missingMessage: string; maxLength: number }>;
+  companies: { label: "Name", maxLength: 300 },
+  contacts: { label: "Name", maxLength: 500 },
+  deals: { label: "Title", maxLength: 300 },
+} satisfies Record<CrmKind, { label: string; maxLength: number }>;
 
-function RecordNameField({ kind, record }: { kind: CrmKind; record?: RecordDraft }) {
-  return (
-    <NativeField
-      id="crm-name"
-      name="name"
-      {...nameFields[kind]}
-      defaultValue={record?.name ?? record?.displayName ?? record?.title ?? ""}
-      required
-    />
-  );
+function RecordNameField({ kind, field }: { kind: CrmKind; field: TextField }) {
+  return <FormTextField field={field} id="crm-name" {...nameFields[kind]} aria-required />;
 }
 
-function RecordSummaryField({ label, record }: { label: string; record?: RecordDraft }) {
-  return (
-    <NativeField
-      id="crm-summary"
-      name="summary"
-      label={label}
-      multiline
-      defaultValue={record?.summary ?? record?.notes ?? ""}
-      maxLength={20000}
-    />
-  );
-}
-
-function CompanyFields({ record }: { record?: RecordDraft }) {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <NativeField
-        id="crm-website"
-        name="website"
-        label="Website"
-        type="url"
-        defaultValue={record?.website ?? ""}
-        placeholder="https://example.com"
-      />
-      <NativeField
-        id="crm-domain"
-        name="domain"
-        label="Domain"
-        defaultValue={record?.domain ?? ""}
-        placeholder="example.com"
-      />
-    </div>
-  );
-}
-
-function DealTermsFields({
-  record,
-  defaultCurrency,
-}: {
-  record?: RecordDraft;
-  defaultCurrency?: string | null;
-}) {
-  const [closeDate, setCloseDate] = useState(record?.expectedCloseDate ?? "");
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <NativeField
-        id="crm-amount"
-        name="amount"
-        label="Amount"
-        inputMode="decimal"
-        pattern="[0-9]{1,15}(\.[0-9]{1,4})?"
-        title="Use a positive amount or zero with up to four decimal places."
-        defaultValue={record?.amount ?? ""}
-      />
-      <NativeField
-        id="crm-currency"
-        name="currency"
-        label="Currency"
-        pattern="[A-Z]{3}"
-        title="Use a three-letter currency code, like USD."
-        maxLength={3}
-        defaultValue={(record ? record.currency : defaultCurrency) ?? ""}
-        placeholder="Not set"
-        description="Used only when an amount is entered."
-      />
-      <DateField
-        label="Expected close"
-        name="closeDate"
-        value={closeDate}
-        onChange={setCloseDate}
-      />
-    </div>
-  );
+function RecordSummaryField({ label, field }: { label: string; field: TextField }) {
+  return <FormTextField field={field} id="crm-summary" label={label} multiline maxLength={20000} />;
 }

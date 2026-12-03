@@ -11,7 +11,7 @@ import { useMessageHistory } from "../messages/use-message-history";
 import { ThreadPane } from "../threads/thread-pane";
 import { AddMembersDialog } from "./add-members-dialog";
 import { ConversationActions } from "./conversation-actions";
-import { AddPeopleButton, type HeaderMember } from "./conversation-header";
+import type { HeaderMember } from "./conversation-header";
 import {
   ConversationRecordSheet,
   ConversationSource,
@@ -20,12 +20,15 @@ import {
 } from "./conversation-source";
 import { EmptyConversation } from "./empty-conversation";
 import { LeftChannelNotice } from "./left-channel-notice";
-import { RemoveMemberAction, RemoveMemberDialog } from "./remove-member-action";
+import { RemoveMemberDialog } from "./remove-member-action";
 import type { MessageTarget } from "@/api/context/links";
 import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation-agent-work";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/conversation-turn-transcript";
 import { ErrorState } from "@/components/feedback/error-state";
+import { IconAction } from "@/components/feedback/icon-action";
+import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ChannelMeetingAction } from "@/components/meetings/channel-meeting-action";
@@ -42,6 +45,7 @@ import { resourceState } from "@/lib/resource-state";
 import { messageTargetOptions } from "@/queries/context/links";
 import { useConversationManagement } from "@/queries/messaging/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/read-state";
+import { UserMinus, UserPlus } from "lucide-react";
 
 export function ConversationPane({
   conversation,
@@ -72,8 +76,10 @@ export function ConversationPane({
   const { join } = useConversationManagement(organizationId);
   const { subject } = conversation;
   const target = useMessageTarget(organizationId, conversation.id, messageId);
-  const [addingMembers, setAddingMembers] = useState(false);
-  const [removingMember, setRemovingMember] = useState<HeaderMember | null>(null);
+  const dialog = useStateDialog<
+    { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
+  >();
+  const addingMembers = dialog.value?.kind === "addMembers";
   const { messages, history, loadOlder, timeline, unread } = useConversationTimeline(
     {
       organizationId,
@@ -114,7 +120,15 @@ export function ConversationPane({
           }
           renderMemberAction={(member) =>
             canRemoveMember(conversation, userId, member) ? (
-              <RemoveMemberAction member={member} onRemove={() => setRemovingMember(member)} />
+              <RowActions label={`Actions for ${member.name}`}>
+                <RowAction
+                  destructive
+                  label={`Remove ${member.name}`}
+                  onClick={() => dialog.open({ kind: "removeMember", member })}
+                >
+                  <UserMinus aria-hidden="true" />
+                </RowAction>
+              </RowActions>
             ) : null
           }
           state={resource.status}
@@ -122,15 +136,23 @@ export function ConversationPane({
           onRetry={() => void messages.refetch()}
           addMembers={
             <>
-              <AddPeopleButton
-                expanded={addingMembers}
-                onClick={() => setAddingMembers(!addingMembers)}
-              />
+              <IconAction
+                label="Add people and agents"
+                onClick={(event) =>
+                  addingMembers
+                    ? dialog.close()
+                    : dialog.open({ kind: "addMembers" }, event.currentTarget)
+                }
+                aria-expanded={addingMembers}
+              >
+                <UserPlus />
+              </IconAction>
               {addingMembers && (
                 <AddMembersDialog
                   organizationId={organizationId}
                   conversation={conversation}
-                  onClose={() => setAddingMembers(false)}
+                  onClose={dialog.close}
+                  onRestoreFocus={dialog.restoreFocus}
                 />
               )}
             </>
@@ -185,12 +207,12 @@ export function ConversationPane({
             />
           }
         />
-        {removingMember && (
+        {dialog.value?.kind === "removeMember" && (
           <RemoveMemberDialog
             conversationId={conversation.id}
-            member={removingMember}
+            member={dialog.value.member}
             publicChannel={conversation.kind === "channel" && !conversation.private}
-            onClose={() => setRemovingMember(null)}
+            onClose={dialog.close}
           />
         )}
       </AgentWorkMessages>
@@ -289,6 +311,7 @@ function ConversationAside({
   onTranscriptClose: () => void;
   onThreadClose: () => void;
 }) {
+  const { organizationId } = useWorkspaceScope();
   if (turnId)
     return (
       <ConversationTurnTranscript
@@ -300,42 +323,22 @@ function ConversationAside({
     );
   if (!messageId || target.error) return null;
   const root = timeline.find((message) => message.id === messageId && !message.threadId);
-  return (
-    <ConversationThreadAside
-      conversation={conversation}
-      target={target.data ?? (root && { root, message: root })}
-      contextMessageIds={timeline.map((message) => message.id)}
-      onClose={onThreadClose}
-    />
-  );
-}
-
-function ConversationThreadAside({
-  conversation,
-  target,
-  contextMessageIds,
-  onClose,
-}: {
-  conversation: Conversation;
-  target?: Pick<MessageTarget, "root" | "message">;
-  contextMessageIds: string[];
-  onClose: () => void;
-}) {
-  const activeThreadId = target?.root.id;
-  const { organizationId } = useWorkspaceScope();
+  const thread: Pick<MessageTarget, "root" | "message"> | undefined =
+    target.data ?? (root && { root, message: root });
+  const activeThreadId = thread?.root.id;
   return (
     <ThreadPaneFrame
       conversationLabel={conversationTextLabel(conversation)}
-      onClose={onClose}
+      onClose={onThreadClose}
       actions={
-        target &&
+        thread &&
         conversation.joined &&
         ["channel", "dm", "group"].includes(conversation.kind) && (
           <ChannelMeetingAction
             organizationId={organizationId}
             conversation={conversation}
             threadHeader
-            {...threadMeetingTarget(target.root)}
+            {...threadMeetingTarget(thread.root)}
           />
         )
       }
@@ -345,9 +348,9 @@ function ConversationThreadAside({
           key={activeThreadId}
           conversationId={conversation.id}
           threadId={activeThreadId}
-          contextMessageIds={contextMessageIds}
-          root={target.root}
-          targetMessage={target.message}
+          contextMessageIds={timeline.map((message) => message.id)}
+          root={thread.root}
+          targetMessage={thread.message}
           canPost={conversation.canPost}
         />
       ) : (

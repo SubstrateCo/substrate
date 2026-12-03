@@ -1,9 +1,13 @@
+import { createOrganizationFormSchema } from "@substrate/contracts/organizations/forms";
+
+import { revalidateLogic, useForm } from "@tanstack/react-form";
+
 import { useState } from "react";
 
 import { PendingButton } from "../../feedback/pending-button";
-import { NativeField, NativeForm } from "../../forms/native-form";
 import { workspaceSlug } from "./workspace-slug";
 import { FormMessage } from "@/components/feedback/form-message";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { Button } from "@/components/ui/button";
 
 export function CreateOrganizationForm({
@@ -13,55 +17,80 @@ export function CreateOrganizationForm({
 }: {
   pending?: boolean;
   error?: Error | null;
-  onSubmit: (form: FormData) => void;
+  onSubmit: (organization: { name: string; slug: string }) => void;
 }) {
-  const [name, setName] = useState("");
-  const [customSlug, setCustomSlug] = useState<string>();
   const [editingSlug, setEditingSlug] = useState(false);
-  const slug = customSlug ?? workspaceSlug(name);
-  const showSlugField = editingSlug || (name.trim().length > 0 && !slug);
+  const form = useForm({
+    defaultValues: { name: "", slug: "" },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: createOrganizationFormSchema },
+    onSubmit: ({ value }) => {
+      if (!pending) onSubmit(createOrganizationFormSchema.parse(value));
+    },
+    onSubmitInvalid: ({ formApi }) => {
+      const field = formApi.getFieldMeta("name")?.isValid ? "slug" : "name";
+      document.getElementById(`organization-${field}`)?.focus();
+    },
+  });
   return (
-    <NativeForm pending={pending} onSubmit={onSubmit}>
-      <NativeField
-        id="organization-name"
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <form.Field
         name="name"
-        label="Workspace name"
-        placeholder="For example: Northwind Labs"
-        autoComplete="organization"
-        missingMessage="Enter a workspace name."
-        value={name}
-        onChange={(event) => setName(event.currentTarget.value)}
-        required
-      />
-      {showSlugField ? (
-        <NativeField
-          id="organization-slug"
-          name="slug"
-          label="Workspace slug"
-          description="Filled in from the name. Use lowercase letters, numbers, and hyphens."
-          placeholder="For example: northwind-labs"
-          pattern="[a-z0-9]+(-[a-z0-9]+)*"
-          title="Use lowercase letters, numbers, and single hyphens between words."
-          missingMessage="Enter a workspace slug."
-          autoCapitalize="none"
-          spellCheck={false}
-          value={slug}
-          onChange={(event) => setCustomSlug(event.currentTarget.value)}
-          required
-        />
-      ) : (
-        <>
-          {slug && (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="min-w-0 wrap-anywhere">Workspace slug: {slug}</span>
-              <Button type="button" variant="link" size="sm" onClick={() => setEditingSlug(true)}>
-                Edit
-              </Button>
-            </div>
-          )}
-          <input type="hidden" name="slug" value={slug} />
-        </>
-      )}
+        listeners={{
+          // The slug follows the name until someone edits the slug field.
+          onChange: ({ value, fieldApi }) => {
+            if (fieldApi.form.getFieldMeta("slug")?.isTouched) return;
+            fieldApi.form.setFieldValue("slug", workspaceSlug(value), { dontUpdateMeta: true });
+          },
+        }}
+      >
+        {(field) => (
+          <FormTextField
+            field={field}
+            id="organization-name"
+            label="Workspace name"
+            placeholder="For example: Northwind Labs"
+            autoComplete="organization"
+            aria-required
+          />
+        )}
+      </form.Field>
+      <form.Subscribe selector={(state) => state.values}>
+        {({ name, slug }) =>
+          editingSlug || (name.trim().length > 0 && !slug) ? (
+            <form.Field name="slug">
+              {(field) => (
+                <FormTextField
+                  field={field}
+                  id="organization-slug"
+                  label="Workspace slug"
+                  description="Filled in from the name. Use lowercase letters, numbers, and hyphens."
+                  placeholder="For example: northwind-labs"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-required
+                />
+              )}
+            </form.Field>
+          ) : (
+            slug && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="min-w-0 wrap-anywhere">Workspace slug: {slug}</span>
+                <Button type="button" variant="link" size="sm" onClick={() => setEditingSlug(true)}>
+                  Edit
+                </Button>
+              </div>
+            )
+          )
+        }
+      </form.Subscribe>
       <FormMessage
         error={error}
         errorDescription="We couldn’t create your workspace. Check the name and slug, then try again."
@@ -69,6 +98,6 @@ export function CreateOrganizationForm({
       <PendingButton className="w-full" size="lg" pending={pending}>
         Create workspace
       </PendingButton>
-    </NativeForm>
+    </form>
   );
 }

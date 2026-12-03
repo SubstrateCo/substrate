@@ -3,7 +3,7 @@ import { recordTypes, type AttachmentType } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { AttachmentList } from "./attachment-list";
 import { AttachFilesButton, AttachmentDraftList } from "./attachment-picker";
@@ -17,6 +17,7 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { RecordSection } from "@/components/layout/record-section";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
@@ -107,7 +108,7 @@ export function RecordAttachments({
     retryOnMount: false,
   });
   const uploads = useAttachmentUploads(query.data?.length ?? 0);
-  const [removing, setRemoving] = useState<{ id: string; filename: string } | null>(null);
+  const removing = useStateDialog<{ id: string; filename: string }>(heading);
   const { add, remove } = useRecordAttachmentMutations(target);
   const canAttach = canEdit && query.isSuccess;
   const canPick = canAttach && !add.isPending;
@@ -163,7 +164,7 @@ export function RecordAttachments({
                           label={`Remove ${attachment.filename}`}
                           destructive
                           disabled={remove.isPending}
-                          onClick={() => setRemoving(attachment)}
+                          onClick={(event) => removing.open(attachment, event.currentTarget)}
                         >
                           <Trash2 />
                         </RowAction>
@@ -183,18 +184,21 @@ export function RecordAttachments({
           onAttach={() => add.mutate(uploads.fileIds, { onSuccess: () => uploads.clear() })}
         />
       </RecordSection>
-      {removing && (
+      {removing.value && (
         <ConfirmDialog
-          onClose={() => setRemoving(null)}
-          onRestoreFocus={() => heading.current?.focus()}
+          onClose={removing.close}
+          onRestoreFocus={removing.restoreFocus}
           destructive
-          title={`Remove ${removing.filename}?`}
+          title={`Remove ${removing.value.filename}?`}
           description={`This removes the file from this ${noun}.`}
           confirmLabel="Remove attachment"
           pending={remove.isPending}
           error={remove.error}
           errorDescription="Couldn’t remove this attachment. Try again."
-          onConfirm={() => remove.mutate(removing.id, { onSuccess: () => setRemoving(null) })}
+          onConfirm={() => {
+            if (removing.value)
+              remove.mutate(removing.value.id, { onSuccess: () => removing.close() });
+          }}
         />
       )}
     </FileDropZone>

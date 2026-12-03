@@ -1,6 +1,8 @@
 import { permissionLabels, type PermissionLevel } from "@substrate/contracts/access/levels";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
+import { useMutation } from "@tanstack/react-query";
+
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { SharePeopleForm } from "./share-people-form";
@@ -23,6 +25,18 @@ import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 
 type Change = { people: AccessPerson[]; level: PermissionLevel | null };
+
+/** Carries the people whose access changed before one change failed. */
+class ShareAccessError extends Error {
+  readonly completed: ReadonlySet<string>;
+  override readonly cause: Error;
+  constructor(completed: ReadonlySet<string>, cause: unknown) {
+    const error = cause instanceof Error ? cause : new Error("Couldn’t change access.");
+    super(error.message);
+    this.completed = completed;
+    this.cause = error;
+  }
+}
 
 export function ShareAccessDialog({
   name,
@@ -63,43 +77,49 @@ export function ShareAccessDialog({
 }) {
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [change, setChange] = useState<Change | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<Error | null>(null);
   const [status, setStatus] = useState("");
-  const busy = pending || saving;
+  const removeRecipients = (completed: ReadonlySet<string>) =>
+    setRecipients((current) =>
+      current.filter((recipient) => !completed.has(recipient.person?.id ?? "")),
+    );
+  const mutation = useMutation<void, ShareAccessError, Change>({
+    mutationFn: async (next) => {
+      const completed = new Set<string>();
+      try {
+        for (const person of next.people) {
+          await onSave(person.entityId, next.level);
+          completed.add(person.entityId);
+        }
+      } catch (cause) {
+        throw new ShareAccessError(completed, cause);
+      }
+    },
+    onSuccess: (_, next) => {
+      setStatus(next.level === null ? "Direct access removed." : "Access updated.");
+      setChange(null);
+      removeRecipients(new Set(next.people.map((person) => person.entityId)));
+    },
+    onError: (error, next) => {
+      setChange({
+        ...next,
+        people: next.people.filter((person) => !error.completed.has(person.entityId)),
+      });
+      removeRecipients(error.completed);
+    },
+  });
+  const busy = pending || mutation.isPending;
   const available = people.filter(
     (person) => !members.some((member) => member.actorEntityId === person.entityId),
   );
   const modal = modalDialogProps({ pending: busy, onClose, onRestoreFocus });
   const review = (next: Change) => {
-    setSaveError(null);
+    mutation.reset();
     setStatus("");
     setChange(next);
   };
-  const apply = async () => {
+  const apply = () => {
     if (!change || busy || !canManage) return;
-    setSaving(true);
-    setSaveError(null);
-    const completed = new Set<string>();
-    try {
-      for (const person of change.people) {
-        await onSave(person.entityId, change.level);
-        completed.add(person.entityId);
-      }
-      setStatus(change.level === null ? "Direct access removed." : "Access updated.");
-      setChange(null);
-    } catch (cause) {
-      setSaveError(cause instanceof Error ? cause : new Error("Couldn’t change access."));
-      setChange({
-        ...change,
-        people: change.people.filter((person) => !completed.has(person.entityId)),
-      });
-    } finally {
-      setRecipients((current) =>
-        current.filter((recipient) => !completed.has(recipient.person?.id ?? "")),
-      );
-      setSaving(false);
-    }
+    mutation.mutate(change);
   };
   return (
     <>
@@ -182,15 +202,13 @@ export function ShareAccessDialog({
           destructive={change.level === null}
           confirmLabel={change.level === null ? "Remove access" : "Share"}
           pending={busy}
-          error={saveError}
+          error={mutation.error?.cause}
           errorDescription="Couldn’t change access. Any completed changes are saved. Try again for the remaining people."
           onClose={() => {
             setChange(null);
-            setSaveError(null);
+            mutation.reset();
           }}
-          onConfirm={() => {
-            void apply();
-          }}
+          onConfirm={apply}
         >
           {change.people.length > 1 && (
             <ul className="grid gap-2 text-sm">

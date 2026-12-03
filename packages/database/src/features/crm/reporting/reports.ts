@@ -149,6 +149,20 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
     async (tx) => {
       const ctx = new RepositoryContext(tx, context.scope);
       const query = reportQuery(ctx, value);
+      const page = <Item extends { entityId: string }>(
+        items: Item[],
+        totalCount: number,
+        more: boolean,
+      ) => ({
+        items,
+        totalCount,
+        nextAfterEntityId: more ? items.at(-1)!.entityId : null,
+        cohort: value.cohort,
+        asOf: query.asOf,
+        timezone: "UTC" as const,
+        staleDays: query.staleDays,
+        filters: query.filters,
+      });
       // These cohorts do not filter on task/interaction metrics. Enrich only the page.
       if (value.cohort === "open" || value.cohort === "closed") {
         const where = and(
@@ -194,16 +208,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
             ? new Date(row.lastMeaningfulInteractionAt).toISOString()
             : null,
         }));
-        return {
-          items,
-          totalCount: total!.count,
-          nextAfterEntityId: rows.length > value.limit ? items.at(-1)!.entityId : null,
-          cohort: value.cohort,
-          asOf: query.asOf,
-          timezone: "UTC" as const,
-          staleDays: query.staleDays,
-          filters: query.filters,
-        };
+        return page(items, total!.count, rows.length > value.limit);
       }
       const projected = reportQuery(ctx, { ...value, asOf: query.asOf }, true);
       const metricRows = tx
@@ -270,16 +275,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
           ? new Date(row.lastMeaningfulInteractionAt).toISOString()
           : null,
       }));
-      return {
-        items,
-        totalCount: result!.count,
-        nextAfterEntityId: rows.length > value.limit ? items.at(-1)!.entityId : null,
-        cohort: value.cohort,
-        asOf: query.asOf,
-        timezone: "UTC" as const,
-        staleDays: query.staleDays,
-        filters: query.filters,
-      };
+      return page(items, result!.count, rows.length > value.limit);
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

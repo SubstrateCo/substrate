@@ -16,7 +16,7 @@ import {
 import { crmQueries, useCrmAccessWrite, useRecordPeople } from "@/features/records/crm/crm-queries";
 import { SelectField, SwitchField } from "@/features/records/ui/fields";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";
-import { ActionSheet, ConfirmSheet, FormSheet } from "@/features/records/ui/sheet";
+import { AccessLevelSheet, ConfirmSheet, FormSheet } from "@/features/records/ui/sheet";
 import { ErrorState, SectionQuery } from "@/features/records/ui/states";
 import type { QueryScope } from "@/queries/keys";
 
@@ -193,29 +193,22 @@ export function RecordSharing({
         })}
       </SectionQuery>
       {selected ? (
-        <ActionSheet
+        <AccessLevelSheet
           title={selected.name}
+          level={selected.level}
+          labels={crmAccessLabels}
+          removeLabel="Remove direct access"
+          onChange={(level) =>
+            write.mutate({
+              action: "share",
+              organizationId: scope.organizationId,
+              entityId,
+              actorEntityId: selected.actorEntityId,
+              level,
+            })
+          }
+          onRemove={() => setRemoving(selected)}
           onClose={() => setSelected(null)}
-          actions={[
-            ...permissionLevels
-              .filter((level) => level !== selected.level)
-              .map((level) => ({
-                label: `Change to ${crmAccessLabels[level].toLowerCase()}`,
-                onPress: () =>
-                  write.mutate({
-                    action: "share",
-                    organizationId: scope.organizationId,
-                    entityId,
-                    actorEntityId: selected.actorEntityId,
-                    level,
-                  }),
-              })),
-            {
-              label: "Remove direct access",
-              destructive: true,
-              onPress: () => setRemoving(selected),
-            },
-          ]}
         />
       ) : null}
       {sharing ? (

@@ -2,7 +2,7 @@ import type { HarnessAuthMethod, HarnessKind } from "@substrate/contracts/harnes
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import type { SignInDialogState } from "./sign-in-dialog";
 import { harnessLabel } from "@/lib/agents/harness-meta";
@@ -23,11 +23,14 @@ export function useHarnessSignIn(userId: string, org: string, desktop: boolean) 
   const activeLabel = active ? harnessLabel(active.harness) : "";
 
   const open = !!active && status !== "succeeded";
-  useEffect(() => {
-    if (status !== "succeeded") return;
+  const succeededLoginId = status === "succeeded" ? active?.loginId : undefined;
+  const announceSuccess = useEffectEvent(() => {
     void refreshCatalogs();
     toast.success(`${activeLabel} account connected`);
-  }, [status, activeLabel, refreshCatalogs]);
+  });
+  useEffect(() => {
+    if (succeededLoginId) announceSuccess();
+  }, [succeededLoginId]);
 
   function begin(nextHarness: HarnessKind, method: HarnessAuthMethod) {
     send.reset();

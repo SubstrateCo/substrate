@@ -1,6 +1,7 @@
+import { pipelineFormSchema, toStagesInput } from "@substrate/contracts/crm/forms";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 
-import { useState } from "react";
+import { useForm } from "@tanstack/react-form";
 
 import type { getPipeline } from "@/api/crm/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -25,118 +26,130 @@ type DraftStage = Extract<CrmWrite, { action: "configureStages" }>["stages"][num
   key: string;
 };
 
+function savedRows(stages: Stage[]): DraftStage[] {
+  return stages.flatMap((stage) =>
+    stage.retired ? [] : [{ id: stage.id, name: stage.name, key: stage.id }],
+  );
+}
+
+function changed(rows: DraftStage[], saved: DraftStage[]) {
+  return (
+    rows.length !== saved.length ||
+    rows.some((row, index) => row.id !== saved[index]?.id || row.name !== saved[index]?.name)
+  );
+}
+
 export function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boolean }) {
   const { organizationId } = useWorkspaceScope();
-  const active = stages.filter((stage) => !stage.retired);
-  const [draft, setDraft] = useState<DraftStage[] | null>(null);
+  const saved = savedRows(stages);
   const mutation = useCrmMutation(organizationId);
-  const rows = draft ?? active.map((stage) => ({ ...stage, key: stage.id }));
-  const dirty = draft !== null;
-  const invalidName = rows.some((stage) => !stage.name.trim());
-  function move(index: number, offset: number) {
-    const next = [...rows];
-    const [stage] = next.splice(index, 1);
-    next.splice(index + offset, 0, stage);
-    setDraft(next);
-  }
+  const form = useForm({
+    defaultValues: { stages: saved },
+    validators: { onChange: pipelineFormSchema },
+    onSubmit: ({ value }) =>
+      mutation.mutate(
+        { action: "configureStages", organizationId, stages: toStagesInput(value) },
+        { onSuccess: () => form.reset(value) },
+      ),
+  });
   return (
-    <>
-      <UnsavedChangesGuard
-        dirty={dirty}
-        name="CRM pipeline"
-        description="Your pipeline changes haven’t been saved."
-      />
-      <PipelineSection
-        footer={
-          canEdit && (
-            <SettingsFooter
+    <form.Field name="stages">
+      {(list) => {
+        const rows = list.state.value;
+        const dirty = changed(rows, saved);
+        const invalidName = rows.some((stage) => !stage.name.trim());
+        return (
+          <>
+            <UnsavedChangesGuard
               dirty={dirty}
-              pending={mutation.isPending}
-              error={invalidName ? "Enter a name for each stage." : undefined}
-              onDiscard={() => {
-                setDraft(null);
-                mutation.reset();
-              }}
-              onSave={() => {
-                if (!invalidName)
-                  mutation.mutate(
-                    {
-                      action: "configureStages",
-                      organizationId,
-                      stages: rows.map(({ id, name }) => ({ id, name: name.trim() })),
-                    },
-                    { onSuccess: () => setDraft(null) },
-                  );
-              }}
+              name="CRM pipeline"
+              description="Your pipeline changes haven’t been saved."
             />
-          )
-        }
-      >
-        <ol className="max-w-lg space-y-2">
-          {rows.map((stage, index) => (
-            <PipelineStageRow
-              key={stage.key}
-              number={index + 1}
-              control={
-                <Input
-                  aria-label={`Stage ${index + 1} name`}
-                  value={stage.name}
-                  maxLength={100}
-                  disabled={!canEdit || mutation.isPending}
-                  onChange={(event) =>
-                    setDraft(
-                      rows.map((row) =>
-                        row.key === stage.key ? { ...row, name: event.target.value } : row,
-                      ),
-                    )
-                  }
-                />
-              }
-              actions={
+            <PipelineSection
+              footer={
                 canEdit && (
-                  <RowActions label={`Actions for ${stage.name}`}>
-                    <RowAction
-                      label={`Move ${stage.name} up`}
-                      disabled={index === 0 || mutation.isPending}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUp aria-hidden />
-                    </RowAction>
-                    <RowAction
-                      label={`Move ${stage.name} down`}
-                      disabled={index === rows.length - 1 || mutation.isPending}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDown aria-hidden />
-                    </RowAction>
-                  </RowActions>
+                  <SettingsFooter
+                    dirty={dirty}
+                    pending={mutation.isPending}
+                    error={invalidName ? "Enter a name for each stage." : undefined}
+                    onDiscard={() => {
+                      form.reset({ stages: saved });
+                      mutation.reset();
+                    }}
+                    onSave={() => {
+                      if (!invalidName) void form.handleSubmit();
+                    }}
+                  />
                 )
               }
-            />
-          ))}
-        </ol>
-        {canEdit && (
-          <Button
-            className="justify-self-start"
-            variant="outline"
-            size="sm"
-            disabled={rows.length >= 20 || mutation.isPending}
-            onClick={() => setDraft([...rows, { key: crypto.randomUUID(), name: "New stage" }])}
-          >
-            <Plus aria-hidden />
-            Add stage
-          </Button>
-        )}
-        {mutation.error && (
-          <SettingsNote>
-            {actionErrorMessage(
-              mutation.error,
-              "Couldn’t save the pipeline. Check the stage names and try again.",
-            )}
-          </SettingsNote>
-        )}
-      </PipelineSection>
-    </>
+            >
+              <ol className="max-w-lg space-y-2">
+                {rows.map((stage, index) => (
+                  <PipelineStageRow
+                    key={stage.key}
+                    number={index + 1}
+                    control={
+                      <form.Field name={`stages[${index}].name`}>
+                        {(field) => (
+                          <Input
+                            aria-label={`Stage ${index + 1} name`}
+                            aria-invalid={!field.state.value.trim() || undefined}
+                            value={field.state.value}
+                            maxLength={100}
+                            disabled={!canEdit || mutation.isPending}
+                            onChange={(event) => field.handleChange(event.target.value)}
+                          />
+                        )}
+                      </form.Field>
+                    }
+                    actions={
+                      canEdit && (
+                        <RowActions label={`Actions for ${stage.name}`}>
+                          <RowAction
+                            label={`Move ${stage.name} up`}
+                            disabled={index === 0 || mutation.isPending}
+                            onClick={() => list.moveValue(index, index - 1)}
+                          >
+                            <ArrowUp aria-hidden />
+                          </RowAction>
+                          <RowAction
+                            label={`Move ${stage.name} down`}
+                            disabled={index === rows.length - 1 || mutation.isPending}
+                            onClick={() => list.moveValue(index, index + 1)}
+                          >
+                            <ArrowDown aria-hidden />
+                          </RowAction>
+                        </RowActions>
+                      )
+                    }
+                  />
+                ))}
+              </ol>
+              {canEdit && (
+                <Button
+                  className="justify-self-start"
+                  variant="outline"
+                  size="sm"
+                  disabled={rows.length >= 20 || mutation.isPending}
+                  onClick={() => list.pushValue({ key: crypto.randomUUID(), name: "New stage" })}
+                >
+                  <Plus aria-hidden />
+                  Add stage
+                </Button>
+              )}
+              {mutation.error && (
+                <SettingsNote>
+                  {actionErrorMessage(
+                    mutation.error,
+                    "Couldn’t save the pipeline. Check the stage names and try again.",
+                  )}
+                </SettingsNote>
+              )}
+            </PipelineSection>
+          </>
+        );
+      }}
+    </form.Field>
   );
 }
 

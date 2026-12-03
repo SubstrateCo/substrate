@@ -3,13 +3,37 @@ import { useMemo } from "react";
 import { CopyButton } from "../../feedback/copy-button";
 import { RowAction, RowActions } from "../../layout/row-actions";
 import { DateTimeDisplay } from "../../table/date-time-cell";
-import { AppTable, createAppColumnHelper, dateTimeColumn } from "../../table/index";
+import { AppTable, createAppColumnHelper } from "../../table/index";
+import { invitationDetailColumns, type InvitationDetail } from "./invitation-columns";
 import type { InvitationListItem } from "./invitation-manager-view";
 import { InvitationSkeleton } from "./invitation-skeleton";
-import { invitationState } from "./invitation-state";
 import { InvitationStatus } from "./invitation-status";
 import { roleLabel } from "@/lib/organizations/member-policy";
 import { MailX, Send } from "lucide-react";
+
+/** The details an invitation's table columns show, as a list for narrow screens. */
+export function InvitationDetails({
+  invitation,
+  status,
+}: {
+  invitation: InvitationDetail;
+  status: string;
+}) {
+  return (
+    <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+      <dt className="text-muted-foreground">Role</dt>
+      <dd className="col-span-2">{roleLabel(invitation.role)}</dd>
+      <dt className="text-muted-foreground">Status</dt>
+      <dd className="col-span-2">
+        <InvitationStatus status={status} expired={invitation.expired} />
+      </dd>
+      <dt className="text-muted-foreground">Expires</dt>
+      <dd className="col-span-2">
+        <DateTimeDisplay value={invitation.expiresAt} />
+      </dd>
+    </dl>
+  );
+}
 
 const column = createAppColumnHelper<InvitationListItem>();
 const emptyInvitations: InvitationListItem[] = [];
@@ -23,23 +47,7 @@ const columns = column.columns([
       </span>
     ),
   }),
-  column.accessor((invitation) => roleLabel(invitation.role), {
-    id: "role",
-    header: "Role",
-    meta: { width: "w-28" },
-  }),
-  column.accessor((invitation) => invitationState(invitation.status, invitation.expired).label, {
-    id: "status",
-    header: "Status",
-    meta: { width: "w-28" },
-    cell: ({ row }) => (
-      <InvitationStatus status={row.original.status} expired={row.original.expired} />
-    ),
-  }),
-  dateTimeColumn<InvitationListItem>((invitation) => invitation.expiresAt, {
-    id: "expiresAt",
-    header: "Expires",
-  }),
+  ...invitationDetailColumns<InvitationListItem>((invitation) => invitation.status),
 ]);
 
 type ActionProps = {
@@ -139,18 +147,7 @@ export function InvitationTable({
       renderMobileRow={(invitation) => (
         <>
           <p className="font-medium wrap-anywhere">{invitation.email}</p>
-          <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Role</dt>
-            <dd className="col-span-2">{roleLabel(invitation.role)}</dd>
-            <dt className="text-muted-foreground">Status</dt>
-            <dd className="col-span-2">
-              <InvitationStatus status={invitation.status} expired={invitation.expired} />
-            </dd>
-            <dt className="text-muted-foreground">Expires</dt>
-            <dd className="col-span-2">
-              <DateTimeDisplay value={invitation.expiresAt} />
-            </dd>
-          </dl>
+          <InvitationDetails invitation={invitation} status={invitation.status} />
           <RowActions label="Invitation actions">
             <InvitationActions invitation={invitation} {...actions} />
           </RowActions>

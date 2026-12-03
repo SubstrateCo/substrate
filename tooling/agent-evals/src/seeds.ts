@@ -4,7 +4,11 @@ import {
   type ProviderCalendarEvent,
 } from "@substrate/contracts/calendar";
 import type { RowValues } from "@substrate/contracts/tables/input";
-import { commitCalendarSync, recordMeetingInteractions } from "@substrate/database/calendar";
+import {
+  calendarSyncClaim,
+  commitCalendarSync,
+  recordMeetingInteractions,
+} from "@substrate/database/calendar";
 import { account, calendars } from "@substrate/database/schema";
 
 import { day, type World } from "./world.ts";
@@ -74,20 +78,10 @@ async function sync(world: World, calendarEntityId: string, events: ProviderCale
     .set({ syncLeaseToken: leaseToken, syncLeaseExpiresAt: new Date(Date.now() + 60_000) })
     .where(eq(calendars.entityId, calendarEntityId))
     .returning();
-  if (!row.credentialAccountId) throw new Error("The calendar has no credential.");
+  const claim = calendarSyncClaim(row, leaseToken);
+  if (!claim) throw new Error("The calendar has no credential.");
   const { result } = await commitCalendarSync(world.db, {
-    claim: {
-      organizationId: row.organizationId,
-      calendarEntityId: row.entityId,
-      ownerUserId: row.ownerUserId,
-      ownerActorEntityId: row.ownerActorEntityId,
-      credentialAccountId: row.credentialAccountId,
-      provider: row.provider,
-      providerCalendarId: row.providerCalendarId,
-      syncCursor: row.syncCursor,
-      syncWindowStart: row.syncWindowStart,
-      leaseToken,
-    },
+    claim,
     result: { fullSync: false, cancelledEventIds: [], nextCursor: "cursor", events },
   });
   if (!result.committed) throw new Error("The sync commit lost its lease.");

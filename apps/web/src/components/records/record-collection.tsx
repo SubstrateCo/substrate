@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
+import type { RecordCollectionFilters } from "./record-collection-search";
 import { RecordEditor } from "./record-editor";
 import { CrmExport } from "./record-export";
 import { sectionLabels, singularLabels, type CrmKind } from "./record-kinds";
@@ -147,18 +148,20 @@ function collectionRecords(
 
 export function RecordCollection({
   kind,
+  filters: { search = "", archived = false, dealView: view = "pipeline" },
+  onFiltersChange,
   renderPipeline,
   pipelineLoading,
 }: {
   kind: CrmKind;
+  filters: RecordCollectionFilters;
+  onFiltersChange: (filters: RecordCollectionFilters) => void;
   renderPipeline?: (props: RecordPipelineProps) => ReactNode;
   pipelineLoading?: ReactNode;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
   const sectionActions = useMobileSectionActions();
   const { organizationId } = useWorkspaceScope();
-  const [search, setSearch] = useState("");
-  const [archived, setArchived] = useState(false);
   const searchDebounce = useSearchDebounce(
     search,
     JSON.stringify([organizationId, kind, archived]),
@@ -167,7 +170,6 @@ export function RecordCollection({
     ...searchDebounce,
     pending: searchDebounce.pending && (kind !== "deals" || search !== ""),
   };
-  const [view, setView] = useState<"pipeline" | "list">("pipeline");
   const [creating, setCreating] = useState(false);
   const pages = useCursorPages<string>();
   const navigate = useNavigate();
@@ -247,8 +249,9 @@ export function RecordCollection({
             placeholder={`Search ${kind}`}
             className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
             value={search}
+            maxLength={200}
             onChange={(event) => {
-              setSearch(event.target.value);
+              onFiltersChange({ search: event.target.value || undefined });
               pages.reset();
             }}
           />
@@ -258,7 +261,7 @@ export function RecordCollection({
             onValueChange={(value) => {
               const next = archivedFromFilterValue(value);
               if (next === archived) return;
-              setArchived(next);
+              onFiltersChange({ archived: next || undefined });
               pages.reset();
             }}
           />
@@ -267,7 +270,9 @@ export function RecordCollection({
               <SegmentedControl
                 aria-label="Deal view"
                 value={view}
-                onValueChange={setView}
+                onValueChange={(next) =>
+                  onFiltersChange({ dealView: next === "pipeline" ? undefined : next })
+                }
                 options={[
                   { value: "pipeline", label: "Pipeline" },
                   { value: "list", label: "List" },

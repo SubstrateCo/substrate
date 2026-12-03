@@ -1,4 +1,5 @@
 export {
+  calendarSyncClaim,
   claimCalendarSync,
   commitCalendarSync,
   failCalendarSync,

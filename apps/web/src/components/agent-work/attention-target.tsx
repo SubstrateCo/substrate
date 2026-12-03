@@ -1,6 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import type { TurnVisibilityChange } from "./use-visible-turn-statuses";
+import { useVisibilityReport } from "@/hooks/use-visibility-report";
+
+const lastControl = (element: Element) =>
+  [...element.querySelectorAll("button:not(:disabled), input:not(:disabled)")].at(-1);
 
 export function AttentionTarget({
   id,
@@ -12,23 +16,7 @@ export function AttentionTarget({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const controls = element.querySelectorAll("button:not(:disabled), input:not(:disabled)");
-    const target = [...controls].at(-1);
-    if (!target) return;
-    const observer = new IntersectionObserver(
-      ([entry]) =>
-        onVisibilityChange(id, element, entry.isIntersecting && entry.intersectionRatio === 1),
-      { threshold: 1 },
-    );
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
-      onVisibilityChange(id, element, false);
-    };
-  }, [id, onVisibilityChange]);
+  useVisibilityReport(ref, id, onVisibilityChange, { threshold: 1, target: lastControl });
   return (
     <div ref={ref} data-attention-target={id}>
       {children}

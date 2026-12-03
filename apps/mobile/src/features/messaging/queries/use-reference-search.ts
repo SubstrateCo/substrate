@@ -21,7 +21,7 @@ import { api } from "@/api/client";
 const mixedLimit = 5;
 const debounceMs = 200;
 
-export function useDebounced<T>(value: T) {
+function useDebounced<T>(value: T) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), debounceMs);
@@ -77,6 +77,30 @@ export function referenceTabs(
   return ["all", ...mixedKinds(entityEnabled)];
 }
 
+/** Searches records after the query settles; results from a stale query are not shown. */
+export function useContextSearch(
+  organizationId: string,
+  query: string,
+  enabled: boolean,
+  input: (query: string) => SearchInput,
+) {
+  const scope = useMessagingScope(organizationId);
+  const debounced = useDebounced(query);
+  const search = input(debounced.value);
+  const result = useQuery({
+    queryKey: messagingKeys.search(scope, search),
+    queryFn: ({ signal }) => searchContext(search, signal),
+    enabled: enabled && !debounced.pending,
+    retry: false,
+  });
+  return {
+    rows: debounced.pending ? [] : (result.data ?? []),
+    loading: debounced.pending || result.isPending,
+    error: debounced.pending ? null : result.error,
+    retry: () => void result.refetch(),
+  };
+}
+
 export function useReferenceSearch({
   organizationId,
   conversationId,
@@ -92,29 +116,18 @@ export function useReferenceSearch({
   entityEnabled: (type: EntityType) => boolean;
   enabled: boolean;
 }) {
-  const scope = useMessagingScope(organizationId);
-  const debounced = useDebounced(query);
   const mixed = mixedKinds(entityEnabled);
-  const input: SearchInput = {
+  const search = useContextSearch(organizationId, query, enabled, (value) => ({
     organizationId,
     conversationId,
-    query: debounced.value,
+    query: value,
     ...(tab === "all" ? { kinds: mixed, limit: mixedLimit } : { kind: tab }),
-  };
-  const result = useQuery({
-    queryKey: messagingKeys.search(scope, input),
-    queryFn: ({ signal }) => searchContext(input, signal),
-    enabled: enabled && !debounced.pending,
-    retry: false,
-  });
-  const rows = (result.data ?? []).flatMap((row) => {
-    const kind = tab === "all" ? mixed.find((item) => item === row.kind) : tab;
-    return kind ? [{ ...row, kind }] : [];
-  });
+  }));
   return {
-    rows: debounced.pending ? [] : rows,
-    loading: debounced.pending || result.isPending,
-    error: debounced.pending ? null : result.error,
-    retry: () => void result.refetch(),
+    ...search,
+    rows: search.rows.flatMap((row) => {
+      const kind = tab === "all" ? mixed.find((item) => item === row.kind) : tab;
+      return kind ? [{ ...row, kind }] : [];
+    }),
   };
 }

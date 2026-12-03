@@ -48,6 +48,26 @@ export interface CalendarSyncClaim {
   leaseToken: string;
 }
 
+/** The claim of a calendar row that holds `leaseToken`, or null when it has no credential. */
+export function calendarSyncClaim(
+  row: typeof calendars.$inferSelect,
+  leaseToken: string,
+): CalendarSyncClaim | null {
+  if (!row.credentialAccountId) return null;
+  return {
+    organizationId: row.organizationId,
+    calendarEntityId: row.entityId,
+    ownerUserId: row.ownerUserId,
+    ownerActorEntityId: row.ownerActorEntityId,
+    credentialAccountId: row.credentialAccountId,
+    provider: row.provider,
+    providerCalendarId: row.providerCalendarId,
+    syncCursor: row.syncCursor,
+    syncWindowStart: row.syncWindowStart,
+    leaseToken,
+  };
+}
+
 export type CalendarSyncFailure = "retry" | "reauth_required" | "reset";
 
 const syncableStatuses = ["pending", "active", "error"] as const;
@@ -165,25 +185,17 @@ export async function claimCalendarSync(
     .from(candidate)
     .where(eq(calendars.entityId, candidate.entityId))
     .returning();
-  if (!row?.credentialAccountId) return { result: null, hints: [] };
+  const claim = row && calendarSyncClaim(row, leaseToken);
+  if (!claim) return { result: null, hints: [] };
   return {
-    result: {
-      organizationId: row.organizationId,
-      calendarEntityId: row.entityId,
-      ownerUserId: row.ownerUserId,
-      ownerActorEntityId: row.ownerActorEntityId,
-      credentialAccountId: row.credentialAccountId,
-      provider: row.provider,
-      providerCalendarId: row.providerCalendarId,
-      syncCursor: row.syncCursor,
-      syncWindowStart: row.syncWindowStart,
-      leaseToken,
-    },
+    result: claim,
     // Open calendar views show that this calendar is syncing now.
     hints: [
-      recordHint(row.organizationId, { entityId: row.entityId, entityType: "calendar" }, [
-        "detail",
-      ]),
+      recordHint(
+        claim.organizationId,
+        { entityId: claim.calendarEntityId, entityType: "calendar" },
+        ["detail"],
+      ),
     ],
   };
 }

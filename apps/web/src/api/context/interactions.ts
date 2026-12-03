@@ -1,8 +1,9 @@
-import type {
-  InteractionPeriod,
-  InteractionTimeline,
-  InteractionWrite,
-  InteractionDirectory,
+import {
+  interactionDirectoryQuery,
+  type InteractionPeriod,
+  type InteractionTimeline,
+  type InteractionWrite,
+  type InteractionDirectory,
 } from "@substrate/contracts/context/interactions";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
@@ -23,15 +24,7 @@ export const getInteractionTimeline = ({ data, signal }: ApiInput<InteractionTim
 export const getInteractionDirectory = ({ data, signal }: ApiInput<InteractionDirectory>) =>
   readResult(
     api.context.interactions.directory.$get(
-      {
-        query: {
-          ...data,
-          offset: data.offset?.toString(),
-          pageSize: data.pageSize?.toString(),
-          count: data.count?.toString(),
-          countUntil: data.countUntil?.toString(),
-        },
-      },
+      { query: interactionDirectoryQuery(data) },
       { init: { signal } },
     ),
   );

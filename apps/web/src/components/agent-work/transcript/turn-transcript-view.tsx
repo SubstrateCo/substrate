@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { TechnicalDetails } from "../technical-details";
 import { TurnTimelineLoading } from "./turn-timeline";
@@ -9,10 +9,11 @@ import { PendingButton } from "@/components/feedback/pending-button";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { toneText } from "@/components/feedback/tag-styles";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageAside, useAsideCovers } from "@/components/layout/page-layout";
+import { PageAside } from "@/components/layout/page-layout";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
 import type { WorkTone } from "@/lib/agent-work/status";
 import type { TranscriptBodyState } from "@/lib/agent-work/transcript";
 import { cn } from "cn";
@@ -184,10 +185,7 @@ export function TurnTranscriptView({
   stopping: boolean;
 }) {
   const close = useRef<HTMLButtonElement>(null);
-  const covers = useAsideCovers();
-  useEffect(() => {
-    if (covers) close.current?.focus();
-  }, [covers]);
+  useFocusWhenCovered(close);
   return (
     <PageAside aria-label="Agent transcript">
       <PageHeader

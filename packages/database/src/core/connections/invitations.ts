@@ -2,6 +2,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { user } from "../authentication/schema";
+import { requireVerifiedUser } from "../authentication/verified-user";
 import { effectsFor } from "../effects";
 import type { DatabaseExecutor } from "../executor";
 import { isOrganizationAdmin } from "../organizations/roles";
@@ -33,11 +34,7 @@ async function recipient(
   userId: string,
   invite: typeof connectionInvitations.$inferSelect,
 ) {
-  const [person] = await db
-    .select()
-    .from(user)
-    .where(and(eq(user.id, userId), eq(user.emailVerified, true)));
-  if (!person) throw new AccessDeniedError();
+  const person = await requireVerifiedUser(db, userId);
   if (
     invite.targetOrganizationId &&
     (await isOrganizationAdmin(db, userId, invite.targetOrganizationId))

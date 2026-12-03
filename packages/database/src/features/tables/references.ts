@@ -8,7 +8,7 @@ import {
 } from "@substrate/contracts/tables/input";
 
 import { requireUnarchived } from "../../core/entities/archive";
-import { displayTitle } from "../../core/entities/header";
+import { accessContainerOn, displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { entityAppsEnabled } from "../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -31,11 +31,7 @@ function liveReferences(ctx: RepositoryContext) {
       isNull(entities.deletedAt),
       entityAppsEnabled(ctx.scope.organizationId, entities.entityType),
     ),
-    container: and(
-      eq(container.organizationId, entities.organizationId),
-      eq(container.entityId, entities.accessEntityId),
-      isNull(container.deletedAt),
-    ),
+    container: and(accessContainerOn(container), isNull(container.deletedAt)),
   };
 }
 
@@ -133,22 +129,21 @@ export async function writeReferences(
     const value = set[column.id];
     return Array.isArray(value) ? value : [];
   };
+  const changedCells = and(
+    eq(tableRowReferences.organizationId, ctx.scope.organizationId),
+    eq(tableRowReferences.rowEntityId, rowId),
+    inArray(
+      tableRowReferences.columnId,
+      changed.map((column) => column.id),
+    ),
+  );
   const current = await ctx.db
     .select({
       columnId: tableRowReferences.columnId,
       entityId: tableRowReferences.referencedEntityId,
     })
     .from(tableRowReferences)
-    .where(
-      and(
-        eq(tableRowReferences.organizationId, ctx.scope.organizationId),
-        eq(tableRowReferences.rowEntityId, rowId),
-        inArray(
-          tableRowReferences.columnId,
-          changed.map((column) => column.id),
-        ),
-      ),
-    );
+    .where(changedCells);
   const kept = new Set(current.map((item) => `${item.columnId}:${item.entityId}`));
   const added = changed.flatMap((column) =>
     chosen(column)
@@ -171,16 +166,7 @@ export async function writeReferences(
       requireUnarchived(record, "An archived record cannot be added to a cell. Restore it first.");
     }
   }
-  await ctx.db.delete(tableRowReferences).where(
-    and(
-      eq(tableRowReferences.organizationId, ctx.scope.organizationId),
-      eq(tableRowReferences.rowEntityId, rowId),
-      inArray(
-        tableRowReferences.columnId,
-        changed.map((column) => column.id),
-      ),
-    ),
-  );
+  await ctx.db.delete(tableRowReferences).where(changedCells);
   const rows = changed.flatMap((column) =>
     chosen(column).map((referencedEntityId, position) => ({
       organizationId: ctx.scope.organizationId,

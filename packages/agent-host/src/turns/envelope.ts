@@ -197,6 +197,21 @@ export function sortItems<T extends Pick<HostItem, "createdAt" | "id">>(items: T
   );
 }
 
+/** A thread message the session has not seen yet, given to a thread turn as context. */
+export function threadContextItem(message: AgentSourceMessage): EnvelopeItem {
+  return {
+    id: message.id,
+    source: "thread_context",
+    author: message.author.name,
+    authorKind: message.author.kind,
+    conversationId: message.conversationId,
+    threadId: message.threadId,
+    messageId: message.id,
+    body: message.body,
+    attachments: message.attachments,
+  };
+}
+
 /**
  * The envelope item for an inbox item, or null when its source message is not visible to the
  * owner any more. Message bodies come only from device/sources.

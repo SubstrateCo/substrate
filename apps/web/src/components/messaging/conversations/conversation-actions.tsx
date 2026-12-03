@@ -1,3 +1,4 @@
+import { humanMembers } from "@substrate/contracts/messaging/conversations";
 import { canLeave, isOwner, ownerCandidates } from "@substrate/contracts/messaging/permissions";
 import { conversationLevel } from "@substrate/contracts/notifications/alerts";
 import { defaultWorkspaceNotificationPreferences } from "@substrate/contracts/notifications/preferences";
@@ -17,11 +18,7 @@ import { focusConversationSidebar } from "./conversation-sidebar-focus";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  conversationTextLabel,
-  humanMembers,
-  type Conversation,
-} from "@/lib/messaging/conversations";
+import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { muteState, muteUntil } from "@/lib/notifications/mute";
 import { useConversationManagement } from "@/queries/messaging/management";
 import { deleteImpactQueryOptions } from "@/queries/messaging/options";

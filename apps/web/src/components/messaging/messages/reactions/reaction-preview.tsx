@@ -23,7 +23,7 @@ export function ReactionPreview({
 }) {
   const { organizationId } = useWorkspaceScope();
   const people = useInfiniteQuery(
-    messageReactionsOptions(organizationId, message.conversationId, message.id, emoji),
+    messageReactionsOptions(organizationId, message.conversationId, message.id, emoji, "preview"),
   );
   const items = people.data?.pages.flatMap((page) => page.items).slice(0, 3);
   return (

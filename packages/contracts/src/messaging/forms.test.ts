@@ -1,14 +1,13 @@
-import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
-import type { PickedRecipient } from "@substrate/contracts/people/picker";
-
-import { createConversationDraftSchema } from "./create-conversation-validation";
+import type { PickedRecipient } from "../people/picker";
+import { createConversationFormSchema, sharingInvitationFormSchema } from "./forms";
+import type { StartableConversationKind } from "./input";
 import { expect, test } from "bun:test";
 
 const person = (email: string) => ({ email });
 type Draft = { name?: string; recipients?: PickedRecipient[] };
 const messages = (kind: StartableConversationKind, draft: Draft) =>
-  createConversationDraftSchema(kind)
-    .safeParse({ name: "", recipients: [], isPrivate: false, ...draft })
+  createConversationFormSchema(kind)
+    .safeParse({ name: "", recipients: [], isPrivate: false, shareHistory: false, ...draft })
     .error?.issues.map((issue) => issue.message) ?? [];
 
 test("each kind explains in plain words what is missing", () => {
@@ -40,4 +39,23 @@ test("an agent DM requires one agent and no people", () => {
   expect(messages("agent_dm", { recipients: [agent] })).toEqual([]);
   for (const recipients of [[], [person("a@x.test")], [agent, person("a@x.test")], [agent, agent]])
     expect(messages("agent_dm", { recipients })).toEqual(["Choose one of your agents."]);
+});
+
+test("sharing requires an explicit history-access acknowledgement", () => {
+  expect(
+    sharingInvitationFormSchema.safeParse({ email: "person@partner.com", confirmed: false })
+      .success,
+  ).toBe(false);
+  expect(sharingInvitationFormSchema.safeParse({ email: "person@partner.com" }).success).toBe(
+    false,
+  );
+  expect(
+    sharingInvitationFormSchema.safeParse({ email: "person@partner.com", confirmed: true }).success,
+  ).toBe(true);
+});
+
+test("sharing normalizes the invitation address before submission", () => {
+  expect(
+    sharingInvitationFormSchema.parse({ email: " person@partner.com ", confirmed: true }),
+  ).toEqual({ email: "person@partner.com", confirmed: true });
 });

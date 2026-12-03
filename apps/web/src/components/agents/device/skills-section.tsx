@@ -2,11 +2,10 @@ import { type HarnessSkill } from "@substrate/contracts/harness-runtime";
 
 import { useState, type ReactNode } from "react";
 
-import { CatalogRow } from "../catalog/catalog-row";
+import { CatalogRow, CatalogRowStatic } from "../catalog/catalog-row";
 import { openingName } from "../editors/skill-name";
 import { BuiltInGroup, ConfigurationList, ConfigurationSearch } from "./configuration-page";
 import { matchesSearch } from "./configuration-section-copy";
-import { StartupSkills } from "./startup-configuration";
 import { GroupTitle } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -152,7 +151,16 @@ export function SkillsSection({
               noun="skill"
             >
               <div className="grid gap-4">
-                <StartupSkills skills={managedSkills} />
+                <ConfigurationList label="Substrate skills">
+                  {managedSkills.map((skill) => (
+                    <CatalogRowStatic
+                      key={skill.id}
+                      name={skill.name}
+                      detail={skill.description}
+                      mono
+                    />
+                  ))}
+                </ConfigurationList>
                 <div className="flex justify-end">
                   <Button
                     type="button"

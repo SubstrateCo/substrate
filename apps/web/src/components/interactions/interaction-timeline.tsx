@@ -5,8 +5,6 @@ import type {
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
-
 import {
   loggedByField,
   originField,
@@ -28,6 +26,7 @@ import {
 } from "./interaction-filters";
 import { InteractionList } from "./interaction-list";
 import { OwnInteractionsNotice } from "./own-interactions-notice";
+import { useInteractionSearch } from "./use-interaction-search";
 import { useSourceCalendarField } from "./use-source-calendar-field";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -65,9 +64,9 @@ export function InteractionTimeline({
 }) {
   const apps = useOrganizationApps();
   const calendarFields = useSourceCalendarField();
-  const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<InteractionKind>();
-  const [origin, setOrigin] = useState<InteractionOrigin>();
+  const [params, setParams] = useInteractionSearch();
+  const search = params.search ?? "";
+  const { kind, origin } = params;
   const debounced = useSearchDebounce(search, `${kind}:${origin}`);
   const filters: InteractionFilters = {
     days,
@@ -87,7 +86,7 @@ export function InteractionTimeline({
           className="w-72 max-w-full"
           value={search}
           maxLength={200}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => setParams({ search: e.target.value || undefined })}
         />
         <FilterBar
           aria-label="Interaction filters"
@@ -102,8 +101,7 @@ export function InteractionTimeline({
           value={interactionFilterValue(filters)}
           onValueChange={(value) => {
             const next = interactionFiltersFrom(value, filters);
-            setKind(next.kind);
-            setOrigin(next.origin);
+            setParams({ kind: next.kind, origin: next.origin });
             if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, period))
               onSourceCalendarChange?.(next.sourceCalendars);
             if (next.days !== days) onDaysChange(next.days);

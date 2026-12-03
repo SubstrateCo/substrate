@@ -15,8 +15,7 @@ import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
 import { headerAlias, headerOn } from "../../core/entities/header";
-import { changePermission } from "../../core/permissions/repository";
-import { entityGrants } from "../../core/permissions/schema";
+import { changePermission, containerGrants } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -69,15 +68,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
         ),
       );
     if (!row) throw new AccessDeniedError();
-    const members = await db
-      .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
-      .from(entityGrants)
-      .where(
-        and(
-          eq(entityGrants.organizationId, scope.organizationId),
-          eq(entityGrants.entityId, interfaceId),
-        ),
-      );
+    const members = await containerGrants(db, scope.organizationId, interfaceId);
     return { ...row, name: access.entity.title, level: access.level, members };
   }
 

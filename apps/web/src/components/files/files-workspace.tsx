@@ -1,7 +1,7 @@
 import { atLeast } from "@substrate/contracts/access/levels";
 import { listLibrary } from "@substrate/contracts/files/library";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
@@ -39,15 +39,27 @@ import { Files, Info, Plus, Upload, Users, UserRound } from "lucide-react";
 export function FilesWorkspace({
   folderId,
   view,
+  query,
+  kind,
 }: {
   folderId?: string;
   view: "all" | "mine" | "shared";
+  query: string;
+  kind?: "file" | "folder";
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<"file" | "folder" | undefined>();
   const pages = useCursorPages<string>();
+  const navigateFiles = useNavigate({ from: "/files/" });
+  const filter = (next: { search?: string; fileKind?: "file" | "folder" }) => {
+    pages.reset();
+    void navigateFiles({
+      to: "/files",
+      search: (previous) => ({ ...previous, ...next }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
   const input = listLibrary.parse({
     parentFolderId: query ? undefined : (folderId ?? null),
     view,
@@ -58,16 +70,11 @@ export function FilesWorkspace({
   const list = useQuery(fileLibraryOptions(organizationId, input));
   const folder = useQuery(fileRecordOptions(organizationId, folderId));
   const [creating, setCreating] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<Error | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
   const canEdit = !folderId || atLeast(folder.data?.level, "edit");
-  async function upload(files: File[]) {
-    if (!canEdit || uploading) return;
-    setUploading(true);
-    setUploadError(null);
-    try {
+  const uploads = useMutation({
+    mutationFn: async (files: File[]) => {
       for (const file of files) {
         const fileId = await uploadAttachment(file, new AbortController().signal, () => {});
         await mutations.save.mutateAsync({
@@ -76,12 +83,12 @@ export function FilesWorkspace({
           parentFolderId: folderId ?? null,
         });
       }
-    } catch (error) {
-      setUploadError(error instanceof Error ? error : new Error("Upload failed. Try again."));
-    } finally {
-      setUploading(false);
-    }
-  }
+    },
+  });
+  const uploading = uploads.isPending;
+  const upload = (files: File[]) => {
+    if (canEdit && !uploading) uploads.mutate(files);
+  };
   const items = [...(list.data?.items ?? [])].sort(
     (a, b) =>
       Number(b.entityType === "file_folder") - Number(a.entityType === "file_folder") ||
@@ -188,16 +195,12 @@ export function FilesWorkspace({
           className="hidden"
           aria-label="Choose files to upload"
           onChange={(event) => {
-            void upload(Array.from(event.target.files ?? []));
+            upload(Array.from(event.target.files ?? []));
             event.target.value = "";
           }}
         />
-        <FormMessage error={uploadError} />
-        <FileDropZone
-          label="Files"
-          disabled={!canEdit || uploading}
-          onFiles={(files) => void upload(files)}
-        >
+        <FormMessage error={uploads.error} />
+        <FileDropZone label="Files" disabled={!canEdit || uploading} onFiles={upload}>
           <PageSection>
             <PageToolbar>
               <Input
@@ -206,18 +209,14 @@ export function FilesWorkspace({
                 placeholder="Search files and folders"
                 className="w-80 max-w-full"
                 value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  pages.reset();
-                }}
+                onChange={(event) => filter({ search: event.target.value || undefined })}
               />
               <NativeSelect
                 aria-label="File type"
                 value={kind ?? "all"}
                 onChange={(event) => {
                   const value = event.target.value;
-                  setKind(value === "file" || value === "folder" ? value : undefined);
-                  pages.reset();
+                  filter({ fileKind: value === "file" || value === "folder" ? value : undefined });
                 }}
               >
                 <NativeSelectOption value="all">All types</NativeSelectOption>

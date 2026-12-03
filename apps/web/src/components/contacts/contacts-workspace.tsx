@@ -1,15 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState } from "react";
-
 import { CompanyDetail } from "./company-detail";
 import { ContactDetail } from "./contact-detail";
 import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/page-sheet";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { RecordCollection } from "@/components/records/record-collection";
+import type { RecordCollectionFilters } from "@/components/records/record-collection-search";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { preferences } from "@/lib/device-preferences";
 import { Building2, Users } from "lucide-react";
 
 type ContactsSection = "people" | "companies";
@@ -20,27 +18,17 @@ const sections = [
 ] as const;
 
 export function ContactsWorkspace({
-  section: requestedSection,
+  section = "people",
   recordId,
+  filters,
 }: {
   section?: ContactsSection;
   recordId?: string;
+  filters: RecordCollectionFilters;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const [lastSection] = useState(preferences.contactsSection.read);
-  const section = requestedSection ?? lastSection;
   const navigate = useNavigate({ from: "/contacts/" });
   const dismiss = usePanelReturn();
-  useEffect(() => {
-    if (!requestedSection)
-      void navigate({
-        to: "/contacts",
-        search: (previous) => ({ ...previous, section }),
-        replace: true,
-        resetScroll: false,
-      });
-    else preferences.contactsSection.write(requestedSection);
-  }, [navigate, requestedSection, section]);
   const link = (value: ContactsSection) => ({
     to: "/contacts" as const,
     search: { workspaceId: organizationId, section: value },
@@ -59,7 +47,18 @@ export function ContactsWorkspace({
         }))}
       />
       <PageContent className="@container">
-        <RecordCollection key={section} kind={companies ? "companies" : "contacts"} />
+        <RecordCollection
+          key={section}
+          kind={companies ? "companies" : "contacts"}
+          filters={filters}
+          onFiltersChange={(next) =>
+            void navigate({
+              search: (previous) => ({ ...previous, ...next }),
+              replace: true,
+              resetScroll: false,
+            })
+          }
+        />
       </PageContent>
       <PageSheet
         open={!!recordId}

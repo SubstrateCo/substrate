@@ -30,8 +30,10 @@ export function MeetingParticipants({
   onRemove: (id: string) => void;
   onEnd: () => void;
 }) {
-  const [removing, setRemoving] = useState<MeetingParticipantView | null>(null);
-  const [ending, setEnding] = useState(false);
+  const [confirming, setConfirming] = useState<
+    { action: "remove"; participant: MeetingParticipantView } | { action: "end" } | null
+  >(null);
+  const removing = confirming?.action === "remove" ? confirming.participant : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ul aria-label="Participants" className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -64,7 +66,7 @@ export function MeetingParticipants({
                     label={`Remove ${participant.name}`}
                     variant="destructive-ghost"
                     disabled={pending}
-                    onClick={() => setRemoving(participant)}
+                    onClick={() => setConfirming({ action: "remove", participant })}
                   >
                     <UserMinus />
                   </IconAction>
@@ -76,7 +78,11 @@ export function MeetingParticipants({
       </ul>
       {canModerate && (
         <div className="shrink-0 border-t p-3">
-          <Button variant="destructive-ghost" disabled={pending} onClick={() => setEnding(true)}>
+          <Button
+            variant="destructive-ghost"
+            disabled={pending}
+            onClick={() => setConfirming({ action: "end" })}
+          >
             End meeting for everyone
           </Button>
         </div>
@@ -90,10 +96,10 @@ export function MeetingParticipants({
           pending={pending}
           error={error}
           onConfirm={() => onRemove(removing.id)}
-          onClose={() => setRemoving(null)}
+          onClose={() => setConfirming(null)}
         />
       )}
-      {ending && (
+      {confirming?.action === "end" && (
         <ConfirmDialog
           destructive
           title="End meeting for everyone?"
@@ -102,7 +108,7 @@ export function MeetingParticipants({
           pending={pending}
           error={error}
           onConfirm={onEnd}
-          onClose={() => setEnding(false)}
+          onClose={() => setConfirming(null)}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
 import { liveTurnStatuses, type AgentStatusView } from "@substrate/contracts/agent-work";
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
@@ -18,7 +19,6 @@ import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { isOpenRequest } from "@/lib/agent-work/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
 import { queueEntry, queueReasons, turnEntry } from "@/lib/agent-work/work-console";
-import { conversationName } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
 import { agentActivityOptions, needsYouOptions, turnOptions } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";

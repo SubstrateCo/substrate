@@ -60,6 +60,13 @@ export function ProjectSidebar({
   const selected = [...projects, ...archivedProjects].find(
     (project) => project.entityId === selectedId,
   );
+  const navItem = (project: Project, label: string) => ({
+    key: project.entityId,
+    label,
+    icon: <ProjectIcon image={project.image} />,
+    current: selectedId === project.entityId,
+    link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
+  });
   return (
     <PageSidebar
       aria-label="Projects"
@@ -70,20 +77,8 @@ export function ProjectSidebar({
           current={selected?.name ?? "Projects"}
           icon={selected && <ProjectIcon image={selected.image} />}
           items={[
-            ...projects.map((project) => ({
-              key: project.entityId,
-              label: project.name,
-              icon: <ProjectIcon image={project.image} />,
-              current: selectedId === project.entityId,
-              link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
-            })),
-            ...archivedProjects.map((project) => ({
-              key: project.entityId,
-              label: `${project.name} (Archived)`,
-              icon: <ProjectIcon image={project.image} />,
-              current: selectedId === project.entityId,
-              link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
-            })),
+            ...projects.map((project) => navItem(project, project.name)),
+            ...archivedProjects.map((project) => navItem(project, `${project.name} (Archived)`)),
           ]}
           menuFooter={
             <DropdownMenuItem onSelect={onCreate}>

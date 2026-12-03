@@ -1,3 +1,4 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { View } from "react-native";
@@ -8,10 +9,7 @@ import { PersonAvatar } from "../shared/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import {
-  conversationName,
-  directPartner,
-} from "@/features/messaging/conversations/conversation-rules";
+import { directPartner } from "@/features/messaging/conversations/conversation-rules";
 import { countLabel } from "@/features/messaging/format";
 import type { Conversation } from "@/features/messaging/types";
 import { Info } from "lucide-react-native";

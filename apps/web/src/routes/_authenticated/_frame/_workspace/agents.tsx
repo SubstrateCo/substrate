@@ -20,6 +20,10 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
     section: z.enum(["routines", "needs-you"]).optional(),
+    agentFilter: z.uuid().optional(),
+    query: z.string().optional(),
+    dateRange: z.enum(["today", "7d", "30d"]).optional(),
+    page: z.number().int().positive().optional(),
   }),
 });
 

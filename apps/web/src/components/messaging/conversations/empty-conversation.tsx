@@ -1,11 +1,8 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
-import {
-  conversationLabel,
-  conversationName,
-  type Conversation,
-} from "@/lib/messaging/conversations";
+import { conversationLabel, type Conversation } from "@/lib/messaging/conversations";
 
 export function EmptyConversation({ conversation }: { conversation: Conversation }) {
   const title = conversationName(conversation);

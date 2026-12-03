@@ -11,18 +11,7 @@ import { ActorPicker } from "@/components/records/actor-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { actorIdentity } from "@/lib/actors/identity";
-
-function change<T>(
-  field: {
-    handleChange: (value: T) => void;
-    state: { meta: { isValid: boolean } };
-    validate: (cause: "blur") => void;
-  },
-  value: T,
-) {
-  field.handleChange(value);
-  if (!field.state.meta.isValid) field.validate("blur");
-}
+import { changeField } from "@/lib/forms/change-field";
 
 export function TaskScheduleFields({
   form,
@@ -41,7 +30,7 @@ export function TaskScheduleFields({
           <SelectField
             label="Status"
             value={field.state.value}
-            onChange={(value) => change(field, value)}
+            onChange={(value) => changeField(field, value)}
             onBlur={field.handleBlur}
             errors={field.state.meta.errors}
             options={taskStatusOptions}
@@ -53,7 +42,7 @@ export function TaskScheduleFields({
           <SelectField
             label="Priority"
             value={field.state.value}
-            onChange={(value) => change(field, value)}
+            onChange={(value) => changeField(field, value)}
             onBlur={field.handleBlur}
             errors={field.state.meta.errors}
             options={taskPriorityOptions}

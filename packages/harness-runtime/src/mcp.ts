@@ -8,15 +8,13 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { readSessionFile, saveDownload, type SavedDownload } from "./files.ts";
+import { closeServer, listenOnLoopback } from "./loopback.ts";
 import { offloadOutput } from "./offload.ts";
 import { discoverTools, selectedOperation, toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { z } from "zod";
-
-const tcpAddress = z.object({ port: z.number() });
 
 export interface McpLeaseOptions {
   organizationId: string;
@@ -299,17 +297,8 @@ export async function createStartupMcp<Binding>(
   });
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  // A TCP listener reports an AddressInfo; a pipe path or a closed server does not.
-  const address = tcpAddress.safeParse(server.address());
-  if (!address.success) throw new Error("MCP loopback listener failed");
-  authority = `127.0.0.1:${address.data.port}`;
+  const port = await listenOnLoopback(server, 0, "MCP loopback listener failed");
+  authority = `127.0.0.1:${port}`;
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
       const token = randomBytes(32).toString("hex");
@@ -385,10 +374,7 @@ export async function createStartupMcp<Binding>(
     async close(): Promise<void> {
       leases.clear();
       await Promise.all([...active].map((entry) => entry.close()));
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
+      await closeServer(server);
     },
   };
 }

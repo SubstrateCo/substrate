@@ -7,7 +7,11 @@ import {
 } from "@substrate/contracts/calendar";
 
 import type { DatabaseExecutor } from "../core/executor";
-import { commitCalendarSync, type CalendarSyncClaim } from "../features/calendar/sync";
+import {
+  calendarSyncClaim,
+  commitCalendarSync,
+  type CalendarSyncClaim,
+} from "../features/calendar/sync";
 import { createRepositories } from "../repositories";
 import { account, calendars, organizationApps, user } from "../schema";
 import { eq } from "drizzle-orm";
@@ -123,19 +127,9 @@ export async function leaseCalendar(
     .set({ syncLeaseToken: leaseToken, syncLeaseExpiresAt: new Date(Date.now() + leaseMs) })
     .where(eq(calendars.entityId, calendarEntityId))
     .returning();
-  if (!row?.credentialAccountId) throw new Error("The calendar has no credential.");
-  return {
-    organizationId: row.organizationId,
-    calendarEntityId: row.entityId,
-    ownerUserId: row.ownerUserId,
-    ownerActorEntityId: row.ownerActorEntityId,
-    credentialAccountId: row.credentialAccountId,
-    provider: row.provider,
-    providerCalendarId: row.providerCalendarId,
-    syncCursor: row.syncCursor,
-    syncWindowStart: row.syncWindowStart,
-    leaseToken,
-  };
+  const claim = row && calendarSyncClaim(row, leaseToken);
+  if (!claim) throw new Error("The calendar has no credential.");
+  return claim;
 }
 
 export async function syncCalendarEvents(

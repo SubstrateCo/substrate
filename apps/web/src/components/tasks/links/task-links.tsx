@@ -1,8 +1,11 @@
+import { taskLinkFormSchema } from "@substrate/contracts/tasks/forms";
 import {
   taskLinkRelations,
   taskLinkRelationLabels,
   type TaskLinkRelation,
 } from "@substrate/contracts/tasks/links";
+
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { useState } from "react";
 
@@ -20,21 +23,39 @@ import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+const initialRelation: TaskLinkRelation = "blocked_by";
+
 export function TaskLinks({ task }: { task: Task }) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, task.projectEntityId);
   const { canEdit } = capabilities;
   const write = useTasksMutation(organizationId);
   const [open, setOpen] = useState(false);
-  const [relation, setRelation] = useState<TaskLinkRelation>("blocked_by");
-  const [otherTaskEntityId, setOtherTaskEntityId] = useState("");
   const detail = resource.data;
-  if (!detail) return null;
-  const target = {
+  const target = detail && {
     organizationId,
     projectEntityId: detail.project.entityId,
     taskEntityId: task.entityId,
   };
+  const form = useForm({
+    defaultValues: {
+      relation: initialRelation,
+      otherTaskEntityId: "",
+    },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: taskLinkFormSchema },
+    onSubmit: ({ value }) => {
+      if (!target) return;
+      write.mutate(
+        { ...target, action: "addTaskLink", ...value },
+        {
+          onSuccess: () => setOpen(false),
+        },
+      );
+    },
+  });
+  const otherTaskEntityId = useSelector(form.store, (state) => state.values.otherTaskEntityId);
+  if (!detail || !target) return null;
   const linkFailed = (error: Error) =>
     toast.error(actionErrorMessage(error, "Couldn’t change the links. Try again."));
   return (
@@ -55,7 +76,7 @@ export function TaskLinks({ task }: { task: Task }) {
               label="Link a task"
               onClick={() => {
                 write.reset();
-                setOtherTaskEntityId("");
+                form.setFieldValue("otherTaskEntityId", "");
                 setOpen(true);
               }}
             >
@@ -70,35 +91,38 @@ export function TaskLinks({ task }: { task: Task }) {
                 disabled={!otherTaskEntityId}
                 error={write.error}
                 onClose={() => setOpen(false)}
-                onSubmit={() =>
-                  write.mutate(
-                    { ...target, action: "addTaskLink", relation, otherTaskEntityId },
-                    {
-                      onSuccess: () => setOpen(false),
-                    },
-                  )
-                }
+                onSubmit={() => form.handleSubmit()}
               >
-                <SelectField
-                  label="How this task relates"
-                  disabled={write.isPending}
-                  value={relation}
-                  onChange={setRelation}
-                  options={taskLinkRelations
-                    .filter((value) => value !== "related_to")
-                    .map((value) => ({
-                      value,
-                      label: taskLinkRelationLabels[value],
-                    }))}
-                />
-                <RecordPicker
-                  label="Task"
-                  kinds={["task"]}
-                  value={otherTaskEntityId}
-                  excludeIds={[task.entityId]}
-                  disabled={write.isPending}
-                  onChange={setOtherTaskEntityId}
-                />
+                <form.Field name="relation">
+                  {(field) => (
+                    <SelectField
+                      label="How this task relates"
+                      disabled={write.isPending}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                      errors={field.state.meta.errors}
+                      options={taskLinkRelations
+                        .filter((value) => value !== "related_to")
+                        .map((value) => ({
+                          value,
+                          label: taskLinkRelationLabels[value],
+                        }))}
+                    />
+                  )}
+                </form.Field>
+                <form.Field name="otherTaskEntityId">
+                  {(field) => (
+                    <RecordPicker
+                      label="Task"
+                      kinds={["task"]}
+                      value={field.state.value}
+                      excludeIds={[task.entityId]}
+                      disabled={write.isPending}
+                      onChange={(id) => field.handleChange(id)}
+                    />
+                  )}
+                </form.Field>
               </FormDialog>
             )}
           </>

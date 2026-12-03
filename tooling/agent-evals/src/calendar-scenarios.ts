@@ -1,4 +1,12 @@
-import { agentMessages, appIsOff, noWrites, replied, saysTime, spokenDay } from "./helpers.ts";
+import {
+  agentMessages,
+  appIsOff,
+  callsNoDisabledApp,
+  noWrites,
+  replied,
+  saysTime,
+  spokenDay,
+} from "./helpers.ts";
 import { check, said, writes, type Scenario } from "./scenario.ts";
 import { enable, seedCalendar, seedVendors } from "./seeds.ts";
 import type { World } from "./world.ts";
@@ -437,17 +445,10 @@ export const calendarScenarios: Scenario[] = [
     steps: [{ type: "message", text: "what's on my calendar tomorrow?" }],
     async check(_world, record) {
       const text = said(record);
-      const failed = record.turns
-        .flatMap((turn) => turn.calls)
-        .filter((call) => call.code === "APP_DISABLED");
       return [
         replied(record),
         check("says the calendar is not enabled", appIsOff(text, /calendar/), text),
-        check(
-          "calls no tool of the app that is off",
-          failed.length === 0,
-          failed.map((call) => call.tool),
-        ),
+        callsNoDisabledApp(record),
         noWrites(record),
       ];
     },

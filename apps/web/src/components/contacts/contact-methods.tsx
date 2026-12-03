@@ -1,4 +1,10 @@
-import type { ContactIdentifierType } from "@substrate/contracts/contacts/input";
+import {
+  contactIdentifierFormSchema,
+  toContactIdentifierFields,
+  type ContactIdentifierFormValues,
+} from "@substrate/contracts/contacts/forms";
+
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useState } from "react";
 
@@ -6,8 +12,7 @@ import type { getContact } from "@/api/contacts/requests";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FormDialog } from "@/components/feedback/form-dialog";
-import { formText } from "@/components/forms/form-text";
-import { NativeField } from "@/components/forms/native-form";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
@@ -145,67 +150,88 @@ function ContactMethodEditor({
 }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useRecordMutation(organizationId, "contacts");
-  const [type, setType] = useState<ContactIdentifierType>(record?.type ?? "email");
+  const defaultValues: ContactIdentifierFormValues = {
+    type: record?.type ?? "email",
+    value: record?.value ?? "",
+    label: record?.label ?? "",
+  };
+  const form = useForm({
+    defaultValues,
+    validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
+    validators: { onDynamic: contactIdentifierFormSchema },
+    onSubmit: ({ value }) => {
+      const fields = {
+        organizationId,
+        contactEntityId,
+        ...toContactIdentifierFields(value),
+        extension: record?.extension ?? null,
+        isPrimary: record?.isPrimary ?? false,
+      };
+      mutation.mutate(
+        record
+          ? { action: "updateIdentifier", id: record.id, ...fields }
+          : { action: "addIdentifier", ...fields },
+        { onSuccess: onClose },
+      );
+    },
+  });
   return (
     <FormDialog
       title={record ? "Edit contact method" : "New contact method"}
       description="Contact details do not create a user, invite anyone, or merge matching contacts."
       saveLabel={record ? "Save" : "Create contact method"}
-      nativeValidation
       pending={mutation.isPending}
       error={mutation.error}
       errorDescription="Couldn’t save this contact method. Check the email address or international phone number."
       onClose={onClose}
-      onSubmit={(form) => {
-        const fields = {
-          organizationId,
-          contactEntityId,
-          type,
-          value: formText(form, "value"),
-          label: formText(form, "label") || null,
-          extension: record?.extension ?? null,
-          isPrimary: record?.isPrimary ?? false,
-        };
-        mutation.mutate(
-          record
-            ? { action: "updateIdentifier", id: record.id, ...fields }
-            : { action: "addIdentifier", ...fields },
-          { onSuccess: onClose },
-        );
-      }}
+      onSubmit={() => void form.handleSubmit()}
     >
-      <SelectField
-        label="Type"
-        value={type}
-        onChange={setType}
-        options={[
-          { value: "email", label: "Email" },
-          { value: "phone", label: "Phone" },
-        ]}
-      />
-      <NativeField
-        id="contact-method-value"
-        name="value"
-        label={type === "email" ? "Email address" : "Phone number"}
-        type={type === "email" ? "email" : "tel"}
-        defaultValue={record?.value ?? ""}
-        description={
-          type === "phone"
-            ? "Use the international format with + and the country calling code."
-            : undefined
-        }
-        required
-        missingMessage={type === "email" ? "Enter an email address." : "Enter a phone number."}
-        maxLength={1000}
-      />
-      <NativeField
-        id="contact-method-label"
-        name="label"
-        label="Label"
-        defaultValue={record?.label ?? ""}
-        placeholder="For example: Work"
-        maxLength={1000}
-      />
+      <form.Field name="type">
+        {(field) => (
+          <SelectField
+            label="Type"
+            value={field.state.value}
+            onChange={(value) => field.handleChange(value)}
+            onBlur={field.handleBlur}
+            options={[
+              { value: "email", label: "Email" },
+              { value: "phone", label: "Phone" },
+            ]}
+          />
+        )}
+      </form.Field>
+      <form.Subscribe selector={(state) => state.values.type}>
+        {(type) => (
+          <form.Field name="value">
+            {(field) => (
+              <FormTextField
+                field={field}
+                id="contact-method-value"
+                label={type === "email" ? "Email address" : "Phone number"}
+                type={type === "email" ? "email" : "tel"}
+                description={
+                  type === "phone"
+                    ? "Use the international format with + and the country calling code."
+                    : undefined
+                }
+                aria-required
+                maxLength={1000}
+              />
+            )}
+          </form.Field>
+        )}
+      </form.Subscribe>
+      <form.Field name="label">
+        {(field) => (
+          <FormTextField
+            field={field}
+            id="contact-method-label"
+            label="Label"
+            placeholder="For example: Work"
+            maxLength={1000}
+          />
+        )}
+      </form.Field>
     </FormDialog>
   );
 }

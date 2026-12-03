@@ -1,17 +1,14 @@
-import type { TaskStatus } from "@substrate/contracts/tasks";
-
 import { TaskAssigneeAvatar } from "../assignee/task-assignee-avatar";
-import { TaskBlockedCue } from "../list/task-list-item";
+import { useTaskDraggable } from "../drag/use-task-draggable";
+import { TaskBlockedCue, type TaskItemProps } from "../list/task-list-item";
 import { TaskStatusMenu } from "../list/task-status-menu";
 import { taskPriorityLabels } from "../task-cues/task-labels";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
-import type { ProjectDetail, Task } from "../types";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { BoardCard } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
-import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { CornerDownRight } from "lucide-react";
 
@@ -23,20 +20,12 @@ export function TaskBoardCard({
   selected,
   onSelect,
   onStatusChange,
-  statusPending,
-}: {
-  task: Task;
-  assignee?: ProjectDetail["actors"][number];
-  parentTitle?: string;
-  blocked?: boolean;
-  selected: boolean;
-  onSelect: () => void;
-  onStatusChange?: (status: TaskStatus) => void;
-  statusPending: boolean;
-}) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({
-    id: task.entityId,
-    disabled: !onStatusChange || statusPending,
+  statusPending = false,
+}: TaskItemProps) {
+  const { setNodeRef, listeners, isDragging } = useTaskDraggable({
+    task,
+    onStatusChange,
+    statusPending,
   });
   return (
     <BoardCard

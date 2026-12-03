@@ -1,3 +1,4 @@
+import { humanMembers } from "@substrate/contracts/messaging/conversations";
 import {
   canLeave,
   canManageOwnAgents,
@@ -21,7 +22,6 @@ import {
 } from "@/features/messaging/conversations/conversation-access";
 import {
   conversationLabel,
-  humanMembers,
   leaveConsequence,
 } from "@/features/messaging/conversations/conversation-rules";
 import { recipientEmails } from "@/features/messaging/conversations/recipients";

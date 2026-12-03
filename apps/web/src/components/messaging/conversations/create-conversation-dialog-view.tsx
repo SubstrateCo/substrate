@@ -1,4 +1,5 @@
 import type { ConversationDraft } from "@substrate/contracts/messaging/drafts";
+import { createConversationFormSchema } from "@substrate/contracts/messaging/forms";
 import {
   isDirectConversation,
   type StartableConversationKind,
@@ -11,9 +12,6 @@ import type {
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
-import { useState } from "react";
-
-import { createConversationDraftSchema } from "./create-conversation-validation";
 import { ShareHistoryField } from "./share-history-field";
 import { useUnfinishedRecipient } from "./use-unfinished-recipient";
 import { FormDialog } from "@/components/feedback/form-dialog";
@@ -88,22 +86,21 @@ export function CreateConversationDialog({
   pending?: boolean;
   error?: Error | null;
 }) {
-  const [shareHistory, setShareHistory] = useState(false);
   const limit = isDirectConversation(kind)
     ? "Choose one person or agent for a direct message."
     : undefined;
   const unfinishedRecipient = useUnfinishedRecipient("conversation-recipients", limit);
   const recipients: PickedRecipient[] = [];
   const form = useForm({
-    defaultValues: { name: "", recipients, isPrivate: false },
+    defaultValues: { name: "", recipients, isPrivate: false, shareHistory: false },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: createConversationDraftSchema(kind) },
+    validators: { onDynamic: createConversationFormSchema(kind) },
     onSubmit: ({ value }) => {
       if (pending) return;
       const invited = invitedRecipients(value.recipients).length > 0;
       const draft: ConversationDraft = {
         ...value,
-        shareHistory: invited && shareHistory,
+        shareHistory: invited && value.shareHistory,
       };
       onSubmit(draft);
     },
@@ -185,14 +182,18 @@ export function CreateConversationDialog({
                 )}
               </Field>
               {invited > 0 && (
-                <ShareHistoryField
-                  id="create-sharing-history"
-                  invited={invited}
-                  channel={kind === "channel"}
-                  checked={shareHistory}
-                  onCheckedChange={setShareHistory}
-                  disabled={pending}
-                />
+                <form.Field name="shareHistory">
+                  {(shareHistory) => (
+                    <ShareHistoryField
+                      id="create-sharing-history"
+                      invited={invited}
+                      channel={kind === "channel"}
+                      checked={shareHistory.state.value}
+                      onCheckedChange={shareHistory.handleChange}
+                      disabled={pending}
+                    />
+                  )}
+                </form.Field>
               )}
             </>
           );

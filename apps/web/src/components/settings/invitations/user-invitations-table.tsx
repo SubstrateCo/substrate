@@ -2,13 +2,12 @@ import { Link } from "@tanstack/react-router";
 
 import { createContext, useContext } from "react";
 
-import { DateTimeDisplay } from "../../table/date-time-cell";
-import { AppTable, createAppColumnHelper, dateTimeColumn } from "../../table/index";
+import { AppTable, createAppColumnHelper } from "../../table/index";
 import { InvitationSkeleton } from "@/components/organizations/invitations/invitation-skeleton";
-import { InvitationStatus } from "@/components/organizations/invitations/invitation-status";
+import { invitationDetailColumns } from "@/components/organizations/invitations/invitation-columns";
+import { InvitationDetails } from "@/components/organizations/invitations/invitation-table";
 import { Button } from "@/components/ui/button";
 import { isInvitationExpired } from "@/lib/organizations/invitations";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { Mail } from "lucide-react";
 
 type UserInvitation = {
@@ -86,21 +85,7 @@ const columns = column.columns([
       </span>
     ),
   }),
-  column.accessor((invitation) => roleLabel(invitation.role), {
-    id: "role",
-    header: "Role",
-    meta: { width: "w-28" },
-  }),
-  column.accessor((invitation) => (invitation.expired ? "expired" : "pending"), {
-    id: "status",
-    header: "Status",
-    meta: { width: "w-28" },
-    cell: ({ row }) => <InvitationStatus status="pending" expired={row.original.expired} />,
-  }),
-  dateTimeColumn<InvitationRow>((invitation) => invitation.expiresAt, {
-    id: "expiresAt",
-    header: "Expires",
-  }),
+  ...invitationDetailColumns<InvitationRow>(() => "pending"),
   column.display({
     id: "actions",
     header: () => <span className="sr-only">Actions</span>,
@@ -154,18 +139,7 @@ export function UserInvitationsTable({
             <p className="font-medium wrap-anywhere">
               {invitation.organizationName || "Organization"}
             </p>
-            <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">Role</dt>
-              <dd className="col-span-2">{roleLabel(invitation.role)}</dd>
-              <dt className="text-muted-foreground">Status</dt>
-              <dd className="col-span-2">
-                <InvitationStatus status="pending" expired={invitation.expired} />
-              </dd>
-              <dt className="text-muted-foreground">Expires</dt>
-              <dd className="col-span-2">
-                <DateTimeDisplay value={invitation.expiresAt} />
-              </dd>
-            </dl>
+            <InvitationDetails invitation={invitation} status="pending" />
             {!invitation.expired && (
               <InvitationActions
                 invitation={invitation}

@@ -1,10 +1,7 @@
-import { useState } from "react";
+import { toInteractionInput } from "@substrate/contracts/context/interaction-forms";
 
 import { InteractionEditor } from "@/components/interactions/interaction-editor";
-import {
-  ParticipantsField,
-  type ParticipantChoice,
-} from "@/components/interactions/participants-field";
+import type { ParticipantChoice } from "@/components/interactions/participants-field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useInteractionMutation } from "@/queries/context/interactions";
 
@@ -17,23 +14,16 @@ export function NewInteraction({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const [participants, setParticipants] = useState<ParticipantChoice[]>(contact ? [contact] : []);
   const mutation = useInteractionMutation(organizationId);
   return (
     <InteractionEditor
       pending={mutation.isPending}
       error={mutation.error}
-      canSubmit={participants.length > 0}
-      contactField={<ParticipantsField value={participants} onChange={setParticipants} />}
+      participants={contact ? [contact] : []}
       onClose={onClose}
-      onSubmit={(draft) =>
+      onSubmit={(values) =>
         mutation.mutate(
-          {
-            action: "createInteraction",
-            organizationId,
-            participants: participants.map((participant) => participant.contactEntityId),
-            ...draft,
-          },
+          { action: "createInteraction", organizationId, ...toInteractionInput(values) },
           { onSuccess: onClose },
         )
       }

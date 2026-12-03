@@ -128,3 +128,10 @@ export const interactionDirectory = interactionPeriod
     "Enter a valid interaction count or range.",
   );
 export type InteractionDirectory = z.output<typeof interactionDirectory>;
+export const interactionDirectoryQuery = (data: InteractionDirectory) => ({
+  ...data,
+  offset: data.offset?.toString(),
+  pageSize: data.pageSize?.toString(),
+  count: data.count?.toString(),
+  countUntil: data.countUntil?.toString(),
+});

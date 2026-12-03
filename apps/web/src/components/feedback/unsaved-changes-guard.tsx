@@ -2,7 +2,7 @@ import { useBlocker, type ShouldBlockFn } from "@tanstack/react-router";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { DiscardChangesDialog } from "@/components/feedback/discard-changes-dialog";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { registerUnsavedDraft } from "@/lib/navigation/unsaved-drafts";
 
 // It does not use the unload event: Electron would cancel closing the window without asking.
@@ -71,7 +71,11 @@ export function UnsavedChangesGuard({
   if (!open) return null;
   const several = blocker.status !== "blocked" && asking && asking.length > 1 ? asking : null;
   return (
-    <DiscardChangesDialog
+    <ConfirmDialog
+      title="Discard unsaved changes?"
+      confirmLabel="Discard changes"
+      cancelLabel="Keep editing"
+      destructive
       description={several ? `You have ${several.length} unsaved drafts:` : description}
       onConfirm={() => {
         if (blocker.status === "blocked") blocker.proceed();
@@ -91,6 +95,6 @@ export function UnsavedChangesGuard({
           ))}
         </ul>
       )}
-    </DiscardChangesDialog>
+    </ConfirmDialog>
   );
 }

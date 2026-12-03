@@ -6,6 +6,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ActivityTurnTranscript } from "../transcript/activity-turn-transcript";
+import { AgentActivity } from "./agent-activity";
+import { AgentMessages } from "./agent-messages";
 import { AgentPage } from "./agent-page";
 import { AgentsWorkspaceView } from "./agents-workspace-view";
 import { FirstAgentView } from "./first-agent-view";
@@ -113,6 +115,14 @@ export function AgentsWorkspace({
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const go = ({ agentId: id, ...target }: AgentsSearch) =>
     void navigate(agentLink(organizationId, id, target));
+  // The Needs you agent filter stays while the owner opens and closes items.
+  const goNeedsYou = (target: { attentionId?: string; section?: "needs-you" }) => {
+    const link = agentLink(organizationId, undefined, target);
+    void navigate({
+      ...link,
+      search: (previous) => ({ ...link.search, agentFilter: previous.agentFilter }),
+    });
+  };
   const changeSettings = (page?: AgentSettingsPage) => {
     if (!page) return dismiss({ settings: undefined });
     void navigate({
@@ -121,6 +131,8 @@ export function AgentsWorkspace({
       resetScroll: false,
     });
   };
+  const changeView = (next: AgentView) =>
+    settings && next === view ? changeSettings() : go({ agentId: selected?.id, view: next });
   const onDeleted = () => {
     go({});
     focusAfterRender(() => newAgentButton.current);
@@ -145,10 +157,8 @@ export function AgentsWorkspace({
         <NeedsYou
           agentAvatars={agents}
           selectedId={attentionId}
-          onSelect={(id) => go({ attentionId: id })}
-          onBack={() =>
-            void navigate(agentLink(organizationId, undefined, { section: "needs-you" }))
-          }
+          onSelect={(id) => goNeedsYou({ attentionId: id })}
+          onBack={() => goNeedsYou({ section: "needs-you" })}
         />
       }
       agent={
@@ -158,28 +168,40 @@ export function AgentsWorkspace({
             agentId={selected.id}
             name={selected.name}
             avatar={selected.avatar}
-            enabled={selected.enabled}
             status={status(selected.id)}
             view={view}
             settingsOpen={!!settings}
-            selectedTurnId={turnId}
-            selectedItemId={itemId}
-            messageId={messageId}
-            onMessageNavigate={(target) =>
-              go({ agentId: selected.id, view: "messages", settings, ...target })
+            onViewChange={changeView}
+            onOpenSettings={() => changeSettings("overview")}
+            messages={
+              <AgentMessages
+                agentId={selected.id}
+                name={selected.name}
+                enabled={selected.enabled}
+                messageId={messageId}
+                turnId={turnId}
+                onNavigate={(target) =>
+                  go({ agentId: selected.id, view: "messages", settings, ...target })
+                }
+                onSettings={() => changeSettings("running")}
+              />
             }
-            onViewChange={(next) =>
-              settings && next === view
-                ? changeSettings()
-                : go({ agentId: selected.id, view: next })
+            work={
+              <AgentActivity
+                agentId={selected.id}
+                name={selected.name}
+                status={status(selected.id)}
+                selectedTurnId={turnId}
+                selectedItemId={itemId}
+                onSelectQueue={(id) => go({ agentId: selected.id, view: "work", itemId: id })}
+                onSelectTurn={(id) => go({ agentId: selected.id, view: "work", turnId: id })}
+                onClearSelection={() => {
+                  if (turnId || itemId) go({ agentId: selected.id, view: "work" });
+                }}
+                onTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
+                onMessage={() => changeView("messages")}
+              />
             }
-            onOpenSettings={changeSettings}
-            onTranscript={(id) => go({ agentId: selected.id, view: "work", turnId: id })}
-            onSelectQueue={(id) => go({ agentId: selected.id, view: "work", itemId: id })}
-            onOpenTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
-            onClearWorkSelection={() => {
-              if (turnId || itemId) go({ agentId: selected.id, view: "work" });
-            }}
             settings={
               settings && (
                 <AgentSettings

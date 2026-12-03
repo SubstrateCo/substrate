@@ -157,6 +157,15 @@ export function calendarRepository(context: RepositoryContext) {
     return row;
   }
 
+  /** A calendar the owner has not paused or disconnected, with its effective sync status. */
+  async function requireResumedCalendar(ctx: RepositoryContext, calendarEntityId: string) {
+    const calendar = await requireCalendar(ctx, calendarEntityId);
+    const status = effectiveSyncStatus(calendar);
+    if (status === "paused" || status === "disconnected")
+      throw new ValidationError("Resume the calendar first.");
+    return { calendar, status };
+  }
+
   async function changeCalendar(
     ctx: RepositoryContext,
     calendar: CalendarRow,
@@ -420,10 +429,7 @@ export function calendarRepository(context: RepositoryContext) {
 
     backfill(input: { calendarEntityId: string }) {
       return context.transaction(async (ctx) => {
-        const calendar = await requireCalendar(ctx, input.calendarEntityId);
-        const status = effectiveSyncStatus(calendar);
-        if (status === "paused" || status === "disconnected")
-          throw new ValidationError("Resume the calendar first.");
+        const { calendar } = await requireResumedCalendar(ctx, input.calendarEntityId);
         const now = new Date();
         const floor = new Date(now.getTime() - backfillPastDays * dayMs);
         const earlier = (value: Date) => (value < floor ? value : floor);
@@ -441,10 +447,7 @@ export function calendarRepository(context: RepositoryContext) {
     /** Makes a syncable calendar due now. A sync that is already running is not interrupted. */
     syncNow(input: { calendarEntityId: string }) {
       return context.transaction(async (ctx) => {
-        const calendar = await requireCalendar(ctx, input.calendarEntityId);
-        const status = effectiveSyncStatus(calendar);
-        if (status === "paused" || status === "disconnected")
-          throw new ValidationError("Resume the calendar first.");
+        const { calendar, status } = await requireResumedCalendar(ctx, input.calendarEntityId);
         if (status === "reauth_required")
           throw new ValidationError("Reconnect the calendar first.");
         return changeCalendar(ctx, calendar, { nextSyncAt: new Date() });

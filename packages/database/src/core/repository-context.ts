@@ -8,6 +8,7 @@ import { activeActorCondition, permissionActorEntityId } from "./actors/access";
 import { actors } from "./actors/schema";
 import { requireAppsEnabled } from "./apps/access";
 import { effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
+import { accessContainerOn } from "./entities/header";
 import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
 import type { DatabaseExecutor } from "./executor";
@@ -167,13 +168,7 @@ export class RepositoryContext {
         accessVersion: container.accessVersion,
       })
       .from(entities)
-      .innerJoin(
-        container,
-        and(
-          eq(container.organizationId, entities.organizationId),
-          eq(container.entityId, entities.accessEntityId),
-        ),
-      )
+      .innerJoin(container, accessContainerOn(container))
       .where(
         and(
           eq(entities.organizationId, this.scope.organizationId),

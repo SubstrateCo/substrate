@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/text";
 import { useTasksWrite } from "@/features/records/queries";
 import type { ProjectDetail } from "@/features/records/requests";
 import { Chip, Row, SectionHeader } from "@/features/records/ui/rows";
-import { ActionSheet, ConfirmSheet, PickerSheet } from "@/features/records/ui/sheet";
+import { AccessLevelSheet, ConfirmSheet, PickerSheet } from "@/features/records/ui/sheet";
 import { MutationError } from "@/features/records/ui/states";
 import type { QueryScope } from "@/queries/keys";
 import { Bot, User, UserPlus } from "lucide-react-native";
@@ -95,22 +95,14 @@ export function ProjectMembers({
           })}
         </ScrollView>
         {selected ? (
-          <ActionSheet
+          <AccessLevelSheet
             title={selected.name}
+            level={selected.level}
+            labels={permissionLabels}
+            removeLabel="Remove from project"
+            onChange={(level) => share(selected.actorEntityId, level)}
+            onRemove={() => setRemoving(selected)}
             onClose={() => setSelected(null)}
-            actions={[
-              ...permissionLevels
-                .filter((level) => level !== selected.level)
-                .map((level) => ({
-                  label: `Change to ${permissionLabels[level].toLowerCase()}`,
-                  onPress: () => share(selected.actorEntityId, level),
-                })),
-              {
-                label: "Remove from project",
-                destructive: true,
-                onPress: () => setRemoving(selected),
-              },
-            ]}
           />
         ) : null}
         {adding ? (

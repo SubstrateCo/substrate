@@ -1,14 +1,16 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { AttentionEntryBody } from "../attention-entry-body";
 import { AttentionAgentAvatar } from "./attention-agent-avatar";
 import { NeedsYouDetailView } from "./needs-you-detail-view";
 import { NeedsYouView } from "./needs-you-view";
+import { useAgentsSearch } from "./use-agents-search";
 import type { WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,6 @@ import {
   type AttentionEntry,
 } from "@/lib/agent-work/attention-inbox";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
-import { conversationName } from "@/lib/messaging/conversations";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { needsYouOptions } from "@/queries/agent-work/server";
@@ -45,7 +46,8 @@ export function NeedsYou({
     refetchInterval: 30_000,
   });
   const conversations = useQuery(conversationsQueryOptions(organizationId));
-  const [agentId, setAgentId] = useState("all");
+  const [search, setSearch] = useAgentsSearch();
+  const agentId = search.agentFilter ?? "all";
   const entries = attentionEntries(resourceState(needsYou).data);
   const agents = [
     ...new Map(
@@ -166,10 +168,13 @@ export function NeedsYou({
       count={filtered.length}
       agentId={filter}
       agents={agents}
-      onAgentChange={(id) => {
-        setAgentId(id);
-        onBack();
-      }}
+      onAgentChange={(id) =>
+        setSearch({
+          agentFilter: id === "all" ? undefined : id,
+          attentionId: undefined,
+          section: "needs-you",
+        })
+      }
       loading={needsYou.isPending}
       error={needsYou.error}
       onRetry={() => void needsYou.refetch()}

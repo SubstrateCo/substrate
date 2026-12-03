@@ -1,9 +1,9 @@
-import { actors } from "../core/actors/schema";
 import type { DatabaseExecutor } from "../core/executor";
 import type { SessionIdentity } from "../core/session/identity";
 import { messagingConversations, messagingParticipants } from "../features/messaging/schema";
 import { createMessagingService } from "../features/messaging/service";
 import { messagingInvitations } from "../features/messaging/sharing.schema";
+import { participantEmails } from "../features/messaging/sharing/invitations";
 import { createSharingService } from "../features/messaging/sharing/service";
 import { member, user } from "../schema";
 import { and, asc, eq, ne } from "drizzle-orm";
@@ -51,17 +51,11 @@ export async function approveFixtureParticipants(db: DatabaseExecutor, conversat
     .from(messagingConversations)
     .where(eq(messagingConversations.id, conversationId));
   if (!conversation) throw new Error("Missing fixture conversation.");
-  const people = await db
-    .select({ email: user.email })
-    .from(messagingParticipants)
-    .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .innerJoin(user, eq(user.id, actors.userId))
-    .where(
-      and(
-        eq(messagingParticipants.conversationId, conversationId),
-        ne(messagingParticipants.organizationId, conversation.organizationId),
-      ),
-    );
+  const people = await participantEmails(
+    db,
+    conversationId,
+    ne(messagingParticipants.organizationId, conversation.organizationId),
+  );
   for (const person of people)
     await createSharingService(db, {
       userId: conversation.createdBy,

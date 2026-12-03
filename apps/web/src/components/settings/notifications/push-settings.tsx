@@ -13,31 +13,6 @@ const descriptions: Record<Exclude<PushState, "unavailable">, string> = {
   on: "This device shows alerts, even when Substrate is closed. Your alert settings still apply.",
 };
 
-function PushSettingsSection({
-  state,
-  pending,
-  onChange,
-}: {
-  state: Exclude<PushState, "unavailable">;
-  pending: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  return (
-    <SettingsSection title="This device">
-      <div className="min-w-0 divide-y">
-        <SettingsToggle
-          label="Push notifications"
-          id="notification-push"
-          description={descriptions[state]}
-          checked={state === "on"}
-          disabled={pending || state === "needs-install" || state === "blocked"}
-          onCheckedChange={onChange}
-        />
-      </div>
-    </SettingsSection>
-  );
-}
-
 /** Push settings for this browser. Shows nothing where push cannot work. */
 export function PushSettings({ userId }: { userId: string }) {
   const push = useQuery(pushStateOptions(userId));
@@ -46,15 +21,22 @@ export function PushSettings({ userId }: { userId: string }) {
   const state = push.data?.state;
   if (!publicKey || !state || state === "unavailable") return null;
   return (
-    <PushSettingsSection
-      state={state}
-      pending={setPush.isPending}
-      onChange={(enabled) =>
-        setPush.mutate(
-          { enabled, publicKey },
-          { onError: () => toast.error("We couldn’t change push notifications. Try again.") },
-        )
-      }
-    />
+    <SettingsSection title="This device">
+      <div className="min-w-0 divide-y">
+        <SettingsToggle
+          label="Push notifications"
+          id="notification-push"
+          description={descriptions[state]}
+          checked={state === "on"}
+          disabled={setPush.isPending || state === "needs-install" || state === "blocked"}
+          onCheckedChange={(enabled) =>
+            setPush.mutate(
+              { enabled, publicKey },
+              { onError: () => toast.error("We couldn’t change push notifications. Try again.") },
+            )
+          }
+        />
+      </div>
+    </SettingsSection>
   );
 }

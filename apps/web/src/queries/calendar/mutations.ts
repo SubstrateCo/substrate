@@ -47,7 +47,12 @@ export function useCalendarAction(organizationId: string) {
 export function useSyncCalendars(organizationId: string) {
   const invalidate = useCalendarInvalidation(organizationId);
   return useMutation({
-    mutationFn: (calendarEntityIds: string[]) =>
+    mutationFn: ({
+      calendarEntityIds,
+    }: {
+      calendarEntityIds: string[];
+      accountId: string | null;
+    }) =>
       Promise.all(
         calendarEntityIds.map((calendarEntityId) =>
           runCalendarAction({ data: { organizationId, calendarEntityId, action: "sync" } }),

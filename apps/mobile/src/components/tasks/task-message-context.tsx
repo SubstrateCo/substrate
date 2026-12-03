@@ -1,16 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { RelatedMessageRow } from "@/components/crm/record-discussions";
 import { recordRequests } from "@/features/records/requests";
-import { DetailSection, Row } from "@/features/records/ui/rows";
+import { DetailSection } from "@/features/records/ui/rows";
 import { SectionQuery } from "@/features/records/ui/states";
 import { queryKeys, type QueryScope } from "@/queries/keys";
-
-const labels = {
-  source: "Source",
-  mention: "Mention",
-  association: "Linked",
-  discussion: "Discussion",
-};
 
 export function TaskMessageContext({
   scope,
@@ -41,18 +35,10 @@ export function TaskMessageContext({
         emptyText={rows.length ? null : "No messages you can read reference this record."}
       >
         {rows.map((row) => (
-          <Row
+          <RelatedMessageRow
             key={`${row.messageId}:${row.purpose}`}
-            title={row.deletedAt ? "Deleted message" : row.body.split("\n")[0] || "Message"}
-            subtitle={[labels[row.purpose], row.authorName, row.conversationName]
-              .filter(Boolean)
-              .join(" · ")}
-            chevron={!!onOpenConversation}
-            onPress={
-              onOpenConversation
-                ? () => onOpenConversation(row.conversationId, row.messageId)
-                : undefined
-            }
+            row={row}
+            onOpenConversation={onOpenConversation}
           />
         ))}
       </SectionQuery>

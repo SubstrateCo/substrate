@@ -1,6 +1,6 @@
 import { taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
@@ -9,10 +9,10 @@ import { blockedTaskIds } from "../links/task-relations";
 import type { ProjectDetail, Task } from "../types";
 import {
   clearedFilters,
-  defaultTaskFilters,
   filterTasks,
   hasActiveFilters,
   type TaskFilters,
+  type TaskView,
 } from "./task-filters";
 import { TaskListItem, TaskListRowPreview } from "./task-list-item";
 import { TaskFilterLayout } from "./task-list-layout";
@@ -35,6 +35,8 @@ export function TaskList({
   detail,
   view,
   viewControl,
+  filters,
+  onFiltersChange,
   selectedId,
   onSelect,
   onCreate,
@@ -42,8 +44,10 @@ export function TaskList({
   statusPending = false,
 }: {
   detail: ProjectDetail;
-  view: "list" | "board";
+  view: TaskView;
   viewControl?: ReactNode;
+  filters: TaskFilters;
+  onFiltersChange: (filters: TaskFilters) => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCreate?: (status?: TaskStatus) => void;
@@ -52,7 +56,6 @@ export function TaskList({
 }) {
   const sections = preferences.taskSections(detail.project.entityId);
   const collapsed = usePreference(sections);
-  const [filters, setFilters] = useState<TaskFilters>(defaultTaskFilters);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
   const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
   const assignees = detail.actors.filter((actor) =>
@@ -77,7 +80,7 @@ export function TaskList({
           detail.tasks.length ? (
             <TaskListToolbar
               filters={filters}
-              onChange={setFilters}
+              onChange={onFiltersChange}
               assignees={assignees}
               filtered={filtered}
               shown={tasks.length}
@@ -106,7 +109,7 @@ export function TaskList({
           statusPending={statusPending}
           collapsed={collapsed}
           onToggle={(status, collapse) => sections.write({ ...collapsed, [status]: collapse })}
-          onClearFilters={() => setFilters(clearedFilters(filters))}
+          onClearFilters={() => onFiltersChange(clearedFilters(filters))}
         />
       </PageBody>
     </section>
@@ -129,54 +132,63 @@ function TaskListBody({
   noMatches: boolean;
   onClearFilters: () => void;
 }) {
-  if (noMatches) return <NoMatchingTasks onClearFilters={onClearFilters} />;
-  if (view === "board") return <TaskBoard tasks={tasks} onCreate={onCreate} {...rows} />;
-  if (empty) return <EmptyProject onCreate={onCreate} />;
-  return (
-    <TaskStatusGroups
-      tasks={tasks}
-      onCreate={onCreate}
-      collapsed={collapsed}
-      onToggle={onToggle}
-      {...rows}
-    />
-  );
-}
-
-function NoMatchingTasks({ onClearFilters }: { onClearFilters: () => void }) {
-  return (
-    <ContentNotice
-      icon={SearchX}
-      title="No matching tasks"
-      description="Try a different filter, or clear the filters to see every task."
-      action={
-        <Button variant="outline" onClick={onClearFilters}>
-          Clear filters
-        </Button>
-      }
-    />
-  );
-}
-
-function EmptyProject({ onCreate }: { onCreate?: (status?: TaskStatus) => void }) {
-  return (
-    <ContentNotice
-      icon={ListTodo}
-      title="No tasks yet"
-      description={
-        onCreate
-          ? "Break the project into tasks, then assign and schedule them."
-          : "Tasks appear here when a project editor creates them."
-      }
-      action={
-        onCreate && (
-          <Button onClick={() => onCreate()}>
-            <Plus aria-hidden />
-            New task
+  if (noMatches)
+    return (
+      <ContentNotice
+        icon={SearchX}
+        title="No matching tasks"
+        description="Try a different filter, or clear the filters to see every task."
+        action={
+          <Button variant="outline" onClick={onClearFilters}>
+            Clear filters
           </Button>
-        )
-      }
-    />
+        }
+      />
+    );
+  if (view === "board") return <TaskBoard tasks={tasks} onCreate={onCreate} {...rows} />;
+  if (empty)
+    return (
+      <ContentNotice
+        icon={ListTodo}
+        title="No tasks yet"
+        description={
+          onCreate
+            ? "Break the project into tasks, then assign and schedule them."
+            : "Tasks appear here when a project editor creates them."
+        }
+        action={
+          onCreate && (
+            <Button onClick={() => onCreate()}>
+              <Plus aria-hidden />
+              New task
+            </Button>
+          )
+        }
+      />
+    );
+  return (
+    <TaskStatusDrag
+      tasks={tasks}
+      statusPending={rows.statusPending}
+      onStatusChange={rows.onStatusChange}
+      vertical
+      renderOverlay={(task) => (
+        <TaskListRowPreview
+          task={task}
+          status={task.status}
+          assignee={rows.cues(task).assignee}
+          variant="lifted"
+        />
+      )}
+    >
+      <TaskStatusGroupRows
+        tasks={tasks}
+        onCreate={onCreate}
+        collapsed={collapsed}
+        onToggle={onToggle}
+        {...rows}
+      />
+    </TaskStatusDrag>
   );
 }
 
@@ -191,27 +203,6 @@ type TaskStatusGroupsProps = {
   collapsed: Partial<Record<TaskStatus, boolean>>;
   onToggle: (status: TaskStatus, collapse: boolean) => void;
 };
-
-function TaskStatusGroups(props: TaskStatusGroupsProps) {
-  return (
-    <TaskStatusDrag
-      tasks={props.tasks}
-      statusPending={props.statusPending}
-      onStatusChange={props.onStatusChange}
-      vertical
-      renderOverlay={(task) => (
-        <TaskListRowPreview
-          task={task}
-          status={task.status}
-          assignee={props.cues(task).assignee}
-          variant="lifted"
-        />
-      )}
-    >
-      <TaskStatusGroupRows {...props} />
-    </TaskStatusDrag>
-  );
-}
 
 function TaskStatusGroupRows({
   tasks,

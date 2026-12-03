@@ -12,13 +12,13 @@ import {
   ConfigurationPage,
   ConfigurationSearch,
 } from "../device/configuration-page";
+import { CatalogRowStatic } from "../catalog/catalog-row";
 import { configurationSections, matchesSearch } from "../device/configuration-section-copy";
-import { BuiltInServer } from "../device/startup-configuration";
 import { agentLimitReached, connectionDetail } from "./connection-labels";
 import { ConnectionRow, type ConnectionRowActions } from "./connection-row";
 import { SettingsNote } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
-import { Info, Plus } from "lucide-react";
+import { Blocks, Info, Plus } from "lucide-react";
 
 function EmptyRow({ children }: { children: ReactNode }) {
   return <li className="px-3 py-2.5 text-sm text-muted-foreground">{children}</li>;
@@ -131,7 +131,13 @@ export function McpConnectionsSection({
         count={1}
         noun="server"
       >
-        <BuiltInServer />
+        <ConfigurationList label="Built-in server">
+          <CatalogRowStatic
+            name="substrate"
+            detail="Your Substrate workspace"
+            picture={<Blocks aria-hidden="true" className="text-muted-foreground" />}
+          />
+        </ConfigurationList>
       </BuiltInGroup>
     </ConfigurationPage>
   );

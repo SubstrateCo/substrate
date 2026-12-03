@@ -4,14 +4,13 @@ import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { InteractionRow } from "./interaction-row";
-import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { interactionKindLabels } from "@/features/records/format";
 import { interactionPeriod } from "@/features/records/interactions/interaction-filters";
 import { recordRequests } from "@/features/records/requests";
 import type { OnOpenRecord } from "@/features/records/types";
 import { DetailSection, Property, Row, Segments } from "@/features/records/ui/rows";
-import { SectionQuery } from "@/features/records/ui/states";
+import { SectionQuery, ShowMoreButton } from "@/features/records/ui/states";
 import { queryKeys, type QueryScope } from "@/queries/keys";
 
 export function InteractionActivity({
@@ -148,15 +147,7 @@ function DayInteractions({
               onPress={() => onOpenRecord({ kind: "interaction", id: row.entityId })}
             />
           ))}
-        {query.hasNextPage ? (
-          <Button
-            variant="ghost"
-            disabled={query.isFetchingNextPage}
-            onPress={() => void query.fetchNextPage()}
-          >
-            <Text>Show more</Text>
-          </Button>
-        ) : null}
+        <ShowMoreButton query={query} label="Show more" />
       </SectionQuery>
     </DetailSection>
   );

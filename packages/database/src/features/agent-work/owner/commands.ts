@@ -32,7 +32,7 @@ import { agentTurns } from "../turns.schema";
 import { cancelWake } from "../wakes";
 import { agentWorkItems } from "../work-items.schema";
 import { ownedBy } from "./views";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 
 const busy = "The agent is busy. Try again when it finishes.";
 
@@ -135,6 +135,23 @@ async function rerun(db: DatabaseExecutor, turn: TurnRow, now: Date, resetGenera
   await setSessionStatus(db, turn.sessionId, "work", now);
 }
 
+/** Queues uncertain items to run again now, detached from their turn. */
+function resendItems(db: DatabaseExecutor, target: SQL, now: Date) {
+  return db
+    .update(agentWorkItems)
+    .set({
+      status: inboxItemMachine.events.resend.to,
+      steered: false,
+      held: false,
+      turnId: null,
+      reason: null,
+      availableAt: now,
+      deadlineAt: now,
+    })
+    .where(and(target, inStates(agentWorkItems.status, inboxItemMachine.from("resend"))))
+    .returning({ id: agentWorkItems.id });
+}
+
 export async function retryTurn(
   db: DatabaseExecutor,
   identity: SessionIdentity,
@@ -154,23 +171,7 @@ export async function retryTurn(
     )
     .limit(1);
   if (turn.attentionReason === "uncertain_input" && !kept.length) {
-    await db
-      .update(agentWorkItems)
-      .set({
-        status: inboxItemMachine.events.resend.to,
-        steered: false,
-        held: false,
-        turnId: null,
-        reason: null,
-        availableAt: now,
-        deadlineAt: now,
-      })
-      .where(
-        and(
-          eq(agentWorkItems.turnId, turn.id),
-          inStates(agentWorkItems.status, inboxItemMachine.from("resend")),
-        ),
-      );
+    await resendItems(db, eq(agentWorkItems.turnId, turn.id), now);
     await settleUncertainTurn(db, turn.id, now);
   } else await rerun(db, turn, now);
   changed(db, identity);
@@ -274,24 +275,7 @@ export async function resendItem(
   now = new Date(),
 ) {
   const item = await ownedItem(db, identity, itemId);
-  const [resent] = await db
-    .update(agentWorkItems)
-    .set({
-      status: inboxItemMachine.events.resend.to,
-      steered: false,
-      held: false,
-      turnId: null,
-      reason: null,
-      availableAt: now,
-      deadlineAt: now,
-    })
-    .where(
-      and(
-        eq(agentWorkItems.id, item.id),
-        inStates(agentWorkItems.status, inboxItemMachine.from("resend")),
-      ),
-    )
-    .returning({ id: agentWorkItems.id });
+  const [resent] = await resendItems(db, eq(agentWorkItems.id, item.id), now);
   if (!resent) throw new ConflictError("This item is not uncertain.");
   if (item.turnId) await settleUncertainTurn(db, item.turnId, now);
   changed(db, identity);

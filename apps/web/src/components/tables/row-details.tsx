@@ -13,7 +13,7 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
-import { PageSheet, PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
+import { PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
 import { Property } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/record-activity";
 import {
@@ -26,30 +26,6 @@ import { tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { tableRowQueryOptions } from "@/queries/tables/options";
-
-export function RowDetails({
-  organizationId,
-  rowId,
-  detail,
-  onClose,
-}: {
-  organizationId: string;
-  rowId: string;
-  detail: TableDetail;
-  onClose: () => void;
-}) {
-  return (
-    <PageSheet
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      label="Table row"
-    >
-      <RowDetailsContent organizationId={organizationId} rowId={rowId} detail={detail} />
-    </PageSheet>
-  );
-}
 
 export function RowDetailsContent({
   organizationId,

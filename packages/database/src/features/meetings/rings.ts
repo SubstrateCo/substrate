@@ -10,9 +10,9 @@ import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { claimRequest, requestFingerprint, saveRequestResult } from "../../core/requests/once";
 import type { SessionIdentity } from "../../core/session/identity";
-import { workspaceContext, type ResolvedWorkspace } from "../../core/session/workspace";
+import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../errors";
-import { meetingMembers } from "./access";
+import { meetingMembers, meetingSession } from "./access";
 import { claimCall, meetingHeartbeatLifetimeMs } from "./repository";
 import { meetingRings } from "./rings.schema";
 import { meetingCalls, meetingEndpoints } from "./schema";
@@ -196,12 +196,9 @@ export function createMeetingRingRepository(
   identity: SessionIdentity,
   session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
 ) {
-  const run = <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
-    session?.inTransaction ? work(db) : db.transaction(work);
+  const { run, workspace } = meetingSession(db, identity, session);
   async function actor(tx: DatabaseExecutor) {
-    if (identity.actorEntityId) throw new AccessDeniedError();
-    return (session?.resolved ?? (await workspaceContext(tx, identity))).context.scope
-      .actorEntityId;
+    return (await workspace(tx)).context.scope.actorEntityId;
   }
   function presentRing(
     ring: Ring,

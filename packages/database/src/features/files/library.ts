@@ -14,6 +14,7 @@ import { permissionActorEntityId } from "../../core/actors/access";
 import { workspacePeople } from "../../core/actors/people";
 import { entities } from "../../core/entities/schema";
 import { recordCreatedFrom } from "../../core/links/repository";
+import { containerGrants } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
@@ -380,12 +381,7 @@ export function libraryRepository(ctx: RepositoryContext) {
 
   async function access(recordId: string) {
     const record = await get(recordId);
-    const members = await db
-      .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
-      .from(entityGrants)
-      .where(
-        and(eq(entityGrants.organizationId, org), eq(entityGrants.entityId, record.accessEntityId)),
-      );
+    const members = await containerGrants(db, org, record.accessEntityId);
     const people = await workspacePeople(db, scope);
     return { members, people };
   }

@@ -1,10 +1,10 @@
+import { humanMembers } from "@substrate/contracts/messaging/conversations";
 import {
   isOwner,
   ownerCandidates as hostOwnerCandidates,
 } from "@substrate/contracts/messaging/permissions";
 
 import type { Conversation } from "../types";
-import { humanMembers } from "./conversation-rules";
 
 export function leaveOwnerCandidates(conversation: Conversation, viewerId: string) {
   if (!isOwner(conversation, viewerId)) return [];

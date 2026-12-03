@@ -1,6 +1,7 @@
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { TaskAssigneeAvatar } from "../assignee/task-assignee-avatar";
+import { useTaskDraggable } from "../drag/use-task-draggable";
 import { taskPriorityLabels } from "../task-cues/task-labels";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -17,7 +18,6 @@ import { rowStateVariants, rowTitleVariants } from "@/components/layout/row-stat
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";
 import { hiddenTaskInline, isClosedTask } from "@/lib/tasks/task-status";
-import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Ban, CornerDownRight } from "lucide-react";
 
@@ -72,6 +72,18 @@ export function TaskListRowPreview({
   );
 }
 
+/** Props shared by a task's list row and board card. */
+export type TaskItemProps = {
+  task: Task;
+  assignee?: ProjectDetail["actors"][number];
+  parentTitle?: string;
+  blocked?: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  onStatusChange?: (status: TaskStatus) => void;
+  statusPending?: boolean;
+};
+
 export function TaskListItem({
   task,
   assignee,
@@ -81,19 +93,11 @@ export function TaskListItem({
   onSelect,
   onStatusChange,
   statusPending = false,
-}: {
-  task: Task;
-  assignee?: ProjectDetail["actors"][number];
-  parentTitle?: string;
-  blocked?: boolean;
-  selected: boolean;
-  onSelect: () => void;
-  onStatusChange?: (status: TaskStatus) => void;
-  statusPending?: boolean;
-}) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({
-    id: task.entityId,
-    disabled: !onStatusChange || statusPending,
+}: TaskItemProps) {
+  const { setNodeRef, listeners, isDragging } = useTaskDraggable({
+    task,
+    onStatusChange,
+    statusPending,
   });
   return (
     <li

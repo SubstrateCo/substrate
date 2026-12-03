@@ -18,6 +18,7 @@ import {
   type SourceCalendarFilter,
   sourceCalendarsOf,
 } from "./interaction-filters";
+import { useInteractionSearch } from "./use-interaction-search";
 import { useSourceCalendarField } from "./use-source-calendar-field";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
@@ -37,6 +38,16 @@ const sortOptions: SortOption<DirectorySort>[] = [
   { value: "count", label: "Most interactions" },
 ];
 
+/** A profile's activity has its own search, so opening one leaves the directory's filters. */
+const directoryFiltersCleared = {
+  search: undefined,
+  repeat: undefined,
+  countOperator: undefined,
+  count: undefined,
+  countUntil: undefined,
+  directorySort: undefined,
+};
+
 const column = createAppColumnHelper<DirectoryRow>();
 const maxPageSize = 100;
 
@@ -52,6 +63,7 @@ function directoryColumns(type: DirectoryInput["type"]) {
             section: type === "people" ? "person" : "company",
             profileId: row.original.entityId,
             tab: undefined,
+            ...directoryFiltersCleared,
           })}
           className={tableLink}
           title={row.original.name}
@@ -91,14 +103,17 @@ export function InteractionDirectory({
   type: "people" | "companies";
   onSourceCalendarChange: (value: SourceCalendarFilter) => void;
 }) {
-  const [search, setSearch] = useState("");
+  const [params, setParams] = useInteractionSearch();
+  const search = params.search ?? "";
+  const repeat = !!params.repeat;
+  const countFilter = {
+    countOperator: params.countOperator,
+    count: params.count,
+    countUntil: params.countUntil,
+  };
+  const sort: DirectorySort = params.directorySort ?? "latest";
   const mobile = useMediaQuery("(max-width: 767px)");
-  const [repeat, setRepeat] = useState(false);
-  const [countFilter, setCountFilter] = useState<
-    Pick<InteractionFilters, "countOperator" | "count" | "countUntil">
-  >({});
   const calendarFields = useSourceCalendarField();
-  const [sort, setSort] = useState<DirectorySort>("latest");
   const [pageSize, setPageSize] = useState<number>();
   const debounced = useSearchDebounce(search, `${repeat}:${sort}`);
   const filters: InteractionFilters = {
@@ -123,13 +138,13 @@ export function InteractionDirectory({
           className={mobile ? "min-w-0 flex-1" : "w-72 max-w-full"}
           value={search}
           maxLength={200}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => setParams({ search: e.target.value || undefined })}
         />
         <div className="ml-auto">
           <SortControl
             options={sortOptions}
             value={sort}
-            onValueChange={setSort}
+            onValueChange={(value) => setParams({ directorySort: value })}
             iconOnly={mobile}
           />
         </div>
@@ -145,8 +160,8 @@ export function InteractionDirectory({
           value={interactionFilterValue(filters)}
           onValueChange={(value) => {
             const next = interactionFiltersFrom(value, filters);
-            setRepeat(!!next.repeat);
-            setCountFilter({
+            setParams({
+              repeat: next.repeat || undefined,
               countOperator: next.countOperator,
               count: next.count,
               countUntil: next.countUntil,

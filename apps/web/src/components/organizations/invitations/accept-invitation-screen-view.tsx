@@ -14,18 +14,7 @@ import { Button } from "@/components/ui/button";
 import type { InvitationScreenState } from "@/lib/organizations/invitations";
 import { roleLabel } from "@/lib/organizations/member-policy";
 
-export function AcceptInvitationScreen({
-  state,
-  stale = false,
-  pending = false,
-  error,
-  onRetry,
-  onAccept,
-  declining = false,
-  onDecline,
-  declineDialog,
-  signOut,
-}: {
+type AcceptInvitationBodyProps = {
   state: InvitationScreenState<Invitation>;
   stale?: boolean;
   pending?: boolean;
@@ -35,9 +24,13 @@ export function AcceptInvitationScreen({
   declining?: boolean;
   onDecline: () => void;
   declineDialog?: ReactNode;
-  signOut: ReactNode;
-}) {
-  const { title, description } = invitationCopy(state);
+};
+
+export function AcceptInvitationScreen({
+  signOut,
+  ...body
+}: AcceptInvitationBodyProps & { signOut: ReactNode }) {
+  const { title, description } = invitationCopy(body.state);
   return (
     <AuthFrame
       title={title}
@@ -49,42 +42,22 @@ export function AcceptInvitationScreen({
         </>
       }
     >
-      <AcceptInvitationBody
-        state={state}
-        stale={stale}
-        pending={pending}
-        error={error}
-        onRetry={onRetry}
-        onAccept={onAccept}
-        declining={declining}
-        onDecline={onDecline}
-        declineDialog={declineDialog}
-      />
+      <AcceptInvitationBody {...body} />
     </AuthFrame>
   );
 }
 
 function AcceptInvitationBody({
   state,
-  stale,
-  pending,
+  stale = false,
+  pending = false,
   error,
   onRetry,
   onAccept,
-  declining,
+  declining = false,
   onDecline,
   declineDialog,
-}: {
-  state: InvitationScreenState<Invitation>;
-  stale: boolean;
-  pending: boolean;
-  error?: Error | null;
-  onRetry?: () => void;
-  onAccept: () => void;
-  declining: boolean;
-  onDecline: () => void;
-  declineDialog?: ReactNode;
-}) {
+}: AcceptInvitationBodyProps) {
   if (state.kind === "loading") return <LoadingState label="Loading invitation" rows={2} />;
   if (state.kind === "error")
     return (

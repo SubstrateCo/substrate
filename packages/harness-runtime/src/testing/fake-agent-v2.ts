@@ -1,3 +1,4 @@
+import { fakeRecorder, promptText } from "./fake-agent-record.ts";
 import type {
   FakeAgentRecord,
   FakeAgentScript,
@@ -75,10 +76,6 @@ function idleState(
   }
 }
 
-function promptText(prompt: { type: string; text?: string }[]) {
-  return prompt.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
-}
-
 export function fakeAgentAppV2(
   script: FakeAgentScript,
   record: FakeAgentRecord,
@@ -103,14 +100,7 @@ export function fakeAgentAppV2(
         ),
       ),
     );
-  const log = <Params extends object>(method: string, params: Params) => {
-    record.calls.push({ method, params });
-    changed();
-  };
-  const wait = (step: FakeAgentRecord["waits"][number]) => {
-    record.waits.push(step);
-    changed();
-  };
+  const { log, wait } = fakeRecorder(record, changed);
   const send = (client: AgentContext, sessionId: string, update: SessionUpdate) =>
     client.notify("session/update", { sessionId, update });
   const state = (client: AgentContext, sessionId: string, update: StateUpdate) =>

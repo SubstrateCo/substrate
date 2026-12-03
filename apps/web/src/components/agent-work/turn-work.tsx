@@ -3,25 +3,28 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import { NeedsAttention } from "./needs-attention";
-import { NeedsAttentionCard } from "./needs-attention-card";
 import { PendingReply } from "./pending-reply";
 import { TechnicalDetails } from "./technical-details";
 import { useStopTurn } from "./use-stop-turn";
 import type { TurnVisibilityChange } from "./use-visible-turn-statuses";
 import { MutedWorkLine, WorkStatus } from "./work-status";
+import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
+import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
   failedWorkNote,
   silentLabel,
+  stoppedNeedsYouLabel,
   turnLabel,
   turnMood,
   turnTone,
 } from "@/lib/agent-work/status";
 import { agentAvatarQueryOptions } from "@/queries/agents/catalog";
+import { TriangleAlert } from "lucide-react";
 
 type TurnProps = {
   turn: AgentWorkTurnView;
@@ -42,18 +45,7 @@ export function TurnStatus(props: TurnProps) {
 
 function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || !onVisibilityChange) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      onVisibilityChange(turn.id, element, entry.isIntersecting);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      onVisibilityChange(turn.id, element, false);
-    };
-  }, [turn.id, onVisibilityChange]);
+  useVisibilityReport(ref, turn.id, onVisibilityChange);
   const { userId, organizationId } = useWorkspaceScope();
   const now = useNow(liveTurnStatuses.includes(turn.status));
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
@@ -94,9 +86,11 @@ function TurnBody({
     );
   if (turn.status === "needs_attention")
     return (
-      <NeedsAttentionCard>
-        <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-      </NeedsAttentionCard>
+      <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
+        <MessageCardBody>
+          <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
+        </MessageCardBody>
+      </MessageCard>
     );
   return null;
 }

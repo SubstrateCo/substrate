@@ -61,17 +61,21 @@ export async function requeueTurn(
   return true;
 }
 
+async function isMemoryReview(db: DatabaseExecutor, turn: TurnRow) {
+  const [session] = await db
+    .select({ kind: agentSessions.kind })
+    .from(agentSessions)
+    .where(eq(agentSessions.id, turn.sessionId));
+  return session?.kind === "memory";
+}
+
 export async function endLostTurn(
   db: DatabaseExecutor,
   turn: TurnRow,
   interruption: TurnInterruption,
   now: Date,
 ): Promise<RecoveryDecision> {
-  const [session] = await db
-    .select({ kind: agentSessions.kind })
-    .from(agentSessions)
-    .where(eq(agentSessions.id, turn.sessionId));
-  if (session?.kind === "memory") {
+  if (await isMemoryReview(db, turn)) {
     await finishTurn(
       db,
       turn,
@@ -106,11 +110,7 @@ export async function recoverTurn(
   deviceId: string,
   now: Date,
 ): Promise<RecoveryDecision> {
-  const [session] = await db
-    .select({ kind: agentSessions.kind })
-    .from(agentSessions)
-    .where(eq(agentSessions.id, turn.sessionId));
-  if (session?.kind === "memory") {
+  if (await isMemoryReview(db, turn)) {
     const ended = await finishTurn(
       db,
       turn,

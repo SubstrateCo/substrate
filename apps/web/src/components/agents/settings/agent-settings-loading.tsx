@@ -31,21 +31,6 @@ function GeneralLoading() {
   );
 }
 
-function RunningLoading() {
-  return (
-    <TriggersGroup>
-      {Object.entries(agentTriggers).map(([kind, meta]) => (
-        <SettingsRow
-          key={kind}
-          label={meta.title}
-          description={meta.description}
-          control={<Skeleton className="h-5 w-9" />}
-        />
-      ))}
-    </TriggersGroup>
-  );
-}
-
 export function AgentSettingsLoading({ page }: { page: AgentSettingsPage }) {
   return (
     <div role="status" aria-label="Loading agent settings">
@@ -65,7 +50,18 @@ function PageLoading({ page }: { page: AgentSettingsPage }) {
     case "memory":
       return <MemoryLoading />;
     case "running":
-      return <RunningLoading />;
+      return (
+        <TriggersGroup>
+          {Object.entries(agentTriggers).map(([kind, meta]) => (
+            <SettingsRow
+              key={kind}
+              label={meta.title}
+              description={meta.description}
+              control={<Skeleton className="h-5 w-9" />}
+            />
+          ))}
+        </TriggersGroup>
+      );
     case "routines":
       return (
         <SettingsList>

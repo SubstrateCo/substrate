@@ -4,7 +4,7 @@ import type {
   HarnessModel,
 } from "@substrate/contracts/harness-runtime";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
@@ -179,7 +179,16 @@ function useModelCatalogs({
     (option, index) => pinned[option.value] ?? catalogs[index]?.data,
   );
   // A manual refresh owns the spinner and its errors; background refetches stay silent.
-  const [manual, setManual] = useState<{ at: number; pending: boolean }>();
+  const manual = useMutation({
+    mutationFn: async () => {
+      await Promise.all(
+        catalogs.flatMap((catalog, index) =>
+          includesHarness(harnessOptions[index]!.value) ? [catalog.refetch()] : [],
+        ),
+      );
+      setPinned({});
+    },
+  });
   const choices: Choice[] = harnessOptions.flatMap((option, index) =>
     (shown[index]?.models ?? []).map((item) => ({ ...item, harness: option.value })),
   );
@@ -190,7 +199,8 @@ function useModelCatalogs({
     (option, index) =>
       (shown[index]?.status ?? "ready") === "ready" && includesHarness(option.value),
   );
-  const showError = !selectedCatalog || (!!manual && selected.errorUpdatedAt >= manual.at);
+  const showError =
+    !selectedCatalog || (manual.submittedAt > 0 && selected.errorUpdatedAt >= manual.submittedAt);
   return {
     available,
     options,
@@ -202,18 +212,8 @@ function useModelCatalogs({
       loading: selected.isPending && selected.fetchStatus === "fetching",
       error: showError ? selected.error : null,
     }),
-    refreshing: !!manual?.pending,
-    refresh: () => {
-      const at = Date.now();
-      setManual({ at, pending: true });
-      const refetches = catalogs.flatMap((catalog, index) =>
-        includesHarness(harnessOptions[index]!.value) ? [catalog.refetch()] : [],
-      );
-      void Promise.all(refetches).then(() => {
-        setPinned({});
-        setManual((current) => (current?.at === at ? { at, pending: false } : current));
-      });
-    },
+    refreshing: manual.isPending,
+    refresh: () => manual.mutate(),
   };
 }
 

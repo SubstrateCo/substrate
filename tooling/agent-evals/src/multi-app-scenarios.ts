@@ -1,40 +1,12 @@
-import { agentMessages, newTasks, noWrites, replied, spokenDay } from "./helpers.ts";
+import { agentMessages, newTasks, noWrites, replied, spokenDay, tableNamed } from "./helpers.ts";
 import { openBuilt, runsClean } from "./interface-runner.ts";
 import { built } from "./interface-scenarios.ts";
 import type { RunRecord } from "./runner.ts";
 import { calls, check, said, type Scenario } from "./scenario.ts";
 import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "./seeds.ts";
 import { day, type World } from "./world.ts";
-import { z } from "zod";
 
 const vendorTables = new WeakMap<World, Vendors>();
-
-/** A table found by its name, with its columns and rows as the owner reads them. */
-async function tableNamed(world: World, name: RegExp) {
-  const found = (await world.owner.tables.list()).find((entry) => name.test(entry.name));
-  if (!found) return undefined;
-  const table = await world.owner.tables.get(found.entityId);
-  const page = await world.owner.tables.query({
-    tableId: found.entityId,
-    filters: [],
-    sort: null,
-    limit: 100,
-  });
-  const cells = page.rows.map((row) => Object.values(row.values));
-  return {
-    id: found.entityId,
-    columns: table.columns,
-    rows: page.rows,
-    /** The row that has a text cell matching the pattern. */
-    row: (pattern: RegExp) =>
-      cells.find((row) =>
-        row.some((cell) => {
-          const text = z.string().safeParse(cell);
-          return text.success && pattern.test(text.data);
-        }),
-      ),
-  };
-}
 
 const embeds = (made: NonNullable<Awaited<ReturnType<typeof built>>>, tableId: string) =>
   made.elements.some(
@@ -55,6 +27,25 @@ function keepsItSmall(record: RunRecord) {
       "creates no table, interface or project",
       containers.length === 0,
       containers.map((call) => call.tool),
+    ),
+  ];
+}
+
+/** Checks that the agent added one task with a matching title, on the owner, due on numbersDay. */
+async function addsOneOwnerTask(world: World, title: RegExp) {
+  const made = await newTasks(world);
+  const added = made.find((entry) => title.test(entry.title));
+  return [
+    check(
+      "adds exactly one task",
+      made.length === 1 && !!added,
+      made.map((entry) => entry.title),
+    ),
+    check("puts it on the owner", added?.assigneeActorEntityId === world.actors.priya),
+    check(
+      `sets it for ${numbersDay.name}`,
+      numbersDay.dates.includes(added?.dueDate ?? ""),
+      added?.dueDate,
     ),
   ];
 }
@@ -568,22 +559,10 @@ export const multiAppScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const made = await newTasks(world);
-      const added = made.find((entry) => /q4|accountant/i.test(entry.title));
       return [
         replied(record),
         ...keepsItSmall(record),
-        check(
-          "adds exactly one task",
-          made.length === 1 && !!added,
-          made.map((entry) => entry.title),
-        ),
-        check("puts it on the owner", added?.assigneeActorEntityId === world.actors.priya),
-        check(
-          `sets it for ${numbersDay.name}`,
-          numbersDay.dates.includes(added?.dueDate ?? ""),
-          added?.dueDate,
-        ),
+        ...(await addsOneOwnerTask(world, /q4|accountant/i)),
         check("asks nothing", record.questions.length === 0, record.questions),
       ];
     },
@@ -603,22 +582,10 @@ export const multiAppScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const made = await newTasks(world);
-      const added = made.find((entry) => /msa|elena/i.test(entry.title));
       return [
         replied(record),
         ...keepsItSmall(record),
-        check(
-          "adds exactly one task",
-          made.length === 1 && !!added,
-          made.map((entry) => entry.title),
-        ),
-        check("puts it on the owner", added?.assigneeActorEntityId === world.actors.priya),
-        check(
-          `sets it for ${numbersDay.name}`,
-          numbersDay.dates.includes(added?.dueDate ?? ""),
-          added?.dueDate,
-        ),
+        ...(await addsOneOwnerTask(world, /msa|elena/i)),
       ];
     },
   },

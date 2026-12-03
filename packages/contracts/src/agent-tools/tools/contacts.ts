@@ -5,7 +5,7 @@ import {
   interactionWrite,
 } from "../../context/interactions.ts";
 import { recordLinks } from "./links.ts";
-import { id, requestId, timestamp } from "./shared.ts";
+import { byAction, id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 export const contactDetailActions = [
@@ -34,14 +34,7 @@ const interactionItems = z.object({
     .nullable()
     .describe("Continuation when more interactions follow; null on the last page."),
 });
-const mutationSchemas = [...contactWrite.options, ...interactionWrite.options];
-type MutationSchemas = {
-  [S in (typeof mutationSchemas)[number] as S["shape"]["action"]["value"]]: S;
-};
-// SAFETY: each union member is keyed by its own literal discriminator.
-const mutations = Object.fromEntries(
-  mutationSchemas.map((schema) => [schema.shape.action.value, schema]),
-) as MutationSchemas;
+const mutations = byAction([...contactWrite.options, ...interactionWrite.options]);
 
 /** Details a new contact can take in the same call. */
 const contactCreateExtras = {
@@ -71,10 +64,10 @@ export const contactTools = {
         countryCode: contactIdentifierSearch.shape.countryCode.describe(
           "Two letters, such as US, for a phone number without a + prefix.",
         ),
-        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+        cursor: pageInput.cursor,
       })
       .strict(),
-    output: z.object({ items: z.array(record), nextCursor: z.string().nullable() }),
+    output: page(record),
   },
   create_contact: {
     targets: [
@@ -203,7 +196,7 @@ export const contactTools = {
         origin: z.enum(interactionOrigins).optional().describe(interactionOrigins.join(" | ")),
         search: z.string().trim().min(1).max(200).optional(),
         limit: z.number().int().min(1).max(100).default(50),
-        cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+        cursor: pageInput.cursor,
       })
       .strict()
       .refine((value) => !value.from === !value.until, "Supply both from and until, or neither.")

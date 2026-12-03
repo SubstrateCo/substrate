@@ -1,5 +1,4 @@
-import { managedPicture } from "@substrate/contracts/files/pictures";
-
+import { memberPicture } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -70,14 +69,7 @@ export function sharingQueries(
       const participants = await db
         .select({
           actorId: actors.entityId,
-          image: sql<
-            string | null
-          >`case when ${member.id} is not null then ${user.image} end`.mapWith(
-            (value: string | null) => {
-              const parsed = managedPicture.safeParse(value);
-              return parsed.success ? parsed.data : null;
-            },
-          ),
+          image: memberPicture(),
           name: user.name,
           organizationId: messagingParticipants.organizationId,
           consentedAt: messagingParticipants.consentedAt,

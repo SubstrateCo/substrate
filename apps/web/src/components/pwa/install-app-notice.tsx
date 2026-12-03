@@ -1,15 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
 import { useInstallOffer } from "@/hooks/use-install-offer";
+import { usePersistentToast } from "@/hooks/use-persistent-toast";
 import { isMobileBrowser } from "@/lib/desktop/installer";
+import { preferences, usePreference } from "@/lib/device-preferences";
 import { promptInstall, showsInstallNotice } from "@/lib/pwa/install";
 import { Share, X } from "lucide-react";
 import { toast } from "sonner";
 
 const toastId = "install-app";
-const dismissedKey = "substrate:install-guide-dismissed";
 
 function InstallNotice({
   title,
@@ -48,60 +49,41 @@ function InstallNotice({
  */
 export function InstallAppNotice() {
   const offer = useInstallOffer();
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(dismissedKey) !== null);
+  const dismissed = usePreference(preferences.installGuideDismissed) !== undefined;
   const show = !dismissed && showsInstallNotice(offer, isMobileBrowser(navigator));
+  const dismiss = () => preferences.installGuideDismissed.write(new Date().toISOString());
+  const close = () => toast.dismiss(toastId);
 
-  useEffect(() => {
-    if (!show) return;
-    const dismiss = () => {
-      localStorage.setItem(dismissedKey, new Date().toISOString());
-      setDismissed(true);
-    };
-    const close = () => toast.dismiss(toastId);
-    // Sonner reports dismissals from code too. Only the person's own close, by button or swipe,
-    // hides the notice for good.
-    let leaving = false;
-    toast.custom(
-      () =>
-        offer === "apple-guide" ? (
-          <InstallNotice title="Add Substrate to your Home Screen" onClose={close}>
-            Tap <Share aria-label="Share" className="inline size-4 align-text-bottom" />, then Add
-            to Home Screen. Substrate then opens full screen and can send you notifications.
-          </InstallNotice>
-        ) : (
-          <InstallNotice
-            title="Install Substrate"
-            onClose={close}
-            action={
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  // The browser's dialog asks next. Declining it must not bring this back.
-                  dismiss();
-                  void promptInstall();
-                }}
-              >
-                Install
-              </Button>
-            }
+  const notice =
+    offer === "apple-guide" ? (
+      <InstallNotice title="Add Substrate to your Home Screen" onClose={close}>
+        Tap <Share aria-label="Share" className="inline size-4 align-text-bottom" />, then Add to
+        Home Screen. Substrate then opens full screen and can send you notifications.
+      </InstallNotice>
+    ) : (
+      <InstallNotice
+        title="Install Substrate"
+        onClose={close}
+        action={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              // The browser's dialog asks next. Declining it must not bring this back.
+              dismiss();
+              void promptInstall();
+            }}
           >
-            Add Substrate to your home screen. It opens full screen and can send you notifications.
-          </InstallNotice>
-        ),
-      {
-        id: toastId,
-        duration: Number.POSITIVE_INFINITY,
-        onDismiss: () => {
-          if (!leaving) dismiss();
-        },
-      },
+            Install
+          </Button>
+        }
+      >
+        Add Substrate to your home screen. It opens full screen and can send you notifications.
+      </InstallNotice>
     );
-    return () => {
-      leaving = true;
-      toast.dismiss(toastId);
-    };
-  }, [show, offer]);
+
+  // Only the person's own close, by button or swipe, hides the notice for good.
+  usePersistentToast(toastId, show ? notice : null, dismiss);
 
   return null;
 }

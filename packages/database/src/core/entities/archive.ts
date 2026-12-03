@@ -2,6 +2,7 @@ import { recordTypes } from "@substrate/contracts/records";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
 import type { EntityAccess, RepositoryContext } from "../repository-context";
+import { accessContainerOn } from "./header";
 import { entities } from "./schema";
 import { and, eq, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -44,13 +45,7 @@ export async function requireOpenRecord(ctx: RepositoryContext, entityId: string
       containerType: container.entityType,
     })
     .from(entities)
-    .innerJoin(
-      container,
-      and(
-        eq(container.organizationId, entities.organizationId),
-        eq(container.entityId, entities.accessEntityId),
-      ),
-    )
+    .innerJoin(container, accessContainerOn(container))
     .where(
       and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
     );

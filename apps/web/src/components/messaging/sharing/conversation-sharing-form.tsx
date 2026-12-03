@@ -1,6 +1,7 @@
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
-import { useState, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 
 import { SharingInvitationForm } from "./sharing-invitation-form";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -49,8 +50,18 @@ function ChannelSharingForm({
 }) {
   const connections = useQuery({ ...connectionOptions(organizationId), enabled: host });
   const people = useQuery({ ...workspacePeopleQueryOptions(organizationId), enabled: !host });
-  const [selected, setSelected] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
+  const form = useForm({
+    defaultValues: { selected: "", confirmed: false },
+    onSubmit: ({ value, formApi }) => {
+      const clear = () => formApi.setFieldValue("selected", "");
+      if (host) onShare(value.selected, clear);
+      else onInvite(value.selected, clear);
+    },
+  });
+  const ready = useSelector(
+    form.store,
+    (state) => !!state.values.selected && state.values.confirmed,
+  );
   const partners =
     connections.data?.connections.filter(
       (connection) => connection.approval === "active" && !connection.disconnectedAt,
@@ -69,30 +80,32 @@ function ChannelSharingForm({
       }
       saveLabel={host ? "Share channel" : "Invite member"}
       pending={pending}
-      disabled={!available || !selected || !confirmed || query.isPending || !!query.error}
+      disabled={!available || !ready || query.isPending || !!query.error}
       error={error}
       errorDescription="We couldn’t share this channel. Try again."
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
-      onSubmit={() =>
-        host ? onShare(selected, () => setSelected("")) : onInvite(selected, () => setSelected(""))
-      }
+      onSubmit={() => form.handleSubmit()}
     >
       {available && (
         <>
-          <Field>
-            <FieldLabel htmlFor="sharing-partner">
-              {host ? "Connected organization" : "Organization member"}
-            </FieldLabel>
-            <OptionSelect
-              value={selected}
-              onChange={setSelected}
-              options={options}
-              trigger={{ id: "sharing-partner", className: "w-full" }}
-              placeholder={query.isPending ? "Loading organizations" : "Choose an organization"}
-              disabled={pending || query.isPending || !!query.error}
-            />
-          </Field>
+          <form.Field name="selected">
+            {(field) => (
+              <Field>
+                <FieldLabel htmlFor="sharing-partner">
+                  {host ? "Connected organization" : "Organization member"}
+                </FieldLabel>
+                <OptionSelect
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  options={options}
+                  trigger={{ id: "sharing-partner", className: "w-full" }}
+                  placeholder={query.isPending ? "Loading organizations" : "Choose an organization"}
+                  disabled={pending || query.isPending || !!query.error}
+                />
+              </Field>
+            )}
+          </form.Field>
           {query.error ? (
             <ErrorState
               variant="compact"
@@ -108,17 +121,22 @@ function ChannelSharingForm({
               </p>
             )
           )}
-          <Field orientation="horizontal">
-            <Checkbox
-              id="sharing-history"
-              checked={confirmed}
-              onCheckedChange={(value) => setConfirmed(value === true)}
-              disabled={pending}
-            />
-            <FieldLabel htmlFor="sharing-history">
-              I understand participants can read all earlier channel messages
-            </FieldLabel>
-          </Field>
+          <form.Field name="confirmed">
+            {(field) => (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="sharing-history"
+                  checked={field.state.value}
+                  onCheckedChange={(value) => field.handleChange(value === true)}
+                  onBlur={field.handleBlur}
+                  disabled={pending}
+                />
+                <FieldLabel htmlFor="sharing-history">
+                  I understand participants can read all earlier channel messages
+                </FieldLabel>
+              </Field>
+            )}
+          </form.Field>
           <Separator />
         </>
       )}

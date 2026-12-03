@@ -54,6 +54,16 @@ export function ContactMethods({
   const [adding, setAdding] = useState(false);
   const count = contact.identifiers.length + contact.urls.length + contact.addresses.length;
   const open = (url: string) => () => void Linking.openURL(url).catch(() => undefined);
+  const editorForm = {
+    pending: write.isPending,
+    error: write.error,
+    onClose: () => {
+      write.reset();
+      setEditor(null);
+    },
+  };
+  const save = (input: Parameters<typeof write.mutate>[0]) =>
+    write.mutate(input, { onSuccess: () => setEditor(null) });
 
   return (
     <DetailSection
@@ -190,57 +200,39 @@ export function ContactMethods({
       ) : null}
       {editor?.type === "identifier" ? (
         <IdentifierForm
+          {...editorForm}
           record={editor.record}
-          pending={write.isPending}
-          error={write.error}
-          onClose={() => {
-            write.reset();
-            setEditor(null);
-          }}
           onSubmit={(fields) =>
-            write.mutate(
+            save(
               editor.record
                 ? { action: "updateIdentifier", contactEntityId, id: editor.record.id, ...fields }
                 : { action: "addIdentifier", contactEntityId, ...fields },
-              { onSuccess: () => setEditor(null) },
             )
           }
         />
       ) : null}
       {editor?.type === "url" ? (
         <UrlForm
+          {...editorForm}
           record={editor.record}
-          pending={write.isPending}
-          error={write.error}
-          onClose={() => {
-            write.reset();
-            setEditor(null);
-          }}
           onSubmit={(fields) =>
-            write.mutate(
+            save(
               editor.record
                 ? { action: "updateUrl", contactEntityId, id: editor.record.id, ...fields }
                 : { action: "addUrl", contactEntityId, ...fields },
-              { onSuccess: () => setEditor(null) },
             )
           }
         />
       ) : null}
       {editor?.type === "address" ? (
         <AddressForm
+          {...editorForm}
           record={editor.record}
-          pending={write.isPending}
-          error={write.error}
-          onClose={() => {
-            write.reset();
-            setEditor(null);
-          }}
           onSubmit={(fields) =>
-            write.mutate(
+            save(
               editor.record
                 ? { action: "updateAddress", contactEntityId, id: editor.record.id, ...fields }
                 : { action: "addAddress", contactEntityId, ...fields },
-              { onSuccess: () => setEditor(null) },
             )
           }
         />

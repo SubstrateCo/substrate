@@ -10,6 +10,13 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
     projectId: z.uuid().optional(),
     taskId: z.uuid().optional(),
     tab: z.enum(["tasks", "discussions", "settings"]).optional(),
+    // Task list view and filters. Names such as `view` and `sort` have other types on other
+    // routes, and shared names break `(previous) => ...` search updates across routes.
+    layout: z.enum(["list", "board"]).optional(),
+    search: z.string().max(200).optional(),
+    assignee: z.string().max(100).optional(),
+    show: z.enum(["active", "blocked"]).optional(),
+    order: z.enum(["priority", "dueDate", "title"]).optional(),
   }),
   component: TasksRoute,
   loader: async ({ context }) => {

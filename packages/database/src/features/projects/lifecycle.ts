@@ -5,8 +5,8 @@ import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { workHint } from "../realtime/routing";
-import { releaseDeletedRecords } from "../resources/deleted-records";
-import { and, eq, isNull } from "drizzle-orm";
+import { deleteContainerRecords } from "../resources/deleted-records";
+import { and, eq } from "drizzle-orm";
 
 /** Call after claiming structural ownership or organization cleanup authority, in that transaction. */
 export async function setProjectArchived(
@@ -48,19 +48,5 @@ export async function deleteArchivedProject(ctx: RepositoryContext, entityId: st
     audience: realtimeKeys.organization(ctx.scope.organizationId),
     domain: "access",
   });
-  const deleted = await ctx.db
-    .update(entities)
-    .set({ deletedAt: new Date(), updatedAt: new Date() })
-    .where(
-      and(
-        eq(entities.organizationId, ctx.scope.organizationId),
-        eq(entities.accessEntityId, entityId),
-        isNull(entities.deletedAt),
-      ),
-    )
-    .returning({ entityId: entities.entityId });
-  await releaseDeletedRecords(
-    ctx,
-    deleted.map((row) => row.entityId),
-  );
+  await deleteContainerRecords(ctx, entityId);
 }

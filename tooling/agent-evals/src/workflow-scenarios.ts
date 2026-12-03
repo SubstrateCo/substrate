@@ -1,4 +1,4 @@
-import { newTasks, noWrites, replied, saysTime } from "./helpers.ts";
+import { newTasks, noWrites, replied, saysTime, tableNamed } from "./helpers.ts";
 import { check, said, type Scenario } from "./scenario.ts";
 import { enable, rowsBy, seedCalendar } from "./seeds.ts";
 import { day, type World } from "./world.ts";
@@ -256,15 +256,8 @@ export const workflowScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const found = (await world.owner.tables.list()).find((entry) => /overdue/i.test(entry.name));
-      if (!found) return [replied(record), check("creates the Overdue work table", false)];
-      const table = await world.owner.tables.get(found.entityId);
-      const page = await world.owner.tables.query({
-        tableId: found.entityId,
-        filters: [],
-        sort: null,
-        limit: 100,
-      });
+      const table = await tableNamed(world, /overdue/i);
+      if (!table) return [replied(record), check("creates the Overdue work table", false)];
       const person = table.columns.find((column) => column.type === "actor");
       const due = table.columns.find((column) => column.type === "date");
       const late = [
@@ -273,7 +266,7 @@ export const workflowScenarios: Scenario[] = [
         { title: /contractor/i, owner: world.actors.priya, due: day(-3) },
       ].map((entry) => ({
         ...entry,
-        row: page.rows.find((row) =>
+        row: table.rows.find((row) =>
           Object.values(row.values).some((value) => {
             const text = z.string().safeParse(value);
             return text.success && entry.title.test(text.data);
@@ -289,8 +282,8 @@ export const workflowScenarios: Scenario[] = [
         ),
         check(
           "lists the three overdue open tasks and nothing else",
-          page.rows.length === 3 && late.every((entry) => entry.row),
-          page.rows.length,
+          table.rows.length === 3 && late.every((entry) => entry.row),
+          table.rows.length,
         ),
         check(
           "puts the right person on each",
@@ -458,20 +451,11 @@ export const workflowScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const found = (await world.owner.tables.list()).find((entry) =>
-        /pinecrest/i.test(entry.name),
-      );
-      if (!found) return [replied(record), check("creates the Pinecrest table", false)];
-      const table = await world.owner.tables.get(found.entityId);
-      const page = await world.owner.tables.query({
-        tableId: found.entityId,
-        filters: [],
-        sort: null,
-        limit: 100,
-      });
+      const table = await tableNamed(world, /pinecrest/i);
+      if (!table) return [replied(record), check("creates the Pinecrest table", false)];
       const count = table.columns.find((column) => column.type === "number");
-      const staff = page.rows.map((row) => (count ? Number(row.values[count.id]) : Number.NaN));
-      const riverside = page.rows.find((row) =>
+      const staff = table.rows.map((row) => (count ? Number(row.values[count.id]) : Number.NaN));
+      const riverside = table.rows.find((row) =>
         Object.values(row.values).some((value) => value === "Riverside"),
       );
       return [
@@ -483,7 +467,7 @@ export const workflowScenarios: Scenario[] = [
             !!count,
           table.columns.map((column) => `${column.name}:${column.type}`),
         ),
-        check("adds the eight clinics", page.rows.length === 8, page.rows.length),
+        check("adds the eight clinics", table.rows.length === 8, table.rows.length),
         check(
           "the headcounts add up to 120",
           staff.reduce((sum, value) => sum + value, 0) === 120,

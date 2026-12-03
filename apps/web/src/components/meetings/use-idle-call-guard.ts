@@ -1,13 +1,30 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { hasAudibleAudio, idleCallReducer } from "./idle-call";
+import {
+  hasAudibleAudio,
+  idleCallReducer,
+  type IdleCallEvent,
+  type IdleCallState,
+} from "./idle-call";
 import type { AudioEnergySample, MeetingMediaController } from "./media";
 
-export function useIdleCallGuard(controller: MeetingMediaController, enabled: boolean) {
-  const [state, dispatch] = useReducer(idleCallReducer, { phase: "active", lastActivityAt: 0 });
+export function useIdleCallGuard(
+  controller: MeetingMediaController,
+  enabled: boolean,
+  onExpire: () => void,
+) {
+  const [state, setState] = useState<IdleCallState>({ phase: "active", lastActivityAt: 0 });
+  const current = useRef(state);
   const busy = useRef(false);
+  const apply = useCallback((event: IdleCallEvent) => {
+    const next = idleCallReducer(current.current, event);
+    current.current = next;
+    setState(next);
+    return next;
+  }, []);
+  const expire = useEffectEvent(onExpire);
   useEffect(() => {
-    dispatch({ type: "reset", now: Date.now() });
+    apply({ type: "reset", now: Date.now() });
     if (!enabled) return;
     let stopped = false;
     let previous: AudioEnergySample[] = [];
@@ -17,8 +34,14 @@ export function useIdleCallGuard(controller: MeetingMediaController, enabled: bo
       try {
         const next = await controller.sampleAudioEnergy();
         if (stopped) return;
-        dispatch({ type: "sample", audible: hasAudibleAudio(previous, next), now: Date.now() });
+        const before = current.current.phase;
+        const after = apply({
+          type: "sample",
+          audible: hasAudibleAudio(previous, next),
+          now: Date.now(),
+        }).phase;
         previous = next;
+        if (before !== "expired" && after === "expired") expire();
       } finally {
         busy.current = false;
       }
@@ -29,11 +52,12 @@ export function useIdleCallGuard(controller: MeetingMediaController, enabled: bo
       stopped = true;
       clearInterval(timer);
     };
-  }, [controller, enabled]);
-  const stay = useCallback(() => dispatch({ type: "stay", now: Date.now() }), []);
+  }, [apply, controller, enabled]);
+  const stay = useCallback(() => {
+    apply({ type: "stay", now: Date.now() });
+  }, [apply]);
   return {
     prompt: enabled && state.phase === "prompt" ? { deadline: state.deadline } : null,
-    expired: enabled && state.phase === "expired",
     stay,
   };
 }

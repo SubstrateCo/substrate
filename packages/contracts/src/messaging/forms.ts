@@ -1,10 +1,8 @@
-import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
-import { conversationInput, messagingLimits } from "@substrate/contracts/messaging/input";
-import type { PickedRecipient } from "@substrate/contracts/people/picker";
-
+import type { PickedRecipient } from "../people/picker";
+import { conversationInput, messagingLimits, type StartableConversationKind } from "./input";
 import { z } from "zod";
 
-export function createConversationDraftSchema(kind: StartableConversationKind) {
+export function createConversationFormSchema(kind: StartableConversationKind) {
   return z.object({
     name:
       kind === "channel"
@@ -27,5 +25,24 @@ export function createConversationDraftSchema(kind: StartableConversationKind) {
       if (message) context.addIssue({ code: "custom", message });
     }),
     isPrivate: z.boolean(),
+    shareHistory: z.boolean(),
   });
 }
+
+export const addMembersFormSchema = z.object({
+  recipients: z
+    .custom<PickedRecipient[]>()
+    .refine((recipients) => recipients.length > 0, "Choose at least one person."),
+  shareHistory: z.boolean(),
+});
+
+export const sharingInvitationFormSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Enter an email address.")
+    .pipe(z.email("Enter a complete email address.")),
+  confirmed: z
+    .boolean()
+    .refine((confirmed) => confirmed, "Confirm that invited people can read all earlier messages."),
+});

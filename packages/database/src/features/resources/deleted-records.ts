@@ -1,6 +1,7 @@
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { storageCandidates } from "../../core/storage/schema";
 import { entityAttachments } from "../files/schema";
@@ -80,4 +81,23 @@ export async function releaseDeletedRecords(ctx: RepositoryContext, entityIds: s
       .insert(storageCandidates)
       .values(icons.map((icon) => ({ objectKey: pictureObjectKey("project-icon", icon.entityId) })))
       .onConflictDoNothing();
+}
+
+/** Tombstones an access container and every live record in it, then releases them. */
+export async function deleteContainerRecords(ctx: RepositoryContext, containerId: string) {
+  const deleted = await ctx.db
+    .update(entities)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(
+      and(
+        eq(entities.organizationId, ctx.scope.organizationId),
+        eq(entities.accessEntityId, containerId),
+        isNull(entities.deletedAt),
+      ),
+    )
+    .returning({ entityId: entities.entityId });
+  await releaseDeletedRecords(
+    ctx,
+    deleted.map((row) => row.entityId),
+  );
 }

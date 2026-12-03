@@ -75,6 +75,12 @@ export const preferences = {
     schema: z.array(z.uuid()).max(50),
     fallback: [],
   }),
+  /** When the person closed the install notice, as an ISO date. Any value hides it for good. */
+  installGuideDismissed: definePreference("substrate:install-guide-dismissed", {
+    schema: z.string().optional(),
+    fallback: undefined,
+    format: "text",
+  }),
   contactsSection: definePreference<"people" | "companies">("substrate:contacts:section", {
     schema: z.enum(["people", "companies"]),
     fallback: "people",

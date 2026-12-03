@@ -1,7 +1,15 @@
+import {
+  interactionDirectory,
+  interactionTimeline,
+} from "@substrate/contracts/context/interactions";
+
 import { createFileRoute } from "@tanstack/react-router";
 
 import { InteractionsWorkspace } from "@/components/interactions/interactions-workspace";
 import { z } from "zod";
+
+const directory = interactionDirectory.shape;
+const timeline = interactionTimeline.shape;
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/interactions/")({
   validateSearch: z.object({
@@ -16,6 +24,16 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/interact
     profileId: z.uuid().optional(),
     recordId: z.uuid().optional(),
     tab: z.enum(["activity", "map"]).optional(),
+    // Search keys share one type across routes, so these names differ from the tasks route's.
+    profileScope: timeline.scope,
+    search: z.string().max(200).optional(),
+    kind: timeline.kind,
+    origin: timeline.origin,
+    repeat: z.boolean().optional(),
+    countOperator: directory.countOperator,
+    count: directory.count,
+    countUntil: directory.countUntil,
+    directorySort: directory.sort,
   }),
   component: InteractionsRoute,
 });

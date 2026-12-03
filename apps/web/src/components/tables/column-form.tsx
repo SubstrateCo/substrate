@@ -1,5 +1,10 @@
 import { recordTypes } from "@substrate/contracts/records";
 import {
+  columnFormSchema,
+  columnFormValues,
+  toColumnInput,
+} from "@substrate/contracts/tables/forms";
+import {
   columnDefinition,
   columnTypes,
   referenceableTypes,
@@ -7,10 +12,14 @@ import {
   type TableColumn,
 } from "@substrate/contracts/tables/input";
 
+import { revalidateLogic, useForm } from "@tanstack/react-form";
+
 import { useState } from "react";
 
 import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -33,39 +42,39 @@ const labels = {
 export function ColumnForm({
   column,
   pending,
+  error,
   onSave,
   onClose,
 }: {
   column?: TableColumn;
   pending: boolean;
+  /** The save error; the form shows its own validation errors on each field. */
+  error: Error | null;
   onSave: (column: TableColumn) => Promise<void>;
   onClose: () => void;
 }) {
-  const [id] = useState(column?.id ?? crypto.randomUUID());
-  const [name, setName] = useState(column?.name ?? "");
-  const [type, setType] = useState<TableColumn["type"]>(column?.type ?? "text");
-  const [format, setFormat] = useState(column?.type === "number" ? column.format : "number");
-  const [currency, setCurrency] = useState(
-    column?.type === "number" ? (column.currency ?? "USD") : "USD",
-  );
-  const [decimals, setDecimals] = useState(column?.type === "number" ? column.decimals : 2);
-  const [multiple, setMultiple] = useState(
-    (column?.type === "actor" || column?.type === "record") && column.multiple,
-  );
   const apps = useOrganizationApps();
   const savedTypes: readonly ReferenceableType[] = column?.type === "record" ? column.types : [];
   // A type whose app is off stays listed while the column already allows it.
   const typeChoices = referenceableTypes.filter(
     (type) => apps.entityEnabled(type) || savedTypes.includes(type),
   );
-  const [types, setTypes] = useState<ReferenceableType[]>([...savedTypes]);
-  const [multiline, setMultiline] = useState(column?.type === "text" && column.multiline);
-  const [optionsText, setOptionsText] = useState(
-    column?.type === "select" || column?.type === "multi_select"
-      ? column.options.map((option) => option.name).join("\n")
-      : "",
-  );
-  const [error, setError] = useState<Error | null>(null);
+  const [newId] = useState(() => crypto.randomUUID());
+  const form = useForm({
+    defaultValues: columnFormValues(column, newId),
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: columnFormSchema },
+    onSubmit: async ({ value }) => {
+      const savedOptions =
+        column?.type === "select" || column?.type === "multi_select" ? column.options : [];
+      try {
+        await onSave(columnDefinition.parse(toColumnInput(value, savedOptions)));
+        onClose();
+      } catch {
+        /* Keep the draft and show the save error. */
+      }
+    },
+  });
   return (
     <FormDialog
       title={column ? "Edit column" : "Add column"}
@@ -74,189 +83,196 @@ export function ColumnForm({
       pending={pending}
       error={error}
       onClose={onClose}
-      onSubmit={async () => {
-        const oldOptions =
-          column?.type === "select" || column?.type === "multi_select" ? column.options : [];
-        function configuration() {
-          switch (type) {
-            case "number":
-              return { format, currency: format === "currency" ? currency : undefined, decimals };
-            case "actor":
-              return { multiple };
-            case "record":
-              return { multiple, types };
-            case "text":
-              return { multiline };
-            case "select":
-            case "multi_select":
-              return {
-                options: optionsText
-                  .split("\n")
-                  .map((name) => name.trim())
-                  .filter(Boolean)
-                  .map((name, index) => ({
-                    id: oldOptions[index]?.id ?? crypto.randomUUID(),
-                    name,
-                  })),
-              };
-            case "checkbox":
-            case "date":
-            case "datetime":
-            case "url":
-              return {};
-          }
-        }
-        const parsed = columnDefinition.safeParse({ id, name, type, ...configuration() });
-        if (!parsed.success) {
-          setError(new Error(parsed.error.issues[0]?.message ?? "Check the column settings."));
-          return;
-        }
-        try {
-          await onSave(parsed.data);
-          onClose();
-        } catch (error) {
-          setError(error instanceof Error ? error : new Error("Could not save column."));
-        }
-      }}
+      onSubmit={() => form.handleSubmit()}
     >
       <div className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor="column-name">Column name</Label>
-          <Input
-            id="column-name"
-            value={name}
-            maxLength={100}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="column-type">Type</Label>
-          <NativeSelect
-            id="column-type"
-            value={type}
-            disabled={!!column}
-            onChange={(event) => {
-              const chosen = columnTypes.find((type) => type === event.target.value);
-              if (chosen) setType(chosen);
-            }}
-          >
-            {columnTypes.map((type) => (
-              <NativeSelectOption key={type} value={type}>
-                {labels[type]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        {type === "number" && (
-          <>
+        <form.Field name="name">
+          {(field) => (
+            <FormTextField field={field} id="column-name" label="Column name" maxLength={100} />
+          )}
+        </form.Field>
+        <form.Field name="type">
+          {(field) => (
             <div className="grid gap-2">
-              <Label htmlFor="number-format">Number format</Label>
+              <Label htmlFor="column-type">Type</Label>
               <NativeSelect
-                id="number-format"
-                value={format}
+                id="column-type"
+                value={field.state.value}
+                disabled={!!column}
                 onChange={(event) => {
-                  const next = event.target.value;
-                  if (next === "number" || next === "currency" || next === "percent")
-                    setFormat(next);
+                  const chosen = columnTypes.find((type) => type === event.target.value);
+                  if (chosen) field.handleChange(chosen);
                 }}
               >
-                <NativeSelectOption value="number">Number</NativeSelectOption>
-                <NativeSelectOption value="currency">Currency</NativeSelectOption>
-                <NativeSelectOption value="percent">Percentage</NativeSelectOption>
+                {columnTypes.map((type) => (
+                  <NativeSelectOption key={type} value={type}>
+                    {labels[type]}
+                  </NativeSelectOption>
+                ))}
               </NativeSelect>
+              <FieldError errors={field.state.meta.errors} />
             </div>
-            {format === "currency" && (
-              <div className="grid gap-2">
-                <Label htmlFor="currency">Currency code</Label>
-                <Input
-                  id="currency"
-                  value={currency}
-                  onChange={(event) => setCurrency(event.target.value.toUpperCase())}
-                  maxLength={3}
-                />
-              </div>
-            )}
-            <div className="grid gap-2">
-              <Label htmlFor="decimals">Displayed decimal places</Label>
-              <Input
-                id="decimals"
-                type="number"
-                min={0}
-                max={10}
-                value={decimals}
-                onChange={(event) => setDecimals(Number(event.target.value))}
-              />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Formatting does not round stored values. Percentages store fractions: 0.25 displays as
-              25%.
-            </p>
-          </>
-        )}
-        {type === "actor" && (
-          <Label>
-            <Checkbox
-              checked={multiple}
-              disabled={column?.type === "actor" && column.multiple}
-              onCheckedChange={(value) => setMultiple(value === true)}
-            />
-            Allow multiple people
-          </Label>
-        )}
-        {type === "record" && (
-          <>
-            <div role="group" aria-label="Record types" className="grid gap-3">
-              <p className="text-sm font-medium">Record types</p>
-              {typeChoices.map((option) => (
-                <Label key={option}>
-                  <Checkbox
-                    checked={types.includes(option)}
-                    onCheckedChange={(checked) =>
-                      setTypes(
-                        checked ? [...types, option] : types.filter((item) => item !== option),
-                      )
-                    }
-                  />
-                  {recordTypes[option].plural}
-                </Label>
-              ))}
-            </div>
-            <Label>
-              <Checkbox
-                checked={multiple}
-                disabled={column?.type === "record" && column.multiple}
-                onCheckedChange={(value) => setMultiple(value === true)}
-              />
-              Allow multiple records
-            </Label>
-            <p className="text-sm text-muted-foreground">
-              A cell shows only the records each reader can open. Referencing a record does not
-              share it.
-            </p>
-          </>
-        )}
-        {type === "text" && (
-          <Label>
-            <Checkbox
-              checked={multiline}
-              onCheckedChange={(value) => setMultiline(value === true)}
-            />
-            Multiline text
-          </Label>
-        )}
-        {(type === "select" || type === "multi_select") && (
-          <div className="grid gap-2">
-            <Label htmlFor="column-options">Options, one per line</Label>
-            <Textarea
-              id="column-options"
-              value={optionsText}
-              onChange={(event) => setOptionsText(event.target.value)}
-            />
-            <p className="text-sm text-muted-foreground">
-              Keep existing options. Rename them in place or add new lines.
-            </p>
-          </div>
-        )}
+          )}
+        </form.Field>
+        <form.Subscribe selector={(state) => [state.values.type, state.values.format] as const}>
+          {([type, format]) => (
+            <>
+              {type === "number" && (
+                <>
+                  <form.Field name="format">
+                    {(field) => (
+                      <div className="grid gap-2">
+                        <Label htmlFor="number-format">Number format</Label>
+                        <NativeSelect
+                          id="number-format"
+                          value={field.state.value}
+                          onChange={(event) => {
+                            const next = event.target.value;
+                            if (next === "number" || next === "currency" || next === "percent")
+                              field.handleChange(next);
+                          }}
+                        >
+                          <NativeSelectOption value="number">Number</NativeSelectOption>
+                          <NativeSelectOption value="currency">Currency</NativeSelectOption>
+                          <NativeSelectOption value="percent">Percentage</NativeSelectOption>
+                        </NativeSelect>
+                      </div>
+                    )}
+                  </form.Field>
+                  {format === "currency" && (
+                    <form.Field name="currency">
+                      {(field) => (
+                        <div className="grid gap-2">
+                          <Label htmlFor="currency">Currency code</Label>
+                          <Input
+                            id="currency"
+                            value={field.state.value}
+                            onChange={(event) =>
+                              field.handleChange(event.target.value.toUpperCase())
+                            }
+                            maxLength={3}
+                            aria-invalid={!field.state.meta.isValid}
+                          />
+                          <FieldError errors={field.state.meta.errors} />
+                        </div>
+                      )}
+                    </form.Field>
+                  )}
+                  <form.Field name="decimals">
+                    {(field) => (
+                      <div className="grid gap-2">
+                        <Label htmlFor="decimals">Displayed decimal places</Label>
+                        <Input
+                          id="decimals"
+                          type="number"
+                          min={0}
+                          max={10}
+                          value={field.state.value}
+                          onChange={(event) => field.handleChange(Number(event.target.value))}
+                          aria-invalid={!field.state.meta.isValid}
+                        />
+                        <FieldError errors={field.state.meta.errors} />
+                      </div>
+                    )}
+                  </form.Field>
+                  <p className="text-sm text-muted-foreground">
+                    Formatting does not round stored values. Percentages store fractions: 0.25
+                    displays as 25%.
+                  </p>
+                </>
+              )}
+              {type === "actor" && (
+                <form.Field name="multiple">
+                  {(field) => (
+                    <Label>
+                      <Checkbox
+                        checked={field.state.value}
+                        disabled={column?.type === "actor" && column.multiple}
+                        onCheckedChange={(value) => field.handleChange(value === true)}
+                      />
+                      Allow multiple people
+                    </Label>
+                  )}
+                </form.Field>
+              )}
+              {type === "record" && (
+                <>
+                  <form.Field name="types">
+                    {(field) => (
+                      <div role="group" aria-label="Record types" className="grid gap-3">
+                        <p className="text-sm font-medium">Record types</p>
+                        {typeChoices.map((option) => (
+                          <Label key={option}>
+                            <Checkbox
+                              checked={field.state.value.includes(option)}
+                              onCheckedChange={(checked) =>
+                                field.handleChange(
+                                  checked
+                                    ? [...field.state.value, option]
+                                    : field.state.value.filter((item) => item !== option),
+                                )
+                              }
+                            />
+                            {recordTypes[option].plural}
+                          </Label>
+                        ))}
+                        <FieldError errors={field.state.meta.errors} />
+                      </div>
+                    )}
+                  </form.Field>
+                  <form.Field name="multiple">
+                    {(field) => (
+                      <Label>
+                        <Checkbox
+                          checked={field.state.value}
+                          disabled={column?.type === "record" && column.multiple}
+                          onCheckedChange={(value) => field.handleChange(value === true)}
+                        />
+                        Allow multiple records
+                      </Label>
+                    )}
+                  </form.Field>
+                  <p className="text-sm text-muted-foreground">
+                    A cell shows only the records each reader can open. Referencing a record does
+                    not share it.
+                  </p>
+                </>
+              )}
+              {type === "text" && (
+                <form.Field name="multiline">
+                  {(field) => (
+                    <Label>
+                      <Checkbox
+                        checked={field.state.value}
+                        onCheckedChange={(value) => field.handleChange(value === true)}
+                      />
+                      Multiline text
+                    </Label>
+                  )}
+                </form.Field>
+              )}
+              {(type === "select" || type === "multi_select") && (
+                <form.Field name="optionsText">
+                  {(field) => (
+                    <div className="grid gap-2">
+                      <Label htmlFor="column-options">Options, one per line</Label>
+                      <Textarea
+                        id="column-options"
+                        value={field.state.value}
+                        onChange={(event) => field.handleChange(event.target.value)}
+                        aria-invalid={!field.state.meta.isValid}
+                      />
+                      <FieldError errors={field.state.meta.errors} />
+                      <p className="text-sm text-muted-foreground">
+                        Keep existing options. Rename them in place or add new lines.
+                      </p>
+                    </div>
+                  )}
+                </form.Field>
+              )}
+            </>
+          )}
+        </form.Subscribe>
       </div>
     </FormDialog>
   );

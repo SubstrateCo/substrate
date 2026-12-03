@@ -21,7 +21,11 @@ import { member } from "../../core/organizations/schema";
 import { changePermission } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
-import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
+import {
+  RepositoryContext,
+  type EntityHeader,
+  type PermissionLevel,
+} from "../../core/repository-context";
 import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
@@ -221,6 +225,33 @@ export function projectRepository(context: RepositoryContext) {
       await setProjectArchived(ctx, entityId, archived);
     });
   }
+  /** Changes an unarchived project's fields and header, then reads it back. */
+  function editProject(
+    entityId: string,
+    change: Partial<Pick<typeof projects.$inferInsert, "image" | "description">>,
+    header: EntityHeader = {},
+  ) {
+    return context.transaction(async (ctx) => {
+      await ctx.requireAccess(entityId, "edit");
+      await requireUnarchived(ctx, [entityId]);
+      const [project] = await ctx.db
+        .update(projects)
+        .set(change)
+        .where(projectWhere(entityId))
+        .returning();
+      if (!project) throw new AccessDeniedError();
+      await ctx.updateHeader(entityId, header);
+      ctx.effects.hint(workHint(scope.organizationId, entityId));
+      return readProject(ctx, entityId);
+    });
+  }
+  async function listedActors(projectEntityId: string) {
+    const [row] = await selectWithLevel(projectEntityId, {
+      actors: scalar(availableActors(projectEntityId)),
+    });
+    if (!row) return context.deny(projectEntityId, "view", { type: "project" });
+    return withPictures(row.actors);
+  }
   return {
     get,
     /** get, with the caller's level, members and live task counts by status in one statement. */
@@ -303,37 +334,14 @@ export function projectRepository(context: RepositoryContext) {
         (image !== null && !image.startsWith(`${profilePicturePath("project-icon", entityId)}?v=`))
       )
         throw new ValidationError("Use an uploaded icon for this project.");
-      return context.transaction(async (ctx) => {
-        const tx = ctx.db;
-        await ctx.requireAccess(entityId, "edit");
-        await requireUnarchived(ctx, [entityId]);
-        const [project] = await tx
-          .update(projects)
-          .set({ image })
-          .where(projectWhere(entityId))
-          .returning();
-        if (!project) throw new AccessDeniedError();
-        await ctx.touch(entityId);
-        ctx.effects.hint(workHint(scope.organizationId, entityId));
-        return readProject(ctx, entityId);
-      });
+      return editProject(entityId, { image });
     },
     /** Actors the caller may assign in this project, under the same policy as getDetail. */
     async assignableActors(projectEntityId: string) {
-      const [row] = await selectWithLevel(projectEntityId, {
-        actors: scalar(availableActors(projectEntityId)),
-      });
-      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
-      return withPictures(row.actors).filter((row) => row.assignable);
+      return (await listedActors(projectEntityId)).filter((row) => row.assignable);
     },
     /** The workspace's actors as this project lists them, each marked assignable or not. */
-    async listedActors(projectEntityId: string) {
-      const [row] = await selectWithLevel(projectEntityId, {
-        actors: scalar(availableActors(projectEntityId)),
-      });
-      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
-      return withPictures(row.actors);
-    },
+    listedActors,
     async getDetail(projectEntityId: string) {
       const [row] = await selectWithLevel(projectEntityId, {
         members: scalar(members(projectEntityId)),
@@ -376,20 +384,7 @@ export function projectRepository(context: RepositoryContext) {
     },
     async update(entityId: string, input: { name: string; description: string }) {
       const name = requiredText(input.name, 200);
-      return context.transaction(async (ctx) => {
-        const tx = ctx.db;
-        await ctx.requireAccess(entityId, "edit");
-        await requireUnarchived(ctx, [entityId]);
-        const [project] = await tx
-          .update(projects)
-          .set({ description: input.description })
-          .where(projectWhere(entityId))
-          .returning();
-        if (!project) throw new AccessDeniedError();
-        await ctx.updateHeader(entityId, { title: name });
-        ctx.effects.hint(workHint(scope.organizationId, entityId));
-        return readProject(ctx, entityId);
-      });
+      return editProject(entityId, { description: input.description }, { title: name });
     },
   };
 }

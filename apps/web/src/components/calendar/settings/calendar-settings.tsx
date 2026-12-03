@@ -1,10 +1,13 @@
-import type { CalendarAccountView, CalendarView } from "@substrate/contracts/calendar";
+import {
+  backfillPastDays,
+  type CalendarAccountView,
+  type CalendarView,
+} from "@substrate/contracts/calendar";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { BackfillDialog } from "./backfill-dialog";
 import type { CalendarAccountActions } from "./calendar-account-card";
 import { CalendarSettingsFrame, CalendarSettingsView } from "./calendar-settings-view";
 import { ChooseCalendars } from "./choose-calendars";
@@ -52,7 +55,6 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
   const link = useCalendarAccountLink();
   const unlink = useUnlinkCalendarAccount(organizationId);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [syncingAccountId, setSyncingAccountId] = useState<string | null>(null);
   const reset = () => {
     for (const mutation of [update, action, sync, connect, link, unlink]) mutation.reset();
   };
@@ -64,13 +66,13 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
   if (query.error)
     return <ErrorState title="Couldn’t load your calendars" onRetry={() => void query.refetch()} />;
   if (!query.data) return <LoadingState label="Loading calendars" />;
+  const syncingAccountId = sync.isPending ? sync.variables.accountId : null;
   const pendingCalendarId =
     savingCalendar(query.data.accounts, update, action, connect) ??
-    (sync.isPending && !syncingAccountId ? (sync.variables[0] ?? null) : null);
+    (sync.isPending && !syncingAccountId ? (sync.variables.calendarEntityIds[0] ?? null) : null);
   const syncCalendars = (calendarEntityIds: string[], accountId: string | null) => {
     reset();
-    setSyncingAccountId(accountId);
-    sync.mutate(calendarEntityIds, { onSettled: () => setSyncingAccountId(null) });
+    sync.mutate({ calendarEntityIds, accountId });
   };
   const actions: CalendarAccountActions = {
     onSync: (calendar) => syncCalendars([calendar.entityId], null),
@@ -176,11 +178,17 @@ function CalendarSettingsDialog({
       );
     case "backfill":
       return (
-        <BackfillDialog
-          calendarName={dialog.calendar.name}
-          recordsInteractions={dialog.calendar.recordsInteractions}
+        <ConfirmDialog
+          title={`Include the past year of ${dialog.calendar.name}?`}
+          description={
+            dialog.calendar.recordsInteractions
+              ? `Substrate imports meetings from the last ${backfillPastDays} days. Ended meetings create contacts and interactions for their outside attendees, which every member of this organization can see. This can take a few minutes.`
+              : `Substrate imports meetings from the last ${backfillPastDays} days into your calendar. “Create contacts and interactions” is off for this calendar, so they don’t create any.`
+          }
+          confirmLabel="Include the past year"
           pending={action.isPending}
           error={action.error}
+          errorDescription="Couldn’t start the backfill. Try again."
           onClose={onClose}
           onConfirm={() =>
             action.mutate(

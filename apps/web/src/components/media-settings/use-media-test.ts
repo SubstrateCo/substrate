@@ -16,18 +16,19 @@ export function mediaTestError(name: string) {
   return "The device test could not start. Check your device and try again.";
 }
 
+type TestState =
+  | { status: "idle" }
+  | { status: "active"; kind: TestKind; stream?: MediaStream }
+  | { status: "error"; error: string };
+
 export function useMediaTest() {
   const resources = useRef(new MediaTestSession());
-  const [active, setActive] = useState<TestKind | null>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [state, setState] = useState<TestState>({ status: "idle" });
   const [level, setLevel] = useState(0);
-  const [error, setError] = useState<string | null>(null);
   const stop = useCallback(() => {
     resources.current.stop();
-    setActive(null);
-    setStream(null);
+    setState({ status: "idle" });
     setLevel(0);
-    setError(null);
   }, []);
 
   useEffect(() => {
@@ -38,7 +39,7 @@ export function useMediaTest() {
   const start = async (kind: TestKind, deviceId: string, noiseSuppression: boolean) => {
     stop();
     const run = resources.current.begin();
-    setActive(kind);
+    setState({ status: "active", kind });
     try {
       if (kind === "speaker") {
         const context = new AudioContext();
@@ -81,7 +82,7 @@ export function useMediaTest() {
         run.own(() => track.removeEventListener("ended", stop));
       });
       if (kind === "camera") {
-        setStream(media);
+        setState({ status: "active", kind, stream: media });
       } else {
         const context = new AudioContext();
         run.own(() => void context.close());
@@ -105,9 +106,19 @@ export function useMediaTest() {
     } catch (cause) {
       if (!run.current()) return;
       stop();
-      setError(mediaTestError(cause instanceof DOMException ? cause.name : ""));
+      setState({
+        status: "error",
+        error: mediaTestError(cause instanceof DOMException ? cause.name : ""),
+      });
     }
   };
 
-  return { active, stream, level, error, start, stop };
+  return {
+    active: state.status === "active" ? state.kind : null,
+    stream: (state.status === "active" && state.stream) || null,
+    error: state.status === "error" ? state.error : null,
+    level,
+    start,
+    stop,
+  };
 }

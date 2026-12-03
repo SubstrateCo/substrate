@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { affiliationFormSchema } from "@substrate/contracts/contacts/forms";
+
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { FormDialog } from "@/components/feedback/form-dialog";
-import { formText } from "@/components/forms/form-text";
-import { NativeField } from "@/components/forms/native-form";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { RecordPicker } from "@/components/records/record-picker";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useRecordMutation } from "@/queries/records/mutations";
@@ -16,35 +17,59 @@ export function AffiliationEditor({
 }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useRecordMutation(organizationId, "contacts");
-  const [companyId, setCompanyId] = useState("");
+  const form = useForm({
+    defaultValues: { companyId: "", title: "" },
+    validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
+    validators: { onDynamic: affiliationFormSchema },
+    onSubmit: ({ value }) =>
+      mutation.mutate(
+        {
+          action: "setAffiliation",
+          organizationId,
+          contactEntityId,
+          companyEntityId: value.companyId,
+          title: value.title.trim(),
+          isPrimary: false,
+        },
+        { onSuccess: onClose },
+      ),
+  });
   return (
-    <FormDialog
-      title="Link company"
-      description="Linking does not change access or move interaction history."
-      saveLabel="Link company"
-      nativeValidation
-      disabled={!companyId}
-      pending={mutation.isPending}
-      error={mutation.error}
-      errorDescription="Couldn’t link this company. Check that neither record is archived."
-      onClose={onClose}
-      onSubmit={(form) => {
-        if (companyId)
-          mutation.mutate(
-            {
-              action: "setAffiliation",
-              organizationId,
-              contactEntityId,
-              companyEntityId: companyId,
-              title: formText(form, "title"),
-              isPrimary: false,
-            },
-            { onSuccess: onClose },
-          );
-      }}
-    >
-      <RecordPicker kinds={["company"]} label="Company" value={companyId} onChange={setCompanyId} />
-      <NativeField id="affiliation-title" name="title" label="Role or title" maxLength={300} />
-    </FormDialog>
+    <form.Subscribe selector={(state) => !state.values.companyId}>
+      {(noCompany) => (
+        <FormDialog
+          title="Link company"
+          description="Linking does not change access or move interaction history."
+          saveLabel="Link company"
+          disabled={noCompany}
+          pending={mutation.isPending}
+          error={mutation.error}
+          errorDescription="Couldn’t link this company. Check that neither record is archived."
+          onClose={onClose}
+          onSubmit={() => void form.handleSubmit()}
+        >
+          <form.Field name="companyId">
+            {(field) => (
+              <RecordPicker
+                kinds={["company"]}
+                label="Company"
+                value={field.state.value}
+                onChange={(value) => field.handleChange(value)}
+              />
+            )}
+          </form.Field>
+          <form.Field name="title">
+            {(field) => (
+              <FormTextField
+                field={field}
+                id="affiliation-title"
+                label="Role or title"
+                maxLength={300}
+              />
+            )}
+          </form.Field>
+        </FormDialog>
+      )}
+    </form.Subscribe>
   );
 }

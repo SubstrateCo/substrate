@@ -1,3 +1,5 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
+
 import { View } from "react-native";
 
 import { AgentFace } from "../shared/agent-face";
@@ -7,7 +9,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
-  conversationName,
   directPartner,
   type SidebarConversation,
 } from "@/features/messaging/conversations/conversation-rules";

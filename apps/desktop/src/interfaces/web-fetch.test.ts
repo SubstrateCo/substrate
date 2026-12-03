@@ -1,7 +1,7 @@
 import { interfaceWebFetch, isPublicAddress } from "./web-fetch.ts";
 import { expect, test } from "bun:test";
 
-test("loopback, private, link-local and mapped private addresses are not public", () => {
+test("loopback, private, link-local, reserved and mapped private addresses are not public", () => {
   for (const address of [
     "127.0.0.1",
     "10.1.2.3",
@@ -14,6 +14,11 @@ test("loopback, private, link-local and mapped private addresses are not public"
     "fd00::1",
     "fe80::1",
     "::ffff:127.0.0.1",
+    "168.63.129.16",
+    "192.0.2.1",
+    "64:ff9b::a00:1",
+    "2002:7f00:1::1",
+    "2001:db8::1",
     "not an address",
   ])
     expect({ address, public: isPublicAddress(address) }).toEqual({ address, public: false });

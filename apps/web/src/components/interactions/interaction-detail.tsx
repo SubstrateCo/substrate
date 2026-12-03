@@ -2,7 +2,7 @@ import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { interactionOrigins, interactionTypes } from "./interaction-types";
 import { participantNames } from "./participant-names";
@@ -13,6 +13,7 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
+import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import {
   InteractionChangeDialog,
   type InteractionChange,
@@ -60,7 +61,7 @@ export function InteractionDetail({
     data ? [data.interaction] : [],
     apps.enabled("calendar"),
   );
-  const [change, setChange] = useState<InteractionChange | null>(null);
+  const change = useStateDialog<InteractionChange>();
   const title = sheet?.label ?? "Interaction";
   if (!data && state.error)
     return (
@@ -83,7 +84,7 @@ export function InteractionDetail({
   const { interaction } = data;
   const { canEdit } = entityCapabilities({ level: data.level, archived: false });
   const open = (action: InteractionChange["action"]) =>
-    setChange({
+    change.open({
       entityId,
       summary: interaction.summary,
       action,
@@ -179,13 +180,15 @@ export function InteractionDetail({
         <RelatedPanel entityId={entityId} structure={false} canEdit={canEdit} />
         <RecordActivity entityId={entityId} />
       </RecordDetailLayout>
-      {change && (
+      {change.value && (
         <InteractionChangeDialog
-          change={change}
-          onClose={() => setChange(null)}
+          change={change.value}
+          onClose={change.close}
+          onRestoreFocus={change.restoreFocus}
           onDone={() => {
-            setChange(null);
-            if (change.action === "delete") sheet?.onClose();
+            const deleted = change.value?.action === "delete";
+            change.close();
+            if (deleted) sheet?.onClose();
           }}
         />
       )}

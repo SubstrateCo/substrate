@@ -13,7 +13,12 @@ import type { AmbientLevel, Mood, World } from "../config/presets.ts";
 import { type AvatarConfig, type Palette } from "../config/resolve.ts";
 import { AvatarController, type ControllerInput, type Environment } from "../motion/controller.ts";
 import { VIEW_BOX } from "../motion/frame.ts";
-import { useAvatarModel, useControllerSync, type AgentAvatarHandle } from "../render/hooks.ts";
+import {
+  useAvatarModel,
+  useControllerSync,
+  useLiveRefs,
+  type AgentAvatarHandle,
+} from "../render/hooks.ts";
 import { DETAIL_SLOTS, FRAGMENT_SLOTS, gradients, LAYERS } from "../render/paint.ts";
 import { acquirePageSignals, pageSignals } from "../runtime/page-signals.ts";
 import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
@@ -114,22 +119,16 @@ function AgentAvatarView(props: AgentAvatarProps) {
   const outlineColor = outline === true ? DEFAULT_OUTLINE : outline || null;
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const controllerRef = useRef<AvatarController | null>(null);
-  const refreshRef = useRef<(() => void) | null>(null);
-  const optionsRef = useRef<LiveOptions | null>(null);
-
-  useLayoutEffect(() => {
-    optionsRef.current = {
-      input,
-      palette,
-      outline: outlineColor,
-      live,
-      size,
-      seed: seed ?? id,
-      lookAt,
-      followPointer,
-      followFocus,
-    };
+  const { controllerRef, refreshRef, optionsRef } = useLiveRefs<LiveOptions>({
+    input,
+    palette,
+    outline: outlineColor,
+    live,
+    size,
+    seed: seed ?? id,
+    lookAt,
+    followPointer,
+    followFocus,
   });
 
   useLayoutEffect(() => {
@@ -190,12 +189,12 @@ function AgentAvatarView(props: AgentAvatarProps) {
       controllerRef.current = null;
       refreshRef.current = null;
     };
-  }, [id]);
+  }, [id, controllerRef, refreshRef, optionsRef]);
 
   useControllerSync(ref, controllerRef, refreshRef, model);
   useLayoutEffect(() => {
     refreshRef.current?.();
-  }, [palette, outlineColor]);
+  }, [refreshRef, palette, outlineColor]);
   const pointerHandlers = interactive
     ? {
         onPointerMove: (event: PointerEvent<HTMLSpanElement>) =>

@@ -13,8 +13,9 @@ import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control
 import type { DatabaseExecutor } from "../../core/executor";
 import { inStates } from "./machine-sql";
 import { agentColumns, type SessionRow } from "./sessions";
+import { agentSessions } from "./sessions.schema";
 import { agentWorkItems } from "./work-items.schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
 export type ItemEvent = keyof typeof inboxItemMachine.events;
@@ -54,6 +55,33 @@ export async function setItemStatus(
       ),
     )
     .returning({ id: agentWorkItems.id });
+}
+
+/** Drops the pending items of one agent session, such as a routine's or a subscription's. */
+export async function dropPendingSessionItems(
+  db: DatabaseExecutor,
+  session: { userAgentId: string; key: string },
+  reason: string,
+  filter?: SQL,
+) {
+  const pending = await db
+    .select({ id: agentWorkItems.id })
+    .from(agentWorkItems)
+    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+    .where(
+      and(
+        eq(agentSessions.userAgentId, session.userAgentId),
+        eq(agentSessions.key, session.key),
+        filter,
+        eq(agentWorkItems.status, "pending"),
+      ),
+    );
+  await setItemStatus(
+    db,
+    pending.map((item) => item.id),
+    "drop",
+    { reason },
+  );
 }
 
 export interface NewWorkItem {

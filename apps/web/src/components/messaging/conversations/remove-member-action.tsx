@@ -1,26 +1,8 @@
 import { membersButtonSelector, type HeaderMember } from "./conversation-header";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useConversationAgents } from "@/queries/messaging/agents";
 import { useRemoveMember } from "@/queries/messaging/message-mutations";
-import { UserMinus } from "lucide-react";
-
-export function RemoveMemberAction({
-  member,
-  onRemove,
-}: {
-  member: HeaderMember;
-  onRemove: () => void;
-}) {
-  return (
-    <RowActions label={`Actions for ${member.name}`}>
-      <RowAction destructive label={`Remove ${member.name}`} onClick={onRemove}>
-        <UserMinus aria-hidden="true" />
-      </RowAction>
-    </RowActions>
-  );
-}
 
 const removalCopy = {
   person:

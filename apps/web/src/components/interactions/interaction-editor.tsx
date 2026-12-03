@@ -1,87 +1,52 @@
-import type { InteractionKind } from "@substrate/contracts/context/interactions";
+import type { InteractionFormValues } from "@substrate/contracts/context/interaction-forms";
 
-import { useState, type ReactNode } from "react";
-
-import { interactionTypes } from "./interaction-types";
+import { InteractionFormFields } from "./interaction-form";
+import type { ParticipantChoice } from "./participants-field";
+import { useInteractionForm } from "./use-interaction-form";
 import { FormDialog } from "@/components/feedback/form-dialog";
-import { formText } from "@/components/forms/form-text";
-import { NativeField } from "@/components/forms/native-form";
-import { SelectField } from "@/components/forms/select-field";
 
 export function InteractionEditor({
   pending,
   error,
   onClose,
   onSubmit,
-  contactField,
-  canSubmit = true,
+  participants,
 }: {
   pending: boolean;
   error: Error | null;
   onClose: () => void;
-  onSubmit: (draft: {
-    kind: InteractionKind;
-    occurredAt: string;
-    endedAt: string | null;
-    summary: string;
-  }) => void;
-  contactField?: ReactNode;
-  canSubmit?: boolean;
+  onSubmit: (values: InteractionFormValues) => void;
+  /** The contacts the interaction starts with. */
+  participants: ParticipantChoice[];
 }) {
-  const [kind, setKind] = useState<InteractionKind>("call");
+  const form = useInteractionForm({
+    defaultValues: { participants },
+    onSubmit: (values) => {
+      if (!pending) onSubmit(values);
+    },
+  });
   return (
-    <FormDialog
-      title="New interaction"
-      description="Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary."
-      saveLabel="Create interaction"
-      nativeValidation
-      disabled={!canSubmit}
-      pending={pending}
-      error={error}
-      errorDescription="Couldn’t save this interaction. Check the fields and try again."
-      onClose={onClose}
-      onSubmit={(form) =>
-        onSubmit({
-          kind,
-          occurredAt: new Date(formText(form, "occurredAt")).toISOString(),
-          endedAt: formText(form, "endedAt")
-            ? new Date(formText(form, "endedAt")).toISOString()
-            : null,
-          summary: formText(form, "summary"),
-        })
-      }
-    >
-      {contactField}
-      <SelectField label="Kind" value={kind} onChange={setKind} options={kinds} />
-      <NativeField
-        id="interaction-occurred"
-        name="occurredAt"
-        label="Occurred at"
-        type="datetime-local"
-        required
-        missingMessage="Choose when it happened."
-      />
-      <NativeField
-        id="interaction-ended"
-        name="endedAt"
-        label="Ended at (optional)"
-        type="datetime-local"
-        description="Used for recorded meeting and call duration."
-      />
-      <NativeField
-        id="interaction-summary"
-        name="summary"
-        label="Summary"
-        multiline
-        required
-        missingMessage="Enter a summary."
-        maxLength={10000}
-      />
-    </FormDialog>
+    <form.Subscribe selector={(state) => state.values.participants.length > 0}>
+      {(canSubmit) => (
+        <FormDialog
+          title="New interaction"
+          description="Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary."
+          saveLabel="Create interaction"
+          disabled={!canSubmit}
+          pending={pending}
+          error={error}
+          errorDescription="Couldn’t save this interaction. Check the fields and try again."
+          onClose={onClose}
+          onSubmit={() => form.handleSubmit()}
+        >
+          <InteractionFormFields
+            form={form}
+            participants
+            times
+            endedDescription="Used for recorded meeting and call duration."
+          />
+        </FormDialog>
+      )}
+    </form.Subscribe>
   );
 }
-
-const kinds = (["call", "meeting", "email", "message", "note", "other"] as const).map((value) => ({
-  value,
-  label: interactionTypes[value].label,
-}));

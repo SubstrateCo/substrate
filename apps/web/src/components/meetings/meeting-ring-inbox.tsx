@@ -1,8 +1,7 @@
 import type { MeetingRing } from "@substrate/contracts/meeting-rings";
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
-import { useEffect } from "react";
 
 import { respondMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -10,7 +9,7 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { MeetingIncomingNotice } from "@/components/meetings/meeting-incoming-notice";
 import { MeetingRingSoundNotice } from "@/components/meetings/meeting-ring-sound-notice";
-import { conversationName } from "@/lib/messaging/conversations";
+import { useRingSound } from "@/components/meetings/use-ring-sound";
 import { meetingRingInboxOptions } from "@/queries/meetings/rings";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { CircleAlert } from "lucide-react";
@@ -74,18 +73,7 @@ export function MeetingRingInbox({ organizationId }: { organizationId: string })
   const workspace = useMeetingWorkspace();
   const inbox = useQuery(meetingRingInboxOptions(organizationId));
   const ring = inbox.error ? undefined : inbox.data?.rings.find((item) => item.state === "pending");
-  const sounds = workspace?.sounds;
-  const ringId = ring?.id;
-  const expiresAt = ring?.expiresAt;
-  useEffect(() => {
-    if (!sounds) return;
-    if (!ringId || !expiresAt) {
-      sounds.setRing(null);
-      return;
-    }
-    void sounds.activate();
-    sounds.setRing({ id: ringId, direction: "incoming", expiresAt: Date.parse(expiresAt) });
-  }, [ringId, expiresAt, sounds]);
+  useRingSound(workspace?.sounds, ring, "incoming");
   if (!ring) return null;
   return (
     <PendingMeetingRing

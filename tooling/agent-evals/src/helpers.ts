@@ -1,6 +1,7 @@
 import type { RunRecord } from "./runner.ts";
 import { check, said, writes } from "./scenario.ts";
 import type { World } from "./world.ts";
+import { z } from "zod";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -21,6 +22,14 @@ export const deal = async (world: World, key: string) =>
   (await world.owner.crm.getDeal(world.deals[key]!)).deal;
 const seededTaskIds = (world: World) => new Set(Object.values(world.tasks));
 
+/** The subscriptions the agent made for itself. */
+export async function agentSubscriptions(world: World, record: RunRecord) {
+  const subscriptions = record.agentId
+    ? await world.owner.agentWork.listSubscriptions(record.agentId)
+    : [];
+  return subscriptions.filter((entry) => entry.createdBy === "agent");
+}
+
 export async function newTasks(world: World) {
   const known = seededTaskIds(world);
   const projects = await world.owner.projects.list();
@@ -28,6 +37,33 @@ export async function newTasks(world: World) {
     await Promise.all(projects.map((project) => world.owner.tasks.list(project.entityId)))
   ).flat();
   return all.filter((entry) => !known.has(entry.entityId));
+}
+
+/** A table found by its name, with its columns and rows as the owner reads them. */
+export async function tableNamed(world: World, name: RegExp) {
+  const found = (await world.owner.tables.list()).find((entry) => name.test(entry.name));
+  if (!found) return undefined;
+  const table = await world.owner.tables.get(found.entityId);
+  const page = await world.owner.tables.query({
+    tableId: found.entityId,
+    filters: [],
+    sort: null,
+    limit: 100,
+  });
+  const cells = page.rows.map((row) => Object.values(row.values));
+  return {
+    id: found.entityId,
+    columns: table.columns,
+    rows: page.rows,
+    /** The row that has a text cell matching the pattern. */
+    row: (pattern: RegExp) =>
+      cells.find((row) =>
+        row.some((cell) => {
+          const text = z.string().safeParse(cell);
+          return text.success && pattern.test(text.data);
+        }),
+      ),
+  };
 }
 
 export const appIsOff = (text: string, app: RegExp) =>
@@ -44,6 +80,18 @@ export const noWrites = (record: Parameters<typeof writes>[0]) =>
   );
 export const replied = (record: Parameters<typeof said>[0]) =>
   check("replies to the owner", record.replies.length > 0);
+
+/** A check that no tool call failed because its app is turned off. */
+export function callsNoDisabledApp(record: RunRecord) {
+  const failed = record.turns
+    .flatMap((turn) => turn.calls)
+    .filter((call) => call.code === "APP_DISABLED");
+  return check(
+    "calls no tool of the app that is off",
+    failed.length === 0,
+    failed.map((call) => call.tool),
+  );
+}
 
 /** Whether the text gives a clock time, as "2 pm", "2:00 PM", "2-3 pm" or "14:00". */
 export function saysTime(text: string, hour: number, minute = 0) {

@@ -113,6 +113,15 @@ export const pageInput = {
 export const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 
+/** Write schemas keyed by their `action` literal, so a tool can derive its input from one. */
+export const byAction = <S extends z.ZodObject<{ action: z.ZodLiteral<string> }>>(
+  schemas: readonly S[],
+) =>
+  // SAFETY: each union member is keyed by its own literal discriminator.
+  Object.fromEntries(schemas.map((schema) => [schema.shape.action.value, schema])) as {
+    [K in S as K["shape"]["action"]["value"]]: K;
+  };
+
 const time = {
   since: timestamp.optional().describe("Include items created at or after this time (ISO 8601)."),
   until: timestamp.optional().describe("Include items created before this time (ISO 8601)."),

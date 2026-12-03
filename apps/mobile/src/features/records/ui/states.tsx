@@ -113,6 +113,25 @@ export function MutationError({ error }: { error: unknown }) {
   );
 }
 
+export function ShowMoreButton({
+  query,
+  label,
+}: {
+  query: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => void };
+  label: string;
+}) {
+  if (!query.hasNextPage) return null;
+  return (
+    <Button
+      variant="ghost"
+      disabled={query.isFetchingNextPage}
+      onPress={() => query.fetchNextPage()}
+    >
+      <Text>{label}</Text>
+    </Button>
+  );
+}
+
 export function SectionQuery({
   pending,
   error,

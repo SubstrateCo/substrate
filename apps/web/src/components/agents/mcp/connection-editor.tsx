@@ -4,7 +4,9 @@ import type {
   McpSecretValues,
 } from "@substrate/contracts/harness-runtime";
 
-import { useId, useState } from "react";
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
+
+import { useId } from "react";
 
 import { RemoteFields, StdioFields } from "./connection-editor-fields";
 import { mcpErrorMessage } from "./connection-labels";
@@ -43,12 +45,23 @@ export function McpConnectionEditor({
   onRestoreFocus?: () => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(() => draftFromConnection(view));
-  const [submitted, setSubmitted] = useState(false);
   const options = { id: view?.connection.id, existingIds };
-  const errors = submitted ? connectionFromDraft(draft, options).errors : undefined;
+  const form = useForm({
+    // The draft is one value: its field components send partial changes across fields.
+    defaultValues: { draft: draftFromConnection(view) },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: {
+      onDynamic: ({ value }) => connectionFromDraft(value.draft, options).errors,
+    },
+    onSubmit: ({ value }) => {
+      const result = connectionFromDraft(value.draft, options);
+      if (result.connection) onSave(result);
+    },
+  });
+  const draft = useSelector(form.store, (state) => state.values.draft);
+  const errors = useSelector(form.store, (state) => state.errorMap.onDynamic);
   const update = (change: Partial<McpConnectionDraft>) =>
-    setDraft((current) => ({ ...current, ...change }));
+    form.setFieldValue("draft", (current) => ({ ...current, ...change }));
   const name = view?.connection.name;
   return (
     <FormDialog
@@ -60,11 +73,7 @@ export function McpConnectionEditor({
       error={error ? mcpErrorMessage(error, "We couldn't save this connection. Try again.") : null}
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
-      onSubmit={() => {
-        setSubmitted(true);
-        const result = connectionFromDraft(draft, options);
-        if (result.connection) onSave(result);
-      }}
+      onSubmit={() => void form.handleSubmit()}
     >
       <TextField
         id={`${id}-name`}

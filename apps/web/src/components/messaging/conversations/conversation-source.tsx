@@ -53,21 +53,17 @@ function SourceLink({ source, name }: { source: MessageSource; name: string }) {
       </ContactLink>
     );
   if (source.type === "company")
-    return <CompanySourceLink entityId={source.entityId}>{name}</CompanySourceLink>;
+    return (
+      <Link
+        to="."
+        search={(previous) => ({ ...previous, record: source.entityId })}
+        resetScroll={false}
+        className={linkClassName}
+      >
+        {name}
+      </Link>
+    );
   return <RecordSheetLink>{name}</RecordSheetLink>;
-}
-
-function CompanySourceLink({ entityId, children }: { entityId: string; children: string }) {
-  return (
-    <Link
-      to="."
-      search={(previous) => ({ ...previous, record: entityId })}
-      resetScroll={false}
-      className={linkClassName}
-    >
-      {children}
-    </Link>
-  );
 }
 
 function useSourceName(source: MessageSource, enabled: boolean) {

@@ -33,12 +33,19 @@ export function joinedActorName(actor: ActorColumns = actors) {
     then coalesce(${userAgents.name}, 'Agent') else ${user.name} end`;
 }
 
+function managedPictureOf(value: string | null) {
+  const parsed = managedPicture.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 export function joinedActorPicture(actor: ActorColumns = actors) {
   return sql<string | null>`case when ${actor.type} = 'agent' then null
-    else case when ${member.id} is not null then ${user.image} end end`.mapWith(
-    (value: string | null) => {
-      const parsed = managedPicture.safeParse(value);
-      return parsed.success ? parsed.data : null;
-    },
-  );
+    else case when ${member.id} is not null then ${user.image} end end`.mapWith(managedPictureOf);
+}
+
+/** A person's picture, shown only when the joined `member` row makes them a workspace member. */
+export function memberPicture() {
+  return sql<
+    string | null
+  >`case when ${member.id} is not null then ${user.image} end`.mapWith(managedPictureOf);
 }

@@ -1,10 +1,13 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextSearchBatchKind, ContextSearchKind } from "@substrate/contracts/context/input";
-import { managedPicture } from "@substrate/contracts/files/pictures";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { joinActorAccount, joinedActorName } from "../../core/actors/joined-profile";
+import {
+  joinActorAccount,
+  joinedActorName,
+  memberPicture,
+} from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
@@ -430,14 +433,7 @@ export async function contextSearch(
       .select({
         id: actors.entityId,
         title: user.name,
-        image: sql<
-          string | null
-        >`case when ${member.id} is not null then ${user.image} end`.mapWith(
-          (value: string | null) => {
-            const parsed = managedPicture.safeParse(value);
-            return parsed.success ? parsed.data : null;
-          },
-        ),
+        image: memberPicture(),
         rank: rankBy(user.name),
       })
       .from(actors)

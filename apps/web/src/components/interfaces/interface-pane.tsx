@@ -1,13 +1,13 @@
-import type { PermissionLevel } from "@substrate/contracts/access/levels";
+import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
 import { InterfaceView } from "./interface-view";
-import { ShareInterfaceDialog } from "./share-interface-dialog";
 import { mutateInterfaces, type InterfaceResponse } from "@/api/interfaces/requests";
 import { PageHeader } from "@/components/layout/page-header";
+import { ShareAccessDialog } from "@/components/records/share-access-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/format/date";
@@ -122,9 +122,16 @@ export function InterfacePane({
         detail={detail}
       />
       {sharing && (
-        <ShareInterfaceDialog
-          detail={detail}
+        <ShareAccessDialog
+          name={detail.name}
+          canManage={detail.level === "owner"}
+          idPrefix="share-interface"
+          description="Sharing an interface does not share its data. Each person sees the records they can already open."
+          effect={(person, level) =>
+            `${person} will ${level ? `be able to ${permissionVerbs[level]}` : "lose their direct access to"} ${detail.name}. They still see only the records their own access allows.`
+          }
           people={response.people}
+          members={detail.members}
           pending={share.isPending}
           onSave={async (actorId, level) => {
             await share.mutateAsync({ actorId, level });

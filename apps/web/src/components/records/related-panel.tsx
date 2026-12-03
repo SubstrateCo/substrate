@@ -85,9 +85,9 @@ function RelatedGroup({
     (record) => !excludeRelations?.includes(record.relation),
   );
   const mutation = useRecordLinkMutation(organizationId, entityId);
-  const [adding, setAdding] = useState(false);
-  const [otherEntityId, setOtherEntityId] = useState("");
-  const [removing, setRemoving] = useState<RecordRelation | null>(null);
+  const [dialog, setDialog] = useState<
+    { kind: "add"; otherEntityId: string } | { kind: "remove"; record: RecordRelation } | null
+  >(null);
   const retry = () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
   // Structure is useful only when the record has structural neighbors.
   const emptyStructure = group === "structure" && !actions;
@@ -127,7 +127,7 @@ function RelatedGroup({
                         disabled={mutation.isPending}
                         onClick={() => {
                           mutation.reset();
-                          setRemoving(record);
+                          setDialog({ kind: "remove", record });
                         }}
                       >
                         <Unlink aria-hidden="true" />
@@ -165,8 +165,7 @@ function RelatedGroup({
             label="Link record"
             onClick={() => {
               mutation.reset();
-              setOtherEntityId("");
-              setAdding(true);
+              setDialog({ kind: "add", otherEntityId: "" });
             }}
           >
             <Plus aria-hidden="true" />
@@ -175,23 +174,26 @@ function RelatedGroup({
       }
     >
       {body}
-      {canEdit && adding && state.data && (
+      {canEdit && dialog?.kind === "add" && state.data && (
         <FormDialog
           title="Link record"
           saveLabel="Link record"
           description="Link related work without sharing either record or changing access."
           pending={mutation.isPending}
-          disabled={!otherEntityId}
+          disabled={!dialog.otherEntityId}
           error={mutation.error}
-          onClose={() => setAdding(false)}
+          onClose={() => setDialog(null)}
           onSubmit={() =>
-            mutation.mutate({ otherEntityId, remove: false }, { onSuccess: () => setAdding(false) })
+            mutation.mutate(
+              { otherEntityId: dialog.otherEntityId, remove: false },
+              { onSuccess: () => setDialog(null) },
+            )
           }
         >
           <RecordPicker
             label="Record"
             kinds={contextEntityTypes}
-            value={otherEntityId}
+            value={dialog.otherEntityId}
             excludeIds={[
               entityId,
               ...records
@@ -199,23 +201,23 @@ function RelatedGroup({
                 .map((record) => record.entityId),
             ]}
             disabled={mutation.isPending}
-            onChange={setOtherEntityId}
+            onChange={(otherEntityId) => setDialog({ kind: "add", otherEntityId })}
           />
         </FormDialog>
       )}
-      {canEdit && removing && state.data && (
+      {canEdit && dialog?.kind === "remove" && state.data && (
         <ConfirmDialog
-          title={`Unlink ${removing.title}?`}
+          title={`Unlink ${dialog.record.title}?`}
           description="Remove this context link. Both records and their access stay unchanged."
           destructive
           confirmLabel="Unlink record"
           pending={mutation.isPending}
           error={mutation.error}
-          onClose={() => setRemoving(null)}
+          onClose={() => setDialog(null)}
           onConfirm={() =>
             mutation.mutate(
-              { otherEntityId: removing.entityId, remove: true },
-              { onSuccess: () => setRemoving(null) },
+              { otherEntityId: dialog.record.entityId, remove: true },
+              { onSuccess: () => setDialog(null) },
             )
           }
         />

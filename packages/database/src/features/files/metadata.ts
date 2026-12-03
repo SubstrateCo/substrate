@@ -10,6 +10,11 @@ const fileMetadata = {
   size: storedFiles.size,
   contentType: storedFiles.contentType,
 };
+/** Joins an attachment to its message; a deleted message's attachments drop out. */
+export const attachedLiveMessage = and(
+  eq(messagingMessages.id, messageAttachments.messageId),
+  isNull(messagingMessages.deletedAt),
+);
 export async function messageAttachmentMetadata(db: DatabaseExecutor, messageIds: string[]) {
   if (!messageIds.length) return [];
   return db
@@ -20,13 +25,7 @@ export async function messageAttachmentMetadata(db: DatabaseExecutor, messageIds
       ...fileMetadata,
     })
     .from(messageAttachments)
-    .innerJoin(
-      messagingMessages,
-      and(
-        eq(messagingMessages.id, messageAttachments.messageId),
-        isNull(messagingMessages.deletedAt),
-      ),
-    )
+    .innerJoin(messagingMessages, attachedLiveMessage)
     .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
     .where(inArray(messageAttachments.messageId, messageIds))
     .orderBy(asc(messageAttachments.position));

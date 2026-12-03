@@ -31,19 +31,22 @@ const hourLabelOffset = 8;
 const compactBlockMinutes = 30;
 const oneLineBlockMinutes = 45;
 
+/** Props shared by the week and month grids. */
+export type CalendarGridProps = {
+  days: readonly Date[];
+  events: readonly CalendarEventSummary[];
+  now: number;
+  selectedEventId?: string;
+  eventLink: (event: CalendarEventSummary) => LinkProps;
+};
+
 export function CalendarWeek({
   days,
   events,
   now,
   selectedEventId,
   eventLink,
-}: {
-  days: readonly Date[];
-  events: readonly CalendarEventSummary[];
-  now: number;
-  selectedEventId?: string;
-  eventLink: (event: CalendarEventSummary) => LinkProps;
-}) {
+}: CalendarGridProps) {
   const mobile = useMediaQuery("(max-width: 767px)");
   const [weekday, setWeekday] = useState(() => {
     const selected = events.find((event) => event.entityId === selectedEventId);
@@ -134,12 +137,22 @@ export function CalendarWeek({
                 <ul key={day.getTime()} className="min-w-0 space-y-0.5 border-l p-0.5">
                   {allDay.map((event) => (
                     <li key={event.entityId}>
-                      <EventChip
-                        event={event}
-                        ended={eventEnded(event, now)}
-                        link={eventLink(event)}
-                        selected={event.entityId === selectedEventId}
-                      />
+                      <Link
+                        {...eventLink(event)}
+                        aria-current={event.entityId === selectedEventId ? "true" : undefined}
+                        title={eventTitle(event.title)}
+                        style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+                        className={cn(
+                          eventVariants({
+                            density: "chip",
+                            ended: eventEnded(event, now),
+                            selected: event.entityId === selectedEventId,
+                            cancelled: event.status === "cancelled",
+                          }),
+                        )}
+                      >
+                        {eventTitle(event.title)}
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -310,37 +323,6 @@ function EventBlock({
           <span className="block truncate text-muted-foreground">{time}</span>
         </>
       )}
-    </Link>
-  );
-}
-
-function EventChip({
-  event,
-  ended,
-  link,
-  selected,
-}: {
-  event: CalendarEventSummary;
-  ended: boolean;
-  link: LinkProps;
-  selected: boolean;
-}) {
-  return (
-    <Link
-      {...link}
-      aria-current={selected ? "true" : undefined}
-      title={eventTitle(event.title)}
-      style={{ "--calendar-color": event.color ?? "var(--primary)" }}
-      className={cn(
-        eventVariants({
-          density: "chip",
-          ended,
-          selected,
-          cancelled: event.status === "cancelled",
-        }),
-      )}
-    >
-      {eventTitle(event.title)}
     </Link>
   );
 }

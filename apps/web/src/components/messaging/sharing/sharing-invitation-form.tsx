@@ -1,8 +1,9 @@
+import { sharingInvitationFormSchema } from "@substrate/contracts/messaging/forms";
+
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import type { ReactNode, RefObject } from "react";
 
-import { sharingInvitationSchema } from "./sharing-invitation-validation";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
 import { FormTextField } from "@/components/forms/form-text-field";
@@ -37,10 +38,10 @@ export function SharingInvitationForm({
   const form = useForm({
     defaultValues: { email: "", confirmed: false },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: sharingInvitationSchema },
+    validators: { onDynamic: sharingInvitationFormSchema },
     onSubmit: ({ value }) => {
       if (!available || pending) return;
-      const invitation = sharingInvitationSchema.parse(value);
+      const invitation = sharingInvitationFormSchema.parse(value);
       onInvite(invitation.email, () => {
         form.reset({ email: "", confirmed: true });
         focusAfterRender(() => inputRef.current);

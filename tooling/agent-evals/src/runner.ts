@@ -3,6 +3,7 @@ import {
   localTime,
   renderEnvelope,
   sortItems,
+  threadContextItem,
   unsentAnswerNudge,
 } from "@substrate/agent-host/envelope";
 import {
@@ -306,19 +307,7 @@ export async function runScenario(
           (id) => !messages.has(id),
         );
         const snapshot = await device.agentWork.loadSources(missing);
-        items.unshift(
-          ...snapshot.result.messages.map((message) => ({
-            id: message.id,
-            source: "thread_context" as const,
-            author: message.author.name,
-            authorKind: message.author.kind,
-            conversationId: message.conversationId,
-            threadId: message.threadId,
-            messageId: message.id,
-            body: message.body,
-            attachments: message.attachments,
-          })),
-        );
+        items.unshift(...snapshot.result.messages.map(threadContextItem));
       }
       return { items, batch };
     }
@@ -414,16 +403,18 @@ export async function runScenario(
           prefix,
           mcpServers: [],
         });
-        await host.execute({
-          type: "turn",
-          organizationId,
-          sessionId: session.id,
-          turnId: turn.id,
-          generation: turn.generation,
-          mode: turn.kind,
-          input: { inputIds: loaded.batch.map((item) => item.id), text: envelope },
-          context: { turnId: turn.id, attempt: turn.attempt },
-        });
+        const prompt = (text: string) =>
+          host.execute({
+            type: "turn",
+            organizationId,
+            sessionId: session.id,
+            turnId: turn.id,
+            generation: turn.generation,
+            mode: turn.kind,
+            input: { inputIds: loaded.batch.map((item) => item.id), text },
+            context: { turnId: turn.id, attempt: turn.attempt },
+          });
+        await prompt(envelope);
         const timeout = setTimeout(() => {
           void host
             .execute({ type: "interrupt", organizationId, sessionId: session.id, turnId: turn.id })
@@ -441,16 +432,7 @@ export async function runScenario(
           turnRecord.nudged = true;
           const again = Promise.withResolvers<Completed>();
           settle = again.resolve;
-          await host.execute({
-            type: "turn",
-            organizationId,
-            sessionId: session.id,
-            turnId: turn.id,
-            generation: turn.generation,
-            mode: turn.kind,
-            input: { inputIds: loaded.batch.map((item) => item.id), text: unsentAnswerNudge },
-            context: { turnId: turn.id, attempt: turn.attempt },
-          });
+          await prompt(unsentAnswerNudge);
           result = await again.promise;
         }
         clearTimeout(timeout);

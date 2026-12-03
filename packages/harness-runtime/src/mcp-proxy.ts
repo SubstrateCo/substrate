@@ -1,5 +1,6 @@
 import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
 
+import { closeServer, listenOnLoopback } from "./loopback.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
@@ -25,7 +26,6 @@ export interface McpProxyLease {
   revoke(): void;
 }
 
-const tcpAddress = z.object({ port: z.number() });
 const maxBodyBytes = 4 * 1024 * 1024;
 /** Request headers a harness may send through. Credentials come only from the vault. */
 const forwardedRequestHeaders = [
@@ -211,16 +211,8 @@ export async function createMcpProxy(
     });
   });
   server.headersTimeout = 10_000;
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  const address = tcpAddress.safeParse(server.address());
-  if (!address.success) throw new Error("MCP proxy listener failed");
-  authority = `127.0.0.1:${address.data.port}`;
+  const port = await listenOnLoopback(server, 0, "MCP proxy listener failed");
+  authority = `127.0.0.1:${port}`;
 
   return {
     issue(route: McpProxyRoute): McpProxyLease {
@@ -237,10 +229,7 @@ export async function createMcpProxy(
     },
     async close() {
       routes.clear();
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
+      await closeServer(server);
     },
   };
 }

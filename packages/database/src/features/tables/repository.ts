@@ -24,8 +24,7 @@ import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
 import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
-import { changePermission } from "../../core/permissions/repository";
-import { entityGrants } from "../../core/permissions/schema";
+import { changePermission, containerGrants } from "../../core/permissions/repository";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -81,15 +80,7 @@ function tableOperations(ctx: RepositoryContext) {
         ),
       )
       .orderBy(asc(tableColumns.position));
-    const members = await db
-      .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
-      .from(entityGrants)
-      .where(
-        and(
-          eq(entityGrants.organizationId, scope.organizationId),
-          eq(entityGrants.entityId, tableId),
-        ),
-      );
+    const members = await containerGrants(db, scope.organizationId, tableId);
     return {
       ...table,
       name: access.entity.title,

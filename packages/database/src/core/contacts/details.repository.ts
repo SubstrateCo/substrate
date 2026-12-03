@@ -93,6 +93,15 @@ export function contactDetailsRepository(
       );
   }
 
+  async function requireIdentifier(ctx: RepositoryContext, contactId: string, id: string) {
+    const [existing] = await ctx.db
+      .select()
+      .from(contactIdentifiers)
+      .where(target(contactIdentifiers, contactId, id));
+    if (!existing) throw new AccessDeniedError();
+    return existing;
+  }
+
   return {
     async getDetail(contactId: string) {
       const profile = await readContactProfile(context, contactId);
@@ -158,11 +167,7 @@ export function contactDetailsRepository(
     async updateIdentifier(contactId: string, id: string, input: IdentifierInput) {
       const value = normalizedIdentifier(input);
       return edit(contactId, async (ctx) => {
-        const [existing] = await ctx.db
-          .select()
-          .from(contactIdentifiers)
-          .where(target(contactIdentifiers, contactId, id));
-        if (!existing) throw new AccessDeniedError();
+        const existing = await requireIdentifier(ctx, contactId, id);
         const isPrimary = value.isPrimary ?? existing.isPrimary;
         if (isPrimary && !(existing.isPrimary && existing.type === value.type))
           await clearPrimary(ctx, contactIdentifiers, contactId, id, value.type);
@@ -184,11 +189,7 @@ export function contactDetailsRepository(
     },
     setPrimaryIdentifier(contactId: string, id: string) {
       return edit(contactId, async (ctx) => {
-        const [existing] = await ctx.db
-          .select()
-          .from(contactIdentifiers)
-          .where(target(contactIdentifiers, contactId, id));
-        if (!existing) throw new AccessDeniedError();
+        const existing = await requireIdentifier(ctx, contactId, id);
         if (!existing.isPrimary)
           await clearPrimary(ctx, contactIdentifiers, contactId, id, existing.type);
         const [row] = await ctx.db

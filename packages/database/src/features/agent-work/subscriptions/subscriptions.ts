@@ -17,7 +17,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
-import { setItemStatus } from "../items";
+import { dropPendingSessionItems } from "../items";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
 import type { AgentRef } from "../sessions";
@@ -294,23 +294,11 @@ export async function ensureResponsibleSubscription(
 
 /** Drops the subscription's queued events. */
 async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: string) {
-  const pending = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
-    .where(
-      and(
-        eq(agentSessions.userAgentId, row.userAgentId),
-        eq(agentSessions.key, sessionKeys.subscription(row.id)),
-        eq(agentWorkItems.source, "subscription_event"),
-        eq(agentWorkItems.status, "pending"),
-      ),
-    );
-  await setItemStatus(
+  await dropPendingSessionItems(
     db,
-    pending.map((item) => item.id),
-    "drop",
-    { reason },
+    { userAgentId: row.userAgentId, key: sessionKeys.subscription(row.id) },
+    reason,
+    eq(agentWorkItems.source, "subscription_event"),
   );
 }
 

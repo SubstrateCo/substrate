@@ -29,13 +29,11 @@ import {
 } from "@substrate/contracts/realtime";
 import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
 
+import { isTrustedFrame } from "./trusted-frame.ts";
 import { setupRenderer } from "@better-auth/electron/preload";
 import { contextBridge, ipcRenderer } from "electron";
 
-const origin = process.argv
-  .find((value) => value.startsWith("--substrate-origin="))
-  ?.slice("--substrate-origin=".length);
-if (process.isMainFrame && window.location.origin === origin) {
+if (isTrustedFrame()) {
   setupRenderer();
   const dictation: dictationIPC.DictationAPI = {
     ...exposeBridge(

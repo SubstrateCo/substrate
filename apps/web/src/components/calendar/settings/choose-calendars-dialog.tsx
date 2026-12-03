@@ -79,18 +79,44 @@ export function ChooseCalendarsDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <ChooseCalendarsBody
-            options={options}
-            loadError={loadError}
-            accessRequired={accessRequired}
-            selected={selected}
-            pending={pending}
-            error={error}
-            reconnecting={reconnecting}
-            onReconnect={onReconnect}
-            onToggle={toggle}
-            onRetry={onRetry}
-          />
+          {accessRequired && (
+            <InlineNotice
+              icon={TriangleAlert}
+              tone="warning"
+              action={
+                <PendingButton
+                  variant="outline"
+                  size="sm"
+                  pending={reconnecting}
+                  onClick={onReconnect}
+                >
+                  <RotateCcw aria-hidden />
+                  Reconnect with calendar access
+                </PendingButton>
+              }
+            >
+              Substrate can’t read this account’s calendars. Reconnect to grant calendar access.
+            </InlineNotice>
+          )}
+          {!(accessRequired && loadError) && (
+            <CalendarOptions
+              options={options}
+              loadError={loadError}
+              selected={selected}
+              pending={pending}
+              onToggle={toggle}
+              onRetry={onRetry}
+            />
+          )}
+          {!accessRequired && (
+            <FormMessage
+              error={error}
+              errorDescription={calendarErrorCopy(
+                error,
+                "Couldn’t connect these calendars. Try again.",
+              )}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={onClose}>
@@ -106,47 +132,6 @@ export function ChooseCalendarsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function ChooseCalendarsBody({
-  accessRequired,
-  error,
-  reconnecting,
-  onReconnect,
-  ...calendars
-}: Parameters<typeof CalendarOptions>[0] & {
-  accessRequired: boolean;
-  error: Error | null;
-  reconnecting: boolean;
-  onReconnect: () => void;
-}) {
-  if (accessRequired)
-    return (
-      <>
-        <InlineNotice
-          icon={TriangleAlert}
-          tone="warning"
-          action={
-            <PendingButton variant="outline" size="sm" pending={reconnecting} onClick={onReconnect}>
-              <RotateCcw aria-hidden />
-              Reconnect with calendar access
-            </PendingButton>
-          }
-        >
-          Substrate can’t read this account’s calendars. Reconnect to grant calendar access.
-        </InlineNotice>
-        {!calendars.loadError && <CalendarOptions {...calendars} />}
-      </>
-    );
-  return (
-    <>
-      <CalendarOptions {...calendars} />
-      <FormMessage
-        error={error}
-        errorDescription={calendarErrorCopy(error, "Couldn’t connect these calendars. Try again.")}
-      />
-    </>
   );
 }
 

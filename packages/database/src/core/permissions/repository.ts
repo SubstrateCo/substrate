@@ -1,6 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ValidationError } from "../../errors";
+import type { DatabaseExecutor } from "../executor";
 import {
   RepositoryContext,
   type AuthorizedAccess,
@@ -9,6 +10,14 @@ import {
 import { entityGrants, permissionLevel } from "./schema";
 import { isMemberEdited } from "./visibility";
 import { and, eq, sql } from "drizzle-orm";
+
+/** The grants set on an access container. The caller authorizes the container. */
+export function containerGrants(db: DatabaseExecutor, organizationId: string, entityId: string) {
+  return db
+    .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
+    .from(entityGrants)
+    .where(and(eq(entityGrants.organizationId, organizationId), eq(entityGrants.entityId, entityId)));
+}
 
 function requirePermissionLevel(level: PermissionLevel) {
   if (!permissionLevel.enumValues.includes(level))

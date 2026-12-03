@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useForm, useSelector } from "@tanstack/react-form";
+
+import { useEffect, useRef } from "react";
 
 import { MediaDeviceSelect } from "./media-device-select";
 import { useMediaTest } from "./use-media-test";
@@ -12,12 +14,16 @@ import {
 } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { useMediaDevices } from "@/hooks/use-media-devices";
 import {
   mediaDevicePreference,
   resolveMediaDeviceId,
   useMediaDevicePreferences,
 } from "@/lib/device-preferences/media";
-import type { MediaDevicePreferences } from "@/lib/device-preferences/media";
+import type {
+  MediaDevicePreferenceKind,
+  MediaDevicePreferences,
+} from "@/lib/device-preferences/media";
 
 const testDevices = {
   microphone: { preference: "microphoneId", kind: "audioinput" },
@@ -27,8 +33,9 @@ const testDevices = {
 
 export function MediaSettings({ userId }: { userId: string }) {
   const saved = useMediaDevicePreferences(userId);
-  const [draft, setDraft] = useState<MediaDevicePreferences | null>(null);
-  const current = draft ?? saved;
+  // An untouched form follows the saved choices; reset() returns it to that state.
+  const form = useForm({ defaultValues: saved });
+  const current = useSelector(form.store, (state) => state.values);
   const keys: (keyof MediaDevicePreferences)[] = [
     "microphoneId",
     "speakerId",
@@ -36,9 +43,7 @@ export function MediaSettings({ userId }: { userId: string }) {
     "noiseSuppression",
   ];
   const dirty = keys.some((key) => saved[key] !== current[key]);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [deviceError, setDeviceError] = useState(false);
-  const mounted = useRef(false);
+  const { devices, error: deviceError, refresh } = useMediaDevices();
   const video = useRef<HTMLVideoElement>(null);
   const test = useMediaTest();
   const { stop } = test;
@@ -47,35 +52,6 @@ export function MediaSettings({ userId }: { userId: string }) {
     typeof HTMLMediaElement !== "undefined" &&
     // oxlint-disable-next-line deslop/no-runtime-typeof -- Output routing is an optional browser capability.
     typeof HTMLMediaElement.prototype.setSinkId === "function";
-
-  const refresh = useCallback(async () => {
-    try {
-      const listed = await navigator.mediaDevices.enumerateDevices();
-      if (!mounted.current) return;
-      setDevices(listed);
-      setDeviceError(false);
-    } catch {
-      if (mounted.current) setDeviceError(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    mounted.current = true;
-    if (!supported)
-      return () => {
-        mounted.current = false;
-      };
-    // oxlint-disable-next-line react/set-state-in-effect -- Enumerate external hardware asynchronously; this does not start capture.
-    void refresh();
-    const changed = () => {
-      void refresh();
-    };
-    navigator.mediaDevices.addEventListener("devicechange", changed);
-    return () => {
-      mounted.current = false;
-      navigator.mediaDevices.removeEventListener("devicechange", changed);
-    };
-  }, [refresh, supported]);
 
   useEffect(() => mediaDevicePreference(userId).subscribe(stop), [userId, stop]);
   useEffect(() => {
@@ -86,12 +62,9 @@ export function MediaSettings({ userId }: { userId: string }) {
     };
   }, [test.stream]);
 
-  const change = <K extends keyof MediaDevicePreferences>(
-    key: K,
-    value: MediaDevicePreferences[K],
-  ) => {
+  const change = (key: MediaDevicePreferenceKind, deviceId: string) => {
     stop();
-    setDraft({ ...current, [key]: value });
+    form.setFieldValue(key, deviceId);
   };
   const start = async (kind: "microphone" | "camera" | "speaker") => {
     const device = testDevices[kind];
@@ -100,7 +73,7 @@ export function MediaSettings({ userId }: { userId: string }) {
       resolveMediaDeviceId(current[device.preference], device.kind, devices),
       current.noiseSuppression,
     );
-    if (mounted.current) void refresh();
+    void refresh().catch(() => {});
   };
   const controls = (kind: "microphone" | "camera" | "speaker", label: string) => (
     <Button
@@ -143,11 +116,11 @@ export function MediaSettings({ userId }: { userId: string }) {
               dirty={dirty}
               onDiscard={() => {
                 stop();
-                setDraft(null);
+                form.reset();
               }}
               onSave={() => {
                 mediaDevicePreference(userId).write(current);
-                setDraft(null);
+                form.reset(current);
               }}
             />
           }
@@ -176,7 +149,10 @@ export function MediaSettings({ userId }: { userId: string }) {
             label="Noise suppression"
             description="Reduce background noise when your microphone supports it."
             checked={current.noiseSuppression}
-            onCheckedChange={(value) => change("noiseSuppression", value)}
+            onCheckedChange={(value) => {
+              stop();
+              form.setFieldValue("noiseSuppression", value);
+            }}
           />
           <MediaDeviceSelect
             label="Speaker"

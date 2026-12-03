@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
-import { NativeField, NativeForm } from "@/components/forms/native-form";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
+import { z } from "zod";
+
+function nameSettingsSchema(missingMessage: string, maxLength: number) {
+  return z.object({ name: z.string().trim().min(1, missingMessage).max(maxLength) });
+}
 
 export function NameSettingsCard({
   id,
@@ -32,55 +37,65 @@ export function NameSettingsCard({
   errorDescription: string;
   onSave: (name: string, onSaved: () => void) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [formVersion, setFormVersion] = useState(0);
-  const current = draft ?? value;
-  const dirty = draft !== null && draft.trim() !== value;
+  const schema = nameSettingsSchema(missingMessage, maxLength);
+  // An untouched form follows `value`; reset() returns it to that state.
+  const form = useForm({
+    defaultValues: { name: value },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: schema },
+    onSubmit: ({ value: draft }) => {
+      if (pending) return;
+      const { name } = schema.parse(draft);
+      if (name === value) return;
+      onSave(name, () => form.reset());
+    },
+    onSubmitInvalid: () => document.getElementById(id)?.focus(),
+  });
   return (
-    <>
-      <UnsavedChangesGuard
-        dirty={dirty}
-        description={`Your new ${label.toLowerCase()} isn’t saved.`}
-        name={label}
-      />
-      <SettingsDetail title={title} description={description}>
-        <NativeForm
-          key={formVersion}
-          pending={pending}
-          className="max-w-xl min-w-0 space-y-4"
-          onSubmit={() => {
-            if (!dirty) return;
-            onSave(current.trim(), () => setDraft(null));
-          }}
-        >
-          <NativeField
-            id={id}
-            name={id}
-            label={label}
-            value={current}
-            maxLength={maxLength}
-            autoComplete="off"
-            required
-            pattern=".*\S.*"
-            title={missingMessage}
-            missingMessage={missingMessage}
-            readOnly={Boolean(readOnlyNote)}
-            description={readOnlyNote}
-            onChange={(event) => setDraft(event.target.value)}
+    <form.Subscribe selector={(state) => state.values.name.trim() !== value}>
+      {(dirty) => (
+        <>
+          <UnsavedChangesGuard
+            dirty={dirty}
+            description={`Your new ${label.toLowerCase()} isn’t saved.`}
+            name={label}
           />
-          {!readOnlyNote && (dirty || pending || error) && (
-            <SettingsFooter
-              dirty={dirty}
-              pending={pending}
-              error={error && actionErrorMessage(error, errorDescription)}
-              onDiscard={() => {
-                setDraft(null);
-                setFormVersion((version) => version + 1);
+          <SettingsDetail title={title} description={description}>
+            <form
+              noValidate
+              className="max-w-xl min-w-0 space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void form.handleSubmit();
               }}
-            />
-          )}
-        </NativeForm>
-      </SettingsDetail>
-    </>
+            >
+              <form.Field name="name">
+                {(field) => (
+                  <FormTextField
+                    field={field}
+                    id={id}
+                    name={id}
+                    label={label}
+                    maxLength={maxLength}
+                    autoComplete="off"
+                    aria-required
+                    readOnly={Boolean(readOnlyNote)}
+                    description={readOnlyNote}
+                  />
+                )}
+              </form.Field>
+              {!readOnlyNote && (dirty || pending || error) && (
+                <SettingsFooter
+                  dirty={dirty}
+                  pending={pending}
+                  error={error && actionErrorMessage(error, errorDescription)}
+                  onDiscard={() => form.reset()}
+                />
+              )}
+            </form>
+          </SettingsDetail>
+        </>
+      )}
+    </form.Subscribe>
   );
 }

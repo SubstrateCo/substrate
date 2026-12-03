@@ -1,10 +1,11 @@
 import type { MemoryEntry } from "@substrate/contracts/agent-work";
 
-import { useId, useState } from "react";
+import { revalidateLogic, useForm } from "@tanstack/react-form";
+
+import { useId } from "react";
 
 import { FormDialog } from "@/components/feedback/form-dialog";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
+import { FormTextField } from "@/components/forms/form-text-field";
 import { memoryEditError, memoryTextLimit } from "@/lib/agent-work/memory";
 
 export function MemoryEditor({
@@ -25,9 +26,17 @@ export function MemoryEditor({
   onRestoreFocus: () => void;
 }) {
   const id = useId();
-  const [text, setText] = useState(entry.text);
-  const [submitted, setSubmitted] = useState(false);
-  const invalid = submitted ? memoryEditError(entry, text, entries) : undefined;
+  const form = useForm({
+    defaultValues: { text: entry.text },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: {
+      onDynamic: ({ value }) => {
+        const message = memoryEditError(entry, value.text, entries);
+        return message ? { fields: { text: { message } } } : undefined;
+      },
+    },
+    onSubmit: ({ value }) => onSave(value.text.trim()),
+  });
   return (
     <FormDialog
       title="Edit memory"
@@ -38,24 +47,20 @@ export function MemoryEditor({
       errorDescription="We couldn't save this memory. Try again."
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
-      onSubmit={() => {
-        setSubmitted(true);
-        if (!memoryEditError(entry, text, entries)) onSave(text.trim());
-      }}
+      onSubmit={() => void form.handleSubmit()}
     >
-      <Field data-invalid={!!invalid}>
-        <FieldLabel htmlFor={id}>Memory</FieldLabel>
-        <Textarea
-          id={id}
-          rows={6}
-          maxLength={memoryTextLimit(entry.scope)}
-          value={text}
-          aria-invalid={!!invalid}
-          aria-describedby={invalid ? `${id}-error` : undefined}
-          onChange={(event) => setText(event.target.value)}
-        />
-        {invalid && <FieldError id={`${id}-error`}>{invalid}</FieldError>}
-      </Field>
+      <form.Field name="text">
+        {(field) => (
+          <FormTextField
+            field={field}
+            id={id}
+            label="Memory"
+            multiline
+            rows={6}
+            maxLength={memoryTextLimit(entry.scope)}
+          />
+        )}
+      </form.Field>
     </FormDialog>
   );
 }

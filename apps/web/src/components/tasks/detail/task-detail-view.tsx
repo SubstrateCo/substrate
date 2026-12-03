@@ -110,11 +110,13 @@ export function TaskDetail({
           ),
         }}
         title={
-          <TaskTitleBlock
-            task={task}
-            editor={editing && startEditing ? renderEditor(stopEditing) : undefined}
-            onEdit={startEditing}
-          />
+          editing && startEditing ? (
+            renderEditor(stopEditing)
+          ) : (
+            <RecordTitle name={task.title} archived={false}>
+              <RecordDescription description={task.description} onAdd={startEditing} />
+            </RecordTitle>
+          )
         }
         properties={
           <TaskProperties
@@ -141,22 +143,5 @@ export function TaskDetail({
         {children}
       </RecordDetailLayout>
     </section>
-  );
-}
-
-function TaskTitleBlock({
-  task,
-  editor,
-  onEdit,
-}: {
-  task: Task;
-  editor?: ReactNode;
-  onEdit?: () => void;
-}) {
-  if (editor) return editor;
-  return (
-    <RecordTitle name={task.title} archived={false}>
-      <RecordDescription description={task.description} onAdd={onEdit} />
-    </RecordTitle>
   );
 }

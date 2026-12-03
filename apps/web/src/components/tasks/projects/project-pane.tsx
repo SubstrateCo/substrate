@@ -4,14 +4,17 @@ import { WorkDiscussions } from "../../context/discussions/work-discussions";
 import { CopyLink } from "../../context/links/copy-link";
 import { TaskDetail } from "../detail/task-detail";
 import { TaskForm } from "../editor/task-form";
-import { ProjectDangerZone } from "./editor/project-danger-zone";
+import { useTaskListSearch } from "../list/use-task-list-search";
+import { ProjectArchive } from "./editor/project-archive";
+import { ProjectDelete } from "./editor/project-delete";
 import { ProjectForm } from "./editor/project-form";
 import { ProjectPicture } from "./editor/project-picture";
 import { ProjectArchivedNotice } from "./project-archived-notice";
-import { ProjectExport } from "./project-export";
 import type { ProjectTab } from "./project-tabs";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { useProjectRestore } from "./use-project-restore";
+import { projectExportUrl } from "@/api/exports";
+import { DownloadMenu } from "@/components/exports/download-menu";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { ProjectPane as ProjectPaneView } from "@/components/tasks/projects/project-pane-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -36,11 +39,14 @@ export function ProjectPane({
   const restore = useProjectRestore(organizationId);
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
+  const taskListSearch = useTaskListSearch();
   const archivedById = resource.data?.project.archivedByActorEntityId;
   const archivedBy = archivedById
     ? (resource.data?.actors.find((actor) => actor.entityId === archivedById)?.name ??
       resource.data?.members.find((member) => member.actorEntityId === archivedById)?.name)
     : undefined;
+  const exportUrl = (format: "csv" | "json") =>
+    projectExportUrl({ organizationId, projectEntityId, format });
   return (
     <ProjectPaneView
       data={resource.data}
@@ -49,6 +55,7 @@ export function ProjectPane({
       statusPending={update.isPending}
       selectedTaskId={taskId ?? null}
       tab={tab}
+      {...taskListSearch}
       onSelectTab={(next) =>
         void navigate({
           to: "/tasks",
@@ -90,7 +97,11 @@ export function ProjectPane({
             label="Copy project link"
             link={workLink(organizationId, projectEntityId)}
           />
-          <ProjectExport projectEntityId={projectEntityId} />
+          <DownloadMenu
+            label="Download project"
+            scope="Project details and all tasks"
+            urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+          />
         </>
       }
       renderContext={() => (
@@ -116,7 +127,12 @@ export function ProjectPane({
             </>
           )}
           <ProjectSharing projectEntityId={projectEntityId} />
-          {capabilities.canArchive && <ProjectDangerZone project={detail.project} />}
+          {capabilities.canArchive &&
+            (detail.project.archivedAt ? (
+              <ProjectDelete project={detail.project} />
+            ) : (
+              <ProjectArchive project={detail.project} />
+            ))}
         </>
       )}
       renderTaskForm={({

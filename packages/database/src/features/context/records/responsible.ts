@@ -5,7 +5,7 @@ import {
   type RecordType,
 } from "@substrate/contracts/records";
 
-import { displayTitle } from "../../../core/entities/header";
+import { accessContainerOn, displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
@@ -37,13 +37,7 @@ export async function responsibleRecords(ctx: RepositoryContext, input: Responsi
           THEN ${entities.accessEntityId} END`,
           })
           .from(entities)
-          .innerJoin(
-            container,
-            and(
-              eq(container.organizationId, entities.organizationId),
-              eq(container.entityId, entities.accessEntityId),
-            ),
-          )
+          .innerJoin(container, accessContainerOn(container))
           .where(
             and(
               eq(entities.organizationId, ctx.scope.organizationId),

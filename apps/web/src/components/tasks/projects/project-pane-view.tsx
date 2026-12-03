@@ -1,9 +1,10 @@
 import type { ProjectCapabilities } from "@substrate/contracts/access/capabilities";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 
 import { TaskSheet, UnavailableTask } from "../detail/task-sheet";
+import type { TaskFilters, TaskView } from "../list/task-filters";
 import { TaskList } from "../list/task-list";
 import type { ProjectDetail, Task } from "../types";
 import { useTaskPanel } from "./pane/use-task-panel";
@@ -55,6 +56,10 @@ function ProjectPaneContent({
   selectedTaskId,
   tab,
   onSelectTab,
+  view,
+  onViewChange,
+  filters,
+  onFiltersChange,
   onSelectTask,
   onTaskStatusChange,
   headerActions,
@@ -82,13 +87,16 @@ function ProjectPaneContent({
   selectedTaskId: string | null;
   tab: ProjectTab;
   onSelectTab: (tab: ProjectTab) => void;
+  view: TaskView;
+  onViewChange: (view: TaskView) => void;
+  filters: TaskFilters;
+  onFiltersChange: (filters: TaskFilters) => void;
   onSelectTask: (id: string | null) => void;
   onTaskStatusChange: (task: Task, status: TaskStatus) => void;
   headerActions?: ReactNode;
   renderContext: (detail: ProjectDetail) => ReactNode;
   statusPending?: boolean;
 }) {
-  const [view, setView] = useState<"list" | "board">("list");
   const mobile = useMediaQuery("(max-width: 767px)");
   const { panel, inspector, newTaskButton, restoreFocus } = useTaskPanel({
     selectedTaskId,
@@ -157,9 +165,11 @@ function ProjectPaneContent({
                     value={view}
                     options={viewOptions}
                     iconOnly={mobile}
-                    onValueChange={setView}
+                    onValueChange={onViewChange}
                   />
                 }
+                filters={filters}
+                onFiltersChange={onFiltersChange}
                 statusPending={statusPending}
                 selectedId={openTaskId}
                 onSelect={panel.select}

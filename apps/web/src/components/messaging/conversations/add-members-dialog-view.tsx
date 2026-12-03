@@ -1,10 +1,11 @@
+import { addMembersFormSchema } from "@substrate/contracts/messaging/forms";
 import type {
   PickedRecipient,
   PickerAgent,
   PickerPerson,
 } from "@substrate/contracts/people/picker";
 
-import { useState } from "react";
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { ShareHistoryField } from "./share-history-field";
 import { useUnfinishedRecipient } from "./use-unfinished-recipient";
@@ -63,9 +64,24 @@ export function AddMembersDialog({
   onClose: () => void;
   onRestoreFocus?: () => void;
 }) {
-  const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
-  const [shareHistory, setShareHistory] = useState(false);
   const unfinishedRecipient = useUnfinishedRecipient("add-member-people");
+  const noRecipients: PickedRecipient[] = [];
+  const form = useForm({
+    defaultValues: { recipients: noRecipients, shareHistory: false },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: addMembersFormSchema },
+    onSubmit: ({ value }) => {
+      const invited = invitedRecipients(value.recipients).length > 0;
+      onSubmit(value.recipients, invited && value.shareHistory, (added) => {
+        const completed = new Set(added.map(recipientKey));
+        form.setFieldValue("recipients", (selected) =>
+          selected.filter((entry) => !completed.has(recipientKey(entry))),
+        );
+      });
+    },
+    onSubmitInvalid: () => document.getElementById("add-member-people")?.focus(),
+  });
+  const recipients = useSelector(form.store, (state) => state.values.recipients);
   let copy = addCopy.agents;
   if (allowEmail) copy = channel ? addCopy.members : addCopy.invite;
   const unfinished =
@@ -95,46 +111,55 @@ export function AddMembersDialog({
       onRestoreFocus={onRestoreFocus}
       onSubmit={() => {
         if (unfinishedRecipient.refuse()) return;
-        if (!recipients.length) {
-          document.getElementById("add-member-people")?.focus();
-          return;
-        }
-        onSubmit(recipients, invited > 0 && shareHistory, (added) => {
-          const completed = new Set(added.map(recipientKey));
-          setRecipients((selected) =>
-            selected.filter((entry) => !completed.has(recipientKey(entry))),
-          );
-        });
+        return form.handleSubmit();
       }}
     >
-      <Field data-invalid={!!unfinished}>
-        <FieldLabel htmlFor="add-member-people" className="sr-only">
-          People and agents
-        </FieldLabel>
-        <PeoplePicker
-          id="add-member-people"
-          people={people}
-          agents={agents}
-          allowEmail={allowEmail && !channel}
-          value={recipients}
-          placeholder={copy.placeholder}
-          disabled={pending}
-          invalid={!!unfinished}
-          describedBy={unfinished ? "add-member-people-error" : undefined}
-          onValueChange={setRecipients}
-          onPendingTextChange={unfinishedRecipient.onPendingTextChange}
-        />
-        {unfinished && <FieldError id="add-member-people-error">{unfinished}</FieldError>}
-      </Field>
+      <form.Field name="recipients">
+        {(field) => {
+          const invalid = !field.state.meta.isValid || !!unfinished;
+          return (
+            <Field data-invalid={invalid}>
+              <FieldLabel htmlFor="add-member-people" className="sr-only">
+                People and agents
+              </FieldLabel>
+              <PeoplePicker
+                id="add-member-people"
+                people={people}
+                agents={agents}
+                allowEmail={allowEmail && !channel}
+                value={field.state.value}
+                placeholder={copy.placeholder}
+                disabled={pending}
+                invalid={invalid}
+                describedBy={invalid ? "add-member-people-error" : undefined}
+                onValueChange={field.handleChange}
+                onPendingTextChange={unfinishedRecipient.onPendingTextChange}
+                onBlur={field.handleBlur}
+              />
+              {unfinished ? (
+                <FieldError id="add-member-people-error">{unfinished}</FieldError>
+              ) : (
+                invalid && (
+                  <FieldError id="add-member-people-error" errors={field.state.meta.errors} />
+                )
+              )}
+            </Field>
+          );
+        }}
+      </form.Field>
       {invited > 0 && (
-        <ShareHistoryField
-          id="add-sharing-history"
-          invited={invited}
-          channel={channel}
-          checked={shareHistory}
-          onCheckedChange={setShareHistory}
-          disabled={pending}
-        />
+        <form.Field name="shareHistory">
+          {(field) => (
+            <ShareHistoryField
+              id="add-sharing-history"
+              invited={invited}
+              channel={channel}
+              checked={field.state.value}
+              onCheckedChange={field.handleChange}
+              disabled={pending}
+            />
+          )}
+        </form.Field>
       )}
     </FormDialog>
   );

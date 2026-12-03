@@ -1,14 +1,17 @@
 import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
-import { useState } from "react";
+import { useForm } from "@tanstack/react-form";
 
 import { keepFocusOnPointerDown } from "@/components/feedback/keep-focus";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { SelectField } from "@/components/forms/select-field";
+import { useUnfinishedRecipient } from "@/components/messaging/conversations/use-unfinished-recipient";
 import type { AccessPerson } from "@/components/people/access-list";
 import { PeoplePicker } from "@/components/people/people-picker";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+
+type ShareFormValues = { level: PermissionLevel };
 
 export function SharePeopleForm({
   id,
@@ -27,25 +30,26 @@ export function SharePeopleForm({
   pending: boolean;
   onReview: (people: AccessPerson[], level: PermissionLevel) => void;
 }) {
-  const [text, setText] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const [level, setLevel] = useState<PermissionLevel>("view");
+  const unfinished = useUnfinishedRecipient(id);
+  const invalid = !!unfinished.message;
   const selected = recipients.flatMap((recipient) => {
     const person = people.find((person) => person.entityId === recipient.person?.id);
     return person ? [person] : [];
+  });
+  const defaultValues: ShareFormValues = { level: "view" };
+  const form = useForm({
+    defaultValues,
+    onSubmit: ({ value }) => {
+      if (pending || unfinished.refuse()) return;
+      if (selected.length) onReview(selected, value.level);
+    },
   });
   return (
     <form
       className="grid min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (pending) return;
-        if (text.trim()) {
-          setInvalid(true);
-          document.getElementById(id)?.focus();
-          return;
-        }
-        if (selected.length) onReview(selected, level);
+        void form.handleSubmit();
       }}
     >
       <Field data-invalid={invalid || undefined}>
@@ -56,10 +60,7 @@ export function SharePeopleForm({
           allowEmail={false}
           value={recipients}
           onValueChange={onRecipientsChange}
-          onPendingTextChange={(value) => {
-            setText(value);
-            setInvalid(false);
-          }}
+          onPendingTextChange={unfinished.onPendingTextChange}
           placeholder="Search workspace people"
           disabled={pending}
           invalid={invalid}
@@ -73,18 +74,22 @@ export function SharePeopleForm({
       </Field>
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-40">
-          <SelectField
-            label="Access"
-            value={level}
-            onChange={setLevel}
-            options={permissionLevels.map((value) => ({ value, label: labels[value] }))}
-            disabled={pending}
-          />
+          <form.Field name="level">
+            {(field) => (
+              <SelectField
+                label="Access"
+                value={field.state.value}
+                onChange={(value) => field.handleChange(value)}
+                options={permissionLevels.map((value) => ({ value, label: labels[value] }))}
+                disabled={pending}
+              />
+            )}
+          </form.Field>
         </div>
         <PendingButton
           type="submit"
           pending={pending}
-          disabled={!selected.length && !text.trim()}
+          disabled={!selected.length && !unfinished.pendingText.trim()}
           onPointerDown={keepFocusOnPointerDown}
         >
           Review access

@@ -1,6 +1,7 @@
 import type { MeetingJoinResult } from "@substrate/contracts/meetings";
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -26,12 +27,14 @@ import { MeetingAudio, MeetingVideo } from "@/components/meetings/meeting-track"
 import type { MeetingParticipantView } from "@/components/meetings/meeting-view-types";
 import { useIdleCallGuard } from "@/components/meetings/use-idle-call-guard";
 import { useMeetingVisibility } from "@/components/meetings/use-meeting-visibility";
+import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
+import { useMediaDevices } from "@/hooks/use-media-devices";
 import {
   useMediaDevicePreferences,
   setMediaDevicePreference,
   resolveMediaDeviceId,
 } from "@/lib/device-preferences/media";
-import { conversationName, type Conversation } from "@/lib/messaging/conversations";
+import type { Conversation } from "@/lib/messaging/conversations";
 import { useMeetingActions } from "@/queries/meetings/mutations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
 import { cn } from "cn";
@@ -62,20 +65,34 @@ export function MeetingSession({
 }) {
   const workspace = useMeetingWorkspace();
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [joined, setJoined] = useState<MeetingJoinResult | null>(null);
+  const actions = useMeetingActions(organizationId, conversation.id, threadId, expectedCallId);
+  const joined = actions.join.data;
   const snapshot = useQuery(
     meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId),
   );
-  const actions = useMeetingActions(organizationId, conversation.id, threadId, expectedCallId);
-  const [explicitlyEnded, setEnded] = useState(false);
-  const [idleEnded, setIdleEnded] = useState(false);
-  const [accessRemoved, setRemoved] = useState(false);
+  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed">(null);
   const [deviceSettings, setDeviceSettings] = useState(false);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
   const [error, setError] = useState<string | null>(null);
-  const [cameraIssue, setCameraIssue] = useState<"blocked" | "unavailable" | null>(null);
-  const [cameraPending, setCameraPending] = useState(false);
+  const cameraIntent = useMutation({
+    mutationFn: (enabled: boolean) => controller.setIntent("camera", enabled),
+    onMutate: () => setError(null),
+    onError: (failure) =>
+      setError(
+        meetingMediaError(
+          failure instanceof Error ? failure : new Error("Couldn’t update meeting media."),
+          "camera",
+        ),
+      ),
+  });
+  let cameraIssue: "blocked" | "unavailable" | null = null;
+  if (cameraIntent.error)
+    cameraIssue =
+      cameraIntent.error.name === "NotAllowedError" || cameraIntent.error.name === "SecurityError"
+        ? "blocked"
+        : "unavailable";
+  const toggleCamera = () => cameraIntent.mutate(!media.local.camera.intended);
   const [visibleCameraIds, setVisibleCameraIds] = useState<string[]>([]);
   const [cameraQualities, setCameraQualities] = useState<Record<string, CameraQuality>>({});
   const [stageVisible, setStageVisible] = useState(true);
@@ -130,17 +147,13 @@ export function MeetingSession({
       call.id !== callId ||
       !call.participants.some((participant) => participant.id === participantId));
   const accessLost = !!joined && isAccessFailure(snapshot.error);
-  const ended = explicitlyEnded || idleEnded || missing || accessLost;
-  const idleGuard = useIdleCallGuard(controller, !!joined && !ended);
-  const leaveMeeting = actions.leave.mutate;
-  useEffect(() => {
-    if (!idleGuard.expired || ended) return;
-    // oxlint-disable-next-line react/set-state-in-effect -- Persist the automatic media/server departure reason after the guard is disabled.
-    setIdleEnded(true);
+  const ended = endReason !== null || missing || accessLost;
+  const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
+    setEndReason("idle");
     void controller.leave();
-    if (participantId && callId) leaveMeeting({ participantId, callId });
-  }, [callId, controller, ended, idleGuard.expired, leaveMeeting, participantId]);
-  const removed = accessRemoved || accessLost || (missing && call?.id === callId);
+    if (participantId && callId) actions.leave.mutate({ participantId, callId });
+  });
+  const removed = endReason === "removed" || accessLost || (missing && call?.id === callId);
   const previousParticipants = useRef<Set<string> | null>(null);
   let connection: "connecting" | "connected" | "reconnecting" | "error" = "connected";
   if (snapshot.error && !accessLost) connection = "reconnecting";
@@ -168,29 +181,14 @@ export function MeetingSession({
   useEffect(() => {
     if (ended && callId) workspace?.sounds.playEvent(`${callId}:ended`, "call-ended");
   }, [callId, ended, workspace?.sounds]);
-  const attempt = (work: Promise<unknown>, source?: "microphone" | "camera" | "screen") => {
+  const attempt = (work: Promise<unknown>, source?: "microphone" | "screen") => {
     setError(null);
-    if (source === "camera") {
-      setCameraIssue(null);
-      setCameraPending(true);
-    }
-    void work
-      .catch((failure) => {
-        const cause =
-          failure instanceof Error ? failure : new Error("Couldn’t update meeting media.");
-        if (source === "camera")
-          setCameraIssue(
-            cause.name === "NotAllowedError" || cause.name === "SecurityError"
-              ? "blocked"
-              : "unavailable",
-          );
-        setError(meetingMediaError(cause, source));
-      })
-      .finally(() => {
-        if (source === "camera") setCameraPending(false);
-      });
+    void work.catch((failure) => {
+      const cause =
+        failure instanceof Error ? failure : new Error("Couldn’t update meeting media.");
+      setError(meetingMediaError(cause, source));
+    });
   };
-  const lifecycle = useRef(0);
   useEffect(() => {
     void controller
       .applyDevicePreferences(preferences)
@@ -202,32 +200,7 @@ export function MeetingSession({
         ),
       );
   }, [controller, preferences]);
-  useEffect(() => {
-    let active = true;
-    const scan = () => {
-      void navigator.mediaDevices
-        .enumerateDevices()
-        .then((next) => {
-          if (active) setDevices(next);
-        })
-        .catch(() => {});
-    };
-    scan();
-    navigator.mediaDevices.addEventListener("devicechange", scan);
-    return () => {
-      active = false;
-      navigator.mediaDevices.removeEventListener("devicechange", scan);
-    };
-  }, []);
-  useEffect(() => {
-    const generation = ++lifecycle.current;
-    // Keep the controller alive when React replays the effect setup in development.
-    return () =>
-      queueMicrotask(() => {
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- This is a lifecycle counter, not a DOM ref; the latest generation detects an effect replay.
-        if (lifecycle.current === generation) void controller.leave();
-      });
-  }, [controller]);
+  useDisposeOnUnmount(controller, (media) => void media.leave());
   useEffect(() => {
     if (accessLost) void controller.leave();
   }, [accessLost, controller]);
@@ -266,8 +239,7 @@ export function MeetingSession({
           failure instanceof Error ? failure : new Error("The meeting connection was interrupted.");
         setError(actionErrorMessage(cause, "The meeting connection was interrupted."));
         if (isAccessFailure(cause)) {
-          setEnded(true);
-          setRemoved(true);
+          setEndReason("removed");
           void controller.leave();
         }
       } finally {
@@ -335,20 +307,14 @@ export function MeetingSession({
   );
   const openDevices = () => {
     setDeviceSettings(true);
-    attempt(navigator.mediaDevices.enumerateDevices().then(setDevices));
+    attempt(refreshDevices());
   };
   const leave = () => {
     void controller.leave();
     if (participantId && callId) actions.leave.mutate({ participantId, callId });
     onClose();
   };
-  const join = () =>
-    actions.join.mutate(undefined, {
-      onSuccess: (result) => {
-        onJoined(result);
-        setJoined(result);
-      },
-    });
+  const join = () => actions.join.mutate(undefined, { onSuccess: onJoined });
   const moderationError = actions.end.error || actions.remove.error;
   let surface = (
     <MeetingPrejoin
@@ -359,7 +325,7 @@ export function MeetingSession({
       cameraStatus={
         !media.local.camera.intended
           ? "off"
-          : cameraIssue || (cameraPending ? "starting" : "unavailable")
+          : cameraIssue || (cameraIntent.isPending ? "starting" : "unavailable")
       }
       pending={actions.join.isPending}
       joinDisabled={
@@ -380,15 +346,14 @@ export function MeetingSession({
       onMicrophone={() =>
         attempt(controller.setIntent("microphone", !media.local.microphone.intended), "microphone")
       }
-      onCamera={() =>
-        attempt(controller.setIntent("camera", !media.local.camera.intended), "camera")
-      }
+      onCamera={toggleCamera}
       onDevices={openDevices}
       onJoin={join}
       onCancel={onClose}
     />
   );
-  if (ended) surface = <MeetingEnded removed={removed} idle={idleEnded} onClose={onClose} />;
+  if (ended)
+    surface = <MeetingEnded removed={removed} idle={endReason === "idle"} onClose={onClose} />;
   else if (joined)
     surface = (
       <MeetingRoomView
@@ -421,8 +386,7 @@ export function MeetingSession({
               controller.setIntent("microphone", !media.local.microphone.intended),
               "microphone",
             ),
-          onCamera: () =>
-            attempt(controller.setIntent("camera", !media.local.camera.intended), "camera"),
+          onCamera: toggleCamera,
           onShare: () =>
             attempt(
               media.local.screen.intended
@@ -461,7 +425,7 @@ export function MeetingSession({
                 actions.end.mutate(callId, {
                   onSuccess: () => {
                     void controller.leave();
-                    setEnded(true);
+                    setEndReason("ended");
                   },
                 });
             }}
@@ -488,9 +452,7 @@ export function MeetingSession({
           microphoneEnabled={media.local.microphone.intended}
           cameraEnabled={media.local.camera.intended}
           sharing={media.local.screen.intended}
-          onCamera={() =>
-            attempt(controller.setIntent("camera", !media.local.camera.intended), "camera")
-          }
+          onCamera={toggleCamera}
           onStopSharing={() => attempt(controller.stopScreenShare(), "screen")}
           reconnecting={media.connection === "error"}
           onMicrophone={() =>

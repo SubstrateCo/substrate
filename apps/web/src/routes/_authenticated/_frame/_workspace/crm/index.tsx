@@ -1,6 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CrmWorkspace } from "@/components/crm/crm-workspace";
+import { recordCollectionSearch } from "@/components/records/record-collection-search";
 import { AppAvailability } from "@/components/workspace/app-availability";
 import { z } from "zod";
 
@@ -9,14 +10,28 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/crm/")({
   validateSearch: z.object({
     section: z.enum(["deals", "settings"]).optional(),
     recordId: z.uuid().optional(),
+    ...recordCollectionSearch.shape,
   }),
+  beforeLoad: ({ search }) => {
+    if (!search.section)
+      throw redirect({
+        to: "/crm",
+        search: { ...search, section: "deals" },
+        replace: true,
+        resetScroll: false,
+      });
+  },
 });
 
 function CrmRoute() {
-  const { section, recordId } = Route.useSearch();
+  const { section, recordId, search, archived, dealView } = Route.useSearch();
   return (
     <AppAvailability app="crm">
-      <CrmWorkspace section={section} recordId={recordId} />
+      <CrmWorkspace
+        section={section}
+        recordId={recordId}
+        filters={{ search, archived, dealView }}
+      />
     </AppAvailability>
   );
 }
