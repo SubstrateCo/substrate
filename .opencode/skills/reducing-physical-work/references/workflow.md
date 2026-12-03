@@ -81,6 +81,18 @@ expected saving | behavior to preserve`. Do not add bytes and query counts into
 one invented score. Prefer a frequent small waste over a rare impressive one
 when its total cost is higher.
 
+When frequency is similar, prefer higher causal leverage: eliminating whole
+requests, idle loops, and broadcast fan-out first (each removed request removes
+network, server, database, payload, and UI work together), then unbounded scans
+and N+1 queries, then oversized payloads and unbounded lists, then local I/O or
+repeated CPU work (unless it sits on a hot path).
+
+Do not let easy instrumentation bias the ranking: avoid picking minor query-count
+wins over larger payload, scan, or media/storage waste merely because statement
+counters are already wired. When splitting work across subtasks, slice payload
+and contract reductions vertically (contract, database, server, client) rather
+than by layer so cross-layer cuts do not get dropped as out of scope.
+
 ## 2. Define what will get smaller
 
 State the target before changing code:
