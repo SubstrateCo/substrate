@@ -2,6 +2,7 @@ import {
   triggerRegistry,
   wakeReason,
   type AgentSourceMessage,
+  type AgentSessionKind,
   type AgentWakeRequestDetail,
   type EnvelopeItem,
   type EnvelopeLocalTime,
@@ -218,14 +219,14 @@ export function threadContextItem(message: AgentSourceMessage): EnvelopeItem {
  */
 export function envelopeItem(
   item: HostItem,
-  context: { sessionKind: string; messages: Map<string, AgentSourceMessage> },
+  context: { sessionKind: AgentSessionKind; messages: Map<string, AgentSourceMessage> },
 ): EnvelopeItem | null {
   return renderers[triggerRegistry[item.sourceRef.source].envelope](item, context);
 }
 
 export function envelopeItems(
   item: HostItem,
-  context: { sessionKind: string; messages: Map<string, AgentSourceMessage> },
+  context: { sessionKind: AgentSessionKind; messages: Map<string, AgentSourceMessage> },
 ): EnvelopeItem[] {
   if (item.sourceRef.source !== "thread_context") {
     const rendered = envelopeItem(item, context);
@@ -254,7 +255,7 @@ export function envelopeItems(
 
 type ItemRenderer = (
   item: HostItem,
-  context: { sessionKind: string; messages: Map<string, AgentSourceMessage> },
+  context: { sessionKind: AgentSessionKind; messages: Map<string, AgentSourceMessage> },
 ) => EnvelopeItem | null;
 
 function itemBase(item: HostItem) {

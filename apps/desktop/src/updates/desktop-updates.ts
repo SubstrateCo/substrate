@@ -35,7 +35,7 @@ export function setupDesktopUpdates(options: {
   timing: DiagnosticLog;
 }) {
   const repository = options.enabled && app.isPackaged ? readReleaseRepository() : undefined;
-  let loggedStatus: string | undefined;
+  let loggedStatus: updatesIPC.DesktopUpdateState["status"] | undefined;
   const install = repository ? updateInstallMode(process.platform, app.isPackaged) : "unavailable";
   const updater = createDesktopUpdater({
     // The getter constructs the platform updater, so only touch it when updates can run.

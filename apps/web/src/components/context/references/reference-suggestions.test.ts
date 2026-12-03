@@ -5,7 +5,7 @@ const rows = [
   { kind: "person", title: "Alex Smith" },
   { kind: "task", title: "Review Alex launch plan" },
   { kind: "person", title: "Sam Lee" },
-];
+] as const;
 
 test("keeps only earlier rows whose title still contains the text, in their order", () => {
   expect(narrowedSuggestions(rows, ["person", "task"], " ALEX ")).toEqual([rows[0]!, rows[1]!]);
