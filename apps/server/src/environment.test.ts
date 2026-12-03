@@ -22,6 +22,21 @@ const production = {
 };
 
 describe("server environment", () => {
+  test("meetings require credential pairs and production forbids an alternate SFU endpoint", () => {
+    expect(parse({}).meetingSfu).toBeUndefined();
+    expect(() => parse({ CLOUDFLARE_SFU_APP_ID: "app" })).toThrow("CLOUDFLARE_SFU_APP_SECRET");
+    expect(() => parse({ CLOUDFLARE_TURN_KEY_ID: "key" })).toThrow("CLOUDFLARE_TURN_KEY_API_TOKEN");
+    expect(
+      parse({
+        CLOUDFLARE_SFU_APP_ID: "local",
+        CLOUDFLARE_SFU_APP_SECRET: "local",
+        CLOUDFLARE_SFU_API_URL: "http://localhost:8788/v1",
+      }).meetingSfu?.apiURL,
+    ).toBe("http://localhost:8788/v1");
+    expect(() =>
+      parse({ ...production, CLOUDFLARE_SFU_API_URL: "http://localhost:8788/v1" }),
+    ).toThrow("SFU API overrides");
+  });
   test("work measurement is opt-in and rejects ambiguous flags", () => {
     expect(parse({}).measureWork).toBe(false);
     expect(parse({ SUBSTRATE_MEASURE_WORK: "0" }).measureWork).toBe(false);

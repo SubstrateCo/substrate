@@ -439,7 +439,7 @@ export function conversationOperations(
                 .where(eq(userAgents.userId, scope.userId)),
             ),
           ),
-        ).returning();
+        );
         if (!removed.length) throw new AccessDeniedError();
         changed(tx, conversationId);
         return { removed: true };

@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
-import { Compass, MessageCircle, Plus, Users } from "lucide-react";
+import { Compass, MessageCircle, Plus, Users, Video } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
@@ -45,8 +45,10 @@ function SectionAction({
 
 export function ChannelCreateActions({
   onCreate,
+  onMeeting,
 }: {
   onCreate: (kind: StartableConversationKind) => void;
+  onMeeting?: () => void;
 }) {
   const { openSearch } = useWorkspaceSearch();
   return (
@@ -57,6 +59,11 @@ export function ChannelCreateActions({
       <SectionAction label="New channel" onClick={() => onCreate("channel")}>
         <Plus />
       </SectionAction>
+      {onMeeting && (
+        <SectionAction label="New meeting" onClick={onMeeting}>
+          <Video />
+        </SectionAction>
+      )}
     </span>
   );
 }

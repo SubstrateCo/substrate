@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+
+export function MeetingVideo({
+  track,
+  local = false,
+  contain = false,
+}: {
+  track: MediaStreamTrack;
+  local?: boolean;
+  contain?: boolean;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.srcObject = new MediaStream([track]);
+    void video.play().catch(() => {});
+    return () => {
+      video.srcObject = null;
+    };
+  }, [track]);
+  // oxlint-disable-next-line jsx-a11y/media-has-caption -- Live meeting video has no caption track.
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      muted
+      aria-label={local ? "Your camera preview" : "Participant video"}
+      className={contain ? "h-full w-full object-contain" : "h-full w-full object-cover"}
+    />
+  );
+}
+
+function MeetingAudioTrack({
+  track,
+  speakerId,
+  register,
+  onBlocked,
+  onOutputError,
+}: {
+  track: MediaStreamTrack;
+  speakerId: string;
+  register: (audio: HTMLAudioElement) => () => void;
+  onBlocked: (audio: HTMLAudioElement, blocked: boolean) => void;
+  onOutputError: (audio: HTMLAudioElement, failed: boolean) => void;
+}) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const audio = ref.current;
+    if (audio) return register(audio);
+  }, [register]);
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    let active = true;
+    audio.srcObject = new MediaStream([track]);
+    void audio.play().then(
+      () => {
+        if (active) onBlocked(audio, false);
+      },
+      () => {
+        if (active) onBlocked(audio, true);
+      },
+    );
+    return () => {
+      active = false;
+      audio.srcObject = null;
+      onBlocked(audio, false);
+    };
+  }, [onBlocked, track]);
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    let active = true;
+    const route = async () => {
+      // oxlint-disable-next-line deslop/no-runtime-typeof -- Speaker routing is an optional browser capability.
+      if (typeof audio.setSinkId !== "function") {
+        if (speakerId)
+          throw new Error("Speaker selection is unavailable here. Use your system sound settings.");
+        return;
+      }
+      try {
+        await audio.setSinkId(speakerId);
+      } catch {
+        await audio.setSinkId("").catch(() => {});
+        throw new Error(
+          "Your selected speaker is unavailable or access was denied. Using the system default.",
+        );
+      }
+    };
+    void route().then(
+      () => {
+        if (active) onOutputError(audio, false);
+      },
+      () => {
+        if (active) onOutputError(audio, true);
+      },
+    );
+    return () => {
+      active = false;
+      onOutputError(audio, false);
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Reapply speaker routing when this element receives a replacement track.
+  }, [onOutputError, speakerId, track]);
+  // oxlint-disable-next-line jsx-a11y/media-has-caption -- Live meeting audio has no caption track.
+  return <audio ref={ref} autoPlay />;
+}
+
+export function MeetingAudio({
+  tracks,
+  speakerId = "",
+}: {
+  tracks: MediaStreamTrack[];
+  speakerId?: string;
+}) {
+  const elements = useRef(new Set<HTMLAudioElement>());
+  const [blocked, setBlocked] = useState(new Set<HTMLAudioElement>());
+  const [outputErrors, setOutputErrors] = useState(new Set<HTMLAudioElement>());
+  const register = useCallback((audio: HTMLAudioElement) => {
+    elements.current.add(audio);
+    return () => {
+      elements.current.delete(audio);
+    };
+  }, []);
+  const onBlocked = useCallback((audio: HTMLAudioElement, failed: boolean) => {
+    setBlocked((previous) => {
+      if (previous.has(audio) === failed) return previous;
+      const next = new Set(previous);
+      if (failed) next.add(audio);
+      else next.delete(audio);
+      return next;
+    });
+  }, []);
+  const onOutputError = useCallback((audio: HTMLAudioElement, failed: boolean) => {
+    setOutputErrors((previous) => {
+      if (previous.has(audio) === failed) return previous;
+      const next = new Set(previous);
+      if (failed) next.add(audio);
+      else next.delete(audio);
+      return next;
+    });
+  }, []);
+  return (
+    <>
+      {tracks.map((track) => (
+        <MeetingAudioTrack
+          key={track.id}
+          track={track}
+          speakerId={speakerId}
+          register={register}
+          onBlocked={onBlocked}
+          onOutputError={onOutputError}
+        />
+      ))}
+      {blocked.size > 0 && (
+        <div className="shrink-0 border-b px-4 py-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              for (const audio of elements.current)
+                void audio.play().then(
+                  () => {
+                    if (elements.current.has(audio)) onBlocked(audio, false);
+                  },
+                  () => {
+                    if (elements.current.has(audio)) onBlocked(audio, true);
+                  },
+                );
+            }}
+          >
+            Enable meeting audio
+          </Button>
+        </div>
+      )}
+      {outputErrors.size > 0 && (
+        <p role="status" className="shrink-0 border-b px-4 py-2 text-xs text-muted-foreground">
+          Your selected speaker could not be used. Check Device settings or your system sound
+          settings.
+        </p>
+      )}
+    </>
+  );
+}

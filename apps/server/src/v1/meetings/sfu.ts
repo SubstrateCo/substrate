@@ -1,0 +1,120 @@
+import { meetingDescription } from "@substrate/contracts/meetings";
+
+import { z } from "zod";
+
+export type MeetingSfuConfig = { appId: string; appSecret: string; apiURL?: string };
+export type MeetingFetch = (url: string, init?: RequestInit) => Promise<Response>;
+const resource = z.object({
+  mid: z.string().optional(),
+  trackName: z.string().optional(),
+  sessionId: z.string().optional(),
+  status: z.string().optional(),
+  errorCode: z.string().optional(),
+});
+const response = z.object({
+  sessionId: z.string().optional(),
+  errorCode: z.string().optional(),
+  sessionDescription: meetingDescription.optional(),
+  requiresImmediateRenegotiation: z.boolean().optional(),
+  tracks: z.array(resource).optional(),
+});
+export type SfuResponse = z.output<typeof response>;
+export type SfuTrack = {
+  location: "local" | "remote";
+  trackName: string;
+  mid?: string;
+  sessionId?: string;
+  simulcast?: {
+    preferredRid: string;
+    priorityOrdering: "none" | "asciibetical";
+    ridNotAvailable: "none" | "asciibetical";
+  };
+};
+type SfuRequest = {
+  tracks?: SfuTrack[] | { mid: string }[];
+  sessionDescription?: z.output<typeof meetingDescription>;
+  force?: boolean;
+};
+
+export class SfuError extends Error {
+  constructor(public readonly sessionGone = false) {
+    super("Meeting media is unavailable. Reconnect to try again.");
+    this.name = "SfuError";
+  }
+}
+
+export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFetch = fetch) {
+  const base = `${config.apiURL ?? "https://rtc.live.cloudflare.com/v1"}/apps/${encodeURIComponent(config.appId)}/sessions`;
+  async function call(path: string, method: string, body?: SfuRequest) {
+    const options: RequestInit = {
+      method,
+      headers: { Authorization: `Bearer ${config.appSecret}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(15_000),
+      redirect: "error",
+    };
+    if (body !== undefined) options.body = JSON.stringify(body);
+    try {
+      const result = await request(`${base}/${path}`, options);
+      if (!result.ok) throw new SfuError(result.status === 404 || result.status === 410);
+      const parsed = response.safeParse(await result.json());
+      if (!parsed.success || parsed.data.errorCode) throw new SfuError();
+      return parsed.data;
+    } catch (error) {
+      if (error instanceof SfuError) throw error;
+      throw new SfuError();
+    }
+  }
+  return {
+    async createSession() {
+      // Create without SDP: a lost response cannot leave an untracked media publication.
+      const result = await call("new", "POST");
+      if (!result.sessionId) throw new SfuError();
+      return result.sessionId;
+    },
+    tracks(
+      sessionId: string,
+      tracks: SfuTrack[],
+      sessionDescription?: z.output<typeof meetingDescription>,
+    ) {
+      return call(`${encodeURIComponent(sessionId)}/tracks/new`, "POST", {
+        tracks,
+        sessionDescription,
+      });
+    },
+    async update(sessionId: string, tracks: (SfuTrack & { mid: string })[]) {
+      const result = await call(`${encodeURIComponent(sessionId)}/tracks/update`, "PUT", {
+        tracks,
+      });
+      // UpdateTracksResponse has no SDP. Layer changes reuse the negotiated transceiver.
+      if (
+        result.requiresImmediateRenegotiation ||
+        tracks.some(
+          ({ mid }) => !result.tracks?.some((track) => track.mid === mid && !track.errorCode),
+        )
+      )
+        throw new SfuError();
+      return result;
+    },
+    renegotiate(sessionId: string, sessionDescription: z.output<typeof meetingDescription>) {
+      return call(`${encodeURIComponent(sessionId)}/renegotiate`, "PUT", { sessionDescription });
+    },
+    inspect(sessionId: string) {
+      return call(encodeURIComponent(sessionId), "GET");
+    },
+    async close(sessionId: string, mids: string[]) {
+      if (!mids.length) return [];
+      const result = await call(`${encodeURIComponent(sessionId)}/tracks/close`, "PUT", {
+        tracks: mids.map((mid) => ({ mid })),
+        force: true,
+      });
+      // A 200 may contain partial failure. Only retire confirmed resources.
+      return mids.filter((mid) =>
+        result.tracks?.some(
+          (track) =>
+            track.mid === mid && (!track.errorCode || track.errorCode === "close_track_error"),
+        ),
+      );
+    },
+  };
+}
+export type MeetingSfu = ReturnType<typeof createCloudflareSfu>;

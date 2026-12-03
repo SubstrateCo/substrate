@@ -20,6 +20,62 @@ function change(
   return { version: 1, type: "change", id: crypto.randomUUID(), organizationId, domain } as const;
 }
 
+for (const conversationId of ["conversation", undefined]) {
+  test(`meeting hints refresh ${conversationId ? "only that conversation snapshot" : "only meeting rings"} without attention`, async () => {
+    const client = new QueryClient();
+    const meeting = queryKeys.meeting("org", "conversation");
+    const otherMeeting = queryKeys.meeting("org", "other");
+    const rings = queryKeys.meetingRingList("org", "conversation", "call");
+    const inbox = queryKeys.meetingRingInbox("org");
+    const attention = queryKeys.attention("user");
+    const otherOrg = queryKeys.meetings("other");
+    const reads = { meeting: 0, rings: 0, inbox: 0 };
+    const read = (kind: keyof typeof reads) => async () => {
+      reads[kind]++;
+      return {};
+    };
+    const observers = [
+      new QueryObserver(client, {
+        queryKey: meeting,
+        initialData: {},
+        staleTime: Infinity,
+        queryFn: read("meeting"),
+      }),
+      new QueryObserver(client, {
+        queryKey: rings,
+        initialData: {},
+        staleTime: Infinity,
+        queryFn: read("rings"),
+      }),
+      new QueryObserver(client, {
+        queryKey: inbox,
+        initialData: {},
+        staleTime: Infinity,
+        queryFn: read("inbox"),
+      }),
+    ];
+    const unsubscribes = observers.map((observer) => observer.subscribe(() => {}));
+    for (const key of [otherMeeting, attention, otherOrg]) client.setQueryData(key, {});
+    const cache = testRealtimeCache(client);
+    try {
+      await cache.receive({ ...change("meetings"), conversationId });
+      await advanceTimersAsync(100);
+      expect(reads).toEqual({
+        meeting: conversationId ? 1 : 0,
+        rings: conversationId ? 0 : 1,
+        inbox: conversationId ? 0 : 1,
+      });
+      expect(client.getQueryState(otherMeeting)?.isInvalidated).toBe(false);
+      expect(client.getQueryState(attention)?.isInvalidated).toBe(false);
+      expect(client.getQueryState(otherOrg)?.isInvalidated).toBe(false);
+    } finally {
+      cache.dispose();
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
+      client.clear();
+    }
+  });
+}
+
 for (const domain of ["messaging", "notifications", "agent-work", "access"] as const) {
   test(`${domain} hints refresh account attention without touching another account`, async () => {
     const client = new QueryClient();

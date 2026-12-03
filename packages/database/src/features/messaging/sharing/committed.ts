@@ -31,6 +31,11 @@ export const finishSharingMail = committedWrite(
       : mail.finishSharingMail(db, id, attempt, sent);
   },
 );
-export const clearMembershipSharing = committedWrite(
-  connections.clearMembershipSharingInTransaction,
-);
+const clearMembershipSharingWrite = committedWrite(connections.clearMembershipSharingInTransaction);
+export function clearMembershipSharing(
+  db: DatabaseExecutor,
+  userId: string,
+  organizationId: string,
+) {
+  return clearMembershipSharingWrite(db, userId, organizationId);
+}

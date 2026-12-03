@@ -32,6 +32,10 @@ import { createIntegrationService } from "./v1/integrations/service";
 import { createInterfacesService } from "./v1/interfaces/service";
 import { createLinkMetadataService } from "./v1/links/service";
 import { createMcpService } from "./v1/mcp/service";
+import { createMeetingRingService } from "./v1/meetings/rings-service";
+import { createMeetingService } from "./v1/meetings/service";
+import type { MeetingSfu } from "./v1/meetings/sfu";
+import type { MeetingIce } from "./v1/meetings/turn";
 import { createReadService } from "./v1/messaging/read-service";
 import { createMessagingService } from "./v1/messaging/service";
 import { createSharingService } from "./v1/messaging/sharing-service";
@@ -52,6 +56,8 @@ export function createServices(deps: {
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
   pushPublicKey?: string;
+  meetingSfu?: MeetingSfu;
+  meetingIce?: MeetingIce;
 }) {
   const repository = createStorageRepository(deps.db);
   return {
@@ -81,6 +87,13 @@ export function createServices(deps: {
     }),
     attachments: createAttachmentService(deps),
     messaging: createMessagingService(deps),
+    meetings: createMeetingService({
+      db: deps.db,
+      publish: deps.publish,
+      sfu: deps.meetingSfu,
+      ice: deps.meetingIce,
+    }),
+    meetingRings: createMeetingRingService(deps),
     messagingRead: createReadService(deps.publish),
     sharing: createSharingService(deps),
     tasks: createTasksService({

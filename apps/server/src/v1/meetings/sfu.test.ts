@@ -1,0 +1,145 @@
+import { createCloudflareSfu, SfuError, type MeetingFetch } from "./sfu";
+import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+import { z } from "zod";
+
+test("simulcast subscription and update carry the receiving mid and layer policy", async () => {
+  const calls: { url: string; method?: string; body: unknown }[] = [];
+  const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async (url, init) => {
+    calls.push({ url, method: init?.method, body: JSON.parse(z.string().parse(init?.body)) });
+    return Response.json({ tracks: [{ mid: "7" }], requiresImmediateRenegotiation: false });
+  });
+  const track = {
+    location: "remote" as const,
+    sessionId: "publisher",
+    trackName: "camera",
+    simulcast: {
+      preferredRid: "l",
+      priorityOrdering: "none" as const,
+      ridNotAvailable: "asciibetical" as const,
+    },
+  };
+  await sfu.tracks("receiver", [track]);
+  await sfu.update("receiver", [{ ...track, mid: "7" }]);
+  expect(calls).toEqual([
+    {
+      url: "https://rtc.live.cloudflare.com/v1/apps/app/sessions/receiver/tracks/new",
+      method: "POST",
+      body: { tracks: [track] },
+    },
+    {
+      url: "https://rtc.live.cloudflare.com/v1/apps/app/sessions/receiver/tracks/update",
+      method: "PUT",
+      body: { tracks: [{ ...track, mid: "7" }] },
+    },
+  ]);
+});
+
+for (const result of [
+  { tracks: [{ mid: "7", errorCode: "update_track_error" }] },
+  { tracks: [] },
+  { tracks: [{ mid: "7" }], requiresImmediateRenegotiation: true },
+]) {
+  test(`unsuccessful layer update is rejected: ${JSON.stringify(result)}`, async () => {
+    const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>
+      Response.json(result),
+    );
+    await rejects(
+      sfu.update("receiver", [
+        { location: "remote", sessionId: "publisher", trackName: "camera", mid: "7" },
+      ]),
+      SfuError,
+    );
+  });
+}
+
+for (const [name, request] of [
+  [
+    "network",
+    async () => {
+      throw new TypeError("private network details");
+    },
+  ],
+  [
+    "timeout",
+    async () => {
+      throw new DOMException("Timed out", "TimeoutError");
+    },
+  ],
+  ["invalid JSON", async () => new Response("not JSON")],
+] as const) {
+  test(`SFU ${name} failures return a safe media error`, async () => {
+    const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, request);
+    await rejects(sfu.createSession(), SfuError);
+  });
+}
+
+test("missing SFU sessions retain the session-gone signal", async () => {
+  const sfu = createCloudflareSfu(
+    { appId: "app", appSecret: "secret" },
+    async () => new Response(null, { status: 404 }),
+  );
+  await rejects(
+    sfu.inspect("missing"),
+    (error: Error) => error instanceof SfuError && error.sessionGone,
+  );
+});
+
+test("provider mutations use only the configured app path and server authentication", async () => {
+  const calls: { url: string; method?: string; authorization: string | null; body: unknown }[] = [];
+  const request: MeetingFetch = async (url, options) => {
+    const body = z.string().optional().parse(options?.body);
+    calls.push({
+      url: String(url),
+      method: options?.method,
+      authorization: new Headers(options?.headers).get("authorization"),
+      body: body === undefined ? null : JSON.parse(body),
+    });
+    return Response.json({
+      tracks: [{ trackName: "server-track", mid: "0" }],
+      sessionDescription: { type: "answer", sdp: "answer" },
+    });
+  };
+  const sfu = createCloudflareSfu(
+    { appId: "app", appSecret: "server-secret", apiURL: "http://localhost:8788/v1" },
+    request,
+  );
+  await sfu.tracks("session", [{ location: "local", mid: "0", trackName: "server-track" }], {
+    type: "offer",
+    sdp: "offer",
+  });
+  expect(calls).toEqual([
+    {
+      url: "http://localhost:8788/v1/apps/app/sessions/session/tracks/new",
+      method: "POST",
+      authorization: "Bearer server-secret",
+      body: {
+        tracks: [{ location: "local", mid: "0", trackName: "server-track" }],
+        sessionDescription: { type: "offer", sdp: "offer" },
+      },
+    },
+  ]);
+});
+
+test("forced cleanup reports only confirmed successful or already-closed mids", async () => {
+  const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>
+    Response.json({
+      tracks: [
+        { mid: "0" },
+        { mid: "1", errorCode: "close_track_error" },
+        { mid: "2", errorCode: "internal_error" },
+      ],
+    }),
+  );
+  expect(await sfu.close("session", ["0", "1", "2", "3"])).toEqual(["0", "1"]);
+});
+
+test("an HTTP success with a top-level provider error is not a successful allocation", async () => {
+  const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>
+    Response.json({ errorCode: "session_error" }),
+  );
+  await rejects(
+    sfu.tracks("session", [{ location: "local", mid: "0", trackName: "track" }]),
+    SfuError,
+  );
+});

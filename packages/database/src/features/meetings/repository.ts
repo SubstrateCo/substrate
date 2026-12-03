@@ -1,0 +1,1277 @@
+import type {
+  MeetingDirection,
+  MeetingSnapshot,
+  MeetingTrackKind,
+  meetingHeartbeatInput,
+  meetingParticipantInput,
+  meetingPublishInput,
+  meetingSubscribeInput,
+} from "@substrate/contracts/meetings";
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
+import { commit, committedWrite, effectsFor } from "../../core/effects";
+import type { DatabaseExecutor } from "../../core/executor";
+import type { SessionIdentity } from "../../core/session/identity";
+import { workspaceContext, type ResolvedWorkspace } from "../../core/session/workspace";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { messagingConversations } from "../messaging/schema";
+import { meetingMembers } from "./access";
+import { demanded, receives } from "./demand";
+import { hasAnyPendingMeetingRings, reconcileMeetingRings } from "./rings";
+import {
+  meetingCalls,
+  meetingChannels,
+  meetingConnections,
+  meetingDemands,
+  meetingEndpoints,
+  meetingTracks,
+} from "./schema";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import type { z } from "zod";
+
+export const meetingHeartbeatLifetimeMs = 20_000;
+export const meetingOperationLifetimeMs = 30_000;
+type Call = typeof meetingCalls.$inferSelect;
+type Endpoint = typeof meetingEndpoints.$inferSelect;
+type Connection = typeof meetingConnections.$inferSelect;
+type Track = typeof meetingTracks.$inferSelect;
+type ParticipantInput = z.output<typeof meetingParticipantInput>;
+type MediaInput = ParticipantInput & { connectionId?: string };
+
+function connectionIn(
+  connections: readonly Connection[],
+  endpointId: string,
+  connectionId: string | undefined,
+  direction: MeetingDirection,
+  allowRetired = false,
+) {
+  if (!connectionId) throw new AccessDeniedError();
+  const connection = connections.find(
+    (item) =>
+      item.id === connectionId && item.endpointId === endpointId && item.direction === direction,
+  );
+  if (!connection) throw new AccessDeniedError();
+  if (connection.retiredAt && !allowRetired)
+    throw new ConflictError("This media connection retired. Create a replacement connection.");
+  return connection;
+}
+
+export async function claimCall(db: DatabaseExecutor, call: Call) {
+  // Queue call writers before they read policy or dependent state.
+  const [claimed] = await db
+    .update(meetingCalls)
+    .set({ version: sql`${meetingCalls.version} + 1` })
+    .where(eq(meetingCalls.id, call.id))
+    .returning();
+  if (!claimed) throw new AccessDeniedError();
+  return claimed;
+}
+
+async function claimConnectionCall(db: DatabaseExecutor, connectionId: string) {
+  const [row] = await db
+    .select({ call: meetingCalls })
+    .from(meetingCalls)
+    .innerJoin(meetingEndpoints, eq(meetingEndpoints.callId, meetingCalls.id))
+    .innerJoin(meetingConnections, eq(meetingConnections.endpointId, meetingEndpoints.id))
+    .where(eq(meetingConnections.id, connectionId));
+  if (row) await claimCall(db, row.call);
+}
+
+export async function callState(db: DatabaseExecutor, call: Call) {
+  const endpoints = await db
+    .select()
+    .from(meetingEndpoints)
+    .where(eq(meetingEndpoints.callId, call.id))
+    .orderBy(meetingEndpoints.id);
+  const ids = endpoints.map((e) => e.id);
+  const tracks = ids.length
+    ? await db.select().from(meetingTracks).where(inArray(meetingTracks.endpointId, ids))
+    : [];
+  const demands = ids.length
+    ? await db.select().from(meetingDemands).where(inArray(meetingDemands.receiverEndpointId, ids))
+    : [];
+  const connections = ids.length
+    ? await db.select().from(meetingConnections).where(inArray(meetingConnections.endpointId, ids))
+    : [];
+  return { endpoints, tracks, demands, connections };
+}
+
+async function closeTracks(db: DatabaseExecutor, ids: string[]) {
+  if (!ids.length) return;
+  // Call writers are serialized before reading or changing tracks, including provider cleanup.
+  // Closing a source also removes every subscription, even if a receiver keeps asking for it.
+  for (const state of ["active", "pending"] as const) {
+    const closed = await db
+      .update(meetingTracks)
+      .set({ state: "closing" })
+      .where(
+        and(
+          eq(meetingTracks.state, state),
+          sql`(${inArray(meetingTracks.id, ids)} OR ${inArray(meetingTracks.sourceTrackId, ids)})`,
+        ),
+      )
+      .returning();
+    if (state === "active")
+      await hintEndpoints(
+        db,
+        closed.filter((track) => !track.sourceTrackId).map((track) => track.endpointId),
+      );
+  }
+}
+
+function hintCall(db: DatabaseExecutor, call: Pick<Call, "conversationId">) {
+  if (call.conversationId)
+    effectsFor(db).hint({
+      audience: realtimeKeys.conversation(call.conversationId),
+      domain: "meetings",
+    });
+}
+
+async function hintEndpoint(db: DatabaseExecutor, endpointId: string) {
+  await hintEndpoints(db, [endpointId]);
+}
+
+async function hintEndpoints(db: DatabaseExecutor, endpointIds: string[]) {
+  if (!endpointIds.length) return;
+  const calls = await db
+    .selectDistinct({ conversationId: meetingCalls.conversationId })
+    .from(meetingCalls)
+    .innerJoin(meetingEndpoints, eq(meetingEndpoints.callId, meetingCalls.id))
+    .where(inArray(meetingEndpoints.id, [...new Set(endpointIds)]));
+  for (const call of calls) hintCall(db, call);
+}
+
+export async function retireEndpoint(
+  db: DatabaseExecutor,
+  endpoint: Endpoint,
+  removed = false,
+  call?: Pick<Call, "conversationId">,
+) {
+  const [updated] = await db
+    .update(meetingEndpoints)
+    .set({
+      endedAt: endpoint.endedAt ?? new Date(),
+      removed: endpoint.removed || removed,
+    })
+    .where(
+      and(
+        eq(meetingEndpoints.id, endpoint.id),
+        sql`(${meetingEndpoints.endedAt} IS NULL OR (${removed} AND NOT ${meetingEndpoints.removed}))`,
+      ),
+    )
+    .returning();
+  const demands = await db
+    .delete(meetingDemands)
+    .where(
+      sql`${meetingDemands.receiverEndpointId} = ${endpoint.id} OR ${meetingDemands.sourceEndpointId} = ${endpoint.id}`,
+    )
+    .returning();
+  if (updated || demands.length) {
+    if (call) hintCall(db, call);
+    else await hintEndpoint(db, endpoint.id);
+  }
+  const tracks = await db
+    .select()
+    .from(meetingTracks)
+    .where(eq(meetingTracks.endpointId, endpoint.id));
+  await closeTracks(
+    db,
+    tracks.filter((t) => t.state === "active" || t.state === "pending").map((t) => t.id),
+  );
+  await db
+    .update(meetingConnections)
+    .set({ retiredAt: new Date(), cleanupAt: new Date() })
+    .where(
+      and(eq(meetingConnections.endpointId, endpoint.id), isNull(meetingConnections.retiredAt)),
+    );
+}
+
+async function retireConnection(
+  db: DatabaseExecutor,
+  connection: Connection,
+  call?: Pick<Call, "conversationId">,
+) {
+  const [retired] = await db
+    .update(meetingConnections)
+    .set({ retiredAt: new Date(), cleanupAt: new Date() })
+    .where(and(eq(meetingConnections.id, connection.id), isNull(meetingConnections.retiredAt)))
+    .returning();
+  if (!retired) return;
+  if (connection.direction === "receive") {
+    const changed = await db
+      .update(meetingEndpoints)
+      .set({ receiveAudio: false, receiveVideo: false, receiveScreen: false })
+      .where(
+        and(
+          eq(meetingEndpoints.id, connection.endpointId),
+          sql`(${meetingEndpoints.receiveAudio} OR ${meetingEndpoints.receiveVideo} OR ${meetingEndpoints.receiveScreen})`,
+        ),
+      )
+      .returning();
+    const demands = await db
+      .delete(meetingDemands)
+      .where(eq(meetingDemands.receiverEndpointId, connection.endpointId))
+      .returning();
+    if (changed.length || demands.length) {
+      if (call) hintCall(db, call);
+      else await hintEndpoint(db, connection.endpointId);
+    }
+  }
+  const tracks = await db
+    .select()
+    .from(meetingTracks)
+    .where(eq(meetingTracks.connectionId, connection.id));
+  await closeTracks(
+    db,
+    tracks
+      .filter((track) => track.state === "active" || track.state === "pending")
+      .map((track) => track.id),
+  );
+}
+
+/** Called under a call-version claim. State is fenced before any provider cleanup. */
+export async function reconcileCall(
+  db: DatabaseExecutor,
+  call: Call,
+  preloadedMembers?: Awaited<ReturnType<typeof meetingMembers>>,
+  preloadedState?: Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands">,
+  options?: { reconcileRings?: boolean },
+) {
+  const members =
+    preloadedMembers ?? (call.conversationId ? await meetingMembers(db, call.conversationId) : []);
+  // Endpoint, track and demand writers hold the call claim. Connection leases can
+  // change without it, so read those again even when reusing the claimed state.
+  let { endpoints, tracks, demands, connections } = preloadedState
+    ? {
+        ...preloadedState,
+        connections: preloadedState.endpoints.length
+          ? await db
+              .select()
+              .from(meetingConnections)
+              .where(
+                inArray(
+                  meetingConnections.endpointId,
+                  preloadedState.endpoints.map((endpoint) => endpoint.id),
+                ),
+              )
+          : [],
+      }
+    : await callState(db, call);
+  let retired = false;
+  for (const endpoint of endpoints) {
+    if (endpoint.endedAt) continue;
+    const expired = endpoint.heartbeatAt.getTime() < Date.now() - meetingHeartbeatLifetimeMs;
+    if (call.endedAt || expired || !members.some((m) => m.actorId === endpoint.actorEntityId)) {
+      await retireEndpoint(db, endpoint, false, call);
+      retired = true;
+    }
+  }
+  for (const connection of connections) {
+    if (
+      !connection.retiredAt &&
+      connection.operationUntil &&
+      connection.operationUntil.getTime() < Date.now()
+    ) {
+      await retireConnection(db, connection, call);
+      retired = true;
+    }
+  }
+  if (retired) ({ endpoints, tracks, demands, connections } = await callState(db, call));
+  const live = endpoints.filter((e) => !e.endedAt);
+  const closing: string[] = [];
+  for (const track of tracks) {
+    if (track.state !== "active" && track.state !== "pending") continue;
+    const endpoint = live.find((e) => e.id === track.endpointId);
+    const source = track.sourceTrackId ? tracks.find((t) => t.id === track.sourceTrackId) : track;
+    if (!endpoint || !source) {
+      closing.push(track.id);
+      continue;
+    }
+    const hasDemand = demanded(
+      live,
+      demands,
+      source.endpointId,
+      source.kind,
+      track.sourceTrackId ? endpoint.id : undefined,
+    );
+    if ((track.sourceTrackId && source.state !== "active") || !hasDemand) closing.push(track.id);
+  }
+  await closeTracks(db, closing);
+  let ended = false;
+  if (
+    !call.endedAt &&
+    (!live.length || !members.some((m) => m.actorId === call.hostActorEntityId))
+  ) {
+    await db.update(meetingCalls).set({ endedAt: new Date() }).where(eq(meetingCalls.id, call.id));
+    hintCall(db, call);
+    for (const endpoint of live) await retireEndpoint(db, endpoint, false, call);
+    call.endedAt = new Date();
+    ended = true;
+  }
+  if (closing.length || ended)
+    ({ endpoints, tracks, demands, connections } = await callState(db, call));
+  if (options?.reconcileRings !== false)
+    await reconcileMeetingRings(db, call.id, { call, members, endpoints });
+  return { call, members, ended: !!call.endedAt, endpoints, tracks, demands, connections };
+}
+
+async function snapshotOf(
+  db: DatabaseExecutor,
+  conversationId: string,
+  preloaded?: {
+    call: Call;
+    members: Awaited<ReturnType<typeof meetingMembers>>;
+  } & Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands">,
+): Promise<MeetingSnapshot> {
+  const call =
+    preloaded?.call ??
+    (
+      await db
+        .select()
+        .from(meetingCalls)
+        .where(and(eq(meetingCalls.conversationId, conversationId), isNull(meetingCalls.endedAt)))
+    )[0];
+  if (!call || call.endedAt) return { availability: "available", conversationId, call: null };
+  const endpoints =
+    preloaded?.endpoints ??
+    (await db
+      .select()
+      .from(meetingEndpoints)
+      .where(eq(meetingEndpoints.callId, call.id))
+      .orderBy(meetingEndpoints.id));
+  const ids = endpoints.map((endpoint) => endpoint.id);
+  const tracks =
+    preloaded?.tracks ??
+    (ids.length
+      ? await db.select().from(meetingTracks).where(inArray(meetingTracks.endpointId, ids))
+      : []);
+  const demands =
+    preloaded?.demands ??
+    (ids.length
+      ? await db
+          .select()
+          .from(meetingDemands)
+          .where(inArray(meetingDemands.receiverEndpointId, ids))
+      : []);
+  const members = preloaded?.members ?? (await meetingMembers(db, conversationId));
+  const live = endpoints.filter(
+    (e) => !e.endedAt && members.some((m) => m.actorId === e.actorEntityId),
+  );
+  const kinds: MeetingTrackKind[] = ["audio", "video", "screen"];
+  return {
+    availability: "available",
+    conversationId,
+    call: {
+      id: call.id,
+      hostActorId: call.hostActorEntityId,
+      startedAt: call.startedAt.toISOString(),
+      participants: live.map((e) => ({
+        id: e.id,
+        actorId: e.actorEntityId,
+        displayName: members.find((m) => m.actorId === e.actorEntityId)!.displayName,
+        isHost: e.actorEntityId === call.hostActorEntityId,
+        receiveAudio: e.receiveAudio,
+        receiveVideo: e.receiveVideo,
+        receiveScreen: e.receiveScreen,
+        publishKinds: kinds.filter((kind) => demanded(live, demands, e.id, kind)),
+      })),
+      tracks: tracks
+        .filter(
+          (t) =>
+            !t.sourceTrackId && t.state === "active" && live.some((e) => e.id === t.endpointId),
+        )
+        .map((t) => ({ id: t.id, participantId: t.endpointId, kind: t.kind })),
+    },
+  };
+}
+
+export function createMeetingRepository(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
+) {
+  const run = <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
+    session?.inTransaction ? work(db) : db.transaction(work);
+  async function resolveWorkspace(tx: DatabaseExecutor) {
+    if (identity.actorEntityId) throw new AccessDeniedError();
+    return session?.resolved ?? workspaceContext(tx, identity);
+  }
+  async function access(tx: DatabaseExecutor, conversationId: string) {
+    const resolved = await resolveWorkspace(tx);
+    const [channel] = await tx
+      .select()
+      .from(meetingChannels)
+      .where(eq(meetingChannels.conversationId, conversationId));
+    const members = await meetingMembers(tx, conversationId);
+    const member = members.find(
+      (m) =>
+        m.actorId === resolved.context.scope.actorEntityId &&
+        m.organizationId === identity.organizationId,
+    );
+    if (!channel || !member) throw new AccessDeniedError();
+    return { channel, member, members };
+  }
+  async function withCall<T>(
+    input: { conversationId: string; callId?: string },
+    work: (
+      tx: DatabaseExecutor,
+      call: Call,
+      actorId: string,
+      state: Awaited<ReturnType<typeof reconcileCall>>,
+    ) => Promise<T>,
+    options?: { reconcileRings?: boolean },
+  ) {
+    return run(async (tx) => {
+      const [candidate] = await tx
+        .select()
+        .from(meetingCalls)
+        .where(
+          and(
+            eq(meetingCalls.conversationId, input.conversationId),
+            input.callId ? eq(meetingCalls.id, input.callId) : isNull(meetingCalls.endedAt),
+          ),
+        );
+      if (!candidate) {
+        await access(tx, input.conversationId);
+        throw new ConflictError("This meeting has ended.");
+      }
+      const call = await claimCall(tx, candidate);
+      const { member, members } = await access(tx, input.conversationId);
+      if (call.endedAt) throw new ConflictError("This meeting has ended.");
+      const state = await reconcileCall(tx, call, members, undefined, options);
+      if (state.ended) throw new ConflictError("This meeting has ended.");
+      return work(tx, call, member.actorId, state);
+    });
+  }
+  function endpointIn(endpoints: readonly Endpoint[], actorId: string, participantId: string) {
+    const endpoint = endpoints.find(
+      (item) => item.id === participantId && item.actorEntityId === actorId && !item.endedAt,
+    );
+    if (!endpoint) throw new AccessDeniedError();
+    return endpoint;
+  }
+  async function mediaEndpointFor(
+    tx: DatabaseExecutor,
+    endpoints: readonly Endpoint[],
+    actorId: string,
+    participantId: string,
+  ) {
+    const endpoint = endpointIn(endpoints, actorId, participantId);
+    // Admitted media control is presence too. Never renew an endpoint that already expired:
+    // withCall reconciles expiry and access before this guarded write.
+    const [renewed] = await tx
+      .update(meetingEndpoints)
+      .set({ heartbeatAt: new Date() })
+      .where(and(eq(meetingEndpoints.id, endpoint.id), isNull(meetingEndpoints.endedAt)))
+      .returning();
+    if (!renewed) throw new AccessDeniedError();
+    return renewed;
+  }
+  return {
+    async verifyAccess(conversationId: string) {
+      await access(db, conversationId);
+    },
+    async enable(conversationId: string) {
+      return run(async (tx) => {
+        await resolveWorkspace(tx);
+        const [channel] = await tx
+          .select()
+          .from(messagingConversations)
+          .where(
+            and(
+              eq(messagingConversations.id, conversationId),
+              eq(messagingConversations.organizationId, identity.organizationId),
+              eq(messagingConversations.createdBy, identity.userId),
+              eq(messagingConversations.kind, "channel"),
+              eq(messagingConversations.private, true),
+            ),
+          );
+        if (!channel) throw new AccessDeniedError();
+        await tx
+          .insert(meetingChannels)
+          .values({ conversationId, organizationId: channel.organizationId })
+          .onConflictDoNothing();
+        return { conversationId };
+      });
+    },
+    async snapshot(conversationId: string) {
+      await access(db, conversationId);
+      return snapshotOf(db, conversationId);
+    },
+    async join(conversationId: string, turnUsername?: string) {
+      return run(async (tx) => {
+        const initial = await access(tx, conversationId);
+        await tx
+          .insert(meetingCalls)
+          .values({
+            organizationId: initial.channel.organizationId,
+            conversationId,
+            hostActorEntityId: initial.member.actorId,
+            hostOrganizationId: initial.member.organizationId,
+          })
+          .onConflictDoNothing();
+        const [candidate] = await tx
+          .select()
+          .from(meetingCalls)
+          .where(
+            and(eq(meetingCalls.conversationId, conversationId), isNull(meetingCalls.endedAt)),
+          );
+        if (!candidate) throw new ConflictError("The meeting changed. Try again.");
+        const call = await claimCall(tx, candidate);
+        const { channel, member, members } = await access(tx, conversationId);
+        if (call.endedAt) throw new ConflictError("This meeting has ended.");
+        // Do not expire a just-created empty call before its first endpoint is inserted.
+        const previous = await tx
+          .select()
+          .from(meetingEndpoints)
+          .where(eq(meetingEndpoints.callId, call.id));
+        if (previous.some((e) => e.actorEntityId === member.actorId && e.removed))
+          throw new AccessDeniedError();
+        for (const endpoint of previous.filter(
+          (e) => e.actorEntityId === member.actorId && !e.endedAt,
+        ))
+          await retireEndpoint(tx, endpoint, false, call);
+        const [endpoint] = await tx
+          .insert(meetingEndpoints)
+          .values({
+            organizationId: channel.organizationId,
+            callId: call.id,
+            actorOrganizationId: member.organizationId,
+            actorEntityId: member.actorId,
+            turnUsername,
+          })
+          .returning();
+        const state = await reconcileCall(tx, call, members);
+        if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
+        hintCall(tx, call);
+        return {
+          participantId: endpoint.id,
+          snapshot: await snapshotOf(tx, conversationId, state),
+        };
+      });
+    },
+    async ice(input: ParticipantInput) {
+      return withCall(input, async (_tx, _call, actorId, state) => {
+        const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
+        return { turnUsername: endpoint.turnUsername };
+      });
+    },
+    async storeIce(input: ParticipantInput, previous: string | null, turnUsername?: string) {
+      return withCall(input, async (tx, _call, actorId, state) => {
+        const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
+        const [updated] = await tx
+          .update(meetingEndpoints)
+          .set({ turnUsername: turnUsername ?? null })
+          .where(
+            and(
+              eq(meetingEndpoints.id, endpoint.id),
+              previous === null
+                ? isNull(meetingEndpoints.turnUsername)
+                : eq(meetingEndpoints.turnUsername, previous),
+              isNull(meetingEndpoints.endedAt),
+            ),
+          )
+          .returning({ id: meetingEndpoints.id });
+        if (!updated) throw new ConflictError("The meeting connection changed. Try again.");
+      });
+    },
+    async heartbeat(input: z.output<typeof meetingHeartbeatInput>) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
+          if (
+            endpoint.receiveAudio !== input.receiveAudio ||
+            endpoint.receiveVideo !== input.receiveVideo ||
+            endpoint.receiveScreen !== input.receiveScreen
+          )
+            hintCall(tx, call);
+          const [renewed] = await tx
+            .update(meetingEndpoints)
+            .set({
+              heartbeatAt: new Date(),
+              receiveAudio: input.receiveAudio,
+              receiveVideo: input.receiveVideo,
+              receiveScreen: input.receiveScreen,
+            })
+            .where(eq(meetingEndpoints.id, endpoint.id))
+            .returning();
+          state.endpoints = state.endpoints.map((e) => (e.id === endpoint.id ? renewed! : e));
+          const { endpoints } = state;
+          const demands = input.demands.filter(
+            (d) =>
+              d.participantId !== endpoint.id &&
+              endpoints.some((e) => e.id === d.participantId && !e.endedAt) &&
+              receives(input, d.kind),
+          );
+          const desired = new Map(demands.map((d) => [`${d.participantId}:${d.kind}`, d]));
+          const existing = state.demands.filter((d) => d.receiverEndpointId === endpoint.id);
+          if (
+            existing.length !== desired.size ||
+            existing.some((d) => !desired.has(`${d.sourceEndpointId}:${d.kind}`))
+          ) {
+            hintCall(tx, call);
+            await tx
+              .delete(meetingDemands)
+              .where(eq(meetingDemands.receiverEndpointId, endpoint.id));
+            const inserted = desired.size
+              ? await tx
+                  .insert(meetingDemands)
+                  .values(
+                    [...desired.values()].map((d) => ({
+                      organizationId: call.organizationId,
+                      receiverEndpointId: endpoint.id,
+                      sourceEndpointId: d.participantId,
+                      kind: d.kind,
+                    })),
+                  )
+                  .onConflictDoNothing()
+                  .returning()
+              : [];
+            state.demands = [
+              ...state.demands.filter((d) => d.receiverEndpointId !== endpoint.id),
+              ...inserted,
+            ];
+          }
+          const updated = await reconcileCall(tx, call, state.members, state);
+          return snapshotOf(tx, input.conversationId, updated);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async leave(input: ParticipantInput) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          await retireEndpoint(
+            tx,
+            endpointIn(state.endpoints, actorId, input.participantId),
+            false,
+            call,
+          );
+          const updated = await reconcileCall(tx, call, state.members);
+          return snapshotOf(tx, input.conversationId, updated);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async end(input: { conversationId: string; callId: string }) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          if (call.hostActorEntityId !== actorId) throw new AccessDeniedError();
+          await tx
+            .update(meetingCalls)
+            .set({ endedAt: new Date() })
+            .where(eq(meetingCalls.id, call.id));
+          call.endedAt = new Date();
+          hintCall(tx, call);
+          const updated = await reconcileCall(tx, call, state.members);
+          return snapshotOf(tx, input.conversationId, updated);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async remove(input: ParticipantInput) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          if (call.hostActorEntityId !== actorId) throw new AccessDeniedError();
+          const endpoint = state.endpoints.find((item) => item.id === input.participantId);
+          if (!endpoint || endpoint.actorEntityId === actorId) throw new AccessDeniedError();
+          await retireEndpoint(tx, endpoint, true, call);
+          const updated = await reconcileCall(tx, call, state.members);
+          return snapshotOf(tx, input.conversationId, updated);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async close(
+      input: ParticipantInput & {
+        trackIds: string[];
+        connectionId: string;
+        direction: MeetingDirection;
+      },
+    ) {
+      return withCall(input, async (tx, _call, actorId, state) => {
+        const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+        connectionIn(state.connections, endpoint.id, input.connectionId, input.direction, true);
+        const requested = new Set(input.trackIds);
+        const tracks = state.tracks.filter(
+          (track) =>
+            track.endpointId === endpoint.id &&
+            requested.has(track.id) &&
+            (input.direction === "send" ? !track.sourceTrackId : !!track.sourceTrackId),
+        );
+        if (tracks.length !== requested.size) throw new AccessDeniedError();
+        await closeTracks(
+          tx,
+          tracks.filter((t) => t.state === "active" || t.state === "pending").map((t) => t.id),
+        );
+      });
+    },
+    async reserve(
+      input: MediaInput,
+      operation: "publish" | "subscribe" | "renegotiate" | "connect" | "quality",
+      data?: z.output<typeof meetingPublishInput> | z.input<typeof meetingSubscribeInput>,
+      requestedDirection?: MeetingDirection,
+      qualityTrackIds?: string[],
+    ) {
+      return withCall(input, async (tx, call, actorId, state) => {
+        const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+        let direction = requestedDirection;
+        if (operation === "publish") direction = "send";
+        else if (operation === "subscribe" || operation === "quality") direction = "receive";
+        if (!direction) throw new ValidationError("Specify the media connection direction.");
+        const operationId = crypto.randomUUID();
+        const operationUntil = new Date(Date.now() + meetingOperationLifetimeMs);
+        let connection: Connection;
+        if (operation === "connect") {
+          const existing = state.connections.find(
+            (item) =>
+              item.endpointId === endpoint.id && item.direction === direction && !item.retiredAt,
+          );
+          if (existing) {
+            connection = existing;
+          } else {
+            const [inserted] = await tx
+              .insert(meetingConnections)
+              .values({
+                organizationId: call.organizationId,
+                endpointId: endpoint.id,
+                direction,
+                operationId,
+                operationUntil,
+              })
+              .onConflictDoNothing()
+              .returning();
+            if (!inserted) throw new ConflictError("The media connection changed. Try again.");
+            connection = inserted;
+          }
+        } else {
+          connection = connectionIn(state.connections, endpoint.id, input.connectionId, direction);
+        }
+        if (connection.operationId !== operationId) {
+          if (connection.operationId)
+            throw new ConflictError("A media operation is still in progress.");
+          if (connection.needsAnswer !== (operation === "renegotiate"))
+            throw new ConflictError("Complete the pending media negotiation first.");
+          const [claimed] = await tx
+            .update(meetingConnections)
+            .set({ operationId, operationUntil })
+            .where(
+              and(
+                eq(meetingConnections.id, connection.id),
+                isNull(meetingConnections.operationId),
+                isNull(meetingConnections.retiredAt),
+              ),
+            )
+            .returning();
+          if (!claimed) throw new ConflictError("A media operation is still in progress.");
+        }
+        const { endpoints, demands, tracks } = state;
+        const live = endpoints.filter((e) => !e.endedAt);
+        const allocations: Track[] = [];
+        if (operation === "quality") {
+          for (const id of new Set(qualityTrackIds)) {
+            const track = tracks.find((track) => track.id === id);
+            if (!track || track.connectionId !== connection.id || track.endpointId !== endpoint.id)
+              throw new AccessDeniedError();
+            if (!track.sourceTrackId || track.kind !== "video") throw new AccessDeniedError();
+            if (track.state !== "active" || !track.mid)
+              throw new ConflictError("The subscription changed. Try again.");
+            allocations.push(track);
+          }
+        }
+        if (operation === "publish" && data && "tracks" in data) {
+          if (
+            new Set(data.tracks.map((t) => t.kind)).size !== data.tracks.length ||
+            new Set(data.tracks.map((t) => t.mid)).size !== data.tracks.length
+          )
+            throw new ValidationError("Duplicate publication kind or mid.");
+          const toInsert = data.tracks.map((track) => {
+            if (!demanded(live, demands, endpoint.id, track.kind))
+              throw new ConflictError("No other participant is ready to receive this source.");
+            if (
+              tracks.some(
+                (t) =>
+                  t.connectionId === connection.id &&
+                  !t.sourceTrackId &&
+                  t.kind === track.kind &&
+                  t.state !== "closed",
+              )
+            )
+              throw new ConflictError("This source is already published or closing.");
+            return {
+              organizationId: call.organizationId,
+              endpointId: endpoint.id,
+              connectionId: connection.id,
+              kind: track.kind,
+              mid: track.mid,
+            };
+          });
+          if (toInsert.length)
+            allocations.push(...(await tx.insert(meetingTracks).values(toInsert).returning()));
+        }
+        if (operation === "subscribe" && data && "trackIds" in data) {
+          const toInsert = [...new Set(data.trackIds)].map((id) => {
+            const source = tracks.find((t) => t.id === id && !t.sourceTrackId);
+            if (!source || source.endpointId === endpoint.id) throw new AccessDeniedError();
+            if (source.state !== "active")
+              throw new ConflictError(
+                "This publication changed. Refresh the meeting before subscribing.",
+              );
+            if (!demanded(live, demands, source.endpointId, source.kind, endpoint.id))
+              throw new ConflictError(
+                "Receive readiness changed. Refresh demand before subscribing.",
+              );
+            if (
+              tracks.some(
+                (t) =>
+                  t.connectionId === connection.id &&
+                  t.sourceTrackId === id &&
+                  t.state !== "closed",
+              )
+            )
+              throw new ConflictError("This source is already subscribed or closing.");
+            return {
+              organizationId: call.organizationId,
+              endpointId: endpoint.id,
+              connectionId: connection.id,
+              kind: source.kind,
+              sourceTrackId: source.id,
+            };
+          });
+          if (toInsert.length)
+            allocations.push(...(await tx.insert(meetingTracks).values(toInsert).returning()));
+        }
+        const sources = tracks.filter((t) => allocations.some((a) => a.sourceTrackId === t.id));
+        const sourceConnectionIds = [...new Set(sources.map((t) => t.connectionId))];
+        const missingSessionIds = sourceConnectionIds.filter(
+          (id) => !state.connections.find((c) => c.id === id)?.providerSessionId,
+        );
+        const connections = missingSessionIds.length
+          ? [
+              ...state.connections,
+              ...(await tx
+                .select()
+                .from(meetingConnections)
+                .where(inArray(meetingConnections.id, missingSessionIds))),
+            ]
+          : state.connections;
+        return {
+          endpoint,
+          operationId,
+          connection: { ...connection, sessionId: connection.providerSessionId },
+          allowedSending: [
+            ...tracks.filter(
+              (t) => t.connectionId === connection.id && !t.sourceTrackId && t.state === "active",
+            ),
+            ...allocations.filter((t) => !t.sourceTrackId),
+          ].flatMap((t) => (t.mid ? [{ mid: t.mid, kind: t.kind }] : [])),
+          allocations,
+          sources: sources.map((t) => ({
+            ...t,
+            sessionId: connections.find((c) => c.id === t.connectionId)?.providerSessionId,
+          })),
+        };
+      });
+    },
+    async releaseOperation(connectionId: string, operationId: string) {
+      await db
+        .update(meetingConnections)
+        .set({ operationId: null, operationUntil: null })
+        .where(
+          and(
+            eq(meetingConnections.id, connectionId),
+            eq(meetingConnections.operationId, operationId),
+          ),
+        );
+    },
+    async attachSession(connectionId: string, operationId: string, sessionId: string) {
+      // Persist even if revocation won. Cleanup must know every allocated session.
+      const [connection] = await db
+        .update(meetingConnections)
+        .set({
+          providerSessionId: sessionId,
+          cleanupAt: new Date(),
+        })
+        .where(
+          and(
+            eq(meetingConnections.id, connectionId),
+            eq(meetingConnections.operationId, operationId),
+            isNull(meetingConnections.providerSessionId),
+          ),
+        )
+        .returning();
+      if (!connection || connection.retiredAt)
+        throw new ConflictError("The media connection changed.");
+    },
+    async finish(
+      input: MediaInput,
+      operationId: string,
+      mids: { id: string; mid: string }[],
+      needsAnswer: boolean,
+      direction: MeetingDirection = "send",
+    ) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          const endpoint = await mediaEndpointFor(
+            tx,
+            state.endpoints,
+            actorId,
+            input.participantId,
+          );
+          state.endpoints = state.endpoints.map((e) => (e.id === endpoint.id ? endpoint : e));
+          const connection = connectionIn(
+            state.connections,
+            endpoint.id,
+            input.connectionId,
+            direction,
+          );
+          if (connection.operationId !== operationId)
+            throw new ConflictError("The media endpoint changed.");
+          if (mids.length === 1) {
+            const track = mids[0]!;
+            const [row] = await tx
+              .update(meetingTracks)
+              .set({ mid: track.mid, state: "active" })
+              .where(
+                and(
+                  eq(meetingTracks.id, track.id),
+                  eq(meetingTracks.connectionId, connection.id),
+                  eq(meetingTracks.state, "pending"),
+                ),
+              )
+              .returning();
+            if (!row) throw new ConflictError("Media demand changed during negotiation.");
+            state.tracks = state.tracks.map((t) => (t.id === row.id ? row : t));
+            if (!row.sourceTrackId) hintCall(tx, call);
+          } else if (mids.length > 1) {
+            const midCase = sql.join(
+              mids.map((track) => sql`WHEN ${track.id}::uuid THEN ${track.mid}`),
+              sql` `,
+            );
+            const rows = await tx
+              .update(meetingTracks)
+              .set({ mid: sql`CASE ${meetingTracks.id} ${midCase} END`, state: "active" })
+              .where(
+                and(
+                  inArray(
+                    meetingTracks.id,
+                    mids.map((track) => track.id),
+                  ),
+                  eq(meetingTracks.connectionId, connection.id),
+                  eq(meetingTracks.state, "pending"),
+                ),
+              )
+              .returning();
+            if (rows.length !== mids.length)
+              throw new ConflictError("Media demand changed during negotiation.");
+            const byId = new Map(rows.map((row) => [row.id, row]));
+            state.tracks = state.tracks.map((t) => byId.get(t.id) ?? t);
+            if (rows.some((row) => !row.sourceTrackId)) hintCall(tx, call);
+          }
+          await tx
+            .update(meetingConnections)
+            .set({
+              operationId: null,
+              operationUntil: null,
+              needsAnswer,
+            })
+            .where(eq(meetingConnections.id, connection.id));
+          if (mids.length) {
+            const { tracks } = await reconcileCall(tx, call, state.members, state);
+            if (mids.some((m) => tracks.find((t) => t.id === m.id)?.state !== "active"))
+              throw new ConflictError("Media demand changed during negotiation.");
+          }
+        },
+        { reconcileRings: !mids.length },
+      );
+    },
+    async discard(input: ParticipantInput & { connectionId: string; direction: MeetingDirection }) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          const endpoint = await mediaEndpointFor(
+            tx,
+            state.endpoints,
+            actorId,
+            input.participantId,
+          );
+          const connection = connectionIn(
+            state.connections,
+            endpoint.id,
+            input.connectionId,
+            input.direction,
+            true,
+          );
+          await retireConnection(tx, connection, call);
+          await reconcileCall(tx, call, state.members);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async fail(connectionId: string, operationId: string) {
+      await run(async (tx) => {
+        await claimConnectionCall(tx, connectionId);
+        const [connection] = await tx
+          .select()
+          .from(meetingConnections)
+          .where(
+            and(
+              eq(meetingConnections.id, connectionId),
+              eq(meetingConnections.operationId, operationId),
+            ),
+          );
+        if (connection) await retireConnection(tx, connection);
+      });
+    },
+    async closure(
+      input: ParticipantInput & {
+        direction: MeetingDirection;
+        connectionId: string;
+        trackIds?: string[];
+      },
+    ) {
+      return withCall(input, async (tx, _call, actorId, state) => {
+        const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
+        const connection = connectionIn(
+          state.connections,
+          endpoint.id,
+          input.connectionId,
+          input.direction,
+          true,
+        );
+        const requested = input.trackIds ? new Set(input.trackIds) : undefined;
+        const tracks = state.tracks.filter(
+          (track) =>
+            track.connectionId === connection.id && (!requested || requested.has(track.id)),
+        );
+        const pending =
+          tracks.some((track) => track.state !== "closed") ||
+          (!input.trackIds && !!connection.providerSessionId);
+        return {
+          status: pending ? ("pending" as const) : ("closed" as const),
+          retryAfterMs: pending ? 1000 : 0,
+          snapshot: await snapshotOf(tx, input.conversationId, state),
+        };
+      });
+    },
+  };
+}
+
+export async function* sweepMeetingState(db: DatabaseExecutor) {
+  const calls = await db.select().from(meetingCalls).where(isNull(meetingCalls.endedAt));
+  const swept = new Set<string>();
+  for (const call of calls) {
+    try {
+      yield await commit(db, async (tx) => {
+        const current = await claimCall(tx, call);
+        if (!current.endedAt) {
+          await reconcileCall(tx, current);
+          swept.add(call.id);
+        }
+      });
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+    }
+  }
+  if (await hasAnyPendingMeetingRings(db, swept))
+    yield await commit(db, (tx) => reconcileMeetingRings(tx, undefined, undefined, swept));
+}
+
+/** Sharing and membership composition call this in the revocation transaction. */
+export async function revokeMeetingParticipation(
+  db: DatabaseExecutor,
+  actorId: string,
+  conversationId?: string,
+) {
+  const calls = await db
+    .select()
+    .from(meetingCalls)
+    .where(
+      and(
+        isNull(meetingCalls.endedAt),
+        conversationId ? eq(meetingCalls.conversationId, conversationId) : undefined,
+        inArray(
+          meetingCalls.id,
+          db
+            .select({ id: meetingEndpoints.callId })
+            .from(meetingEndpoints)
+            .where(
+              and(eq(meetingEndpoints.actorEntityId, actorId), isNull(meetingEndpoints.endedAt)),
+            ),
+        ),
+      ),
+    );
+  for (const call of calls.sort((a, b) => a.id.localeCompare(b.id))) {
+    const current = await claimCall(db, call);
+    if (current.endedAt) continue;
+    const endpoints = await db
+      .select()
+      .from(meetingEndpoints)
+      .where(
+        and(
+          eq(meetingEndpoints.callId, call.id),
+          eq(meetingEndpoints.actorEntityId, actorId),
+          isNull(meetingEndpoints.endedAt),
+        ),
+      );
+    for (const endpoint of endpoints) await retireEndpoint(db, endpoint, false, current);
+    await reconcileCall(db, current);
+  }
+}
+
+export async function meetingTurnCleanupWork(
+  db: DatabaseExecutor,
+  scope?: string | { endpointId?: string; callId?: string },
+  limit = 50,
+) {
+  // Connection-scoped cleanup does not end a participant or revoke its shared credential.
+  // oxlint-disable-next-line deslop/no-runtime-typeof -- Cleanup shares the media cleanup scope, which also accepts a connection ID.
+  if (typeof scope === "string") return [];
+  return db
+    .select({ endpointId: meetingEndpoints.id, username: meetingEndpoints.turnUsername })
+    .from(meetingEndpoints)
+    .where(
+      and(
+        sql`${meetingEndpoints.endedAt} IS NOT NULL`,
+        sql`${meetingEndpoints.turnUsername} IS NOT NULL`,
+        scope?.endpointId ? eq(meetingEndpoints.id, scope.endpointId) : undefined,
+        scope?.callId ? eq(meetingEndpoints.callId, scope.callId) : undefined,
+      ),
+    )
+    .orderBy(meetingEndpoints.id)
+    .limit(limit);
+}
+
+export const finishMeetingTurnCleanup = committedWrite(
+  async (db: DatabaseExecutor, endpointId: string, username: string) => {
+    await db
+      .update(meetingEndpoints)
+      .set({ turnUsername: null })
+      .where(and(eq(meetingEndpoints.id, endpointId), eq(meetingEndpoints.turnUsername, username)));
+  },
+);
+
+export async function meetingCleanupWork(
+  db: DatabaseExecutor,
+  scope?: string | { connectionId?: string; endpointId?: string; callId?: string },
+  limit = 50,
+) {
+  const { connectionId, endpointId, callId } =
+    // oxlint-disable-next-line deslop/no-runtime-typeof -- Trusted callers may still pass a connection ID.
+    typeof scope === "string" ? { connectionId: scope } : (scope ?? {});
+  const connections = await db
+    .select({ connection: meetingConnections, endpoint: meetingEndpoints })
+    .from(meetingConnections)
+    .innerJoin(meetingEndpoints, eq(meetingEndpoints.id, meetingConnections.endpointId))
+    .where(
+      and(
+        connectionId ? eq(meetingConnections.id, connectionId) : undefined,
+        endpointId ? eq(meetingConnections.endpointId, endpointId) : undefined,
+        callId ? eq(meetingEndpoints.callId, callId) : undefined,
+        sql`${meetingConnections.providerSessionId} IS NOT NULL`,
+        sql`(${meetingConnections.retiredAt} IS NOT NULL OR EXISTS (SELECT 1 FROM ${meetingTracks} WHERE ${meetingTracks.connectionId} = ${meetingConnections.id} AND ${meetingTracks.state} = 'closing'))`,
+        connectionId || endpointId || callId
+          ? undefined
+          : sql`(${meetingConnections.cleanupAt} IS NULL OR ${meetingConnections.cleanupAt} <= now())`,
+      ),
+    )
+    .orderBy(sql`${meetingConnections.cleanupAt} ASC NULLS FIRST`)
+    .limit(limit);
+  if (!connections.length) return [];
+  const tracks = await db
+    .select()
+    .from(meetingTracks)
+    .where(
+      and(
+        inArray(
+          meetingTracks.connectionId,
+          connections.map(({ connection }) => connection.id),
+        ),
+        ne(meetingTracks.state, "closed"),
+      ),
+    );
+  const byConnection = new Map<string, Track[]>();
+  for (const track of tracks) {
+    const group = byConnection.get(track.connectionId) ?? [];
+    group.push(track);
+    byConnection.set(track.connectionId, group);
+  }
+  return connections.map(({ connection, endpoint }) => ({
+    endpoint,
+    connection,
+    tracks: byConnection.get(connection.id) ?? [],
+  }));
+}
+
+export async function claimMeetingCleanup(db: DatabaseExecutor, connection: Connection) {
+  // Revoked sessions never admit a new allocation. Their forced closes are idempotent.
+  if (connection.retiredAt) return { operationId: null };
+  const operationId = crypto.randomUUID();
+  const [claimed] = await db
+    .update(meetingConnections)
+    .set({ operationId, operationUntil: new Date(Date.now() + 90_000) })
+    .where(
+      and(
+        eq(meetingConnections.id, connection.id),
+        isNull(meetingConnections.operationId),
+        isNull(meetingConnections.retiredAt),
+      ),
+    )
+    .returning();
+  return claimed ? { operationId } : undefined;
+}
+
+export const finishMeetingCleanup = committedWrite(
+  async (
+    db: DatabaseExecutor,
+    connectionId: string,
+    closedTrackIds: string[],
+    sessionGone: boolean,
+    operationId: string | null = null,
+  ) => {
+    await claimConnectionCall(db, connectionId);
+    if (sessionGone) {
+      const tracks = await db
+        .select()
+        .from(meetingTracks)
+        .where(eq(meetingTracks.connectionId, connectionId));
+      await closeTracks(
+        db,
+        tracks.map((track) => track.id),
+      );
+      closedTrackIds = tracks.map((track) => track.id);
+    }
+    if (closedTrackIds.length)
+      await db
+        .update(meetingTracks)
+        .set({ state: "closed" })
+        .where(and(inArray(meetingTracks.id, closedTrackIds), eq(meetingTracks.state, "closing")));
+    const updates: Partial<typeof meetingConnections.$inferInsert> = {
+      cleanupAt: new Date(Date.now() + 5_000),
+    };
+    if (sessionGone)
+      Object.assign(updates, {
+        providerSessionId: null,
+        retiredAt: new Date(),
+        operationId: null,
+        operationUntil: null,
+        needsAnswer: false,
+      });
+    await db.update(meetingConnections).set(updates).where(eq(meetingConnections.id, connectionId));
+    if (operationId && !sessionGone)
+      await db
+        .update(meetingConnections)
+        .set({ operationId: null, operationUntil: null })
+        .where(
+          and(
+            eq(meetingConnections.id, connectionId),
+            eq(meetingConnections.operationId, operationId),
+          ),
+        );
+  },
+);

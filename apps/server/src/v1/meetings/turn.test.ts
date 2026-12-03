@@ -1,0 +1,121 @@
+import { ServiceError } from "../../shared/service-result";
+import { createMeetingIce } from "./turn";
+import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+import { z } from "zod";
+
+for (const [name, request] of [
+  [
+    "network",
+    async () => {
+      throw new TypeError("private network details");
+    },
+  ],
+  [
+    "timeout",
+    async () => {
+      throw new DOMException("Timed out", "TimeoutError");
+    },
+  ],
+  ["invalid JSON", async () => new Response("not JSON")],
+] as const) {
+  test(`TURN ${name} failures return a safe conflict`, async () => {
+    const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, request);
+    await rejects(
+      ice.issue(),
+      (error: Error) =>
+        error instanceof ServiceError &&
+        error.code === "CONFLICT" &&
+        error.message === "Meeting relay credentials are unavailable. Try again.",
+    );
+  });
+}
+
+test("TURN returns only short-lived ICE values and requests the modern array endpoint", async () => {
+  let captured: { url: string; authorization: string | null; body: unknown } | undefined;
+  const ice = createMeetingIce({ keyId: "key", apiToken: "key-secret" }, async (url, options) => {
+    const body = z.string().parse(options?.body);
+    captured = {
+      url: String(url),
+      authorization: new Headers(options?.headers).get("authorization"),
+      body: JSON.parse(body),
+    };
+    return Response.json({
+      iceServers: [
+        {
+          urls: ["turns:turn.cloudflare.com:443?transport=tcp"],
+          username: "short-user",
+          credential: "short-password",
+          internalSecret: "never-return",
+        },
+      ],
+    });
+  });
+  expect(await ice.issue()).toEqual({
+    username: "short-user",
+    iceServers: [
+      {
+        urls: ["turns:turn.cloudflare.com:443?transport=tcp"],
+        username: "short-user",
+        credential: "short-password",
+      },
+    ],
+  });
+  expect(captured).toEqual({
+    url: "https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/generate-ice-servers",
+    authorization: "Bearer key-secret",
+    body: { ttl: 43_200 },
+  });
+});
+
+test("without TURN configuration the browser gets STUN, not invented relay credentials", async () => {
+  const ice = createMeetingIce();
+  expect(await ice.issue()).toEqual({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }] });
+  expect(ice.revoke).toBeUndefined();
+});
+
+test("the explicit local SFU test override needs no public ICE server", async () => {
+  const ice = createMeetingIce(undefined, undefined, true);
+  expect(await ice.issue()).toEqual({ iceServers: [] });
+  expect(ice.revoke).toBeUndefined();
+});
+
+for (const status of [204, 404]) {
+  test(`TURN revocation treats ${status} as complete`, async () => {
+    let captured: { url: string; init?: RequestInit } | undefined;
+    const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, async (url, init) => {
+      captured = { url, init };
+      return new Response(null, { status });
+    });
+    await ice.revoke!("user/with space");
+    expect(captured?.url).toBe(
+      "https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/user%2Fwith%20space/revoke",
+    );
+    expect(captured?.init).toMatchObject({
+      method: "POST",
+      redirect: "error",
+      headers: { Authorization: "Bearer secret" },
+    });
+    expect(captured?.init?.body).toBeUndefined();
+  });
+}
+
+test("TURN revoke failures remain retryable and never expose provider details", async () => {
+  for (const status of [200, 401, 500]) {
+    const ice = createMeetingIce(
+      { keyId: "key", apiToken: "secret" },
+      async () => new Response("private", { status }),
+    );
+    await rejects(
+      ice.revoke!("user"),
+      (error: Error) =>
+        error instanceof ServiceError &&
+        error.code === "CONFLICT" &&
+        error.message === "Meeting relay credentials are unavailable. Try again.",
+    );
+  }
+  const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, async () => {
+    throw new TypeError("private network details");
+  });
+  await rejects(ice.revoke!("user"), ServiceError);
+});

@@ -10,6 +10,7 @@ export type Json<T extends (...args: never[]) => object> = Parameters<T>[0] exte
 }
   ? Body
   : never;
+// oxlint-disable-next-line deslop/no-duplicate-types -- This browser request target must not depend on the structurally matching meeting_channels database row.
 export type ConversationTarget = { organizationId: string; conversationId: string };
 const init = (signal?: AbortSignal) => ({ init: { signal } });
 

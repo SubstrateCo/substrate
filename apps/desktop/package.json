@@ -86,6 +86,10 @@
     "mac": {
       "icon": "assets/icon.icns",
       "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Use your camera in Substrate meetings.",
+        "NSMicrophoneUsageDescription": "Use your microphone in Substrate meetings."
+      },
       "artifactName": "${productName}-mac-${arch}.${ext}",
       "target": [
         {

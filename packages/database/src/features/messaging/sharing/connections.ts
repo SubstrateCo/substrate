@@ -6,6 +6,7 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
+import { revokeMeetingParticipation } from "../../meetings/repository";
 import { withRemovalHints } from "../../realtime/routing";
 import { claimConversation } from "../access";
 import { endParticipation } from "../conversations/members";
@@ -119,6 +120,11 @@ export async function clearMembershipSharingInTransaction(
   userId: string,
   organizationId: string,
 ) {
+  const people = await tx
+    .select({ id: actors.entityId })
+    .from(actors)
+    .where(and(eq(actors.userId, userId), eq(actors.organizationId, organizationId)));
+  for (const person of people) await revokeMeetingParticipation(tx, person.id);
   const conversations = await tx
     .select({
       id: messagingConversations.id,

@@ -25,6 +25,8 @@ import { createS3Storage } from "./storage/s3";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createSharpImageCodec } from "./v1/files/image";
+import { createCloudflareSfu } from "./v1/meetings/sfu";
+import { createMeetingIce } from "./v1/meetings/turn";
 import { createSharingMail } from "./v1/messaging/sharing-mail";
 import { createPush } from "./v1/notifications/push";
 import { createOutboxRelay } from "./v1/realtime/outbox-relay";
@@ -88,6 +90,15 @@ const services = createServices({
   },
   googleLink: createGoogleLinkTickets(auth, { apiURL: environment.apiURL }),
   pushPublicKey: environment.push?.publicKey,
+  meetingSfu: environment.meetingSfu ? createCloudflareSfu(environment.meetingSfu) : undefined,
+  meetingIce: createMeetingIce(
+    environment.meetingTurn,
+    undefined,
+    Boolean(
+      environment.meetingSfu &&
+      environment.meetingSfu.apiURL !== "https://rtc.live.cloudflare.com/v1",
+    ),
+  ),
 });
 const scopes = createScopes({
   api: createSessionApi(auth.api),
@@ -150,6 +161,41 @@ async function sweepLeases() {
 const leaseTimer = setInterval(() => void sweepLeases(), 60_000);
 leaseTimer.unref();
 
+let sweepingMeetings = false;
+async function sweepMeetings() {
+  if (sweepingMeetings) return;
+  sweepingMeetings = true;
+  try {
+    await services.meetings.sweep();
+  } catch (error) {
+    console.error("Meeting cleanup failed", error instanceof Error ? error.name : "Unknown error");
+  } finally {
+    sweepingMeetings = false;
+  }
+}
+void sweepMeetings();
+const meetingTimer = setInterval(() => void sweepMeetings(), 5_000);
+meetingTimer.unref();
+
+let cleaningMeetingMedia = false;
+async function cleanupMeetingMedia() {
+  if (cleaningMeetingMedia) return;
+  cleaningMeetingMedia = true;
+  try {
+    await services.meetings.cleanup();
+  } catch (error) {
+    console.error(
+      "Meeting media cleanup failed",
+      error instanceof Error ? error.name : "Unknown error",
+    );
+  } finally {
+    cleaningMeetingMedia = false;
+  }
+}
+void cleanupMeetingMedia();
+const meetingMediaTimer = setInterval(() => void cleanupMeetingMedia(), 5_000);
+meetingMediaTimer.unref();
+
 let scheduling = false;
 async function scheduleRoutines() {
   if (scheduling) return;
@@ -192,6 +238,8 @@ function shutdown() {
   stopping = true;
   clearInterval(cleanupTimer);
   clearInterval(leaseTimer);
+  clearInterval(meetingTimer);
+  clearInterval(meetingMediaTimer);
   clearInterval(routineTimer);
   clearInterval(reviewTimer);
   realtime.stop();

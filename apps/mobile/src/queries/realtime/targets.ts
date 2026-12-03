@@ -160,6 +160,7 @@ export function realtimeTargets(
     case "session":
     case "access":
     case "interfaces":
+    case "meetings":
       return [];
   }
 }

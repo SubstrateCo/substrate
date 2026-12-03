@@ -5,6 +5,9 @@ import { useContext, type ReactNode } from "react";
 import { ErrorState } from "../feedback/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
+import { MeetingRingInbox } from "@/components/meetings/meeting-ring-inbox";
+import { MeetingWorkspaceSurface } from "@/components/meetings/meeting-workspace-surface";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
@@ -24,6 +27,8 @@ export function WorkspaceShell({
   agentsNeedYou = false,
   workspaceName,
   searchable = false,
+  organizationId,
+  tools,
 }: {
   unavailable: boolean;
   hasUnreadNotifications?: boolean;
@@ -32,6 +37,8 @@ export function WorkspaceShell({
   workspaceName?: string;
   /** Shows Search in the phone navigation. The Electron title bar keeps its own search field. */
   searchable?: boolean;
+  organizationId?: string | null;
+  tools?: ReactNode;
   switcher: ReactNode;
   userMenu: ReactNode;
   updateIndicator?: ReactNode;
@@ -91,6 +98,9 @@ export function WorkspaceShell({
         ref={realtimeContainerRef}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
       >
+        <MeetingNativeShare />
+        {tools}
+        {organizationId && <MeetingRingInbox organizationId={organizationId} />}
         {error && (
           <div className="shrink-0 p-3">
             <ErrorState
@@ -101,7 +111,10 @@ export function WorkspaceShell({
             />
           </div>
         )}
-        {!unavailable && children}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <MeetingWorkspaceSurface />
+          {!unavailable && children}
+        </div>
       </div>
     </main>
   );

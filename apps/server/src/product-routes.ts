@@ -21,6 +21,8 @@ import { createIntegrationRoutes } from "./v1/integrations/routes";
 import { createInterfacesRoutes } from "./v1/interfaces/routes";
 import { createLinkMetadataRoutes } from "./v1/links/routes";
 import { createMcpRoutes } from "./v1/mcp/routes";
+import { createMeetingRingRoutes } from "./v1/meetings/rings-routes";
+import { createMeetingRoutes } from "./v1/meetings/routes";
 import { createReadRoutes } from "./v1/messaging/read-routes";
 import { createMessagingRoutes } from "./v1/messaging/routes";
 import { createSharingRoutes } from "./v1/messaging/sharing-routes";
@@ -63,6 +65,8 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/calendar", createCalendarRoutes(services.calendar, scopes))
     .route("/integrations", createIntegrationRoutes(services.integrations, scopes))
     .route("/messaging", createMessagingRoutes(services.messaging, scopes))
+    .route("/meetings", createMeetingRoutes(services.meetings, scopes))
+    .route("/meetings/rings", createMeetingRingRoutes(services.meetingRings, scopes))
     .route("/messaging", createReadRoutes(services.messagingRead, scopes))
     .route("/messaging/sharing", createSharingRoutes(services.sharing, scopes))
     .route("/connections", createConnectionRoutes(services.connections, scopes))

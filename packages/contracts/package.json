@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./meetings": "./src/meetings.ts",
+    "./meeting-rings": "./src/meeting-rings.ts",
     "./connections": "./src/connections.ts",
     "./urls": "./src/urls/recognition.ts",
     "./urls/input": "./src/urls/input.ts",
@@ -33,6 +35,8 @@
     "./harness/desktop": "./src/harness/desktop.ts",
     "./harness/ipc": "./src/harness/ipc.ts",
     "./desktop/ipc": "./src/desktop/ipc.ts",
+    "./desktop/media": "./src/desktop/media.ts",
+    "./desktop/media-ipc": "./src/desktop/media-ipc.ts",
     "./desktop/dictation-ipc": "./src/desktop/dictation-ipc.ts",
     "./desktop/attention-ipc": "./src/desktop/attention-ipc.ts",
     "./desktop/window-ipc": "./src/desktop/window-ipc.ts",

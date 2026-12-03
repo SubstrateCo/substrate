@@ -1,6 +1,7 @@
+import { allowedMediaPermission } from "./media-policy.ts";
 import { bundledApplicationURL, navigationTarget } from "./navigation.ts";
 import { attachTitleBar, titleBarOptions } from "./title-bar.ts";
-import { BrowserWindow, shell, type Session } from "electron";
+import { BrowserWindow, shell, type Session, type WebContents } from "electron";
 
 export function createShellWindow(options: {
   name: string;
@@ -95,20 +96,23 @@ export function configurePermissions(
   desktopSession: Session,
   getWindow: () => BrowserWindow | undefined,
   rendererURL: string,
+  allowDisplayCapture: (contents: WebContents) => boolean = () => false,
 ) {
-  const internal = (url: string) => navigationTarget(url, rendererURL) === "internal";
   desktopSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     callback(
-      permission === "clipboard-sanitized-write" &&
-        details.isMainFrame &&
-        contents === getWindow()?.webContents &&
-        internal(details.requestingUrl),
+      contents === getWindow()?.webContents &&
+        navigationTarget(contents.getURL(), rendererURL) === "internal" &&
+        allowedMediaPermission(permission, details, rendererURL, () =>
+          allowDisplayCapture(contents),
+        ),
     );
   });
   desktopSession.setPermissionCheckHandler(
-    (contents, permission, origin) =>
-      permission === "clipboard-sanitized-write" &&
+    (contents, permission, origin, details) =>
+      contents !== null &&
       contents === getWindow()?.webContents &&
-      internal(origin),
+      navigationTarget(contents.getURL(), rendererURL) === "internal" &&
+      navigationTarget(origin, rendererURL) === "internal" &&
+      allowedMediaPermission(permission, details, rendererURL),
   );
 }

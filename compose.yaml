@@ -1,4 +1,19 @@
 services:
+  meeting-sfu:
+    profiles: [meetings]
+    build: ./tooling/meeting-sfu
+    environment:
+      SFU_PUBLIC_IP: 127.0.0.1
+      SFU_APP_ID: local-meetings
+      SFU_APP_SECRET: local-development-only
+    ports:
+      - "127.0.0.1:8788:8788"
+      - "127.0.0.1:50000:50000/udp"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8788/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   valkey:
     image: valkey/valkey:8-alpine
     command: ["valkey-server", "--save", "", "--appendonly", "no"]

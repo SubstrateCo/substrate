@@ -30,6 +30,7 @@
     "test:e2e": "turbo run test:e2e --filter=@substrate/web",
     "services:up": "docker compose up -d --wait postgres mailpit s3 s3-init valkey",
     "services:test": "docker compose --profile test up -d --wait postgres-test postgres-e2e mailpit valkey s3 s3-init",
+    "services:meetings": "docker compose --profile meetings up -d --build --wait meeting-sfu",
     "lint": "bun run tokens:check && oxlint --type-aware --fix",
     "knip": "knip",
     "dup:check": "jscpd --fail-on-new-clones --reporters ai",

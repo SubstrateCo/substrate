@@ -1,0 +1,68 @@
+import {
+  meetingCloseInput,
+  meetingConnectionInput,
+  meetingSessionInput,
+  meetingEndInput,
+  meetingHeartbeatInput,
+  meetingParticipantInput,
+  meetingPublishInput,
+  meetingRemoveInput,
+  meetingRenegotiateInput,
+  meetingSubscribeInput,
+  meetingQualityInput,
+  meetingTargetInput,
+} from "@substrate/contracts/meetings";
+
+import { respond, v } from "../../shared/http";
+import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { MeetingService } from "./service";
+import { Hono } from "hono";
+
+export function createMeetingRoutes(service: MeetingService, scopes: Scopes) {
+  return new Hono<ScopeEnv>()
+    .get("/snapshot", v("query", meetingTargetInput), scopes.workspace("query"), async (c) =>
+      respond(c, await service.snapshot(c.var.scope, c.req.valid("query"))),
+    )
+    .post("/channels/enable", v("json", meetingTargetInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.enable(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/join", v("json", meetingTargetInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.join(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/ice", v("json", meetingParticipantInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.ice(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/session", v("json", meetingSessionInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.session(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/discard", v("json", meetingConnectionInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.discard(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/heartbeat", v("json", meetingHeartbeatInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.heartbeat(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/leave", v("json", meetingParticipantInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.leave(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/end", v("json", meetingEndInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.end(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/remove", v("json", meetingRemoveInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.remove(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/close", v("json", meetingCloseInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.close(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/publish", v("json", meetingPublishInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.publish(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/subscribe", v("json", meetingSubscribeInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.subscribe(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/quality", v("json", meetingQualityInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.quality(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/renegotiate", v("json", meetingRenegotiateInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.renegotiate(c.var.scope, c.req.valid("json"))),
+    );
+}

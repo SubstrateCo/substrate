@@ -7,6 +7,8 @@ import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { exposeBridge } from "@substrate/contracts/desktop/ipc";
+import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts/desktop/media";
+import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 import {
@@ -74,6 +76,16 @@ if (process.isMainFrame && window.location.origin === origin) {
     },
   };
   contextBridge.exposeInMainWorld("substrateWindow", windowAPI);
+  const media: DesktopMediaAPI = {
+    ...exposeBridge(mediaIPC.channel, mediaIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    onScreenCaptureRequest: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, value: ScreenCaptureRequest) =>
+        callback(value);
+      ipcRenderer.on(mediaIPC.screenCaptureRequestChannel, listener);
+      return () => ipcRenderer.removeListener(mediaIPC.screenCaptureRequestChannel, listener);
+    },
+  };
+  contextBridge.exposeInMainWorld("substrateMedia", media);
   const settings: DesktopSettingsAPI = exposeBridge(
     desktopSettingsChannel,
     settingsIPC.methods,

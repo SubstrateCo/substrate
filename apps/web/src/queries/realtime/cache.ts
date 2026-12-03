@@ -108,6 +108,14 @@ export function realtimeQueryTargets(
         ...domainTargets(event.domain, organizationId, event.conversationId, event.scope, event),
       );
       break;
+    case "meetings":
+      if (organizationId)
+        targets.push({
+          queryKey: event.conversationId
+            ? queryKeys.meeting(organizationId, event.conversationId)
+            : queryKeys.meetingRings(organizationId),
+        });
+      break;
     case "tasks":
     case "context":
     case "notifications":
@@ -471,7 +479,10 @@ export function createRealtimeCache({
       }
       if (isDisposed()) return;
       let targets = realtimeQueryTargets(event, userId);
-      const quietChange = event.domain === "presence-preferences" || event.domain === "records";
+      const quietChange =
+        event.domain === "presence-preferences" ||
+        event.domain === "records" ||
+        event.domain === "meetings";
       if (
         event.scope !== "activity" &&
         !quietChange &&

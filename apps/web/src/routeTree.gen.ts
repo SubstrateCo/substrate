@@ -48,6 +48,7 @@ import { Route as AuthenticatedFrameSettingsOrganizationMembersRouteImport } fro
 import { Route as AuthenticatedFrameSettingsOrganizationSharingRouteImport } from './routes/_authenticated/_frame/settings/organization/sharing'
 import { Route as AuthenticatedFrameSettingsUserIndexRouteImport } from './routes/_authenticated/_frame/settings/user/index'
 import { Route as AuthenticatedFrameSettingsUserInvitationsRouteImport } from './routes/_authenticated/_frame/settings/user/invitations'
+import { Route as AuthenticatedFrameSettingsUserMediaRouteImport } from './routes/_authenticated/_frame/settings/user/media'
 import { Route as AuthenticatedFrameSettingsUserNotificationsRouteImport } from './routes/_authenticated/_frame/settings/user/notifications'
 import { Route as AuthenticatedFrameSettingsUserPreferencesRouteImport } from './routes/_authenticated/_frame/settings/user/preferences'
 
@@ -268,6 +269,12 @@ const AuthenticatedFrameSettingsUserInvitationsRoute =
     path: '/user/invitations',
     getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
   } as any)
+const AuthenticatedFrameSettingsUserMediaRoute =
+  AuthenticatedFrameSettingsUserMediaRouteImport.update({
+    id: '/user/media',
+    path: '/user/media',
+    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+  } as any)
 const AuthenticatedFrameSettingsUserNotificationsRoute =
   AuthenticatedFrameSettingsUserNotificationsRouteImport.update({
     id: '/user/notifications',
@@ -305,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
+  '/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
   '/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
   '/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
   '/calendar/': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
@@ -341,6 +349,7 @@ export interface FileRoutesByTo {
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
+  '/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
   '/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
   '/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
   '/calendar': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
@@ -385,6 +394,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/_authenticated/_frame/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
   '/_authenticated/_frame/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
+  '/_authenticated/_frame/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
   '/_authenticated/_frame/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
   '/_authenticated/_frame/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
   '/_authenticated/_frame/_workspace/calendar/': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
@@ -424,6 +434,7 @@ export interface FileRouteTypes {
     | '/settings/organization/members'
     | '/settings/organization/sharing'
     | '/settings/user/invitations'
+    | '/settings/user/media'
     | '/settings/user/notifications'
     | '/settings/user/preferences'
     | '/calendar/'
@@ -460,6 +471,7 @@ export interface FileRouteTypes {
     | '/settings/organization/members'
     | '/settings/organization/sharing'
     | '/settings/user/invitations'
+    | '/settings/user/media'
     | '/settings/user/notifications'
     | '/settings/user/preferences'
     | '/calendar'
@@ -503,6 +515,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/settings/organization/members'
     | '/_authenticated/_frame/settings/organization/sharing'
     | '/_authenticated/_frame/settings/user/invitations'
+    | '/_authenticated/_frame/settings/user/media'
     | '/_authenticated/_frame/settings/user/notifications'
     | '/_authenticated/_frame/settings/user/preferences'
     | '/_authenticated/_frame/_workspace/calendar/'
@@ -797,6 +810,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserInvitationsRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
     }
+    '/_authenticated/_frame/settings/user/media': {
+      id: '/_authenticated/_frame/settings/user/media'
+      path: '/user/media'
+      fullPath: '/settings/user/media'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsUserMediaRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+    }
     '/_authenticated/_frame/settings/user/notifications': {
       id: '/_authenticated/_frame/settings/user/notifications'
       path: '/user/notifications'
@@ -892,6 +912,7 @@ const AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren =
 interface AuthenticatedFrameSettingsRouteRouteChildren {
   AuthenticatedFrameSettingsOrganizationRouteRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   AuthenticatedFrameSettingsUserInvitationsRoute: typeof AuthenticatedFrameSettingsUserInvitationsRoute
+  AuthenticatedFrameSettingsUserMediaRoute: typeof AuthenticatedFrameSettingsUserMediaRoute
   AuthenticatedFrameSettingsUserNotificationsRoute: typeof AuthenticatedFrameSettingsUserNotificationsRoute
   AuthenticatedFrameSettingsUserPreferencesRoute: typeof AuthenticatedFrameSettingsUserPreferencesRoute
   AuthenticatedFrameSettingsUserIndexRoute: typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -903,6 +924,8 @@ const AuthenticatedFrameSettingsRouteRouteChildren: AuthenticatedFrameSettingsRo
       AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren,
     AuthenticatedFrameSettingsUserInvitationsRoute:
       AuthenticatedFrameSettingsUserInvitationsRoute,
+    AuthenticatedFrameSettingsUserMediaRoute:
+      AuthenticatedFrameSettingsUserMediaRoute,
     AuthenticatedFrameSettingsUserNotificationsRoute:
       AuthenticatedFrameSettingsUserNotificationsRoute,
     AuthenticatedFrameSettingsUserPreferencesRoute:

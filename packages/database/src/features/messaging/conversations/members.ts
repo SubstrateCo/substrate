@@ -11,6 +11,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
+import { revokeMeetingParticipation } from "../../meetings/repository";
 import { approvedParticipant, denyDeletedConversation, type Conversation } from "../access";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { and, asc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
@@ -38,7 +39,11 @@ export async function writeMembers(
 ) {
   if (!members.length) return [];
   try {
-    return await upsertMembers(db, conversationId, members, change);
+    const changed = await upsertMembers(db, conversationId, members, change);
+    if (change === "leave")
+      for (const actor of changed)
+        await revokeMeetingParticipation(db, actor.actorEntityId, conversationId);
+    return changed;
   } catch (error) {
     if (error instanceof Error) denyDeletedConversation(error);
     throw error;
@@ -84,11 +89,15 @@ async function upsertMembers(
 }
 
 /** Ends the matching participations and clears their consent. Rejoining needs new consent. */
-export function endParticipation(db: DatabaseExecutor, condition: SQL | undefined) {
-  return db
+export async function endParticipation(db: DatabaseExecutor, condition: SQL | undefined) {
+  const ended = await db
     .update(messagingParticipants)
     .set({ leftAt: new Date(), consentedAt: null })
-    .where(condition);
+    .where(condition)
+    .returning();
+  for (const participant of ended)
+    await revokeMeetingParticipation(db, participant.actorEntityId, participant.conversationId);
+  return ended;
 }
 
 /** Live, approved members by conversation. `agentId` is set only for the viewer's own agents. */

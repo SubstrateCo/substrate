@@ -1,0 +1,21 @@
+import { createContext, useContext } from "react";
+
+import type { MeetingSoundController } from "@/components/meetings/sounds";
+import type { Conversation } from "@/lib/messaging/conversations";
+
+export type MeetingWorkspaceContextValue = {
+  userId: string;
+  conversationId: string | null;
+  openMeeting: (organizationId: string, conversation: Conversation) => void;
+  selection: { organizationId: string; conversation: Conversation } | null;
+  closeMeeting: () => void;
+  expanded: boolean;
+  setExpanded: (expanded: boolean) => void;
+  sounds: MeetingSoundController;
+};
+
+export const MeetingWorkspaceContext = createContext<MeetingWorkspaceContextValue | null>(null);
+
+export function useMeetingWorkspace() {
+  return useContext(MeetingWorkspaceContext);
+}

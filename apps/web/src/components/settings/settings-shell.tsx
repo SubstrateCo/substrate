@@ -9,6 +9,7 @@ import { SettingsNav, type SettingsNavGroup } from "@/components/settings/settin
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {
   Bell,
+  Video,
   Building2,
   Blocks,
   Globe,
@@ -25,6 +26,7 @@ const accountGroup: SettingsNavGroup = {
   items: [
     { to: "/settings/user", label: "Profile", icon: UserRound },
     { to: "/settings/user/preferences", label: "Preferences", icon: SlidersHorizontal },
+    { to: "/settings/user/media", label: "Audio & video", icon: Video },
     { to: "/settings/user/notifications", label: "Notifications", icon: Bell },
     { to: "/settings/user/invitations", label: "Your invitations", icon: Mail },
   ],

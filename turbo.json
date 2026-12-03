@@ -68,7 +68,9 @@
         "MAILPIT_BASE_URL",
         "SMTP_PORT",
         "VALKEY_URL",
-        "S3_ENDPOINT"
+        "S3_ENDPOINT",
+        "CLOUDFLARE_SFU_*",
+        "CLOUDFLARE_TURN_*"
       ],
       "outputs": ["playwright-report/**", "test-results/**"]
     },

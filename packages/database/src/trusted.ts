@@ -30,6 +30,14 @@ export { fireRoutines } from "./features/agent-work/routines/scheduler";
 export { fireReviews } from "./features/agent-work/subscriptions/review";
 export { migrateDatabase } from "./migrations";
 export {
+  sweepMeetingState,
+  meetingCleanupWork,
+  claimMeetingCleanup,
+  finishMeetingCleanup,
+  meetingTurnCleanupWork,
+  finishMeetingTurnCleanup,
+} from "./features/meetings/repository";
+export {
   authorizedPresencePeople,
   readPresencePreferences,
   readPresenceAvailability,

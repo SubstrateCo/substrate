@@ -27,6 +27,7 @@ import {
   type ScreenNotifications,
 } from "./notifications/screen-notifications.ts";
 import { createUserSettingsStore } from "./settings/user-settings-store.ts";
+import { configureScreenCapture } from "./shell/media.ts";
 import { applicationURL, bundledApplicationURL, navigationTarget } from "./shell/navigation.ts";
 import { registerWindowBridge } from "./shell/title-bar.ts";
 import { trustedSender } from "./shell/trusted-sender.ts";
@@ -503,7 +504,12 @@ function main() {
               )
             : ".",
         });
-        configurePermissions(desktopSession, () => mainWindow, rendererURL);
+        const allowDisplayCapture = configureScreenCapture(
+          desktopSession,
+          () => mainWindow,
+          rendererURL,
+        );
+        configurePermissions(desktopSession, () => mainWindow, rendererURL, allowDisplayCapture);
         Menu.setApplicationMenu(
           Menu.buildFromTemplate([
             ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),

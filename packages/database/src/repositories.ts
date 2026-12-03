@@ -16,6 +16,7 @@ import type { SessionIdentity, OwnerSessionIdentity } from "./core/session/ident
 import { ownerSession } from "./core/session/owner";
 import { workspaceContext, type ResolvedWorkspace } from "./core/session/workspace";
 import { createWorkspaceCache } from "./core/session/workspace-cache";
+import { AccessDeniedError } from "./errors";
 import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device-repository";
 import { renewLeases } from "./features/agent-work/host/lease";
@@ -33,6 +34,8 @@ import { crmRepository } from "./features/crm/repository";
 import { libraryRepository } from "./features/files/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
+import { createMeetingRepository } from "./features/meetings/repository";
+import { createMeetingRingRepository, hasPendingMeetingRings } from "./features/meetings/rings";
 import { createMessagingRepository } from "./features/messaging/service";
 import {
   readSharingInvitation,
@@ -120,6 +123,8 @@ export class ActorRepositories {
 }
 
 class WorkspaceRepositories extends ActorRepositories {
+  readonly meetings;
+  readonly meetingRings;
   readonly resources;
   readonly messaging;
   readonly context;
@@ -136,9 +141,15 @@ class WorkspaceRepositories extends ActorRepositories {
     context: RepositoryContext,
     private readonly identity: SessionIdentity,
     resolved: ResolvedWorkspace,
+    inTransaction = false,
   ) {
     super(context.db, context.scope, collectedEffects(context.db));
     this.messaging = createMessagingRepository(context.db, identity, resolved);
+    this.meetings = createMeetingRepository(context.db, identity, { resolved, inTransaction });
+    this.meetingRings = createMeetingRingRepository(context.db, identity, {
+      resolved,
+      inTransaction,
+    });
     this.resources = resourceRepository(context);
     this.context = createContextRepository(context, identity);
     this.sharing = createSharingRepository(context.db, identity, resolved);
@@ -171,6 +182,7 @@ class WorkspaceRepositories extends ActorRepositories {
           new RepositoryContext(tx, context.scope, effects),
           this.identity,
           resolved,
+          true,
         ),
       );
     });
@@ -183,11 +195,12 @@ function standalone(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   repositories: WorkspaceRepositories,
+  resolved: ResolvedWorkspace,
 ) {
   const transaction = <T>(work: (repositories: WorkspaceRepositories) => Promise<T>) =>
     commit(db, async (tx) => {
-      const resolved = await workspaceContext(tx, identity);
-      return work(new WorkspaceRepositories(resolved.context, identity, resolved));
+      const current = await workspaceContext(tx, identity);
+      return work(new WorkspaceRepositories(current.context, identity, current, true));
     });
   function domain<
     K extends Exclude<keyof WorkspaceRepositories, "transaction" | "crmFromMessage">,
@@ -195,7 +208,24 @@ function standalone(
   >(key: K, reads: readonly R[]) {
     return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
   }
+  const meetingRings = domain("meetingRings", []);
   return {
+    meetings: domain("meetings", ["verifyAccess", "snapshot"]),
+    meetingRings: {
+      ...meetingRings,
+      inbox: async () => {
+        if (identity.actorEntityId) throw new AccessDeniedError();
+        if (
+          !(await hasPendingMeetingRings(
+            db,
+            identity.organizationId,
+            resolved.context.scope.actorEntityId,
+          ))
+        )
+          return { result: { rings: [] }, hints: [] };
+        return meetingRings.inbox();
+      },
+    },
     resources: domain("resources", ["list"]),
     tables: domain("tables", ["list", "get", "query", "getRow", "rowLocation", "availableActors"]),
     interfaces: domain("interfaces", ["list", "get", "people", "requireVersion"]),
@@ -361,6 +391,7 @@ export function createRepositories(
         db,
         session,
         new WorkspaceRepositories(resolved.context, session, resolved),
+        resolved,
       );
     },
   };

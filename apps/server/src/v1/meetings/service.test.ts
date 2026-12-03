@@ -1,0 +1,746 @@
+import type { ServiceResult } from "@substrate/contracts/result";
+
+import { measureDatabaseWork } from "../../../../../packages/database/src/measurement";
+import { meetingConnections, meetingTracks } from "../../../../../packages/database/src/schema";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import { scopeFixture } from "../../test-support";
+import { createMeetingService } from "./service";
+import { createCloudflareSfu } from "./sfu";
+import type { MeetingIce } from "./turn";
+import { expect, mock, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+
+const f = setupDatabase();
+function value<T>(result: ServiceResult<T>) {
+  if (!result.success) throw new Error(result.error.code);
+  return result.data;
+}
+const offer = (mid = "0") => ({
+  type: "offer" as const,
+  sdp: `v=0\r\nm=audio 9 RTP/AVP 111\r\na=mid:${mid}\r\na=sendonly\r\n`,
+});
+
+async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
+  await f.verifyEmails();
+  const channel = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "Call",
+    private: true,
+    emails: ["bob@example.com"],
+  });
+  const scope = async (userId: string) => ({
+    ...scopeFixture(),
+    userId,
+    organizationId: f.orgA,
+    repositories: await f.forSession(userId),
+  });
+  const alice = await scope("alice");
+  const bob = await scope("bob");
+  const sessions = new Map<string, { mid: string; trackName: string; status: string }[]>();
+  const inspections = new Map<string, number>();
+  let sessionCount = 0;
+  let failAllocation = false;
+  let failClosure = false;
+  let failUpdate = false;
+  const mediaRequests: { path: string; body: unknown }[] = [];
+  let beforeAllocation: (() => Promise<void>) | undefined;
+  const sfu = createCloudflareSfu({ appId: "test", appSecret: "test" }, async (url, init) => {
+    if (url.endsWith("/sessions/new")) {
+      const sessionId = `session-${++sessionCount}`;
+      sessions.set(sessionId, []);
+      return Response.json({ sessionId });
+    }
+    const sessionId = /\/sessions\/([^/]+)/.exec(url)?.[1];
+    if (!sessionId) throw new Error("Expected a provider session path.");
+    if (init?.method === "GET") {
+      inspections.set(sessionId, (inspections.get(sessionId) ?? 0) + 1);
+      return Response.json({ tracks: sessions.get(sessionId) ?? [] });
+    }
+    const json = z.string().parse(init?.body);
+    mediaRequests.push({ path: url.split("/sessions/")[1]!, body: JSON.parse(json) });
+    const body = z
+      .object({
+        tracks: z.array(
+          z.object({ mid: z.string().optional(), trackName: z.string().default("") }),
+        ),
+      })
+      .parse(JSON.parse(json));
+    if (url.endsWith("/tracks/new")) {
+      await beforeAllocation?.();
+      if (failAllocation) return Response.json({ errorCode: "internal_error" });
+      const tracks = body.tracks.map((t, index) => ({
+        ...t,
+        mid: t.mid ?? String(index),
+        status: "active",
+      }));
+      sessions.get(sessionId)!.push(...tracks);
+      return Response.json({
+        tracks,
+        sessionDescription: { type: "answer", sdp: "answer" },
+        requiresImmediateRenegotiation: false,
+      });
+    }
+    if (url.endsWith("/tracks/update"))
+      return Response.json({
+        tracks: body.tracks.map((track) => ({
+          mid: track.mid,
+          errorCode: failUpdate ? "update_track_error" : undefined,
+        })),
+        requiresImmediateRenegotiation: false,
+      });
+    if (url.endsWith("/tracks/close")) {
+      if (!failClosure)
+        for (const track of sessions.get(sessionId) ?? [])
+          if (body.tracks.some((t) => t.mid === track.mid)) track.status = "inactive";
+      return Response.json({
+        tracks: body.tracks.map((t) => ({
+          mid: t.mid,
+          errorCode: failClosure ? "internal_error" : undefined,
+        })),
+      });
+    }
+    throw new Error("Unexpected provider operation.");
+  });
+  const service = createMeetingService({
+    db: f.db,
+    sfu,
+    publish: async (committed) => committed.result,
+    ...options,
+  });
+  const target = { organizationId: f.orgA, conversationId: channel.id };
+  value(await service.enable(alice, target));
+  const joinedAlice = value(await service.join(alice, target));
+  const joinedBob = value(await service.join(bob, target));
+  const a = {
+    ...target,
+    callId: joinedAlice.snapshot.call!.id,
+    participantId: joinedAlice.participantId,
+  };
+  const b = { ...target, callId: a.callId, participantId: joinedBob.participantId };
+  const sender = value(await service.session(alice, { ...a, direction: "send" }));
+  const receiver = value(await service.session(alice, { ...a, direction: "receive" }));
+  const ready = {
+    ...b,
+    receiveAudio: true,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [{ participantId: a.participantId, kind: "audio" as const }],
+  };
+  value(await service.heartbeat(bob, ready));
+  const publish = (connectionId = sender.connectionId, mid = "0") =>
+    service.publish(alice, {
+      ...a,
+      connectionId,
+      sessionDescription: offer(mid),
+      tracks: [{ kind: "audio", mid }],
+    });
+  return {
+    alice,
+    bob,
+    a,
+    b,
+    sender,
+    receiver,
+    ready,
+    service,
+    publish,
+    sessions,
+    inspections,
+    mediaRequests,
+    failUpdate: () => {
+      failUpdate = true;
+    },
+    failAllocation: () => {
+      failAllocation = true;
+    },
+    failClosure: (fail: boolean) => {
+      failClosure = fail;
+    },
+    beforeAllocation: (hook: () => Promise<void>) => {
+      beforeAllocation = hook;
+    },
+  };
+}
+
+test("join and ICE refresh share a per-user rolling issuance limit before participant admission", async () => {
+  let now = 0;
+  const ice = mock(async () => ({ iceServers: [{ urls: ["turn:relay.test"] }] }));
+  const state = await fixture({ ice: { issue: ice }, now: () => now });
+  expect(ice).toHaveBeenCalledTimes(2);
+  const deniedTarget = { ...state.a, conversationId: crypto.randomUUID() };
+  expect(await state.service.ice(state.alice, deniedTarget)).toMatchObject({
+    success: false,
+    error: { code: "NOT_FOUND" },
+  });
+  expect(await state.service.join(state.alice, deniedTarget)).toMatchObject({
+    success: false,
+    error: { code: "NOT_FOUND" },
+  });
+  expect(ice).toHaveBeenCalledTimes(2);
+  for (let index = 0; index < 9; index++) value(await state.service.ice(state.alice, state.a));
+  const join = mock(state.alice.repositories.meetings.join);
+  const scope = {
+    ...state.alice,
+    repositories: {
+      ...state.alice.repositories,
+      meetings: { ...state.alice.repositories.meetings, join },
+    },
+  };
+  const limited = {
+    success: false,
+    error: {
+      code: "RATE_LIMITED",
+      message: "Too many meeting connection attempts. Try again in a few minutes.",
+    },
+  };
+  expect(await state.service.ice(state.alice, state.a)).toMatchObject(limited);
+  expect(await state.service.join(scope, state.a)).toMatchObject(limited);
+  expect(join).not.toHaveBeenCalled();
+  expect(ice).toHaveBeenCalledTimes(11);
+  value(await state.service.ice(state.bob, state.b));
+  expect(ice).toHaveBeenCalledTimes(12);
+  now = 10 * 60_000;
+  value(await state.service.ice(state.alice, state.a));
+  expect(ice).toHaveBeenCalledTimes(13);
+});
+
+test("media access errors precede missing calls and unavailable SFU configuration", async () => {
+  const issue = mock(async () => ({ iceServers: [] }));
+  const state = await fixture({ ice: { issue } });
+  await f.messaging("alice").removeMember(state.a.conversationId, f.bob);
+  const unavailable = createMeetingService({
+    db: f.db,
+    publish: async (committed) => committed.result,
+    ice: { issue },
+  });
+  const input = {
+    ...state.a,
+    callId: crypto.randomUUID(),
+    connectionId: state.sender.connectionId,
+    direction: "send" as const,
+  };
+  const operations = [
+    (service: typeof state.service, scope: typeof state.alice) => service.ice(scope, input),
+    (service: typeof state.service, scope: typeof state.alice) => service.session(scope, input),
+    (service: typeof state.service, scope: typeof state.alice) =>
+      service.publish(scope, {
+        ...input,
+        sessionDescription: offer(),
+        tracks: [{ kind: "audio", mid: "0" }],
+      }),
+    (service: typeof state.service, scope: typeof state.alice) =>
+      service.subscribe(scope, { ...input, trackIds: [crypto.randomUUID()] }),
+    (service: typeof state.service, scope: typeof state.alice) =>
+      service.renegotiate(scope, {
+        ...input,
+        sessionDescription: { ...offer(), type: "answer" },
+      }),
+    (service: typeof state.service, scope: typeof state.alice) =>
+      service.quality(scope, {
+        ...input,
+        tracks: [{ trackId: crypto.randomUUID(), quality: "low" }],
+      }),
+  ];
+  for (const operation of operations) {
+    for (const service of [state.service, unavailable])
+      expect(await operation(service, state.bob)).toMatchObject({
+        success: false,
+        error: { code: "NOT_FOUND" },
+      });
+    expect(await operation(state.service, state.alice)).toMatchObject({
+      success: false,
+      error: { code: "CONFLICT", message: "This meeting has ended." },
+    });
+    expect(await operation(unavailable, state.alice)).toMatchObject({
+      success: false,
+      error: {
+        code: "CONFLICT",
+        message: "Meeting media is not configured on this server.",
+      },
+    });
+  }
+  expect(issue).toHaveBeenCalledTimes(2);
+  expect(state.sessions.size).toBe(2);
+  expect(state.mediaRequests).toHaveLength(0);
+});
+
+test("camera subscriptions select layers and quality failures do not retire the connection", async () => {
+  const state = await fixture();
+  const kinds = ["audio", "video", "screen"] as const;
+  value(
+    await state.service.heartbeat(state.bob, {
+      ...state.ready,
+      receiveVideo: true,
+      receiveScreen: true,
+      demands: kinds.map((kind) => ({ participantId: state.a.participantId, kind })),
+    }),
+  );
+  const published = value(
+    await state.service.publish(state.alice, {
+      ...state.a,
+      connectionId: state.sender.connectionId,
+      sessionDescription: {
+        type: "offer",
+        sdp: [
+          "v=0",
+          ...kinds.flatMap((kind, index) => [
+            `m=${kind === "audio" ? "audio" : "video"} 9 RTP/AVP ${kind === "audio" ? "111" : "96"}`,
+            `a=mid:${index}`,
+            "a=sendonly",
+          ]),
+          "",
+        ].join("\r\n"),
+      },
+      tracks: kinds.map((kind, index) => ({ kind, mid: String(index) })),
+    }),
+  );
+  const receiver = value(
+    await state.service.session(state.bob, { ...state.b, direction: "receive" }),
+  );
+  const cameraId = published.tracks.find((track) => track.kind === "video")!.id;
+  const subscribed = value(
+    await state.service.subscribe(state.bob, {
+      ...state.b,
+      connectionId: receiver.connectionId,
+      trackIds: published.tracks.map((track) => track.id),
+      lowTrackIds: [cameraId],
+    }),
+  );
+  const policy = { priorityOrdering: "none", ridNotAvailable: "asciibetical" };
+  expect(
+    state.mediaRequests.find((request) => request.path === "session-3/tracks/new")?.body,
+  ).toEqual({
+    tracks: [
+      { location: "remote", sessionId: "session-1", trackName: published.tracks[0]!.id },
+      {
+        location: "remote",
+        sessionId: "session-1",
+        trackName: cameraId,
+        simulcast: { ...policy, preferredRid: "l" },
+      },
+      { location: "remote", sessionId: "session-1", trackName: published.tracks[2]!.id },
+    ],
+  });
+  const camera = subscribed.tracks.find((track) => track.kind === "video")!;
+  const input = {
+    ...state.b,
+    connectionId: receiver.connectionId,
+    tracks: [{ trackId: camera.id, quality: "high" as const }],
+  };
+  value(await state.service.quality(state.bob, input));
+  expect(state.mediaRequests.at(-1)?.body).toEqual({
+    tracks: [
+      {
+        location: "remote",
+        mid: camera.mid,
+        sessionId: "session-1",
+        trackName: cameraId,
+        simulcast: { ...policy, preferredRid: "h" },
+      },
+    ],
+  });
+  const requests = state.mediaRequests.length;
+  for (const trackId of [
+    cameraId,
+    subscribed.tracks.find((track) => track.kind === "audio")!.id,
+    subscribed.tracks.find((track) => track.kind === "screen")!.id,
+  ])
+    expect(
+      (await state.service.quality(state.bob, { ...input, tracks: [{ trackId, quality: "low" }] }))
+        .success,
+    ).toBe(false);
+  expect((await state.service.quality(state.alice, { ...input, ...state.a })).success).toBe(false);
+  expect(state.mediaRequests).toHaveLength(requests);
+  state.failUpdate();
+  const failed = await state.service.quality(state.bob, input);
+  expect(failed).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  const [connection] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, receiver.connectionId));
+  expect(connection).toMatchObject({ retiredAt: null, operationId: null, needsAnswer: false });
+  const [playing] = await f.db.select().from(meetingTracks).where(eq(meetingTracks.id, camera.id));
+  expect(playing.state).toBe("active");
+  await f.db.update(meetingTracks).set({ state: "closing" }).where(eq(meetingTracks.id, camera.id));
+  expect((await state.service.quality(state.bob, input)).success).toBe(false);
+});
+
+test("camera subscriptions default to the high layer", async () => {
+  const state = await fixture();
+  value(
+    await state.service.heartbeat(state.bob, {
+      ...state.ready,
+      receiveVideo: true,
+      demands: [{ participantId: state.a.participantId, kind: "video" }],
+    }),
+  );
+  const published = value(
+    await state.service.publish(state.alice, {
+      ...state.a,
+      connectionId: state.sender.connectionId,
+      sessionDescription: {
+        type: "offer",
+        sdp: "v=0\r\nm=video 9 RTP/AVP 96\r\na=mid:0\r\na=sendonly\r\n",
+      },
+      tracks: [{ kind: "video", mid: "0" }],
+    }),
+  );
+  const receiver = value(
+    await state.service.session(state.bob, { ...state.b, direction: "receive" }),
+  );
+  value(
+    await state.service.subscribe(state.bob, {
+      ...state.b,
+      connectionId: receiver.connectionId,
+      trackIds: [published.tracks[0]!.id],
+    }),
+  );
+  expect(state.mediaRequests.at(-1)?.body).toMatchObject({
+    tracks: [
+      {
+        simulcast: { preferredRid: "h", priorityOrdering: "none", ridNotAvailable: "asciibetical" },
+      },
+    ],
+  });
+});
+
+test("provider failure fences only the failed direction and permits a fresh session on the same participant", async () => {
+  const state = await fixture();
+  state.failAllocation();
+  expect((await state.publish()).success).toBe(false);
+  const snapshot = value(await state.service.snapshot(state.alice, state.a));
+  expect(snapshot.call?.participants.map((p) => p.id)).toEqual([
+    state.a.participantId,
+    state.b.participantId,
+  ]);
+  const fresh = value(await state.service.session(state.alice, { ...state.a, direction: "send" }));
+  expect(fresh.connectionId).not.toBe(state.sender.connectionId);
+  const receiver = value(
+    await state.service.session(state.alice, { ...state.a, direction: "receive" }),
+  );
+  expect(receiver.connectionId).toBe(state.receiver.connectionId);
+  const old = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(old[0]?.retiredAt).toBeInstanceOf(Date);
+  expect(old[0]?.providerSessionId).toBeTruthy();
+});
+
+test("failed publication cleanup waits for the operation lease, then clears the session and operation", async () => {
+  const state = await fixture();
+  state.failAllocation();
+  expect((await state.publish()).success).toBe(false);
+  await state.service.cleanup();
+  const [pending] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(pending.providerSessionId).toBeTruthy();
+  expect(pending.operationId).toBeTruthy();
+  await f.db
+    .update(meetingConnections)
+    .set({ operationUntil: new Date(0), cleanupAt: new Date(0) })
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  await state.service.cleanup();
+  const [finished] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(finished.providerSessionId).toBeNull();
+  expect(finished.operationId).toBeNull();
+});
+
+for (const action of ["leave", "end", "remove"] as const) {
+  test(`${action} closes the participant's SFU media before returning`, async () => {
+    const state = await fixture();
+    let participantId = state.a.participantId;
+    if (action === "remove") {
+      participantId = state.b.participantId;
+      value(
+        await state.service.heartbeat(state.alice, {
+          ...state.a,
+          receiveAudio: true,
+          receiveVideo: false,
+          receiveScreen: false,
+          demands: [{ participantId, kind: "audio" }],
+        }),
+      );
+      const sender = value(
+        await state.service.session(state.bob, { ...state.b, direction: "send" }),
+      );
+      value(
+        await state.service.publish(state.bob, {
+          ...state.b,
+          connectionId: sender.connectionId,
+          sessionDescription: offer(),
+          tracks: [{ kind: "audio", mid: "0" }],
+        }),
+      );
+    } else value(await state.publish());
+    // Scoped cleanup must not wait for a previously scheduled retry.
+    await f.db.update(meetingConnections).set({ cleanupAt: new Date(Date.now() + 60_000) });
+    if (action === "leave") value(await state.service.leave(state.alice, state.a));
+    else if (action === "end") value(await state.service.end(state.alice, state.a));
+    else {
+      value(await state.service.remove(state.alice, state.b));
+    }
+    const connections = await f.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.endpointId, participantId));
+    expect(connections.every((connection) => connection.providerSessionId === null)).toBe(true);
+    expect([...state.sessions.values()].flat().every((track) => track.status === "inactive")).toBe(
+      true,
+    );
+  });
+}
+
+test("cleanup drains multiple batches and inspects uncertain sessions only once per pass", async () => {
+  const state = await fixture();
+  await f.db.insert(meetingConnections).values(
+    Array.from({ length: 120 }, (_, index) => ({
+      organizationId: f.orgA,
+      endpointId: state.a.participantId,
+      direction: "send" as const,
+      retiredAt: new Date(),
+      cleanupAt: new Date(0),
+      providerSessionId: `retired-${index}`,
+      operationId: index === 0 ? crypto.randomUUID() : null,
+      operationUntil: index === 0 ? new Date(Date.now() + 60_000) : null,
+    })),
+  );
+  await state.service.cleanup();
+  const retired = (await f.db.select().from(meetingConnections)).filter(
+    (connection) => connection.retiredAt,
+  );
+  expect(retired).toHaveLength(120);
+  expect(retired.filter((connection) => connection.providerSessionId)).toHaveLength(1);
+  expect(state.inspections.get("retired-0")).toBe(1);
+  expect(state.inspections.size).toBe(120);
+});
+
+test("ending a large call drains scoped cleanup even when retries are scheduled in the future", async () => {
+  const state = await fixture();
+  await f.db.insert(meetingConnections).values(
+    Array.from({ length: 120 }, (_, index) => ({
+      organizationId: f.orgA,
+      endpointId: state.b.participantId,
+      direction: "send" as const,
+      retiredAt: new Date(),
+      cleanupAt: new Date(Date.now() + 60_000),
+      providerSessionId: `retired-${index}`,
+    })),
+  );
+  value(await state.service.end(state.alice, state.a));
+  const connections = await f.db.select().from(meetingConnections);
+  expect(connections).toHaveLength(122);
+  expect(connections.every((connection) => !connection.providerSessionId)).toBe(true);
+});
+
+test("leave still succeeds during a provider outage and retains durable cleanup work", async () => {
+  const state = await fixture();
+  value(await state.publish());
+  state.failClosure(true);
+  value(await state.service.leave(state.alice, state.a));
+  const [pending] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(pending.retiredAt).toBeInstanceOf(Date);
+  expect(pending.providerSessionId).toBeTruthy();
+  state.failClosure(false);
+  await f.db.update(meetingConnections).set({ cleanupAt: new Date(0) });
+  await state.service.cleanup();
+  const [finished] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(finished.providerSessionId).toBeNull();
+});
+
+test("demand lost during provider allocation cannot publish, and recovery keeps the human admitted", async () => {
+  const state = await fixture();
+  state.beforeAllocation(async () => {
+    value(await state.service.heartbeat(state.bob, { ...state.ready, demands: [] }));
+  });
+  expect((await state.publish()).success).toBe(false);
+  const fresh = value(await state.service.session(state.alice, { ...state.a, direction: "send" }));
+  expect(fresh.connectionId).not.toBe(state.sender.connectionId);
+  expect(
+    value(await state.service.snapshot(state.alice, state.a)).call?.participants.map((p) => p.id),
+  ).toContain(state.a.participantId);
+});
+
+test("close reports pending on provider failure and permits republication only after confirmed closure", async () => {
+  const state = await fixture();
+  const published = value(await state.publish());
+  const close = { ...state.a, ...state.sender, trackIds: published.tracks.map((t) => t.id) };
+  state.failClosure(true);
+  expect(value(await state.service.close(state.alice, close))).toMatchObject({
+    status: "pending",
+    canReopen: false,
+  });
+  expect((await state.publish(state.sender.connectionId, "1")).success).toBe(false);
+  state.failClosure(false);
+  expect(value(await state.service.close(state.alice, close))).toMatchObject({
+    status: "closed",
+    canReopen: true,
+  });
+  expect((await state.publish(state.sender.connectionId, "1")).success).toBe(true);
+});
+
+test("concurrent direction setup and another participant heartbeat do not retire healthy sessions", async () => {
+  const state = await fixture();
+  const results = await Promise.all([
+    state.service.session(state.bob, { ...state.b, direction: "send" }),
+    state.service.session(state.bob, { ...state.b, direction: "receive" }),
+    state.service.heartbeat(state.alice, {
+      ...state.a,
+      receiveAudio: false,
+      receiveVideo: false,
+      receiveScreen: false,
+      demands: [],
+    }),
+  ]);
+  expect(results.map((result) => result.success)).toEqual([true, true, true]);
+  const connections = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.endpointId, state.b.participantId));
+  expect(connections).toHaveLength(2);
+  expect(
+    connections.map((connection) => ({
+      direction: connection.direction,
+      retiredAt: connection.retiredAt,
+      ready: !!connection.providerSessionId,
+    })),
+  ).toEqual(
+    expect.arrayContaining([
+      { direction: "send", retiredAt: null, ready: true },
+      { direction: "receive", retiredAt: null, ready: true },
+    ]),
+  );
+  expect(state.sessions.size).toBe(4);
+});
+
+test("screen stop and immediate re-share expose the new publication while keeping microphone media", async () => {
+  const state = await fixture();
+  const audio = value(await state.publish());
+  value(
+    await state.service.heartbeat(state.bob, {
+      ...state.ready,
+      receiveScreen: true,
+      demands: [...state.ready.demands, { participantId: state.a.participantId, kind: "screen" }],
+    }),
+  );
+  const screen = (mid: string, oldMid?: string) =>
+    state.service.publish(state.alice, {
+      ...state.a,
+      connectionId: state.sender.connectionId,
+      sessionDescription: {
+        type: "offer",
+        sdp: `${offer().sdp}${oldMid ? `m=video 9 RTP/AVP 96\r\na=mid:${oldMid}\r\na=inactive\r\n` : ""}m=video 9 RTP/AVP 96\r\na=mid:${mid}\r\na=sendonly\r\n`,
+      },
+      tracks: [{ mid, kind: "screen" }],
+    });
+  const first = value(await screen("1"));
+  expect(
+    value(
+      await state.service.close(state.alice, {
+        ...state.a,
+        ...state.sender,
+        trackIds: first.tracks.map((track) => track.id),
+      }),
+    ).status,
+  ).toBe("closed");
+  const second = value(await screen("2", "1"));
+  const snapshot = value(await state.service.snapshot(state.bob, state.b));
+  expect(snapshot.call?.tracks).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: audio.tracks[0]!.id, kind: "audio" }),
+      expect.objectContaining({ id: second.tracks[0]!.id, kind: "screen" }),
+    ]),
+  );
+  expect(snapshot.call?.tracks.some((track) => track.id === first.tracks[0]!.id)).toBe(false);
+});
+
+test("configured media operations avoid redundant access checks and snapshots", async () => {
+  const state = await fixture();
+  value(
+    await state.service.heartbeat(state.bob, {
+      ...state.ready,
+      receiveVideo: true,
+      demands: [
+        { participantId: state.a.participantId, kind: "audio" },
+        { participantId: state.a.participantId, kind: "video" },
+      ],
+    }),
+  );
+  const published = await measureDatabaseWork(() =>
+    state.service.publish(state.alice, {
+      ...state.a,
+      connectionId: state.sender.connectionId,
+      sessionDescription: {
+        type: "offer",
+        sdp: `${offer().sdp}m=video 9 RTP/AVP 96\r\na=mid:1\r\na=sendonly\r\n`,
+      },
+      tracks: [
+        { mid: "0", kind: "audio" },
+        { mid: "1", kind: "video" },
+      ],
+    }),
+  );
+  const pubData = value(published.result);
+  expect(pubData.tracks).toHaveLength(2);
+  expect(published.statements).toBeLessThanOrEqual(33);
+
+  const bobSession = await measureDatabaseWork(() =>
+    state.service.session(state.bob, { ...state.b, direction: "receive" }),
+  );
+  const bobReceiver = value(bobSession.result);
+  expect(bobSession.statements).toBeLessThanOrEqual(33);
+
+  const subscribed = await measureDatabaseWork(() =>
+    state.service.subscribe(state.bob, {
+      ...state.b,
+      connectionId: bobReceiver.connectionId,
+      trackIds: pubData.tracks.map((track) => track.id),
+    }),
+  );
+  const subData = value(subscribed.result);
+  expect(subData.tracks).toHaveLength(2);
+  expect(subscribed.statements).toBeLessThanOrEqual(33);
+
+  const videoSubId = subData.tracks.find((track) => track.kind === "video")!.id;
+  const quality = await measureDatabaseWork(() =>
+    state.service.quality(state.bob, {
+      ...state.b,
+      connectionId: bobReceiver.connectionId,
+      tracks: [{ trackId: videoSubId, quality: "low" }],
+    }),
+  );
+  value(quality.result);
+  expect(quality.statements).toBeLessThanOrEqual(19);
+
+  const ice = await measureDatabaseWork(() => state.service.ice(state.bob, state.b));
+  value(ice.result);
+  expect(ice.statements).toBeLessThanOrEqual(26);
+
+  const closed = await measureDatabaseWork(() =>
+    state.service.close(state.alice, {
+      ...state.a,
+      ...state.sender,
+      trackIds: [pubData.tracks[0]!.id],
+    }),
+  );
+  expect(value(closed.result).status).toBe("closed");
+  expect(closed.statements).toBeLessThanOrEqual(41);
+
+  const discarded = await measureDatabaseWork(() =>
+    state.service.discard(state.alice, { ...state.a, ...state.sender }),
+  );
+  expect(value(discarded.result).status).toBe("closed");
+  expect(discarded.statements).toBeLessThanOrEqual(47);
+});

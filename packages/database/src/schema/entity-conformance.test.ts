@@ -45,6 +45,14 @@ const childKeys = {
 const otherOrganizationColumns = {
   "entity_attachments.added_by_actor_entity_id":
     "The file's organization (file_organization_id) binds the actor who attached it.",
+  "meeting_calls.host_actor_entity_id":
+    "The channel's approved external host is bound to host_organization_id.",
+  "meeting_endpoints.actor_entity_id":
+    "Explicit channel sharing admits humans bound to actor_organization_id.",
+  "meeting_rings.caller_actor_entity_id":
+    "The approved channel caller is bound to caller_organization_id.",
+  "meeting_rings.target_actor_entity_id":
+    "The approved channel recipient is bound to target_organization_id.",
 } satisfies Record<string, string>;
 
 /** Header column names that an entity-backed table may still declare. Each entry gives the reason. */

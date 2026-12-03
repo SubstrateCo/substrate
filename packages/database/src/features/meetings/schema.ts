@@ -1,0 +1,194 @@
+import type { MeetingDirection, MeetingTrackKind } from "@substrate/contracts/meetings";
+
+import { actors } from "../../core/actors/schema";
+import { idColumn } from "../../core/ids";
+import { messagingConversations } from "../messaging/schema";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// oxlint-disable-next-line deslop/no-duplicate-types -- This persistence table is not the browser ConversationTarget request contract despite matching string columns.
+export const meetingChannels = pgTable(
+  "meeting_channels",
+  {
+    conversationId: uuid("conversation_id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+  },
+  (t) => [
+    unique("meeting_channel_organization_unique").on(t.organizationId, t.conversationId),
+    foreignKey({
+      columns: [t.organizationId, t.conversationId],
+      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const meetingCalls = pgTable(
+  "meeting_calls",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    conversationId: uuid("conversation_id"),
+    hostActorEntityId: uuid("host_actor_entity_id").notNull(),
+    hostOrganizationId: text("host_organization_id").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    version: integer("version").default(0).notNull(),
+  },
+  (t) => [
+    unique("meeting_call_organization_unique").on(t.organizationId, t.id),
+    // The migration limits SET NULL to conversation_id so durable media cleanup survives deletion.
+    foreignKey({
+      columns: [t.organizationId, t.conversationId],
+      foreignColumns: [meetingChannels.organizationId, meetingChannels.conversationId],
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [t.hostOrganizationId, t.hostActorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }),
+    uniqueIndex("meeting_call_live_unique")
+      .on(t.conversationId)
+      .where(sql`${t.endedAt} IS NULL`),
+  ],
+);
+
+export const meetingEndpoints = pgTable(
+  "meeting_endpoints",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    callId: uuid("call_id").notNull(),
+    actorOrganizationId: text("actor_organization_id").notNull(),
+    actorEntityId: uuid("actor_entity_id").notNull(),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    removed: boolean("removed").default(false).notNull(),
+    receiveAudio: boolean("receive_audio").default(false).notNull(),
+    receiveVideo: boolean("receive_video").default(false).notNull(),
+    receiveScreen: boolean("receive_screen").default(false).notNull(),
+    turnUsername: text("turn_username"),
+  },
+  (t) => [
+    unique("meeting_endpoint_organization_unique").on(t.organizationId, t.id),
+    foreignKey({
+      columns: [t.organizationId, t.callId],
+      foreignColumns: [meetingCalls.organizationId, meetingCalls.id],
+    }),
+    foreignKey({
+      columns: [t.actorOrganizationId, t.actorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }),
+    uniqueIndex("meeting_endpoint_live_actor_unique")
+      .on(t.callId, t.actorEntityId)
+      .where(sql`${t.endedAt} IS NULL`),
+    index("meeting_endpoint_live_actor_idx")
+      .on(t.actorEntityId)
+      .where(sql`${t.endedAt} IS NULL`),
+    index("meeting_endpoint_call_idx").on(t.callId, t.id),
+    index("meeting_endpoint_turn_cleanup_idx")
+      .on(t.id)
+      .where(sql`${t.endedAt} IS NOT NULL AND ${t.turnUsername} IS NOT NULL`),
+  ],
+);
+
+export const meetingConnections = pgTable(
+  "meeting_connections",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    endpointId: uuid("endpoint_id").notNull(),
+    direction: text("direction").$type<MeetingDirection>().notNull(),
+    providerSessionId: text("provider_session_id"),
+    operationId: uuid("operation_id"),
+    operationUntil: timestamp("operation_until", { withTimezone: true }),
+    needsAnswer: boolean("needs_answer").default(false).notNull(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+    cleanupAt: timestamp("cleanup_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("meeting_connection_organization_unique").on(t.organizationId, t.id),
+    unique("meeting_connection_endpoint_unique").on(t.organizationId, t.endpointId, t.id),
+    foreignKey({
+      columns: [t.organizationId, t.endpointId],
+      foreignColumns: [meetingEndpoints.organizationId, meetingEndpoints.id],
+    }),
+    uniqueIndex("meeting_connection_live_direction_unique")
+      .on(t.endpointId, t.direction)
+      .where(sql`${t.retiredAt} IS NULL`),
+    index("meeting_connection_cleanup_idx")
+      .on(t.cleanupAt)
+      .where(sql`${t.providerSessionId} IS NOT NULL`),
+  ],
+);
+
+export const meetingTracks = pgTable(
+  "meeting_tracks",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    endpointId: uuid("endpoint_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    sourceTrackId: uuid("source_track_id"),
+    kind: text("kind").$type<MeetingTrackKind>().notNull(),
+    mid: text("mid"),
+    state: text("state")
+      .$type<"pending" | "active" | "closing" | "closed">()
+      .default("pending")
+      .notNull(),
+  },
+  (t) => [
+    unique("meeting_track_organization_unique").on(t.organizationId, t.id),
+    foreignKey({
+      columns: [t.organizationId, t.endpointId],
+      foreignColumns: [meetingEndpoints.organizationId, meetingEndpoints.id],
+    }),
+    foreignKey({
+      columns: [t.organizationId, t.endpointId, t.connectionId],
+      foreignColumns: [
+        meetingConnections.organizationId,
+        meetingConnections.endpointId,
+        meetingConnections.id,
+      ],
+    }),
+    index("meeting_track_connection_idx").on(t.connectionId),
+    foreignKey({
+      name: "meeting_track_source_fk",
+      columns: [t.organizationId, t.sourceTrackId],
+      foreignColumns: [t.organizationId, t.id],
+    }),
+    index("meeting_track_endpoint_idx").on(t.endpointId),
+    index("meeting_track_source_idx").on(t.sourceTrackId),
+  ],
+);
+
+export const meetingDemands = pgTable(
+  "meeting_demands",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    receiverEndpointId: uuid("receiver_endpoint_id").notNull(),
+    sourceEndpointId: uuid("source_endpoint_id").notNull(),
+    kind: text("kind").$type<MeetingTrackKind>().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.organizationId, t.receiverEndpointId],
+      foreignColumns: [meetingEndpoints.organizationId, meetingEndpoints.id],
+    }),
+    foreignKey({
+      columns: [t.organizationId, t.sourceEndpointId],
+      foreignColumns: [meetingEndpoints.organizationId, meetingEndpoints.id],
+    }),
+    unique("meeting_demand_unique").on(t.receiverEndpointId, t.sourceEndpointId, t.kind),
+  ],
+);

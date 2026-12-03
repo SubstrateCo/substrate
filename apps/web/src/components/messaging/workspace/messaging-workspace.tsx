@@ -2,7 +2,7 @@ import type { StartableConversationKind } from "@substrate/contracts/messaging/i
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ConversationPane } from "../conversations/conversation-pane";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import {
   ChannelCreateActions,
   DirectMessageCreateMenu,
@@ -54,6 +55,9 @@ export function MessagingWorkspace({
   sheet?: boolean;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
+  const client = useQueryClient();
+  const meetings = useMeetingWorkspace();
+  const [creatingMeeting, setCreatingMeeting] = useState(false);
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const { listed, selection, selecting } = useUnlistedSelection(
     organizationId,
@@ -144,57 +148,84 @@ export function MessagingWorkspace({
   }, [isMobile, organizationId, sidebarOpen, sidebarSelectedId, userId]);
   const loading = conversations.isPending || selecting;
   return (
-    <MessagingWorkspaceView
-      viewerId={userId}
-      invitations={<SharingInbox organizationId={organizationId} />}
-      state={resource.status}
-      conversations={sidebarConversations}
-      recentConversations={isMobile ? recentConversations(sidebarConversations, visitedIds) : []}
-      selectedId={selected?.id}
-      sidebarOpen={sidebarOpen}
-      onSidebarOpenChange={setSidebarOpen}
-      conversationLink={(id) => messageLink(organizationId, id)}
-      onSelect={() => setSidebarOpen(false)}
-      loading={loading}
-      error={conversations.error}
-      onRetry={() => void conversations.refetch()}
-      renderSectionActions={(section, onCreate) =>
-        section === "channel" ? (
-          <ChannelCreateActions onCreate={onCreate} />
-        ) : (
-          <DirectMessageCreateMenu
-            people={people}
-            agents={agents}
-            onCreate={onCreate}
-            onMessagePerson={(person) => messageTarget({ kind: "person", person })}
-            onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
+    <>
+      <MessagingWorkspaceView
+        viewerId={userId}
+        invitations={<SharingInbox organizationId={organizationId} />}
+        state={resource.status}
+        conversations={sidebarConversations}
+        recentConversations={isMobile ? recentConversations(sidebarConversations, visitedIds) : []}
+        selectedId={selected?.id}
+        sidebarOpen={sidebarOpen}
+        onSidebarOpenChange={setSidebarOpen}
+        conversationLink={(id) => messageLink(organizationId, id)}
+        onSelect={() => setSidebarOpen(false)}
+        loading={loading}
+        error={conversations.error}
+        onRetry={() => void conversations.refetch()}
+        renderSectionActions={(section, onCreate) =>
+          section === "channel" ? (
+            <ChannelCreateActions onCreate={onCreate} onMeeting={() => setCreatingMeeting(true)} />
+          ) : (
+            <DirectMessageCreateMenu
+              people={people}
+              agents={agents}
+              onCreate={onCreate}
+              onMessagePerson={(person) => messageTarget({ kind: "person", person })}
+              onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
+            />
+          )
+        }
+        renderCreate={(kind, { onClose, onRestoreFocus }) => (
+          <CreateConversationDialog
+            kind={kind}
+            onClose={onClose}
+            onRestoreFocus={onRestoreFocus}
+            onCreated={(id) => {
+              open(id);
+              onClose();
+            }}
           />
-        )
-      }
-      renderCreate={(kind, { onClose, onRestoreFocus }) => (
+        )}
+        renderContent={(onCreate) => (
+          <WorkspaceSelection
+            selected={selected}
+            messageId={messageId}
+            turnId={turnId}
+            source={source}
+            sheet={sheet}
+            missing={!!conversationId && !selecting}
+            loading={loading}
+            onCreate={onCreate}
+          />
+        )}
+      />
+      {creatingMeeting && (
         <CreateConversationDialog
-          kind={kind}
-          onClose={onClose}
-          onRestoreFocus={onRestoreFocus}
+          kind="channel"
+          meeting
+          onClose={() => setCreatingMeeting(false)}
           onCreated={(id) => {
+            setCreatingMeeting(false);
             open(id);
-            onClose();
+            void client
+              .query(conversationsQueryOptions(organizationId, id))
+              .then((channels) => {
+                const conversation = channels.find((item) => item.id === id);
+                if (conversation) meetings?.openMeeting(organizationId, conversation);
+              })
+              .catch((failure) =>
+                toast.error(
+                  actionErrorMessage(
+                    failure,
+                    "The channel was created. Open it to join your meeting.",
+                  ),
+                ),
+              );
           }}
         />
       )}
-      renderContent={(onCreate) => (
-        <WorkspaceSelection
-          selected={selected}
-          messageId={messageId}
-          turnId={turnId}
-          source={source}
-          sheet={sheet}
-          missing={!!conversationId && !selecting}
-          loading={loading}
-          onCreate={onCreate}
-        />
-      )}
-    />
+    </>
   );
 }
 

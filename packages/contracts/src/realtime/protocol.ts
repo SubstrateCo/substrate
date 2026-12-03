@@ -26,6 +26,7 @@ export type RealtimeAudience = z.infer<typeof realtimeAudience>;
 
 export const realtimeDomain = z.enum([
   "messaging",
+  "meetings",
   "tasks",
   "context",
   "records",

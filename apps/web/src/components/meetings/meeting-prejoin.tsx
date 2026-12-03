@@ -1,0 +1,119 @@
+import type { ReactNode } from "react";
+
+import { IconAction } from "@/components/feedback/icon-action";
+import { InlineNotice } from "@/components/feedback/inline-notice";
+import { PendingButton } from "@/components/feedback/pending-button";
+import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
+import { Mic, MicOff, Settings, TriangleAlert, Video, VideoOff, LockKeyhole } from "lucide-react";
+
+export function MeetingPrejoin({
+  title,
+  preview,
+  microphoneEnabled,
+  cameraEnabled,
+  pending,
+  error,
+  onMicrophone,
+  onCamera,
+  onDevices,
+  onJoin,
+  onCancel,
+  cameraStatus = "off",
+  joinDisabled = false,
+}: {
+  title: string;
+  preview: ReactNode;
+  microphoneEnabled: boolean;
+  cameraEnabled: boolean;
+  pending: boolean;
+  error?: string | null;
+  onMicrophone: () => void;
+  onCamera: () => void;
+  onDevices: () => void;
+  onJoin: () => void;
+  onCancel: () => void;
+  cameraStatus?: "off" | "starting" | "blocked" | "unavailable";
+  joinDisabled?: boolean;
+}) {
+  let cameraLabel = "Your camera is off";
+  if (cameraStatus === "starting") cameraLabel = "Starting your camera…";
+  if (cameraStatus === "blocked") cameraLabel = "Camera access is blocked";
+  if (cameraStatus === "unavailable") cameraLabel = "Your camera is unavailable";
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
+      <div className="flex w-full max-w-3xl flex-col gap-6">
+        <div className="space-y-2">
+          <Heading level={2} variant="record">
+            Ready to join?
+          </Heading>
+          <p className="text-sm text-muted-foreground">
+            Check your microphone and camera before joining {title}.
+          </p>
+        </div>
+        <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
+          {preview || (
+            <div className="flex flex-col items-center gap-3 text-muted-foreground">
+              <VideoOff aria-hidden="true" className="size-8" />
+              <p className="text-sm">{cameraLabel}</p>
+            </div>
+          )}
+          <div
+            role="group"
+            aria-label="Preview controls"
+            className="absolute inset-x-0 bottom-4 flex justify-center gap-2"
+          >
+            <IconAction
+              label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
+              variant="outline"
+              size="icon"
+              aria-pressed={microphoneEnabled}
+              disabled={pending}
+              onClick={onMicrophone}
+            >
+              {microphoneEnabled ? <Mic /> : <MicOff />}
+            </IconAction>
+            <IconAction
+              label={cameraEnabled ? "Turn camera off" : "Turn camera on"}
+              variant="outline"
+              size="icon"
+              aria-pressed={cameraEnabled}
+              disabled={pending}
+              onClick={onCamera}
+            >
+              {cameraEnabled ? <Video /> : <VideoOff />}
+            </IconAction>
+            <IconAction
+              label="Device settings"
+              variant="outline"
+              size="icon"
+              disabled={pending}
+              onClick={onDevices}
+            >
+              <Settings />
+            </IconAction>
+          </div>
+        </div>
+        {error && (
+          <InlineNotice icon={TriangleAlert} tone="warning">
+            {error}
+          </InlineNotice>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />
+            Only people with channel access can join.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={pending} onClick={onCancel}>
+              Cancel
+            </Button>
+            <PendingButton pending={pending} disabled={joinDisabled} onClick={onJoin}>
+              Join meeting
+            </PendingButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

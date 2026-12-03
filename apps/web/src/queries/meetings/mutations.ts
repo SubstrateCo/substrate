@@ -1,0 +1,85 @@
+import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+
+import {
+  mutationOptions,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+
+import {
+  endMeeting,
+  joinMeeting,
+  leaveMeeting,
+  removeMeetingParticipant,
+} from "@/api/meetings/requests";
+import { queryKeys } from "@/queries/keys";
+
+export function meetingMutationOptions(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+) {
+  const target = { organizationId, conversationId };
+  const queryKey = queryKeys.meeting(organizationId, conversationId);
+  const captureSnapshot = () => {
+    const query = client.getQueryCache().find({ queryKey, exact: true });
+    return { query, dataUpdateCount: query?.state.dataUpdateCount };
+  };
+  const updateSnapshot = (
+    snapshot: MeetingSnapshot,
+    _variables: string | { callId: string; participantId: string },
+    previous: ReturnType<typeof captureSnapshot>,
+  ) => {
+    const current = captureSnapshot();
+    const ringsKey = queryKeys.meetingRingList(organizationId, conversationId);
+    // A recheck may finish while the mutation response waits for media cleanup.
+    if (
+      current.query !== previous.query ||
+      current.dataUpdateCount !== previous.dataUpdateCount ||
+      client.isFetching({ queryKey, exact: true })
+    ) {
+      return Promise.all([
+        client.invalidateQueries({ queryKey }),
+        client.invalidateQueries({ queryKey: ringsKey }),
+      ]);
+    }
+    client.setQueryData(queryKey, snapshot);
+    return client.invalidateQueries({
+      queryKey: ringsKey,
+    });
+  };
+  const join = mutationOptions({
+    mutationFn: () => joinMeeting({ data: target }),
+    onSuccess: (result) =>
+      client.setQueryData(queryKeys.meeting(organizationId, conversationId), result.snapshot),
+  });
+  const leave = mutationOptions({
+    mutationFn: (data: { callId: string; participantId: string }) =>
+      leaveMeeting({ data: { ...target, ...data } }),
+    onMutate: captureSnapshot,
+    onSuccess: updateSnapshot,
+  });
+  const end = mutationOptions({
+    mutationFn: (callId: string) => endMeeting({ data: { ...target, callId } }),
+    onMutate: captureSnapshot,
+    onSuccess: updateSnapshot,
+  });
+  const remove = mutationOptions({
+    mutationFn: (data: { callId: string; participantId: string }) =>
+      removeMeetingParticipant({ data: { ...target, ...data } }),
+    onMutate: captureSnapshot,
+    onSuccess: updateSnapshot,
+  });
+  return { join, leave, end, remove };
+}
+
+export function useMeetingActions(organizationId: string, conversationId: string) {
+  const options = meetingMutationOptions(useQueryClient(), organizationId, conversationId);
+  return {
+    join: useMutation(options.join),
+    leave: useMutation(options.leave),
+    end: useMutation(options.end),
+    remove: useMutation(options.remove),
+  };
+}

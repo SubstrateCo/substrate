@@ -33,13 +33,15 @@ test("migration preserves legacy access, deduplicates both directions, and does 
     connection = createDatabase({ connectionString: url.href, maxConnections: 1 });
     const db = discardEffects(connection.db);
     await db.$client`SET client_min_messages TO WARNING`;
-    // SAFETY: this is the checked-in Drizzle journal; the test checks its final migration below.
+    // SAFETY: this is the checked-in Drizzle journal; rehearse the schema before connections.
     const journal = JSON.parse(
       await readFile(join(migrations, "meta", "_journal.json"), "utf8"),
     ) as {
       entries: { tag: string }[];
     };
-    journal.entries = journal.entries.filter((entry) => entry.tag < "0020_messy_pixie");
+    const connectionIndex = journal.entries.findIndex((entry) => entry.tag === "0020_messy_pixie");
+    expect(connectionIndex).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, connectionIndex);
     await mkdir(join(directory, "meta"));
     await writeFile(join(directory, "meta", "_journal.json"), JSON.stringify(journal));
     for (const entry of journal.entries)

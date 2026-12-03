@@ -1,0 +1,34 @@
+import type {
+  meetingRingCancelInput,
+  meetingRingCreateInput,
+  meetingRingInboxInput,
+  meetingRingListInput,
+  meetingRingRespondInput,
+} from "@substrate/contracts/meeting-rings";
+
+import type { CommittedPublisher } from "../../shared/committed";
+import type { WorkspaceScope } from "../../shared/scope-types";
+import { serviceResult } from "../../shared/service-result";
+import type { z } from "zod";
+
+export function createMeetingRingService({ publish }: { publish: CommittedPublisher }) {
+  return {
+    create(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingCreateInput>) {
+      return serviceResult(() => scope.repositories.meetingRings.create(input).then(publish));
+    },
+    inbox(this: void, scope: WorkspaceScope, _input: z.output<typeof meetingRingInboxInput>) {
+      return serviceResult(() => scope.repositories.meetingRings.inbox().then(publish));
+    },
+    list(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingListInput>) {
+      return serviceResult(() => scope.repositories.meetingRings.list(input).then(publish));
+    },
+    respond(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingRespondInput>) {
+      return serviceResult(() => scope.repositories.meetingRings.respond(input).then(publish));
+    },
+    cancel(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingCancelInput>) {
+      return serviceResult(() => scope.repositories.meetingRings.cancel(input).then(publish));
+    },
+  };
+}
+
+export type MeetingRingService = ReturnType<typeof createMeetingRingService>;

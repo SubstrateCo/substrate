@@ -103,6 +103,24 @@ const variables = z
     SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL.optional(),
     SUBSTRATE_MAC_DOWNLOAD_URL: httpsURL.optional(),
     GOOGLE_CLIENT_ID: z.string().optional(),
+    CLOUDFLARE_SFU_APP_ID: z.string().min(1).optional(),
+    CLOUDFLARE_SFU_APP_SECRET: z.string().min(1).optional(),
+    CLOUDFLARE_SFU_API_URL: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value);
+        return (
+          ["http:", "https:"].includes(url.protocol) &&
+          !url.username &&
+          !url.password &&
+          !url.search &&
+          !url.hash &&
+          !value.endsWith("/")
+        );
+      }, "Use an HTTP(S) SFU API base URL without credentials, query, fragment or trailing slash.")
+      .default("https://rtc.live.cloudflare.com/v1"),
+    CLOUDFLARE_TURN_KEY_ID: z.string().min(1).optional(),
+    CLOUDFLARE_TURN_KEY_API_TOKEN: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     MICROSOFT_CLIENT_ID: z.string().optional(),
     MICROSOFT_CLIENT_SECRET: z.string().optional(),
@@ -132,6 +150,8 @@ const variables = z
     for (const [user, password] of [
       ["SMTP_USER", "SMTP_PASSWORD"],
       ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+      ["CLOUDFLARE_SFU_APP_ID", "CLOUDFLARE_SFU_APP_SECRET"],
+      ["CLOUDFLARE_TURN_KEY_ID", "CLOUDFLARE_TURN_KEY_API_TOKEN"],
       ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
     ] as const)
       if (Boolean(env[user]) !== Boolean(env[password]))
@@ -141,6 +161,12 @@ const variables = z
           message: `Set ${user} and ${password} together.`,
         });
     if (env.NODE_ENV === "production") {
+      if (env.CLOUDFLARE_SFU_API_URL !== "https://rtc.live.cloudflare.com/v1")
+        ctx.addIssue({
+          code: "custom",
+          path: ["CLOUDFLARE_SFU_API_URL"],
+          message: "SFU API overrides are only allowed in development and tests.",
+        });
       for (const key of ["SUBSTRATE_API_URL", "SUBSTRATE_WEB_URL"] as const)
         if (!productionOrigin(env[key]))
           ctx.addIssue({
@@ -196,6 +222,18 @@ const variables = z
       },
       valkeyURL: env.VALKEY_URL,
       realtimeChannel: env.REALTIME_CHANNEL,
+      meetingSfu:
+        env.CLOUDFLARE_SFU_APP_ID && env.CLOUDFLARE_SFU_APP_SECRET
+          ? {
+              appId: env.CLOUDFLARE_SFU_APP_ID,
+              appSecret: env.CLOUDFLARE_SFU_APP_SECRET,
+              apiURL: env.CLOUDFLARE_SFU_API_URL,
+            }
+          : undefined,
+      meetingTurn:
+        env.CLOUDFLARE_TURN_KEY_ID && env.CLOUDFLARE_TURN_KEY_API_TOKEN
+          ? { keyId: env.CLOUDFLARE_TURN_KEY_ID, apiToken: env.CLOUDFLARE_TURN_KEY_API_TOKEN }
+          : undefined,
       windowsDownloadURL: env.SUBSTRATE_WINDOWS_DOWNLOAD_URL,
       macDownloadURL: env.SUBSTRATE_MAC_DOWNLOAD_URL,
       push:

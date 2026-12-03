@@ -28,6 +28,7 @@ import { ConversationTurnTranscript } from "@/components/agent-work/transcript/c
 import { ErrorState } from "@/components/feedback/error-state";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";
+import { ChannelMeetingAction } from "@/components/meetings/channel-meeting-action";
 import { ConversationPane as ConversationPaneView } from "@/components/messaging/conversations/conversation-pane-view";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -146,6 +147,9 @@ export function ConversationPane({
           }
           actions={
             <>
+              {conversation.kind === "channel" && conversation.private && conversation.joined && (
+                <ChannelMeetingAction organizationId={organizationId} conversation={conversation} />
+              )}
               <ConversationLinks
                 conversationId={conversation.id}
                 onMessage={(id) => navigateConversation({ messageId: id })}
