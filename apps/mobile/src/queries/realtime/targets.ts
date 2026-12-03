@@ -3,6 +3,7 @@ import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import type { Query, QueryKey } from "@tanstack/react-query";
 
 import { queryKeys, type QueryScope } from "../keys";
+import type { SearchInput } from "@/features/messaging/api/context";
 import { messagingKeys } from "@/features/messaging/keys";
 import type { MessagingConversationTarget } from "@/features/messaging/types";
 
@@ -26,7 +27,7 @@ function searchTarget(
   if (messagesOnly)
     target.predicate = (query) => {
       // SAFETY: search keys end with their input.
-      const input = query.queryKey.at(-1) as { kind?: string; kinds?: string[] } | undefined;
+      const input = query.queryKey.at(-1) as SearchInput | undefined;
       return (input?.kinds ?? [input?.kind ?? "all"]).some((kind) =>
         ["all", "message", "thread", "conversation"].includes(kind),
       );

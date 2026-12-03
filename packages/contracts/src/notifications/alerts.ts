@@ -22,7 +22,8 @@ function localTime(now: Date, timeZone: string) {
     minute: "2-digit",
     hourCycle: "h23",
   }).formatToParts(now);
-  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
   return {
     day: weekdays.indexOf(part("weekday")),
     minute: Number(part("hour")) * 60 + Number(part("minute")),
