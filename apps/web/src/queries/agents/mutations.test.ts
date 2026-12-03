@@ -2,7 +2,8 @@ import type { AgentCatalog, AgentConfiguration } from "@substrate/contracts/agen
 
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { agentAvatarMutationOptions } from "./mutations";
+import { expectInvalidates } from "../test-support";
+import { agentAvatarMutationOptions, invalidateAgents } from "./mutations";
 import { queryKeys } from "@/queries/keys";
 import { expect, test } from "bun:test";
 
@@ -94,3 +95,14 @@ test("an avatar choice shows on that agent at once and rolls back when the save 
     client.clear();
   }
 });
+
+test("saving an agent or its run settings refreshes this user's agents only", () =>
+  expectInvalidates(
+    (client) => invalidateAgents(client, "owner"),
+    [queryKeys.agents("owner"), queryKeys.skillCatalog("owner", "query")],
+    [
+      queryKeys.agentWork("owner", "org"),
+      queryKeys.conversations("org"),
+      queryKeys.agents("other"),
+    ],
+  ));

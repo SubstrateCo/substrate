@@ -9,6 +9,7 @@ import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
 import { activateOrganization } from "@/lib/auth/organization";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 export function organizationActivationOptions(activate = activateOrganization) {
   return {
@@ -37,9 +38,9 @@ export function createOrganizationMutationOptions(client: QueryClient) {
     mutationFn: async (input: { name: string; slug: string }) =>
       unwrap(await authClient.organization.create(input)),
     onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.organizations }),
-        client.invalidateQueries({ queryKey: queryKeys.session }),
+      invalidateTargets(client, [
+        { queryKey: queryKeys.organizations },
+        { queryKey: queryKeys.session },
       ]),
   };
 }
@@ -49,11 +50,11 @@ export function acceptInvitationMutationOptions(client: QueryClient, invitationI
     mutationFn: async () =>
       unwrap(await authClient.organization.acceptInvitation({ invitationId })),
     onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.organizations }),
-        client.invalidateQueries({ queryKey: queryKeys.session }),
-        client.invalidateQueries({ queryKey: queryKeys.userInvitations }),
-        client.invalidateQueries({ queryKey: queryKeys.invitation(invitationId), exact: true }),
+      invalidateTargets(client, [
+        { queryKey: queryKeys.organizations },
+        { queryKey: queryKeys.session },
+        { queryKey: queryKeys.userInvitations },
+        { queryKey: queryKeys.invitation(invitationId), exact: true },
       ]),
   };
 }

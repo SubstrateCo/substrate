@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { queryKeys } from "../keys";
+import { invalidateCalendars } from "./mutations";
 import { authClient } from "@/api/auth/client";
 import { startGoogleLink } from "@/lib/integrations/google-link";
 
@@ -15,6 +15,6 @@ export function useUnlinkCalendarAccount(organizationId: string) {
       const result = await authClient.unlinkAccount({ accountId: credentialAccountId });
       if (result.error) throw new Error("Account unlink failed.");
     },
-    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.calendar(organizationId) }),
+    onSettled: () => invalidateCalendars(client, organizationId),
   });
 }

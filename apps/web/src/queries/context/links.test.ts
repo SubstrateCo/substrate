@@ -1,7 +1,14 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { messagePageOptions } from "./links";
+import { queryAt } from "../test-support";
+import {
+  messagePageCache,
+  messagePageOptions,
+  messageTargetCache,
+  recordLabelsCache,
+  relatedContextCache,
+} from "./links";
 import type { getMessagePage, MessagePageContext } from "@/api/context/links";
 import { expect, test } from "bun:test";
 
@@ -136,4 +143,63 @@ test("a new message's context page keeps the row objects of unchanged messages",
   } finally {
     client.clear();
   }
+});
+
+test("a message page shows its linked records and their locations, in any organization", () => {
+  const client = new QueryClient();
+  const page = queryAt(client, queryKeys.messagePage("other", "conversation", ["message"]), [
+    { links: [{ entityId: "task", location: "project" }] },
+    { links: [{ entityId: "deal", location: null }] },
+  ]);
+  expect(messagePageCache.owns(page.queryKey)).toBe(true);
+  expect(messagePageCache.shows(page)).toEqual({ links: ["task", "project", "deal"] });
+  expect(messagePageCache.owns(queryKeys.related("org", "task"))).toBe(false);
+  expect(messagePageCache.shows(queryAt(client, queryKeys.messagePage("org", "c", ["m"])))).toEqual(
+    {},
+  );
+});
+
+test("a related feed shows its excerpts by conversation and thread root; record groups are not feeds", () => {
+  const client = new QueryClient();
+  const feed = queryAt(client, queryKeys.related("org", "task"), [
+    { conversationId: "conversation", messageId: "root", threadId: null },
+    { conversationId: "conversation", messageId: "reply", threadId: "root" },
+  ]);
+  expect(relatedContextCache.shows(feed)).toEqual({
+    threads: [
+      { conversationId: "conversation", rootId: "root" },
+      { conversationId: "conversation", rootId: "root" },
+    ],
+  });
+  const groups = queryAt(client, [...queryKeys.related("org", "task"), "links"], {
+    pages: [],
+    pageParams: [],
+  });
+  expect(relatedContextCache.owns(groups.queryKey)).toBe(false);
+  expect(relatedContextCache.shows(groups)).toEqual({});
+  expect(relatedContextCache.read(queryAt(client, queryKeys.related("org", "loading")))).toBe(
+    undefined,
+  );
+});
+
+test("a message preview shows its root and message", () => {
+  const client = new QueryClient();
+  const preview = queryAt(client, [...queryKeys.messageTargets("org", "conversation"), "reply"], {
+    root: { id: "root" },
+    message: { id: "reply" },
+  });
+  expect(messageTargetCache.shows(preview)).toEqual({ messages: ["root", "reply"] });
+  expect(messageTargetCache.owns(queryKeys.messages("org", "conversation"))).toBe(false);
+});
+
+test("record labels read their cached labels and nothing outside their prefix", () => {
+  const client = new QueryClient();
+  const labels = [{ id: "row", location: "table" }];
+  const query = queryAt(client, queryKeys.recordLabels("org", ["row"]), labels);
+  expect(recordLabelsCache.read(query)?.map((label) => [label.id, label.location])).toEqual([
+    ["row", "table"],
+  ]);
+  expect(recordLabelsCache.read(queryAt(client, queryKeys.related("org", "row"), []))).toBe(
+    undefined,
+  );
 });

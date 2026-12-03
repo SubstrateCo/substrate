@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import { invalidateMessageWork } from "./mutations";
 import { attachWork, openRecordDiscussion } from "@/api/context/links";
 
@@ -9,15 +10,20 @@ export function useRecordDiscussion(organizationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (entityId: string) => openRecordDiscussion({ data: { organizationId, entityId } }),
-    onSuccess: (_result, entityId) =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
-        client.invalidateQueries({
-          queryKey: queryKeys.recordDiscussion(organizationId, entityId),
-        }),
-        client.invalidateQueries({ queryKey: queryKeys.projectDetails(organizationId) }),
-      ]),
+    onSuccess: (_result, entityId) => invalidateRecordDiscussion(client, organizationId, entityId),
   });
+}
+
+export function invalidateRecordDiscussion(
+  client: QueryClient,
+  organizationId: string,
+  entityId: string,
+) {
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.conversations(organizationId) },
+    { queryKey: queryKeys.recordDiscussion(organizationId, entityId) },
+    { queryKey: queryKeys.projectDetails(organizationId) },
+  ]);
 }
 
 export function useAttachMessageWork<T extends { id: string; location: string | null }>(

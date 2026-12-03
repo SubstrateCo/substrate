@@ -3,7 +3,7 @@ import { inFlightReads } from "@substrate/contracts/in-flight";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { messagesQueryOptions } from "./options";
+import { messageHistoryCache, messagesQueryOptions } from "./options";
 import { loadMessageTarget } from "@/api/context/message-targets";
 import { listMessages, type Message } from "@/api/messaging/requests";
 
@@ -45,12 +45,10 @@ function rootPages(
   return client
     .getQueryCache()
     .findAll({ queryKey: queryKeys.messages(organizationId, conversationId) })
-    .filter(({ state: { data } }) =>
-      Array.isArray(data)
-        ? // SAFETY: timeline history pages cache message rows.
-          (data as Message[]).some((row) => row.id === threadId)
-        : unloaded && data === undefined,
-    );
+    .filter((query) => {
+      const rows = messageHistoryCache.read(query);
+      return rows ? rows.some((row) => row.id === threadId) : unloaded;
+    });
 }
 
 export function replyCountUpdate(client: QueryClient, location: MessageLocation) {

@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@tanstack/react-query";
 
+import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import {
   getMessagePage,
@@ -26,11 +27,10 @@ export const messagePageOptions = (
         .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
       const cached = new Map<string, MessagePageContext>();
       const previous = new Map<string, MessagePageContext>();
-      for (const { state } of pages) {
-        // SAFETY: message page queries cache message context rows.
-        for (const row of (state.data as MessagePageContext[] | undefined) ?? []) {
+      for (const page of pages) {
+        for (const row of messagePageCache.read(page) ?? []) {
           previous.set(row.messageId, row);
-          if (!refetch && state.status === "success" && !state.isInvalidated)
+          if (!refetch && page.state.status === "success" && !page.state.isInvalidated)
             cached.set(row.messageId, row);
         }
       }
@@ -51,6 +51,17 @@ export const messagePageOptions = (
     retry: false,
   });
 
+export const messagePageCache = cachedQuery<typeof messagePageOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.messagePages("")),
+  shows: (pages) => ({
+    links: pages.flatMap((page) =>
+      page.links.flatMap((link) =>
+        link.location ? [link.entityId, link.location] : [link.entityId],
+      ),
+    ),
+  }),
+});
+
 export const recordLabelsOptions = (organizationId: string, ids: readonly string[]) => {
   const sorted = [...new Set(ids)].sort();
   return queryOptions({
@@ -61,6 +72,10 @@ export const recordLabelsOptions = (organizationId: string, ids: readonly string
     retry: false,
   });
 };
+
+export const recordLabelsCache = cachedQuery<typeof recordLabelsOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.recordLabels("")),
+});
 
 /** The newest 100 messages that reference or discuss a record, oldest first. */
 export const relatedContextOptions = (organizationId: string, entityId: string) =>
@@ -75,6 +90,21 @@ export const relatedContextOptions = (organizationId: string, entityId: string) 
     },
     retry: false,
   });
+
+const relatedFeedLength = queryKeys.related("", "entity").length;
+
+/** Record groups share the prefix but sit one level deeper and show records, not messages. */
+export const relatedContextCache = cachedQuery<typeof relatedContextOptions>({
+  owns: (queryKey) =>
+    queryKey.length === relatedFeedLength &&
+    startsInAnyOrganization(queryKey, queryKeys.related("")),
+  shows: (rows) => ({
+    threads: rows.map((row) => ({
+      conversationId: row.conversationId,
+      rootId: row.threadId ?? row.messageId,
+    })),
+  }),
+});
 /** The record's own discussion ID, or null while nobody has opened it. */
 export const recordDiscussionOptions = (organizationId: string, entityId: string) =>
   queryOptions({
@@ -96,3 +126,8 @@ export const messageTargetOptions = (
         : skipToken,
     retry: false,
   });
+
+export const messageTargetCache = cachedQuery<typeof messageTargetOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.messageTargets("")),
+  shows: ({ root, message }) => ({ messages: [root.id, message.id] }),
+});

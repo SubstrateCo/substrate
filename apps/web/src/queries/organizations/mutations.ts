@@ -5,13 +5,14 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 export function organizationMutationOptions(queryClient: QueryClient, organizationId: string) {
-  const onSuccess = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.organizationDetail(organizationId) }),
-    ]);
+  const changed = [
+    { queryKey: queryKeys.organizations },
+    { queryKey: queryKeys.organizationDetail(organizationId) },
+  ];
+  const onSuccess = () => invalidateTargets(queryClient, changed);
   const rename = {
     mutationFn: async (name: string) =>
       unwrap(await authClient.organization.update({ organizationId, data: { name } })),
@@ -27,12 +28,11 @@ export function organizationMutationOptions(queryClient: QueryClient, organizati
       unwrap(
         await authClient.organization.removeMember({ organizationId, memberIdOrEmail: memberId }),
       ),
-    onSuccess: async () => {
-      await Promise.all([
-        onSuccess(),
-        queryClient.invalidateQueries({ queryKey: queryKeys.messaging(organizationId) }),
-      ]);
-    },
+    onSuccess: () =>
+      invalidateTargets(queryClient, [
+        ...changed,
+        { queryKey: queryKeys.messaging(organizationId) },
+      ]),
   };
   return { rename, changeRole, removeMember };
 }

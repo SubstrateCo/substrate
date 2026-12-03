@@ -1,10 +1,17 @@
-import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { useEffect, useRef, useState } from "react";
 
 import { markConversationRead, unreadCounts } from "@/api/messaging/read-state";
 import { queryKeys } from "@/queries/keys";
 import { unreadRepliesByThread } from "@/queries/messaging/unread-replies";
+import { domainTargets, invalidateTargets } from "@/queries/targets";
 
 export const unreadCountsOptions = (organizationId: string | null | undefined) =>
   queryOptions({
@@ -64,6 +71,18 @@ export function useOpeningUnread(
   };
 }
 
+/** A read moved the unread marker or cleared notifications. */
+export function invalidateReadState(
+  client: QueryClient,
+  organizationId: string,
+  { moved, cleared }: { moved: boolean; cleared: boolean },
+) {
+  return invalidateTargets(client, [
+    ...(moved ? domainTargets("messaging", organizationId, undefined, "read") : []),
+    ...(cleared ? domainTargets("notifications", organizationId) : []),
+  ]);
+}
+
 const leaseRenewal = 30_000;
 const foreground = () => document.visibilityState === "visible" && document.hasFocus();
 
@@ -103,13 +122,7 @@ export function useConversationRead(
       if (!read) {
         read = true;
         send(true).then(
-          ({ moved, cleared }) =>
-            Promise.all([
-              moved &&
-                client.invalidateQueries({ queryKey: queryKeys.messageUnread(organizationId) }),
-              cleared &&
-                client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }),
-            ]),
+          (result) => invalidateReadState(client, organizationId, result),
           () => {
             read = false;
           },

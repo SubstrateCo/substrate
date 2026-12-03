@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { disconnectConnection, inviteConnection, revokeConnection } from "@/api/connections";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 type ConnectionAction =
   | { kind: "invite"; email: string }
@@ -20,10 +21,13 @@ export function useConnectionAction(organizationId: string) {
           return revokeConnection({ data: { organizationId, invitationId: action.id } });
       }
     },
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) }),
-        client.invalidateQueries({ queryKey: queryKeys.sharingInvitations }),
-      ]),
+    onSuccess: () => invalidateConnections(client, organizationId),
   });
+}
+
+export function invalidateConnections(client: QueryClient, organizationId: string) {
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.organization(organizationId) },
+    { queryKey: queryKeys.sharingInvitations },
+  ]);
 }

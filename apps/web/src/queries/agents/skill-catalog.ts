@@ -3,6 +3,7 @@ import type { HarnessKind, SkillUpdateFrequency } from "@substrate/contracts/har
 import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateLocalConfiguration } from "./local-configuration";
 import { searchSkills } from "@/api/agents/skill-catalog";
 import { harnessBridge } from "@/lib/desktop/bridges";
 
@@ -79,7 +80,7 @@ export function useSkillPackageMutations(
     return controller;
   }
   const onSuccess = () =>
-    client.invalidateQueries({
+    invalidateLocalConfiguration(client, {
       queryKey: queryKeys.localAgentConfiguration(userId, organizationId, agentId, harness),
     });
   const install = useMutation({

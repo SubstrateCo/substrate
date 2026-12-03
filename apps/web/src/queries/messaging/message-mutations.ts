@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 
 import { deleteMessage, editMessage, removeMember } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
+import { messageHistoryCache } from "@/queries/messaging/options";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
 
 export function invalidateChangedMessage(
@@ -13,10 +14,9 @@ export function invalidateChangedMessage(
   // Callers have the message ID, but not its thread. Reuse the loaded message when available.
   const message = messageId
     ? client
-        .getQueriesData<{ id: string; threadId?: string | null }[]>({
-          queryKey: queryKeys.conversationMessages(organizationId, conversationId),
-        })
-        .flatMap(([, rows]) => (Array.isArray(rows) ? rows : []))
+        .getQueryCache()
+        .findAll({ queryKey: queryKeys.conversationMessages(organizationId, conversationId) })
+        .flatMap((query) => messageHistoryCache.read(query) ?? [])
         .find((row) => row.id === messageId)
     : undefined;
   return invalidateTargets(client, [

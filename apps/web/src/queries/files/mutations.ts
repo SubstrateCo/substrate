@@ -9,6 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { pictureApi } from "@/api/files/pictures";
 import { setProjectPicture, uploadProjectPicture } from "@/api/tasks/requests";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 type PictureTarget =
   | { kind: "avatar" }
@@ -30,23 +31,19 @@ export function pictureMutationOptions(
   const onSettled = async () => {
     switch (target.kind) {
       case "avatar":
-        await queryClient.invalidateQueries({ queryKey: queryKeys.session });
+        await invalidateTargets(queryClient, [{ queryKey: queryKeys.session }]);
         await reloadRouteContext();
         return;
       case "organization-logo":
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.organizationDetail(target.organizationId),
-          }),
+        await invalidateTargets(queryClient, [
+          { queryKey: queryKeys.organizations },
+          { queryKey: queryKeys.organizationDetail(target.organizationId) },
         ]);
         return;
       case "project":
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.project(target.organizationId, target.projectEntityId),
-          }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.projects(target.organizationId) }),
+        await invalidateTargets(queryClient, [
+          { queryKey: queryKeys.project(target.organizationId, target.projectEntityId) },
+          { queryKey: queryKeys.projects(target.organizationId) },
         ]);
     }
   };

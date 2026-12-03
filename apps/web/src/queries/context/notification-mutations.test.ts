@@ -1,5 +1,7 @@
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
+import { queryKeys } from "../keys";
+import { expectInvalidates } from "../test-support";
 import { notificationUnreadOptions } from "./notification-groups";
 import { readNotificationsOptions } from "./notification-mutations";
 import { expect, test } from "bun:test";
@@ -90,3 +92,17 @@ test("a failed bulk read restores the unread indicator from the server", async (
     client.clear();
   }
 });
+
+test("a notification read refreshes that organization's notifications only", () =>
+  expectInvalidates(
+    (client) =>
+      new MutationObserver(
+        client,
+        readNotificationsOptions(client, "org", {
+          markGroupRead: async () => null,
+          markAllRead: async () => null,
+        }),
+      ).mutate(null),
+    [queryKeys.notificationUnread("org"), queryKeys.notifications("org")],
+    [queryKeys.messageUnread("org"), queryKeys.notificationUnread("other")],
+  ));

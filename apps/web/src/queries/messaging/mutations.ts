@@ -1,22 +1,25 @@
 import { referenceTokenPattern } from "@substrate/contracts/messaging/references";
 
-import type { QueryClient } from "@tanstack/react-query";
+import { partialMatchKey, type QueryClient } from "@tanstack/react-query";
 
-import { staleSearches } from "../context/mutations";
 import { queryKeys } from "../keys";
+import { domainTargets, invalidateTargets, searchTargets } from "../targets";
 import { appendNewMessages, type MessageLocation } from "./new-messages";
 import { messagesQueryOptions } from "./options";
-import type { RelatedMessage } from "@/api/context/links";
 import type { listMessages } from "@/api/messaging/requests";
 import type { getProject } from "@/api/tasks/requests";
 
 export function invalidateDirectMessage(client: QueryClient, organizationId: string) {
-  return Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
-    client.invalidateQueries({ queryKey: queryKeys.messagingProfiles(organizationId) }),
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.conversations(organizationId) },
+    { queryKey: queryKeys.messagingProfiles(organizationId) },
   ]);
 }
 
+/**
+ * The targets a realtime viewer refreshes for a new message, except the history, which
+ * `updateSentMessageHistory` updates, and discussion feeds, which refresh only for the thread.
+ */
 export function invalidateSentMessage(
   client: QueryClient,
   organizationId: string,
@@ -24,35 +27,34 @@ export function invalidateSentMessage(
   body: string,
   threadId?: string,
 ) {
-  const referencedIds = [...body.matchAll(referenceTokenPattern)].map((match) => match[2]!);
-  const relatedIds = new Set<unknown>(referencedIds);
+  const relatedIds = new Set([...body.matchAll(referenceTokenPattern)].map((match) => match[2]!));
   for (const [key, detail] of client.getQueriesData<Awaited<ReturnType<typeof getProject>>>({
     queryKey: queryKeys.projectDetails(organizationId),
   })) {
     if (detail?.tasks.some((task) => relatedIds.has(task.entityId)))
-      relatedIds.add(queryKeys.projectEntityId(key));
+      // SAFETY: project detail keys end with the project ID.
+      relatedIds.add(queryKeys.projectEntityId(key) as string);
   }
-  return Promise.all([
-    client.invalidateQueries({
-      queryKey: queryKeys.messageTargets(organizationId, conversationId),
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.conversationLinks(organizationId, conversationId),
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.related(organizationId),
-      predicate: ({ queryKey, state }) =>
-        relatedIds.has(queryKeys.relatedEntityId(queryKey)) ||
-        (!!threadId &&
-          Array.isArray(state.data) &&
-          // SAFETY: related message feeds cache arrays; related record groups cache pages.
-          (state.data as RelatedMessage[]).some(
-            (item) =>
-              item.conversationId === conversationId &&
-              (item.threadId ?? item.messageId) === threadId,
-          )),
-    }),
-    staleSearches(client, organizationId),
+  const replaced = [
+    queryKeys.conversationMessages(organizationId, conversationId),
+    queryKeys.related(organizationId),
+  ];
+  return invalidateTargets(client, [
+    ...domainTargets("messaging", organizationId, conversationId, "messages").filter(
+      ({ queryKey }) => !replaced.some((prefix) => partialMatchKey(queryKey, prefix)),
+    ),
+    ...(threadId
+      ? [
+          {
+            queryKey: queryKeys.related(organizationId),
+            inConversation: conversationId,
+            inThread: threadId,
+          },
+        ]
+      : []),
+    ...[...relatedIds].map((id) => ({ queryKey: queryKeys.related(organizationId, id) })),
+    // A sent message may mention any record.
+    ...searchTargets(organizationId),
   ]);
 }
 
@@ -71,10 +73,12 @@ export async function updateSentMessageHistory(
   )
     return;
   if (await appendNewMessages(client, location, { messageId, load })) return;
-  await client.invalidateQueries({
-    queryKey: messagesQueryOptions(organizationId, conversationId, threadId).queryKey,
-    exact: true,
-  });
+  await invalidateTargets(client, [
+    {
+      queryKey: messagesQueryOptions(organizationId, conversationId, threadId).queryKey,
+      exact: true,
+    },
+  ]);
 }
 
 export function forgetRemovedConversation(
@@ -92,19 +96,18 @@ export function invalidateRemovedConversation(
   organizationId: string,
   conversationId: string,
 ) {
-  for (const queryKey of [
-    queryKeys.conversationMessages(organizationId, conversationId),
-    queryKeys.conversationLinks(organizationId, conversationId),
-    queryKeys.messagePages(organizationId, conversationId),
-    queryKeys.messageTargets(organizationId, conversationId),
-  ])
-    client.removeQueries({ queryKey });
-  return Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
-    client.invalidateQueries({ queryKey: queryKeys.related(organizationId) }),
-    client.invalidateQueries({ queryKey: queryKeys.activity(organizationId) }),
-    client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }),
-    staleSearches(client, organizationId),
+  return invalidateTargets(client, [
+    ...[
+      queryKeys.conversationMessages(organizationId, conversationId),
+      queryKeys.conversationLinks(organizationId, conversationId),
+      queryKeys.messagePages(organizationId, conversationId),
+      queryKeys.messageTargets(organizationId, conversationId),
+    ].map((queryKey) => ({ queryKey, mode: "remove" as const })),
+    { queryKey: queryKeys.conversations(organizationId) },
+    { queryKey: queryKeys.related(organizationId) },
+    { queryKey: queryKeys.activity(organizationId) },
+    { queryKey: queryKeys.notifications(organizationId) },
+    ...searchTargets(organizationId),
   ]);
 }
 
@@ -113,10 +116,14 @@ export function invalidateAddedMembers(
   organizationId: string,
   conversationId: string,
 ) {
-  return Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
-    client.invalidateQueries({
-      queryKey: queryKeys.conversationMessages(organizationId, conversationId),
-    }),
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.conversations(organizationId) },
+    { queryKey: queryKeys.conversationMessages(organizationId, conversationId) },
+    { queryKey: queryKeys.search(organizationId) },
   ]);
+}
+
+/** Creating, joining or transferring a conversation changes only the conversation lists. */
+export function invalidateConversationLists(client: QueryClient, organizationId: string) {
+  return invalidateTargets(client, [{ queryKey: queryKeys.conversations(organizationId) }]);
 }

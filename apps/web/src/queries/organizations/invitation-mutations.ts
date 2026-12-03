@@ -1,15 +1,19 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import { authClient } from "@/api/auth/client";
 import { authError } from "@/api/auth/error";
 
+export function invalidateInvitations(client: QueryClient, organizationId: string) {
+  return invalidateTargets(client, [{ queryKey: queryKeys.invitations(organizationId) }]);
+}
+
 export function useInvitationMutations(organizationId: string) {
   const client = useQueryClient();
-  const onSettled = () =>
-    client.invalidateQueries({ queryKey: queryKeys.invitations(organizationId) });
+  const onSettled = () => invalidateInvitations(client, organizationId);
   const invite = useMutation({
     mutationFn: async ({
       email,

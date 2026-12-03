@@ -1,8 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { entityIdMatcher, invalidateTargets, searchTargets } from "../targets";
-import type { MessagePageContext } from "@/api/context/links";
+import { invalidateTargets, searchTargets } from "../targets";
 
 export function staleSearches(client: QueryClient, organizationId: string) {
   return invalidateTargets(client, searchTargets(organizationId));
@@ -15,35 +14,12 @@ export function invalidateMessageWork(
   entityId: string,
   location: string | null,
 ) {
-  return Promise.all([
-    client.invalidateQueries({
-      queryKey: queryKeys.messagePages(organizationId),
-      predicate: ({ queryKey }) => queryKeys.messagePageIds(queryKey).includes(messageId),
-    }),
-    ...[...new Set([entityId, ...(location ? [location] : [])])].map((id) =>
-      client.invalidateQueries({ queryKey: queryKeys.related(organizationId, id) }),
-    ),
-    ...(location
-      ? [client.invalidateQueries({ queryKey: queryKeys.activity(organizationId, entityId) })]
-      : []),
-    staleSearches(client, organizationId),
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.messagePages(organizationId), withMessage: messageId },
+    ...[...new Set([entityId, ...(location ? [location] : [])])].map((id) => ({
+      queryKey: queryKeys.related(organizationId, id),
+    })),
+    ...(location ? [{ queryKey: queryKeys.activity(organizationId, entityId) }] : []),
+    ...searchTargets(organizationId),
   ]);
-}
-
-export function invalidateWorkLabels(
-  client: QueryClient,
-  organizationId: string,
-  entityIds: string[],
-) {
-  const matchesId = entityIdMatcher(entityIds);
-  return client.invalidateQueries({
-    queryKey: queryKeys.messagePages(organizationId),
-    predicate: ({ queryKey }) => {
-      const matches = (links: MessagePageContext["links"]) =>
-        links.some((link) => matchesId(link.entityId));
-      return (client.getQueryData<MessagePageContext[]>(queryKey) ?? []).some((item) =>
-        matches(item.links),
-      );
-    },
-  });
 }

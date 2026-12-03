@@ -2,18 +2,30 @@ import type { RealtimeEvent } from "@substrate/contracts/realtime";
 
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 
+import type { CachedShows } from "./cached-data";
+import {
+  messagePageCache,
+  messageTargetCache,
+  recordLabelsCache,
+  relatedContextCache,
+} from "./context/links";
 import type { SearchInput } from "./context/search";
 import { queryKeys } from "./keys";
-import type { MessagePageContext } from "@/api/context/links";
+import { conversationListCache, messageHistoryCache } from "./messaging/options";
+import { tableRowCache, tableRowsCache } from "./tables/options";
 
 export interface QueryTarget {
   queryKey: QueryKey;
   exact?: boolean;
   refetchType?: "none";
+  /** `reset` drops cached data, so mounted views load again; `remove` drops the queries. */
+  mode?: "reset" | "remove";
   withLinks?: true;
   withMessage?: string;
   withReactionMessage?: string;
   inConversation?: string;
+  /** Narrows `inConversation` to rows of this thread or its root. */
+  inThread?: string;
   withId?: string;
   linksTo?: string[];
   discussesWork?: { projectId: string; taskIds?: string[] };
@@ -27,10 +39,26 @@ export type RecordDomain = Extract<
   "messaging" | "tasks" | "context" | "notifications"
 >;
 
+const cachedQueries = [
+  messagePageCache,
+  relatedContextCache,
+  conversationListCache,
+  messageHistoryCache,
+  messageTargetCache,
+];
+
+/** What a loaded query shows, as declared beside its options. Undeclared queries show nothing. */
+function cachedShows(query: Query): CachedShows {
+  return cachedQueries.find((cached) => cached.owns(query.queryKey))?.shows(query) ?? {};
+}
+
+/** Every matcher also matches a query that has not loaded: its first read may show the change. */
+function loaded(query: Query) {
+  return query.state.data !== undefined;
+}
+
 function showsLinks(query: Query) {
-  // SAFETY: withLinks targets only match message context pages, which cache this shape.
-  const pages = query.state.data as MessagePageContext[] | undefined;
-  return pages === undefined || pages.some((page) => page.links.length > 0);
+  return !loaded(query) || !!cachedShows(query).links?.length;
 }
 
 export function entityIdMatcher(ids: readonly string[]): (id: string) => boolean {
@@ -43,24 +71,17 @@ export function entityIdMatcher(ids: readonly string[]): (id: string) => boolean
 }
 
 function linksWork(query: Query, matchesId: (id: string) => boolean) {
-  // SAFETY: linksTo targets only match message context pages, which cache this shape.
-  const pages = query.state.data as MessagePageContext[] | undefined;
-  return (
-    pages === undefined ||
-    pages.some((page) =>
-      page.links.some(
-        (link) => matchesId(link.entityId) || (!!link.location && matchesId(link.location)),
-      ),
-    )
-  );
+  return !loaded(query) || !!cachedShows(query).links?.some(matchesId);
 }
 
-function showsConversation(query: Query, conversationId: string) {
-  // Paged structure/link groups contain records, not message excerpts.
-  if (!Array.isArray(query.state.data)) return query.state.data === undefined;
-  // SAFETY: unpaged related lists cache message excerpt rows.
-  const rows = query.state.data as { conversationId: string }[] | undefined;
-  return rows === undefined || rows.some((row) => row.conversationId === conversationId);
+function showsConversation(query: Query, conversationId: string, threadId?: string) {
+  return (
+    !loaded(query) ||
+    !!cachedShows(query).threads?.some(
+      (thread) =>
+        thread.conversationId === conversationId && (!threadId || thread.rootId === threadId),
+    )
+  );
 }
 
 function discussesWork(
@@ -68,18 +89,14 @@ function discussesWork(
   projectId: string,
   matchesTask: ((id: string) => boolean) | undefined,
 ) {
-  if (!Array.isArray(query.state.data)) return query.state.data === undefined;
-  // SAFETY: conversation lists have subject metadata; other lists under this prefix omit it.
-  const rows = query.state.data as {
-    subject?: { entityId: string; location: string | null } | null;
-  }[];
   // A discussion's record is the work itself, or a record in the project.
-  return rows.some(
-    ({ subject }) =>
-      subject &&
-      (matchesTask
+  return (
+    !loaded(query) ||
+    !!cachedShows(query).subjects?.some((subject) =>
+      matchesTask
         ? matchesTask(subject.entityId)
-        : (subject.location ?? subject.entityId) === projectId),
+        : (subject.location ?? subject.entityId) === projectId,
+    )
   );
 }
 
@@ -98,14 +115,8 @@ function searchesMessages(query: Query, prefixLength: number) {
 
 function showsReactionMessage(query: Query, messageId: string) {
   // A pending page can contain messages absent from its previous snapshot.
-  if (query.state.data === undefined || query.state.fetchStatus !== "idle") return true;
-  // SAFETY: reaction targets match message history arrays or resolved message previews.
-  const data = query.state.data as
-    | { id: string }[]
-    | { root: { id: string }; message: { id: string } };
-  return Array.isArray(data)
-    ? data.some((message) => message.id === messageId)
-    : data.root.id === messageId || data.message.id === messageId;
+  if (!loaded(query) || query.state.fetchStatus !== "idle") return true;
+  return !!cachedShows(query).messages?.includes(messageId);
 }
 
 export function queryTargetFilter(
@@ -113,10 +124,12 @@ export function queryTargetFilter(
   predicate: (query: Query) => boolean = () => true,
 ) {
   const {
+    mode: _mode,
     withLinks,
     withMessage,
     withReactionMessage,
     inConversation,
+    inThread,
     withId,
     linksTo,
     discussesWork: work,
@@ -131,7 +144,7 @@ export function queryTargetFilter(
       (!withLinks || showsLinks(query)) &&
       (!withMessage || queryKeys.messagePageIds(query.queryKey).includes(withMessage)) &&
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
-      (!inConversation || showsConversation(query, inConversation)) &&
+      (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
@@ -272,27 +285,28 @@ export function invalidateTableViews(
     .findAll({
       queryKey: [...queryKeys.tables(organizationId), "row"],
       predicate: (query) => {
-        // SAFETY: table row detail keys cache hydrated rows.
-        const row = query.state.data as { tableEntityId: string } | undefined;
+        const row = tableRowCache.read(query);
         return !row || row.tableEntityId === tableId;
       },
     })
     .map((query) => query.queryKey);
-  const pages = client.getQueriesData<{ rows: { entityId: string }[] }>({
-    queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }],
-  });
-  const cachedLabels = client.getQueriesData<{ id: string; location?: string | null }[]>({
-    queryKey: queryKeys.recordLabels(organizationId),
-  });
+  const pages = client
+    .getQueryCache()
+    .findAll({ queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] })
+    .map((query) => tableRowsCache.read(query));
+  const cachedLabels = client
+    .getQueryCache()
+    .findAll({ queryKey: queryKeys.recordLabels(organizationId) })
+    .map((query) => recordLabelsCache.read(query));
   const ids = [
     ...new Set([
       tableId,
       ...changedRowIds,
       // SAFETY: row detail keys end with the row ID.
       ...rowKeys.map((key) => key[4] as string),
-      ...pages.flatMap(([, page]) => page?.rows.map((row) => row.entityId) ?? []),
+      ...pages.flatMap((page) => page?.rows.map((row) => row.entityId) ?? []),
       ...cachedLabels.flatMap(
-        ([, labels]) =>
+        (labels) =>
           labels?.filter((label) => label.location === tableId).map((label) => label.id) ?? [],
       ),
     ]),
@@ -419,19 +433,57 @@ export async function markStaleAfterInflight(
   return true;
 }
 
-export function invalidateTargets(client: QueryClient, targets: QueryTarget[]) {
-  const matched = new Map<Query, boolean>();
-  for (const target of targets)
-    for (const query of client.getQueryCache().findAll(queryTargetFilter(target)))
-      matched.set(query, matched.get(query) === true || target.refetchType !== "none");
-  for (const [query, refetch] of matched)
-    if (!refetch && query.state.fetchStatus !== "idle")
+const actions = ["stale", "refetch", "reset", "remove"] as const;
+type TargetAction = (typeof actions)[number];
+
+function targetAction(target: QueryTarget): TargetAction {
+  return target.mode ?? (target.refetchType === "none" ? "stale" : "refetch");
+}
+
+/**
+ * Applies a completed change to the queries that `targets` match. A query that several targets
+ * match takes the strongest action: remove, reset, refetch, then stale-only (`refetchType: "none"`).
+ *
+ * A read in flight may have started before the change, so it never decides what a query shows:
+ * - An active refetched query cancels that read, including a first load, and reads again.
+ * - Every other match is marked stale now and again after that read commits.
+ * - Reset and removed queries drop the read with their data; active reset queries read again.
+ *
+ * The promise settles when the new reads settle. It does not wait for reads it only marks stale.
+ */
+export function invalidateTargets(client: QueryClient, targets: QueryTarget[]): Promise<void> {
+  const matched = new Map<Query, TargetAction>();
+  for (const target of targets) {
+    const action = targetAction(target);
+    for (const query of client.getQueryCache().findAll(queryTargetFilter(target))) {
+      const current = matched.get(query);
+      if (!current || actions.indexOf(action) > actions.indexOf(current))
+        matched.set(query, action);
+    }
+  }
+  const withAction = (action: TargetAction) => (query: Query) => matched.get(query) === action;
+  client.removeQueries({ predicate: withAction("remove") });
+  const reset = client.resetQueries({ predicate: withAction("reset") });
+  const refetched = new Set<Query>();
+  for (const [query, action] of matched) {
+    if (action !== "stale" && action !== "refetch") continue;
+    if (action === "refetch" && query.isActive() && !query.isStatic()) {
+      refetched.add(query);
+      // TanStack restarts a read in flight only when the query has data; restart a first load too.
+      if (query.state.fetchStatus !== "idle" && query.state.data === undefined)
+        void query.cancel({ silent: true });
+    } else if (query.state.fetchStatus !== "idle")
       void markStaleAfterInflight(client, query, query.promise).catch(() => {});
+  }
   return Promise.all([
-    client.invalidateQueries({ predicate: (query) => matched.get(query) === true }),
+    reset,
     client.invalidateQueries({
-      predicate: (query) => matched.get(query) === false,
+      predicate: (query) => {
+        const action = matched.get(query);
+        return action === "stale" || (action === "refetch" && !refetched.has(query));
+      },
       refetchType: "none",
     }),
-  ]);
+    client.invalidateQueries({ predicate: (query) => refetched.has(query) }),
+  ]).then(() => {});
 }

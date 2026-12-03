@@ -1,6 +1,7 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import { agentWorkBridge } from "./bridge";
 import { localWorkEnabled } from "./local";
 
@@ -12,12 +13,20 @@ export const memoryOptions = (userId: string, organizationId: string, agentId: s
     retry: false,
   });
 
+export function invalidateMemory(
+  client: QueryClient,
+  userId: string,
+  organizationId: string,
+  agentId: string,
+) {
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.agentWorkMemory(userId, organizationId, agentId) },
+  ]);
+}
+
 export function useMemoryActions(userId: string, organizationId: string, agentId: string) {
   const client = useQueryClient();
-  const onSettled = () =>
-    client.invalidateQueries({
-      queryKey: queryKeys.agentWorkMemory(userId, organizationId, agentId),
-    });
+  const onSettled = () => invalidateMemory(client, userId, organizationId, agentId);
   return {
     update: useMutation({
       mutationFn: ({ id, text }: { id: string; text: string }) =>

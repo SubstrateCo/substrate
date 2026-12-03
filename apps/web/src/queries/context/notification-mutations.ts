@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { domainTargets, invalidateTargets } from "../targets";
 import { markNotificationGroupsRead, type GroupRead } from "./notification-groups";
 import { markAllRead, markGroupRead } from "@/api/context/notifications";
 
@@ -25,9 +26,8 @@ export function readNotificationsOptions(
       await client.cancelQueries({ queryKey: queryKeys.notifications(organizationId) });
       markNotificationGroupsRead(client, organizationId, target);
     },
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }),
-    onError: () => client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }),
+    onSuccess: () => invalidateTargets(client, domainTargets("notifications", organizationId)),
+    onError: () => invalidateTargets(client, domainTargets("notifications", organizationId)),
   });
 }
 

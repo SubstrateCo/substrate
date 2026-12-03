@@ -1,8 +1,9 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { queryOptions, skipToken } from "@tanstack/react-query";
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configuration";
 
 export function localAgentConfiguration(
@@ -22,6 +23,14 @@ export function localAgentConfiguration(
 }
 
 export type LocalAgentConfiguration = NonNullable<ReturnType<typeof localAgentConfiguration>>;
+
+/** An agent's local configuration changed, including its skill packages. */
+export function invalidateLocalConfiguration(
+  client: QueryClient,
+  local: Pick<LocalAgentConfiguration, "queryKey">,
+) {
+  return invalidateTargets(client, [{ queryKey: local.queryKey }]);
+}
 
 export const localConfigurationOptions = (
   userId: string,

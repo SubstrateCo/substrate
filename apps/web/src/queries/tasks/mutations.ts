@@ -1,15 +1,15 @@
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
 import {
-  partialMatchKey,
+  mutationOptions,
   useMutation,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 
-import { invalidateWorkLabels, staleSearches } from "../context/mutations";
 import { queryKeys } from "../keys";
-import { queryTargetFilter } from "../targets";
+import { domainTargets, invalidateTargets, type QueryTarget } from "../targets";
 import { mutateTasks, type getProject } from "@/api/tasks/requests";
 
 export function useTasksMutation(organizationId: string) {
@@ -39,10 +39,14 @@ function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
   };
 }
 
-export function useTaskUpdate(organizationId: string, projectEntityId: string) {
-  const client = useQueryClient();
+export function taskUpdateOptions(
+  client: QueryClient,
+  organizationId: string,
+  projectEntityId: string,
+) {
   const key = queryKeys.project(organizationId, projectEntityId);
-  return useMutation({
+  return mutationOptions({
+    meta: { optimistic: [key] },
     mutationFn: (input: Omit<TaskUpdate, "action" | "organizationId" | "projectEntityId">) =>
       mutateTasks({
         data: { ...input, action: "updateTask", organizationId, projectEntityId },
@@ -72,6 +76,10 @@ export function useTaskUpdate(organizationId: string, projectEntityId: string) {
         input.taskEntityId,
       ),
   });
+}
+
+export function useTaskUpdate(organizationId: string, projectEntityId: string) {
+  return useMutation(taskUpdateOptions(useQueryClient(), organizationId, projectEntityId));
 }
 
 export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id: string) {
@@ -120,86 +128,112 @@ export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id:
         };
       },
     );
-  if (
-    input.action === "deleteProject" ||
-    input.action === "deleteTask" ||
-    input.action === "moveTask"
-  )
-    return Promise.all([
-      ...(input.action === "deleteTask"
-        ? [
-            client.invalidateQueries({ queryKey: queryKeys.projects(organizationId) }),
-            client.invalidateQueries({ queryKey: queryKeys.projectDetails(organizationId) }),
-            client.resetQueries({
-              queryKey: queryKeys.tasks(organizationId),
-              predicate: (query) =>
-                !partialMatchKey(query.queryKey, queryKeys.projects(organizationId)) &&
-                !partialMatchKey(query.queryKey, queryKeys.projectDetails(organizationId)),
-            }),
-          ]
-        : [client.resetQueries({ queryKey: queryKeys.tasks(organizationId) })]),
-      client.resetQueries({ queryKey: queryKeys.recordAttachments(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.recordDiscussion(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.messaging(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.related(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.activity(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.messagePages(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.messageTargets(organizationId) }),
-      client.resetQueries({ queryKey: queryKeys.notifications(organizationId) }),
-      ...queryKeys.searches(organizationId).map((queryKey) => client.resetQueries({ queryKey })),
-    ]);
-  if (input.action === "archiveProject" || input.action === "restoreProject")
-    return Promise.all([
-      client.invalidateQueries({ queryKey: queryKeys.tasks(organizationId) }),
-      client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
-      client.invalidateQueries({ queryKey: queryKeys.related(organizationId) }),
-      staleSearches(client, organizationId),
-    ]);
-  if (input.action === "addTaskLink" || input.action === "removeTaskLink")
-    return Promise.all([
-      client.invalidateQueries({ queryKey: queryKeys.projectDetails(organizationId) }),
-      client.invalidateQueries({ queryKey: queryKeys.activity(organizationId) }),
-      client.invalidateQueries({ queryKey: queryKeys.related(organizationId) }),
-    ]);
-  const projectId = "projectEntityId" in input ? input.projectEntityId : id;
-  const access = input.action === "share" || input.action === "revoke";
-  const detail = client.getQueryData<Awaited<ReturnType<typeof getProject>>>(
-    queryKeys.project(organizationId, projectId),
-  );
-  const entityIds = access
-    ? [projectId, ...(detail?.tasks.map((task) => task.entityId) ?? [])]
-    : [id];
-  const refreshes = [
-    client.invalidateQueries({ queryKey: queryKeys.project(organizationId, projectId) }),
-    staleSearches(client, organizationId),
+  return invalidateTargets(client, tasksWriteTargets(client, input, id));
+}
+
+/**
+ * Deleted or moved work changes who can read it and its discussions, so the writer drops what
+ * may show it. A deleted task's project stays visible; its cached detail already omits the task.
+ */
+function removedWorkResets(organizationId: string, keepProjects: boolean): QueryTarget[] {
+  const reset = (queryKey: QueryKey): QueryTarget => ({ queryKey, mode: "reset" });
+  return [
+    ...(keepProjects
+      ? [
+          { queryKey: queryKeys.projects(organizationId) },
+          { queryKey: queryKeys.projectDetails(organizationId) },
+          reset([...queryKeys.tasks(organizationId), "location"]),
+        ]
+      : [reset(queryKeys.tasks(organizationId))]),
+    ...[
+      queryKeys.recordAttachments(organizationId),
+      queryKeys.recordDiscussion(organizationId),
+      queryKeys.messaging(organizationId),
+      queryKeys.related(organizationId),
+      queryKeys.activity(organizationId),
+      queryKeys.messagePages(organizationId),
+      queryKeys.messageTargets(organizationId),
+      queryKeys.notifications(organizationId),
+      ...queryKeys.searches(organizationId),
+    ].map(reset),
   ];
-  if (input.action === "createProject" || input.action === "updateProject" || access)
-    refreshes.push(client.invalidateQueries({ queryKey: queryKeys.projects(organizationId) }));
-  const archiveWrite = input.action === "archiveTask" || input.action === "restoreTask";
-  if (input.action === "createTask" || input.action === "updateTask" || archiveWrite)
-    refreshes.push(client.invalidateQueries({ queryKey: queryKeys.activity(organizationId, id) }));
-  if (archiveWrite)
-    refreshes.push(client.invalidateQueries({ queryKey: queryKeys.related(organizationId) }));
-  if (input.action === "updateTask" || input.action === "updateProject" || access)
-    refreshes.push(invalidateWorkLabels(client, organizationId, entityIds));
-  if (input.action === "updateTask")
-    refreshes.push(
-      client.invalidateQueries(
-        queryTargetFilter({
-          queryKey: queryKeys.conversations(organizationId),
-          discussesWork: { projectId, taskIds: [id] },
-        }),
-      ),
-    );
-  if (input.action !== "createProject")
-    refreshes.push(client.invalidateQueries({ queryKey: queryKeys.notifications(organizationId) }));
-  if (access)
-    refreshes.push(
-      client.resetQueries({ queryKey: queryKeys.messaging(organizationId) }),
-      ...entityIds.flatMap((entityId) => [
-        client.invalidateQueries({ queryKey: queryKeys.related(organizationId, entityId) }),
-        client.invalidateQueries({ queryKey: queryKeys.activity(organizationId, entityId) }),
-      ]),
-    );
-  return Promise.all(refreshes);
+}
+
+/** The targets a realtime viewer refreshes for the same change, plus what the writer also needs. */
+function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): QueryTarget[] {
+  const organizationId = input.organizationId;
+  const work = (projectId: string, taskIds?: string[]) =>
+    domainTargets("tasks", organizationId, undefined, undefined, { projectId, taskIds });
+  switch (input.action) {
+    case "deleteProject":
+      return [...work(input.projectEntityId), ...removedWorkResets(organizationId, false)];
+    case "moveTask":
+      return [
+        ...work(input.projectEntityId, [input.taskEntityId]),
+        ...work(input.destinationProjectEntityId, [input.taskEntityId]),
+        ...removedWorkResets(organizationId, false),
+      ];
+    case "deleteTask":
+      return [
+        ...work(input.projectEntityId, [input.taskEntityId]),
+        ...removedWorkResets(organizationId, true),
+      ];
+    case "archiveProject":
+    case "restoreProject":
+      // Archiving changes which lists show the project's tasks, discussions and backlinks.
+      return [
+        ...work(input.projectEntityId),
+        { queryKey: queryKeys.tasks(organizationId) },
+        { queryKey: queryKeys.conversations(organizationId) },
+        { queryKey: queryKeys.related(organizationId) },
+      ];
+    case "addTaskLink":
+    case "removeTaskLink":
+      // The other end of a link may be in another project.
+      return [
+        ...work(input.projectEntityId, [input.taskEntityId]),
+        { queryKey: queryKeys.projectDetails(organizationId) },
+        { queryKey: queryKeys.activity(organizationId) },
+        { queryKey: queryKeys.related(organizationId) },
+      ];
+    case "share":
+    case "revoke": {
+      const detail = client.getQueryData<ProjectData>(
+        queryKeys.project(organizationId, input.projectEntityId),
+      );
+      const entityIds = [
+        input.projectEntityId,
+        ...(detail?.tasks.map((task) => task.entityId) ?? []),
+      ];
+      return [
+        ...work(input.projectEntityId),
+        { queryKey: queryKeys.messagePages(organizationId), linksTo: entityIds },
+        ...entityIds.flatMap((entityId) => [
+          { queryKey: queryKeys.related(organizationId, entityId) },
+          { queryKey: queryKeys.activity(organizationId, entityId) },
+        ]),
+        // Project access decides who can read its tasks' discussions.
+        { queryKey: queryKeys.messaging(organizationId), mode: "reset" },
+      ];
+    }
+    case "createProject":
+      return work(id);
+    case "updateProject":
+    case "setProjectPicture":
+      return work(input.projectEntityId);
+    case "createTask":
+    case "updateTask":
+      return [
+        ...work(input.projectEntityId, [id]),
+        { queryKey: queryKeys.notifications(organizationId) },
+      ];
+    case "archiveTask":
+    case "restoreTask":
+      // Archiving changes which backlinks show the task.
+      return [
+        ...work(input.projectEntityId, [input.taskEntityId]),
+        { queryKey: queryKeys.related(organizationId) },
+        { queryKey: queryKeys.notifications(organizationId) },
+      ];
+  }
 }

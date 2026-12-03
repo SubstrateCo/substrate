@@ -1,6 +1,12 @@
-import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  mutationOptions,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import {
   acceptSharingInvitation,
   declineSharingInvitation,
@@ -44,13 +50,15 @@ export function useSharingAction(organizationId: string, conversationId: string)
           return removeSharing({ data: { ...base, actorId: input.id } });
       }
     },
-    onSuccess: () => {
-      return Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) }),
-        client.invalidateQueries({ queryKey: queryKeys.sharingInvitations }),
-      ]);
-    },
+    onSuccess: () => invalidateSharing(client, organizationId),
   });
+}
+
+export function invalidateSharing(client: QueryClient, organizationId: string) {
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.organization(organizationId) },
+    { queryKey: queryKeys.sharingInvitations },
+  ]);
 }
 
 function sharingDecisionOptions<TResult>(invitationId: string, mutationFn: () => Promise<TResult>) {

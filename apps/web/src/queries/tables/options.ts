@@ -2,6 +2,7 @@ import type { QueryRows } from "@substrate/contracts/tables/input";
 
 import { queryOptions, skipToken } from "@tanstack/react-query";
 
+import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import { getTable, getTableRow, listTables, queryTableRows } from "@/api/tables/requests";
 
@@ -27,9 +28,17 @@ export const tableRowQueryOptions = (organizationId: string, rowId?: string) =>
       : skipToken,
     retry: false,
   });
+
+export const tableRowCache = cachedQuery<typeof tableRowQueryOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, [...queryKeys.tables(""), "row"]),
+});
 export const tableRowsQueryOptions = (organizationId: string, input: QueryRows) =>
   queryOptions({
     queryKey: [...queryKeys.tables(organizationId), "rows", input],
     queryFn: ({ signal }) => queryTableRows({ data: { organizationId, ...input }, signal }),
     retry: false,
   });
+
+export const tableRowsCache = cachedQuery<typeof tableRowsQueryOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, [...queryKeys.tables(""), "rows"]),
+});

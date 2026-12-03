@@ -14,6 +14,7 @@ import {
   removeMeetingParticipant,
 } from "@/api/meetings/requests";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 export function meetingMutationOptions(
   client: QueryClient,
@@ -41,15 +42,10 @@ export function meetingMutationOptions(
       current.dataUpdateCount !== previous.dataUpdateCount ||
       client.isFetching({ queryKey, exact: true })
     ) {
-      return Promise.all([
-        client.invalidateQueries({ queryKey }),
-        client.invalidateQueries({ queryKey: ringsKey }),
-      ]);
+      return invalidateTargets(client, [{ queryKey }, { queryKey: ringsKey }]);
     }
     client.setQueryData(queryKey, snapshot);
-    return client.invalidateQueries({
-      queryKey: ringsKey,
-    });
+    return invalidateTargets(client, [{ queryKey: ringsKey }]);
   };
   const join = mutationOptions({
     mutationFn: () => joinMeeting({ data: { ...target, callId } }),

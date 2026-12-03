@@ -6,6 +6,7 @@ import {
   listManagedConversations,
   listMessages,
 } from "@/api/messaging/requests";
+import { cachedQuery, startsInAnyOrganization } from "@/queries/cached-data";
 import { queryKeys } from "@/queries/keys";
 
 export const managedConversationsQueryOptions = (organizationId: string) =>
@@ -34,6 +35,22 @@ export const conversationsQueryOptions = (organizationId: string, conversationId
     retry: false,
   });
 
+const conversationLists = queryKeys.conversations("");
+
+/** Lists only: managed, sharing and delete-impact queries share the prefix. */
+export const conversationListCache = cachedQuery<typeof conversationsQueryOptions>({
+  owns: (queryKey) =>
+    startsInAnyOrganization(queryKey, conversationLists) &&
+    (queryKey.length === conversationLists.length ||
+      (queryKey.length === conversationLists.length + 2 &&
+        queryKey[conversationLists.length] === "selected")),
+  shows: (conversations) => ({
+    subjects: conversations.flatMap(({ subject }) =>
+      subject ? [{ entityId: subject.entityId, location: subject.location }] : [],
+    ),
+  }),
+});
+
 export const messagesQueryOptions = (
   organizationId: string,
   conversationId: string | null | undefined,
@@ -52,3 +69,9 @@ export const messagesQueryOptions = (
       : skipToken,
     retry: false,
   });
+
+/** Every history page of a conversation, its timeline and threads. */
+export const messageHistoryCache = cachedQuery<typeof messagesQueryOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.conversationMessages("")),
+  shows: (messages) => ({ messages: messages.map((message) => message.id) }),
+});

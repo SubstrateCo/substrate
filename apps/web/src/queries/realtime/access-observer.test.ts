@@ -218,6 +218,43 @@ test("a later revocation cancels a slow access reset and cannot be overwritten b
   }
 });
 
+test("an access change during a batched refresh still reads an account query whose earlier read was in flight", async () => {
+  const client = new QueryClient();
+  const key = queryKeys.agents("user");
+  const first = Promise.withResolvers<string[]>();
+  let reads = 0;
+  const read = async () => (++reads === 1 ? first.promise : ["after change"]);
+  const observer = new QueryObserver(client, {
+    queryKey: key,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => read(),
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const cache = testRealtimeCache(client, { batchMs: 5 });
+  try {
+    await cache.receive({
+      version: 1,
+      type: "change",
+      domain: "agents",
+      organizationId: "org",
+      id: crypto.randomUUID(),
+    });
+    await advanceTimersAsync(25);
+    const reset = cache.receive(access());
+    first.resolve(["before change"]);
+    await reset;
+    await advanceTimersAsync(25);
+    expect(reads).toBe(2);
+    expect(client.getQueryData(key)).toEqual(["after change"]);
+  } finally {
+    first.resolve([]);
+    cache.dispose();
+    unsubscribe();
+    client.clear();
+  }
+});
+
 test("an access event during route revalidation clears newly loaded private data and queues revalidation", async () => {
   const client = new QueryClient();
   const key = queryKeys.projects("org");

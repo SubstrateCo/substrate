@@ -1,6 +1,13 @@
-import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import {
   desktopMcpConnections,
   type McpConnectionSave,
@@ -49,6 +56,18 @@ export const mcpConnectionTestOptions = (
     refetchOnReconnect: false,
   });
 
+/** A change to one connection can change what every agent in the organization uses. */
+export function invalidateMcpConnections(
+  client: QueryClient,
+  userId: string,
+  organizationId: string,
+) {
+  return invalidateTargets(client, [
+    { queryKey: queryKeys.mcpConnections(userId, organizationId) },
+    { queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId] },
+  ]);
+}
+
 export function useMcpConnectionMutations(
   userId: string,
   organizationId: string,
@@ -59,14 +78,7 @@ export function useMcpConnectionMutations(
     if (!controller) throw new Error("Open this agent on its home desktop to manage connections.");
     return controller;
   }
-  // A change to one connection can change what every agent in the organization uses.
-  const onSettled = () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: queryKeys.mcpConnections(userId, organizationId) }),
-      client.invalidateQueries({
-        queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId],
-      }),
-    ]);
+  const onSettled = () => invalidateMcpConnections(client, userId, organizationId);
   const save = useMutation({
     mutationFn: (input: McpConnectionSave) => requireController().save(input),
     onSettled,

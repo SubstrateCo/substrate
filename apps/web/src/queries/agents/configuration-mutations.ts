@@ -2,7 +2,7 @@ import type { SaveSkillInput } from "@substrate/contracts/agents";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import type { LocalAgentConfiguration } from "./local-configuration";
+import { invalidateLocalConfiguration, type LocalAgentConfiguration } from "./local-configuration";
 import type { LocalConfigurationController } from "@/lib/desktop/agents/local-configuration-controller";
 
 export function useAgentConfigurationMutations(local: LocalAgentConfiguration | undefined) {
@@ -13,7 +13,7 @@ export function useAgentConfigurationMutations(local: LocalAgentConfiguration | 
       if (!local) throw new Error("Select a workspace in the desktop app.");
       return action(local.controller, input);
     };
-  const onSuccess = () => local && client.invalidateQueries({ queryKey: local.queryKey });
+  const onSuccess = () => local && invalidateLocalConfiguration(client, local);
   const save = useMutation({
     mutationFn: run((controller, input: SaveSkillInput) => controller.saveSkill(input)),
     onSuccess,

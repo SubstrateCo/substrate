@@ -1,7 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { invalidateDirectMessage } from "./mutations";
+import { expectInvalidates } from "../test-support";
+import {
+  invalidateAddedMembers,
+  invalidateConversationLists,
+  invalidateDirectMessage,
+} from "./mutations";
 import { expect, test } from "bun:test";
 
 test("starting a DM refreshes conversations and cached profile DM targets only in its organization", async () => {
@@ -26,3 +31,30 @@ test("starting a DM refreshes conversations and cached profile DM targets only i
     client.clear();
   }
 });
+
+test("creating, joining or transferring a conversation refreshes conversation lists only", () =>
+  expectInvalidates(
+    (client) => invalidateConversationLists(client, "org"),
+    [queryKeys.conversationList("org"), queryKeys.managedConversations("org")],
+    [
+      queryKeys.messages("org", "conversation"),
+      [...queryKeys.search("org"), "term"],
+      queryKeys.conversations("other"),
+    ],
+  ));
+
+test("added members and agents refresh conversations, that history and people search in their organization", () =>
+  expectInvalidates(
+    (client) => invalidateAddedMembers(client, "org", "conversation"),
+    [
+      queryKeys.conversations("org"),
+      queryKeys.messages("org", "conversation", "root"),
+      [...queryKeys.search("org"), { kinds: ["person", "agent"], query: "" }],
+    ],
+    [
+      queryKeys.messages("org", "other"),
+      [...queryKeys.searchPages("org"), "term"],
+      queryKeys.conversations("other"),
+      [...queryKeys.search("other"), "term"],
+    ],
+  ));

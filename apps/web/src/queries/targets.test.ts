@@ -1,9 +1,161 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { matchQuery, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
-import { invalidateWorkLabels } from "./context/mutations";
 import { queryKeys } from "./keys";
-import { domainTargets, invalidateTargets, invalidateTableViews } from "./targets";
+import {
+  domainTargets,
+  invalidateTargets,
+  invalidateTableViews,
+  queryTargetFilter,
+  type QueryTarget,
+} from "./targets";
+import { queryAt } from "./test-support";
 import { expect, test } from "bun:test";
+
+function controlledReads(client: QueryClient, queryKey: QueryKey, enabled = true) {
+  const reads: PromiseWithResolvers<string>[] = [];
+  const observer = new QueryObserver(client, {
+    queryKey,
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => {
+      const read = Promise.withResolvers<string>();
+      reads.push(read);
+      return read.promise;
+    },
+  });
+  return { reads, stop: observer.subscribe(() => {}) };
+}
+
+const key = ["organizations", "org", "item"];
+const target = { queryKey: key };
+const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
+const settled = async (promise: Promise<unknown>) => {
+  let done = false;
+  void promise.then(() => (done = true));
+  await Promise.resolve();
+  await Promise.resolve();
+  return done;
+};
+
+test("an idle active query reads again before the invalidation settles", async () => {
+  const client = new QueryClient();
+  client.setQueryData(key, "old");
+  const { reads, stop } = controlledReads(client, key);
+  try {
+    const refresh = invalidateTargets(client, [target]);
+    expect(reads).toHaveLength(1);
+    expect(await settled(refresh)).toBe(false);
+    reads[0]!.resolve("new");
+    await refresh;
+    expect(client.getQueryData(key)).toBe("new");
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
+for (const cached of [true, false]) {
+  test(`an active query replaces a read already in flight (cached data: ${cached})`, async () => {
+    const client = new QueryClient();
+    if (cached) client.setQueryData(key, "cached");
+    const { reads, stop } = controlledReads(client, key);
+    try {
+      if (cached) void client.refetchQueries({ queryKey: key });
+      expect(reads).toHaveLength(1);
+      const refresh = invalidateTargets(client, [target]);
+      expect(reads).toHaveLength(2);
+      reads[1]!.resolve("after change");
+      reads[0]!.resolve("before change");
+      await refresh;
+      expect(client.getQueryData(key)).toBe("after change");
+      expect(client.getQueryState(key)?.status).toBe("success");
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      stop();
+      client.clear();
+    }
+  });
+}
+
+test("a stale-only target settles without its read in flight and stays stale after that read", async () => {
+  const client = new QueryClient();
+  client.setQueryData(key, "cached");
+  const { reads, stop } = controlledReads(client, key);
+  try {
+    void client.refetchQueries({ queryKey: key });
+    await invalidateTargets(client, [{ ...target, refetchType: "none" }]);
+    expect(reads).toHaveLength(1);
+    reads[0]!.resolve("before change");
+    await drain();
+    expect(reads).toHaveLength(1);
+    expect(client.getQueryData(key)).toBe("before change");
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
+test("disabled and unobserved queries are marked stale without a read, even after a read in flight", async () => {
+  const client = new QueryClient();
+  const disabledKey = [...key, "disabled"];
+  const unobservedKey = [...key, "unobserved"];
+  client.setQueryData(disabledKey, "cached");
+  client.setQueryData(unobservedKey, "cached");
+  const disabled = controlledReads(client, disabledKey, false);
+  const prefetch = Promise.withResolvers<string>();
+  let prefetches = 0;
+  const read = () => {
+    prefetches++;
+    return prefetch.promise;
+  };
+  void client.query({ queryKey: unobservedKey, queryFn: () => read() });
+  try {
+    await invalidateTargets(client, [target]);
+    prefetch.resolve("before change");
+    await drain();
+    expect(disabled.reads).toHaveLength(0);
+    expect(prefetches).toBe(1);
+    expect(client.getQueryData(unobservedKey)).toBe("before change");
+    for (const queryKey of [disabledKey, unobservedKey])
+      expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  } finally {
+    disabled.stop();
+    client.clear();
+  }
+});
+
+test("reset and remove targets drop data and win over refreshing targets for the same query", async () => {
+  const client = new QueryClient();
+  const resetKey = [...key, "reset"];
+  const removedKey = [...key, "removed"];
+  const unobservedKey = [...key, "unobserved"];
+  for (const queryKey of [resetKey, removedKey, unobservedKey])
+    client.setQueryData(queryKey, "private");
+  const mounted = controlledReads(client, resetKey);
+  try {
+    const refresh = invalidateTargets(client, [
+      target,
+      { queryKey: resetKey, mode: "reset" },
+      { queryKey: unobservedKey, mode: "reset" },
+      { queryKey: removedKey, mode: "remove" },
+    ]);
+    expect(client.getQueryState(resetKey)?.status).toBe("pending");
+    expect(client.getQueryData(resetKey)).toBeUndefined();
+    expect(client.getQueryData(unobservedKey)).toBeUndefined();
+    expect(client.getQueryCache().find({ queryKey: removedKey, exact: true })).toBeUndefined();
+    expect(mounted.reads).toHaveLength(1);
+    mounted.reads[0]!.resolve("allowed");
+    await refresh;
+    expect(client.getQueryData(resetKey)).toBe("allowed");
+    expect(client.getQueryState(unobservedKey)?.fetchStatus).toBe("idle");
+  } finally {
+    mounted.stop();
+    client.clear();
+  }
+});
 
 test("table edits refresh their rows and labels, leaving other tables and context quiet", async () => {
   const client = new QueryClient();
@@ -149,7 +301,7 @@ test("a calendar's context hint refreshes that organization's calendars, events,
   client.clear();
 });
 
-test("work label refreshes match a named entity, not its project unless the page links to it", async () => {
+test("work label refreshes match pages linking a named entity, not other work or workspaces", async () => {
   const client = new QueryClient();
   const task = queryKeys.messagePage("org", "conversation", ["task"]);
   const other = queryKeys.messagePage("org", "conversation", ["other"]);
@@ -158,7 +310,9 @@ test("work label refreshes match a named entity, not its project unless the page
   client.setQueryData(other, [{ links: [{ entityId: "other", projectEntityId: "project" }] }]);
   client.setQueryData(foreign, [{ links: [{ entityId: "task", projectEntityId: "project" }] }]);
 
-  await invalidateWorkLabels(client, "org", ["project", "task"]);
+  await invalidateTargets(client, [
+    { queryKey: queryKeys.messagePages("org"), linksTo: ["project", "task"] },
+  ]);
 
   expect(client.getQueryState(task)?.isInvalidated).toBe(true);
   expect(client.getQueryState(other)?.isInvalidated).toBe(false);
@@ -188,4 +342,46 @@ test("a task change refreshes notification groups only in its workspace", async 
   expect(client.getQueryState(readAssignments)?.isInvalidated).toBe(true);
   expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   client.clear();
+});
+
+test("every data matcher matches a query that has not loaded, and nothing loaded that no query declares", () => {
+  const client = new QueryClient();
+  const matches = <TData>(target: QueryTarget, queryKey: QueryKey, data?: TData) =>
+    matchQuery(queryTargetFilter(target), queryAt(client, queryKey, data));
+  // Message pages and histories declare every key under their prefix, so only related lists and
+  // conversations have undeclared neighbours.
+  const cases: { target: QueryTarget; key: QueryKey; undeclared?: QueryKey; data?: unknown }[] = [
+    {
+      target: { queryKey: queryKeys.messagePages("org"), withLinks: true },
+      key: queryKeys.messagePage("org", "conversation", ["loading"]),
+    },
+    {
+      target: { queryKey: queryKeys.messagePages("org"), linksTo: ["task"] },
+      key: queryKeys.messagePage("org", "conversation", ["pending"]),
+    },
+    {
+      target: { queryKey: queryKeys.related("org"), inConversation: "conversation" },
+      key: queryKeys.related("org", "loading"),
+      undeclared: [...queryKeys.related("org", "task"), "links"],
+      data: [{ conversationId: "conversation", messageId: "message", threadId: null }],
+    },
+    {
+      target: { queryKey: queryKeys.conversations("org"), discussesWork: { projectId: "project" } },
+      key: queryKeys.conversationList("org", "loading"),
+      undeclared: queryKeys.managedConversations("org"),
+      data: [{ subject: { entityId: "task", location: "project" } }],
+    },
+    {
+      target: { queryKey: queryKeys.conversationMessages("org"), withReactionMessage: "message" },
+      key: queryKeys.messages("org", "loading"),
+    },
+  ];
+  try {
+    for (const { target, key, undeclared, data } of cases) {
+      expect(matches(target, key)).toBe(true);
+      if (undeclared) expect(matches(target, undeclared, data)).toBe(false);
+    }
+  } finally {
+    client.clear();
+  }
 });

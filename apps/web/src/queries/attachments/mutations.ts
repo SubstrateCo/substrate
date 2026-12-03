@@ -1,14 +1,14 @@
 import type { RecordAttachmentTarget } from "@substrate/contracts/files/attachments";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { attachRecordFiles, removeRecordAttachment } from "@/api/files/attachments";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
+import { invalidateTargets } from "@/queries/targets";
 
 export function useRecordAttachmentMutations(target: RecordAttachmentTarget) {
   const client = useQueryClient();
-  const onSuccess = () =>
-    client.invalidateQueries({ queryKey: recordAttachmentsOptions(target).queryKey });
+  const onSuccess = () => invalidateRecordAttachments(client, target);
   const add = useMutation({
     mutationFn: (attachmentFileIds: string[]) => attachRecordFiles(target, attachmentFileIds),
     onSuccess,
@@ -18,4 +18,8 @@ export function useRecordAttachmentMutations(target: RecordAttachmentTarget) {
     onSuccess,
   });
   return { add, remove };
+}
+
+export function invalidateRecordAttachments(client: QueryClient, target: RecordAttachmentTarget) {
+  return invalidateTargets(client, [{ queryKey: recordAttachmentsOptions(target).queryKey }]);
 }

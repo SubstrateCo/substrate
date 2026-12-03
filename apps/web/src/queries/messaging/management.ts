@@ -1,7 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { queryKeys } from "../keys";
-import { forgetRemovedConversation, invalidateRemovedConversation } from "./mutations";
+import {
+  forgetRemovedConversation,
+  invalidateConversationLists,
+  invalidateRemovedConversation,
+} from "./mutations";
 import {
   deleteConversation,
   joinConversation,
@@ -19,8 +22,7 @@ export function useConversationManagement(
     await onRemoved?.(conversationId);
     await invalidateRemovedConversation(client, organizationId, conversationId);
   };
-  const refreshLists = () =>
-    client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) });
+  const refreshLists = () => invalidateConversationLists(client, organizationId);
   return {
     remove: useMutation({
       mutationFn: (conversationId: string) =>

@@ -1,9 +1,10 @@
 import type { PresencePreferences } from "@substrate/contracts/presence";
 
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { getPresencePreferences, updatePresencePreferences } from "@/api/presence/preferences";
 import { isPresencePreferencesKey, queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 export const presencePreferencesOptions = (organizationId: string) =>
   queryOptions({
@@ -17,12 +18,28 @@ export function useUpdatePresencePreferences(organizationId: string) {
     mutationFn: (change: Partial<PresencePreferences>) =>
       updatePresencePreferences({ data: { organizationId, ...change } }),
     onSuccess: (preferences, change) => {
-      client.setQueryData(queryKeys.presencePreferences(organizationId), preferences);
-      if (change.mode !== undefined || change.expiresAt !== undefined)
-        void client.invalidateQueries({
-          predicate: (query) =>
-            isPresencePreferencesKey(query.queryKey) && query.queryKey[1] !== organizationId,
-        });
+      void updatedPresencePreferences(client, organizationId, preferences, change);
     },
   });
+}
+
+/** Stores the saved preferences; a mode change also stales other workspaces' preferences. */
+export function updatedPresencePreferences(
+  client: QueryClient,
+  organizationId: string,
+  preferences: PresencePreferences,
+  change: Partial<PresencePreferences>,
+) {
+  client.setQueryData(queryKeys.presencePreferences(organizationId), preferences);
+  if (change.mode === undefined && change.expiresAt === undefined) return Promise.resolve();
+  return invalidateTargets(
+    client,
+    client
+      .getQueryCache()
+      .findAll({
+        predicate: (query) =>
+          isPresencePreferencesKey(query.queryKey) && query.queryKey[1] !== organizationId,
+      })
+      .map(({ queryKey }) => ({ queryKey, exact: true })),
+  );
 }

@@ -5,7 +5,11 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { invalidateAddedMembers, invalidateDirectMessage } from "./mutations";
+import {
+  invalidateAddedMembers,
+  invalidateConversationLists,
+  invalidateDirectMessage,
+} from "./mutations";
 import { addAgent, addMembers, createConversation } from "@/api/messaging/requests";
 import { addConversationRecipients } from "@/lib/messaging/add-members";
 import type { Conversation } from "@/lib/messaging/conversations";
@@ -50,8 +54,7 @@ export function useCreateConversation(organizationId: string, kind: StartableCon
       createConversation({
         data: { ...input, organizationId, kind, private: kind !== "channel" || input.private },
       }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: queryKeys.conversations(organizationId) }),
+    onSuccess: () => invalidateConversationLists(client, organizationId),
   });
   return kind === "dm" || kind === "agent_dm" ? direct : create;
 }
@@ -76,10 +79,6 @@ export function useAddMembers(organizationId: string, conversationId: string) {
           await addAgent({ data: { organizationId, conversationId, agentId } });
         },
       }),
-    onSettled: () =>
-      Promise.all([
-        invalidateAddedMembers(client, organizationId, conversationId),
-        client.invalidateQueries({ queryKey: queryKeys.search(organizationId) }),
-      ]),
+    onSettled: () => invalidateAddedMembers(client, organizationId, conversationId),
   });
 }

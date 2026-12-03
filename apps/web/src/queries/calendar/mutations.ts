@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { invalidateTargets } from "../targets";
 import {
   connectCalendars,
   runCalendarAction,
@@ -8,9 +9,13 @@ import {
   type CalendarAction,
 } from "@/api/calendar/requests";
 
+export function invalidateCalendars(client: QueryClient, organizationId: string) {
+  return invalidateTargets(client, [{ queryKey: queryKeys.calendar(organizationId) }]);
+}
+
 function useCalendarInvalidation(organizationId: string) {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: queryKeys.calendar(organizationId) });
+  return () => invalidateCalendars(client, organizationId);
 }
 
 export function useConnectCalendars(organizationId: string) {
