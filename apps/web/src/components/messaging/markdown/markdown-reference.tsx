@@ -18,13 +18,14 @@ export function MarkdownReference({
   loading: boolean;
 }) {
   const id = node?.properties["data-reference-id"];
-  const kind = node?.properties["data-reference-kind"];
+  const kind = referenceKindOf(String(node?.properties["data-reference-kind"]));
   return id ? (
     <EntityReference
-      reference={references?.get(referenceKey(String(kind), String(id)))}
+      reference={kind ? references?.get(referenceKey(kind, String(id))) : undefined}
       loading={loading}
     />
   ) : (
     <span>{children}</span>
   );
 }
+import { referenceKindOf } from "@substrate/contracts/messaging/references";

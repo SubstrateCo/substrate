@@ -7,7 +7,8 @@ import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 
 export function ReferenceNodeView({ node, editor, getPos }: NodeViewProps) {
   const references = useContext(ReferencesContext);
-  const reference = references.get(referenceKey(node.attrs.kind, node.attrs.id));
+  const kind = referenceKindOf(String(node.attrs.kind));
+  const reference = kind ? references.get(referenceKey(kind, String(node.attrs.id))) : undefined;
   return (
     <NodeViewWrapper
       as="span"
@@ -30,3 +31,4 @@ export function ReferenceNodeView({ node, editor, getPos }: NodeViewProps) {
     </NodeViewWrapper>
   );
 }
+import { referenceKindOf } from "@substrate/contracts/messaging/references";
