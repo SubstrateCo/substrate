@@ -6,6 +6,7 @@ import {
   partialMatchKey,
   type Query,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
@@ -61,6 +62,33 @@ function newMessageLocation(event: Change): MessageLocation | undefined {
   const named = !!messageId && threadId !== undefined && !!conversationId;
   if (!newMessage || !named || !organizationId) return undefined;
   return { organizationId, conversationId, threadId: threadId ?? undefined };
+}
+
+/**
+ * What a sender's own refresh already read for a new message it sent: `invalidateSentMessage`
+ * starts once the send succeeds, after the message commits. Unread counts, related feeds and
+ * attention stay, since the sender's refresh skips or narrows them.
+ */
+function refreshedBySender(client: QueryClient, event: Change): QueryKey[] {
+  const { organizationId, conversationId, messageId } = event;
+  const created = event.domain === "messaging" && event.scope === "messages" && !!messageId;
+  if (!created || !organizationId || !conversationId) return [];
+  const sent = client
+    .getMutationCache()
+    .findAll({ mutationKey: queryKeys.messages(organizationId, conversationId), status: "success" })
+    .some((mutation) => {
+      if (mutation.options.mutationKey?.at(-1) !== "send") return false;
+      // SAFETY: only `sendMessageMutationOptions` uses a "send" key under a history key, and its
+      // mutation resolves to the sent message.
+      const message = mutation.state.data as { id: string } | undefined;
+      return message?.id === messageId;
+    });
+  if (!sent) return [];
+  return [
+    queryKeys.conversationLinks(organizationId, conversationId),
+    queryKeys.messageTargets(organizationId, conversationId),
+    ...queryKeys.searches(organizationId),
+  ];
 }
 
 export function createRealtimeCache({
@@ -329,7 +357,10 @@ export function createRealtimeCache({
         for (const target of attention) void queryClient.invalidateQueries(target);
         return accessChange();
       }
-      let targets = [...policy.targets(event, userId), ...attention];
+      const refreshed = refreshedBySender(queryClient, event);
+      let targets = [...policy.targets(event, userId), ...attention].filter(
+        ({ queryKey }) => !refreshed.some((prefix) => partialMatchKey(queryKey, prefix)),
+      );
       const at = ++clock;
       const epoch = trust;
       const location = newMessageLocation(event);

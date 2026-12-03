@@ -2,6 +2,7 @@ import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { queryOptions } from "@tanstack/react-query";
 
+import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import {
   getDeal,
@@ -66,6 +67,9 @@ export const followUpsOptions = (organizationId: string, entityId: string) =>
     queryFn: ({ signal }) => getFollowUps({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
+export const followUpsCache = cachedQuery<typeof followUpsOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, [...queryKeys.crm(""), "follow-ups"]),
+});
 export const crmSettingsOptions = (organizationId: string) =>
   queryOptions({
     queryKey: [...queryKeys.crm(organizationId), "settings"],

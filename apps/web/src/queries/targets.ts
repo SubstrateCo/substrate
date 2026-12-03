@@ -141,6 +141,7 @@ export function queryTargetFilter(
   return {
     ...filter,
     predicate: (query: Query) =>
+      predicate(query) &&
       (!withLinks || showsLinks(query)) &&
       (!withMessage || queryKeys.messagePageIds(query.queryKey).includes(withMessage)) &&
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
@@ -148,8 +149,7 @@ export function queryTargetFilter(
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
-      (!messagesOnly || searchesMessages(query, filter.queryKey.length)) &&
-      predicate(query),
+      (!messagesOnly || searchesMessages(query, filter.queryKey.length)),
   };
 }
 
@@ -205,8 +205,8 @@ function workTargets(
   taskIds: string[] | undefined,
 ): QueryTarget[] {
   const shared: QueryTarget[] = [
+    // CRM timelines list contact interactions, which no work change touches.
     { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
-    { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
   ];
@@ -380,7 +380,6 @@ export function domainTargets(
       if (detail.projectId) return workTargets(organizationId, detail.projectId, detail.taskIds);
       return [
         { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
-        { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
         { queryKey: queryKeys.tasks(organizationId) },
         { queryKey: queryKeys.recordAttachments(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },
@@ -433,6 +432,15 @@ export async function markStaleAfterInflight(
   return true;
 }
 
+/** First loads in flight now, for an invalidation that runs later than its change settled. */
+export function firstLoadsInFlight(client: QueryClient): ReadonlyMap<Query, Promise<unknown>> {
+  const loads = new Map<Query, Promise<unknown>>();
+  for (const query of client.getQueryCache().getAll())
+    if (query.state.data === undefined && query.state.fetchStatus !== "idle" && query.promise)
+      loads.set(query, query.promise);
+  return loads;
+}
+
 const actions = ["stale", "refetch", "reset", "remove"] as const;
 type TargetAction = (typeof actions)[number];
 
@@ -445,13 +453,18 @@ function targetAction(target: QueryTarget): TargetAction {
  * match takes the strongest action: remove, reset, refetch, then stale-only (`refetchType: "none"`).
  *
  * A read in flight may have started before the change, so it never decides what a query shows:
- * - An active refetched query cancels that read, including a first load, and reads again.
+ * - An active refetched query cancels that read, including a first load, and reads again. When the
+ *   change settled earlier, `settledLoads` names the first loads in flight then; later ones stay.
  * - Every other match is marked stale now and again after that read commits.
  * - Reset and removed queries drop the read with their data; active reset queries read again.
  *
  * The promise settles when the new reads settle. It does not wait for reads it only marks stale.
  */
-export function invalidateTargets(client: QueryClient, targets: QueryTarget[]): Promise<void> {
+export function invalidateTargets(
+  client: QueryClient,
+  targets: QueryTarget[],
+  settledLoads?: ReadonlyMap<Query, Promise<unknown>>,
+): Promise<void> {
   const matched = new Map<Query, TargetAction>();
   for (const target of targets) {
     const action = targetAction(target);
@@ -469,8 +482,13 @@ export function invalidateTargets(client: QueryClient, targets: QueryTarget[]): 
     if (action !== "stale" && action !== "refetch") continue;
     if (action === "refetch" && query.isActive() && !query.isStatic()) {
       refetched.add(query);
-      // TanStack restarts a read in flight only when the query has data; restart a first load too.
-      if (query.state.fetchStatus !== "idle" && query.state.data === undefined)
+      // TanStack restarts a read in flight only when the query has data; restart a first load too,
+      // unless it started after the change settled and so already shows it.
+      if (
+        query.state.fetchStatus !== "idle" &&
+        query.state.data === undefined &&
+        (!settledLoads || settledLoads.get(query) === query.promise)
+      )
         void query.cancel({ silent: true });
     } else if (query.state.fetchStatus !== "idle")
       void markStaleAfterInflight(client, query, query.promise).catch(() => {});

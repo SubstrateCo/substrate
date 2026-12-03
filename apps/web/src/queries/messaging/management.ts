@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { firstLoadsInFlight } from "../targets";
 import {
   forgetRemovedConversation,
   invalidateConversationLists,
@@ -19,8 +20,9 @@ export function useConversationManagement(
   const client = useQueryClient();
   const removed = async (conversationId: string) => {
     forgetRemovedConversation(client, organizationId, conversationId);
+    const settled = firstLoadsInFlight(client);
     await onRemoved?.(conversationId);
-    await invalidateRemovedConversation(client, organizationId, conversationId);
+    await invalidateRemovedConversation(client, organizationId, conversationId, settled);
   };
   const refreshLists = () => invalidateConversationLists(client, organizationId);
   return {

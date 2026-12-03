@@ -13,6 +13,7 @@ import {
   updateSentMessageHistory,
 } from "./messaging/mutations";
 import { messagesQueryOptions } from "./messaging/options";
+import { firstLoadsInFlight } from "./targets";
 import { invalidateTasksWrite } from "./tasks/mutations";
 import type { listMessages, Message } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
@@ -126,6 +127,55 @@ test("project deletion and task moves clear cached work and references without t
       for (const key of keys) expect(client.getQueryData(key)).toBeUndefined();
       for (const key of foreign)
         expect(client.getQueryData(key)).toEqual({ title: "Other organization" });
+    } finally {
+      client.clear();
+    }
+  }
+});
+
+test("deleted and moved work keeps loaded histories of conversations known not to be discussions", async () => {
+  for (const action of ["deleteProject", "deleteTask", "moveTask"] as const) {
+    const client = new QueryClient();
+    const list = queryKeys.conversationList("org");
+    client.setQueryData(list, [
+      { id: "channel", subjectEntityId: null, subject: null },
+      {
+        id: "discussion",
+        subjectEntityId: taskId,
+        subject: { entityId: taskId, location: "source" },
+      },
+    ]);
+    const kept = [
+      queryKeys.messages("org", "channel"),
+      queryKeys.messages("org", "channel", "root"),
+      queryKeys.messageReactions("org", "channel", "message"),
+    ];
+    const cleared = [
+      list,
+      queryKeys.messages("org", "discussion"),
+      queryKeys.messages("org", "unlisted"),
+      queryKeys.conversationLinks("org", "channel"),
+      queryKeys.messageUnread("org"),
+    ];
+    for (const key of [...kept, ...cleared.slice(1)]) client.setQueryData(key, ["cached"]);
+    try {
+      await invalidateTasksWrite(
+        client,
+        {
+          action,
+          organizationId: "org",
+          projectEntityId: "source",
+          taskEntityId: taskId,
+          destinationProjectEntityId: "destination",
+          parentTaskEntityId: null,
+        },
+        taskId,
+      );
+      expect(kept.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual(
+        kept.map(() => false),
+      );
+      expect(kept.map((key) => client.getQueryData(key))).toEqual(kept.map(() => ["cached"]));
+      expect(cleared.map((key) => client.getQueryData(key))).toEqual(cleared.map(() => undefined));
     } finally {
       client.clear();
     }
@@ -531,7 +581,7 @@ test("a link refreshes every cached project and task history", async () => {
   }
 });
 
-test("task creation and project edits refresh what a realtime viewer refreshes, not other work", async () => {
+test("task creation and project edits refresh their work and notifications, not CRM follow-ups or other work", async () => {
   const cases: { input: TasksWrite; id: string; read: Record<string, number> }[] = [
     {
       input: {
@@ -552,7 +602,7 @@ test("task creation and project edits refresh what a realtime viewer refreshes, 
         description: "",
       },
       id: "source",
-      read: { project: 1, catalog: 1, taskActivity: 0, projectActivity: 1 },
+      read: { project: 1, catalog: 1, taskActivity: 0, projectActivity: 0 },
     },
     {
       input: {
@@ -562,7 +612,7 @@ test("task creation and project edits refresh what a realtime viewer refreshes, 
         image: null,
       },
       id: "source",
-      read: { project: 1, catalog: 1, taskActivity: 0, projectActivity: 1 },
+      read: { project: 1, catalog: 1, taskActivity: 0, projectActivity: 0 },
     },
   ];
   for (const { input, id, read } of cases) {
@@ -583,7 +633,7 @@ test("task creation and project edits refresh what a realtime viewer refreshes, 
       expect(fixture.reads).toEqual({
         ...read,
         otherProject: 0,
-        followUps: 1,
+        followUps: 0,
         notifications: 1,
         pipeline: 0,
         search: 0,
@@ -633,7 +683,7 @@ test("sharing a project resets discussions and refreshes its tasks' references l
   }
 });
 
-test("removing a task link refreshes every project, history and backlink, and its CRM follow-ups", async () => {
+test("removing a task link refreshes every project, history and backlink, not CRM follow-ups", async () => {
   const fixture = mount({
     otherProject: { key: queryKeys.project("org", "other"), data: { tasks: [] } },
     otherActivity: { key: queryKeys.activity("org", "other") },
@@ -658,7 +708,7 @@ test("removing a task link refreshes every project, history and backlink, and it
       otherProject: 1,
       otherActivity: 1,
       otherRelated: 1,
-      followUps: 1,
+      followUps: 0,
       catalog: 0,
       notifications: 0,
     });
@@ -667,10 +717,13 @@ test("removing a task link refreshes every project, history and backlink, and it
   }
 });
 
-test("deleted and moved work also refreshes CRM follow-ups and timelines without reloading the pipeline", async () => {
+test("deleted and moved work also refreshes CRM follow-ups, not CRM timelines or the pipeline", async () => {
   for (const action of ["deleteProject", "deleteTask", "moveTask"] as const) {
     const fixture = mount({
-      followUps: { key: [...queryKeys.crm("org"), "follow-ups", "deal"] },
+      followUps: {
+        key: [...queryKeys.crm("org"), "follow-ups", "deal"],
+        data: { tasks: [{ entityId: taskId, projectEntityId: "source" }] },
+      },
       timeline: { key: [...queryKeys.crm("org"), "timeline", "deal"] },
       pipeline: { key: queryKeys.crmPipeline("org") },
     });
@@ -687,10 +740,172 @@ test("deleted and moved work also refreshes CRM follow-ups and timelines without
         },
         taskId,
       );
-      expect(fixture.reads).toEqual({ followUps: 1, timeline: 1, pipeline: 0 });
+      expect(fixture.reads).toEqual({ followUps: 1, timeline: 0, pipeline: 0 });
     } finally {
       fixture.close();
     }
+  }
+});
+
+test("task writes read only the views their write can change", async () => {
+  const project = { organizationId: "org", projectEntityId: "source" };
+  const task = { ...project, taskEntityId: taskId };
+  const notices = ["notificationGroups", "notificationEvents", "notificationUnread"];
+  const labels = ["taskLabels", "projectLabels"];
+  const discussions = ["taskDiscussions", "projectDiscussions"];
+  const references = ["projectRelated", "taskRelated", "projectActivity", "taskActivity"];
+  const cleared = [
+    "project",
+    "catalog",
+    "taskLocation",
+    "taskAttachments",
+    ...references,
+    ...labels,
+    ...discussions,
+    ...notices,
+  ];
+  const cases: [TasksWrite, string, string[]][] = [
+    [{ action: "createProject", organizationId: "org", name: "New" }, "new", ["catalog"]],
+    [
+      { ...project, action: "updateProject", name: "Renamed", description: "" },
+      "source",
+      // Task labels show the project's name; task discussions show only its ID.
+      ["project", "catalog", ...labels, "projectDiscussions", ...notices],
+    ],
+    [
+      { ...project, action: "setProjectPicture", image: null },
+      "source",
+      ["project", "catalog", ...notices],
+    ],
+    [{ ...project, action: "createTask", title: "New" }, "new", ["project", ...notices]],
+    [
+      { ...task, action: "updateTask", title: "New title" },
+      taskId,
+      ["project", "taskActivity", "taskLabels", "taskDiscussions", "followUps", ...notices],
+    ],
+    [
+      { ...task, action: "addTaskLink", relation: "blocks", otherTaskEntityId: "other" },
+      taskId,
+      ["project", ...references],
+    ],
+    [
+      { ...task, action: "removeTaskLink", linkId: "00000000-0000-4000-8000-000000000002" },
+      taskId,
+      ["project", ...references],
+    ],
+    [
+      { ...project, action: "archiveProject" },
+      "source",
+      // Archiving changes whether labels can be removed and discussions accept posts.
+      [
+        "project",
+        "catalog",
+        "taskLocation",
+        "projectRelated",
+        "taskRelated",
+        ...labels,
+        ...discussions,
+      ],
+    ],
+    [
+      { ...task, action: "archiveTask" },
+      taskId,
+      [
+        "project",
+        "projectRelated",
+        "taskRelated",
+        "taskActivity",
+        "taskLabels",
+        "taskDiscussions",
+        ...notices,
+      ],
+    ],
+    [
+      { ...project, action: "revoke", actorEntityId: "actor" },
+      "source",
+      ["project", "catalog", ...references, ...labels, ...discussions, ...notices],
+    ],
+    [{ ...task, action: "deleteTask" }, taskId, [...cleared, "followUps"]],
+    [
+      {
+        ...task,
+        action: "moveTask",
+        destinationProjectEntityId: "other",
+        parentTaskEntityId: null,
+      },
+      taskId,
+      [...cleared, "followUps"],
+    ],
+    [{ ...project, action: "deleteProject" }, "source", [...cleared, "followUps"]],
+  ];
+  for (const [input, id, read] of cases) {
+    const fixture = mount({
+      project: {
+        key: queryKeys.project("org", "source"),
+        data: { tasks: [{ entityId: taskId }], links: [] },
+      },
+      catalog: { key: queryKeys.projects("org") },
+      taskLocation: { key: queryKeys.taskLocation("org", taskId) },
+      taskAttachments: { key: queryKeys.recordAttachments("org", taskId) },
+      projectRelated: { key: queryKeys.related("org", "source") },
+      taskRelated: { key: queryKeys.related("org", taskId) },
+      projectActivity: { key: queryKeys.activity("org", "source") },
+      taskActivity: { key: queryKeys.activity("org", taskId) },
+      taskLabels: {
+        key: [...queryKeys.messagePages("org"), "conversation", ["task"]],
+        data: [{ links: [{ entityId: taskId, location: "source" }] }],
+      },
+      projectLabels: {
+        key: [...queryKeys.messagePages("org"), "conversation", ["project"]],
+        data: [{ links: [{ entityId: "source", location: null }] }],
+      },
+      taskDiscussions: {
+        key: queryKeys.conversationList("org"),
+        data: [{ subject: { entityId: taskId, location: "source" } }],
+      },
+      projectDiscussions: {
+        key: queryKeys.conversationList("org", "selected"),
+        data: [{ subject: { entityId: "source", location: null } }],
+      },
+      followUps: {
+        key: [...queryKeys.crm("org"), "follow-ups", "deal"],
+        data: { tasks: [{ entityId: taskId, projectEntityId: "source" }] },
+      },
+      otherFollowUps: {
+        key: [...queryKeys.crm("org"), "follow-ups", "company"],
+        data: { tasks: [{ entityId: "elsewhere", projectEntityId: "elsewhere" }] },
+      },
+      crmTimeline: { key: [...queryKeys.crm("org"), "timeline", "deal", "all", null] },
+      crmPipeline: { key: queryKeys.crmPipeline("org") },
+      notificationGroups: { key: [...queryKeys.notificationGroupLists("org"), "all"] },
+      notificationEvents: { key: queryKeys.notificationEvents("org", "group") },
+      notificationUnread: { key: queryKeys.notificationUnread("org") },
+    });
+    try {
+      await invalidateTasksWrite(fixture.client, input, id);
+      const refetched = Object.keys(fixture.reads).filter((name) => fixture.reads[name]);
+      expect({ action: input.action, refetched }).toEqual({
+        action: input.action,
+        refetched: Object.keys(fixture.reads).filter((name) => read.includes(name)),
+      });
+      expect(Object.values(fixture.reads).every((count) => count <= 1)).toBe(true);
+    } finally {
+      fixture.close();
+    }
+  }
+});
+
+test("a sent message does not reread the sender's unread counts", async () => {
+  const fixture = mount({
+    unread: { key: queryKeys.messageUnread("org") },
+    links: { key: queryKeys.conversationLinks("org", "conversation") },
+  });
+  try {
+    for (const threadId of [undefined, "root"])
+      await invalidateSentMessage(fixture.client, "org", "conversation", "Hello", threadId);
+    expect(fixture.reads).toEqual({ unread: 0, links: 2 });
+  } finally {
+    fixture.close();
   }
 });
 
@@ -803,6 +1018,43 @@ test("removing a conversation drops its history and refreshes lists, discussions
     });
   } finally {
     fixture.close();
+  }
+});
+
+test("removing a conversation restarts only feed loads that started before the removal settled", async () => {
+  const client = new QueryClient();
+  const pending = (): PromiseWithResolvers<string[]>[] => [];
+  const reads = { before: pending(), after: pending() };
+  const load = (name: "before" | "after") =>
+    new QueryObserver(client, {
+      queryKey: queryKeys.related("org", name),
+      staleTime: Infinity,
+      retry: false,
+      queryFn: () => {
+        const read = Promise.withResolvers<string[]>();
+        reads[name].push(read);
+        return read.promise;
+      },
+    }).subscribe(() => {});
+  const stops = [load("before")];
+  const settled = firstLoadsInFlight(client);
+  // Navigation after the removal mounts another feed.
+  stops.push(load("after"));
+  try {
+    const refresh = invalidateRemovedConversation(client, "org", "conversation", settled);
+    expect({ before: reads.before.length, after: reads.after.length }).toEqual({
+      before: 2,
+      after: 1,
+    });
+    reads.before[1]!.resolve(["after removal"]);
+    reads.before[0]!.resolve(["before removal"]);
+    reads.after[0]!.resolve(["after removal"]);
+    await refresh;
+    expect(client.getQueryData(queryKeys.related("org", "before"))).toEqual(["after removal"]);
+    expect(client.getQueryData(queryKeys.related("org", "after"))).toEqual(["after removal"]);
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
   }
 });
 

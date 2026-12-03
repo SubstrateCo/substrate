@@ -213,14 +213,14 @@ test("table edits refresh their rows and labels, leaving other tables and contex
   }
 });
 
-test("task edits refresh CRM follow-ups and timeline without reloading the pipeline", async () => {
+test("task edits refresh CRM follow-ups without reloading the pipeline or the interaction timeline", async () => {
   const client = new QueryClient();
   const affected = [
     [...queryKeys.crm("org"), "follow-ups", "deal"],
-    [...queryKeys.crm("org"), "timeline", "deal"],
     queryKeys.project("org", "project"),
   ];
   const quiet = [
+    [...queryKeys.crm("org"), "timeline", "deal"],
     queryKeys.crmPipeline("org"),
     queryKeys.crmList("org", "deals", "", false),
     [...queryKeys.crmList("org", "deals", "", false), "pipeline"],

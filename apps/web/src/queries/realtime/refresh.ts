@@ -75,10 +75,13 @@ export function createRefresh({
             query,
           ),
       );
-    const held = matching((query) => holders.has(query.queryHash));
-    const inflight = matching(
-      (query) => query.state.fetchStatus !== "idle" && !holders.has(query.queryHash),
-    );
+    // One pass finds both the held queries and the reads in flight.
+    const held = new Map<string, Query>();
+    const inflight = new Map<string, Query>();
+    for (const [hash, query] of matching(
+      (query) => holders.has(query.queryHash) || query.state.fetchStatus !== "idle",
+    ))
+      (holders.has(hash) ? held : inflight).set(hash, query);
     const loads = [...inflight.values()].map((query) => ({
       query,
       refetch: refetched(query),
@@ -96,11 +99,8 @@ export function createRefresh({
         { cancelRefetch: false },
       ),
     );
-    if (detach)
-      void queryClient.invalidateQueries({
-        predicate: (query) => !waited(query),
-        refetchType: "none",
-      });
+    // Marks detached reads stale directly: they are already found, so no further pass is needed.
+    if (detach) for (const query of inflight.values()) query.invalidate();
     const deferred = loads.map(async ({ query, promise, refetch }) => {
       let marked: boolean;
       try {
@@ -120,13 +120,17 @@ export function createRefresh({
       await queryClient.query({ ...query.options, queryKey: query.queryKey });
     });
     // Reads that start after the hold already show the change.
-    const heldSince = held.size ? (since ?? tick()) : undefined;
+    const heldSince = held.size ? (since ?? tick()) : 0;
     for (const query of held.values()) {
       const target: RealtimeQueryTarget = { queryKey: query.queryKey, exact: true };
       if (!refetched(query)) target.refetchType = "none";
       job.detach(
         holds.released(holders.get(query.queryHash)!).then(() => {
-          if (!job.cancelled()) return refresh([target], job, { since: heldSince, inflightReads });
+          if (job.cancelled()) return;
+          // The refresh would skip a query that is gone or was read since; skip its passes too.
+          const current = queryClient.getQueryCache().get(query.queryHash);
+          if (!current || (fetchStarts.get(current) ?? 0) > heldSince) return;
+          return refresh([target], job, { since: heldSince, inflightReads });
         }),
       );
     }
