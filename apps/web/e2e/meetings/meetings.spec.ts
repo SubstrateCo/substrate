@@ -181,7 +181,7 @@ for (const theme of meetingThemes) {
         room.getByRole("button", { name: "Call channel members", exact: true }),
       ).toBeVisible();
       await guest.page
-        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("region", { name: "Call", exact: true })
         .getByRole("button", { name: "Join call", exact: true })
         .click();
       await expect(
@@ -213,6 +213,30 @@ for (const theme of meetingThemes) {
       const chat = room.getByRole("complementary", { name: "Meeting chat", exact: true });
       const reply = chat.getByRole("textbox", { name: "Reply in thread", exact: true });
       await expect(reply).toBeVisible();
+      const callMessage = chat.getByRole("region", { name: "Call", exact: true });
+      await expect(callMessage.getByText("Call in progress", { exact: true })).toBeVisible();
+      await expect(callMessage.getByRole("button", { name: "Join call", exact: true })).toHaveCount(
+        0,
+      );
+      await expect(chat.getByRole("button", { name: "Open thread", exact: true })).toHaveCount(0);
+      const emptyThread = chat.getByRole("status").filter({ hasText: "No replies yet" });
+      await expect(emptyThread).toBeVisible();
+      await expect
+        .poll(async () => {
+          const notice = await emptyThread.locator('[data-slot="empty-header"]').boundingBox();
+          const replies = emptyThread.locator("..");
+          const root = await replies.locator(":scope > div").first().boundingBox();
+          const pane = await replies.boundingBox();
+          if (!notice || !root || !pane) return false;
+          const centerX = notice.x + notice.width / 2;
+          const centerY = notice.y + notice.height / 2;
+          return (
+            Math.abs(centerX - (pane.x + pane.width / 2)) < 2 &&
+            Math.abs(centerY - (root.y + root.height + pane.y + pane.height) / 2) < 2
+          );
+        })
+        .toBe(true);
+      await captureMeetingScreen(page, theme, "call-message-empty-thread");
       await expect(
         chat.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toHaveCount(0);
@@ -308,6 +332,12 @@ for (const theme of meetingThemes) {
           .getByRole("group", { name: "Conversation call", exact: true })
           .getByRole("button", { name: "Return to call", exact: true }),
       ).toBeEnabled();
+      const channelCallMessage = page.getByRole("region", { name: "Call", exact: true });
+      await expect(channelCallMessage.getByText("Call in progress", { exact: true })).toBeVisible();
+      await expect(
+        channelCallMessage.getByRole("button", { name: "Join call", exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Open thread", exact: true })).toHaveCount(0);
       await captureMeetingScreen(page, theme, "compact-bar-synthetic-media");
       await bar.getByRole("button", { name: "Return", exact: true }).click();
       if (!(await participants.isVisible()))
@@ -325,6 +355,10 @@ for (const theme of meetingThemes) {
       await expect(
         guest.page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toBeVisible();
+      const endedCall = guest.page.getByRole("region", { name: "Call", exact: true });
+      await expect(endedCall.getByText("Call ended", { exact: true })).toBeVisible();
+      await expect(endedCall.getByRole("button")).toHaveCount(0);
+      await captureMeetingScreen(guest.page, theme, "ended-call-message");
     } finally {
       const [hostDiagnostics, guestDiagnostics] = await Promise.all([
         readMediaDiagnostics(host.page),

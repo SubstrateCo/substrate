@@ -1,41 +1,28 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 
 import type { Message } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { sameMeetingScope } from "@/components/meetings/meeting-scope";
 import { Button } from "@/components/ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDuration } from "@/lib/agent-work/time";
-import { messageLink } from "@/lib/navigation/record-links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { Video } from "lucide-react";
 
 export function CallMessage({
   message,
-  onThread,
 }: {
   message: Message & { meeting: NonNullable<Message["meeting"]> };
-  onThread?: (id: string) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const workspace = useMeetingWorkspace();
   const client = useQueryClient();
-  const navigate = useNavigate();
   const call = message.meeting;
   const selection = workspace?.selection;
-  const busy =
+  const selected =
     !!selection &&
-    !sameMeetingScope(
+    sameMeetingScope(
       { ...selection, conversationId: selection.conversation.id },
       { organizationId, conversationId: message.conversationId, threadId: call.scopeThreadId },
     );
@@ -49,44 +36,34 @@ export function CallMessage({
       workspace?.openMeeting(organizationId, conversation, call.scopeThreadId, call.id);
     },
   });
-  const openThread = () => {
-    if (onThread) onThread(call.threadId);
-    else void navigate(messageLink(organizationId, message.conversationId, call.threadId));
-  };
   return (
     <section aria-label="Call">
-      <Item variant="muted">
-        <ItemMedia>
-          <Video />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle>{call.endedAt ? "Call ended" : "Call in progress"}</ItemTitle>
-          <ItemDescription>
-            {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
-            {call.endedAt && (
-              <>
-                {" "}
-                · Duration: {formatDuration(Date.parse(call.endedAt) - Date.parse(call.startedAt))}
-              </>
-            )}
-          </ItemDescription>
-        </ItemContent>
-        <ItemActions>
-          {!call.endedAt && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || join.isPending || !workspace}
-              onClick={() => join.mutate()}
-            >
-              Join call
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={openThread}>
-            Open thread
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-start gap-2">
+          <Video aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium">
+              {call.endedAt ? "Call ended" : "Call in progress"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
+              {call.endedAt && (
+                <> · {formatDuration(Date.parse(call.endedAt) - Date.parse(call.startedAt))}</>
+              )}
+            </p>
+          </div>
+        </div>
+        {!call.endedAt && !selected && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!selection || join.isPending || !workspace}
+            onClick={() => join.mutate()}
+          >
+            Join call
           </Button>
-        </ItemActions>
-      </Item>
+        )}
+      </div>
       {join.error && (
         <p role="alert" className="text-sm text-destructive">
           {actionErrorMessage(join.error, "Couldn’t join this call.")}

@@ -171,8 +171,8 @@ function ThreadReplies({
 }) {
   if (!loaded || empty)
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto pt-4">
-        {root}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
+        <div className="shrink-0">{root}</div>
         {!loaded ? (
           <MessageLoading label="Loading replies" />
         ) : (

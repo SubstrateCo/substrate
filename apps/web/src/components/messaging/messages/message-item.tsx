@@ -149,10 +149,7 @@ export function MessageItem({
           body={
             <>
               {message.meeting ? (
-                <CallMessage
-                  message={{ ...message, meeting: message.meeting }}
-                  onThread={onThread}
-                />
+                <CallMessage message={{ ...message, meeting: message.meeting }} />
               ) : (
                 <ReferencedMessageBody context={context} body={message.body} />
               )}
