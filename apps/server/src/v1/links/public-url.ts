@@ -3,7 +3,7 @@ import { isPublicAddress } from "@substrate/contracts/urls/public-address";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
-export type Address = { address: string; family: number };
+type Address = { address: string; family: number };
 export type ResolveAddresses = (hostname: string) => Promise<Address[]>;
 export type PublicTarget = { url: URL; address: Address };
 

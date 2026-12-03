@@ -15,7 +15,7 @@ export interface MediaDescription {
   sdp: string;
 }
 
-export interface MediaTrackResult {
+interface MediaTrackResult {
   id?: string;
   mid?: string;
   trackName?: string;
@@ -86,7 +86,7 @@ export interface MeetingMediaSignaling {
   setReceiverDemand(this: void, demand: ReceiverDemand[]): Promise<ReceiverDemandResult>;
 }
 
-export interface LocalMediaState {
+interface LocalMediaState {
   intended: boolean;
   track: MediaStreamTrack | null;
   published: boolean;

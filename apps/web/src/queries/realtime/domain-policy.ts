@@ -16,7 +16,7 @@ export interface RealtimeQueryTarget extends QueryTarget {
  * Batched changes share one delayed refresh. An access change rechecks private data at once.
  * An immediate change invalidates its filter at once, across workspaces.
  */
-export type ChangeLane =
+type ChangeLane =
   | { kind: "batched" }
   | { kind: "access" }
   | { kind: "immediate"; filter: QueryFilters };

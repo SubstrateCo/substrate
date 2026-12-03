@@ -6,7 +6,7 @@ import { mediaAudioConstraints, mediaInputConstraint } from "@/lib/device-prefer
 type TestKind = "microphone" | "camera" | "speaker";
 
 // oxlint-disable-next-line deslop/prefer-literal-union -- DOMException.name is an open platform string; unknown names use the generic message.
-export function mediaTestError(name: string) {
+function mediaTestError(name: string) {
   if (name === "NotAllowedError" || name === "SecurityError")
     return "Permission is blocked. Allow access in your system or app settings, then try again. You may need to restart the app.";
   if (name === "NotFoundError" || name === "OverconstrainedError")

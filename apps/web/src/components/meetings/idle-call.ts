@@ -1,8 +1,8 @@
 import type { AudioEnergySample } from "./media";
 
-export const IDLE_CALL_THRESHOLD_MS = 10 * 60_000;
-export const IDLE_CALL_PROMPT_MS = 60_000;
-export const AUDIBLE_RMS_THRESHOLD = 0.02;
+const IDLE_CALL_THRESHOLD_MS = 10 * 60_000;
+const IDLE_CALL_PROMPT_MS = 60_000;
+const AUDIBLE_RMS_THRESHOLD = 0.02;
 
 export function hasAudibleAudio(
   previous: readonly AudioEnergySample[],

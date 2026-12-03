@@ -1,6 +1,6 @@
 import type { MediaDescription, MediaExchange, MeetingMediaSignaling } from "./types";
 
-export function checkExchange(response: MediaExchange) {
+function checkExchange(response: MediaExchange) {
   const error = response.errorCode ? response : response.tracks?.find((track) => track.errorCode);
   if (error) throw new Error(error.errorDescription ?? error.errorCode);
 }

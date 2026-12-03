@@ -31,7 +31,7 @@ import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 export const meetingHeartbeatLifetimeMs = 20_000;
-export const meetingOperationLifetimeMs = 30_000;
+const meetingOperationLifetimeMs = 30_000;
 type Call = typeof meetingCalls.$inferSelect;
 type Endpoint = typeof meetingEndpoints.$inferSelect;
 type Connection = typeof meetingConnections.$inferSelect;
@@ -152,7 +152,7 @@ async function hintEndpoints(db: DatabaseExecutor, endpointIds: string[]) {
   for (const call of calls) hintCall(db, call);
 }
 
-export async function retireEndpoint(
+async function retireEndpoint(
   db: DatabaseExecutor,
   endpoint: Endpoint,
   removed = false,

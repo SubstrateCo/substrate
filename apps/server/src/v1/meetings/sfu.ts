@@ -18,7 +18,6 @@ const response = z.object({
   requiresImmediateRenegotiation: z.boolean().optional(),
   tracks: z.array(resource).optional(),
 });
-export type SfuResponse = z.output<typeof response>;
 export type SfuTrack = {
   location: "local" | "remote";
   trackName: string;

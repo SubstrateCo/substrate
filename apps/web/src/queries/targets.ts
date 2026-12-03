@@ -63,7 +63,7 @@ function showsLinks(query: Query) {
   return !loaded(query) || !!cachedShows(query).links?.length;
 }
 
-export function entityIdMatcher(ids: readonly string[]): (id: string) => boolean {
+function entityIdMatcher(ids: readonly string[]): (id: string) => boolean {
   if (ids.length === 1) {
     const [only] = ids;
     return (id) => id === only;

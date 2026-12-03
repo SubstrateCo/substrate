@@ -5,7 +5,7 @@ import type { MeetingFetch } from "./sfu";
 import { z } from "zod";
 
 export type MeetingTurnConfig = { keyId: string; apiToken: string };
-export interface IssuedMeetingIce {
+interface IssuedMeetingIce {
   iceServers: MeetingIceServer[];
   username?: string;
 }

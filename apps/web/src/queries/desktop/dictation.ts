@@ -6,7 +6,7 @@ import { useEffect } from "react";
 
 import { queryKeys } from "../keys";
 
-export const dictationOptions = (bridge: DictationAPI) =>
+const dictationOptions = (bridge: DictationAPI) =>
   queryOptions({
     queryKey: queryKeys.desktopDictation,
     queryFn: () => bridge.get(),

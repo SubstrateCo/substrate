@@ -1,7 +1,6 @@
 import { createSoundLifecycle } from "./lifecycle";
 import { createWebAudioOutput } from "./web-audio";
 
-export type { MeetingAudioStatus, MeetingRing, MeetingSoundCue } from "./lifecycle";
 export type { MeetingOutputStatus } from "./output-routing";
 
 export function createMeetingSoundController() {

@@ -1,5 +1,5 @@
 /** Lower runs first. Work of equal priority runs in arrival order. */
-export const workPriority = {
+const workPriority = {
   revoke: 0,
   access: 1,
   sync: 2,

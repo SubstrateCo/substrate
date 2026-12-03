@@ -52,7 +52,7 @@ function showsAgents(queryKey: QueryKey, userId: string) {
 }
 
 /** Agent names and avatars show in every workspace the cache holds. */
-export function invalidateAgentViews(client: QueryClient, userId: string) {
+function invalidateAgentViews(client: QueryClient, userId: string) {
   return invalidateTargets(
     client,
     client

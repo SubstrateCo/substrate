@@ -19,7 +19,7 @@ import { meetingCalls, meetingEndpoints } from "./schema";
 import { and, eq, gt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
-export const meetingRingLifetimeMs = 30_000;
+const meetingRingLifetimeMs = 30_000;
 type Ring = typeof meetingRings.$inferSelect;
 export async function ringMeetingMembers(
   db: DatabaseExecutor,

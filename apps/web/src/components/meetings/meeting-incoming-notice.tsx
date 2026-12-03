@@ -1,6 +1,6 @@
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
-import { PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
+import { PhoneIncoming } from "lucide-react";
 
 export function MeetingIncomingNotice({
   callerName,
@@ -42,29 +42,5 @@ export function MeetingIncomingNotice({
         </Button>
       </div>
     </section>
-  );
-}
-
-export function MeetingOutgoingNotice({
-  channelName,
-  pending,
-  onCancel,
-}: {
-  channelName: string;
-  pending: boolean;
-  onCancel: () => void;
-}) {
-  return (
-    <div role="status" className="flex min-w-0 items-center gap-3 border-b bg-inset px-4 py-3">
-      <PhoneOutgoing aria-hidden="true" className="size-4 shrink-0 text-primary" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">Calling channel members…</p>
-        <p className="truncate text-xs text-muted-foreground">{channelName}</p>
-      </div>
-      <Button variant="outline" size="sm" disabled={pending} onClick={onCancel}>
-        <X />
-        Cancel call
-      </Button>
-    </div>
   );
 }
