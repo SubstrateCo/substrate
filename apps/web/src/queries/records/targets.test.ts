@@ -132,3 +132,18 @@ test("a related interaction refreshes its company's rollup without refreshing an
     client.clear();
   }
 });
+
+test("table activity alone does not invalidate row data", async () => {
+  const client = new QueryClient();
+  const keys = [
+    [...queryKeys.tables("org"), "rows", { tableId: "table" }],
+    [...queryKeys.tables("org"), "row", "row"],
+  ];
+  for (const key of keys) client.setQueryData(key, { tableEntityId: "table" });
+  try {
+    await invalidateRecord(client, "org", "table", "table", ["activity"]);
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});

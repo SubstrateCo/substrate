@@ -27,6 +27,8 @@ export interface QueryTarget {
   /** Narrows `inConversation` to rows of this thread or its root. */
   inThread?: string;
   withId?: string;
+  /** Row details whose cached parent is this table, including details not loaded yet. */
+  inTable?: string;
   linksTo?: string[];
   discussesWork?: { projectId: string; taskIds?: string[] };
   searchesMessages?: true;
@@ -131,6 +133,7 @@ export function queryTargetFilter(
     inConversation,
     inThread,
     withId,
+    inTable,
     linksTo,
     discussesWork: work,
     searchesMessages: messagesOnly,
@@ -147,6 +150,7 @@ export function queryTargetFilter(
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
+      (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
       (!messagesOnly || searchesMessages(query, filter.queryKey.length)),
@@ -274,6 +278,13 @@ export function searchTargets(organizationId: string): QueryTarget[] {
   }));
 }
 
+export function tableDataTargets(organizationId: string, tableId: string): QueryTarget[] {
+  return [
+    { queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] },
+    { queryKey: [...queryKeys.tables(organizationId), "row"], inTable: tableId },
+  ];
+}
+
 export function invalidateTableViews(
   client: QueryClient,
   organizationId: string,
@@ -282,13 +293,12 @@ export function invalidateTableViews(
 ) {
   const rowKeys = client
     .getQueryCache()
-    .findAll({
-      queryKey: [...queryKeys.tables(organizationId), "row"],
-      predicate: (query) => {
-        const row = tableRowCache.read(query);
-        return !row || row.tableEntityId === tableId;
-      },
-    })
+    .findAll(
+      queryTargetFilter({
+        queryKey: [...queryKeys.tables(organizationId), "row"],
+        inTable: tableId,
+      }),
+    )
     .map((query) => query.queryKey);
   const pages = client
     .getQueryCache()
@@ -321,8 +331,7 @@ export function invalidateTableViews(
   return invalidateTargets(client, [
     { queryKey: [...queryKeys.tables(organizationId), "list"] },
     { queryKey: [...queryKeys.tables(organizationId), "table", tableId] },
-    { queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] },
-    ...rowKeys.map((queryKey) => ({ queryKey, exact: true })),
+    ...tableDataTargets(organizationId, tableId),
     ...labels.map(({ queryKey }) => ({ queryKey, exact: true })),
     ...ids.flatMap((id) => [
       { queryKey: queryKeys.related(organizationId, id) },
