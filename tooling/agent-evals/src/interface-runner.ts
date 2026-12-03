@@ -160,7 +160,7 @@ async function openInterface(world: World, interfaceId: string) {
     text: () => JSON.stringify(state),
     load,
     /** The state paths that inputs of a component type write to. */
-    inputs: (type: string) =>
+    inputs: (type: InterfaceElement["type"]) =>
       elements.flatMap(([, element]) =>
         element.type === type
           ? Object.values(element.props).flatMap((prop) => {
@@ -210,7 +210,7 @@ async function openInterface(world: World, interfaceId: string) {
       return execute(scripts.actions[target.action]!, params);
     },
     /** Fires the first event bound to a built-in or script action on a component type. */
-    async change(type: string) {
+    async change(type: InterfaceElement["type"]) {
       const target = bound.find((entry) => entry.element.type === type);
       if (!target) return load();
       if (target.action === "refresh") return load();
