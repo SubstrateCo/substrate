@@ -64,17 +64,19 @@ export function createMessagingService({
     },
     listLinks(this: void, scope: WorkspaceScope, input: z.output<typeof conversationLinksInput>) {
       return serviceResult(async () => {
-        const page = await scope.repositories.messaging.listLinkSources(
-          input.conversationId,
-          input,
-        );
-        return {
-          ...page,
-          items: page.items.flatMap(({ body, ...source }) => {
+        // Read past pages without links, so a page is empty only when no older links exist.
+        let beforeMessageId = input.beforeMessageId;
+        for (;;) {
+          const page = await scope.repositories.messaging.listLinkSources(input.conversationId, {
+            beforeMessageId,
+          });
+          const items = page.items.flatMap(({ body, ...source }) => {
             const links = contentLinks(body);
             return links.length ? [{ ...source, links }] : [];
-          }),
-        };
+          });
+          if (items.length || !page.nextCursor) return { items, nextCursor: page.nextCursor };
+          beforeMessageId = page.nextCursor;
+        }
       });
     },
     getProfile(this: void, scope: WorkspaceScope, input: z.output<typeof profileInput>) {

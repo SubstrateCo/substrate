@@ -27,7 +27,7 @@ export function ConversationLinks({
       </IconAction>
       <PageSheet open={open} onOpenChange={setOpen} label="Shared links">
         <PageSheetHeader title="Shared links" />
-        <PageSheetBody>
+        <PageSheetBody className="flex flex-col">
           {open && (
             <ConversationLinksContent
               key={conversationId}
@@ -60,7 +60,6 @@ function ConversationLinksContent({
     <ConversationLinksView
       state={resource.status}
       items={resource.data?.items ?? []}
-      hasOlder={!!cursor}
       onRetry={() => void query.refetch()}
       onMessage={onMessage}
       pager={

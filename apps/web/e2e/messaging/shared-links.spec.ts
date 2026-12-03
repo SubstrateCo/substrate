@@ -70,6 +70,22 @@ test("shared links use local product marks and follow the selected app theme", a
   }
 });
 
+test("a conversation without links shows one centered empty state and no pager", async ({
+  account,
+  client,
+}) => {
+  const channel = await conversation(account);
+  await post(account, "messaging/messages", { conversationId: channel.id, body: "No links here" });
+  const user = await client(account);
+  const { page } = user;
+  await visit(user, channel.id);
+  await page.getByRole("button", { name: "Shared links", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
+  await expect(sheet.getByRole("heading", { name: "No shared links yet" })).toBeVisible();
+  await expect(sheet.getByRole("navigation")).toHaveCount(0);
+  await captureScreenshot(page, "shared-links-empty");
+});
+
 test("recognized previews can be hidden, and shared links jump to their source", async ({
   actors,
   client,

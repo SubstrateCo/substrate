@@ -62,3 +62,22 @@ test("link discovery checks conversation and workspace access before returning m
   });
   expect((await read(owner, other.id, { beforeMessageId: message.id })).status()).toBe(404);
 });
+
+test("link discovery reads past messages without links instead of returning an empty page", async ({
+  actors: { owner },
+}) => {
+  const channel = await create(owner, "conversations", { kind: "channel", name: "Quiet links" });
+  const message = await create(owner, "messages", {
+    conversationId: channel.id,
+    body: "https://github.com/acme/app/issues/1",
+  });
+  for (let index = 0; index < 51; index++)
+    await create(owner, "messages", { conversationId: channel.id, body: `No link ${index}` });
+  const response = await owner.request.get("/api/v1/messaging/links", {
+    params: { organizationId: owner.organizationId, conversationId: channel.id },
+  });
+  const result: ServiceResult<{ items: { messageId: string }[]; nextCursor: string | null }> =
+    await response.json();
+  if (!result.success) throw new Error(result.error.message);
+  expect(result.data).toMatchObject({ items: [{ messageId: message.id }], nextCursor: null });
+});

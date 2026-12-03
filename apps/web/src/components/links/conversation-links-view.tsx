@@ -14,14 +14,12 @@ import { Link2 } from "lucide-react";
 export function ConversationLinksView({
   state,
   items,
-  hasOlder,
   onRetry,
   onMessage,
   pager,
 }: {
   state: ResourceStatus;
   items: ConversationLinkSource[];
-  hasOlder: boolean;
   onRetry: () => void;
   onMessage: (messageId: string) => void;
   pager: ReactNode;
@@ -36,21 +34,16 @@ export function ConversationLinksView({
     );
   if (state === "error") return <ErrorState title="Couldn’t load links" onRetry={onRetry} />;
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       {state === "stale" && <StaleNotice title="Links may be out of date." onRetry={onRetry} />}
       {!items.length && (
         <ContentNotice
           icon={Link2}
-          title={hasOlder ? "No links in this page" : "No links found"}
-          description={
-            hasOlder
-              ? "Check the next page for older messages."
-              : "Links shared in messages and replies appear here."
-          }
-          variant="compact"
+          title="No shared links yet"
+          description="Links shared in messages and replies appear here."
         />
       )}
-      <ul className="space-y-4">
+      <ul className="space-y-4 empty:hidden">
         {items.map((source) => (
           <li key={source.messageId} className="space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
@@ -66,7 +59,7 @@ export function ConversationLinksView({
           </li>
         ))}
       </ul>
-      {pager}
+      {items.length > 0 && pager}
     </div>
   );
 }
