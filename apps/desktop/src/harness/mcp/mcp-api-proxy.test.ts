@@ -1,7 +1,7 @@
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import type { ProposalOutcome } from "@substrate/contracts/agent-work";
 
-import { createMcpApiProxy } from "./mcp-api-proxy.ts";
+import { createMcpApiProxy, type ApprovalWaiter } from "./mcp-api-proxy.ts";
 import { approvalPollMs, approvalWaitMs, workspaceRequestTimeoutMs } from "./request-limits.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -151,7 +151,7 @@ const executed: ProposalOutcome = {
 };
 
 function held(
-  states: { status: string; outcome: ProposalOutcome | null }[],
+  states: Awaited<ReturnType<ApprovalWaiter["status"]>>[],
   serverMs = 0,
   interactive = true,
 ) {
@@ -192,7 +192,7 @@ function held(
   });
   return { proxy, reads, waits, released, received, elapsed: () => now };
 }
-const undecided = { status: "pending", outcome: null };
+const undecided = { status: "pending", outcome: null } as const;
 
 test("an interactive call that needs approval waits and returns the executed tool result", async () => {
   const f = held([undecided, undecided, { status: "executed", outcome: executed }]);

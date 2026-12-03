@@ -1,4 +1,5 @@
 import { recognizeUrl } from "@substrate/contracts/urls";
+import type { ReferenceKind } from "@substrate/contracts/messaging/references";
 
 import { createContext, useContext, type ReactNode } from "react";
 import { Linking, Platform, ScrollView, View, type TextStyle, type ViewStyle } from "react-native";
@@ -25,7 +26,7 @@ export type MarkdownReferences = {
 export const MarkdownReferencesContext = createContext<MarkdownReferences | null>(null);
 const LiteralContext = createContext(false);
 
-function ReferenceChip({ kind, id }: { kind: string; id: string }) {
+function ReferenceChip({ kind, id }: { kind: ReferenceKind; id: string }) {
   const context = useContext(MarkdownReferencesContext);
   const reference = context?.references.get(referenceKey(kind, id));
   if (!reference)

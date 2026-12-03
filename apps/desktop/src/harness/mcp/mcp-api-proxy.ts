@@ -6,7 +6,11 @@ import {
   type WorkspaceApiResult,
 } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import { approvalPendingCode, type ProposalOutcome } from "@substrate/contracts/agent-work";
+import {
+  approvalPendingCode,
+  type AgentRequestStatus,
+  type ProposalOutcome,
+} from "@substrate/contracts/agent-work";
 
 import { approvalPollMs, approvalWaitMs } from "./request-limits.ts";
 
@@ -18,7 +22,7 @@ export interface ApprovalWaiter {
   status(
     organizationId: string,
     requestId: string,
-  ): Promise<{ status: string; outcome: ProposalOutcome | null }>;
+  ): Promise<{ status: AgentRequestStatus; outcome: ProposalOutcome | null }>;
   waiting(request: WorkspaceApiRequest, requestId: string): (() => void) | null;
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => number;
@@ -39,7 +43,7 @@ const unreadable: WorkspaceApiResult = {
 
 function decidedResult(
   request: WorkspaceApiRequest,
-  state: { status: string; outcome: ProposalOutcome | null },
+  state: { status: AgentRequestStatus; outcome: ProposalOutcome | null },
 ): WorkspaceApiResult | null {
   const { outcome } = state;
   if (!outcome) return null;

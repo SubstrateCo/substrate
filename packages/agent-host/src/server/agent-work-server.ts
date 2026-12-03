@@ -1,5 +1,6 @@
 import {
   agentRequestDelivery,
+  agentRequestStatuses,
   agentSourcesResult,
   proposalOutcome,
   type sourcesInput,
@@ -37,7 +38,7 @@ export class AgentWorkServerError extends Error {
 }
 
 const agentRequestState = z.object({
-  status: z.string(),
+  status: z.enum(agentRequestStatuses),
   outcome: proposalOutcome.nullable(),
 });
 export type AgentRequestState = z.output<typeof agentRequestState>;
