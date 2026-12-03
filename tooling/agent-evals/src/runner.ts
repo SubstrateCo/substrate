@@ -63,7 +63,7 @@ interface ToolCallRecord {
 
 interface TurnRecord {
   envelope: string;
-  status: string;
+  status: Completed["status"];
   error?: string;
   usage?: Usage;
   ms: number;

@@ -21,7 +21,7 @@ export const notifications = pgTable(
     id: idColumn(),
     organizationId: text("organization_id").notNull(),
     recipientActorEntityId: uuid("recipient_actor_entity_id").notNull(),
-    kind: text("kind").$type<"assignment" | "mention" | "reply" | "message">().notNull(),
+    kind: text("kind").$type<NotificationKind>().notNull(),
     eventKey: text("event_key").notNull(),
     entityId: uuid("entity_id"),
     messageId: uuid("message_id").references(() => messagingMessages.id, { onDelete: "cascade" }),
@@ -66,3 +66,4 @@ export const notifications = pgTable(
       .where(sql`${table.pushDueAt} IS NOT NULL`),
   ],
 );
+import type { NotificationKind } from "@substrate/contracts/notifications/alerts";

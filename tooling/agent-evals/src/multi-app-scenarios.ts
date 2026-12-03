@@ -12,7 +12,10 @@ const embeds = (made: NonNullable<Awaited<ReturnType<typeof built>>>, tableId: s
   made.elements.some(
     (element) => element.type === "TableView" && element.props.tableId === tableId,
   );
-const bound = (made: NonNullable<Awaited<ReturnType<typeof built>>>, type: string) =>
+const bound = (
+  made: NonNullable<Awaited<ReturnType<typeof built>>>,
+  type: (typeof made.elements)[number]["type"],
+) =>
   made.elements.some(
     (element) => element.type === type && JSON.stringify(element.on ?? {}).includes("action"),
   );
