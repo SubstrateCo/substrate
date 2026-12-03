@@ -46,7 +46,6 @@ test("meeting access requires channel consent as well as a global connection", a
     name: "Partner review",
     private: true,
   });
-  await post(host, "meetings/channels/enable", { conversationId: channel.id });
   const target = { organizationId: host.organizationId, conversationId: channel.id };
   const partnerTarget = { ...target, organizationId: partner.organizationId };
   const snapshot = (actor: Actor, params = partnerTarget) =>

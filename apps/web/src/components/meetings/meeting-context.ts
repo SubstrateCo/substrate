@@ -6,8 +6,18 @@ import type { Conversation } from "@/lib/messaging/conversations";
 export type MeetingWorkspaceContextValue = {
   userId: string;
   conversationId: string | null;
-  openMeeting: (organizationId: string, conversation: Conversation) => void;
-  selection: { organizationId: string; conversation: Conversation } | null;
+  openMeeting: (
+    organizationId: string,
+    conversation: Conversation,
+    threadId?: string,
+    callId?: string,
+  ) => void;
+  selection: {
+    organizationId: string;
+    conversation: Conversation;
+    threadId?: string;
+    callId?: string;
+  } | null;
   closeMeeting: () => void;
   expanded: boolean;
   setExpanded: (expanded: boolean) => void;

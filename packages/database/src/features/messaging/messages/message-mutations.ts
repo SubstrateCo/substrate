@@ -6,6 +6,7 @@ import type { MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { messageAttachmentMetadata } from "../../files/metadata";
+import { requireMutableMeetingMessages } from "../../meetings/messages";
 import { referenceChangeHints } from "../../realtime/routing";
 import { loadConversation } from "../access";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
@@ -32,6 +33,7 @@ export function messageMutationOperations(
       await requireDiscussionPost(context, conversation);
       if (message.authorActorEntityId !== actor.entityId || message.deletedAt)
         throw new AccessDeniedError();
+      await requireMutableMeetingMessages(tx, [messageId]);
       const deleting = body === undefined;
       if (!deleting) {
         const attachments = await messageAttachmentMetadata(tx, [messageId]);

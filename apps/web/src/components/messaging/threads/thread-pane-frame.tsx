@@ -10,10 +10,12 @@ export function ThreadPaneFrame({
   conversationLabel,
   onClose,
   children,
+  actions,
 }: {
   conversationLabel: string;
   onClose: () => void;
   children: ReactNode;
+  actions?: ReactNode;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   const covers = useAsideCovers();
@@ -41,9 +43,12 @@ export function ThreadPaneFrame({
           </span>
         }
         actions={
-          <IconAction label="Close thread" ref={close} onClick={onClose}>
-            <X />
-          </IconAction>
+          <>
+            {actions}
+            <IconAction label="Close thread" ref={close} onClick={onClose}>
+              <X />
+            </IconAction>
+          </>
         }
       />
       {children}

@@ -17,10 +17,12 @@ export const meetingQueryOptions = (
   organizationId: string,
   conversationId: string,
   activeParticipantId?: string,
+  threadId?: string,
 ) =>
   queryOptions({
-    queryKey: queryKeys.meeting(organizationId, conversationId),
-    queryFn: ({ signal }) => getMeeting({ data: { organizationId, conversationId }, signal }),
+    queryKey: queryKeys.meeting(organizationId, conversationId, threadId),
+    queryFn: ({ signal }) =>
+      getMeeting({ data: { organizationId, conversationId, threadId }, signal }),
     retry: false,
     refetchInterval: (query) => {
       if (isAccessFailure(query.state.error)) return false;

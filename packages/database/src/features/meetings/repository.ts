@@ -14,13 +14,14 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext, type ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { messagingConversations } from "../messaging/schema";
+import { threadRoot } from "../messaging/access";
+import { messagingConversations, messagingMessages } from "../messaging/schema";
+import { messageChangeHints } from "../realtime/routing";
 import { meetingMembers } from "./access";
 import { demanded, receives } from "./demand";
-import { hasAnyPendingMeetingRings, reconcileMeetingRings } from "./rings";
+import { hasAnyPendingMeetingRings, reconcileMeetingRings, ringMeetingMembers } from "./rings";
 import {
   meetingCalls,
-  meetingChannels,
   meetingConnections,
   meetingDemands,
   meetingEndpoints,
@@ -127,6 +128,16 @@ function hintCall(db: DatabaseExecutor, call: Pick<Call, "conversationId">) {
     });
 }
 
+function hintCallMessage(db: DatabaseExecutor, call: Call) {
+  if (call.conversationId && call.messageId)
+    effectsFor(db).hint({
+      audience: realtimeKeys.conversation(call.conversationId),
+      domain: "messaging",
+      messageId: call.messageId,
+      threadId: call.scopeThreadId,
+    });
+}
+
 async function hintEndpoint(db: DatabaseExecutor, endpointId: string) {
   await hintEndpoints(db, [endpointId]);
 }
@@ -145,7 +156,7 @@ export async function retireEndpoint(
   db: DatabaseExecutor,
   endpoint: Endpoint,
   removed = false,
-  call?: Pick<Call, "conversationId">,
+  call?: Call,
 ) {
   const [updated] = await db
     .update(meetingEndpoints)
@@ -170,6 +181,7 @@ export async function retireEndpoint(
     if (call) hintCall(db, call);
     else await hintEndpoint(db, endpoint.id);
   }
+  if (updated && call) hintCallMessage(db, call);
   const tracks = await db
     .select()
     .from(meetingTracks)
@@ -306,6 +318,7 @@ export async function reconcileCall(
     hintCall(db, call);
     for (const endpoint of live) await retireEndpoint(db, endpoint, false, call);
     call.endedAt = new Date();
+    hintCallMessage(db, call);
     ended = true;
   }
   if (closing.length || ended)
@@ -322,6 +335,8 @@ async function snapshotOf(
     call: Call;
     members: Awaited<ReturnType<typeof meetingMembers>>;
   } & Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands">,
+  threadId?: string,
+  suppliedMembers?: Awaited<ReturnType<typeof meetingMembers>>,
 ): Promise<MeetingSnapshot> {
   const call =
     preloaded?.call ??
@@ -329,7 +344,15 @@ async function snapshotOf(
       await db
         .select()
         .from(meetingCalls)
-        .where(and(eq(meetingCalls.conversationId, conversationId), isNull(meetingCalls.endedAt)))
+        .where(
+          and(
+            eq(meetingCalls.conversationId, conversationId),
+            isNull(meetingCalls.endedAt),
+            threadId
+              ? eq(meetingCalls.scopeThreadId, threadId)
+              : isNull(meetingCalls.scopeThreadId),
+          ),
+        )
     )[0];
   if (!call || call.endedAt) return { availability: "available", conversationId, call: null };
   const endpoints =
@@ -353,7 +376,8 @@ async function snapshotOf(
           .from(meetingDemands)
           .where(inArray(meetingDemands.receiverEndpointId, ids))
       : []);
-  const members = preloaded?.members ?? (await meetingMembers(db, conversationId));
+  const members =
+    preloaded?.members ?? suppliedMembers ?? (await meetingMembers(db, conversationId));
   const live = endpoints.filter(
     (e) => !e.endedAt && members.some((m) => m.actorId === e.actorEntityId),
   );
@@ -363,6 +387,8 @@ async function snapshotOf(
     conversationId,
     call: {
       id: call.id,
+      threadId: call.threadId ?? undefined,
+      scopeThreadId: call.scopeThreadId ?? undefined,
       hostActorId: call.hostActorEntityId,
       startedAt: call.startedAt.toISOString(),
       participants: live.map((e) => ({
@@ -396,12 +422,12 @@ export function createMeetingRepository(
     if (identity.actorEntityId) throw new AccessDeniedError();
     return session?.resolved ?? workspaceContext(tx, identity);
   }
-  async function access(tx: DatabaseExecutor, conversationId: string) {
+  async function access(tx: DatabaseExecutor, conversationId: string, threadId?: string) {
     const resolved = await resolveWorkspace(tx);
     const [channel] = await tx
       .select()
-      .from(meetingChannels)
-      .where(eq(meetingChannels.conversationId, conversationId));
+      .from(messagingConversations)
+      .where(eq(messagingConversations.id, conversationId));
     const members = await meetingMembers(tx, conversationId);
     const member = members.find(
       (m) =>
@@ -409,7 +435,30 @@ export function createMeetingRepository(
         m.organizationId === identity.organizationId,
     );
     if (!channel || !member) throw new AccessDeniedError();
+    if (threadId) {
+      const [root] = await tx
+        .select({ id: messagingMessages.id })
+        .from(messagingMessages)
+        .where(and(threadRoot(conversationId, threadId), isNull(messagingMessages.deletedAt)));
+      if (!root)
+        throw new ValidationError("Thread must be a live root message in this conversation.");
+    }
     return { channel, member, members };
+  }
+  async function sourceThread(tx: DatabaseExecutor, conversationId: string, threadId?: string) {
+    if (!threadId) return undefined;
+    const [call] = await tx
+      .select({ id: meetingCalls.id })
+      .from(meetingCalls)
+      .where(
+        and(
+          eq(meetingCalls.conversationId, conversationId),
+          eq(meetingCalls.messageId, threadId),
+          isNull(meetingCalls.scopeThreadId),
+          isNull(meetingCalls.endedAt),
+        ),
+      );
+    return call ? undefined : threadId;
   }
   async function withCall<T>(
     input: { conversationId: string; callId?: string },
@@ -468,57 +517,59 @@ export function createMeetingRepository(
     return renewed;
   }
   return {
-    async verifyAccess(conversationId: string) {
-      await access(db, conversationId);
+    async verifyAccess(conversationId: string, threadId?: string) {
+      await access(db, conversationId, threadId);
     },
     async enable(conversationId: string) {
-      return run(async (tx) => {
-        await resolveWorkspace(tx);
-        const [channel] = await tx
-          .select()
-          .from(messagingConversations)
-          .where(
-            and(
-              eq(messagingConversations.id, conversationId),
-              eq(messagingConversations.organizationId, identity.organizationId),
-              eq(messagingConversations.createdBy, identity.userId),
-              eq(messagingConversations.kind, "channel"),
-              eq(messagingConversations.private, true),
-            ),
-          );
-        if (!channel) throw new AccessDeniedError();
-        await tx
-          .insert(meetingChannels)
-          .values({ conversationId, organizationId: channel.organizationId })
-          .onConflictDoNothing();
-        return { conversationId };
-      });
-    },
-    async snapshot(conversationId: string) {
       await access(db, conversationId);
-      return snapshotOf(db, conversationId);
+      return { conversationId };
     },
-    async join(conversationId: string, turnUsername?: string) {
+    async snapshot(conversationId: string, threadId?: string) {
+      const { members } = await access(db, conversationId, threadId);
+      return snapshotOf(
+        db,
+        conversationId,
+        undefined,
+        await sourceThread(db, conversationId, threadId),
+        members,
+      );
+    },
+    async join(
+      conversationId: string,
+      turnUsername?: string,
+      threadId?: string,
+      expectedCallId?: string,
+    ) {
       return run(async (tx) => {
-        const initial = await access(tx, conversationId);
-        await tx
-          .insert(meetingCalls)
-          .values({
-            organizationId: initial.channel.organizationId,
-            conversationId,
-            hostActorEntityId: initial.member.actorId,
-            hostOrganizationId: initial.member.organizationId,
-          })
-          .onConflictDoNothing();
+        const initial = await access(tx, conversationId, threadId);
+        threadId = await sourceThread(tx, conversationId, threadId);
+        if (!expectedCallId)
+          await tx
+            .insert(meetingCalls)
+            .values({
+              organizationId: initial.channel.organizationId,
+              conversationId,
+              scopeThreadId: threadId,
+              hostActorEntityId: initial.member.actorId,
+              hostOrganizationId: initial.member.organizationId,
+            })
+            .onConflictDoNothing();
         const [candidate] = await tx
           .select()
           .from(meetingCalls)
           .where(
-            and(eq(meetingCalls.conversationId, conversationId), isNull(meetingCalls.endedAt)),
+            and(
+              eq(meetingCalls.conversationId, conversationId),
+              isNull(meetingCalls.endedAt),
+              threadId
+                ? eq(meetingCalls.scopeThreadId, threadId)
+                : isNull(meetingCalls.scopeThreadId),
+              expectedCallId ? eq(meetingCalls.id, expectedCallId) : undefined,
+            ),
           );
         if (!candidate) throw new ConflictError("The meeting changed. Try again.");
         const call = await claimCall(tx, candidate);
-        const { channel, member, members } = await access(tx, conversationId);
+        const { channel, member, members } = await access(tx, conversationId, threadId);
         if (call.endedAt) throw new ConflictError("This meeting has ended.");
         // Do not expire a just-created empty call before its first endpoint is inserted.
         const previous = await tx
@@ -543,7 +594,42 @@ export function createMeetingRepository(
           .returning();
         const state = await reconcileCall(tx, call, members);
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
+        const started = !call.messageId;
+        if (started) {
+          const [message] = await tx
+            .insert(messagingMessages)
+            .values({
+              conversationId,
+              authorActorEntityId: member.actorId,
+              authorOrganizationId: member.organizationId,
+              body: "Started a call",
+              threadId,
+            })
+            .returning();
+          call.messageId = message!.id;
+          call.threadId = threadId ?? message!.id;
+          await tx
+            .update(meetingCalls)
+            .set({
+              messageId: call.messageId,
+              threadId: call.threadId,
+            })
+            .where(eq(meetingCalls.id, call.id));
+          for (const hint of messageChangeHints(
+            {
+              conversationId,
+              organizationId: channel.organizationId,
+              messageId: message!.id,
+              threadId: message!.threadId,
+            },
+            { joined: false },
+          ))
+            effectsFor(tx).hint(hint);
+          if (!threadId && (channel.kind === "dm" || channel.kind === "group"))
+            await ringMeetingMembers(tx, call, endpoint, members);
+        }
         hintCall(tx, call);
+        if (!started) hintCallMessage(tx, call);
         return {
           participantId: endpoint.id,
           snapshot: await snapshotOf(tx, conversationId, state),
@@ -666,6 +752,7 @@ export function createMeetingRepository(
             .where(eq(meetingCalls.id, call.id));
           call.endedAt = new Date();
           hintCall(tx, call);
+          hintCallMessage(tx, call);
           const updated = await reconcileCall(tx, call, state.members);
           return snapshotOf(tx, input.conversationId, updated);
         },

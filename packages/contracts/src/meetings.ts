@@ -4,6 +4,8 @@ import { z } from "zod";
 export const meetingTargetInput = z.object({
   organizationId,
   conversationId: z.uuid(),
+  threadId: z.uuid().optional(),
+  callId: z.uuid().optional(),
 });
 export const meetingParticipantInput = meetingTargetInput.extend({
   callId: z.uuid(),
@@ -102,6 +104,8 @@ export type MeetingSnapshot = {
   conversationId: string;
   call: null | {
     id: string;
+    threadId?: string;
+    scopeThreadId?: string;
     hostActorId: string;
     startedAt: string;
     participants: MeetingParticipant[];

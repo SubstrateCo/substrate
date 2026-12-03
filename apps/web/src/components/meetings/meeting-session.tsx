@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { CameraQuality } from "./media/types";
 import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { IconAction } from "@/components/feedback/icon-action";
 import { MeetingMediaController, mediaFromSnapshot } from "@/components/meetings/media";
 import { MeetingCallBar } from "@/components/meetings/meeting-call-bar";
@@ -20,11 +21,11 @@ import { MeetingParticipants } from "@/components/meetings/meeting-participants"
 import { MeetingPrejoin } from "@/components/meetings/meeting-prejoin";
 import { meetingReceiverDemand } from "@/components/meetings/meeting-receiver-demand";
 import { MeetingRoomView } from "@/components/meetings/meeting-room-view";
+import { MeetingThreadChat } from "@/components/meetings/meeting-thread-chat";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/meeting-track";
 import type { MeetingParticipantView } from "@/components/meetings/meeting-view-types";
 import { useIdleCallGuard } from "@/components/meetings/use-idle-call-guard";
 import { useMeetingVisibility } from "@/components/meetings/use-meeting-visibility";
-import { ConversationPane } from "@/components/messaging/conversations/conversation-pane";
 import {
   useMediaDevicePreferences,
   setMediaDevicePreference,
@@ -40,6 +41,8 @@ export function MeetingSession({
   userId,
   organizationId,
   conversation,
+  threadId,
+  expectedCallId,
   controller,
   expanded,
   onExpanded,
@@ -49,6 +52,8 @@ export function MeetingSession({
   userId: string;
   organizationId: string;
   conversation: Conversation;
+  threadId?: string;
+  expectedCallId?: string;
   controller: MeetingMediaController;
   expanded: boolean;
   onExpanded: (expanded: boolean) => void;
@@ -59,9 +64,9 @@ export function MeetingSession({
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [joined, setJoined] = useState<MeetingJoinResult | null>(null);
   const snapshot = useQuery(
-    meetingQueryOptions(organizationId, conversation.id, joined?.participantId),
+    meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId),
   );
-  const actions = useMeetingActions(organizationId, conversation.id);
+  const actions = useMeetingActions(organizationId, conversation.id, threadId, expectedCallId);
   const [explicitlyEnded, setEnded] = useState(false);
   const [idleEnded, setIdleEnded] = useState(false);
   const [accessRemoved, setRemoved] = useState(false);
@@ -428,7 +433,17 @@ export function MeetingSession({
           onDevices: openDevices,
           onLeave: leave,
         }}
-        chat={<ConversationPane conversation={conversation} header={null} />}
+        chat={
+          call?.threadId ? (
+            <MeetingThreadChat
+              organizationId={organizationId}
+              conversation={conversation}
+              threadId={call.threadId}
+            />
+          ) : (
+            <ContentNotice variant="compact" title="Call thread unavailable" />
+          )
+        }
         people={
           <MeetingParticipants
             participants={participants}

@@ -17,11 +17,6 @@ import type { z } from "zod";
 
 export const getMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingTargetInput>>) =>
   readResult(api.meetings.snapshot.$get({ query: data }, { init: { signal } }));
-export const enableMeetingChannel = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingTargetInput>>) =>
-  readResult(api.meetings.channels.enable.$post({ json: data }, { init: { signal } }));
 export const getMeetingIceServers = ({
   data,
   signal,

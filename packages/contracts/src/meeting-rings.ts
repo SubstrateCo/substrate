@@ -26,6 +26,7 @@ export const meetingRingRespondInput = meetingRingCancelInput.extend({
 export type MeetingRing = {
   id: string;
   conversationId: string;
+  threadId?: string;
   callId: string;
   callerActorId: string;
   targetActorId: string;

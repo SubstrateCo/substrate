@@ -1,0 +1,183 @@
+import { user } from "../../core/authentication/schema";
+import { RepositoryContext } from "../../core/repository-context";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { ownedAgent } from "../../testing/agents";
+import { setupDatabase } from "../../testing/database";
+import { rejection } from "../../testing/rejection";
+import { agentWorkItems } from "../agent-work/work-items.schema";
+import { moveMessages } from "../messaging/messages/message-moves";
+import { messagingMessages } from "../messaging/schema";
+import { createMeetingRepository } from "./repository";
+import { meetingRings } from "./rings.schema";
+import { meetingCalls } from "./schema";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const fixture = setupDatabase();
+const meetings = (userId = "alice") =>
+  createMeetingRepository(fixture.db, { userId, organizationId: fixture.orgA });
+
+async function conversation(kind: "channel" | "dm" | "group" = "channel") {
+  await fixture.verifyEmails();
+  return fixture.messaging("alice").createConversation({
+    kind,
+    name: kind === "dm" ? undefined : "Calls",
+    private: false,
+    emails: kind === "group" ? ["bob@example.com", "outside@example.com"] : ["bob@example.com"],
+  });
+}
+
+test("concurrent first joins create one call and one ordinary chat root without registration", async () => {
+  const channel = await conversation();
+  const [a, b] = await Promise.all([meetings().join(channel.id), meetings("bob").join(channel.id)]);
+  expect(a.snapshot.call!.id).toBe(b.snapshot.call!.id);
+  expect(a.snapshot.call!.threadId).toBe(b.snapshot.call!.threadId);
+  const calls = await fixture.db.select().from(meetingCalls);
+  const messages = await fixture.db.select().from(messagingMessages);
+  expect(calls).toHaveLength(1);
+  expect(messages).toHaveLength(1);
+  expect(messages[0]!.id).toBe(a.snapshot.call!.threadId!);
+  expect(messages[0]!.threadId).toBeNull();
+  const rows = await fixture.messaging("bob").listMessages(channel.id);
+  expect(rows[0]!.meeting).toMatchObject({
+    id: calls[0]!.id,
+    threadId: messages[0]!.id,
+    endedAt: null,
+    participantCount: 2,
+  });
+  expect(rows[0]!.canModify).toBe(false);
+});
+
+test("each existing thread has its own call, reuses its chat, and rejects foreign threads", async () => {
+  const channel = await conversation();
+  const root = await fixture.messaging("alice").sendMessage(channel.id, "Topic");
+  const another = await fixture.messaging("alice").sendMessage(channel.id, "Other topic");
+  const top = await meetings().join(channel.id);
+  const first = await meetings().join(channel.id, undefined, root.id);
+  const second = await meetings("bob").join(channel.id, undefined, another.id);
+  expect(new Set([top, first, second].map((join) => join.snapshot.call!.id)).size).toBe(3);
+  expect(first.snapshot.call).toMatchObject({ threadId: root.id, scopeThreadId: root.id });
+  expect((await meetings().snapshot(channel.id)).call!.id).toBe(top.snapshot.call!.id);
+  expect((await meetings().snapshot(channel.id, root.id)).call!.id).toBe(first.snapshot.call!.id);
+  expect(
+    await rejection(meetings().join(channel.id, undefined, another.id, first.snapshot.call!.id)),
+  ).toBeInstanceOf(ConflictError);
+  const replies = await fixture.messaging("alice").listMessages(channel.id, root.id);
+  expect(replies).toHaveLength(1);
+  expect(replies[0]!.meeting!.id).toBe(first.snapshot.call!.id);
+  const other = await conversation();
+  expect(await rejection(meetings().join(other.id, undefined, root.id))).toBeInstanceOf(
+    ValidationError,
+  );
+  const deleted = await fixture.messaging("alice").sendMessage(channel.id, "Deleted topic");
+  await fixture.messaging("alice").deleteMessage(deleted.id);
+  expect(await rejection(meetings().join(channel.id, undefined, deleted.id))).toBeInstanceOf(
+    ValidationError,
+  );
+});
+
+test("ended call rows remain history and expected call IDs cannot restart them", async () => {
+  const channel = await conversation();
+  const joined = await meetings().join(channel.id);
+  const callId = joined.snapshot.call!.id;
+  await meetings().end({ conversationId: channel.id, callId });
+  const rows = await fixture.messaging("alice").listMessages(channel.id);
+  expect(rows[0]!.meeting!.endedAt).not.toBeNull();
+  expect(rows[0]!.meeting!.participantCount).toBe(0);
+  expect(await rejection(meetings().join(channel.id, undefined, undefined, callId))).toBeInstanceOf(
+    ConflictError,
+  );
+  expect(await fixture.db.select().from(meetingCalls)).toHaveLength(1);
+  const next = await meetings().join(channel.id);
+  expect(next.snapshot.call!.id).not.toBe(callId);
+  expect(await fixture.messaging("alice").listMessages(channel.id)).toHaveLength(2);
+});
+
+test("the thread of a conversation call resolves to that same live call", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id);
+  const call = started.snapshot.call!;
+  expect((await meetings().snapshot(channel.id, call.threadId)).call).toMatchObject({
+    id: call.id,
+    threadId: call.threadId,
+  });
+  const joined = await meetings("bob").join(channel.id, undefined, call.threadId, call.id);
+  expect(joined.snapshot.call!.id).toBe(call.id);
+  expect(joined.snapshot.call!.scopeThreadId).toBeUndefined();
+  expect(await fixture.db.select().from(meetingCalls)).toHaveLength(1);
+  expect(await fixture.db.select().from(messagingMessages)).toHaveLength(1);
+});
+
+test("call rows and chat roots cannot be edited, deleted, or moved", async () => {
+  const channel = await conversation();
+  const root = await fixture.messaging("alice").sendMessage(channel.id, "Topic");
+  await meetings().join(channel.id, undefined, root.id);
+  const [row] = await fixture.messaging("alice").listMessages(channel.id, root.id);
+  expect(
+    await rejection(fixture.messaging("alice").editMessage(row!.id, "Changed")),
+  ).toBeInstanceOf(ValidationError);
+  expect(await rejection(fixture.messaging("alice").deleteMessage(row!.id))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await rejection(fixture.messaging("alice").deleteMessage(root.id))).toBeInstanceOf(
+    ValidationError,
+  );
+  const context = new RepositoryContext(fixture.db, {
+    organizationId: fixture.orgA,
+    actorEntityId: fixture.alice,
+  });
+  expect(
+    await rejection(
+      moveMessages(
+        context,
+        { userId: "alice", organizationId: fixture.orgA },
+        { messageIds: [row!.id], to: "top_level" },
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  const foreign = await conversation();
+  const foreignRoot = await fixture.messaging("alice").sendMessage(foreign.id, "Foreign");
+  expect(
+    await rejection(
+      fixture.db
+        .update(meetingCalls)
+        .set({ threadId: foreignRoot.id })
+        .where(eq(meetingCalls.messageId, row!.id)),
+    ),
+  ).toBeInstanceOf(Error);
+});
+
+for (const kind of ["dm", "group"] as const)
+  test(`${kind} calls ring eligible humans only on first start`, async () => {
+    const channel = await conversation(kind);
+    const joined = await meetings().join(channel.id);
+    let rings = await fixture.db.select().from(meetingRings);
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.targetActorEntityId).toBe(fixture.bob);
+    await meetings("bob").join(channel.id, undefined, undefined, joined.snapshot.call!.id);
+    rings = await fixture.db.select().from(meetingRings);
+    expect(rings).toHaveLength(1);
+    const root = await fixture.messaging("alice").sendMessage(channel.id, "Thread");
+    await meetings().join(channel.id, undefined, root.id);
+    expect(await fixture.db.select().from(meetingRings)).toHaveLength(1);
+  });
+
+test("unverified humans cannot discover or start calls", async () => {
+  const channel = await conversation();
+  await fixture.db.update(user).set({ emailVerified: false }).where(eq(user.id, "alice"));
+  expect(await rejection(meetings().snapshot(channel.id))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("call announcements do not admit agent work and agent-only conversations reject calls", async () => {
+  const agent = await ownedAgent(fixture);
+  const chat = fixture.messaging("alice");
+  const channel = await chat.createConversation({
+    kind: "channel",
+    name: "Team",
+    agentIds: [agent.agentId],
+  });
+  await meetings().join(channel.id);
+  expect(await fixture.db.select().from(agentWorkItems)).toEqual([]);
+  const dm = await chat.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
+  expect(await rejection(meetings().join(dm.id))).toBeInstanceOf(AccessDeniedError);
+});

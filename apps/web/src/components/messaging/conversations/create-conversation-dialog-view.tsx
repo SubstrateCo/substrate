@@ -78,51 +78,38 @@ export function CreateConversationDialog({
   onRestoreFocus,
   pending = false,
   error,
-  meeting = false,
 }: {
   kind: StartableConversationKind;
   people: readonly PickerPerson[];
   agents?: readonly PickerAgent[];
-  onSubmit: (draft: ConversationDraft & { meetingEnabled?: boolean }) => void;
+  onSubmit: (draft: ConversationDraft) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
   pending?: boolean;
   error?: Error | null;
-  meeting?: boolean;
 }) {
   const [shareHistory, setShareHistory] = useState(false);
-  const [meetingEnabled, setMeetingEnabled] = useState(meeting);
   const limit = isDirectConversation(kind)
     ? "Choose one person or agent for a direct message."
     : undefined;
   const unfinishedRecipient = useUnfinishedRecipient("conversation-recipients", limit);
   const recipients: PickedRecipient[] = [];
   const form = useForm({
-    defaultValues: { name: "", recipients, isPrivate: meeting },
+    defaultValues: { name: "", recipients, isPrivate: false },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: createConversationDraftSchema(kind) },
     onSubmit: ({ value }) => {
       if (pending) return;
       const invited = invitedRecipients(value.recipients).length > 0;
-      const draft: ConversationDraft & { meetingEnabled?: boolean } = {
+      const draft: ConversationDraft = {
         ...value,
         shareHistory: invited && shareHistory,
       };
-      if (value.isPrivate && meetingEnabled) draft.meetingEnabled = true;
       onSubmit(draft);
     },
   });
-  const text = meeting
-    ? {
-        title: "New meeting",
-        description:
-          "Create a private channel for your meeting. Chat stays here before, during, and after the call. Add people from connected organizations through channel sharing.",
-        submit: "Create meeting",
-        placeholder: "Search workspace members",
-      }
-    : copy[kind];
+  const text = copy[kind];
   const chosen = useSelector(form.store, (state) => state.values.recipients.length);
-  const isPrivate = useSelector(form.store, (state) => state.values.isPrivate);
   const missing = Math.max(0, minimumRecipients[kind] - chosen);
   const nameField = !isDirectConversation(kind) && (
     <form.Field name="name">
@@ -212,7 +199,7 @@ export function CreateConversationDialog({
         }}
       </form.Field>
       {kind === "group" && nameField}
-      {kind === "channel" && !meeting && (
+      {kind === "channel" && (
         <form.Field name="isPrivate">
           {(field) => (
             <Field orientation="horizontal">
@@ -233,24 +220,6 @@ export function CreateConversationDialog({
             </Field>
           )}
         </form.Field>
-      )}
-      {kind === "channel" && isPrivate && !meeting && (
-        <Field orientation="horizontal">
-          <Checkbox
-            id="conversation-meetings"
-            checked={meetingEnabled}
-            disabled={pending}
-            onCheckedChange={(checked) => setMeetingEnabled(checked === true)}
-            aria-describedby="conversation-meetings-description"
-          />
-          <FieldContent>
-            <FieldLabel htmlFor="conversation-meetings">Enable meetings</FieldLabel>
-            <FieldDescription id="conversation-meetings-description">
-              Use this private channel for calls and persistent meeting chat. Share access with
-              connected organizations through the channel’s existing sharing controls.
-            </FieldDescription>
-          </FieldContent>
-        </Field>
       )}
     </FormDialog>
   );

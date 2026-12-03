@@ -58,14 +58,17 @@ for (const theme of meetingThemes) {
       if (user === host) await installSyntheticScreen(user.page);
       await visit(user, channel.id);
     }
-    await host.page.getByRole("button", { name: "Start meeting", exact: true }).click();
+    await host.page.getByRole("button", { name: "Start call", exact: true }).click();
     await enablePreview(host.page);
     await host.page
       .getByRole("button", { name: "Join meeting", exact: true })
       .filter({ hasText: /^Join meeting$/ })
       .click();
     for (const guest of guests) {
-      await guest.page.getByRole("button", { name: "Join meeting", exact: true }).click();
+      await guest.page
+        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("button", { name: "Join call", exact: true })
+        .click();
       await expect(
         guest.page.getByRole("heading", { name: "Ready to join?", exact: true }),
       ).toBeVisible();

@@ -5,8 +5,12 @@ import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 export const queryKeys = {
   meetings: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "meetings"] as const,
-  meeting: (organizationId: string, conversationId: string) =>
-    [...queryKeys.meetings(organizationId), conversationId] as const,
+  meeting: (organizationId: string, conversationId: string, threadId?: string) =>
+    [
+      ...queryKeys.meetings(organizationId),
+      conversationId,
+      ...(threadId ? ["thread", threadId] : []),
+    ] as const,
   meetingRings: (organizationId: string) =>
     [...queryKeys.meetings(organizationId), "rings"] as const,
   meetingRingInbox: (organizationId: string) =>

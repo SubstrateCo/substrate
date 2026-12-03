@@ -39,7 +39,7 @@ function fixture({ stored, threadId }: { stored: Message[]; threadId?: string })
     batchMs: 5,
     loadMessages: load,
   });
-  const hint = (messageId: string) =>
+  const hint = (messageId: string, appendOnly = true) =>
     cache.receive({
       version: 1,
       type: "change",
@@ -47,12 +47,13 @@ function fixture({ stored, threadId }: { stored: Message[]; threadId?: string })
       organizationId: "org",
       domain: "messaging",
       conversationId: "conversation",
-      scope: "messages",
+      scope: appendOnly ? "messages" : undefined,
       messageId,
       threadId: threadId ?? null,
     });
   return {
     client,
+    cache,
     observer,
     fullReads,
     afterReads,
@@ -113,6 +114,54 @@ test("a hint for a message the page already has reads nothing", async () => {
     f.close();
   }
 });
+
+for (const threadId of [undefined, "existing-thread"]) {
+  test(`call lifecycle hints refresh an existing ${threadId ? "thread" : "timeline"} row without a new message`, async () => {
+    const meeting = {
+      id: "call",
+      threadId: threadId ?? "call-message",
+      scopeThreadId: threadId,
+      startedAt: "2026-12-03T10:00:00Z",
+      endedAt: null,
+      participantCount: 2,
+    };
+    const stored = [{ ...row("call-message"), meeting }, row("later-message")];
+    const f = fixture({ stored, threadId });
+    try {
+      await f.loaded();
+      stored[0] = {
+        ...stored[0]!,
+        meeting: { ...meeting, endedAt: "2026-12-03T10:05:00Z", participantCount: 0 },
+      };
+      // Append hints deliberately ignore known IDs; lifecycle changes must use edit hints.
+      await f.hint("call-message");
+      await advanceTimersAsync(10);
+      expect(f.observer.getCurrentResult().data?.[0]?.meeting?.endedAt).toBeNull();
+      expect(f.fullReads).toEqual([]);
+      await f.hint("call-message", false);
+      await advanceTimersAsync(10);
+      expect(f.observer.getCurrentResult().data?.[0]?.meeting).toEqual(stored[0].meeting);
+      expect(ids(f.observer.getCurrentResult().data)).toEqual(["call-message", "later-message"]);
+      expect(f.afterReads).toEqual([]);
+      expect(f.fullReads).toHaveLength(1);
+
+      f.fullReads.length = 0;
+      await f.cache.receive({
+        version: 1,
+        type: "change",
+        id: crypto.randomUUID(),
+        organizationId: "org",
+        domain: "meetings",
+        conversationId: "conversation",
+      });
+      await advanceTimersAsync(10);
+      expect(f.fullReads).toEqual([]);
+      expect(f.afterReads).toEqual([]);
+    } finally {
+      f.close();
+    }
+  });
+}
 
 test("a full page of newer messages may hide a gap, so the page is read again in full", async () => {
   const stored = [row("a")];

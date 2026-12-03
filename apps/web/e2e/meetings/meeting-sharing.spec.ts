@@ -22,7 +22,7 @@ async function acceptChannel(page: Page) {
 }
 
 for (const theme of meetingThemes) {
-  test(`meeting channel invites a connected organization then its member (${theme})`, async ({
+  test(`channel with calls invites a connected organization then its member (${theme})`, async ({
     account,
     actors,
     client,
@@ -73,7 +73,7 @@ for (const theme of meetingThemes) {
     await acceptChannel(partner.page);
     await visit(partner, channel.id);
     await expect(
-      partner.page.getByRole("button", { name: "Start meeting", exact: true }),
+      partner.page.getByRole("button", { name: "Start call", exact: true }),
     ).toBeEnabled();
     await openSharing(partner.page);
     await partner.page.getByRole("combobox", { name: "Organization member", exact: true }).click();
@@ -104,7 +104,7 @@ for (const theme of meetingThemes) {
       member.page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
     ).toBeVisible();
     await expect(
-      member.page.getByRole("button", { name: "Start meeting", exact: true }),
+      member.page.getByRole("button", { name: "Start call", exact: true }),
     ).toBeEnabled();
     await captureMeetingScreen(member.page, theme, "invited-member-channel-entry");
   });

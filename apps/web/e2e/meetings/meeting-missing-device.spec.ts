@@ -49,7 +49,7 @@ for (const theme of meetingThemes) {
     expect(absence.captureError, "Native camera capture reports a missing device").toBe(
       "NotFoundError",
     );
-    await host.page.getByRole("button", { name: "Start meeting", exact: true }).click();
+    await host.page.getByRole("button", { name: "Start call", exact: true }).click();
     await host.page.getByRole("button", { name: "Turn camera on", exact: true }).click();
     await expect(host.page.getByRole("alert")).toContainText(/not found|unavailable/i);
     await expect(host.page.getByText("Your camera is unavailable", { exact: true })).toBeVisible();

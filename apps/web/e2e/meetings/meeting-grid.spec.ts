@@ -130,7 +130,7 @@ for (const theme of meetingThemes) {
       const host = await client(account);
       await setMeetingTheme(host.page, theme);
       await visit(host, channel.id);
-      await host.page.getByRole("button", { name: "Start meeting", exact: true }).click();
+      await host.page.getByRole("button", { name: "Start call", exact: true }).click();
       await host.page
         .getByRole("button", { name: "Join meeting", exact: true })
         .filter({ hasText: /^Join meeting$/ })

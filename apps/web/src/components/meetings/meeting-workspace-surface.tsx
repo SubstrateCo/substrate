@@ -16,7 +16,7 @@ export function MeetingWorkspaceSurface() {
   return (
     <ConnectedMeeting
       userId={workspace.userId}
-      key={workspace.selection.conversation.id}
+      key={`${workspace.selection.organizationId}:${workspace.selection.conversation.id}:${workspace.selection.threadId ?? ""}`}
       {...workspace.selection}
       expanded={workspace.expanded}
       onExpanded={workspace.setExpanded}
@@ -29,6 +29,8 @@ function ConnectedMeeting({
   userId,
   organizationId,
   conversation,
+  threadId,
+  callId: expectedCallId,
   expanded,
   onExpanded,
   onClose,
@@ -36,6 +38,8 @@ function ConnectedMeeting({
   userId: string;
   organizationId: string;
   conversation: Conversation;
+  threadId?: string;
+  callId?: string;
   expanded: boolean;
   onExpanded: (expanded: boolean) => void;
   onClose: () => void;
@@ -57,7 +61,10 @@ function ConnectedMeeting({
           },
           (snapshot) => {
             controller.setParticipantCount(snapshot.call?.participants.length ?? 1);
-            client.setQueryData(queryKeys.meeting(organizationId, conversation.id), snapshot);
+            client.setQueryData(
+              queryKeys.meeting(organizationId, conversation.id, threadId),
+              snapshot,
+            );
           },
         );
         controller.setParticipantCount(result.snapshot.call?.participants.length ?? 1);
@@ -70,6 +77,8 @@ function ConnectedMeeting({
       userId={userId}
       organizationId={organizationId}
       conversation={conversation}
+      threadId={threadId}
+      expectedCallId={expectedCallId}
       controller={runtime.controller}
       onJoined={runtime.bind}
       expanded={expanded}

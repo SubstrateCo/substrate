@@ -43,7 +43,7 @@ test("snapshot reads only presentation state and retains current membership", as
     input.conversationId,
   );
   expect(snapshot.call?.participants.map((participant) => participant.actorId)).toEqual([f.alice]);
-  expect(recorded.queries).toHaveLength(8);
+  expect(recorded.queries).toHaveLength(7);
   expect(recorded.queries.some((query) => query.includes('from "meeting_connections"'))).toBe(
     false,
   );

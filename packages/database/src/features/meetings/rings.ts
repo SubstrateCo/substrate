@@ -21,6 +21,32 @@ import { z } from "zod";
 
 export const meetingRingLifetimeMs = 30_000;
 type Ring = typeof meetingRings.$inferSelect;
+export async function ringMeetingMembers(
+  db: DatabaseExecutor,
+  call: typeof meetingCalls.$inferSelect,
+  endpoint: typeof meetingEndpoints.$inferSelect,
+  members: Awaited<ReturnType<typeof meetingMembers>>,
+) {
+  const targets = members.filter((member) => member.actorId !== endpoint.actorEntityId);
+  if (!targets.length) return;
+  const rings = await db
+    .insert(meetingRings)
+    .values(
+      targets.map((target) => ({
+        organizationId: call.organizationId,
+        callId: call.id,
+        callerEndpointId: endpoint.id,
+        callerOrganizationId: endpoint.actorOrganizationId,
+        callerActorEntityId: endpoint.actorEntityId,
+        targetOrganizationId: target.organizationId,
+        targetActorEntityId: target.actorId,
+        expiresAt: new Date(Date.now() + meetingRingLifetimeMs),
+      })),
+    )
+    .onConflictDoNothing()
+    .returning();
+  for (const ring of rings) hintRing(db, ring);
+}
 function hintRing(db: DatabaseExecutor, ring: Ring) {
   for (const audience of [
     realtimeKeys.actor(ring.targetOrganizationId, ring.targetActorEntityId),
@@ -191,6 +217,7 @@ export function createMeetingRingRepository(
     return {
       id: ring.id,
       conversationId: call.conversationId,
+      threadId: call.scopeThreadId ?? undefined,
       callId: call.id,
       callerActorId: ring.callerActorEntityId,
       targetActorId: ring.targetActorEntityId,

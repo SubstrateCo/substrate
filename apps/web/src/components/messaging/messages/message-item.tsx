@@ -23,6 +23,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { CallMessage } from "@/components/meetings/call-message";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { LinkedMessage } from "@/components/messaging/messages/linked-message";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
@@ -130,7 +131,7 @@ export function MessageItem({
               onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
             />
           )}
-          grouped={grouped && !highlighted}
+          grouped={grouped && !highlighted && !message.meeting}
           highlighted={highlighted}
           arriving={arrivedLive && message.authorType === "agent"}
           editor={
@@ -147,7 +148,14 @@ export function MessageItem({
           }
           body={
             <>
-              <ReferencedMessageBody context={context} body={message.body} />
+              {message.meeting ? (
+                <CallMessage
+                  message={{ ...message, meeting: message.meeting }}
+                  onThread={onThread}
+                />
+              ) : (
+                <ReferencedMessageBody context={context} body={message.body} />
+              )}
               <MessageAttachments
                 sender={{ actor: messageAuthor(message), createdAt: message.createdAt }}
                 attachments={message.attachments}

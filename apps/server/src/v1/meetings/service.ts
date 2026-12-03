@@ -235,7 +235,10 @@ export function createMeetingService({
     },
     snapshot(this: void, scope: WorkspaceScope, input: Target) {
       return serviceResult(async () => {
-        const snapshot = await scope.repositories.meetings.snapshot(input.conversationId);
+        const snapshot = await scope.repositories.meetings.snapshot(
+          input.conversationId,
+          input.threadId,
+        );
         return sfu
           ? snapshot
           : {
@@ -248,13 +251,13 @@ export function createMeetingService({
     join(this: void, scope: WorkspaceScope, input: Target) {
       return serviceResult(async () => {
         // Verify eligibility before issuing relay credentials, and recheck on admission.
-        await scope.repositories.meetings.verifyAccess(input.conversationId);
+        await scope.repositories.meetings.verifyAccess(input.conversationId, input.threadId);
         requireSfu();
         limitIce(scope.userId);
         const issued = await ice.issue();
         try {
           const joined = await scope.repositories.meetings
-            .join(input.conversationId, issued.username)
+            .join(input.conversationId, issued.username, input.threadId, input.callId)
             .then(publish);
           await cleanup({ callId: joined.snapshot.call!.id }).catch(() => undefined);
           return { ...joined, iceServers: issued.iceServers };

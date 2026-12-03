@@ -22,6 +22,7 @@ import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
 import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
+import { messageMeetings } from "../../meetings/messages";
 import { messageChangeHints, reactionChangeHints } from "../../realtime/routing";
 import { loadConversation, requireThreadRoot, threadRoot, visibleConversations } from "../access";
 import { writeMembers } from "../conversations/members";
@@ -144,9 +145,14 @@ export async function messageViews(
     conversationId,
     rows.map((row) => row.message),
   );
+  const meetings = await messageMeetings(
+    db,
+    rows.map((row) => row.message.id),
+  );
   return rows.map(({ message, authorOwnerUserId, ...author }) => ({
     ...messageView(message, viewerActorEntityId),
     canModify:
+      !meetings.has(message.id) &&
       !scope.actorEntityId &&
       !message.deletedAt &&
       message.authorActorEntityId === viewerActorEntityId,
@@ -157,6 +163,7 @@ export async function messageViews(
     originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
     ...author,
     ...summaries.get(message.id)!,
+    ...meetings.get(message.id),
   }));
 }
 
@@ -435,6 +442,10 @@ export function messageOperations(
       if (!rows[0]!.validThread)
         throw new ValidationError("Thread must be a root message in this conversation.");
       if (!rows[0]!.validAnchor) throw new AccessDeniedError();
+      const meetings = await messageMeetings(
+        db,
+        rows.flatMap((row) => (row.message ? [row.message.id] : [])),
+      );
       return rows
         .reverse()
         .flatMap(
@@ -444,12 +455,14 @@ export function messageOperations(
                   {
                     ...messageView(message, actor.entityId),
                     canModify:
+                      !meetings.has(message.id) &&
                       !scope.actorEntityId &&
                       !message.deletedAt &&
                       message.authorActorEntityId === actor.entityId,
                     body: message.deletedAt ? "" : message.body,
                     originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
                     ...view,
+                    ...meetings.get(message.id),
                   },
                 ]
               : [],

@@ -19,9 +19,11 @@ export function meetingMutationOptions(
   client: QueryClient,
   organizationId: string,
   conversationId: string,
+  threadId?: string,
+  callId?: string,
 ) {
-  const target = { organizationId, conversationId };
-  const queryKey = queryKeys.meeting(organizationId, conversationId);
+  const target = { organizationId, conversationId, threadId };
+  const queryKey = queryKeys.meeting(organizationId, conversationId, threadId);
   const captureSnapshot = () => {
     const query = client.getQueryCache().find({ queryKey, exact: true });
     return { query, dataUpdateCount: query?.state.dataUpdateCount };
@@ -50,9 +52,8 @@ export function meetingMutationOptions(
     });
   };
   const join = mutationOptions({
-    mutationFn: () => joinMeeting({ data: target }),
-    onSuccess: (result) =>
-      client.setQueryData(queryKeys.meeting(organizationId, conversationId), result.snapshot),
+    mutationFn: () => joinMeeting({ data: { ...target, callId } }),
+    onSuccess: (result) => client.setQueryData(queryKey, result.snapshot),
   });
   const leave = mutationOptions({
     mutationFn: (data: { callId: string; participantId: string }) =>
@@ -74,8 +75,19 @@ export function meetingMutationOptions(
   return { join, leave, end, remove };
 }
 
-export function useMeetingActions(organizationId: string, conversationId: string) {
-  const options = meetingMutationOptions(useQueryClient(), organizationId, conversationId);
+export function useMeetingActions(
+  organizationId: string,
+  conversationId: string,
+  threadId?: string,
+  callId?: string,
+) {
+  const options = meetingMutationOptions(
+    useQueryClient(),
+    organizationId,
+    conversationId,
+    threadId,
+    callId,
+  );
   return {
     join: useMutation(options.join),
     leave: useMutation(options.leave),

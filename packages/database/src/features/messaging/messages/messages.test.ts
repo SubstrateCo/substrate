@@ -217,7 +217,7 @@ test("edits refresh related lists of the work referenced before and after, for i
   expect(edited.hints.filter((hint) => hint.audience[0] === "organization")).toEqual([]);
 });
 
-test("message pages load their summaries in one statement after scope resolution", async () => {
+test("message pages load summaries and batch call metadata after scope resolution", async () => {
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const first = await service("alice").sendMessage(channel.id, "first");
@@ -232,18 +232,19 @@ test("message pages load their summaries in one statement after scope resolution
     { id: first.id, replyCount: 1, reactions: [{ emoji: "👍", count: 2, reacted: true }] },
     { id: second.id, replyCount: 0, reactions: [{ emoji: "🎉", count: 1, reacted: false }] },
   ]);
-  expect(queries).toHaveLength(2);
+  expect(queries).toHaveLength(3);
+  expect(queries[2]).toContain('from "meeting_calls"');
   queries.length = 0;
   expect(await chat.listMessages(channel.id, first.id)).toMatchObject([
     { id: reply.id, replyCount: 0, reactions: [] },
   ]);
-  expect(queries).toHaveLength(2);
+  expect(queries).toHaveLength(3);
   expect(queries[1]).not.toContain('from "messaging_messages" "page_reply"');
   queries.length = 0;
   expect(
     await chat.listMessages(channel.id, first.id, { aroundMessageId: reply.id }),
   ).toMatchObject([{ id: reply.id, replyCount: 0, reactions: [] }]);
-  expect(queries).toHaveLength(2);
+  expect(queries).toHaveLength(3);
   queries.length = 0;
   expect(await chat.listMessages(channel.id, first.id, { beforeMessageId: reply.id })).toEqual([]);
   expect(queries).toHaveLength(2);
@@ -253,7 +254,7 @@ test("message pages load their summaries in one statement after scope resolution
   ).toMatchObject([
     { id: first.id, replyCount: 1, reactions: [{ emoji: "👍", count: 2, reacted: true }] },
   ]);
-  expect(queries).toHaveLength(2);
+  expect(queries).toHaveLength(3);
   queries.length = 0;
   const empty = await service("alice").createConversation({ kind: "channel", name: "empty" });
   expect(await chat.listMessages(empty.id)).toEqual([]);

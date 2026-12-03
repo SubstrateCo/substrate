@@ -117,7 +117,7 @@ for (const theme of meetingThemes) {
     }
     try {
       await visit(host, channel.id);
-      await host.page.getByRole("button", { name: "Start meeting", exact: true }).click();
+      await host.page.getByRole("button", { name: "Start call", exact: true }).click();
       await enablePreview(host.page);
       await host.page
         .getByRole("button", { name: "Join meeting", exact: true })
@@ -125,7 +125,10 @@ for (const theme of meetingThemes) {
         .click();
       await expect(host.page.getByText("You’re the first one here", { exact: true })).toBeVisible();
       await visit(guest, channel.id);
-      await guest.page.getByRole("button", { name: "Join meeting", exact: true }).click();
+      await guest.page
+        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("button", { name: "Join call", exact: true })
+        .click();
       await enablePreview(guest.page);
       await guest.page
         .getByRole("button", { name: "Join meeting", exact: true })
@@ -134,7 +137,10 @@ for (const theme of meetingThemes) {
       // A third, camera-off receiver keeps legitimate demand for both publishers' media
       // throughout the fault. Without it, stopping publication could be correct.
       await visit(observer, channel.id);
-      await observer.page.getByRole("button", { name: "Join meeting", exact: true }).click();
+      await observer.page
+        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("button", { name: "Join call", exact: true })
+        .click();
       await observer.page
         .getByRole("button", { name: "Join meeting", exact: true })
         .filter({ hasText: /^Join meeting$/ })

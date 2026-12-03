@@ -2,7 +2,7 @@ import type { MeetingDirection, MeetingTrackKind } from "@substrate/contracts/me
 
 import { actors } from "../../core/actors/schema";
 import { idColumn } from "../../core/ids";
-import { messagingConversations } from "../messaging/schema";
+import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -17,28 +17,15 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// oxlint-disable-next-line deslop/no-duplicate-types -- This persistence table is not the browser ConversationTarget request contract despite matching string columns.
-export const meetingChannels = pgTable(
-  "meeting_channels",
-  {
-    conversationId: uuid("conversation_id").primaryKey(),
-    organizationId: text("organization_id").notNull(),
-  },
-  (t) => [
-    unique("meeting_channel_organization_unique").on(t.organizationId, t.conversationId),
-    foreignKey({
-      columns: [t.organizationId, t.conversationId],
-      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
-    }).onDelete("cascade"),
-  ],
-);
-
 export const meetingCalls = pgTable(
   "meeting_calls",
   {
     id: idColumn(),
     organizationId: text("organization_id").notNull(),
     conversationId: uuid("conversation_id"),
+    messageId: uuid("message_id"),
+    threadId: uuid("thread_id"),
+    scopeThreadId: uuid("scope_thread_id"),
     hostActorEntityId: uuid("host_actor_entity_id").notNull(),
     hostOrganizationId: text("host_organization_id").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
@@ -50,15 +37,34 @@ export const meetingCalls = pgTable(
     // The migration limits SET NULL to conversation_id so durable media cleanup survives deletion.
     foreignKey({
       columns: [t.organizationId, t.conversationId],
-      foreignColumns: [meetingChannels.organizationId, meetingChannels.conversationId],
+      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
     }).onDelete("set null"),
+    foreignKey({
+      name: "meeting_call_message_fk",
+      columns: [t.conversationId, t.messageId],
+      foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "meeting_call_thread_fk",
+      columns: [t.conversationId, t.threadId],
+      foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "meeting_call_scope_thread_fk",
+      columns: [t.conversationId, t.scopeThreadId],
+      foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
+    }).onDelete("set null"),
+    unique("meeting_call_message_unique").on(t.messageId),
     foreignKey({
       columns: [t.hostOrganizationId, t.hostActorEntityId],
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
     uniqueIndex("meeting_call_live_unique")
       .on(t.conversationId)
-      .where(sql`${t.endedAt} IS NULL`),
+      .where(sql`${t.endedAt} IS NULL AND ${t.scopeThreadId} IS NULL`),
+    uniqueIndex("meeting_call_thread_live_unique")
+      .on(t.conversationId, t.scopeThreadId)
+      .where(sql`${t.endedAt} IS NULL AND ${t.scopeThreadId} IS NOT NULL`),
   ],
 );
 

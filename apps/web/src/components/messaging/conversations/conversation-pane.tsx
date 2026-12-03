@@ -29,6 +29,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ChannelMeetingAction } from "@/components/meetings/channel-meeting-action";
+import { threadMeetingTarget } from "@/components/meetings/meeting-scope";
 import { ConversationPane as ConversationPaneView } from "@/components/messaging/conversations/conversation-pane-view";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -147,7 +148,7 @@ export function ConversationPane({
           }
           actions={
             <>
-              {conversation.kind === "channel" && conversation.private && conversation.joined && (
+              {conversation.joined && ["channel", "dm", "group"].includes(conversation.kind) && (
                 <ChannelMeetingAction organizationId={organizationId} conversation={conversation} />
               )}
               <ConversationLinks
@@ -321,8 +322,24 @@ function ConversationThreadAside({
   onClose: () => void;
 }) {
   const activeThreadId = target?.root.id;
+  const { organizationId } = useWorkspaceScope();
   return (
-    <ThreadPaneFrame conversationLabel={conversationTextLabel(conversation)} onClose={onClose}>
+    <ThreadPaneFrame
+      conversationLabel={conversationTextLabel(conversation)}
+      onClose={onClose}
+      actions={
+        target &&
+        conversation.joined &&
+        ["channel", "dm", "group"].includes(conversation.kind) && (
+          <ChannelMeetingAction
+            organizationId={organizationId}
+            conversation={conversation}
+            threadHeader
+            {...threadMeetingTarget(target.root)}
+          />
+        )
+      }
+    >
       {activeThreadId ? (
         <ThreadPane
           key={activeThreadId}

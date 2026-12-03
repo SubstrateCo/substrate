@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
+import { sameMeetingScope } from "@/components/meetings/meeting-scope";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
 import { useMediaDevicePreferences } from "@/lib/device-preferences/media";
 import type { Conversation } from "@/lib/messaging/conversations";
 
-type Selection = { organizationId: string; conversation: Conversation };
+type Selection = {
+  organizationId: string;
+  conversation: Conversation;
+  threadId?: string;
+  callId?: string;
+};
 
 export function MeetingWorkspaceProvider({
   userId,
@@ -39,10 +45,17 @@ export function MeetingWorkspaceProvider({
         expanded,
         setExpanded,
         sounds,
-        openMeeting: (organizationId, conversation) => {
+        openMeeting: (organizationId, conversation, threadId, callId) => {
           // Keep a live call until the person explicitly leaves it.
-          if (selection && selection.conversation.id !== conversation.id) return;
-          setSelection({ organizationId, conversation });
+          if (
+            selection &&
+            !sameMeetingScope(
+              { ...selection, conversationId: selection.conversation.id },
+              { organizationId, conversationId: conversation.id, threadId },
+            )
+          )
+            return;
+          setSelection((current) => current ?? { organizationId, conversation, threadId, callId });
           setExpanded(true);
           void sounds.activate();
         },

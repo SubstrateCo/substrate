@@ -50,16 +50,29 @@ async function durable(committed: Committed<unknown>) {
 
 test("joining, leaving and ending a call record durable conversation hints", async () => {
   const { alice, bob, joined, a } = await started();
-  expect(joined.hints).toEqual([conversationHint(a.conversationId)]);
+  const messageHint: RealtimeHint = {
+    audience: ["conversation", a.conversationId],
+    domain: "messaging",
+    messageId: joined.result.snapshot.call!.threadId,
+    threadId: null,
+  };
+  const expected = [conversationHint(a.conversationId), messageHint];
+  expect(joined.hints).toHaveLength(2);
+  expect(joined.hints).toEqual(
+    expect.arrayContaining([
+      conversationHint(a.conversationId),
+      { ...messageHint, scope: "messages" },
+    ]),
+  );
   await durable(joined);
   const second = await bob.meetings.join(a.conversationId);
-  expect(second.hints).toEqual([conversationHint(a.conversationId)]);
+  expect(second.hints).toEqual(expected);
   const left = await bob.meetings.leave({ ...a, participantId: second.result.participantId });
-  expect(left.hints).toEqual([conversationHint(a.conversationId)]);
+  expect(left.hints).toEqual(expected);
   await durable(left);
   const ended = await alice.meetings.end(a);
   expect(ended.result.call).toBeNull();
-  expect(ended.hints).toEqual([conversationHint(a.conversationId)]);
+  expect(ended.hints).toEqual(expected);
   await durable(ended);
 });
 
@@ -194,6 +207,12 @@ test("the sweep hints when an expired endpoint is retired", async () => {
   const swept = await Array.fromAsync(sweepMeetingState(f.db));
   expect(swept.flatMap((committed) => committed.hints)).toEqual([
     conversationHint(a.conversationId),
+    {
+      audience: ["conversation", a.conversationId],
+      domain: "messaging",
+      messageId: second.result.snapshot.call!.threadId,
+      threadId: null,
+    },
   ]);
   await durable(swept[0]!);
   expect(

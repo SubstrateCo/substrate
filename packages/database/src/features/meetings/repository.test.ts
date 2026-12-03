@@ -321,12 +321,13 @@ test("access-only verification rejects nonmembers without admitting a call", asy
   expect(await fixture.db.select().from(meetingCalls)).toEqual([]);
 });
 
-test("only dedicated private channels and explicit human participants admit meetings", async () => {
+test("joined public channels and explicit human participants admit meetings", async () => {
   await fixture.verifyEmails();
   const publicChannel = await fixture
     .messaging("alice")
     .createConversation({ kind: "channel", name: "Public", private: false });
-  expect(await rejection(meetings().enable(publicChannel.id))).toBeInstanceOf(AccessDeniedError);
+  expect((await meetings().snapshot(publicChannel.id)).availability).toBe("available");
+  expect(await rejection(meetings("bob").join(publicChannel.id))).toBeInstanceOf(AccessDeniedError);
   const conversationId = await channel([]);
   expect(await rejection(meetings("bob").join(conversationId))).toBeInstanceOf(AccessDeniedError);
   const agentScope = createMeetingRepository(fixture.db, {

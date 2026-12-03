@@ -6,18 +6,13 @@ export const meetingThemes = ["light", "dark"] as const;
 export type MeetingTheme = (typeof meetingThemes)[number];
 
 export async function meetingChannel(actor: Actor, members: Actor[] = [], name = "Product review") {
-  const channel = await post<{ id: string; name: string }>(actor, "messaging/conversations", {
+  return post<{ id: string; name: string }>(actor, "messaging/conversations", {
     kind: "channel",
     name,
     private: true,
     emails: members.map((member) => member.email),
     shareHistory: true,
   });
-  const enabled = await actor.request.post("/api/v1/meetings/channels/enable", {
-    data: { organizationId: actor.organizationId, conversationId: channel.id },
-  });
-  expect(enabled.ok(), await enabled.text()).toBe(true);
-  return channel;
 }
 
 export async function setMeetingTheme(page: Page, theme: MeetingTheme) {

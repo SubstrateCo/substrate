@@ -68,7 +68,7 @@ for (const theme of meetingThemes) {
     for (const user of [caller, recipient]) await setMeetingTheme(user.page, theme);
     await visit(recipient, channel.id);
     await visit(caller, channel.id);
-    await caller.page.getByRole("button", { name: "Start meeting", exact: true }).click();
+    await caller.page.getByRole("button", { name: "Start call", exact: true }).click();
     await caller.page
       .getByRole("button", { name: "Join meeting", exact: true })
       .filter({ hasText: /^Join meeting$/ })
@@ -129,7 +129,7 @@ for (const theme of meetingThemes) {
     ).toBeVisible();
 
     await visit(recipient, other.id);
-    await recipient.page.getByRole("button", { name: "Start meeting", exact: true }).click();
+    await recipient.page.getByRole("button", { name: "Start call", exact: true }).click();
     await recipient.page
       .getByRole("button", { name: "Join meeting", exact: true })
       .filter({ hasText: /^Join meeting$/ })

@@ -10,6 +10,7 @@ import {
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { agentRoutines } from "../../agent-work/routines.schema";
 import { agentSessions } from "../../agent-work/sessions.schema";
+import { requireMutableMeetingMessages } from "../../meetings/messages";
 import { messageChangeHints } from "../../realtime/routing";
 import { loadConversation } from "../access";
 import { hintDiscussionChange, requireDiscussionPost } from "../discussions";
@@ -125,6 +126,7 @@ export async function planMessageMove(
       "All messages must be in one conversation. Messages cannot move to another conversation.",
     );
   await requireDiscussionPost(ctx, conversation);
+  await requireMutableMeetingMessages(db, ids);
   const source = rows[0]!.threadId;
   if (rows.some((row) => row.threadId !== source))
     throw new ValidationError(

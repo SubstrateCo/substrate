@@ -8,7 +8,7 @@ import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { liveApprovedParticipant } from "../messaging/access";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";
-import { and, eq, exists, isNull, or } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 
 /** Channel consent is necessary but does not replace global organization approval. */
 export function meetingMembers(db: DatabaseExecutor, conversationId: string) {
@@ -42,8 +42,7 @@ export function meetingMembers(db: DatabaseExecutor, conversationId: string) {
     .where(
       and(
         eq(messagingConversations.id, conversationId),
-        eq(messagingConversations.kind, "channel"),
-        eq(messagingConversations.private, true),
+        inArray(messagingConversations.kind, ["channel", "dm", "group"]),
         eq(actors.type, "human"),
         eq(user.emailVerified, true),
         activeActorCondition(),

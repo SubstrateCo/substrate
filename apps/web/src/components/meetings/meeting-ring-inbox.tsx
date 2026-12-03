@@ -39,7 +39,7 @@ function PendingMeetingRing({
       );
       const conversation = channels.find((item) => item.id === ring.conversationId);
       if (!conversation) throw new Error("This channel is no longer available.");
-      workspace?.openMeeting(organizationId, conversation);
+      workspace?.openMeeting(organizationId, conversation, ring.threadId, ring.callId);
     },
     onSuccess: () => {
       workspace?.sounds.setRing(null);
