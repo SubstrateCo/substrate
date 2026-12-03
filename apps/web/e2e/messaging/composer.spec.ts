@@ -9,7 +9,7 @@ test("text drafts survive app and settings navigation", async ({ actors, client 
   await visit(sender, channel.id);
   const editor = page.getByRole("textbox", { name: /^Message / });
   await editor.fill("Keep this draft across apps");
-  for (const app of ["Tasks", "Notifications"]) {
+  for (const app of ["Tasks", "Inbox"]) {
     await page
       .getByRole("navigation", { name: "Apps", exact: true })
       .getByRole("link", { name: new RegExp(`^${app}(?:,|$)`) })

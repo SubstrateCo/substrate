@@ -1,15 +1,21 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import type { MouseEvent } from "react";
 
-import { NotificationItem, NotificationRowsLoading, type Notification } from "./notification-item";
+import { notificationActor } from "./notification-actor";
+import type { Notification } from "./notification-item";
 import { notificationPresentation, showsNotification } from "./notification-presentation";
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { ListBody } from "@/components/feedback/list-body";
+import { LoadingState } from "@/components/feedback/loading-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ActorAvatar } from "@/components/people/actor-avatar";
+import { Timestamp } from "@/components/time/timestamp";
+import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
@@ -39,7 +45,7 @@ export function NotificationGroupEvents({
     <div className="flex flex-col gap-2">
       <ListBody
         phase={listPhase({ items, loading: events.isPending, error: events.error })}
-        loading={<NotificationRowsLoading label="Loading events" />}
+        loading={<LoadingState label="Loading events" variant="compact" />}
         error={
           isAccessFailure(events.error) ? (
             <ContentNotice
@@ -64,11 +70,26 @@ export function NotificationGroupEvents({
               {rows.map((item) => {
                 const view = notificationPresentation(organizationId, item);
                 return (
-                  <NotificationItem
-                    key={item.id}
-                    item={view}
-                    onOpen={(event) => onOpen(view, event)}
-                  />
+                  <li key={item.id}>
+                    <Item size="xs" className="items-start">
+                      <ItemMedia>
+                        <ActorAvatar actor={notificationActor(view)} size="xs" />
+                      </ItemMedia>
+                      <ItemContent className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                          <span>{view.actorName}</span>
+                          <Timestamp value={view.createdAt} format="relative" />
+                        </div>
+                        <Link
+                          {...view.link}
+                          onClick={(event) => onOpen(view, event)}
+                          className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
+                        >
+                          {view.excerpt || view.title}
+                        </Link>
+                      </ItemContent>
+                    </Item>
+                  </li>
                 );
               })}
             </ul>

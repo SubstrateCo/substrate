@@ -49,7 +49,7 @@ const routes: AuditRoute[] = [
   },
   {
     path: "/notifications",
-    ready: (page) => page.getByRole("region", { name: "Notifications", exact: true }),
+    ready: (page) => page.getByRole("region", { name: "Inbox", exact: true }),
   },
   { path: "/agents", heading: "Create your first agent" },
   { path: "/contacts", heading: "Contacts" },

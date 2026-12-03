@@ -280,7 +280,7 @@ function standalone(
       "list",
       "exportStart",
     ]),
-    tasks: domain("tasks", ["get", "list", "listLinks", "exportPage"]),
+    tasks: domain("tasks", ["get", "list", "listLinks", "exportPage", "attention"]),
     messaging: domain("messaging", [
       "listConversations",
       "unreadCounts",

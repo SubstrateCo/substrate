@@ -37,7 +37,7 @@ export const getNotificationUnread = ({
 export const markGroupRead = ({
   data,
   signal,
-}: ApiInput<z.output<typeof notificationGroupReadInput>>) =>
+}: ApiInput<z.input<typeof notificationGroupReadInput>>) =>
   readResult(api.context.notifications["read-group"].$post({ json: data }, { init: { signal } }));
 
 export const markAllRead = ({ data, signal }: ApiInput<z.input<typeof contextWorkspace>>) =>

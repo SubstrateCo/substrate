@@ -31,10 +31,11 @@ test("ordinary DMs alert outside messaging and opening them persists the read po
   await expect(
     apps.getByRole("link", { name: "Messages, unread messages", exact: true }),
   ).toBeVisible();
-  await apps.getByRole("link", { name: /^Notifications/ }).click();
+  await apps.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("tab", { name: "Updates", exact: true }).click();
   await expect(
-    page.getByRole("link", {
-      name: `${actors.sender.name} sent you a direct message, unread`,
+    page.getByRole("button", {
+      name: `${body}, unread`,
       exact: true,
     }),
   ).toBeVisible();

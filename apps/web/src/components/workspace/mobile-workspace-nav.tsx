@@ -70,8 +70,7 @@ function Destination({
         <span
           className={cn(
             "mt-1 text-xs",
-            !(compact && ["Chat", "Agents", "Tasks", "Alerts"].includes(label)) &&
-              "w-full truncate",
+            !(compact && ["Chat", "Agents", "Tasks", "Inbox"].includes(label)) && "w-full truncate",
           )}
         >
           {label}
@@ -84,7 +83,7 @@ function Destination({
 export function MobileWorkspaceNav({
   apps,
   badges,
-  hasUnreadNotifications,
+  inboxBadge,
   switcher,
   userMenu,
   updateIndicator,
@@ -92,7 +91,7 @@ export function MobileWorkspaceNav({
 }: {
   apps: readonly App[];
   badges: Partial<Record<WorkspaceAppId, AppBadge>>;
-  hasUnreadNotifications: boolean;
+  inboxBadge: AppBadge;
   switcher: ReactNode;
   userMenu: ReactNode;
   updateIndicator?: ReactNode;
@@ -162,9 +161,9 @@ export function MobileWorkspaceNav({
       )}
       <Destination
         app={notificationsApp}
-        label="Alerts"
+        label="Inbox"
         compact
-        badge={{ unread: hasUnreadNotifications, unreadLabel: "unread notifications" }}
+        badge={inboxBadge}
         search={searchFor(notificationsApp.to)}
       />
       <Dialog open={open} onOpenChange={setOpen}>
@@ -226,7 +225,7 @@ export function MobileWorkspaceNav({
               <Destination app={contactsApp} search={appSearch} onSelect={() => setOpen(false)} />
               <Destination
                 app={notificationsApp}
-                badge={{ unread: hasUnreadNotifications, unreadLabel: "unread notifications" }}
+                badge={inboxBadge}
                 search={appSearch}
                 onSelect={() => setOpen(false)}
               />

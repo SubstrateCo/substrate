@@ -241,7 +241,8 @@ test("mobile audit: notifications empty, grouped, expanded and unread filter", a
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/notifications");
-  await expect(page.getByRole("region", { name: "Notifications", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inbox", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Updates", exact: true }).click();
   await capture(page, "notifications-empty");
   const channel = await conversation(actors.sender, [account.email], [account]);
   const root = await post<{ id: string }>(account, "messaging/messages", {
@@ -259,28 +260,32 @@ test("mobile audit: notifications empty, grouped, expanded and unread filter", a
     });
   }
   await page.reload();
+  await page.getByRole("tab", { name: "Updates", exact: true }).click();
   const list = page.getByRole("list", { name: "Notification activity", exact: true });
-  await expect(list.getByRole("button", { name: "Show 2 events", exact: true })).toBeVisible();
+  const group = list.getByRole("button", { name: /The launch review is ready for your approval/ });
+  await expect(list).toContainText("2 new updates");
   await capture(page, "notifications-grouped");
-  await list.getByRole("button", { name: "Show 2 events", exact: true }).click();
+  await group.click();
   await expect(
-    list.getByRole("list", { name: "Group events", exact: true }).getByRole("link"),
+    page.getByRole("list", { name: "Group events", exact: true }).getByRole("link"),
   ).toHaveCount(2);
   await capture(page, "notifications-expanded");
   await page.setViewportSize({ width: 320, height: 568 });
   await capture(page, "notifications-expanded-320");
-  await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("option", { name: "Status", exact: true }).click();
-  await page.getByRole("option", { name: "Unread", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Status is Unread", exact: true })).toBeVisible();
-  await expect(list.getByRole("button", { name: "Show 2 events", exact: true })).toBeVisible();
-  await expect(list.getByText("2 unread", { exact: true })).toBeVisible();
-  await list.getByRole("button", { name: "Show 2 events", exact: true }).tap();
+  await page.getByRole("button", { name: "Back to inbox", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Update status", exact: true })).toContainText(
+    "Unread",
+  );
+  await expect(list).toContainText("2 new updates");
+  await group.tap();
   await expect(
-    list.getByRole("list", { name: "Group events", exact: true }).getByRole("link"),
+    page.getByRole("list", { name: "Group events", exact: true }).getByRole("link"),
   ).toHaveCount(2);
   await capture(page, "notifications-filtered");
-  await list.getByRole("button", { name: "Mark as read", exact: true }).tap();
+  await page
+    .getByRole("region", { name: "Inbox detail", exact: true })
+    .getByRole("button", { name: "Mark as read", exact: true })
+    .tap();
   await expect(
     page.getByRole("heading", { name: "You’re all caught up", exact: true }),
   ).toBeVisible();

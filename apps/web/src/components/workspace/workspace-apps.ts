@@ -4,7 +4,7 @@ import type { LinkProps } from "@tanstack/react-router";
 
 import {
   Activity,
-  Bell,
+  Inbox,
   Bot,
   CalendarDays,
   Contact,
@@ -81,8 +81,8 @@ export const contactsApp = {
 } as const satisfies Omit<WorkspaceApp, "shortcut">;
 
 export const notificationsApp = {
-  label: "Notifications",
-  icon: Bell,
+  label: "Inbox",
+  icon: Inbox,
   to: "/notifications",
   shortcut: "app.notifications",
 } as const satisfies WorkspaceApp;

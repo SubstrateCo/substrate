@@ -60,6 +60,11 @@ export function WorkspaceShell({
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
   };
   const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
+  const inboxBadge = {
+    unread: hasUnreadNotifications || agentsNeedYou,
+    unreadLabel: agentsNeedYou ? "needs your action" : "unread updates",
+    dotTone: agentsNeedYou ? ("warning" as const) : ("primary" as const),
+  };
   return (
     <main
       data-workspace-shell
@@ -77,7 +82,7 @@ export function WorkspaceShell({
             ))}
             <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
               {updateIndicator}
-              <WorkspaceAppButton {...notificationsApp} unread={hasUnreadNotifications} />
+              <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
             </div>
           </div>
           {userMenu}
@@ -86,7 +91,7 @@ export function WorkspaceShell({
         <MobileWorkspaceNav
           apps={visibleApps}
           badges={badges}
-          hasUnreadNotifications={hasUnreadNotifications}
+          inboxBadge={inboxBadge}
           switcher={switcher}
           userMenu={userMenu}
           updateIndicator={updateIndicator}

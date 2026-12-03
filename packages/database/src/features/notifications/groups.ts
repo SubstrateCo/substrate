@@ -178,13 +178,22 @@ export function createNotificationGroups(
       `);
       return row!.unread;
     },
-    async markGroupRead({ groupKey, through }: { groupKey: string; through: string }) {
+    async markGroupRead({
+      groupKey,
+      through,
+      read = true,
+    }: {
+      groupKey: string;
+      through: string;
+      read?: boolean;
+    }) {
       const { at, id } = notificationPosition(through);
       const [result] = await db.execute<{ allowed: boolean; changed: boolean }>(sql`
         WITH eligible AS (${eligible(db, ctx, scope)}), updated AS (
-          UPDATE ${notifications} SET read_at = now()
+          UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}
           WHERE ${notifications.id} IN (
-            SELECT id FROM eligible WHERE group_key = ${groupKey} AND read_at IS NULL
+            SELECT id FROM eligible WHERE group_key = ${groupKey}
+              AND ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
               AND (created_at, id) <= (${at}::timestamptz, ${id}::uuid)
           ) RETURNING ${notifications.id}
         )

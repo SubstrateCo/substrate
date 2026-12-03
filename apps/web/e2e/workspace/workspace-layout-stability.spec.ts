@@ -36,7 +36,7 @@ for (const viewport of [
       });
       const heading = page.getByRole("heading", { name: "Preferences", exact: true });
       const apps = page.getByRole("navigation", { name: "Apps", exact: true });
-      const alerts = apps.getByRole("link", { name: /^Notifications/ });
+      const alerts = apps.getByRole("link", { name: /^Inbox/ });
       const box = async (locator: Locator) => {
         await expect(locator).toBeVisible({ timeout: 30_000 });
         return (await locator.boundingBox())!;
@@ -91,7 +91,7 @@ for (const viewport of [
         ).toBeLessThan(1);
       }
       await alerts.click();
-      await expect(page.getByRole("region", { name: "Notifications", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Inbox", exact: true })).toBeVisible();
     });
   });
 }

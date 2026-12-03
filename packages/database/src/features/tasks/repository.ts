@@ -19,6 +19,7 @@ import { publishFiles } from "../files/publication";
 import { archivedProjectMessage, inArchivedProject, requireUnarchived } from "../projects/archive";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import { requireAssignee } from "./assignment";
+import { tasksNeedingAttention } from "./attention";
 import { taskChanges } from "./changes";
 import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
@@ -140,6 +141,7 @@ export function taskRepository(context: RepositoryContext) {
 
   return {
     ...taskLifecycle(context),
+    attention: (today: string) => tasksNeedingAttention(context, today),
     get: requireTask,
     async exportPage(projectEntityId: string, afterEntityId?: string) {
       return queryTasks(context, {

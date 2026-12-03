@@ -119,6 +119,33 @@ test("grouped notifications enforce recipient, workspace, current access, authen
     params: query,
   });
   expect((await after.json()).data).toEqual({ unread: false });
+  await post(recipient, "context/notifications/read-group", { ...read, read: false });
+  const restored = await recipient.request.get("/api/v1/context/notifications/groups", {
+    params: { ...query, filter: "unread" },
+  });
+  expect((await restored.json()).data.items).toMatchObject([
+    { groupKey: group.groupKey, unreadCount: 2 },
+  ]);
+  await post(owner, "messaging/messages", {
+    conversationId: channel.id,
+    threadId: root.id,
+    body: "Arrived after the displayed group",
+  });
+  await post(recipient, "context/notifications/read-group", read);
+  const concurrent = await recipient.request.get("/api/v1/context/notifications/groups", {
+    params: { ...query, filter: "unread" },
+  });
+  expect((await concurrent.json()).data.items).toMatchObject([
+    { groupKey: group.groupKey, unreadCount: 1 },
+  ]);
+  expect(
+    (
+      await owner.request.post("/api/v1/context/notifications/read-group", {
+        headers: { origin },
+        data: { ...read, organizationId: owner.organizationId, read: false },
+      })
+    ).status(),
+  ).toBe(404);
   await post(recipient, "messaging/conversations/leave", { conversationId: channel.id });
   for (const path of ["groups", "events"]) {
     const response = await recipient.request.get(`/api/v1/context/notifications/${path}`, {

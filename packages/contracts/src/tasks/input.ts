@@ -7,6 +7,7 @@ import { taskPriorityValues, taskStatusValues } from "./status.ts";
 import { z } from "zod";
 
 export const tasksWorkspace = z.object({ organizationId });
+export const taskAttentionInput = tasksWorkspace.extend({ today: z.iso.date() });
 export const projectList = tasksWorkspace.extend({ archived: recordListFields.archived });
 export const projectRequest = tasksWorkspace.extend({ projectEntityId: z.uuid() });
 export const taskRequest = projectRequest.extend({ taskEntityId: z.uuid() });

@@ -43,4 +43,9 @@ export type NotificationGroupFilters = Pick<
   "filter" | "kinds"
 >;
 export const notificationGroupEventsInput = page.extend({ groupKey, kinds });
-export const notificationGroupReadInput = z.object({ organizationId, groupKey, through: cursor });
+export const notificationGroupReadInput = z.object({
+  organizationId,
+  groupKey,
+  through: cursor,
+  read: z.boolean().default(true),
+});

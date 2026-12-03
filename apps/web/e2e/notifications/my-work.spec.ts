@@ -26,8 +26,8 @@ test("My work opens the viewer’s assigned record from notifications", async ({
   });
   const user = await client(actors.sender);
   await visit(user, undefined, "/notifications");
+  await user.page.getByRole("tab", { name: "Assigned", exact: true }).click();
   const work = user.page.getByRole("region", { name: "My work", exact: true });
-  await work.getByRole("button", { name: "My work", exact: true }).click();
   const assigned = work.getByRole("link", { name: "Review the assigned launch", exact: true });
   await expect(assigned).toBeVisible();
   await expect(work.getByRole("link", { name: "An unassigned launch", exact: true })).toHaveCount(

@@ -35,3 +35,12 @@ export function useReadNotifications(organizationId: string) {
   const client = useQueryClient();
   return useMutation(readNotificationsOptions(client, organizationId));
 }
+
+export function useSetNotificationRead(organizationId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (target: NonNullable<GroupRead> & { read: boolean }) =>
+      markGroupRead({ data: { organizationId, ...target } }),
+    onSettled: () => invalidateTargets(client, domainTargets("notifications", organizationId)),
+  });
+}

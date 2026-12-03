@@ -377,7 +377,11 @@ export function domainTargets(
         ),
       ];
     case "tasks":
-      if (detail.projectId) return workTargets(organizationId, detail.projectId, detail.taskIds);
+      if (detail.projectId)
+        return [
+          ...workTargets(organizationId, detail.projectId, detail.taskIds),
+          { queryKey: [...queryKeys.tasks(organizationId), "attention"] },
+        ];
       return [
         { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
         { queryKey: queryKeys.tasks(organizationId) },

@@ -10,14 +10,11 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useFirstPageOnLeave } from "@/queries/first-page";
 import { responsibleRecordsOptions } from "@/queries/records/responsible";
-import { ChevronDown } from "lucide-react";
 
 const responsibleKinds = contextTargetTypes.filter((kind) => {
   const record: RecordType = recordTypes[kind];
@@ -27,29 +24,15 @@ const responsibleKinds = contextTargetTypes.filter((kind) => {
 export function MyWork() {
   const apps = useOrganizationApps();
   return (
-    <Collapsible asChild>
-      <RecordSection
-        aria-label="My work"
-        title={
-          <CollapsibleTrigger asChild>
-            <Button variant="disclosure" size="xs" className="-ml-2">
-              My work
-              <ChevronDown aria-hidden="true" />
-            </Button>
-          </CollapsibleTrigger>
-        }
-      >
-        <CollapsibleContent>
-          <div className="space-y-6">
-            {responsibleKinds
-              .filter((kind) => apps.entityEnabled(kind))
-              .map((kind) => (
-                <ResponsibleGroup key={kind} kind={kind} />
-              ))}
-          </div>
-        </CollapsibleContent>
-      </RecordSection>
-    </Collapsible>
+    <RecordSection aria-label="My work" title="Assigned to you">
+      <div className="space-y-6">
+        {responsibleKinds
+          .filter((kind) => apps.entityEnabled(kind))
+          .map((kind) => (
+            <ResponsibleGroup key={kind} kind={kind} />
+          ))}
+      </div>
+    </RecordSection>
   );
 }
 

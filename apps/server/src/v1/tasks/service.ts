@@ -2,6 +2,7 @@ import type {
   projectList,
   projectRequest,
   taskLocationRequest,
+  taskAttentionInput,
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
 
@@ -16,6 +17,9 @@ export function createTasksService(deps: {
   ensureOwnedAgentActors(identity: { organizationId: string; userId: string }): Promise<void>;
 }) {
   const publishCommitted = deps.publish;
+  function getAttention(scope: WorkspaceScope, input: z.output<typeof taskAttentionInput>) {
+    return serviceResult(() => scope.repositories.tasks.attention(input.today));
+  }
   function listProjects(scope: WorkspaceScope, input: z.output<typeof projectList>) {
     return serviceResult(async () => {
       const { repositories } = scope;
@@ -113,6 +117,7 @@ export function createTasksService(deps: {
   }
   return {
     export: exportProject,
+    getAttention,
     listProjects,
     getProject,
     getTaskLocation,
