@@ -1022,24 +1022,31 @@ export class MeetingMediaController {
       await rollback();
       return;
     }
+    const publications = batch.map(({ source, track, transceiver }) => {
+      const mid = transceiver.mid;
+      if (!mid)
+        throw new Error(
+          `Missing publication MID (source=${source}, direction=${transceiver.direction}, currentDirection=${transceiver.currentDirection}, signaling=${connection.pc.signalingState}).`,
+        );
+      return { source, track, transceiver, mid };
+    });
     const id = await this.allocate(connection);
     if (!this.current(connection)) return;
     if (unwanted()) {
       await rollback();
       return;
     }
-    const tracks = batch.map(({ source, track, transceiver }) => {
-      if (!transceiver.mid) throw new Error("Missing publication MID.");
-      connection.tracks.set(source, { mid: transceiver.mid, transceiver, capture: track });
-      return { location: "local" as const, mid: transceiver.mid, source };
+    const tracks = publications.map(({ source, track, transceiver, mid }) => {
+      connection.tracks.set(source, { mid, transceiver, capture: track });
+      return { location: "local" as const, mid, source };
     });
     const response = await this.signaling.addTracks(id, {
       sessionDescription: description,
       tracks,
     });
-    for (const { source, transceiver } of batch) {
+    for (const { source, mid } of publications) {
       const slot = connection.tracks.get(source);
-      if (slot) slot.id = response.tracks?.find((item) => item.mid === transceiver.mid)?.id;
+      if (slot) slot.id = response.tracks?.find((item) => item.mid === mid)?.id;
     }
     if (!this.current(connection)) {
       await this.signaling.discardSession(id);

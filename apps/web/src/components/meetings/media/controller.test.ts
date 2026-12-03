@@ -54,7 +54,7 @@ class Peer extends EventTarget {
   iceGatheringState = "complete";
   localDescription: RTCSessionDescriptionInit | null = null;
   transceivers: {
-    mid: string;
+    mid: string | null;
     sender: FakeSender;
     receiver: { track: MediaStreamTrack };
     stop: () => void;
@@ -92,8 +92,8 @@ class Peer extends EventTarget {
         parameters = next;
       }),
     };
-    const transceiver = {
-      mid: String(this.transceivers.length),
+    const transceiver: Peer["transceivers"][number] = {
+      mid: null,
       sender,
       receiver: { track: new Track().asTrack() },
       stop: () => {},
@@ -116,6 +116,10 @@ class Peer extends EventTarget {
   setLocalDescription(description: RTCSessionDescriptionInit) {
     if (this.closed) return Promise.reject(new Error("closed"));
     this.localDescription = description;
+    if (description.type === "offer") {
+      for (const [index, transceiver] of this.transceivers.entries())
+        transceiver.mid ??= String(index);
+    }
     return Promise.resolve();
   }
   setRemoteDescription(description: RTCSessionDescriptionInit) {
@@ -551,6 +555,27 @@ test.each([
     expect(f.devices.getDisplayMedia).toHaveBeenCalledTimes(1);
   },
 );
+
+test("a local offer without a publication MID fails before allocating an SFU session", async () => {
+  const f = fixture();
+  const create = f.environment.createPeerConnection.bind(f.environment);
+  f.environment.createPeerConnection = (servers) => {
+    const pc = create(servers);
+    const peer = f.peers.at(-1)!;
+    const setLocal = peer.setLocalDescription.bind(peer);
+    peer.setLocalDescription = async (description) => {
+      await setLocal(description);
+      Object.defineProperty(peer.getTransceivers()[0], "mid", { value: null });
+    };
+    return pc;
+  };
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  expect(f.signaling.createSession).not.toHaveBeenCalled();
+  expect(f.signaling.addTracks).not.toHaveBeenCalled();
+  expect(f.controller.getSnapshot().error).toContain("Missing publication MID");
+  expect(f.controller.getSnapshot().error).toContain("source=camera");
+});
 
 test("ICE failure fences the old connection and reconnect keeps capture without reopening a picker", async () => {
   const f = fixture();
