@@ -23,7 +23,6 @@ test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand",
       await release.promise;
     }
     persisted = payload;
-    return { closedPublications: [] };
   });
   const narrow = write([{ participantId: "other", source: "microphone" }]);
   await started.promise;
@@ -44,7 +43,6 @@ test("a heartbeat waiting behind another signaling request uses demand current a
   const write = createReceiverDemandWriter(async (readLatest) => {
     await dispatch.promise;
     transmitted.push(readLatest());
-    return { closedPublications: [] };
   });
   const queuedNarrow = write([]);
   const camera: ReceiverDemand[] = [{ participantId: "other", source: "camera" }];

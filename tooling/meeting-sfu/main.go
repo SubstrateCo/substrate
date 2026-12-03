@@ -515,10 +515,18 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 	case parts[1] == "tracks/close" && req.Method == http.MethodPut:
-		// Force-close cuts media immediately, without another SDP exchange.
-		if !input.Force || len(input.Tracks) == 0 {
-			err = errors.New("force and tracks required")
+		if len(input.Tracks) == 0 {
+			err = errors.New("tracks required")
 			break
+		}
+		if !input.Force {
+			if input.SessionDescription == nil || input.SessionDescription.Type != webrtc.SDPTypeOffer {
+				err = errors.New("offer required for negotiated close")
+				break
+			}
+			if err = s.pc.SetRemoteDescription(*input.SessionDescription); err != nil {
+				break
+			}
 		}
 		for _, track := range input.Tracks {
 			item, exists := s.resources[track.Mid]
@@ -546,10 +554,16 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 			delete(s.resources, track.Mid)
 		}
-		if len(s.resources) == 0 {
+		if input.Force && len(s.resources) == 0 {
 			r.remove(s)
 		}
-		result = map[string]any{"tracks": input.Tracks}
+		if input.Force {
+			result = map[string]any{"tracks": input.Tracks}
+		} else {
+			var answer *webrtc.SessionDescription
+			answer, err = description(s.pc, false)
+			result = map[string]any{"tracks": input.Tracks, "sessionDescription": answer}
+		}
 	default:
 		http.NotFound(w, req)
 		return
@@ -576,6 +590,10 @@ func main() {
 	mux := ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: udp})
 	defer mux.Close()
 	settings := webrtc.SettingEngine{}
+	settings.SetLite(true)
+	if err := settings.SetAnsweringDTLSRole(webrtc.DTLSRoleServer); err != nil {
+		log.Fatal(err)
+	}
 	settings.SetICEUDPMux(mux)
 	settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
 	settings.SetNAT1To1IPs([]string{env("SFU_PUBLIC_IP", "127.0.0.1")}, webrtc.ICECandidateTypeHost)

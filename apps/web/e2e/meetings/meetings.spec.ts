@@ -402,7 +402,7 @@ for (const theme of meetingThemes) {
     await visit(host, channel.id);
     await expect(host.page.getByRole("button", { name: "Start call", exact: true })).toBeEnabled();
     await expect(
-      host.page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
+      host.page.getByRole("textbox", { name: `Message #${channel.name}`, exact: true }),
     ).toBeVisible();
     await captureMeetingScreen(host.page, theme, "public-channel-call-entry");
     await host.page.getByRole("button", { name: "Start call", exact: true }).click();

@@ -58,6 +58,7 @@ function ConnectedMeeting({
             conversationId: conversation.id,
             callId,
             participantId: result.participantId,
+            threadId,
           },
           (snapshot) => {
             controller.setParticipantCount(snapshot.call?.participants.length ?? 1);

@@ -21,6 +21,300 @@ const offer = (mid = "0") => ({
   sdp: `v=0\r\nm=audio 9 RTP/AVP 111\r\na=mid:${mid}\r\na=sendonly\r\n`,
 });
 
+test("PartyTracks preserves native metadata and rejects borrowed sessions", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const context = s.a;
+  const session = value(await sdk.session(s.alice, context));
+  const input = {
+    tracks: [{ location: "local" as const, trackName: crypto.randomUUID(), mid: "0" }],
+    sessionDescription: offer(),
+  };
+  const denied = await sdk.tracks(s.bob, context, session.sessionId, input, { "0": "audio" });
+  expect(denied).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
+  const published = value(
+    await sdk.tracks(s.alice, context, session.sessionId, input, { "0": "audio" }),
+  );
+  const snapshot = value(await s.service.snapshot(s.bob, s.b));
+  expect(published.tracks?.[0]!.trackName).toBe(input.tracks[0]!.trackName);
+  expect(snapshot.call!.tracks[0]!.media).toEqual({
+    sessionId: session.sessionId,
+    trackName: input.tracks[0]!.trackName,
+    location: "remote",
+  });
+  expect(s.mediaRequests.at(-1)!.body).toEqual(input);
+});
+
+test("an SDK publication already requested by the renderer can finish after demand is withdrawn", async () => {
+  const s = await fixture();
+  value(await s.service.heartbeat(s.bob, { ...s.ready, receiveAudio: false, demands: [] }));
+  const sdk = s.service.partytracks;
+  const session = value(await sdk.session(s.alice, s.a));
+  const result = await sdk.tracks(
+    s.alice,
+    s.a,
+    session.sessionId,
+    {
+      tracks: [{ location: "local", trackName: crypto.randomUUID(), mid: "0" }],
+      sessionDescription: { type: "offer", sdp: offer().sdp + "a=msid:- captured-mic\r\n" },
+    },
+    { "0": "audio" },
+  );
+  expect(result).toMatchObject({ success: true });
+  expect(s.sessions.get(session.sessionId)).toHaveLength(1);
+});
+
+test("PartyTracks rejects unlabelled MIDs and extra sending sections before provider publication", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const session = value(await sdk.session(s.alice, s.a));
+  const input = {
+    tracks: [{ location: "local" as const, trackName: "native-mic", mid: "0" }],
+    sessionDescription: offer(),
+  };
+  expect(await sdk.tracks(s.alice, s.a, session.sessionId, input, {})).toMatchObject({
+    success: false,
+    error: { code: "INVALID_INPUT" },
+  });
+  expect(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      session.sessionId,
+      {
+        ...input,
+        sessionDescription: {
+          type: "offer",
+          sdp: offer().sdp + "m=video 9 RTP/AVP 96\r\na=mid:1\r\na=sendonly\r\n",
+        },
+      },
+      { "0": "audio" },
+    ),
+  ).toMatchObject({
+    success: false,
+    error: { code: "INVALID_INPUT" },
+  });
+  expect(s.sessions.get(session.sessionId)).toEqual([]);
+});
+
+test("PartyTracks receiving authorizes the exact native session and track pair", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const sender = value(await sdk.session(s.alice, s.a));
+  const trackName = "native-microphone";
+  value(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      sender.sessionId,
+      {
+        tracks: [{ location: "local", mid: "0", trackName }],
+        sessionDescription: { type: "offer", sdp: offer().sdp + "a=msid:- captured-mic\r\n" },
+      },
+      { "0": "audio" },
+    ),
+  );
+  const receiver = value(await sdk.session(s.bob, s.b));
+  const result = value(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      {
+        tracks: [{ location: "remote", trackName, sessionId: sender.sessionId }],
+      },
+      {},
+    ),
+  );
+  expect(result.tracks?.[0]).toMatchObject({
+    trackName,
+    sessionId: sender.sessionId,
+    mid: "0",
+  });
+  expect(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      {
+        tracks: [{ location: "remote", trackName, sessionId: receiver.sessionId }],
+      },
+      {},
+    ),
+  ).toMatchObject({ success: false });
+});
+
+test("SDK replacement fences its old session without withdrawing receive demand", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const old = value(await sdk.session(s.bob, s.b));
+  const replacement = value(await sdk.session(s.bob, s.b));
+  expect(replacement.sessionId).not.toBe(old.sessionId);
+  const snapshot = value(await s.service.snapshot(s.alice, s.a));
+  expect(
+    snapshot.call!.participants.find((participant) => participant.id === s.a.participantId)!
+      .publishKinds,
+  ).toContain("audio");
+  expect(
+    await sdk.answer(s.bob, s.b, old.sessionId, {
+      sessionDescription: { type: "answer", sdp: "v=0\r\n" },
+    }),
+  ).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+});
+
+test("a brief demand withdrawal does not force-close an SDK-owned publication", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const session = value(await sdk.session(s.alice, s.a));
+  const metadata = {
+    sessionId: session.sessionId,
+    trackName: "native-microphone",
+    location: "remote" as const,
+  };
+  value(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      session.sessionId,
+      {
+        tracks: [{ location: "local", trackName: metadata.trackName, mid: "0" }],
+        sessionDescription: offer(),
+      },
+      { "0": "audio" },
+    ),
+  );
+
+  const withdrawn = value(
+    await s.service.heartbeat(s.bob, {
+      ...s.ready,
+      receiveAudio: false,
+      demands: [],
+    }),
+  );
+  expect(
+    withdrawn.call!.participants.find((participant) => participant.id === s.a.participantId)!
+      .publishKinds,
+  ).not.toContain("audio");
+  expect(
+    withdrawn.call!.tracks.find((track) => track.participantId === s.a.participantId)?.media,
+  ).toEqual(metadata);
+  const receiver = value(await sdk.session(s.bob, s.b));
+  expect(
+    await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [metadata] }, {}),
+  ).toMatchObject({ success: true });
+
+  const restored = value(await s.service.heartbeat(s.bob, s.ready));
+  expect(
+    restored.call!.tracks.find((track) => track.participantId === s.a.participantId)?.media,
+  ).toEqual(metadata);
+  expect(s.mediaRequests.filter((request) => request.path.endsWith("/tracks/close"))).toEqual([]);
+});
+
+test("an SDK subscription completes its negotiation when demand changes during allocation", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const sender = value(await sdk.session(s.alice, s.a));
+  value(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      sender.sessionId,
+      {
+        tracks: [{ location: "local", trackName: "native-microphone", mid: "0" }],
+        sessionDescription: offer(),
+      },
+      { "0": "audio" },
+    ),
+  );
+  const receiver = value(await sdk.session(s.bob, s.b));
+  s.beforeAllocation(async () => {
+    value(await s.service.heartbeat(s.bob, { ...s.ready, receiveAudio: false, demands: [] }));
+  });
+  expect(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      {
+        tracks: [
+          { location: "remote", sessionId: sender.sessionId, trackName: "native-microphone" },
+        ],
+      },
+      {},
+    ),
+  ).toMatchObject({ success: true });
+  s.beforeAllocation(async () => {});
+  expect(
+    await sdk.close(s.bob, s.b, receiver.sessionId, {
+      tracks: [{ mid: "0" }],
+      force: false,
+      sessionDescription: {
+        type: "offer",
+        sdp: "v=0\r\nm=audio 0 RTP/AVP 111\r\na=mid:0\r\na=inactive\r\n",
+      },
+    }),
+  ).toMatchObject({ success: true });
+});
+
+test("ending the meeting still rejects an SDK allocation already in flight", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const session = value(await sdk.session(s.alice, s.a));
+  s.beforeAllocation(async () => {
+    value(await s.service.end(s.alice, s.a));
+  });
+  expect(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      session.sessionId,
+      {
+        tracks: [{ location: "local", trackName: "native-microphone", mid: "0" }],
+        sessionDescription: offer(),
+      },
+      { "0": "audio" },
+    ),
+  ).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect(value(await s.service.snapshot(s.bob, s.b)).call).toBeNull();
+});
+
+test("negotiated SDK close withdraws publication and rejects another participant's mid", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const session = value(await sdk.session(s.alice, s.a));
+  value(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      session.sessionId,
+      {
+        tracks: [{ location: "local", trackName: "native-mic", mid: "0" }],
+        sessionDescription: { type: "offer", sdp: offer().sdp + "a=msid:- captured-mic\r\n" },
+      },
+      { "0": "audio" },
+    ),
+  );
+  const input = {
+    tracks: [{ mid: "0" }],
+    force: false as const,
+    sessionDescription: {
+      type: "offer" as const,
+      sdp: "v=0\r\nm=audio 0 RTP/AVP 111\r\na=mid:0\r\na=inactive\r\n",
+    },
+  };
+  expect(await sdk.close(s.bob, s.a, session.sessionId, input)).toMatchObject({
+    success: false,
+    error: { code: "NOT_FOUND" },
+  });
+  const closed = value(await sdk.close(s.alice, s.a, session.sessionId, input));
+  expect(closed.sessionDescription?.type).toBe("answer");
+  expect(value(await s.service.snapshot(s.bob, s.b)).call!.tracks).toEqual([]);
+  expect(s.mediaRequests.at(-1)!.body).toMatchObject({
+    force: false,
+    sessionDescription: input.sessionDescription,
+  });
+});
+
 async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
   await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
@@ -62,7 +356,11 @@ async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
     const body = z
       .object({
         tracks: z.array(
-          z.object({ mid: z.string().optional(), trackName: z.string().default("") }),
+          z.object({
+            mid: z.string().optional(),
+            trackName: z.string().default(""),
+            sessionId: z.string().optional(),
+          }),
         ),
       })
       .parse(JSON.parse(json));
@@ -98,6 +396,7 @@ async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
           mid: t.mid,
           errorCode: failClosure ? "internal_error" : undefined,
         })),
+        sessionDescription: { type: "answer", sdp: "answer" },
       });
     }
     throw new Error("Unexpected provider operation.");

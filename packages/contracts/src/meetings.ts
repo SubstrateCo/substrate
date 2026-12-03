@@ -11,7 +11,7 @@ export const meetingParticipantInput = meetingTargetInput.extend({
   callId: z.uuid(),
   participantId: z.uuid(),
 });
-export const meetingDirection = z.enum(["send", "receive"]);
+export const meetingDirection = z.enum(["send", "receive", "duplex"]);
 export type MeetingDirection = z.infer<typeof meetingDirection>;
 export const meetingSessionInput = meetingParticipantInput.extend({ direction: meetingDirection });
 export const meetingConnectionInput = meetingSessionInput.extend({ connectionId: z.uuid() });
@@ -97,6 +97,7 @@ export type MeetingTrack = {
   id: string;
   participantId: string;
   kind: MeetingTrackKind;
+  media?: { sessionId: string; trackName: string; location: "remote" };
 };
 export type MeetingSnapshot = {
   availability: "available" | "unavailable";

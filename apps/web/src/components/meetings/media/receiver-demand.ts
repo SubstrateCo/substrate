@@ -1,12 +1,12 @@
-import type { ReceiverDemand, ReceiverDemandResult } from "./types";
+import type { ReceiverDemand } from "./types";
 
 /** One writer for demand changes and periodic lease renewal. */
 export function createReceiverDemandWriter(
-  send: (readLatest: () => ReceiverDemand[]) => Promise<ReceiverDemandResult>,
+  send: (readLatest: () => ReceiverDemand[]) => Promise<void>,
 ) {
   let latest: ReceiverDemand[] = [];
   let tail: Promise<void> = Promise.resolve();
-  return (demand: ReceiverDemand[]): Promise<ReceiverDemandResult> => {
+  return (demand: ReceiverDemand[]): Promise<void> => {
     latest = [...demand];
     const result = tail.then(() => send(() => latest));
     // A failed heartbeat must not poison subsequent demand updates.

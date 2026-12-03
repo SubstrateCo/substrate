@@ -74,7 +74,9 @@ for (const theme of meetingThemes) {
     const call = joined.snapshot.call!;
     expect(call.scopeThreadId).toBeFalsy();
 
-    const row = reader.page.getByRole("region", { name: "Call", exact: true });
+    const row = reader.page.getByRole("article").filter({
+      has: reader.page.getByRole("region", { name: "Call", exact: true }),
+    });
     await expect(row.getByRole("button", { name: "Join call", exact: true })).toBeEnabled();
     await expect(
       reader.page
@@ -98,7 +100,8 @@ for (const theme of meetingThemes) {
       chat.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
     ).toBeVisible();
     await captureMeetingScreen(host.page, theme, "call-thread-chat");
-    await row.getByRole("button", { name: "Open thread", exact: true }).click();
+    await row.hover();
+    await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
     const thread = reader.page.getByRole("complementary", { name: "Thread", exact: true });
     await expect(
       thread.getByRole("button", { name: "Join call", exact: true }).first(),
@@ -121,7 +124,8 @@ for (const theme of meetingThemes) {
     await expect(row.getByText("Call ended", { exact: true })).toBeVisible();
     await expect(row.getByRole("button", { name: "Join call", exact: true })).toHaveCount(0);
     await captureMeetingScreen(reader.page, theme, "conversation-ended-call-message");
-    await row.getByRole("button", { name: "Open thread", exact: true }).click();
+    await row.hover();
+    await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
     await expect(
       thread.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
     ).toBeVisible();

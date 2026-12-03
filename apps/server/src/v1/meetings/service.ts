@@ -29,6 +29,7 @@ import type { WorkspaceScope } from "../../shared/scope-types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { cleanupSfuConnection } from "./cleanup";
 import { createMeetingIceLimit } from "./ice-limit";
+import { createPartytracksService } from "./partytracks-service";
 import { validateMediaDescription, validatePublication } from "./publication";
 import { SfuError, type MeetingSfu, type SfuTrack } from "./sfu";
 import { createMeetingIce, type MeetingIce } from "./turn";
@@ -228,6 +229,7 @@ export function createMeetingService({
     }
   }
   return {
+    partytracks: createPartytracksService({ db, publish, sfu }),
     enable(this: void, scope: WorkspaceScope, input: Target) {
       return serviceResult(() =>
         scope.repositories.meetings.enable(input.conversationId).then(publish),
@@ -286,12 +288,17 @@ export function createMeetingService({
         }
       });
     },
-    session(this: void, scope: WorkspaceScope, input: z.output<typeof meetingSessionInput>) {
+    session(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof meetingSessionInput>,
+      replace = false,
+    ) {
       return serviceResult(async () => {
         const provider = await requireSfuFor(scope, input.conversationId);
         const repository = scope.repositories.meetings;
         const reserved = await repository
-          .reserve(input, "connect", undefined, input.direction)
+          .reserve(input, replace ? "replace" : "connect", undefined, input.direction)
           .then(publish);
         try {
           if (!reserved.connection.sessionId) {

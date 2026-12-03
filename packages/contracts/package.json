@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./meetings": "./src/meetings.ts",
+    "./meeting-partytracks": "./src/meeting-partytracks.ts",
     "./meeting-rings": "./src/meeting-rings.ts",
     "./connections": "./src/connections.ts",
     "./urls": "./src/urls/recognition.ts",

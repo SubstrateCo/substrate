@@ -49,7 +49,9 @@ function connectionIn(
   if (!connectionId) throw new AccessDeniedError();
   const connection = connections.find(
     (item) =>
-      item.id === connectionId && item.endpointId === endpointId && item.direction === direction,
+      item.id === connectionId &&
+      item.endpointId === endpointId &&
+      (item.direction === direction || item.direction === "duplex"),
   );
   if (!connection) throw new AccessDeniedError();
   if (connection.retiredAt && !allowRetired)
@@ -202,6 +204,7 @@ async function retireConnection(
   db: DatabaseExecutor,
   connection: Connection,
   call?: Pick<Call, "conversationId">,
+  preserveDemand = false,
 ) {
   const [retired] = await db
     .update(meetingConnections)
@@ -209,7 +212,7 @@ async function retireConnection(
     .where(and(eq(meetingConnections.id, connection.id), isNull(meetingConnections.retiredAt)))
     .returning();
   if (!retired) return;
-  if (connection.direction === "receive") {
+  if (connection.direction !== "send" && !preserveDemand) {
     const changed = await db
       .update(meetingEndpoints)
       .set({ receiveAudio: false, receiveVideo: false, receiveScreen: false })
@@ -306,7 +309,13 @@ export async function reconcileCall(
       source.kind,
       track.sourceTrackId ? endpoint.id : undefined,
     );
-    if ((track.sourceTrackId && source.state !== "active") || !hasDemand) closing.push(track.id);
+    // The SDK consumes demand changes and negotiates its own track teardown.
+    // Invalidating a pending negotiation here poisons its otherwise healthy peer.
+    const sdkTrack = connections.some(
+      (connection) => connection.id === track.connectionId && connection.direction === "duplex",
+    );
+    if ((track.sourceTrackId && source.state !== "active") || (!hasDemand && !sdkTrack))
+      closing.push(track.id);
   }
   await closeTracks(db, closing);
   let ended = false;
@@ -382,6 +391,17 @@ async function snapshotOf(
     (e) => !e.endedAt && members.some((m) => m.actorId === e.actorEntityId),
   );
   const kinds: MeetingTrackKind[] = ["audio", "video", "screen"];
+  const connectionIds = [
+    ...new Set(
+      tracks.filter((track) => track.providerTrackName).map((track) => track.connectionId),
+    ),
+  ];
+  const mediaConnections = connectionIds.length
+    ? await db
+        .select()
+        .from(meetingConnections)
+        .where(inArray(meetingConnections.id, connectionIds))
+    : [];
   return {
     availability: "available",
     conversationId,
@@ -406,7 +426,20 @@ async function snapshotOf(
           (t) =>
             !t.sourceTrackId && t.state === "active" && live.some((e) => e.id === t.endpointId),
         )
-        .map((t) => ({ id: t.id, participantId: t.endpointId, kind: t.kind })),
+        .map((t) => {
+          const sessionId = mediaConnections.find(
+            (connection) => connection.id === t.connectionId,
+          )?.providerSessionId;
+          return {
+            id: t.id,
+            participantId: t.endpointId,
+            kind: t.kind,
+            media:
+              sessionId && t.providerTrackName
+                ? { sessionId, trackName: t.providerTrackName, location: "remote" as const }
+                : undefined,
+          };
+        }),
     },
   };
 }
@@ -783,7 +816,8 @@ export function createMeetingRepository(
           (track) =>
             track.endpointId === endpoint.id &&
             requested.has(track.id) &&
-            (input.direction === "send" ? !track.sourceTrackId : !!track.sourceTrackId),
+            (input.direction === "duplex" ||
+              (input.direction === "send" ? !track.sourceTrackId : !!track.sourceTrackId)),
         );
         if (tracks.length !== requested.size) throw new AccessDeniedError();
         await closeTracks(
@@ -794,10 +828,18 @@ export function createMeetingRepository(
     },
     async reserve(
       input: MediaInput,
-      operation: "publish" | "subscribe" | "renegotiate" | "connect" | "quality",
+      operation:
+        | "publish"
+        | "subscribe"
+        | "renegotiate"
+        | "connect"
+        | "quality"
+        | "replace"
+        | "close",
       data?: z.output<typeof meetingPublishInput> | z.input<typeof meetingSubscribeInput>,
       requestedDirection?: MeetingDirection,
       qualityTrackIds?: string[],
+      publicationNames?: { mid: string; trackName: string }[],
     ) {
       return withCall(input, async (tx, call, actorId, state) => {
         const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
@@ -808,14 +850,15 @@ export function createMeetingRepository(
         const operationId = crypto.randomUUID();
         const operationUntil = new Date(Date.now() + meetingOperationLifetimeMs);
         let connection: Connection;
-        if (operation === "connect") {
+        if (operation === "connect" || operation === "replace") {
           const existing = state.connections.find(
             (item) =>
               item.endpointId === endpoint.id && item.direction === direction && !item.retiredAt,
           );
-          if (existing) {
+          if (existing && operation === "connect") {
             connection = existing;
           } else {
+            if (existing) await retireConnection(tx, existing, call, true);
             const [inserted] = await tx
               .insert(meetingConnections)
               .values({
@@ -854,13 +897,14 @@ export function createMeetingRepository(
         const { endpoints, demands, tracks } = state;
         const live = endpoints.filter((e) => !e.endedAt);
         const allocations: Track[] = [];
-        if (operation === "quality") {
+        if (operation === "quality" || operation === "close") {
           for (const id of new Set(qualityTrackIds)) {
             const track = tracks.find((track) => track.id === id);
             if (!track || track.connectionId !== connection.id || track.endpointId !== endpoint.id)
               throw new AccessDeniedError();
-            if (!track.sourceTrackId || track.kind !== "video") throw new AccessDeniedError();
-            if (track.state !== "active" || !track.mid)
+            if (operation === "quality" && (!track.sourceTrackId || track.kind !== "video"))
+              throw new AccessDeniedError();
+            if ((operation === "quality" && track.state !== "active") || !track.mid)
               throw new ConflictError("The subscription changed. Try again.");
             allocations.push(track);
           }
@@ -872,7 +916,10 @@ export function createMeetingRepository(
           )
             throw new ValidationError("Duplicate publication kind or mid.");
           const toInsert = data.tracks.map((track) => {
-            if (!demanded(live, demands, endpoint.id, track.kind))
+            if (
+              connection.direction !== "duplex" &&
+              !demanded(live, demands, endpoint.id, track.kind)
+            )
               throw new ConflictError("No other participant is ready to receive this source.");
             if (
               tracks.some(
@@ -890,6 +937,8 @@ export function createMeetingRepository(
               connectionId: connection.id,
               kind: track.kind,
               mid: track.mid,
+              providerTrackName: publicationNames?.find((item) => item.mid === track.mid)
+                ?.trackName,
             };
           });
           if (toInsert.length)
@@ -903,7 +952,10 @@ export function createMeetingRepository(
               throw new ConflictError(
                 "This publication changed. Refresh the meeting before subscribing.",
               );
-            if (!demanded(live, demands, source.endpointId, source.kind, endpoint.id))
+            if (
+              connection.direction !== "duplex" &&
+              !demanded(live, demands, source.endpointId, source.kind, endpoint.id)
+            )
               throw new ConflictError(
                 "Receive readiness changed. Refresh demand before subscribing.",
               );
@@ -957,6 +1009,67 @@ export function createMeetingRepository(
             sessionId: connections.find((c) => c.id === t.connectionId)?.providerSessionId,
           })),
         };
+      });
+    },
+    async resolveSession(
+      input: ParticipantInput & { sessionId: string; direction: MeetingDirection },
+    ) {
+      return withCall(input, async (tx, _call, actorId, state) => {
+        const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+        const connection = state.connections.find(
+          (item) =>
+            item.endpointId === endpoint.id &&
+            item.direction === input.direction &&
+            item.providerSessionId === input.sessionId,
+        );
+        if (!connection) throw new AccessDeniedError();
+        if (connection.retiredAt) throw new ConflictError("This media session retired.");
+        return connection;
+      });
+    },
+    async resolvePublications(
+      input: ParticipantInput,
+      requested: { sessionId?: string; trackName: string }[],
+    ) {
+      return withCall(input, async (tx, _call, actorId, state) => {
+        await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+        return requested.map((item) => {
+          const source = state.tracks.find(
+            (track) =>
+              !track.sourceTrackId &&
+              track.state === "active" &&
+              track.providerTrackName === item.trackName &&
+              state.connections.some(
+                (connection) =>
+                  connection.id === track.connectionId &&
+                  !connection.retiredAt &&
+                  connection.providerSessionId === item.sessionId,
+              ),
+          );
+          if (!source) throw new AccessDeniedError();
+          return source;
+        });
+      });
+    },
+    async resolveMids(
+      input: ParticipantInput & { connectionId: string; direction: MeetingDirection },
+      mids: string[],
+    ) {
+      return withCall(input, async (tx, _call, actorId, state) => {
+        const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+        const connection = connectionIn(
+          state.connections,
+          endpoint.id,
+          input.connectionId,
+          input.direction,
+        );
+        return [...new Set(mids)].map((mid) => {
+          const track = state.tracks.find(
+            (track) => track.connectionId === connection.id && track.mid === mid,
+          );
+          if (!track) throw new AccessDeniedError();
+          return track;
+        });
       });
     },
     async releaseOperation(connectionId: string, operationId: string) {
@@ -1072,7 +1185,10 @@ export function createMeetingRepository(
         { reconcileRings: !mids.length },
       );
     },
-    async discard(input: ParticipantInput & { connectionId: string; direction: MeetingDirection }) {
+    async discard(
+      input: ParticipantInput & { connectionId: string; direction: MeetingDirection },
+      preserveDemand = false,
+    ) {
       return withCall(
         input,
         async (tx, call, actorId, state) => {
@@ -1089,7 +1205,7 @@ export function createMeetingRepository(
             input.direction,
             true,
           );
-          await retireConnection(tx, connection, call);
+          await retireConnection(tx, connection, call, preserveDemand);
           await reconcileCall(tx, call, state.members);
         },
         { reconcileRings: false },
@@ -1302,6 +1418,7 @@ export async function claimMeetingCleanup(db: DatabaseExecutor, connection: Conn
         eq(meetingConnections.id, connection.id),
         isNull(meetingConnections.operationId),
         isNull(meetingConnections.retiredAt),
+        eq(meetingConnections.needsAnswer, false),
       ),
     )
     .returning();

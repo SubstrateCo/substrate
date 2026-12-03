@@ -238,11 +238,6 @@ export function MeetingSession({
       return;
     }
     const { demand, publications } = mediaFromSnapshot(next, participantId);
-    controller.observePublishedTracks(
-      next.call.tracks
-        .filter((track) => track.participantId === participantId)
-        .map((track) => track.id),
-    );
     void controller.updateDemand(demand);
     void controller.setSubscriptions(receiverDemand, publications);
   }, [callId, controller, joined, participantId, receiverDemand, snapshot.data]);

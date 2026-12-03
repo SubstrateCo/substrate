@@ -2,17 +2,93 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/pion/ice/v4"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
+
+func TestCandidateFreePublisherOffer(t *testing.T) {
+	settings := webrtc.SettingEngine{}
+	settings.SetLite(true)
+	settings.SetIncludeLoopbackCandidate(true)
+	udp, err := net.ListenUDP("udp4", &net.UDPAddr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	mux := ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: udp})
+	defer mux.Close()
+	settings.SetICEUDPMux(mux)
+	settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+	settings.SetNAT1To1IPs([]string{"127.0.0.1"}, webrtc.ICECandidateTypeHost)
+	r := newRelay(webrtc.NewAPI(webrtc.WithSettingEngine(settings)), "test", "secret")
+	session, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(session)
+	clientSettings := webrtc.SettingEngine{}
+	clientSettings.SetIncludeLoopbackCandidate(true)
+	publisher, err := webrtc.NewAPI(webrtc.WithSettingEngine(clientSettings)).NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2,
+	}, "microphone", "publisher")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = publisher.AddTrack(track); err != nil {
+		t.Fatal(err)
+	}
+	offer, err := publisher.CreateOffer(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(offer.SDP, "a=candidate:") {
+		t.Fatal("test requires an offer without candidates")
+	}
+	if err = publisher.SetLocalDescription(offer); err != nil {
+		t.Fatal(err)
+	}
+	result, err := r.tracks(context.Background(), session, exchange{
+		SessionDescription: &offer,
+		Tracks:             []trackRequest{{Location: "local", TrackName: "native-microphone", Mid: "0"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer := result.(map[string]any)["sessionDescription"].(*webrtc.SessionDescription)
+	if err = publisher.SetRemoteDescription(*answer); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(5 * time.Second)
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-deadline:
+			t.Fatalf("candidate-free publisher did not connect: %s", publisher.ConnectionState())
+		case <-ticker.C:
+			if publisher.ConnectionState() == webrtc.PeerConnectionStateConnected {
+				return
+			}
+		}
+	}
+}
 
 // Exercise our HTTP negotiation and forwarding over real ICE/DTLS/SRTP.
 // The generated payload is only a packet marker, not a fake relay response.

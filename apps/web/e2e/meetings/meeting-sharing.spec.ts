@@ -19,6 +19,9 @@ async function acceptChannel(page: Page) {
     })
     .check();
   await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/setup/complete" || url.pathname === "/messages",
+  );
 }
 
 for (const theme of meetingThemes) {

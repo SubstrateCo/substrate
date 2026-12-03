@@ -63,6 +63,14 @@ const publicApiFailure = z.object({
   success: z.literal(false),
   error: z.object({ code: z.string().max(80), message: z.string().max(512) }),
 });
+const sdkFailure = z
+  .object({
+    errorCode: z.string().max(80),
+    errorDescription: z.string().max(512),
+  })
+  .transform((failure) => ({
+    error: { code: failure.errorCode, message: failure.errorDescription },
+  }));
 const meetingApiTimelines = new WeakMap<Page, MeetingApiEvent[]>();
 
 /** Test-only observation of real browser peers. Does not alter signaling or RTP. */
@@ -92,7 +100,7 @@ export async function installMediaProbe(page: Page) {
       timeline.push(event);
       if (!response.ok()) {
         try {
-          const failure = publicApiFailure.safeParse(await response.json());
+          const failure = z.union([publicApiFailure, sdkFailure]).safeParse(await response.json());
           if (failure.success) event.error = failure.data.error;
         } catch {
           // A proxy or route-level failure may have no application error envelope.

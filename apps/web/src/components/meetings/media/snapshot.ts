@@ -24,6 +24,7 @@ export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: stri
     .map((track) => ({
       id: track.id,
       participantId: track.participantId,
+      media: track.media,
       source: kindSources[track.kind],
     }));
   return {

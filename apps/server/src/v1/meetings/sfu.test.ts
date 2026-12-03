@@ -134,6 +134,27 @@ test("forced cleanup reports only confirmed successful or already-closed mids", 
   expect(await sfu.close("session", ["0", "1", "2", "3"])).toEqual(["0", "1"]);
 });
 
+test("negotiated close requires an answer and confirmation of every requested mid", async () => {
+  for (const result of [
+    { tracks: [{ mid: "0" }] },
+    { sessionDescription: { type: "offer", sdp: "offer" }, tracks: [{ mid: "0" }] },
+    {
+      sessionDescription: { type: "answer", sdp: "answer" },
+      tracks: [{ mid: "0", errorCode: "internal_error" }],
+    },
+    {
+      sessionDescription: { type: "answer", sdp: "answer" },
+      tracks: [{ mid: "0" }],
+      requiresImmediateRenegotiation: true,
+    },
+  ]) {
+    const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>
+      Response.json(result),
+    );
+    await rejects(sfu.closeNegotiated("session", ["0"], { type: "offer", sdp: "offer" }), SfuError);
+  }
+});
+
 test("an HTTP success with a top-level provider error is not a successful allocation", async () => {
   const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>
     Response.json({ errorCode: "session_error" }),

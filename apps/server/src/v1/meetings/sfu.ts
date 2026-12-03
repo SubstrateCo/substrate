@@ -5,6 +5,7 @@ import { z } from "zod";
 export type MeetingSfuConfig = { appId: string; appSecret: string; apiURL?: string };
 export type MeetingFetch = (url: string, init?: RequestInit) => Promise<Response>;
 const resource = z.object({
+  location: z.enum(["local", "remote"]).optional(),
   mid: z.string().optional(),
   trackName: z.string().optional(),
   sessionId: z.string().optional(),
@@ -25,8 +26,8 @@ export type SfuTrack = {
   sessionId?: string;
   simulcast?: {
     preferredRid: string;
-    priorityOrdering: "none" | "asciibetical";
-    ridNotAvailable: "none" | "asciibetical";
+    priorityOrdering?: "none" | "asciibetical";
+    ridNotAvailable?: "none" | "asciibetical";
   };
 };
 type SfuRequest = {
@@ -96,6 +97,24 @@ export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFe
     },
     renegotiate(sessionId: string, sessionDescription: z.output<typeof meetingDescription>) {
       return call(`${encodeURIComponent(sessionId)}/renegotiate`, "PUT", { sessionDescription });
+    },
+    async closeNegotiated(
+      sessionId: string,
+      mids: string[],
+      sessionDescription: z.output<typeof meetingDescription>,
+    ) {
+      const result = await call(`${encodeURIComponent(sessionId)}/tracks/close`, "PUT", {
+        tracks: mids.map((mid) => ({ mid })),
+        sessionDescription,
+        force: false,
+      });
+      if (
+        result.sessionDescription?.type !== "answer" ||
+        result.requiresImmediateRenegotiation ||
+        mids.some((mid) => !result.tracks?.some((track) => track.mid === mid && !track.errorCode))
+      )
+        throw new SfuError();
+      return result;
     },
     inspect(sessionId: string) {
       return call(encodeURIComponent(sessionId), "GET");

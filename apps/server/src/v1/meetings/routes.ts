@@ -15,11 +15,13 @@ import {
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope";
+import { createPartytracksRoutes } from "./partytracks-routes";
 import type { MeetingService } from "./service";
 import { Hono } from "hono";
 
 export function createMeetingRoutes(service: MeetingService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
+    .route("/partytracks", createPartytracksRoutes(service, scopes))
     .get("/snapshot", v("query", meetingTargetInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.snapshot(c.var.scope, c.req.valid("query"))),
     )

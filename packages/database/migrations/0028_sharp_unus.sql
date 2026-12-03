@@ -1,0 +1,1 @@
+ALTER TABLE "meeting_tracks" ADD COLUMN "provider_track_name" text;

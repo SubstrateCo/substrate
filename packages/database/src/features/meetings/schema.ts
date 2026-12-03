@@ -146,6 +146,7 @@ export const meetingTracks = pgTable(
     connectionId: uuid("connection_id").notNull(),
     sourceTrackId: uuid("source_track_id"),
     kind: text("kind").$type<MeetingTrackKind>().notNull(),
+    providerTrackName: text("provider_track_name"),
     mid: text("mid"),
     state: text("state")
       .$type<"pending" | "active" | "closing" | "closed">()
