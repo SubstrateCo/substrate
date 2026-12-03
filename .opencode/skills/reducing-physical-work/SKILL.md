@@ -23,7 +23,8 @@ Start with one representative workflow, then expand to related paths.
 - Inspect first load, warm revisit, one mutation, idle time, and a large
   collection. Include reconnect when relevant.
 - Look for repeated context resolution, I/O in loops, oversized reads,
-  unused data, broad invalidation, hidden consumers, and unchanged writes.
+  unused data, broad invalidation, always-mounted shell subscriptions, shared
+  cache-key prefixes, hidden consumers, and unchanged writes.
 - Ask: **who needs this, when, and do we already have it?**
 - Record source locations and classify work as required, repeated, unused,
   too broad, batchable, or unknown.
@@ -63,9 +64,8 @@ Parallel calls, larger pools, fewer lines, or moving work elsewhere do not
 prove a reduction. Neither does fewer SQL statements if scan work grows.
 Count cache maintenance and deferred work too.
 
-Read only the relevant recipe in [examples.md](references/examples.md):
-refresh storms, summary/detail payloads, batch hydration, context reuse,
-history scans, no-op writes, real caches, index review, or idle work.
+For reduction techniques and common traps, read
+[workflow.md §4](references/workflow.md#4-remove-the-cause).
 
 ## 4. Verify and report
 
@@ -73,13 +73,14 @@ Repeat the same measurement and check correct behavior and displaced costs.
 Use cold/warm cases or multiple collection sizes where relevant. A regression
 check should assert both behavior and a meaningful work budget; where practical,
 confirm it fails on the original code. Validate runtime-specific claims in
-that runtime.
+that runtime. If a change breaks an existing test, separate an outdated work
+budget from an intentional behavior contract; ask before changing the contract.
 
 Report `workflow/conditions | metric | before | after | evidence`.
 Label claims **measured**, **derived from code**, or **unverified**.
-State what disappeared, trade-offs, and remaining gaps. If blocked, name the
-missing evidence and next check. Stop when scope is met or further ideas lack
-evidence.
+State what disappeared, trade-offs, remaining gaps, and any audit estimates
+disproven by measurement. If blocked, name the missing evidence and next check.
+Stop when scope is met or further ideas lack evidence.
 
 For verification pitfalls, consult
 [workflow.md §§4–5](references/workflow.md#4-remove-the-cause).

@@ -1,7 +1,7 @@
 # Detailed analysis and measurement workflow
 
 Consult the relevant section when discovering hotspots, designing a baseline,
-or checking a proposed reduction. Examples are in [examples.md](examples.md).
+or checking a proposed reduction.
 
 ## 1. Analyze: find work worth reducing
 
@@ -44,17 +44,18 @@ below. Trace callers and consumers before calling a match waste.
 
 | Where to look | Signals | What to establish |
 | --- | --- | --- |
-| Client fetch and cache layer | Poll timers, mount/focus/reconnect fetches, preloads, broad invalidation, multiple cache owners | Which trigger starts each request? Are inactive or unrelated views fetching? |
+| Client fetch and cache layer | Poll timers, mount/focus/reconnect fetches, preloads, always-mounted shell/layout subscriptions, shared cache-key prefixes, broad invalidation, multiple cache owners | Which trigger starts each request? Are inactive or unrelated views fetching? Do cache writes already reset poll timers? |
 | Request setup and services | Rebuilt context, repeated identity/access resolution, eager repository setup | Is the same fact loaded twice in one operation? Is a later check a necessary freshness boundary? |
 | Collection processing | I/O inside loops, async maps, per-item permission or metadata lookups | Does work grow with result count? Does batching bound it? |
-| SQL and ORM reads | Wide selections, full child collections, correlated subqueries, counts for booleans, filtering after hydration | Which rows and columns reach the consumer? What does the actual plan visit? |
+| SQL and ORM reads | Wide selections, full child collections, correlated subqueries, repeated per-row expressions, counts for booleans, filtering after hydration | Which rows and columns reach the consumer? What does the actual plan visit? |
 | Mutation paths | Read-before-write, read-after-write, unchanged updates, per-row inserts, repeated serialization | Can the write enforce the condition and return the needed result itself? |
-| Realtime and jobs | Broad broadcasts, duplicate hints, per-recipient lookups, empty polling, full reconciliation | How many recipients, refreshes, and downstream queries does one change produce? |
+| Realtime and jobs | Broad broadcasts, duplicate hints, unscoped global cache resets or peer reauthorization, per-recipient lookups, empty polling, full reconciliation | How many recipients, refreshes, and downstream queries does one change produce? |
 | Files and CPU | Rewritten unchanged files, original images used as thumbnails, repeated parse/encode passes, rendering hidden items | Which bytes, allocations, computations, or writes can disappear? |
 
-A single SQL statement can still perform per-row work. `Promise.all` can still
-issue N queries. A UI projection can still download the full response.
-A `LIMIT` after a large join or aggregate may not limit the expensive work.
+A single SQL statement can still perform per-row work or evaluate the same
+subquery multiple times per row. `Promise.all` can still issue N queries. A UI
+projection can still download the full response. A `LIMIT` after a large join
+or aggregate may not limit the expensive work.
 
 ### Build a work ledger
 
@@ -157,27 +158,56 @@ the main client.
 Prefer the smallest change that makes measured work disappear:
 
 1. **Eliminate:** remove an unused fetch, duplicate check, no-op write, or
-   redundant refresh.
+   redundant refresh. On high-frequency empty polls, a fast read-only
+   existence check (`LIMIT 1`) before opening a write transaction or resolving
+   full context can cut idle work; report the extra indexed probe on the
+   non-empty path.
 2. **Narrow:** select required fields, filter and page before expensive
-   enrichment, restrict event recipients and invalidation targets.
+   enrichment, restrict event recipients and invalidation targets, split
+   colliding cache-key namespaces, and mount heavy shell queries only inside
+   opened or active-item children. Materialize repeated per-row SQL expressions
+   once. On growing append-only tables, consider a partial index for a small
+   active or cleanup subset, and check whether indexed columns mutate on
+   hot-path writes.
 3. **Reuse:** carry an already resolved fact through the same valid operation;
-   use a mutation's authoritative result.
-4. **Batch:** replace per-item I/O with bounded set-based reads or writes.
+   use a mutation's authoritative result or `RETURNING` metadata.
+4. **Batch:** replace per-item I/O with bounded set-based reads or writes;
+   avoid multiplying rows by joining several one-to-many collections.
 5. **Defer:** load optional detail only when consumed. Measure the later action
    too; deferral is not elimination when every user still needs the detail.
 6. **Cache or precompute:** use only when simpler removal is insufficient.
    Account for fill, invalidation, storage, memory, and refresh work.
 
-Read [examples.md](examples.md) for relevant examples.
 Change one causal cluster at a time, then remeasure it.
 
 Preserve access scope, result completeness, ordering, pagination, transaction
 semantics, concurrency behavior, errors, and required freshness. Reuse of a
 checked fact must stay within its validity boundary; a request-level read may
-not replace a check needed inside a write transaction. Narrowing invalidation
-must still handle removals, revocation, reconnect, and out-of-order events.
-If the proposed saving changes a product guarantee, state the exact change
-and obtain the user's decision before implementing it.
+not replace a check needed inside a write transaction, a helper named "read"
+may hide writes or locks, and a rolled-back savepoint invalidates remembered
+lock or access facts. Narrowing invalidation must still handle removals,
+revocation, reconnect, and out-of-order events; do not suppress realtime
+"echoes" by a time window alone. If the proposed saving changes a product
+guarantee, state the exact change and obtain the user's decision before
+implementing it.
+
+Watch for common reduction traps:
+
+- **Mutation-response cache races:** reusing an authoritative mutation response
+  to skip a follow-up read can overwrite a concurrent refresh that completed
+  during the mutation. Do not rely on object identity or timestamps alone if
+  structural sharing preserves them; track update counts or request generations
+  and recheck when concurrent updates occur.
+- **Error-precedence pre-checks:** when a duplicate check exists only to return
+  access denial before a "not found", "conflict", or "unconfigured" error, move
+  the check onto the error branch instead of keeping it on the happy path.
+- **Hidden write and sweep invariants:** check whether an unchanged-looking
+  write (such as a version bump) serializes concurrent writers, and whether a
+  periodic sweep enforces non-time state (such as revocation or deactivated
+  accounts) before narrowing it to time deadlines.
+- **Conservative scoping:** when scoping server-side cache clears or peer
+  reauthorization, fall back conservatively for cross-scope or unknown
+  dependencies so access revocation stays intact.
 
 Do not mistake these for demonstrated reductions:
 
@@ -206,6 +236,11 @@ passes there too, it does not prove the regression is caught. Use the real
 runtime for runtime-specific claims; browser tests do not prove native
 transport, filesystem, or desktop cache behavior.
 
+If a reduction breaks an existing test, separate an outdated exact work-count
+assertion from an intentional behavior contract (such as version increments,
+realtime hints, or idempotency records). Verify caller expectations or ask the
+user before changing a behavior test.
+
 Report:
 
 | Workflow and conditions | Metric | Before | After | Evidence |
@@ -217,6 +252,7 @@ If measurement is blocked, explain the missing evidence and exact next check.
 Do not turn a static query-count estimate into a claimed latency improvement.
 
 State what work disappeared, behavior checked, trade-offs, and remaining gaps.
+Explicitly retract earlier audit estimates that measurement disproves.
 Then choose the next highest-value candidate from the ledger. Stop when the
 requested scope or budget is met, or remaining ideas lack evidence; do not keep
 adding infrastructure to chase speculative savings.
