@@ -1,5 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { Link } from "@tanstack/react-router";
@@ -21,7 +22,7 @@ import { MessageCircle, MessageSquareReply } from "lucide-react";
 
 export type Discussion = {
   messageId: string;
-  purpose: "source" | "mention" | "association" | "discussion";
+  purpose: MessageReferencePurpose | "discussion";
   link: RecordLink;
   conversationName: string | null;
   conversationKind?: ConversationKind;

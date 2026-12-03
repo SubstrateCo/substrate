@@ -1,3 +1,4 @@
+import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 import { createRepositories } from "@substrate/database";
 import {
   member,
@@ -79,8 +80,8 @@ export async function seedWorld(db: Database) {
   type TaskSeed = {
     key: string;
     title: string;
-    status?: "not_started" | "in_progress" | "in_review" | "completed" | "canceled";
-    priority?: "none" | "low" | "medium" | "high" | "urgent";
+    status?: TaskStatus;
+    priority?: TaskPriority;
     assignee?: PersonKey;
     due?: string;
     description?: string;
