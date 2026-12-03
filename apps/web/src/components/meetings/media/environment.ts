@@ -12,6 +12,9 @@ export function browserMediaEnvironment(
     beginScreenCapture: bridge ? () => bridge.beginScreenCapture() : undefined,
     getScreenCaptureFailure: bridge ? () => bridge.getScreenCaptureFailure() : undefined,
     createPeerConnection: (configuredServers) =>
-      new RTCPeerConnection({ iceServers: configuredServers ?? iceServers }),
+      new RTCPeerConnection({
+        iceServers: configuredServers ?? iceServers,
+        bundlePolicy: "max-bundle",
+      }),
   };
 }

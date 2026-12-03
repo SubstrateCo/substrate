@@ -154,6 +154,28 @@ test("transport timeout is distinct from gathering and reports candidate types w
   expect(error.message).not.toContain("private-test-secret");
 });
 
+test("transport timeout distinguishes submitted candidates from candidates gathered later", async () => {
+  jest.useFakeTimers();
+  const peer = new Peer();
+  const submitted = { type: "offer" as const, sdp: `v=0\r\n${candidate}` };
+  peer.localDescription = { ...submitted, sdp: submitted.sdp + candidate };
+  const result = applyExchange(
+    peer.asPeer(),
+    "connection",
+    { sessionDescription: { type: "answer", sdp: `v=0\r\n${candidate}` } },
+    { renegotiate: async () => ({}) },
+    () => true,
+    { localDescription: submitted },
+  ).catch((error: Error) => error);
+  await peer.connectionWait.promise;
+  jest.advanceTimersByTime(10_000);
+  const error = await result;
+  if (!(error instanceof Error)) throw new Error("Expected transport to fail.");
+  expect(error.message).toContain("local candidates=2");
+  expect(error.message).toContain("submitted local candidates=1");
+  expect(error.message).not.toContain("192.0.2.10");
+});
+
 test("an SFU offer is answered through signaling before waiting for transport connectivity", async () => {
   const peer = new Peer();
   peer.iceGatheringState = "complete";

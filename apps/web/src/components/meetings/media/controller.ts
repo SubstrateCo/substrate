@@ -1058,7 +1058,7 @@ export class MeetingMediaController {
       response,
       this.signaling,
       () => this.current(connection),
-      { opusDtx: true },
+      { opusDtx: true, localDescription: description },
     );
     if (!this.current(connection)) return;
     for (const { source, track } of entries) {

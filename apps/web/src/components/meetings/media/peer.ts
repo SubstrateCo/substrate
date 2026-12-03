@@ -13,9 +13,9 @@ function candidateSummary(sdp?: string) {
     .join(", ")})`;
 }
 
-function peerState(pc: RTCPeerConnection) {
+function peerState(pc: RTCPeerConnection, submittedSdp?: string) {
   // Do not put SDP, candidate addresses, or TURN credentials into user-visible errors.
-  return `connection=${pc.connectionState}, ICE=${pc.iceConnectionState}, gathering=${pc.iceGatheringState}, signaling=${pc.signalingState}; local candidates=${candidateSummary(pc.localDescription?.sdp)}, remote candidates=${candidateSummary(pc.remoteDescription?.sdp)}`;
+  return `connection=${pc.connectionState}, ICE=${pc.iceConnectionState}, gathering=${pc.iceGatheringState}, signaling=${pc.signalingState}; local candidates=${candidateSummary(pc.localDescription?.sdp)}, remote candidates=${candidateSummary(pc.remoteDescription?.sdp)}${submittedSdp === undefined ? "" : `; submitted local candidates=${candidateSummary(submittedSdp)}`}`;
 }
 
 function waitFor(
@@ -24,6 +24,7 @@ function waitFor(
   ready: () => boolean,
   phase: string,
   allowGatheredCandidates = false,
+  submittedSdp?: string,
 ): Promise<void> {
   if (ready()) return Promise.resolve();
   const failedState = () =>
@@ -31,7 +32,9 @@ function waitFor(
     pc.connectionState === "closed" ||
     pc.iceConnectionState === "failed";
   if (failedState()) {
-    return Promise.reject(new Error(`Media peer failed while ${phase} (${peerState(pc)}).`));
+    return Promise.reject(
+      new Error(`Media peer failed while ${phase} (${peerState(pc, submittedSdp)}).`),
+    );
   }
   return new Promise((resolve, reject) => {
     const finish = (error?: Error) => {
@@ -47,7 +50,7 @@ function waitFor(
     };
     const failed = () => {
       if (failedState()) {
-        finish(new Error(`Media peer failed while ${phase} (${peerState(pc)}).`));
+        finish(new Error(`Media peer failed while ${phase} (${peerState(pc, submittedSdp)}).`));
       }
     };
     const timer = setTimeout(() => {
@@ -59,7 +62,7 @@ function waitFor(
       ) {
         finish();
       } else {
-        finish(new Error(`Timed out ${phase} (${peerState(pc)}).`));
+        finish(new Error(`Timed out ${phase} (${peerState(pc, submittedSdp)}).`));
       }
     }, 10_000);
     pc.addEventListener(event, changed);
@@ -109,9 +112,10 @@ export async function applyExchange(
   response: MediaExchange,
   signaling: Pick<MeetingMediaSignaling, "renegotiate">,
   current: () => boolean,
-  options?: { opusDtx?: boolean },
+  options?: { opusDtx?: boolean; localDescription?: MediaDescription },
 ) {
   if (!current()) throw new Error("Superseded media connection.");
+  let submittedSdp = options?.localDescription?.sdp;
   // Apply even a partial response's SDP before abandoning the connection.
   if (response.sessionDescription) {
     await pc.setRemoteDescription(
@@ -121,6 +125,7 @@ export async function applyExchange(
     );
     if (response.sessionDescription.type === "offer") {
       const answer = await localDescription(pc, "answer");
+      submittedSdp = answer.sdp;
       if (!current()) throw new Error("Superseded media connection.");
       checkExchange(await signaling.renegotiate(sessionId, answer));
     }
@@ -135,5 +140,7 @@ export async function applyExchange(
     "connectionstatechange",
     () => pc.connectionState === "connected",
     `connecting to the SFU after remote ${response.sessionDescription.type}`,
+    false,
+    submittedSdp,
   );
 }
