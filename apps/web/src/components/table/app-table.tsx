@@ -1,4 +1,9 @@
-import { functionalUpdate, type RowData, type SortingState } from "@tanstack/react-table";
+import {
+  functionalUpdate,
+  type ColumnPinningPosition,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -29,7 +34,14 @@ import type { LucideIcon } from "lucide-react";
 
 export const tableLink = "block truncate font-medium underline-offset-4 hover:underline";
 
-function columnData(meta: AppColumnMeta | undefined, head = false) {
+function columnData(
+  column: {
+    columnDef: { meta?: AppColumnMeta };
+    getIsPinned: () => ColumnPinningPosition;
+  },
+  head = false,
+) {
+  const meta = column.columnDef.meta;
   let width: AppColumnMeta["width"] | "w-px" | "w-full" = meta?.width;
   if (width === "fit") width = "w-px";
   if (width === "fill") width = "w-full";
@@ -37,7 +49,10 @@ function columnData(meta: AppColumnMeta | undefined, head = false) {
     "data-align": meta?.align,
     "data-hide-below": meta?.hideBelow?.slice(1),
     "data-controls": meta?.controls && !head ? "" : undefined,
-    className: head ? width : undefined,
+    className: cn(
+      head && width,
+      column.getIsPinned() === "end" && "sticky end-0 z-10 border-s bg-background",
+    ),
   };
 }
 
@@ -100,6 +115,7 @@ type AppTableProps<TData extends RowData> = {
     label: (row: TData) => string;
     render: (row: TData) => ReactNode;
     width?: AppColumnMeta["width"];
+    pinned?: boolean;
   };
   selectedRowId?: string | null;
   onRowClick?: (row: TData) => void;
@@ -273,6 +289,7 @@ function usePagedTable<TData extends RowData>({
       onSortingChange: (update) => sorting.onChange(functionalUpdate(update, sorting.value)),
     }),
     state: {
+      columnPinning: { start: [], end: rowActions?.pinned ? [rowActionsColumn] : [] },
       ...(sorting && { sorting: sorting.value }),
       pagination: server
         ? { pageIndex: pagination.pageIndex, pageSize: pagination.pageSize }
@@ -353,8 +370,12 @@ function AppTableRows<TData extends RowData>({
       data-state={row.id === selectedRowId ? "selected" : undefined}
       onClick={onRowClick && (() => onRowClick(row.original))}
     >
-      {row.getAllCells().map((cell) => (
-        <TableCell key={cell.id} {...columnData(cell.column.columnDef.meta)}>
+      {[
+        ...row.getStartVisibleCells(),
+        ...row.getCenterVisibleCells(),
+        ...row.getEndVisibleCells(),
+      ].map((cell) => (
+        <TableCell key={cell.id} {...columnData(cell.column)}>
           <table.AppCell cell={cell}>{(boundCell) => <boundCell.FlexRender />}</table.AppCell>
         </TableCell>
       ))}
@@ -375,9 +396,16 @@ function withRowActions<TData extends RowData>(
     column.display({
       id: rowActionsColumn,
       header: () => <span className="sr-only">Actions</span>,
-      meta: { align: "end", controls: true, width: rowActions.width ?? "w-20" },
-      cell: ({ row }) => (
-        <RowActions label={rowActions.label(row.original)} className="justify-end">
+      meta: {
+        align: "end",
+        controls: true,
+        width: rowActions.width ?? "w-20",
+      },
+      cell: ({ row, column }) => (
+        <RowActions
+          label={rowActions.label(row.original)}
+          className={cn("justify-end", column.getIsPinned() && "opacity-100")}
+        >
           {rowActions.render(row.original)}
         </RowActions>
       ),
@@ -438,7 +466,7 @@ function AppTableHeader<TData extends RowData>({
               <TableHead
                 key={header.id}
                 colSpan={header.colSpan}
-                {...columnData(header.column.columnDef.meta, true)}
+                {...columnData(header.column, true)}
                 aria-sort={canSort ? ariaSort[sorting || "none"] : undefined}
               >
                 {!header.isPlaceholder &&
@@ -461,8 +489,12 @@ function AppTableHeader<TData extends RowData>({
 function SkeletonRows<TData extends RowData>({ table }: { table: AppTableInstance<TData> }) {
   return Array.from({ length: 3 }, (_, index) => (
     <TableRow key={index} aria-hidden="true">
-      {table.getAllLeafColumns().map((column) => (
-        <TableCell key={column.id} {...columnData(column.columnDef.meta)} data-controls={undefined}>
+      {[
+        ...table.getStartVisibleLeafColumns(),
+        ...table.getCenterVisibleLeafColumns(),
+        ...table.getEndVisibleLeafColumns(),
+      ].map((column) => (
+        <TableCell key={column.id} {...columnData(column)} data-controls={undefined}>
           {column.id !== rowActionsColumn && <SkeletonText width="70%" />}
         </TableCell>
       ))}

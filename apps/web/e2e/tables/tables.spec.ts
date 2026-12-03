@@ -178,6 +178,60 @@ test("long column names stay inside their header on a phone", async ({ account, 
   await captureScreenshot(user.page, "tables-long-headers-mobile");
 });
 
+test("long URL titles and edit controls stay inside their table cell", async ({
+  account,
+  client,
+}) => {
+  await enable(account);
+  const source = randomUUID();
+  const notes = randomUUID();
+  const href = "https://github.com/macro-inc/macro/releases";
+  const title =
+    "Releases · macro-inc/macro — release notes, verification details, source history, release dates, supported platforms, and compatibility notes for the latest desktop release";
+  const table = await write<Table>(account, {
+    action: "createTable",
+    requestId: randomUUID(),
+    name: `URL layout ${randomUUID().slice(-6)}`,
+    columns: [
+      { id: source, name: "Source URL", type: "url" },
+      { id: notes, name: "Verification notes", type: "text", multiline: false },
+    ],
+  });
+  await write(account, {
+    action: "mutateRows",
+    tableId: table.entityId,
+    requestId: randomUUID(),
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create", values: { [source]: href, [notes]: "Initial baseline" } }],
+  });
+  const user = await client(account);
+  await user.page.route("**/api/v1/links/metadata", (route) =>
+    route.fulfill({ json: { success: true, data: { title } } }),
+  );
+  await visit(user, undefined, "/tables", { tableId: table.entityId });
+  const link = user.page.getByRole("link", { name: title, exact: true });
+  const edit = user.page.getByRole("button", { name: `Edit Source URL: ${href}`, exact: true });
+  const cell = user.page.getByRole("cell").filter({ has: link });
+  await expect(link).toBeVisible();
+  for (const width of [1440, 800, 390]) {
+    await user.page.setViewportSize({ width, height: 900 });
+    const [cellBox, linkBox, editBox] = await Promise.all([
+      cell.boundingBox(),
+      link.boundingBox(),
+      edit.boundingBox(),
+    ]);
+    expect(linkBox!.x).toBeGreaterThanOrEqual(cellBox!.x);
+    expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(editBox!.x);
+    expect(editBox!.x + editBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width);
+    expect(await link.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  }
+  await edit.click();
+  await expect(
+    user.page.getByRole("dialog", { name: "Edit Source URL", exact: true }),
+  ).toBeVisible();
+  await expect(user.page.getByLabel("Source URL", { exact: true })).toHaveValue(href);
+});
+
 test("server pages, filters and saved views work with formatted values", async ({
   account,
   client,
@@ -360,11 +414,26 @@ for (const viewport of [
     expect(await grid.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     const last = page.getByRole("columnheader", { name: "Field 12", exact: true });
     await expect(last).not.toBeInViewport();
+    const open = page.getByRole("button", { name: "Open row", exact: true }).first();
+    await expect(open).toBeInViewport();
+    await expect(page.getByRole("group", { name: /^Actions for row / }).first()).toHaveCSS(
+      "opacity",
+      "1",
+    );
+    const before = await open.boundingBox();
     await captureScreenshot(page, `tables-wide-${viewport.name}`);
     await grid.hover();
     await page.mouse.wheel(4000, 0);
     await expect(last).toBeInViewport();
+    await expect(open).toBeInViewport();
+    const after = await open.boundingBox();
+    expect(after!.x).toBeCloseTo(before!.x, 0);
     await captureScreenshot(page, `tables-wide-${viewport.name}-scrolled`);
+    await open.click();
+    const sheet = page.getByRole("dialog", { name: "Table row", exact: true });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText("Field 12", { exact: true })).toBeVisible();
+    await captureScreenshot(page, `tables-wide-${viewport.name}-row-panel`);
   });
 }
 

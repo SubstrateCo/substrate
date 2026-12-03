@@ -89,9 +89,9 @@ export function EditableCell({
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
   const checkboxIcon = value === true ? <Check aria-hidden="true" /> : <Minus aria-hidden="true" />;
   return (
-    <>
+    <div className={hasLink ? "flex min-w-0 items-center gap-2" : "contents"}>
       {hasLink && (
-        <DomainLink href={text} className="min-w-0 truncate">
+        <DomainLink href={text} className="min-w-0 flex-1 truncate">
           {text}
         </DomainLink>
       )}
@@ -100,7 +100,7 @@ export function EditableCell({
           type="button"
           variant="property"
           disabled={!editable}
-          className="max-w-full justify-start"
+          className={hasLink ? "shrink-0 justify-start" : "max-w-full justify-start"}
           aria-label={`Edit ${column.name}: ${text}`}
           onClick={() => {
             setDraft({
@@ -179,7 +179,7 @@ export function EditableCell({
           </div>
         </FormDialog>
       )}
-    </>
+    </div>
   );
 }
 

@@ -116,6 +116,7 @@ export function TableGrid({
           description: "Add a row or change the filters. Rows do not require a title.",
         }}
         rowActions={{
+          pinned: true,
           label: (row) => `Actions for row ${row.entityId}`,
           width: editable ? "w-24" : "w-20",
           render: (row) => (

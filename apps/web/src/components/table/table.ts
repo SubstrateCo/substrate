@@ -1,4 +1,5 @@
 import {
+  columnPinningFeature,
   createPaginatedRowModel,
   createSortedRowModel,
   createTableHook,
@@ -36,6 +37,7 @@ export type AppColumnMeta = {
 };
 
 const features = tableFeatures({
+  columnPinningFeature,
   rowSortingFeature,
   rowPaginationFeature,
   sortedRowModel: createSortedRowModel(),
