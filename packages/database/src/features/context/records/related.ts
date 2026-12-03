@@ -3,6 +3,7 @@ import {
   type ContextTargetType,
   type RelatedGroup,
 } from "@substrate/contracts/context/input";
+import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { joinedActorAvatar } from "../../../core/actors/avatar";
@@ -25,7 +26,7 @@ import { and, desc, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizz
 import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
 type RelatedDirection = "none" | "outgoing" | "incoming";
-type MessagePurpose = "source" | "mention" | "association" | "discussion";
+type MessagePurpose = MessageReferencePurpose | "discussion";
 
 /** A record related to another one, as its reader may see it. */
 export interface RelatedRecord {

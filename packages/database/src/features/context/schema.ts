@@ -1,4 +1,5 @@
 import type { ContextEntityType } from "@substrate/contracts/context/input";
+import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 
 import { actors } from "../../core/actors/schema";
 import { entities } from "../../core/entities/schema";
@@ -14,7 +15,7 @@ export const messageEntityReferences = pgTable(
     messageId: uuid("message_id").notNull(),
     entityId: uuid("entity_id").notNull(),
     entityType: entityType("entity_type").$type<ContextEntityType>().notNull(),
-    purpose: text("purpose").$type<"source" | "mention" | "association">().notNull(),
+    purpose: text("purpose").$type<MessageReferencePurpose>().notNull(),
     createdByActorEntityId: uuid("created_by_actor_entity_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

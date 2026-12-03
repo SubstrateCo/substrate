@@ -82,7 +82,9 @@ export function referenceQuery(draft: string, caret: number): ReferenceQuery | n
   };
 }
 
-type WorkLink = { entityId: string; purpose: string; canRemove: boolean };
+export type MessageReferencePurpose = "source" | "mention" | "association";
+
+type WorkLink = { entityId: string; purpose: MessageReferencePurpose; canRemove: boolean };
 
 /**
  * The work to list under a message. Mentions already show as chips in the body, so they are not

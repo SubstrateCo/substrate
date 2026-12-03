@@ -1,4 +1,4 @@
-import { attachedWork, referenceQuery } from "./references";
+import { attachedWork, referenceQuery, type MessageReferencePurpose } from "./references";
 import { describe, expect, test } from "bun:test";
 
 describe("reference query", () => {
@@ -79,7 +79,7 @@ describe("reference query", () => {
 });
 
 describe("attached work", () => {
-  const link = (entityId: string, purpose: string, canRemove = false) => ({
+  const link = (entityId: string, purpose: MessageReferencePurpose, canRemove = false) => ({
     entityId,
     purpose,
     canRemove,
