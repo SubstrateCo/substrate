@@ -44,7 +44,7 @@ export function ProjectPane({
   const taskListSearch = useTaskListSearch();
   const taskArchive = useTaskArchive(organizationId);
   const archivedBy = archivedByName(resource.data, resource.data?.project.archivedByActorEntityId);
-  const exportUrl = (format: "csv" | "json") =>
+  const exportUrl = (format: NonNullable<ProjectExport["format"]>) =>
     projectExportUrl({ organizationId, projectEntityId, format });
   return (
     <ProjectPaneView
@@ -167,3 +167,4 @@ export function ProjectPane({
     />
   );
 }
+import type { ProjectExport } from "@substrate/contracts/tasks/export";

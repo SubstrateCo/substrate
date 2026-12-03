@@ -4,8 +4,11 @@ import {
   type PermissionLevel,
 } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
+import type { taskFields } from "@substrate/contracts/tasks/input";
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
+import type { ProjectGrant } from "@substrate/contracts/tasks/project-access";
+
+import type { z } from "zod";
 
 export const projectPermissionOptions = permissionLevels.map((value) => ({
   value,
@@ -20,40 +23,24 @@ export interface Project {
   archivedByActorEntityId?: string | null;
   level?: PermissionLevel;
 }
-export interface Task {
+export type TaskDraft = z.output<typeof taskFields>;
+export interface Task extends TaskDraft {
   entityId: string;
   projectEntityId: string;
   parentTaskEntityId: string | null;
-  title: string;
-  description: string;
-  status: TaskStatus;
-  priority: TaskPriority;
-  assigneeActorEntityId: string | null;
-  dueDate: string | null;
   discussionConversationId?: string | null;
   archivedAt?: string | null;
   archivedByActorEntityId?: string | null;
 }
-export type TaskDraft = Omit<
-  Task,
-  | "entityId"
-  | "projectEntityId"
-  | "parentTaskEntityId"
-  | "discussionConversationId"
-  | "archivedAt"
-  | "archivedByActorEntityId"
->;
 export interface ProjectDetail {
   project: Project;
   level: PermissionLevel;
-  members: {
-    actorEntityId: string;
+  members: (ProjectGrant & {
     name: string;
     image?: string | null;
     avatar: AgentAvatarCode | null;
     type: "human" | "agent";
-    level: PermissionLevel;
-  }[];
+  })[];
   actors: {
     entityId: string;
     name: string;

@@ -1,23 +1,23 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import {
   subscriptionLimits,
+  type OwnerCreateSubscriptionInput,
   type OwnerUpdateSubscriptionInput,
-  type SubscriptionLevel,
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 
-export type CreatedScope = "record" | "container" | "type";
+export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 
 /** The owner's form for a new or changed subscription. */
-export type SubscriptionDraft = {
+export type SubscriptionDraft = Pick<
+  SubscriptionView,
+  "instructions" | "level" | "includeAgents"
+> & {
   scope: CreatedScope;
   recordId: string;
   recordTypes: EntityType[];
   events: EventGroup[];
-  instructions: string;
-  level: SubscriptionLevel;
-  includeAgents: boolean;
 };
 
 export type SubscriptionDraftField = "record" | "recordTypes" | "events" | "instructions";

@@ -1,8 +1,9 @@
+import type { CrmExport } from "@substrate/contracts/crm/export";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 
 export type CrmSection = "deals" | "settings";
 /** The record lists: people and companies in Contacts, deals in CRM. */
-export type CrmKind = "companies" | "contacts" | "deals";
+export type CrmKind = CrmExport["kind"];
 
 export const sectionLabels: Record<CrmSection | CrmKind, string> = {
   companies: "Companies",

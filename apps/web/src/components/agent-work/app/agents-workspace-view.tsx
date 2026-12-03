@@ -1,4 +1,4 @@
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { AgentConfiguration } from "@substrate/contracts/agents";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
 
@@ -28,10 +28,7 @@ import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
 import { Hand, Plus, Repeat } from "lucide-react";
 
-export type AgentListItem = {
-  id: string;
-  name: string;
-  avatar: AgentAvatarCode;
+export type AgentListItem = Pick<AgentConfiguration, "id" | "name" | "avatar"> & {
   status?: WorkStatus;
 };
 

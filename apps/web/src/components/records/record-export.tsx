@@ -16,7 +16,7 @@ export function CrmExport({ kind, archived, search }: CrmExportProps) {
   const allowed =
     !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
   if (!allowed) return null;
-  const url = (format: "csv" | "json") =>
+  const url = (format: NonNullable<CrmExportInput["format"]>) =>
     kind === "deals"
       ? crmExportUrl({ organizationId, kind, archived, search, format })
       : contactsExportUrl({ organizationId, kind, archived, search, format });

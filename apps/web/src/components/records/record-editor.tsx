@@ -20,24 +20,15 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useActiveStages } from "@/queries/crm/stages";
 import type { RecordWrite } from "@/queries/records/mutations";
 
-export type RecordDraft = {
+export type RecordDraft = Partial<
+  ReturnType<typeof toCompanyFields> &
+    ReturnType<typeof toContactFields> &
+    ReturnType<typeof toDealFields>
+> & {
   entityId: string;
-  name?: string;
-  displayName?: string;
-  title?: string;
-  website?: string | null;
-  domain?: string | null;
-  summary?: string;
-  notes?: string | null;
-  companyEntityId?: string | null;
   companyName?: string;
-  stageId?: string;
-  amount?: string | null;
-  currency?: string | null;
-  expectedCloseDate?: string | null;
   version?: number;
   contactEntityIds?: string[];
-  primaryContactEntityId?: string | null;
   primaryContactName?: string;
 };
 

@@ -1,4 +1,8 @@
-import { agentTriggers, type AgentTriggerSetting } from "@substrate/contracts/agents";
+import {
+  agentTriggers,
+  type AgentRunSettings,
+  type AgentTriggerSetting,
+} from "@substrate/contracts/agents";
 
 import { useId, type ReactNode } from "react";
 
@@ -7,7 +11,10 @@ import { PendingButton } from "@/components/feedback/pending-button";
 import { GroupTitle, SettingsRow, SettingsToggle } from "@/components/layout/settings-section";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 
-type HomeDevice = { name: string; online: boolean; current: boolean } | null;
+type HomeDevice = Pick<
+  NonNullable<AgentRunSettings["homeDevice"]>,
+  "name" | "online" | "current"
+> | null;
 
 /** A titled group of setting rows split by dividers. */
 function RunSettingsGroup({

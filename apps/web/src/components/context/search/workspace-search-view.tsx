@@ -9,9 +9,14 @@ import { Kbd } from "@/components/ui/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { desktopPlatform } from "@/lib/desktop/bridges";
 
-export type SearchKind = "all" | "task" | "project" | "message" | "channel";
-
-const defaultKinds = ["all", "task", "project", "message", "channel"] as const;
+const defaultKinds = [
+  "all",
+  "task",
+  "project",
+  "message",
+  "channel",
+] as const satisfies readonly ContextSearchKind[];
+export type SearchKind = (typeof defaultKinds)[number];
 const kindLabels = {
   all: "All",
   task: "Tasks",
@@ -183,3 +188,4 @@ export function WorkspaceSearch({
     </section>
   );
 }
+import type { ContextSearchKind } from "@substrate/contracts/context/input";
