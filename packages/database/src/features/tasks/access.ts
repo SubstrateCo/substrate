@@ -3,6 +3,8 @@ import type { ActorScope, RepositoryContext } from "../../core/repository-contex
 import { tasks } from "./tasks.schema";
 import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
 
+export const archivedTaskMessage = "Restore the task first.";
+
 export function liveTask(entityId: SQLWrapper = tasks.entityId) {
   return sql`EXISTS (SELECT 1 FROM ${entities} lt
     WHERE lt.organization_id = ${tasks.organizationId} AND lt.entity_id = ${entityId}

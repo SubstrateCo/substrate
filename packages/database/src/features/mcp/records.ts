@@ -185,6 +185,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       const projects = projectRepository(ctx);
       if (type === "project")
         await (archived ? projects.archive(recordId) : projects.restore(recordId));
+      if (type === "task") await taskRepository(ctx).setArchived(recordId, archived);
       if (type === "deal") await crmRepository(ctx).archive(recordId, archived);
       if (type === "contact") await contactApplicationRepository(ctx).archive(recordId, archived);
       if (type === "company") await companiesRepository(ctx).archiveCompany(recordId, archived);

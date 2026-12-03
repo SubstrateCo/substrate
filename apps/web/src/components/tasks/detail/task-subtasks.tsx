@@ -3,9 +3,10 @@ import { taskStatusLabels } from "@substrate/contracts/tasks";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { Task } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { Tag } from "@/components/feedback/tag";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
-import { isClosedTask } from "@/lib/tasks/task-status";
+import { isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { Plus } from "lucide-react";
 
 export function TaskSubtasks({
@@ -47,10 +48,13 @@ export function TaskSubtasks({
                     <TaskStatusIcon status={task.status} />
                   </ItemMedia>
                   <ItemContent className="min-w-0">
-                    <span
-                      className={`truncate ${isClosedTask(task) ? "text-muted-foreground" : ""}`}
-                    >
-                      {task.title}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`truncate ${isClosedTask(task) || isArchivedTask(task) ? "text-muted-foreground" : ""}`}
+                      >
+                        {task.title}
+                      </span>
+                      {isArchivedTask(task) && <Tag className="shrink-0">Archived</Tag>}
                     </span>
                   </ItemContent>
                 </button>

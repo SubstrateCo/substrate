@@ -76,6 +76,26 @@ export function useTaskUpdate(organizationId: string, projectEntityId: string) {
 
 export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id: string) {
   const organizationId = input.organizationId;
+  if (input.action === "archiveTask" || input.action === "restoreTask") {
+    const archived = input.action === "archiveTask";
+    // Move the row between the list and the Archived tab now; the refetch below confirms it.
+    client.setQueryData<ProjectData>(
+      queryKeys.project(organizationId, input.projectEntityId),
+      (detail) =>
+        detail && {
+          ...detail,
+          tasks: detail.tasks.map((task) =>
+            task.entityId === input.taskEntityId
+              ? {
+                  ...task,
+                  archivedAt: archived ? new Date().toISOString() : null,
+                  archivedByActorEntityId: archived ? detail.currentActorEntityId : null,
+                }
+              : task,
+          ),
+        },
+    );
+  }
   if (input.action === "deleteTask")
     client.setQueryData<ProjectData>(
       queryKeys.project(organizationId, input.projectEntityId),
@@ -155,8 +175,11 @@ export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id:
   ];
   if (input.action === "createProject" || input.action === "updateProject" || access)
     refreshes.push(client.invalidateQueries({ queryKey: queryKeys.projects(organizationId) }));
-  if (input.action === "createTask" || input.action === "updateTask")
+  const archiveWrite = input.action === "archiveTask" || input.action === "restoreTask";
+  if (input.action === "createTask" || input.action === "updateTask" || archiveWrite)
     refreshes.push(client.invalidateQueries({ queryKey: queryKeys.activity(organizationId, id) }));
+  if (archiveWrite)
+    refreshes.push(client.invalidateQueries({ queryKey: queryKeys.related(organizationId) }));
   if (input.action === "updateTask" || input.action === "updateProject" || access)
     refreshes.push(invalidateWorkLabels(client, organizationId, entityIds));
   if (input.action === "updateTask")

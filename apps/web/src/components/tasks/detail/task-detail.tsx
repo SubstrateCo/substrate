@@ -1,7 +1,12 @@
+import { projectCapabilities } from "@substrate/contracts/access/capabilities";
+
 import { useContext, useState } from "react";
 
 import { CopyLink } from "../../context/links/copy-link";
 import { TaskContext } from "../../context/references/task-context";
+import { archivedByName } from "../archive/archived-by";
+import { ArchivedNotice } from "../archive/archived-notice";
+import { useTaskArchive } from "../archive/use-task-archive";
 import { TaskForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import type { TaskDraft } from "../types";
@@ -18,6 +23,7 @@ import { TaskDetail as TaskDetailView } from "@/components/tasks/detail/task-det
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { workLink } from "@/lib/navigation/record-links";
+import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
@@ -37,7 +43,11 @@ export function TaskDetail({
   visible: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
+  const { resource, capabilities: projectAccess } = useLoadedProject(
+    organizationId,
+    projectEntityId,
+  );
+  const archive = useTaskArchive(organizationId);
   const detail = resource.data;
   const task = detail?.tasks.find((candidate) => candidate.entityId === taskId);
   const sectionsPending = useRecordSectionsPending(
@@ -53,6 +63,12 @@ export function TaskDetail({
   useRegisterDraft(taskId, dirty);
   if (!detail || !task) return null;
   if (sectionsPending) return <RecordDetailLoading label="task" />;
+  // An archived task is read-only like a task in an archived project, until an editor restores it.
+  const archived = isArchivedTask(task);
+  const capabilities = archived
+    ? projectCapabilities({ level: detail.level, archived: true })
+    : projectAccess;
+  const canArchive = projectAccess.canEdit;
   const currentActor = detail.actors.find(
     (actor) => actor.entityId === detail.currentActorEntityId,
   );
@@ -102,8 +118,25 @@ export function TaskDetail({
               label="Copy task link"
               link={workLink(organizationId, detail.project.entityId, task.entityId)}
             />
-            {capabilities.canEdit && <TaskActions task={task} />}
+            {canArchive && (
+              <TaskActions
+                task={task}
+                archivePending={archive.pendingId === task.entityId}
+                onArchive={() => (archived ? archive.restore(task) : archive.archive(task))}
+              />
+            )}
           </>
+        }
+        notice={
+          task.archivedAt && (
+            <ArchivedNotice
+              kind="task"
+              archivedAt={task.archivedAt}
+              archivedBy={archivedByName(detail, task.archivedByActorEntityId)}
+              restorePending={archive.pendingId === task.entityId}
+              onRestore={canArchive ? () => archive.restore(task) : undefined}
+            />
+          )
         }
         links={<TaskLinks task={task} />}
         renderEditor={(onDone) => (
@@ -125,7 +158,7 @@ export function TaskDetail({
         <RecordDiscussion
           visible={visible}
           entityId={task.entityId}
-          archived={!!detail.project.archivedAt}
+          archived={!!detail.project.archivedAt || archived}
         />
         <RecordAttachments
           key={`${organizationId}:${task.entityId}`}

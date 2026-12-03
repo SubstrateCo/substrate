@@ -228,13 +228,13 @@ test("related links need edit on the anchor, view on the other end, and grant no
 test("generic verbs reject a record type they do not cover and name the types they do", async () => {
   const ctx = ownerContext();
   const tools = mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA });
-  const task = await recordFixtures.task(ctx);
   const contact = await recordFixtures.contact(ctx);
+  const event = await recordFixtures.calendar_event(ctx);
   const requestId = crypto.randomUUID();
   const cases = [
     [
-      () => tools.archive({ requestId, recordId: task.entityId, archived: true }),
-      "archive_record does not work for a task. It works for project, contact, company, deal.",
+      () => tools.archive({ requestId, recordId: event.entityId, archived: true }),
+      "archive_record does not work for a calendar_event. It works for task, project, contact, company, deal.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -250,8 +250,32 @@ test("generic verbs reject a record type they do not cover and name the types th
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.message).toBe(message);
   }
-  const [stored] = await f.db.select().from(entities).where(eq(entities.entityId, task.entityId));
+  const [stored] = await f.db.select().from(entities).where(eq(entities.entityId, event.entityId));
   expect(stored!.archivedAt).toBeNull();
+});
+
+test("archive_record archives a task, and list_tasks leaves it out unless asked", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const task = await recordFixtures.task(ownerContext());
+  const archive = (archived: boolean) =>
+    fixture.call(
+      "archive_record",
+      { requestId: crypto.randomUUID(), recordId: task.entityId, archived },
+      turn,
+    );
+  const listed = async (archived?: "active" | "archived" | "all") =>
+    (await fixture.call("list_tasks", archived ? { archived } : {}, turn)).items.map((item) => [
+      item.id,
+      item.archived,
+    ]);
+  expect(await archive(true)).toEqual({ recordId: task.entityId, type: "task", archived: true });
+  expect(await listed()).not.toContainEqual([task.entityId, true]);
+  expect(await listed("archived")).toEqual([[task.entityId, true]]);
+  expect(await listed("all")).toContainEqual([task.entityId, true]);
+  expect((await fixture.call("get_record", { recordId: task.entityId }, turn)).archived).toBe(true);
+  expect(await archive(false)).toEqual({ recordId: task.entityId, type: "task", archived: false });
+  expect(await listed()).toContainEqual([task.entityId, false]);
 });
 
 test("archive_record archives and restores CRM records at once", async () => {

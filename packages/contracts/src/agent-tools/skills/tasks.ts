@@ -41,6 +41,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - Your owner's tasks: \`assigneeActorId: "owner"\`. Your own: \`"me"\`.
 - Overdue tasks: \`dueBefore\` set to today, with \`statuses\` \`not_started\`, \`in_progress\` and \`in_review\`. Each task names its project.
 - Follow-ups of a customer record: \`sourceRecordId\` set to the record.
+- Archived tasks are left out. Set \`archived: "archived"\` to list only them, or \`"all"\` for both.
 
 ## Creating tasks
 
@@ -73,6 +74,7 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 
 - \`delete_records\` with \`recordType: "task"\` deletes the tasks in \`recordIds\` and all their subtasks.
 - \`archive_record\` with a project ID archives the project, and with \`archived: false\` restores it. Both need owner access.
+- \`archive_record\` with a task ID archives only that task; its subtasks and status stay as they are. It needs edit access. An archived task is read-only until it is restored with \`archived: false\`.
 - \`delete_records\` with \`recordType: "project"\` needs owner access and archived projects. Archive them first.
 - \`share_record\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
 
@@ -103,7 +105,7 @@ export const tasksGuide: AppGuide = {
     'Only humans can be assigned to tasks. Use "owner" for your owner without a lookup; do not assign tasks to yourself or another agent.',
   ],
   inputs: [
-    "list_tasks { projectId?, assigneeActorId?, statuses?, dueBefore?, sourceRecordId? }",
+    "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, dueBefore?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
     "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
     "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, projectId?, parentTaskId? } }",

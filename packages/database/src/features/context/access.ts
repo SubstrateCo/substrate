@@ -1,9 +1,11 @@
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
+import { requireUnarchived as requireUnarchivedRecord } from "../../core/entities/archive";
 import { displayTitleOf } from "../../core/entities/header";
 import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../projects/archive";
+import { archivedTaskMessage } from "../tasks/access";
 import { tasks } from "../tasks/tasks.schema";
 import { crmContextTargets, isCrmContextType } from "./crm-targets";
 import { and, eq } from "drizzle-orm";
@@ -21,6 +23,8 @@ export async function requireWork<Level extends Minimum = "view">(
     access ?? (await context.requireAccess(entityId, minimum, { type: ["task", "project"] }));
   if (minimum !== "view" && (entity.entityType === "task" || entity.entityType === "project"))
     await requireUnarchived(context, [entityId]);
+  if (minimum !== "view" && entity.entityType === "task")
+    requireUnarchivedRecord(entity, archivedTaskMessage);
   if (entity.entityType === "task") {
     const [task] = await context.db
       .select()

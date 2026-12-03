@@ -161,7 +161,7 @@ export const recordTools = {
   archive_record: {
     targets: [{ field: "recordId", access: "edit", type: archivableTypes }],
     title: "Archive or restore a record",
-    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links, and an archived project and its tasks are read-only. A project needs owner access; the others need edit access.`,
+    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. A project needs owner access; the others need edit access.`,
     readOnly: false,
     idempotent: true,
     destructive: true,

@@ -63,6 +63,8 @@ export const taskActivityActionFields = {
 /** How a task's activity names the shared record actions. */
 export const taskSharedActivityLabels = {
   created: "Task created",
+  archived: "Task archived",
+  restored: "Task restored",
   discussion_linked: "Discussion linked",
   discussion_unlinked: "Discussion unlinked",
 } as const;

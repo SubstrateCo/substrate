@@ -2,6 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { WorkDiscussions } from "../../context/discussions/work-discussions";
 import { CopyLink } from "../../context/links/copy-link";
+import { archivedByName } from "../archive/archived-by";
+import { ArchivedNotice } from "../archive/archived-notice";
+import { useTaskArchive } from "../archive/use-task-archive";
 import { TaskDetail } from "../detail/task-detail";
 import { TaskForm } from "../editor/task-form";
 import { useTaskListSearch } from "../list/use-task-list-search";
@@ -9,7 +12,6 @@ import { ProjectArchive } from "./editor/project-archive";
 import { ProjectDelete } from "./editor/project-delete";
 import { ProjectForm } from "./editor/project-form";
 import { ProjectPicture } from "./editor/project-picture";
-import { ProjectArchivedNotice } from "./project-archived-notice";
 import type { ProjectTab } from "./project-tabs";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { useProjectRestore } from "./use-project-restore";
@@ -40,11 +42,8 @@ export function ProjectPane({
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
   const taskListSearch = useTaskListSearch();
-  const archivedById = resource.data?.project.archivedByActorEntityId;
-  const archivedBy = archivedById
-    ? (resource.data?.actors.find((actor) => actor.entityId === archivedById)?.name ??
-      resource.data?.members.find((member) => member.actorEntityId === archivedById)?.name)
-    : undefined;
+  const taskArchive = useTaskArchive(organizationId);
+  const archivedBy = archivedByName(resource.data, resource.data?.project.archivedByActorEntityId);
   const exportUrl = (format: "csv" | "json") =>
     projectExportUrl({ organizationId, projectEntityId, format });
   return (
@@ -53,6 +52,8 @@ export function ProjectPane({
       state={resource.status}
       capabilities={capabilities}
       statusPending={update.isPending}
+      onRestoreTask={taskArchive.restore}
+      restorePendingTaskId={taskArchive.pendingId}
       selectedTaskId={taskId ?? null}
       tab={tab}
       {...taskListSearch}
@@ -76,7 +77,8 @@ export function ProjectPane({
             workspaceId: organizationId,
             projectId: projectEntityId,
             taskId: selected,
-            tab: undefined,
+            // An archived task opens over the Archived tab, so closing it returns there.
+            tab: tab === "archived" ? tab : undefined,
           }),
           resetScroll: false,
         });
@@ -110,7 +112,8 @@ export function ProjectPane({
       onRetry={() => void project.refetch()}
       notice={
         archivedAt && (
-          <ProjectArchivedNotice
+          <ArchivedNotice
+            kind="project"
             archivedAt={archivedAt}
             archivedBy={archivedBy}
             restorePending={restore.pendingId === projectEntityId}

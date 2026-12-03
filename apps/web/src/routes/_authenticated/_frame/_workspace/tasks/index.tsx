@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
   validateSearch: z.object({
     projectId: z.uuid().optional(),
     taskId: z.uuid().optional(),
-    tab: z.enum(["tasks", "discussions", "settings"]).optional(),
+    tab: z.enum(["tasks", "archived", "discussions", "settings"]).optional(),
     // Task list view and filters. Names such as `view` and `sort` have other types on other
     // routes, and shared names break `(previous) => ...` search updates across routes.
     layout: z.enum(["list", "board"]).optional(),

@@ -186,7 +186,12 @@ export function projectRepository(context: RepositoryContext) {
             | "priority"
             | "assigneeActorEntityId"
             | "dueDate"
-          > & { discussionConversationId: string | null })[]
+          > & {
+            discussionConversationId: string | null;
+            /** The project lists archived tasks too; its default views leave them out. */
+            archivedAt: string | null;
+            archivedByActorEntityId: string | null;
+          })[]
         >`coalesce(json_agg(json_build_object(${jsonObject({
           entityId: tasks.entityId,
           projectEntityId: tasks.projectEntityId,
@@ -198,6 +203,8 @@ export function projectRepository(context: RepositoryContext) {
           assigneeActorEntityId: taskHeader.responsibleActorEntityId,
           dueDate: tasks.dueDate,
           discussionConversationId: messagingConversations.id,
+          archivedAt: taskHeader.archivedAt,
+          archivedByActorEntityId: taskHeader.archivedByActorEntityId,
         })}) ORDER BY ${tasks.entityId}), '[]'::json)`,
       })
       .from(tasks)
@@ -259,7 +266,9 @@ export function projectRepository(context: RepositoryContext) {
       const counts = db
         .select({ status: tasks.status, total: count().as("total") })
         .from(tasks)
-        .where(liveProjectTasks(scope, entityId))
+        .innerJoin(taskHeader, taskHeaderOn)
+        // Counts describe the project's working set, so archived tasks stay out of them.
+        .where(and(liveProjectTasks(scope, entityId), isNull(taskHeader.archivedAt)))
         .groupBy(tasks.status)
         .as("project_task_counts");
       const [row] = await selectWithLevel(entityId, {

@@ -8,9 +8,19 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import type { Task } from "@/components/tasks/types";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 
-export function TaskActions({ task }: { task: Task }) {
+export function TaskActions({
+  task,
+  archivePending,
+  onArchive,
+}: {
+  task: Task;
+  archivePending: boolean;
+  /** Archives an active task, or restores an archived one. */
+  onArchive: () => void;
+}) {
   const { organizationId } = useWorkspaceScope();
   const trigger = useRef<HTMLButtonElement>(null);
   const { value: action, open, close, restoreFocus } = useStateDialog<"move" | "delete">(trigger);
@@ -20,6 +30,9 @@ export function TaskActions({ task }: { task: Task }) {
     <>
       <TaskActionsMenu
         triggerRef={trigger}
+        archived={isArchivedTask(task)}
+        archivePending={archivePending}
+        onArchive={onArchive}
         onMove={() => open("move")}
         onDelete={() => {
           remove.reset();

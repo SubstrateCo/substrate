@@ -13,7 +13,7 @@ import { RecordDetailLayout, RecordTitle } from "@/components/records/record-det
 import { RelatedPanel } from "@/components/records/related-panel";
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
-import { hiddenTask } from "@/lib/tasks/task-status";
+import { hiddenTask, isArchivedTask } from "@/lib/tasks/task-status";
 import { ChevronRight, Pencil } from "lucide-react";
 
 export function TaskDetail({
@@ -27,8 +27,11 @@ export function TaskDetail({
   actions,
   assignToMeAction,
   links,
+  notice,
   children,
 }: {
+  /** A banner above the body, such as the archived notice. */
+  notice?: ReactNode;
   detail: ProjectDetail;
   capabilities: ProjectCapabilities;
   task: Task;
@@ -49,6 +52,7 @@ export function TaskDetail({
     focusAfterRender(() => document.getElementById(editButtonId));
   };
   const { canEdit } = capabilities;
+  const archived = isArchivedTask(task);
   const startEditing = canEdit ? () => setEditing(true) : undefined;
   const parent = task.parentTaskEntityId
     ? detail.tasks.find((candidate) => candidate.entityId === task.parentTaskEntityId)
@@ -60,7 +64,8 @@ export function TaskDetail({
     <section aria-label="Task details" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <RecordDetailLayout
         name={task.title}
-        archived={false}
+        archived={archived}
+        notice={notice && <div className="px-4 pt-4">{notice}</div>}
         headerTitle={
           <nav
             aria-label="Task location"
@@ -113,7 +118,7 @@ export function TaskDetail({
           editing && startEditing ? (
             renderEditor(stopEditing)
           ) : (
-            <RecordTitle name={task.title} archived={false}>
+            <RecordTitle name={task.title} archived={archived}>
               <RecordDescription description={task.description} onAdd={startEditing} />
             </RecordTitle>
           )

@@ -18,6 +18,7 @@ import { SelectField } from "@/components/forms/select-field";
 import { RecordSectionAction } from "@/components/layout/record-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Plus } from "lucide-react";
@@ -28,7 +29,8 @@ const initialRelation: TaskLinkRelation = "blocked_by";
 export function TaskLinks({ task }: { task: Task }) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, task.projectEntityId);
-  const { canEdit } = capabilities;
+  // An archived task takes no new links and keeps the ones it has until it is restored.
+  const canEdit = capabilities.canEdit && !isArchivedTask(task);
   const write = useTasksMutation(organizationId);
   const [open, setOpen] = useState(false);
   const detail = resource.data;

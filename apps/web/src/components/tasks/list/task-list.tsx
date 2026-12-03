@@ -22,8 +22,9 @@ import { PageBody } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { preferences, usePreference } from "@/lib/device-preferences";
+import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useDndContext } from "@dnd-kit/core";
-import { ListTodo, Plus, SearchX } from "lucide-react";
+import { Archive, ListTodo, Plus, SearchX } from "lucide-react";
 
 type TaskCues = (task: Task) => {
   assignee: ProjectDetail["actors"][number] | undefined;
@@ -41,9 +42,12 @@ export function TaskList({
   onSelect,
   onCreate,
   onStatusChange,
+  onShowArchived,
   statusPending = false,
 }: {
   detail: ProjectDetail;
+  /** Opens the Archived tab from the empty state when every task is archived. */
+  onShowArchived?: () => void;
   view: TaskView;
   viewControl?: ReactNode;
   filters: TaskFilters;
@@ -58,12 +62,15 @@ export function TaskList({
   const collapsed = usePreference(sections);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
   const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
+  // Archived tasks have their own tab. They still name parents and block linked tasks.
+  const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
+  const archivedCount = detail.tasks.length - liveTasks.length;
   const assignees = detail.actors.filter((actor) =>
-    detail.tasks.some((task) => task.assigneeActorEntityId === actor.entityId),
+    liveTasks.some((task) => task.assigneeActorEntityId === actor.entityId),
   );
   const filtered = hasActiveFilters(filters);
   const blocked = blockedTaskIds(detail.links, detail.tasks);
-  const tasks = filterTasks(detail.tasks, filters, blocked);
+  const tasks = filterTasks(liveTasks, filters, blocked);
   const cues: TaskCues = (task) => ({
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
     parentTitle: task.parentTaskEntityId
@@ -77,14 +84,14 @@ export function TaskList({
         variant="pane"
         scroll={view === "list" ? "body" : "content"}
         header={
-          detail.tasks.length ? (
+          liveTasks.length ? (
             <TaskListToolbar
               filters={filters}
               onChange={onFiltersChange}
               assignees={assignees}
               filtered={filtered}
               shown={tasks.length}
-              total={detail.tasks.length}
+              total={liveTasks.length}
               viewControl={viewControl}
             />
           ) : (
@@ -98,7 +105,9 @@ export function TaskList({
       >
         <TaskListBody
           view={view}
-          empty={!detail.tasks.length}
+          empty={!liveTasks.length}
+          archivedCount={archivedCount}
+          onShowArchived={onShowArchived}
           noMatches={filtered && !tasks.length}
           tasks={tasks}
           cues={cues}
@@ -119,6 +128,8 @@ export function TaskList({
 function TaskListBody({
   view,
   empty,
+  archivedCount,
+  onShowArchived,
   noMatches,
   tasks,
   onClearFilters,
@@ -129,6 +140,8 @@ function TaskListBody({
 }: TaskStatusGroupsProps & {
   view: "list" | "board";
   empty: boolean;
+  archivedCount: number;
+  onShowArchived?: () => void;
   noMatches: boolean;
   onClearFilters: () => void;
 }) {
@@ -146,6 +159,28 @@ function TaskListBody({
       />
     );
   if (view === "board") return <TaskBoard tasks={tasks} onCreate={onCreate} {...rows} />;
+  if (empty && archivedCount)
+    return (
+      <ContentNotice
+        icon={Archive}
+        title="No active tasks"
+        description={`${archivedCount === 1 ? "The only task in this project is" : `All ${archivedCount} tasks in this project are`} archived.`}
+        action={
+          onCreate ? (
+            <Button onClick={() => onCreate()}>
+              <Plus aria-hidden />
+              New task
+            </Button>
+          ) : (
+            onShowArchived && (
+              <Button variant="outline" onClick={onShowArchived}>
+                View archived tasks
+              </Button>
+            )
+          )
+        }
+      />
+    );
   if (empty)
     return (
       <ContentNotice

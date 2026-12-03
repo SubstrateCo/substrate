@@ -1,5 +1,6 @@
 export const projectTabs = [
   { value: "tasks", label: "Tasks" },
+  { value: "archived", label: "Archived" },
   { value: "discussions", label: "Discussions" },
   { value: "settings", label: "Settings" },
 ] as const;

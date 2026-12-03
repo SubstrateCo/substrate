@@ -60,6 +60,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
       const assignee = await resolveActor(ctx, identity, input.assigneeActorId);
       const rows = await queryTasks(ctx, {
         projectEntityId: input.projectId,
+        archived: input.archived,
         statuses: input.statuses,
         assigneeActorEntityId: assignee ?? undefined,
         parentTaskEntityId: input.parentTaskId,
@@ -69,13 +70,14 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         limit: p.take,
       });
       return p.page(
-        rows.map(({ task, assignee, projectName, updatedAt }) => ({
+        rows.map(({ task, assignee, projectName, updatedAt, archivedAt }) => ({
           id: task.entityId,
           title: task.title,
           status: task.status,
           priority: task.priority,
           assignee,
           dueDate: task.dueDate,
+          archived: !!archivedAt,
           parentTaskId: task.parentTaskEntityId,
           project: { id: task.projectEntityId, name: projectName },
           updatedAt: iso(updatedAt),

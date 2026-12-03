@@ -168,6 +168,8 @@ test("project detail preserves protected output in one SELECT statement", async 
     assigneeActorEntityId: f.alice,
     dueDate: "2026-12-01",
     discussionConversationId: null,
+    archivedAt: null,
+    archivedByActorEntityId: null,
   });
   expect(actual.actors.map((actor) => actor.entityId)).toEqual([f.alice, f.bob]);
   expect(actual.members).toEqual([

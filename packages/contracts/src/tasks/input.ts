@@ -67,6 +67,8 @@ export const tasksWrite = z.discriminatedUnion("action", [
   projectRequest.extend({ action: z.literal("restoreProject") }),
   projectRequest.extend({ action: z.literal("deleteProject") }),
   taskRequest.extend({ action: z.literal("deleteTask") }),
+  taskRequest.extend({ action: z.literal("archiveTask") }),
+  taskRequest.extend({ action: z.literal("restoreTask") }),
   taskRequest.extend({
     action: z.literal("moveTask"),
     destinationProjectEntityId: z.uuid(),

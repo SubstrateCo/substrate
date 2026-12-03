@@ -3,6 +3,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import type { ComponentProps, ReactNode, RefObject } from "react";
 
+import { ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskSheet, UnavailableTask } from "../detail/task-sheet";
 import type { TaskFilters, TaskView } from "../list/task-filters";
 import { TaskList } from "../list/task-list";
@@ -65,7 +66,12 @@ function ProjectPaneContent({
   headerActions,
   renderContext,
   statusPending = false,
+  onRestoreTask,
+  restorePendingTaskId,
 }: {
+  /** Restores an archived task; left out when the reader cannot edit the project. */
+  onRestoreTask?: (task: Task) => void;
+  restorePendingTaskId?: string;
   data?: ProjectDetail;
   state: ResourceStatus;
   capabilities: ProjectCapabilities;
@@ -173,6 +179,7 @@ function ProjectPaneContent({
                 statusPending={statusPending}
                 selectedId={openTaskId}
                 onSelect={panel.select}
+                onShowArchived={() => onSelectTab("archived")}
                 onCreate={canEdit ? panel.create : undefined}
                 onStatusChange={
                   canEdit
@@ -182,6 +189,15 @@ function ProjectPaneContent({
                       }
                     : undefined
                 }
+              />
+            </TabsContent>
+            <TabsContent value="archived" className="flex min-h-0 flex-col">
+              <ArchivedTaskList
+                detail={detail}
+                selectedId={openTaskId}
+                onSelect={panel.select}
+                onRestore={canEdit ? onRestoreTask : undefined}
+                restorePendingId={restorePendingTaskId}
               />
             </TabsContent>
             <TabsContent value="discussions" className="flex min-h-0 flex-col">
@@ -201,7 +217,7 @@ function ProjectPaneContent({
         </Tabs>
       </PageContent>
       <TaskSheet
-        open={Boolean(openTaskId && tab === "tasks")}
+        open={Boolean(openTaskId && (tab === "tasks" || tab === "archived"))}
         inspector={inspector}
         onClose={panel.close}
       >

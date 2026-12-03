@@ -31,10 +31,17 @@ export interface Task {
   assigneeActorEntityId: string | null;
   dueDate: string | null;
   discussionConversationId?: string | null;
+  archivedAt?: string | null;
+  archivedByActorEntityId?: string | null;
 }
 export type TaskDraft = Omit<
   Task,
-  "entityId" | "projectEntityId" | "parentTaskEntityId" | "discussionConversationId"
+  | "entityId"
+  | "projectEntityId"
+  | "parentTaskEntityId"
+  | "discussionConversationId"
+  | "archivedAt"
+  | "archivedByActorEntityId"
 >;
 export interface ProjectDetail {
   project: Project;

@@ -25,7 +25,7 @@ export const taskRecordTypes = {
     search: true,
     managed: false,
     interfaceLink: true,
-    archive: false,
+    archive: true,
     discuss: true,
     attach: true,
     share: false,

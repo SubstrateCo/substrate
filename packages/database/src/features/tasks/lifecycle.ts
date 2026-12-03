@@ -1,5 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { requireUnarchivedId, setArchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -7,7 +8,7 @@ import { recordActivity } from "../activity/activity";
 import { requireUnarchived } from "../projects/archive";
 import { workHint } from "../realtime/routing";
 import { releaseDeletedRecords } from "../resources/deleted-records";
-import { liveTask } from "./access";
+import { archivedTaskMessage, liveTask } from "./access";
 import { taskHeader, taskHeaderOn } from "./record";
 import { tasks } from "./tasks.schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -44,6 +45,28 @@ export function taskLifecycle(context: RepositoryContext) {
     return task;
   }
   return {
+    /**
+     * Archives or restores one task; its subtasks keep their state. Needs edit access on the
+     * task and an unarchived project.
+     */
+    async setArchived(taskId: string, archived: boolean, expectedProjectEntityId?: string) {
+      return context.transaction(async (ctx) => {
+        const access = await ctx.requireAccess(taskId, "edit", { type: "task" });
+        const projectId = access.entity.accessEntityId;
+        if (expectedProjectEntityId && projectId !== expectedProjectEntityId)
+          throw new AccessDeniedError();
+        await requireTask(ctx, taskId, projectId);
+        await requireUnarchived(ctx, [projectId]);
+        if (!(await setArchived(ctx, access, archived))) return;
+        await recordActivity(
+          ctx,
+          { entityId: taskId, action: archived ? "archived" : "restored" },
+          access,
+        );
+        ctx.effects.hint(workHint(scope.organizationId, projectId, [taskId]));
+        ctx.effects.hint(workHint(scope.organizationId, projectId, [taskId], "context"));
+      });
+    },
     async delete(taskId: string, projectId: string) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
@@ -88,6 +111,9 @@ export function taskLifecycle(context: RepositoryContext) {
         await ctx.requireStructuralAccessAll(projectIds, "edit", { type: "project" });
         const task = await requireTask(ctx, taskId, projectId);
         await requireUnarchived(ctx, projectIds);
+        await requireUnarchivedId(ctx, taskId, archivedTaskMessage);
+        if (parentTaskId)
+          await requireUnarchivedId(ctx, parentTaskId, "Restore the parent task first.");
         const subtree = await taskSubtree(ctx, projectId, taskId);
         const ids = subtree.map((row) => row.entityId);
         if (parentTaskId) {

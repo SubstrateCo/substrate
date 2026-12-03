@@ -138,6 +138,7 @@ test("project export consumes startup records and pages from the last task curso
     assignee: null,
     projectName: project.name,
     updatedAt,
+    archivedAt: null,
   }));
   const exportStart = mock(async () => ({ project, firstPage: rows.slice(0, 100) }));
   const exportPage = mock(async (_projectEntityId: string, _afterEntityId?: string) =>

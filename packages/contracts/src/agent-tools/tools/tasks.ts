@@ -22,6 +22,11 @@ const taskFields = {
     .describe('"owner" or an ID from list_assignees. Null removes the assignee.'),
   dueDate: z.iso.date().nullable().describe("YYYY-MM-DD. Null removes the due date."),
 };
+// Older servers leave it out; they had no archived tasks.
+const taskArchived = z
+  .boolean()
+  .default(false)
+  .describe("An archived task is read-only until someone with edit access restores it.");
 const taskSummary = z.object({
   id,
   title: z.string(),
@@ -29,6 +34,7 @@ const taskSummary = z.object({
   priority: z.enum(taskPriorityValues),
   assignee: actor.nullable(),
   dueDate: z.iso.date().nullable(),
+  archived: taskArchived,
   parentTaskId: id.nullable(),
   project: z.object({ id, name: z.string() }),
   updatedAt: timestamp,
@@ -81,7 +87,9 @@ export const taskResult = z.object({
   createdAt: timestamp,
   updatedAt: timestamp,
 });
-const taskCounts = z.record(z.enum(taskStatusValues), z.number().int());
+const taskCounts = z
+  .record(z.enum(taskStatusValues), z.number().int())
+  .describe("Task counts by status, without archived tasks.");
 const level = z.enum(permissionLevels);
 const archived = z
   .boolean()
@@ -162,13 +170,17 @@ export const taskTools = {
   list_tasks: {
     title: "List tasks",
     description:
-      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Filter by status, assignee, due date, parent task, or the record a follow-up task was created from. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review.",
+      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Archived tasks are left out unless you set archived. Filter by status, assignee, due date, parent task, or the record a follow-up task was created from. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review.",
     readOnly: true,
     input: z
       .object({
         projectId: id
           .optional()
           .describe("Omit to list tasks from every active project you can open."),
+        archived: z
+          .enum(["active", "archived", "all"])
+          .default("active")
+          .describe("active (default) | archived | all"),
         statuses: z.array(z.enum(taskStatusValues)).min(1).max(5).optional(),
         assigneeActorId: z
           .union([id, z.literal("owner"), z.literal("me")])

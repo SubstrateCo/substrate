@@ -69,6 +69,14 @@ export function createTasksService(deps: {
           case "deleteProject":
             await repos.projects.delete(input.projectEntityId);
             break;
+          case "archiveTask":
+          case "restoreTask":
+            await repos.tasks.setArchived(
+              input.taskEntityId,
+              input.action === "archiveTask",
+              input.projectEntityId,
+            );
+            return { id: input.taskEntityId };
           case "deleteTask":
             await repos.tasks.delete(input.taskEntityId, input.projectEntityId);
             return { id: input.taskEntityId };

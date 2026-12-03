@@ -50,6 +50,38 @@ test("archive and restore refresh project lists, details, discussions, backlinks
   }
 });
 
+test("task archive and restore move the cached task at once, then refresh the project, history and backlinks", async () => {
+  const projectKey = queryKeys.project("org", "source");
+  const cachedTask = (client: QueryClient) =>
+    client.getQueryData<{
+      tasks: { archivedAt: string | null; archivedByActorEntityId: string | null }[];
+    }>(projectKey)?.tasks[0];
+  const client = new QueryClient();
+  const keys = [
+    projectKey,
+    queryKeys.activity("org", taskId),
+    queryKeys.related("org", taskId),
+    ...queryKeys.searches("org").map((key) => [...key, "task"]),
+  ];
+  for (const key of keys) client.setQueryData(key, { title: "Cached" });
+  client.setQueryData(projectKey, {
+    currentActorEntityId: "alice",
+    tasks: [{ entityId: taskId, archivedAt: null, archivedByActorEntityId: null }],
+  });
+  const input = { organizationId: "org", projectEntityId: "source", taskEntityId: taskId };
+  try {
+    await invalidateTasksWrite(client, { ...input, action: "archiveTask" }, taskId);
+    expect(cachedTask(client)?.archivedAt).not.toBeNull();
+    expect(cachedTask(client)?.archivedByActorEntityId).toBe("alice");
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+
+    await invalidateTasksWrite(client, { ...input, action: "restoreTask" }, taskId);
+    expect(cachedTask(client)).toMatchObject({ archivedAt: null, archivedByActorEntityId: null });
+  } finally {
+    client.clear();
+  }
+});
+
 test("project deletion and task moves clear cached work and references without touching another organization", async () => {
   for (const action of ["deleteProject", "moveTask"] as const) {
     const client = new QueryClient();

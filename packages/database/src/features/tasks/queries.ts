@@ -1,7 +1,9 @@
+import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinActorAccount, joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
+import { archiveFilter } from "../../core/entities/archive";
 import { headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { createdFromLink } from "../../core/links/repository";
@@ -70,6 +72,8 @@ export async function queryTasks(
   input: QueryPage & {
     /** Omitted: tasks of every active project the reader can open. */
     projectEntityId?: string;
+    /** Archived tasks are left out unless this asks for them. */
+    archived?: RecordArchiveFilter;
     statuses?: TaskStatus[];
     assigneeActorEntityId?: string;
     parentTaskEntityId?: string | null;
@@ -105,6 +109,7 @@ export async function queryTasks(
         assignee: assigneeColumns,
         projectName: projectHeader.title,
         updatedAt: entities.updatedAt,
+        archivedAt: entities.archivedAt,
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
@@ -115,6 +120,7 @@ export async function queryTasks(
     .where(
       and(
         inScope,
+        archiveFilter(entities, input.archived),
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
         input.dueBefore ? lt(tasks.dueDate, input.dueBefore) : undefined,
         input.assigneeActorEntityId
