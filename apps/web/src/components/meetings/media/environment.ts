@@ -10,6 +10,7 @@ export function browserMediaEnvironment(
   return {
     devices: navigator.mediaDevices,
     beginScreenCapture: bridge ? () => bridge.beginScreenCapture() : undefined,
+    getScreenCaptureFailure: bridge ? () => bridge.getScreenCaptureFailure() : undefined,
     createPeerConnection: (configuredServers) =>
       new RTCPeerConnection({ iceServers: configuredServers ?? iceServers }),
   };

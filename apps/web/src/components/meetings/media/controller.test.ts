@@ -521,6 +521,37 @@ test("screen capture is user initiated and an ended share is never silently reca
   expect(f.controller.getSnapshot().local.screen.track).toBeNull();
 });
 
+test("cancelling the desktop screen picker does not report a meeting error or retry capture", async () => {
+  const f = fixture();
+  f.environment.getScreenCaptureFailure = async () => "cancelled";
+  f.devices.getDisplayMedia.mockRejectedValueOnce(new Error("Invalid capture constraints"));
+  await f.controller.startScreenShare();
+  await f.controller.updateDemand({ ...noDemand, screen: true });
+  expect(f.controller.getSnapshot().error).toBeNull();
+  expect(f.controller.getSnapshot().local.screen.track).toBeNull();
+  expect(f.controller.getSnapshot().local.screen.intended).toBe(false);
+  expect(f.devices.getDisplayMedia).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["permission-denied", "Allow screen recording"],
+  ["no-sources", "No screens or windows"],
+  ["unavailable", "Could not list"],
+  ["timed-out", "timed out"],
+] as const)(
+  "desktop screen capture explains %s instead of invalid constraints",
+  async (reason, message) => {
+    const f = fixture();
+    f.environment.getScreenCaptureFailure = async () => reason;
+    f.devices.getDisplayMedia.mockRejectedValueOnce(new Error("Invalid capture constraints"));
+    const error = await f.controller.startScreenShare().catch((error: Error) => error);
+    if (!(error instanceof Error)) throw new Error("Expected screen capture to fail.");
+    expect(error.message).toContain(message);
+    expect(f.controller.getSnapshot().local.screen.track).toBeNull();
+    expect(f.devices.getDisplayMedia).toHaveBeenCalledTimes(1);
+  },
+);
+
 test("ICE failure fences the old connection and reconnect keeps capture without reopening a picker", async () => {
   const f = fixture();
   await f.controller.startScreenShare();

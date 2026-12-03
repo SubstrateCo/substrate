@@ -1,3 +1,5 @@
+import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
+
 import { randomUUID } from "node:crypto";
 
 export function createScreenCaptureSelection<Frame, Source extends { id: string }>() {
@@ -7,13 +9,13 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
         frame: Frame;
         sources: Source[];
         current(): boolean;
-        complete(source: Source | undefined): void;
+        complete(source: Source | undefined, failure?: ScreenCaptureFailure): void;
       }
     | undefined;
-  function cancel() {
+  function cancel(failure: ScreenCaptureFailure = "interrupted") {
     const request = pending;
     pending = undefined;
-    request?.complete(undefined);
+    request?.complete(undefined, failure);
   }
   return {
     cancel,
@@ -21,7 +23,7 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
       frame: Frame,
       sources: Source[],
       current: () => boolean,
-      complete: (source: Source | undefined) => void,
+      complete: (source: Source | undefined, failure?: ScreenCaptureFailure) => void,
     ) {
       // A second request cannot silently replace the user's open source picker.
       if (pending) return undefined;
@@ -35,10 +37,10 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
       const source = request.sources.find((entry) => entry.id === sourceId);
       pending = undefined;
       if (!request.current() || (sourceId !== null && !source)) {
-        request.complete(undefined);
+        request.complete(undefined, request.current() ? "invalid-source" : "interrupted");
         return false;
       }
-      request.complete(source);
+      request.complete(source, sourceId === null ? "cancelled" : undefined);
       return true;
     },
   };

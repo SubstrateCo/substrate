@@ -1,3 +1,5 @@
+import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
+
 export type MediaSource = "microphone" | "camera" | "screen";
 export type MediaDirection = "send" | "receive";
 export type CameraQuality = "high" | "low";
@@ -107,6 +109,7 @@ export interface MeetingMediaEnvironment {
     | "removeEventListener"
   >;
   beginScreenCapture?(): Promise<void>;
+  getScreenCaptureFailure?(): Promise<ScreenCaptureFailure | null>;
   createPeerConnection(iceServers?: RTCIceServer[]): RTCPeerConnection;
 }
 import type { MeetingClosureResult } from "@substrate/contracts/meetings";

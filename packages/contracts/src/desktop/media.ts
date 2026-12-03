@@ -1,4 +1,7 @@
-import type { MediaMethods } from "./media-ipc.ts";
+import type { MediaMethods, screenCaptureFailure } from "./media-ipc.ts";
+import type { z } from "zod";
+
+export type ScreenCaptureFailure = z.output<typeof screenCaptureFailure>;
 
 export interface ScreenCaptureRequest {
   requestId: string;

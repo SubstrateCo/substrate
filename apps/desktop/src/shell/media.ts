@@ -1,5 +1,8 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
-import type { ScreenCaptureRequest } from "@substrate/contracts/desktop/media";
+import type {
+  ScreenCaptureFailure,
+  ScreenCaptureRequest,
+} from "@substrate/contracts/desktop/media";
 import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 
 import { navigationTarget } from "./navigation.ts";
@@ -9,6 +12,7 @@ import { trustedSender } from "./trusted-sender.ts";
 import {
   desktopCapturer,
   ipcMain,
+  systemPreferences,
   type BrowserWindow,
   type DesktopCapturerSource,
   type Session,
@@ -22,6 +26,7 @@ export function configureScreenCapture(
 ) {
   const selection = createScreenCaptureSelection<WebFrameMain, DesktopCapturerSource>();
   const intent = createScreenCaptureIntent<WebFrameMain>();
+  const failures = new WeakMap<WebFrameMain, ScreenCaptureFailure>();
   let choosing = false;
   let releaseIntent = () => {};
   const clearIntent = () => {
@@ -35,6 +40,7 @@ export function configureScreenCapture(
       beginScreenCapture: () => {
         if (!event.senderFrame || choosing || !intent.begin(event.senderFrame))
           throw new Error("Screen capture already pending.");
+        failures.delete(event.senderFrame);
         releaseIntent();
         const contents = event.sender;
         const onNavigation = (
@@ -57,6 +63,8 @@ export function configureScreenCapture(
         contents.once("destroyed", cancel);
         contents.once("render-process-gone", cancel);
       },
+      getScreenCaptureFailure: () =>
+        event.senderFrame ? (failures.get(event.senderFrame) ?? null) : null,
       selectScreenCapture: ({ requestId, sourceId }) =>
         event.senderFrame !== null && selection.select(event.senderFrame, requestId, sourceId),
     })(method, value);
@@ -79,10 +87,12 @@ export function configureScreenCapture(
       navigationTarget(request.securityOrigin, rendererURL) === "internal";
     const requestedByUser = request.videoRequested && request.userGesture;
     if (!contents || !frame || !current()) {
+      if (frame) failures.set(frame, "interrupted");
       respond(null);
       return;
     }
     if (!requestedByUser || !intent.take(frame)) {
+      failures.set(frame, "interrupted");
       respond(null);
       return;
     }
@@ -98,7 +108,10 @@ export function configureScreenCapture(
       if (mainFrame && !inPlace) selection.cancel();
     };
     const cancel = () => selection.cancel();
-    const complete = (source: DesktopCapturerSource | undefined) => {
+    const complete = (
+      source: DesktopCapturerSource | undefined,
+      failure?: ScreenCaptureFailure,
+    ) => {
       if (settled) return;
       settled = true;
       choosing = false;
@@ -106,14 +119,19 @@ export function configureScreenCapture(
       contents.removeListener("did-start-navigation", onNavigation);
       contents.removeListener("destroyed", cancel);
       contents.removeListener("render-process-gone", cancel);
-      respond(source && current() ? { video: source } : null);
+      if (source && current()) respond({ video: source });
+      else {
+        failures.set(frame, failure ?? "interrupted");
+        respond(null);
+      }
     };
-    const timeout = setTimeout(cancel, 60_000);
+    const timeout = setTimeout(() => selection.cancel("timed-out"), 60_000);
     const available: DesktopCapturerSource[] = [];
     const requestId = selection.begin(frame, available, current, complete);
     if (!requestId) {
       choosing = false;
       clearTimeout(timeout);
+      failures.set(frame, "interrupted");
       respond(null);
       return;
     }
@@ -127,8 +145,17 @@ export function configureScreenCapture(
       })
       .then((sources) => {
         if (settled) return;
-        if (!current() || sources.length === 0) {
+        if (!current()) {
           selection.cancel();
+          return;
+        }
+        if (sources.length === 0) {
+          selection.cancel(
+            process.platform === "darwin" &&
+              systemPreferences.getMediaAccessStatus("screen") === "denied"
+              ? "permission-denied"
+              : "no-sources",
+          );
           return;
         }
         // Keep the source objects in main. Renderer IDs can only choose from this request.
@@ -145,7 +172,13 @@ export function configureScreenCapture(
         frame.send(mediaIPC.screenCaptureRequestChannel, payload);
       })
       .catch(() => {
-        if (!settled) selection.cancel();
+        if (!settled)
+          selection.cancel(
+            process.platform === "darwin" &&
+              systemPreferences.getMediaAccessStatus("screen") === "denied"
+              ? "permission-denied"
+              : "unavailable",
+          );
       });
   });
   return (contents: Electron.WebContents) =>

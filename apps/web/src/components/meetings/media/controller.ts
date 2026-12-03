@@ -1,6 +1,7 @@
 import { browserMediaEnvironment } from "./environment";
 import { applyExchange, localDescription } from "./peer";
 import { PublicationChangedError } from "./publication-changed";
+import { screenCaptureError } from "./screen-capture-error";
 import type {
   AudioEnergySample,
   MediaSource,
@@ -382,7 +383,15 @@ export class MeetingMediaController {
       video: mediaScreenConstraints(),
       audio: false,
     });
-    const stream = await capture;
+    let stream;
+    try {
+      stream = await capture;
+    } catch (error) {
+      if (this.isLeft() || revision !== this.captures.screen) return;
+      const failure = await this.environment.getScreenCaptureFailure?.();
+      if (this.isLeft() || revision !== this.captures.screen || failure === "cancelled") return;
+      throw failure ? screenCaptureError(failure) : error;
+    }
     if (this.isLeft() || revision !== this.captures.screen) {
       for (const track of stream.getTracks()) track.stop();
       return;
