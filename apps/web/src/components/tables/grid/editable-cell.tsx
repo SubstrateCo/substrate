@@ -14,6 +14,8 @@ import { useState } from "react";
 import type { DataRow, TableActor } from "../types";
 import { cellText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
 import { DomainLink } from "@/components/links/domain-link";
@@ -24,7 +26,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { Check, Minus } from "lucide-react";
+import { toast } from "sonner";
 
 export type SaveCell = (input: {
   rowId: string;
@@ -87,7 +89,23 @@ export function EditableCell({
   const text = cellText(column, value, actors);
   const hasLink = column.type === "url" && !!value;
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
-  const checkboxIcon = value === true ? <Check aria-hidden="true" /> : <Minus aria-hidden="true" />;
+  if (column.type === "checkbox")
+    return (
+      <Checkbox
+        aria-label={column.name}
+        checked={value === true}
+        disabled={!editable || save.isPending}
+        onCheckedChange={(checked) =>
+          save.mutate(
+            { value: checked === true, version: row.version, schemaVersion },
+            {
+              onError: (error) =>
+                toast.error(actionErrorMessage(error, "Your change couldn’t be saved. Try again.")),
+            },
+          )
+        }
+      />
+    );
   return (
     <div className={hasLink ? "flex min-w-0 items-center gap-2" : "contents"}>
       {hasLink && (
@@ -95,12 +113,19 @@ export function EditableCell({
           {text}
         </DomainLink>
       )}
-      {(!hasLink || editable) && (
+      {hasLink && (
+        <CopyButton
+          label={`Copy ${column.name}`}
+          size="icon-sm"
+          onCopy={() => navigator.clipboard.writeText(text)}
+        />
+      )}
+      {!hasLink && (
         <Button
           type="button"
           variant="property"
           disabled={!editable}
-          className={hasLink ? "shrink-0 justify-start" : "max-w-full justify-start"}
+          className="max-w-full justify-start"
           aria-label={`Edit ${column.name}: ${text}`}
           onClick={() => {
             setDraft({
@@ -111,11 +136,10 @@ export function EditableCell({
             save.reset();
           }}
         >
-          {column.type === "checkbox" && checkboxIcon}
           {column.type === "record" ? (
             <RecordTags references={cellReferences(value)} />
           ) : (
-            <span className="truncate">{hasLink ? "Edit link" : text}</span>
+            <span className="truncate">{text}</span>
           )}
         </Button>
       )}
@@ -210,10 +234,7 @@ function CellEditor({
   if (column.type === "checkbox")
     return (
       <Label>
-        <Checkbox
-          checked={value === undefined ? "indeterminate" : value === true}
-          onCheckedChange={(value) => onChange(value === true)}
-        />
+        <Checkbox checked={value === true} onCheckedChange={(value) => onChange(value === true)} />
         {column.name}
       </Label>
     );

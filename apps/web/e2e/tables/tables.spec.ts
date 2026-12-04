@@ -178,7 +178,7 @@ test("long column names stay inside their header on a phone", async ({ account, 
   await captureScreenshot(user.page, "tables-long-headers-mobile");
 });
 
-test("long URL titles and edit controls stay inside their table cell", async ({
+test("long URL titles and copy controls stay inside their table cell", async ({
   account,
   client,
 }) => {
@@ -205,31 +205,73 @@ test("long URL titles and edit controls stay inside their table cell", async ({
     mutations: [{ action: "create", values: { [source]: href, [notes]: "Initial baseline" } }],
   });
   const user = await client(account);
+  await user.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await user.page.route("**/api/v1/links/metadata", (route) =>
     route.fulfill({ json: { success: true, data: { title } } }),
   );
   await visit(user, undefined, "/tables", { tableId: table.entityId });
   const link = user.page.getByRole("link", { name: title, exact: true });
-  const edit = user.page.getByRole("button", { name: `Edit Source URL: ${href}`, exact: true });
+  const copy = user.page.getByRole("button", { name: "Copy Source URL", exact: true });
   const cell = user.page.getByRole("cell").filter({ has: link });
   await expect(link).toBeVisible();
   for (const width of [1440, 800, 390]) {
     await user.page.setViewportSize({ width, height: 900 });
-    const [cellBox, linkBox, editBox] = await Promise.all([
+    const [cellBox, linkBox, copyBox] = await Promise.all([
       cell.boundingBox(),
       link.boundingBox(),
-      edit.boundingBox(),
+      copy.boundingBox(),
     ]);
     expect(linkBox!.x).toBeGreaterThanOrEqual(cellBox!.x);
-    expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(editBox!.x);
-    expect(editBox!.x + editBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width);
+    expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(copyBox!.x);
+    expect(copyBox!.x + copyBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width);
     expect(await link.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   }
-  await edit.click();
   await expect(
-    user.page.getByRole("dialog", { name: "Edit Source URL", exact: true }),
-  ).toBeVisible();
-  await expect(user.page.getByLabel("Source URL", { exact: true })).toHaveValue(href);
+    user.page.getByRole("button", { name: `Edit Source URL: ${href}`, exact: true }),
+  ).toHaveCount(0);
+  await copy.click();
+  await expect.poll(() => user.page.evaluate(() => navigator.clipboard.readText())).toBe(href);
+  await expect(user.page.getByRole("dialog", { name: "Edit Source URL", exact: true })).toHaveCount(
+    0,
+  );
+});
+
+test("Boolean cells toggle directly and unset values appear unchecked", async ({
+  account,
+  client,
+}) => {
+  const fixture = await seeded(account, 1);
+  await write(account, {
+    action: "mutateRows",
+    tableId: fixture.table.entityId,
+    requestId: randomUUID(),
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create", values: {} }],
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/tables", { tableId: fixture.table.entityId });
+  const boxes = user.page.getByRole("checkbox", { name: "Approved", exact: true });
+  await expect(boxes).toHaveCount(2);
+  await expect(user.page.getByRole("checkbox", { name: "Approved", checked: true })).toHaveCount(1);
+  const unset = user.page.getByRole("checkbox", { name: "Approved", checked: false });
+  await expect(unset).toHaveCount(1);
+  await expect(unset.locator("..")).not.toContainText("Not set");
+  await unset.check();
+  await expect(user.page.getByRole("checkbox", { name: "Approved", checked: true })).toHaveCount(2);
+  await expect(boxes.first()).toBeEnabled();
+  await expect(boxes.last()).toBeEnabled();
+  await user.page.reload();
+  await expect(user.page.getByRole("checkbox", { name: "Approved", checked: true })).toHaveCount(2);
+  await boxes.first().uncheck();
+  await expect(user.page.getByRole("checkbox", { name: "Approved", checked: false })).toHaveCount(
+    1,
+  );
+  await expect(boxes.first()).toBeEnabled();
+  await user.page.reload();
+  await expect(user.page.getByRole("checkbox", { name: "Approved", checked: false })).toHaveCount(
+    1,
+  );
+  await expect(user.page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("server pages, filters and saved views work with formatted values", async ({
@@ -470,8 +512,12 @@ test("source links stay hidden until explicitly referenced, and row details link
     user.page.getByText("Track this launch review in the table.", { exact: true }),
   ).toBeVisible();
   await expect(user.page.getByLabel("Linked tables and rows")).toHaveCount(0);
-  await expect(user.page.getByRole("link", { name: fixture.table.name, exact: true })).toHaveCount(0);
-  await expect(user.page.getByRole("link", { name: "Source-backed row", exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: fixture.table.name, exact: true })).toHaveCount(
+    0,
+  );
+  await expect(user.page.getByRole("link", { name: "Source-backed row", exact: true })).toHaveCount(
+    0,
+  );
   await post(account, "messaging/messages", {
     conversationId: channel.id,
     body: `See @[table:${fixture.table.entityId}] and @[table_row:${result.rows[0]!.entityId}].`,
