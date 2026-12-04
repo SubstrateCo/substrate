@@ -3,10 +3,10 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
-import { ConversationAvatar } from "./conversation-avatar";
-import { ConversationKindIcon } from "./conversation-kind-icon";
+import { ConversationAvatar } from "../conversation-avatar";
+import { ConversationKindIcon } from "../conversation-kind-icon";
 import { ConversationOrganizations } from "./conversation-organizations";
-import { conversationPresenceActor } from "./conversation-presence";
+import { conversationPresenceActor } from "../conversation-presence";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Tag } from "@/components/feedback/tag";
 import { PageHeader } from "@/components/layout/page-header";

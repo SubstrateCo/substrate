@@ -9,8 +9,8 @@ import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import {
   ConversationHeader,
   DiscussionHeader,
-} from "@/components/messaging/conversations/conversation-header";
-import type { HeaderMember } from "@/components/messaging/conversations/conversation-header";
+} from "@/components/messaging/conversations/header/conversation-header";
+import type { HeaderMember } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";

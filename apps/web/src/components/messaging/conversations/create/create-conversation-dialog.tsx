@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { CreateConversationDialog as CreateConversationDialogView } from "@/components/messaging/conversations/create-conversation-dialog-view";
+import { CreateConversationDialog as CreateConversationDialogView } from "@/components/messaging/conversations/create/create-conversation-dialog-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";

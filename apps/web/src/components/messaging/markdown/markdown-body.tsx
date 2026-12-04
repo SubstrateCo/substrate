@@ -1,6 +1,6 @@
 import { MarkdownLink } from "./markdown-link";
-import { remarkLinkPreviews } from "./remark-link-previews";
-import { remarkMessageLinks } from "./remark-message-links";
+import { remarkLinkPreviews } from "./remark/remark-link-previews";
+import { remarkMessageLinks } from "./remark/remark-message-links";
 import { StandaloneLink } from "@/components/links/standalone-link";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import ReactMarkdown, { type Options } from "react-markdown";

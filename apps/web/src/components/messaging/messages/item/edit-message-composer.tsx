@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import type { MessageContextState } from "../../context/references/message-context";
-import { ReferencePicker } from "../../context/references/reference-picker";
-import { useMessageReferences } from "../../context/references/use-message-references";
+import type { MessageContextState } from "../../../context/references/message-context";
+import { ReferencePicker } from "../../../context/references/reference-picker";
+import { useMessageReferences } from "../../../context/references/use-message-references";
 import type { Message } from "@/api/messaging/requests";
 import {
   ComposerDraftReferences,

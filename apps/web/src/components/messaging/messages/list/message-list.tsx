@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 
 import { Fragment, type ReactNode } from "react";
 
-import { MessageItem } from "./message-item";
+import { MessageItem } from "../item/message-item";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/agent-work-context";
-import { DayDivider } from "@/components/messaging/messages/day-divider";
-import { messageRows } from "@/components/messaging/messages/message-grouping";
-import { MessageList as MessageListView } from "@/components/messaging/messages/message-list-view";
-import { NewMessagesDivider } from "@/components/messaging/messages/new-messages-divider";
+import { DayDivider } from "@/components/messaging/messages/list/day-divider";
+import { messageRows } from "@/components/messaging/messages/list/message-grouping";
+import { MessageList as MessageListView } from "@/components/messaging/messages/list/message-list-view";
+import { NewMessagesDivider } from "@/components/messaging/messages/list/new-messages-divider";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isSameDay } from "@/lib/format/date";

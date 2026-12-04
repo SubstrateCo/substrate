@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { Composer } from "../composer/composer";
-import { MessageItem } from "../messages/message-item";
-import { MessageList } from "../messages/message-list";
+import { MessageItem } from "../messages/item/message-item";
+import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
 import type { Message } from "@/api/messaging/requests";
 import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/agent-work-slot";

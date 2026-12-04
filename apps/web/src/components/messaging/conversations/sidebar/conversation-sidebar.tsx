@@ -12,8 +12,8 @@ import {
 import {
   ConversationSection,
   type ConversationSectionActions,
-} from "@/components/messaging/conversations/conversation-section";
-import { ConversationSidebarItem } from "@/components/messaging/conversations/conversation-sidebar-item";
+} from "@/components/messaging/conversations/sidebar/conversation-section";
+import { ConversationSidebarItem } from "@/components/messaging/conversations/sidebar/conversation-sidebar-item";
 import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 

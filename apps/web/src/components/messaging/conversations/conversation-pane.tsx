@@ -6,12 +6,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { Composer } from "../composer/composer";
-import { MessageList } from "../messages/message-list";
+import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
 import { ThreadPane } from "../threads/thread-pane";
-import { AddMembersDialog } from "./add-members-dialog";
-import { ConversationActions } from "./conversation-actions";
-import type { HeaderMember } from "./conversation-header";
+import { AddMembersDialog } from "./members/add-members-dialog";
+import { ConversationActions } from "./actions/conversation-actions";
+import type { HeaderMember } from "./header/conversation-header";
 import {
   ConversationRecordSheet,
   ConversationSource,
@@ -20,7 +20,7 @@ import {
 } from "./conversation-source";
 import { EmptyConversation } from "./empty-conversation";
 import { LeftChannelNotice } from "./left-channel-notice";
-import { RemoveMemberDialog } from "./remove-member-action";
+import { RemoveMemberDialog } from "./members/remove-member-action";
 import type { MessageTarget } from "@/api/context/links";
 import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation-agent-work";
@@ -31,8 +31,8 @@ import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { RowAction, RowActions } from "@/components/layout/row-actions";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";
-import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
-import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
+import { ChannelMeetingAction } from "@/components/meetings/channel-meeting-action";
+import { threadMeetingTarget } from "@/components/meetings/meeting-scope";
 import { ConversationPane as ConversationPaneView } from "@/components/messaging/conversations/conversation-pane-view";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";

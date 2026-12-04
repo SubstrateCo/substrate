@@ -6,7 +6,7 @@ import { useForm } from "@tanstack/react-form";
 import { keepFocusOnPointerDown } from "@/components/feedback/keep-focus";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { SelectField } from "@/components/forms/select-field";
-import { useUnfinishedRecipient } from "@/components/messaging/conversations/use-unfinished-recipient";
+import { useUnfinishedRecipient } from "@/components/messaging/conversations/members/use-unfinished-recipient";
 import type { AccessPerson } from "@/components/people/access-list";
 import { PeoplePicker } from "@/components/people/people-picker";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";

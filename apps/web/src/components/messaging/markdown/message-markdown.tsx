@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import type { WorkspaceReference } from "../references/entity-reference";
 import { MarkdownBody } from "./markdown-body";
-import { remarkWorkspaceReferences } from "./remark-workspace-references";
+import { remarkWorkspaceReferences } from "./remark/remark-workspace-references";
 import { MarkdownReference } from "@/components/messaging/markdown/markdown-reference";
 import { referenceKey } from "@/lib/messaging/reference-token";
 import type { ExtraProps, Options } from "react-markdown";

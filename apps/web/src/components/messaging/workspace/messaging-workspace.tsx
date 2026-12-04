@@ -13,8 +13,8 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import {
   ChannelCreateActions,
   DirectMessageCreateMenu,
-} from "@/components/messaging/conversations/conversation-create-menu";
-import { CreateConversationDialog } from "@/components/messaging/conversations/create-conversation-dialog";
+} from "@/components/messaging/conversations/create/conversation-create-menu";
+import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
 import { SharingInbox } from "@/components/messaging/sharing/sharing-inbox";
 import {
   MessagingWorkspace as MessagingWorkspaceView,

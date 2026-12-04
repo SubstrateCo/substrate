@@ -6,7 +6,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import {
   ConversationSidebarItem,
   ConversationSidebarLoadingRow,
-} from "@/components/messaging/conversations/conversation-sidebar-item";
+} from "@/components/messaging/conversations/sidebar/conversation-sidebar-item";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";

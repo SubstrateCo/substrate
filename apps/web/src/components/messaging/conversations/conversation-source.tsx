@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { ConversationSourceBar } from "./conversation-header";
+import { ConversationSourceBar } from "./header/conversation-header";
 import { ContactLink } from "@/components/contacts/contact-link";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { CrmRecordSheet } from "@/components/crm/crm-record-sheet";

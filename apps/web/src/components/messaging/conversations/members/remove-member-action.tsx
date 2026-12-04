@@ -1,4 +1,4 @@
-import { membersButtonSelector, type HeaderMember } from "./conversation-header";
+import { membersButtonSelector, type HeaderMember } from "../header/conversation-header";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useConversationAgents } from "@/queries/messaging/agents";

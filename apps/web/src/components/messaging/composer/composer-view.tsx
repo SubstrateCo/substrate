@@ -13,7 +13,7 @@ import {
 import { ComposerDraftReferences } from "./composer-draft-context";
 import { composerFormats } from "./composer-formats";
 import { ComposerToolbar } from "./composer-toolbar";
-import { EmojiPicker } from "./emoji-picker";
+import { EmojiPicker } from "./emoji/emoji-picker";
 import type { DictationTarget } from "@/components/dictation/dictation-control";
 import { FormMessage } from "@/components/feedback/form-message";
 import {

@@ -10,11 +10,11 @@ import { useState } from "react";
 import {
   ConversationActionsMenu,
   type ConversationNotificationMenu,
-} from "./actions/conversation-actions-menu";
-import { DeleteConversationDialog } from "./actions/delete-conversation-dialog";
-import { LeaveConversationDialog } from "./actions/leave-conversation-dialog";
-import { OwnerDialog } from "./actions/owner-dialog";
-import { focusConversationSidebar } from "./conversation-sidebar-focus";
+} from "./conversation-actions-menu";
+import { DeleteConversationDialog } from "./delete-conversation-dialog";
+import { LeaveConversationDialog } from "./leave-conversation-dialog";
+import { OwnerDialog } from "./owner-dialog";
+import { focusConversationSidebar } from "../sidebar/conversation-sidebar-focus";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

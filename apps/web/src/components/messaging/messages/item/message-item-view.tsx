@@ -3,15 +3,15 @@ import type { PresenceState } from "@substrate/contracts/presence";
 
 import type { ReactNode } from "react";
 
-import { MessageMarkdown } from "../markdown/message-markdown";
-import type { Message } from "../types";
+import { MessageMarkdown } from "../../markdown/message-markdown";
+import type { Message } from "../../types";
 import { Tag } from "@/components/feedback/tag";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {
   MessageReactions,
   MessageToolbar,
-} from "@/components/messaging/messages/message-interactions";
+} from "@/components/messaging/messages/item/message-interactions";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";

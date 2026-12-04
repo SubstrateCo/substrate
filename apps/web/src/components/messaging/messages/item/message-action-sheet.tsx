@@ -1,8 +1,8 @@
 import { Fragment, useRef } from "react";
 
 import type { MessageAction } from "./message-actions";
-import { EmojiPicker } from "@/components/messaging/composer/emoji-picker";
-import { useQuickReactions } from "@/components/messaging/composer/quick-reactions";
+import { EmojiPicker } from "@/components/messaging/composer/emoji/emoji-picker";
+import { useQuickReactions } from "@/components/messaging/composer/emoji/quick-reactions";
 import type { Message } from "@/components/messaging/types";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";

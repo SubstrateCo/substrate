@@ -12,8 +12,8 @@ import type {
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
-import { ShareHistoryField } from "./share-history-field";
-import { useUnfinishedRecipient } from "./use-unfinished-recipient";
+import { ShareHistoryField } from "../members/share-history-field";
+import { useUnfinishedRecipient } from "../members/use-unfinished-recipient";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { PeoplePicker } from "@/components/people/people-picker";

@@ -1,4 +1,4 @@
-import type { Message } from "../types";
+import type { Message } from "../../types";
 import { messageRows } from "./message-grouping";
 import { expect, test } from "bun:test";
 

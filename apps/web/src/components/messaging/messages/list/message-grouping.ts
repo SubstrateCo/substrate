@@ -1,6 +1,6 @@
 import type { MessageRow } from "@substrate/contracts/messaging/message-layout";
 
-import type { Message } from "../types";
+import type { Message } from "../../types";
 import { isSameDay, toDate } from "@/lib/format/date";
 
 const groupWindow = 5 * 60_000;

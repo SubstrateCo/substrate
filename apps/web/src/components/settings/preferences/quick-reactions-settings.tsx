@@ -1,12 +1,12 @@
 import { IconAction } from "@/components/feedback/icon-action";
 import { SettingsRow } from "@/components/layout/settings-section";
-import { EmojiPopover } from "@/components/messaging/composer/emoji-picker";
+import { EmojiPopover } from "@/components/messaging/composer/emoji/emoji-picker";
 import {
   defaultQuickReactions,
   replaceQuickReaction,
   setQuickReactions,
   useQuickReactions,
-} from "@/components/messaging/composer/quick-reactions";
+} from "@/components/messaging/composer/emoji/quick-reactions";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { RotateCcw } from "lucide-react";

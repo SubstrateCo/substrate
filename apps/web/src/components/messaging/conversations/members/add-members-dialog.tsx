@@ -3,7 +3,7 @@ import { canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { AddMembersDialog as AddMembersDialogView } from "@/components/messaging/conversations/add-members-dialog-view";
+import { AddMembersDialog as AddMembersDialogView } from "@/components/messaging/conversations/members/add-members-dialog-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";

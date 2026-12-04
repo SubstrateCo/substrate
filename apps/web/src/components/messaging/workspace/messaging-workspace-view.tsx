@@ -5,13 +5,13 @@ import type { LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { PaneState } from "../../feedback/pane-state";
-import { ConversationSidebar } from "../conversations/conversation-sidebar";
-import { focusConversationSidebar } from "../conversations/conversation-sidebar-focus";
+import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
+import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
-import { ConversationHeader } from "@/components/messaging/conversations/conversation-header";
+import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
