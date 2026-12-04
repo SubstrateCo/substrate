@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { MessageRecordDraft } from "@/api/context/crm-from-message-input";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { RecordEditor } from "@/components/records/record-editor";
+import { RecordEditor } from "@/components/records/changes/record-editor";
 import { singularLabels, type CrmKind } from "@/components/records/record-kinds";
 
 export function MessageRecordEditor({

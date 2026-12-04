@@ -10,7 +10,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { singularLabels, type CrmKind } from "./record-kinds";
+import { singularLabels, type CrmKind } from "../record-kinds";
 import { FormDialog } from "@/components/feedback/form-dialog";
 import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";

@@ -4,7 +4,7 @@ import type { useRecordPeople } from "./record-people-directory";
 import { FormMessage } from "@/components/feedback/form-message";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { ActorPicker } from "@/components/records/actor-picker";
+import { ActorPicker } from "@/components/records/properties/actor-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { actorIdentity } from "@/lib/actors/identity";

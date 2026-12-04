@@ -18,7 +18,7 @@ import { RecordDiscussion } from "@/components/context/discussions/record-discus
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
 import { useRegisterDraft } from "@/components/feedback/unsaved-drafts-context";
-import { RecordDetailLoading } from "@/components/records/record-detail-layout";
+import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { TaskDetail as TaskDetailView } from "@/components/tasks/detail/task-detail-view";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

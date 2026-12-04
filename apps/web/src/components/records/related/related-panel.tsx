@@ -4,7 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
-import { RecordPicker } from "./record-picker";
+import { RecordPicker } from "../record-picker";
 import { RelatedRecords, type RecordRelation } from "./related-records";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";

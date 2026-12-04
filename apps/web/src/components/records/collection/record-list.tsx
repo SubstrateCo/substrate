@@ -10,7 +10,7 @@ import {
   sectionLabels,
   singularLabels,
   type CrmKind,
-} from "./record-kinds";
+} from "../record-kinds";
 import {
   AppTable,
   createAppColumnHelper,

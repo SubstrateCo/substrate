@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { Property, PropertyList } from "@/components/layout/record-section";
-import { ActorProperty } from "@/components/records/actor-property";
-import { DateProperty } from "@/components/records/date-property";
-import { SelectProperty } from "@/components/records/select-property";
+import { ActorProperty } from "@/components/records/properties/actor-property";
+import { DateProperty } from "@/components/records/properties/date-property";
+import { SelectProperty } from "@/components/records/properties/select-property";
 
 export function TaskProperties({
   detail,

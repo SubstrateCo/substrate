@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { RowAction } from "@/components/layout/row-actions";
-import { RelatedRecords, type RecordRelation } from "@/components/records/related-records";
+import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
 import { Unlink } from "lucide-react";
 
 export function TaskLinks({

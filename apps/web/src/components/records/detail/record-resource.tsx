@@ -2,7 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
-import { CrmResourceFallback } from "./record-resource-state";
+import { CrmResourceFallback } from "../record-resource-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { resourceState } from "@/lib/resource-state";
 

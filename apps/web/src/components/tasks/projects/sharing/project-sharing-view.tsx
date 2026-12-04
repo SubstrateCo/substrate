@@ -10,7 +10,7 @@ import { ProjectMemberRow } from "./project-member-row";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
-import { ShareAccessDialog } from "@/components/records/share-access-dialog";
+import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
 import { Button } from "@/components/ui/button";
 import { UserPlus } from "lucide-react";
 

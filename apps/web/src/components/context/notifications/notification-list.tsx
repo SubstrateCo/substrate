@@ -11,11 +11,11 @@ import { InboxView, type InboxSection } from "./inbox-view";
 import { notificationFilterInput, type NotificationFilters } from "./notification-filters";
 import { notificationPresentation, showsNotification } from "./notification-presentation";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { MyWork } from "@/components/records/my-work";
+import { MyWork } from "@/components/records/related/my-work";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
-import { attentionEntries } from "@/lib/agent-work/attention-inbox";
+import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import {

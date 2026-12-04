@@ -5,8 +5,8 @@ import { ContactDetail } from "./contact-detail";
 import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/page-sheet";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
-import { RecordCollection } from "@/components/records/record-collection";
-import type { RecordCollectionFilters } from "@/components/records/record-collection-search";
+import { RecordCollection } from "@/components/records/collection/record-collection";
+import type { RecordCollectionFilters } from "@/components/records/collection/record-collection-search";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { Building2, Users } from "lucide-react";
 

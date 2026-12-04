@@ -4,11 +4,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import type { RecordCollectionFilters } from "./record-collection-search";
-import { RecordEditor } from "./record-editor";
+import { RecordEditor } from "../changes/record-editor";
 import { CrmExport } from "./record-export";
-import { sectionLabels, singularLabels, type CrmKind } from "./record-kinds";
+import { sectionLabels, singularLabels, type CrmKind } from "../record-kinds";
 import { RecordList, type CrmListRow } from "./record-list";
-import { CrmResourceBoundary } from "./record-resource-state";
+import { CrmResourceBoundary } from "../record-resource-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
@@ -24,7 +24,7 @@ import {
   archivedFromFilterValue,
   recordFilterValue,
   type RecordFilterFieldId,
-} from "@/components/records/record-filters";
+} from "@/components/records/collection/record-filters";
 import { useCursorPages, type AppTablePagination } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";

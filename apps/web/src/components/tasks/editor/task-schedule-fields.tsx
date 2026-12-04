@@ -7,7 +7,7 @@ import type { TaskEditorForm } from "./task-form-view";
 import { DateField } from "@/components/forms/date-field";
 import { SelectField } from "@/components/forms/select-field";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { ActorPicker } from "@/components/records/actor-picker";
+import { ActorPicker } from "@/components/records/properties/actor-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { actorIdentity } from "@/lib/actors/identity";

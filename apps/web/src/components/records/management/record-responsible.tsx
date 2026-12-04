@@ -3,7 +3,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import { useRecordPeople } from "./record-people-directory";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Property } from "@/components/layout/record-section";
-import { ActorProperty } from "@/components/records/actor-property";
+import { ActorProperty } from "@/components/records/properties/actor-property";
 
 export function RecordResponsible({ actorEntityId }: { actorEntityId: string }) {
   const directory = useRecordPeople();

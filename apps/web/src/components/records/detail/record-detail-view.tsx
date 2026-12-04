@@ -8,17 +8,17 @@ import {
   useRecordManagement,
   type RecordTool,
   type ResponsibleRecord,
-} from "./management/record-management";
-import { RecordResponsible } from "./management/record-responsible";
-import { singularLabels, type CrmKind } from "./record-kinds";
+} from "../management/record-management";
+import { RecordResponsible } from "../management/record-responsible";
+import { singularLabels, type CrmKind } from "../record-kinds";
 import { BackLink } from "@/components/layout/page-header";
-import { RecordDescription } from "@/components/records/record-description";
+import { RecordDescription } from "@/components/records/detail/record-description";
 import {
   RecordActionsMenu,
   RecordDetailLayout,
   RecordDetailLoading as DetailLoading,
   RecordProperties,
-} from "@/components/records/record-detail-layout";
+} from "@/components/records/detail/record-detail-layout";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { Archive, RotateCcw } from "lucide-react";

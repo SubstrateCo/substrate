@@ -1,7 +1,7 @@
 import { RecordArchive } from "./record-archive";
 import type { RecordChangeDialog } from "./record-change-dialog";
 import { RecordEditor, type RecordDraft } from "./record-editor";
-import type { CrmKind } from "./record-kinds";
+import type { CrmKind } from "../record-kinds";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useRecordMutation } from "@/queries/records/mutations";
 

@@ -3,7 +3,7 @@ import { crmAccessLabels, permissionVerbs } from "@substrate/contracts/access/le
 import { useQuery } from "@tanstack/react-query";
 
 import { useRecordPeople } from "./record-people-directory";
-import { ShareAccessDialog } from "@/components/records/share-access-dialog";
+import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmGrantsOptions } from "@/queries/crm/management";
 import { useCrmMutation } from "@/queries/crm/mutations";

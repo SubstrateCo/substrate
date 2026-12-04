@@ -7,7 +7,7 @@ import { useState } from "react";
 import { InterfaceView } from "./interface-view";
 import { mutateInterfaces, type InterfaceResponse } from "@/api/interfaces/requests";
 import { PageHeader } from "@/components/layout/page-header";
-import { ShareAccessDialog } from "@/components/records/share-access-dialog";
+import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/format/date";

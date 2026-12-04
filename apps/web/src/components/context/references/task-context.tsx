@@ -1,7 +1,7 @@
 import type { Activity, ActivityAction } from "@substrate/contracts/activity";
 
 import { WorkDiscussions } from "../discussions/work-discussions";
-import { RecordActivity } from "@/components/records/record-activity";
+import { RecordActivity } from "@/components/records/detail/record-activity";
 
 /** How the task timeline phrases events that name the task or a discussion. */
 const taskPhrasing: Partial<Record<ActivityAction, string>> = {

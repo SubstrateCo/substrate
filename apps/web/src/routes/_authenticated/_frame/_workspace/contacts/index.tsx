@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ContactsWorkspace } from "@/components/contacts/contacts-workspace";
-import { recordCollectionSearch } from "@/components/records/record-collection-search";
+import { recordCollectionSearch } from "@/components/records/collection/record-collection-search";
 import { preferences } from "@/lib/device-preferences";
 import { z } from "zod";
 

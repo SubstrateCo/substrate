@@ -22,15 +22,15 @@ import { MoreActionsTrigger } from "@/components/layout/more-actions-trigger";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { usePageSheet } from "@/components/layout/page-sheet-context";
 import { Property } from "@/components/layout/record-section";
-import { FollowUps } from "@/components/records/follow-ups";
-import { RecordActivity } from "@/components/records/record-activity";
-import { RecordDescription } from "@/components/records/record-description";
+import { FollowUps } from "@/components/records/detail/follow-ups";
+import { RecordActivity } from "@/components/records/detail/record-activity";
+import { RecordDescription } from "@/components/records/detail/record-description";
 import {
   RecordDetailLayout,
   RecordDetailLoading,
   RecordProperties,
-} from "@/components/records/record-detail-layout";
-import { RelatedPanel } from "@/components/records/related-panel";
+} from "@/components/records/detail/record-detail-layout";
+import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useOrganizationApps } from "@/components/workspace/organization-apps-context";

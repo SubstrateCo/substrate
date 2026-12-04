@@ -17,7 +17,7 @@ import { InteractionDetail } from "@/components/interactions/interaction-detail"
 import { PageSheet, PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
 import { PageSheetSuspendedContext } from "@/components/layout/page-sheet-context";
 import { usePanelReturn } from "@/components/layout/use-panel-return";
-import { RecordDetailLoading } from "@/components/records/record-detail-layout";
+import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { RowDetailsContent } from "@/components/tables/row-details";
 import { TaskRecordContent } from "@/components/tasks/detail/task-record-sheet";
 import { Button } from "@/components/ui/button";

@@ -15,13 +15,13 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
 import { Property } from "@/components/layout/record-section";
-import { RecordActivity } from "@/components/records/record-activity";
+import { RecordActivity } from "@/components/records/detail/record-activity";
 import {
   RecordDetailLayout,
   RecordDetailLoading,
   RecordProperties,
-} from "@/components/records/record-detail-layout";
-import { RelatedPanel } from "@/components/records/related-panel";
+} from "@/components/records/detail/record-detail-layout";
+import { RelatedPanel } from "@/components/records/related/related-panel";
 import { tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";

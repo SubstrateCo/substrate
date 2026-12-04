@@ -25,7 +25,7 @@ import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar } from "@/components/layout/page-layout";
-import { ShareAccessDialog } from "@/components/records/share-access-dialog";
+import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
 import { useCursorPages } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
