@@ -1,4 +1,4 @@
-import { claimTurn, createAgent, finishTurn } from "../test-support/agent-work";
+import { claimTurn, createAgent, finishTurn } from "../test-support/agents/agent-work";
 import { post, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";

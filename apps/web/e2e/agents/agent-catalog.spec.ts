@@ -1,4 +1,4 @@
-import { createAgent } from "../test-support/agent-work";
+import { createAgent } from "../test-support/agents/agent-work";
 import { test, visit } from "../test-support/fixtures";
 import { expect, type Page, type Route } from "@playwright/test";
 

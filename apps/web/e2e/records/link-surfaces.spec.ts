@@ -1,6 +1,6 @@
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm, writeCrm } from "../../../server/integration/test-support/crm";
-import { callTool, claimTurn, createAgent, finishTurn } from "../test-support/agent-work";
+import { callTool, claimTurn, createAgent, finishTurn } from "../test-support/agents/agent-work";
 import { seedCalendar } from "../test-support/calendar";
 import { isolateContext, post, test, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";

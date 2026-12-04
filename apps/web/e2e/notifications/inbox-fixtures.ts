@@ -1,4 +1,4 @@
-import { callTool, claimTurn, createAgent, finishTurn } from "../test-support/agent-work";
+import { callTool, claimTurn, createAgent, finishTurn } from "../test-support/agents/agent-work";
 import { post, type Actor } from "../test-support/fixtures";
 import { detail, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";

@@ -1,5 +1,5 @@
 import { conversationButton, post, test, visit } from "../test-support/fixtures";
-import { requestsOf } from "../test-support/request-measurement";
+import { requestsOf } from "../test-support/measurement/request-measurement";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 

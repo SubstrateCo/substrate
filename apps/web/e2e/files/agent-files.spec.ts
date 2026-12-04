@@ -1,7 +1,7 @@
 import type { CompletedUpload, UploadTicket } from "@substrate/contracts/files/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
-import { addAgent, callTool, createAgent, readTool, startTurn } from "../test-support/agent-work";
+import { addAgent, callTool, createAgent, readTool, startTurn } from "../test-support/agents/agent-work";
 import { conversation, post, test, visit, type Actor } from "../test-support/fixtures";
 import { project, share } from "../test-support/tasks";
 import { expect, type APIResponse } from "@playwright/test";
