@@ -2,7 +2,7 @@ import type { InteractionKind } from "@substrate/contracts/context/interactions"
 
 import { Fragment, type ReactNode } from "react";
 
-import { interactionTypes } from "./interaction-types";
+import { interactionTypes } from "../interaction-types";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 

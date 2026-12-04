@@ -1,7 +1,7 @@
 import { toInteractionInput } from "@substrate/contracts/context/interaction-forms";
 
-import { InteractionEditor } from "@/components/interactions/interaction-editor";
-import type { ParticipantChoice } from "@/components/interactions/participants-field";
+import { InteractionEditor } from "@/components/interactions/editor/interaction-editor";
+import type { ParticipantChoice } from "@/components/interactions/editor/participants-field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useInteractionMutation } from "@/queries/context/interactions";
 

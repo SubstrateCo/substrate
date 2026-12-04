@@ -10,7 +10,7 @@ import type { getDeal } from "@/api/crm/requests";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { InteractionRollup } from "@/components/interactions/interaction-rollup";
+import { InteractionRollup } from "@/components/interactions/timeline/interaction-rollup";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { FollowUps } from "@/components/records/detail/follow-ups";

@@ -6,7 +6,7 @@ import type { InteractionKind } from "@substrate/contracts/context/interactions"
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
-import { interactionTypes } from "./interaction-types";
+import { interactionTypes } from "../interaction-types";
 
 const emptyValues: InteractionFormValues = {
   participants: [],

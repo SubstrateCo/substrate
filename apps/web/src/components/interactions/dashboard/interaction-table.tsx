@@ -1,15 +1,15 @@
 import { useMemo } from "react";
 
-import { InteractionRecordLink } from "./interaction-link";
+import { InteractionRecordLink } from "../interaction-link";
 import {
   emptySources,
   interactionOrigins,
   interactionTypes,
   type InteractionRow,
   type InteractionSources,
-} from "./interaction-types";
-import { ParticipantLinks } from "./participant-links";
-import { participantNames } from "./participant-names";
+} from "../interaction-types";
+import { ParticipantLinks } from "../participant-links";
+import { participantNames } from "../participant-names";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import {
   AppTable,
