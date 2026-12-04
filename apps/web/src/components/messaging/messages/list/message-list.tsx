@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { MessageItem } from "../item/message-item";
 import type { Message } from "@/api/messaging/requests";
-import { usePendingAgentReply } from "@/components/agent-work/agent-work-context";
+import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
 import { DayDivider } from "@/components/messaging/messages/list/day-divider";
 import { messageRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageList as MessageListView } from "@/components/messaging/messages/list/message-list-view";

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { ConversationAgentWork } from "@/components/agent-work/conversation-agent-work";
+import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { ThreadPane } from "@/components/messaging/threads/thread-pane";
 import type { Conversation } from "@/lib/messaging/conversations";

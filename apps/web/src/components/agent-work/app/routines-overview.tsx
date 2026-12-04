@@ -4,7 +4,7 @@ import type { AgentListItem } from "./agents-workspace-view";
 import { AttentionAgentAvatar } from "./attention-agent-avatar";
 import { RoutinesOverviewView } from "./routines-overview-view";
 import { useAgentsSearch } from "./use-agents-search";
-import { workEntryRow } from "./work-entry-row";
+import { workEntryRow } from "./activity/work-entry-row";
 import type { WorkListGroup } from "./work-list";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";

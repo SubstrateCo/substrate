@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { InboxDetail } from "./inbox-detail";
 import type { FocusTask, FocusItem } from "./inbox-model";
 import { navigateInboxRows } from "./inbox-navigation";
-import { AttentionEntryBody } from "@/components/agent-work/attention-entry-body";
+import { AttentionEntryBody } from "@/components/agent-work/attention/attention-entry-body";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";

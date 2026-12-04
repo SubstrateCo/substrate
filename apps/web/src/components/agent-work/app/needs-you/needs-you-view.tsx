@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { WorkConsoleLayout } from "./work-console-layout";
-import { WorkList, type WorkListGroup } from "./work-list";
+import { WorkList, type WorkListGroup } from "../work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";

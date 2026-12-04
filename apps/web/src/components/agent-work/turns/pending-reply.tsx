@@ -2,7 +2,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import type { ReactNode } from "react";
 
-import { WorkIndicator } from "./work-indicator";
+import { WorkIndicator } from "../work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";

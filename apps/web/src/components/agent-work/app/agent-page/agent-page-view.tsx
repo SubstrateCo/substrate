@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { WorkIndicator } from "../work-indicator";
+import { WorkIndicator } from "../../work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";

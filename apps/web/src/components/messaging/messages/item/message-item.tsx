@@ -13,12 +13,12 @@ import { MessageActionSheet } from "./message-action-sheet";
 import { useMessageActions, type MessageAction } from "./message-actions";
 import { messageAttachmentUrl, messageAttachmentPreviewUrl } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
-import { useAgentWorkMood } from "@/components/agent-work/agent-work-context";
+import { useAgentWorkMood } from "@/components/agent-work/conversation/agent-work-context";
 import {
   AgentWorkBadge,
   AgentWorkSlot,
   AgentWorkStatus,
-} from "@/components/agent-work/agent-work-slot";
+} from "@/components/agent-work/conversation/agent-work-slot";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";

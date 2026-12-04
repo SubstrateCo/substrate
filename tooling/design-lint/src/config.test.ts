@@ -265,7 +265,7 @@ export const View = ({ code }: { code: string }) => <AgentAvatarView avatar={cod
     );
     assert.ok(lint(file).includes("design(no-direct-actor-avatar)"), "Use ActorAvatar instead.");
     assert.ok(
-      !lint(join(root, "apps/web/src/components/agent-work/pending-reply.tsx")).includes(
+      !lint(join(root, "apps/web/src/components/agent-work/turns/pending-reply.tsx")).includes(
         "design(no-direct-actor-avatar)",
       ),
       "Views that only show agents may draw AgentAvatarView.",

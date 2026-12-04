@@ -1,6 +1,6 @@
 import type { AgentUncertainItemView } from "@substrate/contracts/agent-work";
 
-import { InboxReceiptView } from "../inbox-receipt-view";
+import { InboxReceiptView } from "../../turns/inbox-receipt-view";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionReasonText } from "@/lib/agent-work/status";

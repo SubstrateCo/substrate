@@ -7,7 +7,7 @@ import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
 import type { Message } from "@/api/messaging/requests";
-import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/agent-work-slot";
+import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/conversation/agent-work-slot";
 import type { MessageContextState } from "@/components/context/references/message-context";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";

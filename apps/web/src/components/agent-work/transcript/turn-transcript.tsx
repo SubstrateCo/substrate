@@ -7,7 +7,7 @@ import { RecordName } from "../requests/proposal-preview";
 import { RequestCard } from "../requests/request-card";
 import { TurnTimeline } from "./turn-timeline";
 import { TurnTranscriptView } from "./turn-transcript-view";
-import { useStopTurn } from "@/components/agent-work/use-stop-turn";
+import { useStopTurn } from "@/components/agent-work/turns/use-stop-turn";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { outputLink } from "@/lib/agent-work/links";

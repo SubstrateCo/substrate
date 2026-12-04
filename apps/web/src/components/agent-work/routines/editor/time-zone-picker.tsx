@@ -1,4 +1,4 @@
-import { timeZones } from "./schedule";
+import { timeZones } from "../schedule";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,

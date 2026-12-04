@@ -7,10 +7,10 @@ import { wakeReason } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
-import { InboxReceipt } from "../inbox-receipt";
-import { NeedsAttention } from "../needs-attention";
-import { RequestCard } from "../requests/request-card";
-import { WorkStatusTag } from "../work-status-tag";
+import { InboxReceipt } from "../../turns/inbox-receipt";
+import { NeedsAttention } from "../../attention/needs-attention";
+import { RequestCard } from "../../requests/request-card";
+import { WorkStatusTag } from "../../work-status-tag";
 import { RemoveQueuedWork } from "./remove-queued-work";
 import { ScheduledWake } from "./scheduled-wake";
 import { StopWorkButton } from "./stop-work-button";

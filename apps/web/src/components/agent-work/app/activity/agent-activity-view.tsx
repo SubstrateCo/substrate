@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { WorkList, type WorkListRow } from "./work-list";
+import { WorkList, type WorkListRow } from "../work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";

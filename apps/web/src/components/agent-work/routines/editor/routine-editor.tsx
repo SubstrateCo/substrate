@@ -19,7 +19,7 @@ import {
   weekdayNames,
   type Frequency,
   type Schedule,
-} from "./schedule";
+} from "../schedule";
 import { TimeZonePicker } from "./time-zone-picker";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";

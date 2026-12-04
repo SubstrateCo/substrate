@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
 
-import { TechnicalDetails } from "../technical-details";
+import { TechnicalDetails } from "../attention/technical-details";
 import { TurnTimelineLoading } from "./turn-timeline";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { IconAction } from "@/components/feedback/actions/icon-action";

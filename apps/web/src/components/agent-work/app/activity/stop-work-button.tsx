@@ -1,6 +1,6 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
-import { useStopTurn } from "../use-stop-turn";
+import { useStopTurn } from "../../turns/use-stop-turn";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { Square } from "lucide-react";

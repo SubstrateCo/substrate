@@ -260,10 +260,10 @@ export const designConfig = {
       files: [
         `${WEB}/components/people/actor-avatar.tsx`,
         `${WEB}/components/agents/**`,
-        `${WEB}/components/agent-work/app/agent-page-view.tsx`,
+        `${WEB}/components/agent-work/app/agent-page/agent-page-view.tsx`,
         `${WEB}/components/agent-work/app/agents-workspace-view.tsx`,
-        `${WEB}/components/agent-work/composer-notice.tsx`,
-        `${WEB}/components/agent-work/pending-reply.tsx`,
+        `${WEB}/components/agent-work/conversation/composer-notice.tsx`,
+        `${WEB}/components/agent-work/turns/pending-reply.tsx`,
         `${WEB}/components/messaging/conversations/conversation-sidebar-item.tsx`,
       ],
       rules: { "design/no-direct-actor-avatar": "off" },

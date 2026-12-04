@@ -34,7 +34,7 @@ test("one owner-only run status follows its source visibility and keeps run cont
     conversationId: channel.id,
     threadId: null,
   });
-  const activity = "Read apps/web/src/components/agent-work/turn-work.tsx";
+  const activity = "Read apps/web/src/components/agent-work/turns/turn-work.tsx";
   const progress = await owner.request.post(
     `/api/v1/agent-work/host/turns/${turn.context.turnId}/progress`,
     {

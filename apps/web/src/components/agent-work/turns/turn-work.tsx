@@ -5,11 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { NeedsAttention } from "./needs-attention";
+import { NeedsAttention } from "../attention/needs-attention";
 import { PendingReply } from "./pending-reply";
-import { TechnicalDetails } from "./technical-details";
+import { TechnicalDetails } from "../attention/technical-details";
 import { useStopTurn } from "./use-stop-turn";
-import type { TurnVisibilityChange } from "./use-visible-turn-statuses";
+import type { TurnVisibilityChange } from "../conversation/use-visible-turn-statuses";
 import { MutedWorkLine, WorkStatus } from "./work-status";
 import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

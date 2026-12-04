@@ -6,12 +6,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ActivityTurnTranscript } from "../transcript/activity-turn-transcript";
-import { AgentActivity } from "./agent-activity";
-import { AgentMessages } from "./agent-messages";
-import { AgentPage } from "./agent-page";
+import { AgentActivity } from "./activity/agent-activity";
+import { AgentMessages } from "./agent-page/agent-messages";
+import { AgentPage } from "./agent-page/agent-page";
 import { AgentsWorkspaceView } from "./agents-workspace-view";
 import { FirstAgentView } from "./first-agent-view";
-import { NeedsYou } from "./needs-you";
+import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
 import { useWorkspaceAgents } from "./use-workspace-agents";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
