@@ -1,4 +1,4 @@
-import { ImageDecodeError, type ImageCodec } from "./image-codec";
+import { ImageDecodeError, type ImageCodec } from "./codec";
 import sharp from "sharp";
 
 async function decoding<T>(work: () => Promise<T>): Promise<T> {

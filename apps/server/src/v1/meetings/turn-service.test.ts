@@ -5,8 +5,8 @@ import { meetingEndpoints } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database";
 import { scopeFixture } from "../../test-support";
 import { createMeetingService } from "./service";
-import { createCloudflareSfu } from "./sfu";
-import { createMeetingIce } from "./turn";
+import { createCloudflareSfu } from "./sfu/sfu";
+import { createMeetingIce } from "./ice/turn";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

@@ -1,5 +1,5 @@
 import { environment } from "../../environment";
-import { presencePublication, type PresencePublication } from "./store";
+import { presencePublication, type PresencePublication } from "./store/store";
 import { RedisClient } from "bun";
 
 export type PresenceInterestKind = "state" | "preferences";

@@ -2,7 +2,7 @@ import type { setupDatabase } from "../../../../../packages/database/src/testing
 import { mcpFixture } from "../../../../../packages/database/src/testing/mcp";
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
-import { createSharpImageCodec } from "../files/image";
+import { createSharpImageCodec } from "../files/images/image";
 
 type Fixture = ReturnType<typeof setupDatabase>;
 

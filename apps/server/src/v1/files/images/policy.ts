@@ -1,5 +1,5 @@
-import { ServiceError } from "../../shared/service-result";
-import { ImageDecodeError, type DecodedImage, type ImageCodec } from "./image-codec";
+import { ServiceError } from "../../../shared/service-result";
+import { ImageDecodeError, type DecodedImage, type ImageCodec } from "./codec";
 
 const MAX_PIXELS = 16_000_000;
 const QUALITY = 85;

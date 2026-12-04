@@ -1,7 +1,7 @@
 import type { PresenceActivity, PresenceState } from "@substrate/contracts/presence";
 import type { PresencePerson, StoredPresencePreferences } from "@substrate/database/trusted";
 
-import { environment } from "../../environment";
+import { environment } from "../../../environment";
 import { createPresenceScriptRunner } from "./script-runner";
 import { RedisClient } from "bun";
 import { z } from "zod";

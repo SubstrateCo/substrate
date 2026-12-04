@@ -7,7 +7,7 @@ import { createScopes, type ScopeDependencies } from "./shared/scope/scope";
 import type { UserScope, WorkspaceScope } from "./shared/scope/types";
 import type { ObjectStorage } from "./storage/types";
 import { createCalendarProviders } from "./v1/calendar/providers";
-import type { ImageCodec } from "./v1/files/image-codec";
+import type { ImageCodec } from "./v1/files/images/codec";
 
 export function scopeFixture(): WorkspaceScope & UserScope {
   const session = sessionFixture({ organizationId: "org" });

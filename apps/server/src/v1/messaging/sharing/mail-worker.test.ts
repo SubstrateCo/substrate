@@ -1,4 +1,4 @@
-import { SharingMailWorker } from "./sharing-mail-worker";
+import { SharingMailWorker } from "./mail-worker";
 import { expect, test } from "bun:test";
 
 test("one worker coalesces concurrent triggers without blocking another instance", async () => {

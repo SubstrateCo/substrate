@@ -1,5 +1,5 @@
 import { environment } from "../../environment";
-import type { PresencePublication } from "./store";
+import type { PresencePublication } from "./store/store";
 import { createPresenceSubscription } from "./subscription";
 import { RedisClient } from "bun";
 import { expect, test } from "bun:test";

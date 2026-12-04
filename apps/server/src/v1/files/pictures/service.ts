@@ -6,11 +6,11 @@ import {
 } from "@substrate/contracts/files/pictures";
 import type { StorageScope } from "@substrate/database/storage";
 
-import { ServiceError, serviceResult } from "../../shared/service-result";
-import { requireWorkspace } from "../../shared/scope/workspace";
-import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
-import type { ImageCodec } from "./image-codec";
-import { normalizePicture } from "./image-policy";
+import { ServiceError, serviceResult } from "../../../shared/service-result";
+import { requireWorkspace } from "../../../shared/scope/workspace";
+import { ObjectNotFoundError, type ObjectStorage } from "../../../storage/types";
+import type { ImageCodec } from "../images/codec";
+import { normalizePicture } from "../images/policy";
 
 interface PictureDependencies {
   repository: {

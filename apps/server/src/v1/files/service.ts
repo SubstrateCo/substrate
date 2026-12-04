@@ -8,8 +8,8 @@ import {
 
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
-import type { ImageCodec } from "./image-codec";
-import { normalizePicture } from "./image-policy";
+import type { ImageCodec } from "./images/codec";
+import { normalizePicture } from "./images/policy";
 import { createHash } from "node:crypto";
 
 const uploadTtlMs = 15 * 60_000;

@@ -1,9 +1,9 @@
 import { claimSharingMail, finishSharingMail } from "@substrate/database/messaging";
 import type { Database } from "@substrate/database/trusted";
 
-import type { MailService } from "../../mail/service";
-import type { CommittedPublisher } from "../../shared/committed";
-import { SharingMailWorker } from "./sharing-mail-worker";
+import type { MailService } from "../../../mail/service";
+import type { CommittedPublisher } from "../../../shared/committed";
+import { SharingMailWorker } from "./mail-worker";
 
 export function createSharingMail(deps: {
   db: Database;

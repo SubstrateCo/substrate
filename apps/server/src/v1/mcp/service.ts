@@ -14,7 +14,7 @@ import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import { prepareAgentFileUpload } from "../files/agent-file-upload";
-import type { ImageCodec } from "../files/image-codec";
+import type { ImageCodec } from "../files/images/codec";
 import { validateWorkspaceToolCall } from "./validation";
 import type { z } from "zod";
 

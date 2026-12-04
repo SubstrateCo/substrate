@@ -1,8 +1,8 @@
 import { failure, success } from "@substrate/contracts/result";
 
-import { createTestScopes } from "../../test-support";
-import { createPictureRoutes } from "./picture-routes";
-import type { PictureService } from "./pictures";
+import { createTestScopes } from "../../../test-support";
+import { createPictureRoutes } from "./routes";
+import type { PictureService } from "./service";
 import { expect, test } from "bun:test";
 
 test("picture uploads accept multipart bytes and return the URL without saving a profile", async () => {

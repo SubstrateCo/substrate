@@ -1,8 +1,8 @@
 import { publicFailure } from "@substrate/contracts/result";
 import { AccessDeniedError, type Committed } from "@substrate/database";
 
-import { scopeFixture } from "../../test-support";
-import { createSharingService } from "./sharing-service";
+import { scopeFixture } from "../../../test-support";
+import { createSharingService } from "./service";
 import { expect, test } from "bun:test";
 
 test("an invite the database denies maps to not found and publishes nothing", async () => {

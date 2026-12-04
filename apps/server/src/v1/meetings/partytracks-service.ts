@@ -12,8 +12,8 @@ import { finishMeetingCleanup, type Database } from "@substrate/database/trusted
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
-import { validateMediaDescription, validatePublication } from "./publication";
-import { SfuError, type MeetingSfu } from "./sfu";
+import { validateMediaDescription, validatePublication } from "./sfu/publication";
+import { SfuError, type MeetingSfu } from "./sfu/sfu";
 import type { z } from "zod";
 
 type Context = z.output<typeof partytracksContext>;

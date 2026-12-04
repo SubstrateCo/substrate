@@ -12,7 +12,7 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
-import type { PresencePublication, PresenceStore } from "./store";
+import type { PresencePublication, PresenceStore } from "./store/store";
 import type { PresenceInterests } from "./subscription";
 
 interface Peer {

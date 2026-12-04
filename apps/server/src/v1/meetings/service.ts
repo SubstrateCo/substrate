@@ -27,12 +27,12 @@ import {
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
-import { cleanupSfuConnection } from "./cleanup";
-import { createMeetingIceLimit } from "./ice-limit";
+import { cleanupSfuConnection } from "./sfu/cleanup";
+import { createMeetingIceLimit } from "./ice/limit";
 import { createPartytracksService } from "./partytracks-service";
-import { validateMediaDescription, validatePublication } from "./publication";
-import { SfuError, type MeetingSfu, type SfuTrack } from "./sfu";
-import { createMeetingIce, type MeetingIce } from "./turn";
+import { validateMediaDescription, validatePublication } from "./sfu/publication";
+import { SfuError, type MeetingSfu, type SfuTrack } from "./sfu/sfu";
+import { createMeetingIce, type MeetingIce } from "./ice/turn";
 import type { z } from "zod";
 
 type Target = z.output<typeof meetingTargetInput>;

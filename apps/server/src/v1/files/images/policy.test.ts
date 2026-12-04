@@ -1,5 +1,5 @@
 import { createSharpImageCodec } from "./image";
-import { normalizePicture, previewAttachmentImage } from "./image-policy";
+import { normalizePicture, previewAttachmentImage } from "./policy";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import sharp from "sharp";

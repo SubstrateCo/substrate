@@ -1,7 +1,7 @@
 import { defaultPresencePreferences } from "@substrate/contracts/presence";
 import type { StoredPresencePreferences } from "@substrate/database/trusted";
 
-import { environment } from "../../environment";
+import { environment } from "../../../environment";
 import { createPresenceStore, presencePublication } from "./store";
 import { RedisClient } from "bun";
 import { afterEach, expect, test } from "bun:test";

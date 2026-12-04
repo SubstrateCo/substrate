@@ -4,11 +4,11 @@ import type { Database } from "@substrate/database/trusted";
 import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import type { Auth } from "../../auth/server";
 import { createPresenceRealtime, type PresenceRealtime } from "../presence/realtime";
-import { createPresenceStore } from "../presence/store";
+import { createPresenceStore } from "../presence/store/store";
 import { createPresenceSubscription } from "../presence/subscription";
 import { createRealtimeHub, type Change, type RealtimeHub } from "./hub";
 import { coalesceReceivers } from "./receivers";
-import { createRealtimeSubscription } from "./subscription";
+import { createRealtimeSubscription } from "./fanout/subscription";
 
 export async function dispatchRealtimeChanges(
   hub: RealtimeHub,

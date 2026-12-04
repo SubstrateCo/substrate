@@ -74,8 +74,9 @@
         "apps/server/src/storage/**",
         "apps/server/src/integrations/google/**",
         "apps/server/src/infrastructure/database.ts",
-        "apps/server/src/v1/realtime/{publisher,subscription,hub}.ts",
-        "apps/server/src/v1/files/{image,image-codec}.ts"
+        "apps/server/src/v1/realtime/hub.ts",
+        "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
+        "apps/server/src/v1/files/images/{image,codec}.ts"
       ]
     },
     {

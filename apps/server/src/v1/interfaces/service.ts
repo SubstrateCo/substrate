@@ -11,7 +11,7 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
-import type { ImageCodec } from "../files/image-codec";
+import type { ImageCodec } from "../files/images/codec";
 import { validateWorkspaceToolCall } from "../mcp/validation";
 import { createCallBudget } from "./budget";
 import { requireRunnableInterface } from "./scripts";

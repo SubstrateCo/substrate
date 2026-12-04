@@ -1,10 +1,10 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 
-import { createRealtimeHub } from "./hub";
+import { createRealtimeHub } from "../hub";
 import { createRefreshPublisher } from "./publisher";
 import { createRealtimeSubscription } from "./subscription";
-import { testReceiver } from "./test-support";
+import { testReceiver } from "../test-support";
 import { RedisClient } from "bun";
 import { expect, test } from "bun:test";
 

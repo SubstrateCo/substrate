@@ -1,7 +1,7 @@
 import { realtimeAudience, realtimeDetail, realtimeDomain } from "@substrate/contracts/realtime";
 
-import { environment } from "../../environment";
-import type { Change } from "./hub";
+import { environment } from "../../../environment";
+import type { Change } from "../hub";
 import { RedisClient } from "bun";
 import { z } from "zod";
 

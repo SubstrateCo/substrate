@@ -1,7 +1,7 @@
 import type { MeetingIceServer } from "@substrate/contracts/meetings";
 
-import { ServiceError } from "../../shared/service-result";
-import type { MeetingFetch } from "./sfu";
+import { ServiceError } from "../../../shared/service-result";
+import type { MeetingFetch } from "../sfu/sfu";
 import { z } from "zod";
 
 export type MeetingTurnConfig = { keyId: string; apiToken: string };

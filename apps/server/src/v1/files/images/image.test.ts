@@ -1,5 +1,5 @@
 import { createSharpImageCodec } from "./image";
-import { ImageDecodeError } from "./image-codec";
+import { ImageDecodeError } from "./codec";
 import { test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import sharp from "sharp";

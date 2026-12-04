@@ -1,4 +1,4 @@
-import { ServiceError } from "../../shared/service-result";
+import { ServiceError } from "../../../shared/service-result";
 
 const windowMs = 10 * 60_000;
 const issuanceLimit = 10;

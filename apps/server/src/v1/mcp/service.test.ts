@@ -5,7 +5,7 @@ import { setupDatabase } from "../../../../../packages/database/src/testing/data
 import { mcpFixture } from "../../../../../packages/database/src/testing/mcp";
 import { dmTurn } from "../../../../../packages/database/src/testing/turns";
 import { scopeFixture } from "../../test-support";
-import { createSharpImageCodec } from "../files/image";
+import { createSharpImageCodec } from "../files/images/image";
 import { createMcpService } from "./service";
 import { memoryStorage } from "./test-support";
 import { expect, spyOn, test } from "bun:test";

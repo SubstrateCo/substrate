@@ -1,4 +1,4 @@
-import { createMeetingIceLimit } from "./ice-limit";
+import { createMeetingIceLimit } from "./limit";
 import { expect, test } from "bun:test";
 
 test("the rolling window retains recent issuances when only the oldest expires", () => {

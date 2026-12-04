@@ -1,7 +1,7 @@
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { OutboxBatch, RealtimeChange } from "@substrate/database/trusted";
 
-import { environment } from "../../environment";
+import { environment } from "../../../environment";
 import { RedisClient } from "bun";
 
 export interface OutboxStore {

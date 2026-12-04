@@ -2,8 +2,8 @@ import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import type { FileContentReader } from "@substrate/database/mcp";
 
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
-import type { ImageCodec } from "./image-codec";
-import { previewAttachmentImage } from "./image-policy";
+import type { ImageCodec } from "./images/codec";
+import { previewAttachmentImage } from "./images/policy";
 
 export function storageFileReader(storage: ObjectStorage, images: ImageCodec): FileContentReader {
   async function bytes(objectKey: string) {

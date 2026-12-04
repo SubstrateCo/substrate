@@ -1,7 +1,7 @@
-import { ServiceError } from "../../shared/service-result";
-import { ObjectNotFoundError } from "../../storage/types";
-import { createSharpImageCodec } from "./image";
-import { createPictureService } from "./pictures";
+import { ServiceError } from "../../../shared/service-result";
+import { ObjectNotFoundError } from "../../../storage/types";
+import { createSharpImageCodec } from "../images/image";
+import { createPictureService } from "./service";
 import { expect, test } from "bun:test";
 import sharp from "sharp";
 

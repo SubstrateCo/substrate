@@ -1,4 +1,4 @@
-import { ServiceError } from "../../shared/service-result";
+import { ServiceError } from "../../../shared/service-result";
 import { createMeetingIce } from "./turn";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

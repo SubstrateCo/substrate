@@ -12,7 +12,7 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "./agent-file-reader";
-import type { ImageCodec } from "./image-codec";
+import type { ImageCodec } from "./images/codec";
 import type { z } from "zod";
 
 const previewImages = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
