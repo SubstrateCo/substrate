@@ -150,6 +150,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       }}
       count={entries.length + tasks.length}
       truncated={tasksEnabled && (dueState.data?.hasMore ?? false)}
+      hasUnreadUpdates={!unread.error && (unread.data?.unread ?? false)}
       onClose={onClose}
       toolbar={
         section === "updates" && (

@@ -23,6 +23,13 @@ test("groups replies, preserves unread state while expanding, and opening the so
   });
   const user = await client(account);
   await visit(user, undefined, "/notifications");
+  const updatesTab = user.page.getByRole("tab", { name: "Updates", exact: true });
+  await expect(user.page.getByRole("tab", { name: "Focus", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(user.page.getByText("Nothing needs your action", { exact: true })).toBeVisible();
+  await expect(updatesTab.getByRole("img", { name: "Unread updates" })).toBeVisible();
   await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
   const list = user.page.getByRole("region", { name: "Notification activity" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -68,18 +75,27 @@ test("read, undo, unread filters and reload use persisted group state", async ({
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/notifications");
+  const updatesTab = page.getByRole("tab", { name: "Updates", exact: true });
+  const unreadIndicator = updatesTab.getByRole("img", { name: "Unread updates" });
+  await expect(unreadIndicator).toBeVisible();
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
+  await expect(unreadIndicator).toBeVisible();
   const list = page.getByRole("region", { name: "Notification activity" });
   await list.getByRole("button", { name: "Mark as read", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
+  await expect(unreadIndicator).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(unreadIndicator).toBeVisible();
   await page.getByRole("button", { name: "Mark all as read", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
+  await expect(unreadIndicator).toHaveCount(0);
   await page.getByRole("button", { name: "Show all updates", exact: true }).click();
   await list.getByRole("button", { name: "Mark as unread", exact: true }).click();
   await expect(list.getByRole("button", { name: "Mark as read", exact: true })).toBeVisible();
+  await expect(unreadIndicator).toBeVisible();
   await page.reload();
+  await expect(unreadIndicator).toBeVisible();
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
 });

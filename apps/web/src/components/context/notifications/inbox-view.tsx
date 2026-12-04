@@ -14,6 +14,7 @@ export function InboxView({
   onSection,
   count,
   truncated,
+  hasUnreadUpdates,
   list,
   detail,
   toolbar,
@@ -23,6 +24,7 @@ export function InboxView({
   onSection: (section: InboxSection) => void;
   count: number;
   truncated: boolean;
+  hasUnreadUpdates: boolean;
   list: ReactNode;
   detail?: ReactNode;
   toolbar?: ReactNode;
@@ -65,7 +67,16 @@ export function InboxView({
                         </span>
                       )}
                     </TabsTrigger>
-                    <TabsTrigger value="updates">Updates</TabsTrigger>
+                    <TabsTrigger value="updates" aria-label="Updates">
+                      Updates
+                      {hasUnreadUpdates && (
+                        <span
+                          role="img"
+                          aria-label="Unread updates"
+                          className="size-1.5 shrink-0 rounded-full bg-primary"
+                        />
+                      )}
+                    </TabsTrigger>
                     <TabsTrigger value="assigned">Assigned</TabsTrigger>
                   </TabsList>
                 </Tabs>
