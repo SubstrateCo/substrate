@@ -23,7 +23,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
-import { CallMessage } from "@/components/meetings/call-message";
+import { CallMessage } from "@/components/meetings/conversation/call-message";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { LinkedMessage } from "@/components/messaging/messages/item/linked-message";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
