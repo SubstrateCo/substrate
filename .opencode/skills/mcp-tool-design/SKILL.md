@@ -21,7 +21,7 @@ A language model calls them for an owner who speaks loosely: no IDs, no app name
 | Tool name, description, input and output | `packages/contracts/src/agent-tools/tools/<domain>.ts` |
 | Tool registry and app gating | `packages/contracts/src/agent-tools/tools/registry.ts` |
 | Handler | `packages/database/src/features/mcp/<domain>.ts`, wired in `handlers.ts` |
-| Records a call names, creates or shows, for replay and proposal checks | `targets`, `creates` and `shows` on the tool definition, checked by `packages/database/src/features/mcp/targets.ts` |
+| Records a call names, creates or shows, for replay and proposal checks | `targets`, `creates` and `shows` on the tool definition, checked by `packages/database/src/features/mcp/execution/targets.ts` |
 | App guide and skill | `packages/contracts/src/agent-tools/skills/<app>.ts`, listed in `packages/contracts/src/agent-tools/skills/registry.ts` |
 | Rules for every record write: approval, retries, source messages, links, deletions | `packages/contracts/src/agent-tools/skills/records.ts`. App skills cover only what their records mean |
 | Instructions for every agent | `packages/contracts/src/agent-tools/defaults.ts` |

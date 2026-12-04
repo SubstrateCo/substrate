@@ -1,0 +1,145 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
+import { AccessDeniedError } from "../../../errors";
+import { setupDatabase } from "../../../testing/database";
+import { mcpFixture } from "../../../testing/mcp";
+import { rejection } from "../../../testing/rejection";
+import { dmTurn } from "../../../testing/turns";
+import { messagingConversations } from "../../messaging/schema";
+import { executeAgentTool } from "../execution/execution";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { ZodError } from "zod";
+
+const f = setupDatabase();
+
+test("an agent renames its owner's channel immediately and refreshes readers", async () => {
+  const x = await mcpFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Launch" });
+  const [before] = await f.db
+    .select()
+    .from(messagingConversations)
+    .where(eq(messagingConversations.id, channel.id));
+  const turn = dmTurn(x.dm.id);
+  const input = { requestId: crypto.randomUUID(), conversationId: channel.id, name: " Product " };
+  const renamed = await executeAgentTool(
+    f.db,
+    { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+    "update_channel",
+    input,
+    await x.turn(turn),
+  );
+  expect(renamed.result).toMatchObject({
+    output: { conversationId: channel.id, name: "Product" },
+  });
+  expect(renamed.hints).toEqual(
+    expect.arrayContaining([
+      { audience: realtimeKeys.conversation(channel.id), domain: "messaging" },
+      { audience: realtimeKeys.organization(f.orgA), domain: "messaging" },
+    ]),
+  );
+  expect(await x.call("update_channel", input, turn)).toEqual({
+    conversationId: channel.id,
+    name: "Product",
+  });
+  expect((await x.bob.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
+    "Product",
+  );
+  const [stored] = await f.db
+    .select()
+    .from(messagingConversations)
+    .where(eq(messagingConversations.id, channel.id));
+  expect(stored).toEqual({ ...before!, name: "Product", version: before!.version + 1 });
+});
+
+test("an agent can rename its owner's private channel without joining it", async () => {
+  const x = await mcpFixture(f);
+  const channel = await x.alice.createConversation({
+    kind: "channel",
+    name: "Private",
+    private: true,
+  });
+  expect(
+    await x.call(
+      "update_channel",
+      { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Leadership" },
+      dmTurn(x.dm.id),
+    ),
+  ).toEqual({ conversationId: channel.id, name: "Leadership" });
+  const renamed = (await x.alice.listConversations()).find((row) => row.id === channel.id);
+  expect(renamed).toMatchObject({
+    private: true,
+    members: [expect.objectContaining({ actorId: f.alice, type: "human" })],
+  });
+  expect((await x.bob.listConversations()).some((row) => row.id === channel.id)).toBe(false);
+});
+
+test("channel renames and replays require the owner's current channel ownership", async () => {
+  const x = await mcpFixture(f);
+  const channel = await x.alice.createConversation({
+    kind: "channel",
+    name: "Launch",
+    emails: ["bob@example.com"],
+  });
+  const turn = dmTurn(x.dm.id);
+  const input = { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Product" };
+  await x.call("update_channel", input, turn);
+  await x.alice.transferOwnership(channel.id, "bob");
+  for (const requestId of [input.requestId, crypto.randomUUID()])
+    expect(await rejection(x.call("update_channel", { ...input, requestId }, turn))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+  expect((await x.alice.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
+    "Product",
+  );
+});
+
+test("admins cannot rename other owners' channels, foreign channels, or non-channels", async () => {
+  const x = await mcpFixture(f);
+  const other = await x.bob.createConversation({ kind: "channel", name: "Bob's" });
+  const foreign = await f.messaging("outsider", f.orgB).createConversation({
+    kind: "channel",
+    name: "Outside",
+  });
+  const group = await x.alice.createConversation({
+    kind: "group",
+    emails: ["bob@example.com"],
+    agentIds: [x.agent.agentId],
+  });
+  const dm = await x.alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  for (const conversationId of [
+    other.id,
+    foreign.id,
+    group.id,
+    dm.id,
+    x.dm.id,
+    crypto.randomUUID(),
+  ])
+    expect(
+      await rejection(
+        x.call(
+          "update_channel",
+          { requestId: crypto.randomUUID(), conversationId, name: "No" },
+          dmTurn(x.dm.id),
+        ),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("invalid channel names leave the channel unchanged", async () => {
+  const x = await mcpFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Launch" });
+  for (const name of ["", "   ", "a".repeat(81)])
+    expect(
+      await rejection(
+        x.call(
+          "update_channel",
+          { requestId: crypto.randomUUID(), conversationId: channel.id, name },
+          dmTurn(x.dm.id),
+        ),
+      ),
+    ).toBeInstanceOf(ZodError);
+  expect((await x.alice.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
+    "Launch",
+  );
+});

@@ -1,3 +1,3 @@
-export { authorizeAgentFileUpload, executeUserAgentTool } from "./execution";
+export { authorizeAgentFileUpload, executeUserAgentTool } from "./execution/execution";
 export type { FileContentReader } from "./files";
-export { approvalPendingMessage } from "./proposals";
+export { approvalPendingMessage } from "./execution/proposals";

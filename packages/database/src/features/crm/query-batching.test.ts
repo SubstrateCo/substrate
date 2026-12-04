@@ -5,7 +5,7 @@ import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { recordActivities } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
-import { mcpCrmTools } from "../mcp/crm";
+import { mcpCrmTools } from "../mcp/crm/crm";
 import { requireDealRelations } from "./deals/deal-relations";
 import { expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";

@@ -7,7 +7,7 @@ import { agentRequests, tasks } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { rejection } from "../../../testing/rejection";
 import { subscriptionFixture } from "../../../testing/subscriptions";
-import { executeAgentTool } from "../../mcp/execution";
+import { executeAgentTool } from "../../mcp/execution/execution";
 import { updateSubscription, type SubscriptionRow } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

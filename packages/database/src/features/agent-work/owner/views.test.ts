@@ -13,7 +13,7 @@ import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { insertTurn, routineTurn } from "../../../testing/turns";
-import { executeAgentTool } from "../../mcp/execution";
+import { executeAgentTool } from "../../mcp/execution/execution";
 import { recordTurnSources } from "../turn-sources";
 import { activityPageSize } from "./views";
 import { expect, spyOn, test } from "bun:test";

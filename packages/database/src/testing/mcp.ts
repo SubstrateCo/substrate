@@ -1,7 +1,7 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { executeAgentTool } from "../features/mcp/execution";
+import { executeAgentTool } from "../features/mcp/execution/execution";
 import type { FileContentReader } from "../features/mcp/files";
 import { agentWorkFixture } from "./agent-work";
 import type { setupDatabase } from "./database";
