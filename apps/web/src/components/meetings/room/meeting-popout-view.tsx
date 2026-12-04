@@ -1,9 +1,9 @@
 import type { ComponentProps } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { MeetingControls } from "@/components/meetings/meeting-controls";
-import { MeetingStage } from "@/components/meetings/meeting-stage";
-import type { MeetingControlsProps } from "@/components/meetings/meeting-view-types";
+import { MeetingControls } from "@/components/meetings/room/meeting-controls";
+import { MeetingStage } from "@/components/meetings/room/meeting-stage";
+import type { MeetingControlsProps } from "@/components/meetings/room/meeting-view-types";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Video } from "lucide-react";
 

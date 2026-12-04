@@ -1,4 +1,4 @@
-import type { CameraQuality } from "./media/types";
+import type { CameraQuality } from "../media/types";
 
 export function cameraQuality(
   participantId: string,

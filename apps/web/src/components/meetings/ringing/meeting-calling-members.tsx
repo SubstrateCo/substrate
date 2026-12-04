@@ -4,7 +4,7 @@ import { cancelMeetingRing, createMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { useRingSound } from "@/components/meetings/use-ring-sound";
+import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
 import { Button } from "@/components/ui/button";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { meetingRingListOptions } from "@/queries/meetings/rings";

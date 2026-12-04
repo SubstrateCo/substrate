@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import type { MeetingSoundController } from "./sounds";
+import type { MeetingSoundController } from "../sounds";
 
 /** Rings while `ring` is pending, and stops when it ends. Incoming rings unlock audio first. */
 export function useRingSound(

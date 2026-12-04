@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { MeetingRingSoundNotice } from "@/components/meetings/meeting-ring-sound-notice";
+import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-sound-notice";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { Button } from "@/components/ui/button";
 import {

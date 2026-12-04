@@ -1,5 +1,5 @@
 import { IconAction } from "@/components/feedback/icon-action";
-import type { MeetingParticipantView } from "@/components/meetings/meeting-view-types";
+import type { MeetingParticipantView } from "@/components/meetings/room/meeting-view-types";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { cn } from "cn";
 import { Maximize2, MicOff } from "lucide-react";

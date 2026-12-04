@@ -6,7 +6,7 @@ import { ErrorState } from "../feedback/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
-import { MeetingRingInbox } from "@/components/meetings/meeting-ring-inbox";
+import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import { MeetingWorkspaceSurface } from "@/components/meetings/meeting-workspace-surface";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";

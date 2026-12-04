@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Message } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { sameMeetingScope } from "@/components/meetings/meeting-scope";
+import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDuration } from "@/lib/agent-work/time";

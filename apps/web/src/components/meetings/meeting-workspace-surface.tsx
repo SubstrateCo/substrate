@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { MeetingMediaController, createMeetingMediaSignaling } from "@/components/meetings/media";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { MeetingSession } from "@/components/meetings/meeting-session";
+import { MeetingSession } from "@/components/meetings/session/meeting-session";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 

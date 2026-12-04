@@ -6,33 +6,33 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
-import type { CameraQuality } from "./media/types";
+import type { CameraQuality } from "../media/types";
 import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { IconAction } from "@/components/feedback/icon-action";
 import { MeetingMediaController, mediaFromSnapshot } from "@/components/meetings/media";
-import { MeetingCallBar } from "@/components/meetings/meeting-call-bar";
-import { MeetingCallingMembers } from "@/components/meetings/meeting-calling-members";
+import { MeetingCallBar } from "@/components/meetings/session/meeting-call-bar";
+import { MeetingCallingMembers } from "@/components/meetings/ringing/meeting-calling-members";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { MeetingDeviceDialog } from "@/components/meetings/meeting-device-dialog";
-import { MeetingEnded } from "@/components/meetings/meeting-ended";
-import { MeetingIdleDialog } from "@/components/meetings/meeting-idle-dialog";
+import { MeetingDeviceDialog } from "@/components/meetings/session/meeting-device-dialog";
+import { MeetingEnded } from "@/components/meetings/session/meeting-ended";
+import { MeetingIdleDialog } from "@/components/meetings/idle/meeting-idle-dialog";
 import { meetingMediaError } from "@/components/meetings/meeting-media-error";
-import { MeetingParticipants } from "@/components/meetings/meeting-participants";
-import { MeetingPopoutView } from "@/components/meetings/meeting-popout-view";
-import { MeetingPrejoin } from "@/components/meetings/meeting-prejoin";
-import { meetingReceiverDemand } from "@/components/meetings/meeting-receiver-demand";
-import { MeetingRoomView } from "@/components/meetings/meeting-room-view";
-import { MeetingThreadChat } from "@/components/meetings/meeting-thread-chat";
-import { MeetingAudio, MeetingVideo } from "@/components/meetings/meeting-track";
+import { MeetingParticipants } from "@/components/meetings/session/meeting-participants";
+import { MeetingPopoutView } from "@/components/meetings/room/meeting-popout-view";
+import { MeetingPrejoin } from "@/components/meetings/session/meeting-prejoin";
+import { meetingReceiverDemand } from "@/components/meetings/session/meeting-receiver-demand";
+import { MeetingRoomView } from "@/components/meetings/room/meeting-room-view";
+import { MeetingThreadChat } from "@/components/meetings/session/meeting-thread-chat";
+import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
 import type {
   MeetingControlsProps,
   MeetingParticipantView,
-} from "@/components/meetings/meeting-view-types";
-import { useIdleCallGuard } from "@/components/meetings/use-idle-call-guard";
-import { useMeetingPopout } from "@/components/meetings/use-meeting-popout";
-import { useMeetingVisibility } from "@/components/meetings/use-meeting-visibility";
+} from "@/components/meetings/room/meeting-view-types";
+import { useIdleCallGuard } from "@/components/meetings/idle/use-idle-call-guard";
+import { useMeetingPopout } from "@/components/meetings/room/use-meeting-popout";
+import { useMeetingVisibility } from "@/components/meetings/session/use-meeting-visibility";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
 import {

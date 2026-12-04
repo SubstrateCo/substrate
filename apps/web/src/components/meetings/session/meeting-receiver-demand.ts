@@ -1,4 +1,4 @@
-import type { CameraQuality } from "./media/types";
+import type { CameraQuality } from "../media/types";
 import type { ReceiverDemand } from "@/components/meetings/media";
 
 export function meetingReceiverDemand(

@@ -1,4 +1,4 @@
-import type { AudioEnergySample } from "./media";
+import type { AudioEnergySample } from "../media";
 
 const IDLE_CALL_THRESHOLD_MS = 10 * 60_000;
 const IDLE_CALL_PROMPT_MS = 60_000;

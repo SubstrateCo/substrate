@@ -6,7 +6,7 @@ import {
   type IdleCallEvent,
   type IdleCallState,
 } from "./idle-call";
-import type { AudioEnergySample, MeetingMediaController } from "./media";
+import type { AudioEnergySample, MeetingMediaController } from "../media";
 
 export function useIdleCallGuard(
   controller: MeetingMediaController,

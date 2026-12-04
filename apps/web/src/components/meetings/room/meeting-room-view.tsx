@@ -4,12 +4,12 @@ import { IconAction } from "@/components/feedback/icon-action";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
-import { MeetingControls } from "@/components/meetings/meeting-controls";
-import { MeetingStage } from "@/components/meetings/meeting-stage";
+import { MeetingControls } from "@/components/meetings/room/meeting-controls";
+import { MeetingStage } from "@/components/meetings/room/meeting-stage";
 import type {
   MeetingControlsProps,
   MeetingParticipantView,
-} from "@/components/meetings/meeting-view-types";
+} from "@/components/meetings/room/meeting-view-types";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
@@ -53,7 +53,7 @@ export function MeetingRoomView({
   notice?: ReactNode;
   onVisibleParticipantsChange?: (
     ids: string[],
-    qualities: Record<string, import("./media/types").CameraQuality>,
+    qualities: Record<string, import("../media/types").CameraQuality>,
   ) => void;
   onStageVisibleChange?: (visible: boolean) => void;
 }) {
