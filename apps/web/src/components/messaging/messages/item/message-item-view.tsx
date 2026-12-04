@@ -16,7 +16,7 @@ import { DeletedMessageBody } from "@/components/messaging/messages/message-plac
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { PersonCardTarget } from "@/components/messaging/people/person-card-slot";
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import type { ActorIdentity } from "@/lib/actors/identity";
@@ -189,7 +189,6 @@ function MessageByline({
         format="time"
         className="shrink-0 text-xs text-muted-foreground"
       />
-      <ActorKindTag actor={author} />
       {message.authorExternal && <Tag>External</Tag>}
       {status && <span className="flex min-w-max flex-1 self-center">{status}</span>}
     </>
