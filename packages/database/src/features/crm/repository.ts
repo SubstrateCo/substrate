@@ -3,13 +3,13 @@ import { assignOwner } from "./access/ownership";
 import { crmSharing } from "./access/sharing";
 import { timeline } from "./activity/timeline";
 import { crmDealsRepository } from "./deals/deals";
-import { crmExportAccess } from "./export-access";
+import { crmExportAccess } from "./access/export-access";
 import { createFollowUp, followUps } from "./follow-ups";
-import { archiveDeal } from "./lifecycle";
-import { crmManagementRepository } from "./management";
-import { crmPipelineRepository } from "./pipeline";
+import { archiveDeal } from "./deals/lifecycle";
+import { crmManagementRepository } from "./settings/management";
+import { crmPipelineRepository } from "./settings/pipeline";
 import { report, reportDeals } from "./reporting/reports";
-import { settingsRepository } from "./settings";
+import { settingsRepository } from "./settings/settings";
 
 export function crmRepository(context: RepositoryContext) {
   return {

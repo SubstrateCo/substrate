@@ -1,13 +1,13 @@
-import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
-import { actors } from "../../core/actors/schema";
-import { userAgents } from "../../core/actors/user-agents.schema";
-import { entities } from "../../core/entities/schema";
-import { entityAccessLevel } from "../../core/permissions/visibility";
-import type { RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../errors";
-import { liveTask } from "./access";
-import { taskHeader, taskHeaderOn } from "./record";
-import { tasks } from "./tasks.schema";
+import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
+import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
+import { entities } from "../../../core/entities/schema";
+import { entityAccessLevel } from "../../../core/permissions/visibility";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { liveTask } from "../access";
+import { taskHeader, taskHeaderOn } from "../record";
+import { tasks } from "../tasks.schema";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 

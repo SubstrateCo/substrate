@@ -1,10 +1,10 @@
-import { joinActorAccount, joinedActorName } from "../../core/actors/joined-profile";
-import { actors } from "../../core/actors/schema";
-import { entities } from "../../core/entities/schema";
-import type { RepositoryContext } from "../../core/repository-context";
-import { liveProjectTasks } from "./access";
-import type { TaskRow } from "./record";
-import { tasks } from "./tasks.schema";
+import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
+import { actors } from "../../../core/actors/schema";
+import { entities } from "../../../core/entities/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { liveProjectTasks } from "../access";
+import type { TaskRow } from "../record";
+import { tasks } from "../tasks.schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 

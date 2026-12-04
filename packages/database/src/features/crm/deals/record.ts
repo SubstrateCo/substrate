@@ -1,5 +1,5 @@
-import { headerAlias, headerOn } from "../../core/entities/header";
-import { crmDeals } from "./schema";
+import { headerAlias, headerOn } from "../../../core/entities/header";
+import { crmDeals } from "../schema";
 import { getTableColumns, sql } from "drizzle-orm";
 
 export const dealHeader = headerAlias("deal_header");

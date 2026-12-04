@@ -1,9 +1,9 @@
 import type { dealFields } from "@substrate/contracts/crm/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { parseInput } from "../../core/contacts/inputs";
-import type { RepositoryContext } from "../../core/repository-context";
-import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
+import { parseInput } from "../../../core/contacts/inputs";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { z } from "zod";
 
 type CreatePayload = z.output<typeof dealFields>;

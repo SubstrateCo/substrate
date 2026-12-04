@@ -1,5 +1,5 @@
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

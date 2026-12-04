@@ -1,7 +1,7 @@
 import type { TaskActivityAction } from "@substrate/contracts/tasks/activity";
 
-import type { TaskFields } from "./contracts";
-import type { TaskRow } from "./record";
+import type { TaskFields } from "../contracts";
+import type { TaskRow } from "../record";
 
 /**
  * The activity an update records, one entry per field whose value changes. `assignee_changed`

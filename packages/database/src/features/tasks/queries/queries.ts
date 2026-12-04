@@ -1,23 +1,23 @@
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { joinActorAccount, joinedActorName } from "../../core/actors/joined-profile";
-import { actors } from "../../core/actors/schema";
-import { archiveFilter } from "../../core/entities/archive";
-import { headerAlias, headerOn } from "../../core/entities/header";
-import { entities } from "../../core/entities/schema";
-import { createdFromLink } from "../../core/links/repository";
-import { entityLinks } from "../../core/links/schema";
-import { entityCursor, type RepositoryContext } from "../../core/repository-context";
-import type { SessionIdentity } from "../../core/session/identity";
-import { AccessDeniedError, ValidationError } from "../../errors";
-import { messageEntityReferences } from "../context/schema";
-import { visibleConversationIds } from "../messaging/access";
-import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { projectHeader } from "../projects/record";
-import { liveProjectTasks, liveTask } from "./access";
-import type { TaskRow } from "./record";
-import { tasks } from "./tasks.schema";
+import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
+import { actors } from "../../../core/actors/schema";
+import { archiveFilter } from "../../../core/entities/archive";
+import { headerAlias, headerOn } from "../../../core/entities/header";
+import { entities } from "../../../core/entities/schema";
+import { createdFromLink } from "../../../core/links/repository";
+import { entityLinks } from "../../../core/links/schema";
+import { entityCursor, type RepositoryContext } from "../../../core/repository-context";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { messageEntityReferences } from "../../context/schema";
+import { visibleConversationIds } from "../../messaging/access";
+import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { projectHeader } from "../../projects/record";
+import { liveProjectTasks, liveTask } from "../access";
+import type { TaskRow } from "../record";
+import { tasks } from "../tasks.schema";
 import {
   and,
   asc,

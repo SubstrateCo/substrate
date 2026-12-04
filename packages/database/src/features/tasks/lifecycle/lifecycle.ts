@@ -1,16 +1,16 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { requireUnarchivedId, setArchived } from "../../core/entities/archive";
-import { entities } from "../../core/entities/schema";
-import { RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../errors";
-import { recordActivity } from "../activity/activity";
-import { requireUnarchived } from "../projects/archive";
-import { workHint } from "../realtime/routing";
-import { releaseDeletedRecords } from "../resources/deleted-records";
-import { archivedTaskMessage, liveTask } from "./access";
-import { taskHeader, taskHeaderOn } from "./record";
-import { tasks } from "./tasks.schema";
+import { requireUnarchivedId, setArchived } from "../../../core/entities/archive";
+import { entities } from "../../../core/entities/schema";
+import { RepositoryContext } from "../../../core/repository-context";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { recordActivity } from "../../activity/activity";
+import { requireUnarchived } from "../../projects/archive";
+import { workHint } from "../../realtime/routing";
+import { releaseDeletedRecords } from "../../resources/deleted-records";
+import { archivedTaskMessage, liveTask } from "../access";
+import { taskHeader, taskHeaderOn } from "../record";
+import { tasks } from "../tasks.schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 async function taskSubtree(ctx: RepositoryContext, projectId: string, taskId: string) {

@@ -1,6 +1,6 @@
 import { setupDatabase } from "../../testing/database";
 import { crmStages } from "./schema";
-import { crmSettings } from "./settings.schema";
+import { crmSettings } from "./settings/settings.schema";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

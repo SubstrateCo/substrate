@@ -1,8 +1,8 @@
-import { entities } from "../../core/entities/schema";
-import type { RepositoryContext } from "../../core/repository-context";
-import { projectHeader } from "../projects/record";
-import { liveTask } from "./access";
-import { tasks } from "./tasks.schema";
+import { entities } from "../../../core/entities/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { projectHeader } from "../../projects/record";
+import { liveTask } from "../access";
+import { tasks } from "../tasks.schema";
 import { and, asc, eq, isNull, lte, notInArray } from "drizzle-orm";
 
 export async function tasksNeedingAttention(ctx: RepositoryContext, today: string) {

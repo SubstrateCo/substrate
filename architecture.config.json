@@ -48,7 +48,10 @@
     {
       "name": "kernel",
       "files": [
-        "apps/server/src/shared/{service-result,committed,workspace,content-disposition,origin-check,scope-types,export-types}.ts"
+        "apps/server/src/shared/{service-result,committed,content-disposition}.ts",
+        "apps/server/src/shared/scope/{workspace,types}.ts",
+        "apps/server/src/shared/origin/check.ts",
+        "apps/server/src/shared/export/types.ts"
       ]
     },
     {
@@ -57,11 +60,11 @@
     },
     {
       "name": "http",
-      "files": ["apps/server/src/shared/{http,export,html-page}.ts"]
+      "files": ["apps/server/src/shared/{http,html-page}.ts", "apps/server/src/shared/export/export.ts"]
     },
     {
       "name": "middleware",
-      "files": ["apps/server/src/shared/{scope,origin}.ts"]
+      "files": ["apps/server/src/shared/scope/scope.ts", "apps/server/src/shared/origin/origin.ts"]
     },
     {
       "name": "adapter",
@@ -366,7 +369,7 @@
     },
     {
       "rule": "P1",
-      "files": ["packages/database/src/features/tasks/assignment.ts"],
+      "files": ["packages/database/src/features/tasks/lifecycle/assignment.ts"],
       "reason": "The assignee is another actor: their level on the project is checked with the visibility check in one statement."
     },
     {

@@ -1,4 +1,4 @@
-import { organization } from "../../core/organizations/schema";
+import { organization } from "../../../core/organizations/schema";
 import { sql } from "drizzle-orm";
 import { check, integer, pgTable, text } from "drizzle-orm/pg-core";
 

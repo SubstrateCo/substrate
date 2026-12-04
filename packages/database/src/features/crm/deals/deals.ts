@@ -18,8 +18,8 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../../cor
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { crmRecordAccess, type ListOptions } from "../access/record-access";
-import { createOnce } from "../creation";
-import { dealHeader, dealHeaderOn, dealRecord, type DealRow } from "../record";
+import { createOnce } from "./creation";
+import { dealHeader, dealHeaderOn, dealRecord, type DealRow } from "./record";
 import { crmStages, crmDeals, crmDealContacts } from "../schema";
 import { requireDealRelations } from "./deal-relations";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";

@@ -1,10 +1,10 @@
-import { activeActorCondition } from "../../core/actors/access";
-import { actors } from "../../core/actors/schema";
-import { requireAppEnabled } from "../../core/apps/access";
-import { user } from "../../core/authentication/schema";
-import { entities } from "../../core/entities/schema";
-import { entityGrants } from "../../core/permissions/schema";
-import type { RepositoryContext } from "../../core/repository-context";
+import { activeActorCondition } from "../../../core/actors/access";
+import { actors } from "../../../core/actors/schema";
+import { requireAppEnabled } from "../../../core/apps/access";
+import { user } from "../../../core/authentication/schema";
+import { entities } from "../../../core/entities/schema";
+import { entityGrants } from "../../../core/permissions/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 
 export function crmManagementRepository(context: RepositoryContext) {

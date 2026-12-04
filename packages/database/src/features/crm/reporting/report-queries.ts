@@ -5,7 +5,7 @@ import { contactInteractions } from "../../../core/contacts/interactions/interac
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
-import { dealHeader } from "../record";
+import { dealHeader } from "../deals/record";
 import { crmDeals } from "../schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";

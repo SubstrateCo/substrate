@@ -1,5 +1,5 @@
-import type { RepositoryContext } from "../../core/repository-context";
-import { PermissionRequiredError } from "../../errors";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { PermissionRequiredError } from "../../../errors";
 
 /**
  * There is no CRM export grant. Bulk downloads require organization administration, read on each

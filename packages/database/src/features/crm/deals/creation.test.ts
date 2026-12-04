@@ -1,10 +1,10 @@
-import { actors } from "../../core/actors/schema";
-import { userAgents } from "../../core/actors/user-agents.schema";
-import { entities } from "../../core/entities/schema";
-import { member } from "../../core/organizations/schema";
-import { ownedAgent } from "../../testing/agents";
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
+import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
+import { entities } from "../../../core/entities/schema";
+import { member } from "../../../core/organizations/schema";
+import { ownedAgent } from "../../../testing/agents";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

@@ -8,7 +8,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
-import { archiveDeal } from "../crm/lifecycle";
+import { archiveDeal } from "../crm/deals/lifecycle";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
 import { deleteContainerRecords } from "./deleted-records";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";

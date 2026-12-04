@@ -20,7 +20,7 @@ import { entityCursor, pageSize, type RepositoryContext } from "../../core/repos
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError } from "../../errors";
 import { recordActivity } from "../activity/activity";
-import { dealHeader, dealHeaderOn, dealRecord } from "../crm/record";
+import { dealHeader, dealHeaderOn, dealRecord } from "../crm/deals/record";
 import { crmDeals } from "../crm/schema";
 import { and, asc, eq, gt, ilike } from "drizzle-orm";
 import { z } from "zod";

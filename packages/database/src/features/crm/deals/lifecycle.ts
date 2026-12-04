@@ -1,10 +1,10 @@
-import { setArchived } from "../../core/entities/archive";
-import type { entities } from "../../core/entities/schema";
-import type { RepositoryContext } from "../../core/repository-context";
-import { ValidationError } from "../../errors";
-import { recordActivity } from "../activity/activity";
-import { crmRecordAccess } from "./access/record-access";
-import { crmDeals } from "./schema";
+import { setArchived } from "../../../core/entities/archive";
+import type { entities } from "../../../core/entities/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { ValidationError } from "../../../errors";
+import { recordActivity } from "../../activity/activity";
+import { crmRecordAccess } from "../access/record-access";
+import { crmDeals } from "../schema";
 import { sql } from "drizzle-orm";
 
 /** Call with the deal verified for edit or organization cleanup in the current transaction. */

@@ -2,7 +2,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { ActorRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database";
 import { recordQueries } from "../../../testing/queries";
-import { dealHeader, dealHeaderOn } from "../record";
+import { dealHeader, dealHeaderOn } from "../deals/record";
 import { crmDeals } from "../schema";
 import { reportQuery } from "./report-queries";
 import { expect, test } from "bun:test";

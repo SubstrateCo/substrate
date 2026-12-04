@@ -4,7 +4,7 @@ import { requireAppEnabled } from "../../../core/apps/access";
 import { parseInput } from "../../../core/contacts/inputs";
 import { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
-import { dealHeader, dealHeaderOn, dealRecord } from "../record";
+import { dealHeader, dealHeaderOn, dealRecord } from "../deals/record";
 import { crmDeals } from "../schema";
 import { reportQuery, type ReportFilters } from "./report-queries";
 import { and, asc, eq, gt, gte, lt, sql } from "drizzle-orm";

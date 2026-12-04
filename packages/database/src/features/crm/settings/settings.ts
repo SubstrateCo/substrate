@@ -1,8 +1,8 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { requireAppEnabled } from "../../core/apps/access";
-import type { RepositoryContext } from "../../core/repository-context";
-import { ValidationError } from "../../errors";
+import { requireAppEnabled } from "../../../core/apps/access";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { ValidationError } from "../../../errors";
 import { crmSettings } from "./settings.schema";
 import { eq } from "drizzle-orm";
 

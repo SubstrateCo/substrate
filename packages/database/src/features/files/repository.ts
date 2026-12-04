@@ -9,7 +9,7 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { loadConversation, requireMessage } from "../messaging/access";
 import { messagingMessages } from "../messaging/schema";
 import { recordChangeHints } from "../realtime/routing";
-import { queryTaskDetail } from "../tasks/queries";
+import { queryTaskDetail } from "../tasks/queries/queries";
 import { taskRepository } from "../tasks/repository";
 import { hintFileRecords } from "./library-hints";
 import { libraryFiles } from "./library.schema";

@@ -12,7 +12,7 @@ import { archiveFilter } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext, entityCursor } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import type { dealHeader } from "../record";
+import type { dealHeader } from "../deals/record";
 import type { crmDeals } from "../schema";
 import { and, eq, gt, ilike, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
