@@ -5,7 +5,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { requireMessage } from "../messaging/access";
-import { libraryRepository } from "./library";
+import { libraryRepository } from "./library/library";
 import { entityAttachments, messageAttachments } from "./schema";
 import { and, eq } from "drizzle-orm";
 

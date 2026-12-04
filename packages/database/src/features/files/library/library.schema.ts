@@ -1,6 +1,6 @@
-import { entityIdentity } from "../../core/entities/identity";
-import { entities } from "../../core/entities/schema";
-import { storedFiles } from "../../core/storage/schema";
+import { entityIdentity } from "../../../core/entities/identity";
+import { entities } from "../../../core/entities/schema";
+import { storedFiles } from "../../../core/storage/schema";
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 

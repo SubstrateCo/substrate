@@ -5,19 +5,19 @@ import {
   updateFileRecord,
 } from "@substrate/contracts/files/library";
 
-import { entities } from "../../core/entities/schema";
-import { linkRepository } from "../../core/links/repository";
-import { permissionRepository } from "../../core/permissions/repository";
-import { RepositoryContext } from "../../core/repository-context";
-import { createStorageRepository } from "../../core/storage/repository";
-import { storedFiles } from "../../core/storage/schema";
-import { AccessDeniedError, ValidationError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
-import { related } from "../context/records/related";
+import { entities } from "../../../core/entities/schema";
+import { linkRepository } from "../../../core/links/repository";
+import { permissionRepository } from "../../../core/permissions/repository";
+import { RepositoryContext } from "../../../core/repository-context";
+import { createStorageRepository } from "../../../core/storage/repository";
+import { storedFiles } from "../../../core/storage/schema";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { related } from "../../context/records/related";
 import { libraryRepository } from "./library";
 import { libraryFiles } from "./library.schema";
-import { attachmentReferences, createAttachmentRepository } from "./repository";
+import { attachmentReferences, createAttachmentRepository } from "../repository";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

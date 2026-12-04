@@ -38,7 +38,7 @@ import {
   directMessageKey,
   externalDirectMessageKey,
   findExternalDirectMessage,
-} from "./direct-messages";
+} from "./direct-messages/direct-messages";
 import { activeMembers, endParticipation, hasOtherPerson, setOwner, writeMembers } from "./members";
 import { ownedAgents, recipients } from "./recipients";
 import { and, asc, countDistinct, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";

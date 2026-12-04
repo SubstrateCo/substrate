@@ -1,13 +1,13 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
-import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentRequests } from "../../../schema";
-import { ownerAgentWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { mcpFixture } from "../../../testing/mcp";
-import { rejection } from "../../../testing/rejection";
-import { dmTurn, threadTurn } from "../../../testing/turns";
+import { AccessDeniedError, ValidationError } from "../../../../errors";
+import { agentRequests } from "../../../../schema";
+import { ownerAgentWork } from "../../../../testing/agent-work";
+import { setupDatabase } from "../../../../testing/database";
+import { mcpFixture } from "../../../../testing/mcp";
+import { rejection } from "../../../../testing/rejection";
+import { dmTurn, threadTurn } from "../../../../testing/turns";
 import { messagePlaces } from "./message-moves";
 import { expect, test } from "bun:test";
 

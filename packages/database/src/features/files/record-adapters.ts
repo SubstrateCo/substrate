@@ -1,5 +1,5 @@
 import type { RecordAdapters, StructureEdge } from "../context/records/adapter";
-import { fileFolders, libraryFiles } from "./library.schema";
+import { fileFolders, libraryFiles } from "./library/library.schema";
 import { entityAttachments } from "./schema";
 import { sql } from "drizzle-orm";
 

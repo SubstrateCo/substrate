@@ -1,11 +1,11 @@
-import { actors } from "../../../core/actors/schema";
-import { user } from "../../../core/authentication/schema";
-import { normalizeEmail } from "../../../core/contacts/email";
-import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
-import { approvedParticipant } from "../access";
-import { messagingConversations, messagingParticipants } from "../schema";
-import { messagingInvitations } from "../sharing.schema";
+import { actors } from "../../../../core/actors/schema";
+import { user } from "../../../../core/authentication/schema";
+import { normalizeEmail } from "../../../../core/contacts/email";
+import type { DatabaseExecutor } from "../../../../core/executor";
+import type { SessionIdentity } from "../../../../core/session/identity";
+import { approvedParticipant } from "../../access";
+import { messagingConversations, messagingParticipants } from "../../schema";
+import { messagingInvitations } from "../../sharing.schema";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 

@@ -6,15 +6,15 @@ import type {
   TableFilter,
 } from "@substrate/contracts/tables/input";
 
-import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
-import { actorDisplayName } from "../../core/actors/display-name";
-import { actors } from "../../core/actors/schema";
-import { entities } from "../../core/entities/schema";
-import { entityAppsEnabled } from "../../core/permissions/app-visibility";
-import type { ActorScope } from "../../core/repository-context";
-import { requestFingerprint } from "../../core/requests/once";
-import { ValidationError } from "../../errors";
-import { tableRowActors, tableRowReferences, tableRows } from "./schema";
+import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
+import { actorDisplayName } from "../../../core/actors/display-name";
+import { actors } from "../../../core/actors/schema";
+import { entities } from "../../../core/entities/schema";
+import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
+import type { ActorScope } from "../../../core/repository-context";
+import { requestFingerprint } from "../../../core/requests/once";
+import { ValidationError } from "../../../errors";
+import { tableRowActors, tableRowReferences, tableRows } from "../schema";
 import { and, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 

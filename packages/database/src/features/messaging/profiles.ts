@@ -11,7 +11,7 @@ import { member } from "../../core/organizations/schema";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { liveAgentMember, visibleConversations } from "./access";
-import { directConversationId } from "./conversations/direct-messages";
+import { directConversationId } from "./conversations/direct-messages/direct-messages";
 import {
   messagingConversations,
   messagingMessages,

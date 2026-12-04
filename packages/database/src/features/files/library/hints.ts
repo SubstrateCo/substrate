@@ -1,7 +1,7 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { entities } from "../../core/entities/schema";
-import type { RepositoryContext } from "../../core/repository-context";
+import { entities } from "../../../core/entities/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
 import { libraryFiles } from "./library.schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 

@@ -10,23 +10,23 @@ import {
 } from "@substrate/contracts/files/library";
 import { realtimeKeys, recordHint } from "@substrate/contracts/realtime";
 
-import { permissionActorEntityId } from "../../core/actors/access";
-import { workspacePeople } from "../../core/actors/people";
-import { entities } from "../../core/entities/schema";
-import { recordCreatedFrom } from "../../core/links/repository";
-import { containerGrants } from "../../core/permissions/repository";
-import { entityGrants } from "../../core/permissions/schema";
-import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
-import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
-import { containsText } from "../../core/search/matching";
-import { storedFiles } from "../../core/storage/schema";
-import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { recordActivity } from "../activity/activity";
-import { recordSource } from "../context/source";
-import { resolveAgentAttachments } from "./agent-attachments";
+import { permissionActorEntityId } from "../../../core/actors/access";
+import { workspacePeople } from "../../../core/actors/people";
+import { entities } from "../../../core/entities/schema";
+import { recordCreatedFrom } from "../../../core/links/repository";
+import { containerGrants } from "../../../core/permissions/repository";
+import { entityGrants } from "../../../core/permissions/schema";
+import type { PermissionLevel, RepositoryContext } from "../../../core/repository-context";
+import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
+import { containsText } from "../../../core/search/matching";
+import { storedFiles } from "../../../core/storage/schema";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { recordActivity } from "../../activity/activity";
+import { recordSource } from "../../context/source";
+import { resolveAgentAttachments } from "../agent-attachments";
 import { folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
-import { publishFiles } from "./publication";
+import { publishFiles } from "../publication";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 

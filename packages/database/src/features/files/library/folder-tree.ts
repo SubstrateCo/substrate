@@ -1,4 +1,4 @@
-import type { RepositoryContext } from "../../core/repository-context";
+import type { RepositoryContext } from "../../../core/repository-context";
 import { fileFolders, libraryFiles } from "./library.schema";
 import { sql } from "drizzle-orm";
 

@@ -11,7 +11,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { resolveAgentAttachments } from "../files/agent-attachments";
-import { libraryRepository } from "../files/library";
+import { libraryRepository } from "../files/library/library";
 import { messageAttachmentMetadata, recordAttachmentMetadata } from "../files/metadata";
 import { createAttachmentRepository } from "../files/repository";
 import { entityAttachments, messageAttachments } from "../files/schema";
@@ -19,7 +19,7 @@ import { requireMessage, visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { iso } from "./formatting";
 import { newest, newestFirstPagination, olderThan } from "./pagination";
-import { newestPage } from "./search";
+import { newestPage } from "./records/search";
 import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 type FileRef = Omit<McpOutput<"read_file">, "content">;

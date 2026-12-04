@@ -1,17 +1,17 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
-import type { MessagingSessionResolver } from "../../../core/session/messaging";
-import { AccessDeniedError } from "../../../errors";
-import { applyMessageEffects } from "../../context/message-references/message-effects";
-import { messageAttachmentMetadata } from "../../files/metadata";
-import { requireMutableMeetingMessages } from "../../meetings/messages";
-import { referenceChangeHints } from "../../realtime/routing";
-import { loadConversation } from "../access";
-import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
-import { validateBody } from "../policy";
-import { messagingMessages } from "../schema";
+import type { DatabaseExecutor } from "../../../../core/executor";
+import type { SessionIdentity } from "../../../../core/session/identity";
+import type { MessagingSessionResolver } from "../../../../core/session/messaging";
+import { AccessDeniedError } from "../../../../errors";
+import { applyMessageEffects } from "../../../context/message-references/message-effects";
+import { messageAttachmentMetadata } from "../../../files/metadata";
+import { requireMutableMeetingMessages } from "../../../meetings/messages";
+import { referenceChangeHints } from "../../../realtime/routing";
+import { loadConversation } from "../../access";
+import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
+import { validateBody } from "../../policy";
+import { messagingMessages } from "../../schema";
 import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
 import { and, eq, isNull } from "drizzle-orm";
 

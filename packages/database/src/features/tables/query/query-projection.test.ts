@@ -1,12 +1,12 @@
 import { createTable, mutateRows, queryRows, rowValues } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "../../core/apps/schema";
-import { RepositoryContext } from "../../core/repository-context";
-import { setupDatabase } from "../../testing/database";
-import { pageStatement, recordQueries } from "../../testing/queries";
-import { recordFixtures } from "../../testing/records";
-import { tablesRepository } from "./repository";
-import { tableRows } from "./schema";
+import { organizationApps } from "../../../core/apps/schema";
+import { RepositoryContext } from "../../../core/repository-context";
+import { setupDatabase } from "../../../testing/database";
+import { pageStatement, recordQueries } from "../../../testing/queries";
+import { recordFixtures } from "../../../testing/records";
+import { tablesRepository } from "../repository";
+import { tableRows } from "../schema";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 

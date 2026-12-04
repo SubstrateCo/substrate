@@ -1,12 +1,12 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
-import { entities } from "../../../core/entities/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
-import { messageEntityReferences } from "../../context/schema";
-import { messageAttachments } from "../../files/schema";
-import { notifications } from "../../notifications/schema";
-import { messagingReactions } from "../schema";
+import { effectsFor } from "../../../../core/effects";
+import { entities } from "../../../../core/entities/schema";
+import type { DatabaseExecutor } from "../../../../core/executor";
+import { messageEntityReferences } from "../../../context/schema";
+import { messageAttachments } from "../../../files/schema";
+import { notifications } from "../../../notifications/schema";
+import { messagingReactions } from "../../schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 /**

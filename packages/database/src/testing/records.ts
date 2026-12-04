@@ -13,7 +13,7 @@ import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
 import { contextContactInteractionRepository } from "../features/context/interactions/contact-interactions";
 import { crmRepository } from "../features/crm/repository";
-import { libraryRepository } from "../features/files/library";
+import { libraryRepository } from "../features/files/library/library";
 import { interfacesRepository } from "../features/interfaces/repository";
 import { projectRepository } from "../features/projects/repository";
 import { tablesRepository } from "../features/tables/repository";

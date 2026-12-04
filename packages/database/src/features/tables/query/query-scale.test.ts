@@ -1,11 +1,11 @@
 import { createTable, queryRows } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "../../core/apps/schema";
-import { entities } from "../../core/entities/schema";
-import { RepositoryContext } from "../../core/repository-context";
-import { setupDatabase } from "../../testing/database";
-import { tablesRepository } from "./repository";
-import { dataTables, tableRows } from "./schema";
+import { organizationApps } from "../../../core/apps/schema";
+import { entities } from "../../../core/entities/schema";
+import { RepositoryContext } from "../../../core/repository-context";
+import { setupDatabase } from "../../../testing/database";
+import { tablesRepository } from "../repository";
+import { dataTables, tableRows } from "../schema";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 

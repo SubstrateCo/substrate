@@ -8,7 +8,7 @@ import { entityAttachments } from "../files/schema";
 import {
   clearMessageMentions,
   releaseDeletedMessages,
-} from "../messaging/messages/message-release";
+} from "../messaging/messages/editing/message-release";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { projects } from "../projects/schema";
 import { referenceChangeHints } from "../realtime/routing";

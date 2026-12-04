@@ -31,7 +31,7 @@ import { contextContactInteractionRepository } from "./features/context/interact
 import { createContextRepository } from "./features/context/service";
 import { createCrmFromMessageInContext } from "./features/crm/from-message";
 import { crmRepository } from "./features/crm/repository";
-import { libraryRepository } from "./features/files/library";
+import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
 import { createMeetingRepository } from "./features/meetings/repository";

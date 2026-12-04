@@ -1,10 +1,10 @@
-import { AccessDeniedError, ValidationError } from "../../../errors";
-import { member, messagingConversations, userAgents } from "../../../schema";
-import { ownedAgent } from "../../../testing/agents";
-import { setupDatabase } from "../../../testing/database";
-import { rejection } from "../../../testing/rejection";
-import { createAgentRepository } from "../../agents/repository";
-import { createMessagingService } from "../service";
+import { AccessDeniedError, ValidationError } from "../../../../errors";
+import { member, messagingConversations, userAgents } from "../../../../schema";
+import { ownedAgent } from "../../../../testing/agents";
+import { setupDatabase } from "../../../../testing/database";
+import { rejection } from "../../../../testing/rejection";
+import { createAgentRepository } from "../../../agents/repository";
+import { createMessagingService } from "../../service";
 import { directMessageKey } from "./direct-messages";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

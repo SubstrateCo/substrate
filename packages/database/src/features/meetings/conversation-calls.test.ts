@@ -5,7 +5,7 @@ import { ownedAgent } from "../../testing/agents";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
 import { agentWorkItems } from "../agent-work/work-items.schema";
-import { moveMessages } from "../messaging/messages/message-moves";
+import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { messagingMessages } from "../messaging/schema";
 import { createMeetingRepository } from "./repository";
 import { meetingRings } from "./rings/rings.schema";
