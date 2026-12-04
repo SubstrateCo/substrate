@@ -10,9 +10,9 @@ import { messageReferences } from "../../../core/text/references";
 import { userAgentTriggers } from "../../agents/triggers.schema";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
-import { agentSessions } from "../sessions.schema";
-import { agentTurns } from "../turns.schema";
-import { agentWorkItems } from "../work-items.schema";
+import { agentSessions } from "../queue/sessions.schema";
+import { agentTurns } from "../turns/turns.schema";
+import { agentWorkItems } from "../queue/work-items.schema";
 import type {
   AdmissionInput,
   MessageTrigger,

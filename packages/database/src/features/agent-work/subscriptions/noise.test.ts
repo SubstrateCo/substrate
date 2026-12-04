@@ -2,7 +2,7 @@ import { agentRequests } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { subscriptionFixture } from "../../../testing/subscriptions";
 import { insertTurn } from "../../../testing/turns";
-import { finishTurn } from "../host/finish";
+import { finishTurn } from "../host/lifecycle/finish";
 import { declineProposalInTransaction } from "../requests/decisions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

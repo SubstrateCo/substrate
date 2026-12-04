@@ -3,9 +3,9 @@ import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ownedBy, sessionVisibility, turnOutputs } from "../../agent-work/owner/views";
-import { agentSessions } from "../../agent-work/sessions.schema";
-import { visibleAmong, workPlace } from "../../agent-work/status";
-import { agentTurns } from "../../agent-work/turns.schema";
+import { agentSessions } from "../../agent-work/queue/sessions.schema";
+import { visibleAmong, workPlace } from "../../agent-work/status/status";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { newest, newestFirstPagination, olderThan, position } from "../pagination";
 import { and, desc, eq, gte, isNotNull, inArray } from "drizzle-orm";
 

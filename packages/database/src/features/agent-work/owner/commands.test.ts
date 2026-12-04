@@ -8,7 +8,7 @@ import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { insertTurn, routineTurn } from "../../../testing/turns";
-import { steerTurn } from "../host/steer";
+import { steerTurn } from "../host/steering/steer";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

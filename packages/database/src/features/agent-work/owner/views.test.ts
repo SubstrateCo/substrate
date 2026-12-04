@@ -14,7 +14,7 @@ import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { insertTurn, routineTurn } from "../../../testing/turns";
 import { executeAgentTool } from "../../mcp/execution/execution";
-import { recordTurnSources } from "../turn-sources";
+import { recordTurnSources } from "../turns/turn-sources";
 import { activityPageSize } from "./views";
 import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";

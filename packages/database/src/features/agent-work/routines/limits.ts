@@ -1,5 +1,5 @@
 import type { DatabaseExecutor } from "../../../core/executor";
-import { agentRoutines } from "../routines.schema";
+import { agentRoutines } from "./routines.schema";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 
 type Limits = { expiresAt: Date | null; maxRuns: number | null; runsStarted: number };

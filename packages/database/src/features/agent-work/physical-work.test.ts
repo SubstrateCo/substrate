@@ -8,9 +8,9 @@ import { hostFixture, soon } from "../../testing/host";
 import { recordQueries } from "../../testing/queries";
 import { subscriptionFixture } from "../../testing/subscriptions";
 import { insertTurn } from "../../testing/turns";
-import { reconcileHost } from "./host/reconcile";
+import { reconcileHost } from "./host/claims/reconcile";
 import { agentActivity } from "./owner/views";
-import { subscriptionEventBodies } from "./subscriptions/delivery";
+import { subscriptionEventBodies } from "./subscriptions/events/delivery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

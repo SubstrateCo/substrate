@@ -18,8 +18,8 @@ import { workspaceContext, type ResolvedWorkspace } from "./core/session/workspa
 import { createWorkspaceCache } from "./core/session/workspace-cache";
 import { AccessDeniedError } from "./errors";
 import { activityPage, listActivity } from "./features/activity/activity";
-import { createDeviceWorkRepository } from "./features/agent-work/device-repository";
-import { renewLeases } from "./features/agent-work/host/lease";
+import { createDeviceWorkRepository } from "./features/agent-work/device/device-repository";
+import { renewLeases } from "./features/agent-work/host/leases/lease";
 import { createHostRepository } from "./features/agent-work/host/repository";
 import { createAgentWorkReadRepository } from "./features/agent-work/read-repository";
 import { createAgentRepository } from "./features/agents/repository";

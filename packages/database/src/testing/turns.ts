@@ -7,9 +7,9 @@ import type { DatabaseExecutor } from "../core/executor";
 import {
   availableAgentSlots,
   availableDeviceSlots,
-} from "../features/agent-work/host/execution-slots";
-import { leaseUntil } from "../features/agent-work/host/lease-time";
-import { ensureSession } from "../features/agent-work/sessions";
+} from "../features/agent-work/host/claims/execution-slots";
+import { leaseUntil } from "../features/agent-work/host/leases/lease-time";
+import { ensureSession } from "../features/agent-work/queue/sessions";
 import { agentTurns } from "../schema";
 import { and, eq, inArray } from "drizzle-orm";
 

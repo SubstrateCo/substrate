@@ -6,7 +6,7 @@ import { ownerAgentWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
-import { finishHeldTurn, startTurn } from "../host/lifecycle";
+import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
 import {
   approveRoutine,
   createRoutine,

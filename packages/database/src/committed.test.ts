@@ -3,7 +3,7 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { commit } from "./core/effects";
 import { workspaceContext } from "./core/session/workspace";
 import { AccessDeniedError, ConflictError } from "./errors";
-import { claimTurns } from "./features/agent-work/host/claim";
+import { claimTurns } from "./features/agent-work/host/claims/claim";
 import { proposeToolCall } from "./features/mcp/execution/proposals";
 import { requireLiveTurn } from "./features/mcp/execution/turn";
 import { createRepositories } from "./repositories";

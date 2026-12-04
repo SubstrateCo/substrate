@@ -5,7 +5,7 @@ import { hostWork } from "../../../testing/agent-work";
 import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { createMessagingService } from "../../messaging/service";
-import { ownerBatchWindowMs, ownerMessageDebounceMs } from "../items";
+import { ownerBatchWindowMs, ownerMessageDebounceMs } from "../queue/items";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

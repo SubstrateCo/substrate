@@ -10,7 +10,7 @@ import type {
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
-import { queryNeedsYou } from "./needs-you";
+import { queryNeedsYou } from "./status/needs-you";
 import {
   cancelWakeItem,
   discardItem,
@@ -53,7 +53,7 @@ import {
   updateRoutine,
   type NewRoutine,
 } from "./routines/routines";
-import { statusViews } from "./status";
+import { statusViews } from "./status/status";
 
 export function createAgentWorkReadRepository(
   context: RepositoryContext,

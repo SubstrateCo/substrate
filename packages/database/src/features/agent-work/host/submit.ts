@@ -5,7 +5,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError } from "../../../errors";
 import { admit } from "../admission/admission";
-import { agentSessions } from "../sessions.schema";
+import { agentSessions } from "../queue/sessions.schema";
 import { and, eq, isNull } from "drizzle-orm";
 
 export async function submitReflect(

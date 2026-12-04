@@ -25,9 +25,9 @@ export {
   type ClaimedPush,
   type PushDelivery,
 } from "./features/notifications/push/push";
-export { sweepAgentLeases } from "./features/agent-work/host/sweep";
+export { sweepAgentLeases } from "./features/agent-work/host/leases/sweep";
 export { fireRoutines } from "./features/agent-work/routines/scheduler";
-export { fireReviews } from "./features/agent-work/subscriptions/review";
+export { fireReviews } from "./features/agent-work/subscriptions/review/review";
 export { migrateDatabase } from "./migrations";
 export {
   sweepMeetingState,

@@ -17,20 +17,20 @@ import {
   ValidationError,
   violatedConstraint,
 } from "../../../errors";
-import { homeDeviceOf } from "../home";
-import { availableAgentSlots, availableDeviceSlots } from "../host/execution-slots";
+import { homeDeviceOf } from "../device/home";
+import { availableAgentSlots, availableDeviceSlots } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
-import { leaseUntil } from "../host/lease-time";
-import { settleUncertainTurn } from "../host/uncertain";
-import { claimableStatuses, setItemStatus } from "../items";
+import { leaseUntil } from "../host/leases/lease-time";
+import { settleUncertainTurn } from "../host/lifecycle/uncertain";
+import { claimableStatuses, setItemStatus } from "../queue/items";
 import { inStates } from "../machine-sql";
-import { setSessionStatus } from "../sessions";
-import { agentSessions } from "../sessions.schema";
-import { visibleAmong } from "../status";
-import { stopTurns } from "../stop";
-import { agentTurns } from "../turns.schema";
-import { cancelWake } from "../wakes";
-import { agentWorkItems } from "../work-items.schema";
+import { setSessionStatus } from "../queue/sessions";
+import { agentSessions } from "../queue/sessions.schema";
+import { visibleAmong } from "../status/status";
+import { stopTurns } from "../turns/stop";
+import { agentTurns } from "../turns/turns.schema";
+import { cancelWake } from "../queue/wakes";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 

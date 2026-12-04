@@ -3,13 +3,13 @@ import type { AgentQueueWaitReason, AgentStatusView } from "@substrate/contracts
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messagingMessages } from "../../messaging/schema";
-import { deviceTurnCap } from "../host/claim";
+import { deviceTurnCap } from "../host/claims/claim";
 import type { TurnRow } from "../host/held-turn";
-import { ownerBatchWindowMs, type ItemRow } from "../items";
-import { agentRoutines } from "../routines.schema";
-import type { SessionRow } from "../sessions";
-import { visibleAmong } from "../status";
-import { turnSourceMessages } from "../turn-sources";
+import { ownerBatchWindowMs, type ItemRow } from "../queue/items";
+import { agentRoutines } from "../routines/routines.schema";
+import type { SessionRow } from "../queue/sessions";
+import { visibleAmong } from "../status/status";
+import { turnSourceMessages } from "../turns/turn-sources";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 export function queueBlocker({

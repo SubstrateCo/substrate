@@ -8,8 +8,8 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { requirePlace } from "../../agent-work/place";
-import { agentSessions } from "../../agent-work/sessions.schema";
-import { agentTurns } from "../../agent-work/turns.schema";
+import { agentSessions } from "../../agent-work/queue/sessions.schema";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { and, eq } from "drizzle-orm";
 
 export interface ServerTurn {

@@ -13,11 +13,11 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { type DeviceIdentity, type ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError, ConflictError } from "../../../errors";
-import { homedAgentIds } from "../device";
+import { homedAgentIds } from "../device/device";
 import { requireDeviceTurn } from "../host/held-turn";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
-import { agentSessions } from "../sessions.schema";
+import { agentSessions } from "../queue/sessions.schema";
 import { agentRequests } from "./requests.schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 

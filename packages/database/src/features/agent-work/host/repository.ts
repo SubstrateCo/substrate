@@ -8,17 +8,17 @@ import type {
 import { committedWrite } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
-import { claimTurns, type ClaimOptions } from "./claim";
+import { claimTurns, type ClaimOptions } from "./claims/claim";
 import {
   finishHeldTurn,
   progressTurn,
   recoverHeldTurn,
   retryTurnLater,
   startTurn,
-} from "./lifecycle";
-import { receiveInput } from "./receipts";
-import { reconcileHost, syncTurns } from "./reconcile";
-import { steerTurn, type SteerInput } from "./steer";
+} from "./lifecycle/lifecycle";
+import { receiveInput } from "./steering/receipts";
+import { reconcileHost, syncTurns } from "./claims/reconcile";
+import { steerTurn, type SteerInput } from "./steering/steer";
 import { submitEpoch, submitReflect } from "./submit";
 
 type HostInput<T> = Omit<T, "organizationId" | "installationId">;

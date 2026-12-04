@@ -5,7 +5,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
-import { queryNeedsYou } from "../agent-work/needs-you";
+import { queryNeedsYou } from "../agent-work/status/needs-you";
 import { createMessagingRepository } from "../messaging/service";
 import { notificationAttentionKeys } from "../notifications/groups";
 import { eq, sql, type SQL } from "drizzle-orm";

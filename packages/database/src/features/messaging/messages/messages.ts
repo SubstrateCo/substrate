@@ -16,7 +16,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { routeMessage } from "../../agent-work/admission/router";
+import { routeMessage } from "../../agent-work/admission/messages/router";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";

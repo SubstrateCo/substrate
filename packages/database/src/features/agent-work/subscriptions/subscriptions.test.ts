@@ -5,7 +5,7 @@ import { agentSubscriptions } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { rejection } from "../../../testing/rejection";
 import { subscriptionFixture } from "../../../testing/subscriptions";
-import { endDeletedAgentWork } from "../stop";
+import { endDeletedAgentWork } from "../turns/stop";
 import {
   includeAgentsRefused,
   levelRaiseRefused,

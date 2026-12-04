@@ -1,6 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import type { AgentRef } from "../features/agent-work/sessions";
+import type { AgentRef } from "../features/agent-work/queue/sessions";
 import {
   createSubscription,
   type NewSubscription,

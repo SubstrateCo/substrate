@@ -8,8 +8,8 @@ import {
   ValidationError,
 } from "../../../../errors";
 import { agentRequests } from "../../../agent-work/requests/requests.schema";
-import { agentRoutines } from "../../../agent-work/routines.schema";
-import { agentSessions } from "../../../agent-work/sessions.schema";
+import { agentRoutines } from "../../../agent-work/routines/routines.schema";
+import { agentSessions } from "../../../agent-work/queue/sessions.schema";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
 import { messageChangeHints } from "../../../realtime/routing";
 import { loadConversation } from "../../access";

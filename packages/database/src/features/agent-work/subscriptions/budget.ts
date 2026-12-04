@@ -1,8 +1,8 @@
 import { subscriptionTiming } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { agentSessions } from "../sessions.schema";
-import { agentTurns } from "../turns.schema";
+import { agentSessions } from "../queue/sessions.schema";
+import { agentTurns } from "../turns/turns.schema";
 import { and, count, eq, gt } from "drizzle-orm";
 
 /** Claimed subscription turns consume budget, including turns not yet started by the host. */

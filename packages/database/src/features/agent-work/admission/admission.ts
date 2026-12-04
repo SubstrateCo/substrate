@@ -18,7 +18,7 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { homeDeviceOf } from "../home";
+import { homeDeviceOf } from "../device/home";
 import {
   enqueue,
   openStatuses,
@@ -26,10 +26,10 @@ import {
   subscriptionEventIds,
   type ItemRow,
   type SubscriptionBatch,
-} from "../items";
-import { ensureSession, type AgentRef, type EnsureSessionInput } from "../sessions";
-import { agentTurns } from "../turns.schema";
-import { agentWorkItems } from "../work-items.schema";
+} from "../queue/items";
+import { ensureSession, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
+import { agentTurns } from "../turns/turns.schema";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";

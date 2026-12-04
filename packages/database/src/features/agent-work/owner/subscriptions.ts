@@ -13,9 +13,9 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
-import type { AgentRef } from "../sessions";
-import { subscriptionFigures } from "../subscriptions/figures";
-import { admitSetupReview } from "../subscriptions/review";
+import type { AgentRef } from "../queue/sessions";
+import { subscriptionFigures } from "../subscriptions/review/figures";
+import { admitSetupReview } from "../subscriptions/review/review";
 import {
   createSubscription,
   deleteSubscription,

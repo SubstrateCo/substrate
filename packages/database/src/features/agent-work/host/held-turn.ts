@@ -3,8 +3,8 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError, ConflictError } from "../../../errors";
-import { homedAgentIds } from "../device";
-import { agentTurns } from "../turns.schema";
+import { homedAgentIds } from "../device/device";
+import { agentTurns } from "../turns/turns.schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 export type TurnRow = typeof agentTurns.$inferSelect;

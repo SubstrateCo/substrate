@@ -1,0 +1,314 @@
+import {
+  activityEventGroup,
+  eventChangedFields,
+  type ActivityAction,
+  type ActivityField,
+  type EventGroup,
+} from "@substrate/contracts/activity";
+import type { RealtimeHint } from "@substrate/contracts/realtime";
+import type { EntityType } from "@substrate/contracts/records";
+
+import { actors } from "../../../../core/actors/schema";
+import { entities } from "../../../../core/entities/schema";
+import type { DatabaseExecutor } from "../../../../core/executor";
+import type { entityActivity } from "../../../activity/schema";
+import { admit, type SubscriptionTrigger } from "../../admission/admission";
+import { ownerDirectMessage } from "../../admission/facts";
+import { responsibleAgent } from "../../admission/record-events";
+import { pairKey, readablePairs } from "../access";
+import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
+import { agentSubscriptions } from "../subscriptions.schema";
+import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
+
+/** The record an event is about, with what decides which subscriptions cover it. */
+export type EventTarget = {
+  entityId: string;
+  entityType: EntityType;
+  accessEntityId: string | null;
+  responsibleActorEntityId: string | null;
+};
+
+/** Who made the change. */
+export type EventWriter = { actorEntityId: string; kind: "human" | "agent" };
+
+/** A written activity event, as the activity writer returns it. */
+export type MatchedActivity = EventTarget & {
+  id: string;
+  action: ActivityAction;
+  changedFields: ActivityField[];
+  /** The agent the event made responsible for the record, when it is an assignment. */
+  responsibleAgent: unknown;
+  /** Whether an active subscription may cover the record, from `subscriptionColumns`. */
+  subscribed: boolean;
+};
+
+/**
+ * A column for the activity insert's RETURNING: whether any active subscription may cover the
+ * written record. It is read in the insert itself, so a write that matches nothing costs no query.
+ */
+export function subscriptionColumns(activity: typeof entityActivity) {
+  // Drizzle leaves column references unqualified in an insert's RETURNING; see responsibleColumns.
+  const row = (column: string) => sql.raw(`"${getTableName(activity)}"."${column}"`);
+  return {
+    subscribed: sql<boolean>`EXISTS (
+      SELECT 1 FROM ${entities} se
+      JOIN ${agentSubscriptions} sub ON sub.organization_id = se.organization_id AND sub.status = 'active'
+        AND (sub.scope_entity_id IN (se.entity_id, se.access_entity_id)
+          OR (sub.scope = 'type' AND sub.entity_types ? se.entity_type::text)
+          OR (sub.scope = 'responsible'
+            AND sub.agent_actor_entity_id = se.responsible_actor_entity_id))
+      WHERE se.organization_id = ${row("organization_id")} AND se.entity_id = ${row("entity_id")}
+    )`,
+  };
+}
+
+type Subscription = Pick<
+  SubscriptionRow,
+  | "scope"
+  | "scopeEntityId"
+  | "entityTypes"
+  | "agentActorEntityId"
+  | "groups"
+  | "changedFields"
+  | "includeAgents"
+>;
+
+export function subscriptionCovers(subscription: Subscription, target: EventTarget) {
+  switch (subscription.scope) {
+    case "record":
+      return subscription.scopeEntityId === target.entityId;
+    case "container":
+      return subscription.scopeEntityId === target.accessEntityId;
+    case "type":
+      return subscription.entityTypes.includes(target.entityType);
+    case "responsible":
+      return subscription.agentActorEntityId === target.responsibleActorEntityId;
+  }
+}
+
+/**
+ * The loop rule: an agent never hears its own changes, and hears other agents' changes only when
+ * its owner included them.
+ */
+export function writerHeard(subscription: Subscription, writer: EventWriter) {
+  if (writer.actorEntityId === subscription.agentActorEntityId) return false;
+  return writer.kind === "human" || subscription.includeAgents;
+}
+
+/** Whether the subscription's filter takes an event of this group and these changed fields. */
+export function groupMatches(
+  subscription: Subscription,
+  group: EventGroup | null,
+  changedFields: readonly ActivityField[] = [],
+) {
+  if (!group || !subscription.groups.includes(group)) return false;
+  if (group !== "content" || !subscription.changedFields.length) return true;
+  return changedFields.some((field) => subscription.changedFields.includes(field));
+}
+
+/** Active subscriptions that may cover the targets. One query; it finds nothing in most writes. */
+export async function candidates(
+  db: DatabaseExecutor,
+  organizationId: string,
+  targets: EventTarget[],
+) {
+  const ids = [
+    ...new Set(targets.flatMap((target) => [target.entityId, target.accessEntityId ?? []].flat())),
+  ];
+  const types = [...new Set(targets.map((target) => target.entityType))];
+  const responsible = [
+    ...new Set(targets.flatMap((target) => target.responsibleActorEntityId ?? [])),
+  ];
+  return db
+    .select()
+    .from(agentSubscriptions)
+    .where(
+      and(
+        eq(agentSubscriptions.organizationId, organizationId),
+        eq(agentSubscriptions.status, "active"),
+        or(
+          inArray(agentSubscriptions.scopeEntityId, ids),
+          and(
+            eq(agentSubscriptions.scope, "type"),
+            sql`${agentSubscriptions.entityTypes} ?| ARRAY[${sql.join(
+              types.map((type) => sql`${type}`),
+              sql`, `,
+            )}]::text[]`,
+          ),
+          responsible.length
+            ? and(
+                eq(agentSubscriptions.scope, "responsible"),
+                inArray(agentSubscriptions.agentActorEntityId, responsible),
+              )
+            : undefined,
+        ),
+      ),
+    );
+}
+
+/**
+ * The responsible subscription of each agent that an event just made responsible, created on
+ * first use. An agent whose owner has no direct conversation with it gets none yet.
+ */
+async function ensureAssigned(
+  db: DatabaseExecutor,
+  organizationId: string,
+  events: MatchedActivity[],
+  found: SubscriptionRow[],
+) {
+  const added: SubscriptionRow[] = [];
+  const seen = new Set(
+    found.flatMap((row) => (row.scope === "responsible" ? [row.agentActorEntityId] : [])),
+  );
+  for (const event of events) {
+    const agent = responsibleAgent.safeParse(event.responsibleAgent);
+    if (!agent.success || seen.has(agent.data.actorId)) continue;
+    seen.add(agent.data.actorId);
+    const conversationId = await ownerDirectMessage(db, { ...agent.data, organizationId });
+    if (!conversationId) continue;
+    const row = await ensureResponsibleSubscription(
+      db,
+      {
+        organizationId,
+        userAgentId: agent.data.userAgentId,
+        agentActorEntityId: agent.data.actorId,
+        ownerUserId: agent.data.ownerUserId,
+      },
+      { conversationId, threadId: null },
+    );
+    if (row?.status === "active") added.push(row);
+  }
+  return added;
+}
+
+async function writerOf(db: DatabaseExecutor, organizationId: string, actorEntityId: string) {
+  const [actor] = await db
+    .select({ type: actors.type })
+    .from(actors)
+    .where(and(eq(actors.organizationId, organizationId), eq(actors.entityId, actorEntityId)));
+  return { actorEntityId, kind: actor?.type ?? "human" } satisfies EventWriter;
+}
+
+export type SubscriptionMatch = {
+  subscription: SubscriptionRow;
+  /** The matched events and messages, each with the record it is about. */
+  events: { activityId?: string; messageId?: string; entityId: string }[];
+};
+
+/**
+ * Admits each match whose events the agent's owner can read now. Counts matched events, or
+ * skipped events when admission refused the batch.
+ */
+export async function admitSubscriptionMatches(
+  db: DatabaseExecutor,
+  organizationId: string,
+  matches: SubscriptionMatch[],
+  now = new Date(),
+): Promise<RealtimeHint[]> {
+  const readable = await readablePairs(
+    db,
+    organizationId,
+    matches.flatMap(({ subscription, events }) =>
+      events.map((event) => ({
+        actorEntityId: subscription.agentActorEntityId,
+        entityId: event.entityId,
+      })),
+    ),
+  );
+  const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
+  for (const { subscription, events } of matches) {
+    const visible = events.filter((event) =>
+      readable.has(
+        pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: event.entityId }),
+      ),
+    );
+    if (!visible.length) continue;
+    triggers.push({
+      count: visible.length,
+      trigger: {
+        type: "subscription",
+        subscription: {
+          ...subscription,
+          destination: {
+            conversationId: subscription.destinationConversationId,
+            threadId: subscription.destinationThreadId,
+          },
+        },
+        activityIds: visible.flatMap((event) => event.activityId ?? []),
+        messageIds: visible.flatMap((event) => event.messageId ?? []),
+      },
+    });
+  }
+  if (!triggers.length) return [];
+  const { items, hints } = await admit(
+    db,
+    triggers.map((entry) => entry.trigger),
+    now,
+  );
+  const admitted = new Set(
+    items.flatMap((item) =>
+      item.sourceRef.source === "subscription_event" ? [item.sourceRef.subscriptionId] : [],
+    ),
+  );
+  for (const { trigger, count } of triggers) {
+    const matched = admitted.has(trigger.subscription.id);
+    await db
+      .update(agentSubscriptions)
+      .set(
+        matched
+          ? {
+              eventsMatched: sql`${agentSubscriptions.eventsMatched} + ${count}`,
+              lastEventAt: now,
+            }
+          : { eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}` },
+      )
+      .where(eq(agentSubscriptions.id, trigger.subscription.id));
+  }
+  return hints;
+}
+
+/**
+ * Matches written activity events against the organization's subscriptions, in the writer's
+ * transaction. `wakes` holds `userAgentId:activityId` for events that already woke that agent
+ * through a record_event item, so they do not wake it twice.
+ */
+export async function matchActivities(
+  db: DatabaseExecutor,
+  organizationId: string,
+  writerActorEntityId: string,
+  written: MatchedActivity[],
+  wakes: ReadonlySet<string>,
+  now = new Date(),
+): Promise<RealtimeHint[]> {
+  const events = written.filter((event) => activityEventGroup[event.action] !== null);
+  // Only a covered record, or a new assignment that may need its system subscription, costs more.
+  const assigned = events.some(
+    (event) => responsibleAgent.safeParse(event.responsibleAgent).success,
+  );
+  if (!assigned && !events.some((event) => event.subscribed)) return [];
+  const found = await candidates(db, organizationId, events);
+  found.push(...(await ensureAssigned(db, organizationId, events, found)));
+  if (!found.length) return [];
+  const writer = await writerOf(db, organizationId, writerActorEntityId);
+  const matches: SubscriptionMatch[] = [];
+  for (const subscription of found) {
+    if (!writerHeard(subscription, writer)) continue;
+    const hits = events.filter(
+      (event) =>
+        !wakes.has(`${subscription.userAgentId}:${event.id}`) &&
+        subscriptionCovers(subscription, event) &&
+        groupMatches(
+          subscription,
+          activityEventGroup[event.action],
+          eventChangedFields(event.action, event.changedFields),
+        ),
+    );
+    if (hits.length)
+      matches.push({
+        subscription,
+        events: hits.map((event) => ({ activityId: event.id, entityId: event.entityId })),
+      });
+  }
+  if (!matches.length) return [];
+  return admitSubscriptionMatches(db, organizationId, matches, now);
+}

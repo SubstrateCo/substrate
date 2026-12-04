@@ -5,7 +5,7 @@ import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-lin
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import type { ItemRow } from "../../agent-work/items";
+import type { ItemRow } from "../../agent-work/queue/items";
 import { subscriptionViews } from "../../agent-work/owner/subscriptions";
 import {
   createRoutine,
@@ -16,7 +16,7 @@ import {
   updateRoutine,
   type RoutineRow,
 } from "../../agent-work/routines/routines";
-import { agentSessions } from "../../agent-work/sessions.schema";
+import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import {
   createSubscription,
   deleteSubscription,
@@ -25,8 +25,8 @@ import {
   type SubscriptionRow,
 } from "../../agent-work/subscriptions/subscriptions";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
-import { cancelWake, pendingWakes, setWake } from "../../agent-work/wakes";
-import { agentWorkItems } from "../../agent-work/work-items.schema";
+import { cancelWake, pendingWakes, setWake } from "../../agent-work/queue/wakes";
+import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { newest, newestFirstPagination, olderThan, position } from "../pagination";
 import type { ServerTurn } from "../execution/turn";
 import { listMyWork } from "./work-log";
