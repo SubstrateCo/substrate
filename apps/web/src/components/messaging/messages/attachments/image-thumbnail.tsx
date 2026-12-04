@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { AttachmentList } from "@/components/attachments/attachment-list";
 import { imageFileActions } from "@/components/attachments/image-file-actions";
-import { ActionContextMenu } from "@/components/layout/action-context-menu";
+import { ActionContextMenu } from "@/components/layout/actions/action-context-menu";
 import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";

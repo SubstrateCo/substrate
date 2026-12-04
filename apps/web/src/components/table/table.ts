@@ -14,9 +14,9 @@ import {
   type RowData,
 } from "@tanstack/react-table";
 
-import { DateTimeCell } from "./date-time-cell";
-import { NumberCell } from "./number-cell";
-import { SortHeader } from "./sort-header";
+import { DateTimeCell } from "./columns/date-time-cell";
+import { NumberCell } from "./columns/number-cell";
+import { SortHeader } from "./columns/sort-header";
 
 export type AppColumnMeta = {
   align?: "start" | "end";

@@ -1,4 +1,4 @@
-import { useHeaderContext } from "./table";
+import { useHeaderContext } from "../table";
 import { Button } from "@/components/ui/button";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 

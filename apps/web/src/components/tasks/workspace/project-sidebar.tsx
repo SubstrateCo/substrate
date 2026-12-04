@@ -17,7 +17,7 @@ import {
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
-import { actionRow, RowAction, RowActions } from "@/components/layout/row-actions";
+import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";

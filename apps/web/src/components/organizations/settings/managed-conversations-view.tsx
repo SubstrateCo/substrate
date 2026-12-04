@@ -4,7 +4,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
-import { RowActions } from "@/components/layout/row-actions";
+import { RowActions } from "@/components/layout/actions/row-actions";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";

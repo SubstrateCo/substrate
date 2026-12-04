@@ -12,7 +12,7 @@ import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
-import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";

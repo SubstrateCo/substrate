@@ -5,7 +5,7 @@ import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
-import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
+import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

@@ -5,7 +5,7 @@ import { DealPipelineLoading } from "./deals/deal-pipeline";
 import { RecordPipeline } from "./deals/record-pipeline";
 import { CrmSettings } from "./settings/crm-settings";
 import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
-import { usePanelReturn } from "@/components/layout/use-panel-return";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { RecordCollection } from "@/components/records/collection/record-collection";
 import type { RecordCollectionFilters } from "@/components/records/collection/record-collection-search";
 import type { CrmSection } from "@/components/records/record-kinds";

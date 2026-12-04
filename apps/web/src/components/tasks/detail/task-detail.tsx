@@ -10,7 +10,7 @@ import { useTaskArchive } from "../archive/use-task-archive";
 import { TaskForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import type { TaskDraft } from "../types";
-import { TaskActions } from "./task-actions";
+import { TaskActions } from "./actions/task-actions";
 import { TaskInspectorActive } from "./task-inspector-context";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { TaskSourceAttachments } from "@/components/attachments/task-source-attachments";

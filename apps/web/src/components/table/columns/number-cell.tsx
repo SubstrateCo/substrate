@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { useCellContext } from "./table";
+import { useCellContext } from "../table";
 
 const numberFormat = new Intl.NumberFormat();
 

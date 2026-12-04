@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import {
   Item,

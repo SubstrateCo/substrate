@@ -1,5 +1,5 @@
 import { CopyButton } from "@/components/feedback/copy-button";
-import { actionRow, RowActions } from "@/components/layout/row-actions";
+import { actionRow, RowActions } from "@/components/layout/actions/row-actions";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Pressable } from "@/components/ui/pressable";
 import { cn } from "cn";

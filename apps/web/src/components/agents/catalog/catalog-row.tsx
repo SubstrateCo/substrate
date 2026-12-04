@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { SkeletonText } from "@/components/feedback/skeleton-text";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import {
   Item,
   ItemActions,

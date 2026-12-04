@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import { cropImage, type CropArea } from "@/components/upload/crop-image";
-import type { ImageCropDialogProps } from "@/components/upload/image-crop-dialog";
+import { cropImage, type CropArea } from "@/components/upload/crop/crop-image";
+import type { ImageCropDialogProps } from "@/components/upload/crop/image-crop-dialog";
 
 export function usePictureUpload({
   file,

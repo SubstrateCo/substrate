@@ -1,5 +1,5 @@
 import type { Message } from "@/api/messaging/requests";
-import type { ContextAction } from "@/components/layout/action-context-menu";
+import type { ContextAction } from "@/components/layout/actions/action-context-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useRecordUrl } from "@/hooks/use-record-url";

@@ -15,7 +15,7 @@ import { FormDialog } from "@/components/feedback/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

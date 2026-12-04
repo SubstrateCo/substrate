@@ -8,7 +8,7 @@ import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody, PageToolbar } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
-import { Pager, type PagerProps } from "@/components/table/table-pagination";
+import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

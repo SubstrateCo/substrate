@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 
-import { MoreActionsTrigger } from "@/components/layout/more-actions-trigger";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import {
   DropdownMenu,
   DropdownMenuContent,

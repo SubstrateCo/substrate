@@ -17,9 +17,9 @@ import {
   type AppColumnMeta,
   type AppTableInstance,
 } from "./table";
-import { Pager, type PagerProps } from "./table-pagination";
+import { Pager, type PagerProps } from "./pagination/table-pagination";
 import { useFitRows } from "./use-fit-rows";
-import { RowActions } from "@/components/layout/row-actions";
+import { RowActions } from "@/components/layout/actions/row-actions";
 import {
   Table,
   TableBody,

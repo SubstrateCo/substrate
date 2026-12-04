@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { descendantIds } from "../links/task-relations";
+import { descendantIds } from "../../links/task-relations";
 import { TaskMoveDialog as TaskMoveDialogView } from "./task-move-dialog-view";
 import type { Task } from "@/components/tasks/types";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

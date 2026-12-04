@@ -3,8 +3,8 @@ import type { TableColumn } from "@substrate/contracts/tables/input";
 import { createContext, useContext, useMemo } from "react";
 
 import { EditableCell, type SaveCell } from "./editable-cell";
-import type { DataRow, TableActor } from "./types";
-import { RowAction } from "@/components/layout/row-actions";
+import type { DataRow, TableActor } from "../types";
+import { RowAction } from "@/components/layout/actions/row-actions";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/table";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
 

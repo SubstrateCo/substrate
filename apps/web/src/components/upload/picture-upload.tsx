@@ -2,10 +2,10 @@ import type { PictureKind } from "@substrate/contracts/files/pictures";
 
 import { useEffect, useRef, useState } from "react";
 
-import { openPicture, pictureErrorMessage } from "./crop-image";
+import { openPicture, pictureErrorMessage } from "./crop/crop-image";
 import { FileUpload, FileUploadContent, FileUploadLayout } from "./file-upload";
 import { pictureAccept, pictureMaxSize } from "./file-validation";
-import { ImageCropDialog, type PictureUploadContext } from "./image-crop-dialog";
+import { ImageCropDialog, type PictureUploadContext } from "./crop/image-crop-dialog";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";

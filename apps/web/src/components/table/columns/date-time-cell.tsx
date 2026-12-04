@@ -1,6 +1,6 @@
-import { Timestamp } from "../time/timestamp";
+import { Timestamp } from "../../time/timestamp";
 import { dateTimeValue, type DateTimeInput } from "./date-time";
-import { useCellContext } from "./table";
+import { useCellContext } from "../table";
 
 export function DateTimeCell() {
   const cell = useCellContext<number | undefined>();

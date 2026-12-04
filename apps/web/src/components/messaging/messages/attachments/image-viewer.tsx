@@ -13,7 +13,7 @@ import { fitViewerImage } from "./image-viewer-layout";
 import { imageFileActions } from "@/components/attachments/image-file-actions";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { IconAction } from "@/components/feedback/icon-action";
-import { ActionContextMenu } from "@/components/layout/action-context-menu";
+import { ActionContextMenu } from "@/components/layout/actions/action-context-menu";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";

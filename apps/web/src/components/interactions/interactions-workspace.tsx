@@ -34,8 +34,8 @@ import {
   PageSidebarHeader,
   SidebarNav,
 } from "@/components/layout/page-layout";
-import { PageSheet } from "@/components/layout/page-sheet";
-import { usePanelReturn } from "@/components/layout/use-panel-return";
+import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

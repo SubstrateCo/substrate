@@ -2,7 +2,7 @@ import type { FocusEventHandler, ReactNode, RefObject } from "react";
 
 import { TaskInspectorActive } from "./task-inspector-context";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
+import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { Unlink } from "lucide-react";
 
 export function TaskSheet({

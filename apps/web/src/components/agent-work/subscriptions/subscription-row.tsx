@@ -2,7 +2,7 @@ import type { SubscriptionView } from "@substrate/contracts/agent-work";
 
 import { SubscriptionIcon, SubscriptionTargetName } from "./subscription-target";
 import { Tag } from "@/components/feedback/tag";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import {
   Item,
   ItemActions,

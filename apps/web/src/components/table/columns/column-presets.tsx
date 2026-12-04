@@ -1,7 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 
 import { dateTimeValue, type DateTimeInput } from "./date-time";
-import { createAppColumnHelper } from "./table";
+import { createAppColumnHelper } from "../table";
 
 export function dateTimeColumn<TData extends RowData>(
   accessor: (row: TData) => DateTimeInput,

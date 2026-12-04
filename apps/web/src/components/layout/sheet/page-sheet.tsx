@@ -13,7 +13,7 @@ import {
   PageSheetContext,
   PageSheetSuspendedContext,
   usePageSheet,
-} from "@/components/layout/page-sheet-context";
+} from "@/components/layout/sheet/page-sheet-context";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";

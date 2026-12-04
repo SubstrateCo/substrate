@@ -1,5 +1,5 @@
 import { DealDetail } from "./deals/deal-detail";
-import { PageSheet } from "@/components/layout/page-sheet";
+import { PageSheet } from "@/components/layout/sheet/page-sheet";
 
 export type CrmSheetRecord = { kind: "deal"; entityId: string };
 

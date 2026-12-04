@@ -24,7 +24,7 @@ import {
   PageSidebarContent,
   SidebarNav,
 } from "@/components/layout/page-layout";
-import { useCursorPages } from "@/components/table/use-cursor-pages";
+import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";

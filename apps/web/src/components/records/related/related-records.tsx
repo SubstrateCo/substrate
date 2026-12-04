@@ -7,7 +7,7 @@ import type { getRelatedContext } from "@/api/context/links";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/tag";
 import { recordRows } from "@/components/layout/record-section";
-import { RowActions } from "@/components/layout/row-actions";
+import { RowActions } from "@/components/layout/actions/row-actions";
 import {
   Item,
   ItemActions,

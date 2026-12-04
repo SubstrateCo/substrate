@@ -2,7 +2,7 @@ import { updateSubject } from "../inbox-model";
 import { notificationActor } from "./notification-actor";
 import type { Notification } from "../notification-item";
 import { SwipeUpdate } from "./swipe-update";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import {

@@ -18,9 +18,9 @@ import {
   InteractionChangeDialog,
   type InteractionChange,
 } from "@/components/interactions/interaction-change-dialog";
-import { MoreActionsTrigger } from "@/components/layout/more-actions-trigger";
-import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
-import { usePageSheet } from "@/components/layout/page-sheet-context";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { Property } from "@/components/layout/record-section";
 import { FollowUps } from "@/components/records/detail/follow-ups";
 import { RecordActivity } from "@/components/records/detail/record-activity";

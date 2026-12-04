@@ -6,7 +6,7 @@ import { TaskDetail } from "./task-detail";
 import { TaskSheet, UnavailableTask } from "./task-sheet";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
-import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink } from "@/lib/navigation/record-links";
 import { useProject } from "@/queries/tasks/use-project";

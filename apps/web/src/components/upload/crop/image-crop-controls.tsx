@@ -1,6 +1,6 @@
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 
-import { SegmentedControl } from "../forms/segmented-control";
+import { SegmentedControl } from "../../forms/segmented-control";
 import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";

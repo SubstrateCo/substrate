@@ -7,7 +7,7 @@ import type { getPipeline } from "@/api/crm/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import {
   SettingsCard,
   SettingsFooter,

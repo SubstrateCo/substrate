@@ -1,4 +1,4 @@
-import type { ContextAction } from "@/components/layout/action-context-menu";
+import type { ContextAction } from "@/components/layout/actions/action-context-menu";
 import { Copy, Download, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 

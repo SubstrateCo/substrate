@@ -19,7 +19,7 @@ import { AgentSettings } from "@/components/agents/settings/agent-settings";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/pane-state";
 import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
-import { usePanelReturn } from "@/components/layout/use-panel-return";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentLink } from "@/lib/navigation/record-links";

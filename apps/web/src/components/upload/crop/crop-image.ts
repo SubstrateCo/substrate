@@ -1,4 +1,4 @@
-import { validatePicture } from "./file-validation";
+import { validatePicture } from "../file-validation";
 
 export type CropArea = { x: number; y: number; width: number; height: number };
 const maxImagePixels = 32_000_000;

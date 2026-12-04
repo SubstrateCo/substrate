@@ -6,7 +6,7 @@ import { describeSchedule } from "./schedule";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { Tag } from "@/components/feedback/tag";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import {
   Item,
   ItemActions,

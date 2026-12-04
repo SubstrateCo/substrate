@@ -20,7 +20,7 @@ import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { RecordSection } from "@/components/layout/record-section";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsNote } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

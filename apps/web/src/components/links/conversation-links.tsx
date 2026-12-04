@@ -4,9 +4,9 @@ import { useState } from "react";
 
 import { ConversationLinksView } from "./conversation-links-view";
 import { IconAction } from "@/components/feedback/icon-action";
-import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
-import { Pager } from "@/components/table/table-pagination";
-import { useCursorPages } from "@/components/table/use-cursor-pages";
+import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { Pager } from "@/components/table/pagination/table-pagination";
+import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { conversationLinksOptions } from "@/queries/messaging/links";

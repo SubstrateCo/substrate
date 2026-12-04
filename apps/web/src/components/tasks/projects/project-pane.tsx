@@ -17,7 +17,7 @@ import { ProjectSharing } from "./sharing/project-sharing";
 import { useProjectRestore } from "./use-project-restore";
 import { projectExportUrl } from "@/api/exports";
 import { DownloadMenu } from "@/components/exports/download-menu";
-import { usePanelReturn } from "@/components/layout/use-panel-return";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { ProjectPane as ProjectPaneView } from "@/components/tasks/projects/project-pane-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { workLink } from "@/lib/navigation/record-links";

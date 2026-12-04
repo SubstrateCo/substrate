@@ -12,10 +12,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useRef, useState } from "react";
 
 import { ColumnForm } from "./column-form";
-import type { SaveCell } from "./editable-cell";
+import type { SaveCell } from "./grid/editable-cell";
 import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
 import { SaveViewDialog } from "./save-view-dialog";
-import { TableGrid } from "./table-grid";
+import { TableGrid } from "./grid/table-grid";
 import type { DataRow, TableDetail } from "./types";
 import { mutateTables } from "@/api/tables/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";

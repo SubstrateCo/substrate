@@ -8,7 +8,7 @@ import {
   type TableColumn,
 } from "@substrate/contracts/tables/input";
 
-import type { TableActor } from "./types";
+import type { TableActor } from "../types";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 

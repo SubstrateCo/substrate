@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 
 import { CopyButton } from "../../feedback/copy-button";
-import { RowAction, RowActions } from "../../layout/row-actions";
-import { DateTimeDisplay } from "../../table/date-time-cell";
+import { RowAction, RowActions } from "../../layout/actions/row-actions";
+import { DateTimeDisplay } from "../../table/columns/date-time-cell";
 import { AppTable, createAppColumnHelper } from "../../table/index";
 import { invitationDetailColumns, type InvitationDetail } from "./invitation-columns";
 import type { InvitationListItem } from "./invitation-manager-view";

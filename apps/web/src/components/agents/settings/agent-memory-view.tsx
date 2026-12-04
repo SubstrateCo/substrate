@@ -4,7 +4,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { GroupTitle } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";

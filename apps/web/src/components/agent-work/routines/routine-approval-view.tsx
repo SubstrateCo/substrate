@@ -9,7 +9,7 @@ import { PaneState } from "@/components/feedback/pane-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { Tag, type TagTone } from "@/components/feedback/tag";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
-import { RowAction } from "@/components/layout/row-actions";
+import { RowAction } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";

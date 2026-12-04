@@ -10,7 +10,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { Tag } from "@/components/feedback/tag";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { AppTable, createAppColumnHelper } from "@/components/table";
 import type { ResourceState } from "@/lib/resource-state";
 import { Archive, ArchiveRestore, Blocks, Trash2 } from "lucide-react";

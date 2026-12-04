@@ -16,7 +16,7 @@ import { ScheduledWake } from "./scheduled-wake";
 import { StopWorkButton } from "./stop-work-button";
 import { WorkSources } from "./work-sources";
 import { IconAction } from "@/components/feedback/icon-action";
-import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { RecordSection } from "@/components/layout/record-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";

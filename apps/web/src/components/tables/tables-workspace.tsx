@@ -11,7 +11,7 @@ import { mutateTables } from "@/api/tables/requests";
 import { ResourceBoundary } from "@/components/feedback/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
-import { PageSheet } from "@/components/layout/page-sheet";
+import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";

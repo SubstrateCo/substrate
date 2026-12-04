@@ -3,7 +3,7 @@ import type { LibraryRecord } from "@substrate/contracts/files/library";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { fileIcon, fileSize, fileType } from "./file-presentation";
-import { RowAction } from "@/components/layout/row-actions";
+import { RowAction } from "@/components/layout/actions/row-actions";
 import { AppTable, tableLink } from "@/components/table/app-table";
 import { createAppColumnHelper } from "@/components/table/table";
 import { Timestamp } from "@/components/time/timestamp";

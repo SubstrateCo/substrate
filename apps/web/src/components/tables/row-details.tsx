@@ -4,8 +4,8 @@ import { cellReferences } from "@substrate/contracts/tables/input";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { cellText } from "./cell-value";
-import { RecordTags } from "./record-cell";
+import { cellText } from "./grid/cell-value";
+import { RecordTags } from "./grid/record-cell";
 import type { TableDetail } from "./types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
@@ -13,7 +13,7 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/error-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
-import { PageSheetHeader, PageSheetBody } from "@/components/layout/page-sheet";
+import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { Property } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/detail/record-activity";
 import {

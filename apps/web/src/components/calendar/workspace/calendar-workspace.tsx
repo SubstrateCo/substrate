@@ -15,7 +15,7 @@ import {
   type CalendarSection,
 } from "./calendar-workspace-view";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
-import { usePanelReturn } from "@/components/layout/use-panel-return";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import {
