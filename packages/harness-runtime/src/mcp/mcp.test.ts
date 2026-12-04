@@ -6,7 +6,7 @@ import {
   testServer,
   testToolProvider,
   type TestBinding,
-} from "./testing/tool-provider.ts";
+} from "../testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";

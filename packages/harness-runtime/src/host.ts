@@ -35,8 +35,8 @@ import {
   type McpCredentialSource,
   type McpProxy,
   type McpProxyLease,
-} from "./mcp-proxy.ts";
-import { createStartupMcp, type McpLease } from "./mcp.ts";
+} from "./mcp/mcp-proxy.ts";
+import { createStartupMcp, type McpLease } from "./mcp/mcp.ts";
 import { discoverModels } from "./models/discover.ts";
 import { deleteNativeSkill, saveNativeSkill, scanNativeSkills } from "./native-config.ts";
 import { agentDirectory, keeperDirectory, safeId, safePath, workspaceDirectory } from "./paths.ts";

@@ -9,7 +9,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { JsonValue } from "../json.ts";
-import type { McpLease } from "../mcp.ts";
+import type { McpLease } from "../mcp/mcp.ts";
 import type { HostTools } from "./tool-label.ts";
 
 /**

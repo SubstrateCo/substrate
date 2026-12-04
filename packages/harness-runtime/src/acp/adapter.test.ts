@@ -1,7 +1,7 @@
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, EventScope, NativeAdapter } from "../adapters/types.ts";
-import type { McpLease } from "../mcp.ts";
+import type { McpLease } from "../mcp/mcp.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
 import { createAcpAdapter } from "./adapter.ts";
 import {

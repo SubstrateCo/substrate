@@ -6,7 +6,7 @@
     ".": "./src/index.ts",
     "./requests": "./src/acp/requests.ts",
     "./paths": "./src/paths.ts",
-    "./loopback": "./src/loopback.ts"
+    "./loopback": "./src/mcp/loopback.ts"
   },
   "scripts": {
     "typecheck": "bun check",

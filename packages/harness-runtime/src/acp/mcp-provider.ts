@@ -11,7 +11,7 @@
  */
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
-import type { McpToolEndpoint } from "../mcp.ts";
+import type { McpToolEndpoint } from "../mcp/mcp.ts";
 import type { AcpMcpHandler } from "./driver.ts";
 import { fromMcpServer } from "@agentclientprotocol/sdk/experimental/mcp-server";
 import { McpServer } from "@modelcontextprotocol/server";
