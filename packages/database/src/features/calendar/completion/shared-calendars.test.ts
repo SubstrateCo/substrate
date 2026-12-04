@@ -3,6 +3,7 @@ import {
   interactionParticipants,
 } from "../../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
+import { entities } from "../../../core/entities/schema";
 import { isUniqueViolation } from "../../../errors";
 import {
   enableCalendar,
@@ -95,16 +96,17 @@ test("a shared calendar records only the meetings its owner attended, as that ow
   });
 });
 
-test("every copy of one meeting shares a single interaction for each contact", async () => {
+const kickoff = { icalUid: "kickoff@client.com", startsAt: new Date("2026-11-10T10:00:00Z") };
+const people = (self: string) =>
+  ["alice@example.com", "bob@example.com", "jane@client.com"].map((email) => ({
+    email,
+    isSelf: email === self,
+  }));
+
+test("each member in a meeting records their own interaction with its contacts", async () => {
   await enableCalendar(f);
   const alices = await insertCalendar(f, { providerCalendarId: "alice@example.com" });
   const bobs = await insertCalendar(f, { owner: bob(), providerCalendarId: "bob@example.com" });
-  const kickoff = { icalUid: "kickoff@client.com", startsAt: new Date("2026-11-10T10:00:00Z") };
-  const people = (self: string) =>
-    ["alice@example.com", "bob@example.com", "jane@client.com"].map((email) => ({
-      email,
-      isSelf: email === self,
-    }));
   const onAlice = await insertMeeting(f, alices, {
     ...kickoff,
     attendees: people("alice@example.com"),
@@ -117,24 +119,50 @@ test("every copy of one meeting shares a single interaction for each contact", a
     attendees: people("bob@example.com"),
   });
 
-  const first = await record(onAlice);
-  expect(first.result.interactionEntityIds).toHaveLength(1);
-  expect((await record(onBob)).result).toEqual(nothing);
-  expect(await interactionsWith("jane@client.com")).toEqual([
-    { entityId: first.result.interactionEntityIds[0]!, by: f.alice },
-  ]);
-  // Bob's copy shows the meeting as recorded, through the interaction Alice's copy made.
+  const [alicesInteraction] = (await record(onAlice)).result.interactionEntityIds;
+  const [bobsInteraction] = (await record(onBob)).result.interactionEntityIds;
+  expect(bobsInteraction).toBeDefined();
+  expect(bobsInteraction).not.toBe(alicesInteraction);
+  expect(await interactionsWith("jane@client.com")).toEqual(
+    expect.arrayContaining([
+      { entityId: alicesInteraction!, by: f.alice },
+      { entityId: bobsInteraction!, by: f.bob },
+    ]),
+  );
+  // Each copy of the event shows only its owner's interaction.
   const fromBob = await (await f.forSession("bob", f.orgA)).calendar.event(onBob);
   expect(fromBob.outcome).toEqual({ state: "recorded" });
-  expect(fromBob.interactions.map((item) => item.entityId)).toEqual(
-    first.result.interactionEntityIds,
-  );
+  expect(fromBob.interactions.map((item) => item.entityId)).toEqual([bobsInteraction!]);
+  const fromAlice = await (await f.forSession("alice", f.orgA)).calendar.event(onAlice);
+  expect(fromAlice.interactions.map((item) => item.entityId)).toEqual([alicesInteraction!]);
   // The next instance of the series is another meeting.
   expect((await record(nextWeek)).result.interactionEntityIds).toHaveLength(1);
-  expect(await interactionsWith("jane@client.com")).toHaveLength(2);
+  expect(await interactionsWith("jane@client.com")).toHaveLength(3);
 });
 
-test("the database refuses a second interaction for the same contact and meeting", async () => {
+test("one member's copies of a meeting share that member's interaction", async () => {
+  await enableCalendar(f);
+  const bobs = await insertCalendar(f, { owner: bob(), providerCalendarId: "bob@example.com" });
+  const aliceShared = await insertCalendar(f, {
+    owner: bob(),
+    providerCalendarId: "alice@example.com",
+  });
+  const onBob = await insertMeeting(f, bobs, { ...kickoff, attendees: people("bob@example.com") });
+  const onShared = await insertMeeting(f, aliceShared, {
+    ...kickoff,
+    attendees: people("alice@example.com"),
+  });
+
+  const [interaction] = (await record(onBob)).result.interactionEntityIds;
+  expect((await record(onShared)).result).toEqual(nothing);
+  expect(await interactionsWith("jane@client.com")).toEqual([
+    { entityId: interaction!, by: f.bob },
+  ]);
+  const fromShared = await (await f.forSession("bob", f.orgA)).calendar.event(onShared);
+  expect(fromShared.interactions.map((item) => item.entityId)).toEqual([interaction!]);
+});
+
+test("the database refuses a second interaction for the same member and meeting", async () => {
   await enableCalendar(f);
   const alices = await insertCalendar(f);
   const meeting = await insertMeeting(f, alices, {
@@ -146,8 +174,19 @@ test("the database refuses a second interaction for the same contact and meeting
     .select()
     .from(contactInteractions)
     .where(eq(contactInteractions.entityId, recorded!));
-  const error = await rejection(
-    f.db.insert(contactInteractions).values({ ...row!, entityId: crypto.randomUUID() }),
-  );
-  expect(isUniqueViolation(error, "contact_interactions_org_source_unique")).toBe(true);
+  const copy = async (createdByActorEntityId: string) => {
+    const entityId = crypto.randomUUID();
+    await f.db.insert(entities).values({
+      entityId,
+      organizationId: f.orgA,
+      entityType: "contact_interaction",
+      accessEntityId: entityId,
+      title: "Copy",
+    });
+    return f.db.insert(contactInteractions).values({ ...row!, entityId, createdByActorEntityId });
+  };
+  const error = await rejection(copy(f.alice));
+  expect(isUniqueViolation(error, "contact_interactions_org_actor_source_unique")).toBe(true);
+  // Another member's interaction for the same meeting is allowed.
+  await copy(f.bob);
 });

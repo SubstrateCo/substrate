@@ -226,8 +226,9 @@ async function resolveContacts(ctx: RepositoryContext, people: Person[], oldest:
 }
 
 /**
- * One meeting occurrence across synced calendars: every copy of an invite shares its iCalendar
- * UID, and the instances of a recurring meeting share it too, so the start tells them apart.
+ * One meeting occurrence across the owner's synced calendars: every copy of an invite shares its
+ * iCalendar UID, and the instances of a recurring meeting share it too, so the start tells them
+ * apart.
  */
 function meetingSourceKey(event: { icalUid: string | null; startsAt: Date }) {
   if (!event.icalUid) return null;
@@ -237,12 +238,12 @@ function meetingSourceKey(event: { icalUid: string | null; startsAt: Date }) {
 }
 
 /**
- * Records one meeting interaction with every outside person in it. When this event, or another
- * synced copy of the same meeting, already has the interaction, it adds the people it lacks and
- * links this copy, so each owner's event shows the one interaction.
+ * Records the owner's meeting interaction with every outside person in it. Each member in the
+ * meeting has their own. When this event, or another of the owner's copies of the meeting,
+ * already has the owner's interaction, it adds the people it lacks and links this copy.
  */
 async function recordMeeting(ctx: RepositoryContext, event: EventRow, people: ParticipantInput[]) {
-  const { organizationId } = ctx.scope;
+  const { organizationId, actorEntityId } = ctx.scope;
   const sourceKey = meetingSourceKey(event);
   const [existing] = await ctx.db
     .select({ entityId: contactInteractions.entityId, occurredAt: contactInteractions.occurredAt })
@@ -257,6 +258,7 @@ async function recordMeeting(ctx: RepositoryContext, event: EventRow, people: Pa
     .where(
       and(
         eq(contactInteractions.organizationId, organizationId),
+        eq(contactInteractions.createdByActorEntityId, actorEntityId),
         or(
           isNotNull(entityLinks.sourceEntityId),
           sourceKey ? eq(contactInteractions.sourceKey, sourceKey) : undefined,

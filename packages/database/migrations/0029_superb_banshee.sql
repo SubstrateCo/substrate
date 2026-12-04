@@ -1,0 +1,2 @@
+DROP INDEX "contact_interactions_org_source_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "contact_interactions_org_actor_source_unique" ON "contact_interactions" USING btree ("organization_id","created_by_actor_entity_id","source_key") WHERE "contact_interactions"."source_key" IS NOT NULL;

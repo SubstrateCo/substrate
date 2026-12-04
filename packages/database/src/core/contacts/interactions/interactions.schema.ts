@@ -43,8 +43,8 @@ export const contactInteractions = pgTable(
     summary: text("summary").notNull(),
     origin: contactInteractionOrigin("origin").notNull(),
     /**
-     * Names the outside occurrence this interaction records, such as one meeting that several
-     * synced calendars hold. An organization has at most one interaction for each key.
+     * Names the outside occurrence this interaction records, such as one meeting. Each member
+     * has at most one interaction for each key; members in the same meeting each have their own.
      */
     sourceKey: text("source_key"),
     createdByActorEntityId: uuid("created_by_actor_entity_id").notNull(),
@@ -73,8 +73,8 @@ export const contactInteractions = pgTable(
       table.entityId.desc(),
     ),
     unique("contact_interactions_org_entity_unique").on(table.organizationId, table.entityId),
-    uniqueIndex("contact_interactions_org_source_unique")
-      .on(table.organizationId, table.sourceKey)
+    uniqueIndex("contact_interactions_org_actor_source_unique")
+      .on(table.organizationId, table.createdByActorEntityId, table.sourceKey)
       .where(sql`${table.sourceKey} IS NOT NULL`),
     check(
       "contact_interactions_source_key_check",
