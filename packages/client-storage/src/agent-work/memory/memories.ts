@@ -9,8 +9,8 @@ import {
   type MemorySource,
 } from "@substrate/contracts/agent-work";
 
-import type { LocalTransaction, RunTransaction } from "../database.ts";
-import { memories } from "../schema/index.ts";
+import type { LocalTransaction, RunTransaction } from "../../database.ts";
+import { memories } from "../../schema/index.ts";
 import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
 
 type MemoryRow = typeof memories.$inferSelect;

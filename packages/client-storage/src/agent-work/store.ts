@@ -1,11 +1,11 @@
 import { openLocalDatabase, serialTransactions, type RunTransaction } from "../database.ts";
-import { eventRepository } from "./events.ts";
+import { eventRepository } from "./turns/events.ts";
 import { handoffRepository } from "./handoffs.ts";
 import { mcpConnectionRepository } from "./mcp-connections.ts";
-import { memoryRepository } from "./memories.ts";
-import { memoryReflectionRepository } from "./memory-reflections.ts";
+import { memoryRepository } from "./memory/memories.ts";
+import { memoryReflectionRepository } from "./memory/memory-reflections.ts";
 import { nativeSessionRepository } from "./native-sessions.ts";
-import { turnRunRepository } from "./turn-runs.ts";
+import { turnRunRepository } from "./turns/turn-runs.ts";
 import { workspaceRepository } from "./workspaces.ts";
 
 /**

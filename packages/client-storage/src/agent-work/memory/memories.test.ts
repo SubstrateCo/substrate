@@ -1,6 +1,6 @@
 import { memoryLimits, type MemoryScope } from "@substrate/contracts/agent-work";
 
-import { openTestStore } from "./test-support.ts";
+import { openTestStore } from "../test-support.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 

@@ -1,5 +1,5 @@
 import { AgentWorkStore } from "./store.ts";
-import type { NewTurnRun } from "./turn-runs.ts";
+import type { NewTurnRun } from "./turns/turn-runs.ts";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

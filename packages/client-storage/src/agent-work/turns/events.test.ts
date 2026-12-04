@@ -1,4 +1,4 @@
-import { openTestStore, turnRun } from "./test-support.ts";
+import { openTestStore, turnRun } from "../test-support.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 

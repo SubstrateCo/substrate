@@ -1,7 +1,7 @@
 import type { AgentTurnRunView } from "@substrate/contracts/agent-work/desktop";
 
-import type { RunTransaction } from "../database.ts";
-import { turnRuns } from "../schema/index.ts";
+import type { RunTransaction } from "../../database.ts";
+import { turnRuns } from "../../schema/index.ts";
 import { and, asc, desc, eq } from "drizzle-orm";
 
 export type TurnRunRow = typeof turnRuns.$inferSelect;

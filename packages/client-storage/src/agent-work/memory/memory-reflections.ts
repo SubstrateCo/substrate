@@ -1,5 +1,5 @@
-import type { RunTransaction } from "../database.ts";
-import { memoryReflections } from "../schema/index.ts";
+import type { RunTransaction } from "../../database.ts";
+import { memoryReflections } from "../../schema/index.ts";
 import { and, eq } from "drizzle-orm";
 
 export function memoryReflectionRepository(run: RunTransaction) {

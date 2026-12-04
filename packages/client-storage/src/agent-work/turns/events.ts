@@ -1,7 +1,7 @@
 import type { TurnEventData, TurnEventKind, TurnEventView } from "@substrate/contracts/agent-work";
 
-import type { RunTransaction } from "../database.ts";
-import { turnEvents, turnRuns } from "../schema/index.ts";
+import type { RunTransaction } from "../../database.ts";
+import { turnEvents, turnRuns } from "../../schema/index.ts";
 import { and, asc, eq, gt, inArray, lte, max, sql } from "drizzle-orm";
 
 export type NewTurnEvent = {

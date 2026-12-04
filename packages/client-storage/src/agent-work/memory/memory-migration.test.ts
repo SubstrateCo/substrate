@@ -1,5 +1,5 @@
-import { openLocalDatabase } from "../database.ts";
-import { AgentWorkStore } from "./store.ts";
+import { openLocalDatabase } from "../../database.ts";
+import { AgentWorkStore } from "../store.ts";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -11,7 +11,7 @@ test("memory provenance upgrade preserves existing origins and private flags", a
   const root = await mkdtemp(join(tmpdir(), "memory-upgrade-"));
   try {
     const before = join(root, "before");
-    await cp(fileURLToPath(new URL("../../migrations/", import.meta.url)), before, {
+    await cp(fileURLToPath(new URL("../../../migrations/", import.meta.url)), before, {
       recursive: true,
     });
     const journalPath = join(before, "meta", "_journal.json");
