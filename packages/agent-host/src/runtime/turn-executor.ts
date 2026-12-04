@@ -422,9 +422,10 @@ export function createTurnExecutor(
       const snapshot = await context.server.sources(org, ids);
       for (const message of snapshot.messages) messages.set(message.id, message);
       items.unshift(...snapshot.messages.map(threadContextItem));
-      sources.messages.push(...snapshot.messages);
+      // Thread messages are context, not sources: the turn is placed under its own inputs.
       threadSeenAt = newest([
         ...page,
+        ...snapshot.messages,
         ...sources.messages.filter(
           (message) => message.threadId === threadId || message.id === threadId,
         ),

@@ -188,6 +188,25 @@ test("a thread turn adds only the thread messages its session has not seen", asy
   expect(f.turnCommand(third.turnId).input.text).toContain(">Earlier reply</item>");
 });
 
+test("a thread turn reports only its input messages as sources, not thread context", async () => {
+  const f = await started();
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  f.threadReply({ ...thread, body: "Earlier reply" });
+  const sent = await f.message({ ...thread, body: "Ask" });
+  expect(f.turnCommand(sent.turnId).input.text).toContain(">Earlier reply</item>");
+  const reported = f
+    .hostCalls("progress")
+    .filter((call) => call.turnId === sent.turnId)
+    .flatMap(
+      // SAFETY: the fixture records each progress call with the host's progress input as its body.
+      (call) =>
+        (call.body as { sourceMessages?: { messageId: string }[] }).sourceMessages?.map(
+          (source) => source.messageId,
+        ) ?? [],
+    );
+  expect(reported).toEqual([sent.messageId]);
+});
+
 test("an open session keeps its context across a policy update and reads the update once", async () => {
   const f = await started();
   const first = await f.message();
