@@ -90,6 +90,17 @@ test("without any capture, the inherited PATH is searched unchanged", async () =
   expect(await computeSearchPath(value)).toBe("/usr/bin:/bin");
 });
 
+test("macOS and Linux also search the vendor installers' folders, after the user's own PATH", async () => {
+  const { probe: value } = probe(
+    "linux",
+    { HOME: "/home/me", PATH: "/usr/bin" },
+    { "/bin/bash": () => captured("/home/me/.local/bin:/usr/bin") },
+  );
+  expect(await computeSearchPath(value)).toBe(
+    "/home/me/.local/bin:/usr/bin:/home/me/.opencode/bin",
+  );
+});
+
 test("registry output yields the Path value, expanding %NAME% without case", () => {
   const output =
     "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %USERPROFILE%\\bin;%Missing%\\x\r\n\r\n";
@@ -123,6 +134,8 @@ test("Windows searches the inherited PATH, then machine and user registry PATH, 
     "C:\\Users\\me\\AppData\\Local\\Programs\\nodejs",
     "C:\\Users\\me\\AppData\\Local\\Volta\\bin",
     "C:\\Users\\me\\AppData\\Local\\pnpm",
+    "C:\\Users\\me\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin",
+    "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links",
     "C:\\Users\\me\\.bun\\bin",
     "C:\\Users\\me\\.local\\bin",
     "C:\\Users\\me\\scoop\\shims",

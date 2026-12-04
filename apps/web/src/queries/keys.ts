@@ -89,6 +89,9 @@ export const queryKeys = {
   allHarnessSignIns: (userId: string) => [...queryKeys.user(userId), "harness-sign-in"] as const,
   harnessSignIn: (userId: string, organizationId: string, loginId: string) =>
     [...queryKeys.allHarnessSignIns(userId), organizationId, loginId] as const,
+  allHarnessInstalls: (userId: string) => [...queryKeys.user(userId), "harness-install"] as const,
+  harnessInstall: (userId: string, organizationId: string, jobId: string) =>
+    [...queryKeys.allHarnessInstalls(userId), organizationId, jobId] as const,
   harnessStatus: (userId: string, organizationId: string) =>
     [...queryKeys.allHarnessStatus(userId), organizationId] as const,
   localAgentConfigurations: (userId: string) =>

@@ -494,6 +494,9 @@ function main() {
           sendSignInInput: (input) => composed.harness.run("sendSignInInput", input),
           cancelSignIn: (input) => composed.harness.run("cancelSignIn", input),
           signOut: (input) => composed.harness.run("signOut", input),
+          installHarness: (input) => composed.harness.run("installHarness", input),
+          readInstall: (input) => composed.harness.run("readInstall", input),
+          cancelInstall: (input) => composed.harness.run("cancelInstall", input),
         });
         ipcMain.handle(harnessIPC.channel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))

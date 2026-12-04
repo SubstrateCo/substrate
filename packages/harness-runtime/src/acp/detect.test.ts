@@ -64,6 +64,7 @@ test("an adapter harness runs the bundled adapter and points it at the user's CL
     await inspectAgent("claude", environment(installed.directory, { [name]: adapter.manifest })),
   ).toEqual({
     harness: "claude",
+    cli: { command: installed.command, version: runtimeVersion },
     launch: {
       harness: "claude",
       command: "/runtime/electron",
@@ -120,6 +121,7 @@ windowsOnly("a shim without a native executable in its package is not detected",
   const shim = await installNpmShim("codex");
   expect(await inspectAgent("codex", environment(shim.directory))).toEqual({
     harness: "codex",
+    code: "launcher-script",
     reason:
       "codex on PATH is the launcher script codex.cmd, and no native codex.exe was found in its package. Install the native codex CLI.",
   });
@@ -132,7 +134,9 @@ windowsOnly("a native executable later on PATH wins over an unfollowable shim", 
     await inspectAgent("opencode", environment(`${shim.directory};${installed.directory}`)),
   ).toEqual({
     harness: "opencode",
+    code: "below-minimum",
     reason: `opencode ${runtimeVersion} is older than ${acpManifest.opencode.minVersion}.`,
+    cli: { command: installed.command, version: runtimeVersion },
   });
 });
 
@@ -141,13 +145,15 @@ test("without the user's CLI, an adapter harness is not detected", async () => {
   const adapter = await bundleAdapter(name, bin);
   expect(
     await inspectAgent("codex", environment(join(root, "empty"), { [name]: adapter.manifest })),
-  ).toEqual({ harness: "codex", reason: "codex is not on PATH." });
+  ).toEqual({ harness: "codex", code: "not-installed", reason: "codex is not on PATH." });
 });
 
 test("a CLI found without its bundled adapter reports a missing adapter", async () => {
   const installed = await installCli(acpManifest.codex.locate.cli);
   expect(await inspectAgent("codex", environment(installed.directory))).toEqual({
     harness: "codex",
+    code: "adapter-missing",
+    cli: { command: installed.command, version: runtimeVersion },
     reason: `The bundled ${acpManifest.codex.locate.package} adapter is missing.`,
   });
 });
@@ -156,6 +162,8 @@ test("a native ACP CLI older than the pinned minimum is not detected", async () 
   const installed = await installCli(acpManifest.opencode.locate.cli);
   expect(await inspectAgent("opencode", environment(installed.directory))).toEqual({
     harness: "opencode",
+    code: "below-minimum",
+    cli: { command: installed.command, version: runtimeVersion },
     reason: `opencode ${runtimeVersion} is older than ${acpManifest.opencode.minVersion}.`,
   });
 });

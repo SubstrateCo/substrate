@@ -75,6 +75,13 @@ export function createHarnessProcess(
       "USERPROFILE",
       "APPDATA",
       "LOCALAPPDATA",
+      // Harness CLIs and their installers reach the network through the user's proxy.
+      "HTTP_PROXY",
+      "HTTPS_PROXY",
+      "NO_PROXY",
+      "http_proxy",
+      "https_proxy",
+      "no_proxy",
     ].flatMap((key) => (process.env[key] ? [[key, process.env[key]!]] : [])),
   );
   const child = processes.fork(entry, [], {

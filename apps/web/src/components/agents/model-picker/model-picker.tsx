@@ -1,5 +1,7 @@
 import type {
   HarnessAuthMethod,
+  HarnessInspection,
+  HarnessInstallAction,
   HarnessKind,
   HarnessModel,
 } from "@substrate/contracts/harness-runtime";
@@ -8,6 +10,7 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
+import type { StartInstall } from "../install/harness-installer";
 import type { StartSignIn } from "../sign-in/harness-account";
 import { PickerSignIn } from "../sign-in/harness-account-view";
 import { HarnessIcon } from "./harness-icon";
@@ -24,14 +27,15 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
+import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel, harnessOptions, visibleHarnessOptions } from "@/lib/agents/harness-meta";
+import { harnessLabel, harnessOptions, harnessSetupState } from "@/lib/agents/harness-meta";
 import { type ModelCatalogState, modelCatalogState } from "@/lib/agents/model-catalog-state";
 import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/pinned-catalogs";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
 import { harnessModelsQueryOptions } from "@/queries/agents/models";
-import { Check, ChevronDown, CircleAlert, Laptop, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Download, Laptop, RefreshCw } from "lucide-react";
 
 type Choice = HarnessModel & { harness: HarnessKind; saved?: boolean };
 
@@ -79,14 +83,75 @@ function PickerNote({
   );
 }
 
+function UnavailableNote({
+  label,
+  inspection,
+  onInstall,
+}: {
+  label: string;
+  inspection?: HarnessInspection;
+  onInstall?: (action: HarnessInstallAction) => void;
+}) {
+  const setup = inspection && harnessSetupState(inspection);
+  if (setup?.kind === "install" || setup?.kind === "update-required") {
+    const action = setup.kind === "install" ? "install" : "update";
+    return (
+      <PickerNote
+        icon={<Laptop aria-hidden="true" />}
+        action={
+          onInstall && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="w-fit"
+              disabled={setup.kind === "update-required" && setup.busy}
+              onClick={() => onInstall(action)}
+            >
+              <Download aria-hidden="true" />
+              {action === "install" ? `Install ${label}` : `Update ${label}`}
+            </Button>
+          )
+        }
+      >
+        {setup.kind === "install"
+          ? `${label} isn’t installed on this desktop.`
+          : `This ${label} version is too old for Substrate.`}
+      </PickerNote>
+    );
+  }
+  if (setup?.kind === "missing")
+    return (
+      <PickerNote
+        icon={<Laptop aria-hidden="true" />}
+        action={
+          <TextLink href={setup.docsUrl} className="w-fit">
+            {label} setup guide
+          </TextLink>
+        }
+      >
+        {setup.message}
+      </PickerNote>
+    );
+  return (
+    <PickerNote icon={<Laptop aria-hidden="true" />}>
+      {label} isn’t installed on this desktop. Install it, then refresh.
+    </PickerNote>
+  );
+}
+
 function ModelCatalogStatus({
   state,
   label,
+  inspection,
   onRetry,
+  onInstall,
 }: {
   state: ModelCatalogState;
   label: string;
+  inspection?: HarnessInspection;
   onRetry: () => void;
+  onInstall?: (action: HarnessInstallAction) => void;
 }) {
   switch (state.kind) {
     case "desktop-required":
@@ -111,11 +176,7 @@ function ModelCatalogStatus({
         </PickerNote>
       );
     case "unavailable":
-      return (
-        <PickerNote icon={<Laptop aria-hidden="true" />}>
-          {label} isn’t installed on this desktop. Install it, then refresh.
-        </PickerNote>
-      );
+      return <UnavailableNote label={label} inspection={inspection} onInstall={onInstall} />;
     case "loading":
       return <PickerNote icon={<Spinner aria-hidden="true" />}>Loading {label} models</PickerNote>;
     case "sign-in":
@@ -145,13 +206,11 @@ function useModelCatalogs({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: available,
   });
-  const options = visibleHarnessOptions(status.data, harness);
-  const visible = (value: HarnessKind) => options.some((option) => option.value === value);
-  const includesHarness = (value: HarnessKind) =>
-    visible(value) && (searching || value === browseHarness);
+  // Every harness is offered: a missing one shows how to install it.
+  const options = harnessOptions;
+  const includesHarness = (value: HarnessKind) => searching || value === browseHarness;
   // The closed picker needs only the saved model's label.
   const prefetch = (value: HarnessKind) =>
-    visible(value) &&
     shouldLoadModelCatalog({
       selected: value === harness,
       open,
@@ -204,6 +263,7 @@ function useModelCatalogs({
   return {
     available,
     options,
+    inspection: status.data?.find((entry) => entry.harness === browseHarness),
     choices,
     groups,
     state: modelCatalogState({
@@ -373,6 +433,7 @@ export function ModelPicker({
   disabled,
   onChange,
   onSignIn,
+  onInstall,
   memory = false,
 }: {
   id?: string;
@@ -383,6 +444,7 @@ export function ModelPicker({
   memory?: boolean;
   onChange: (harness: HarnessKind, model: string | undefined) => void;
   onSignIn?: StartSignIn;
+  onInstall?: StartInstall;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [open, setOpen] = useState(false);
@@ -498,7 +560,19 @@ export function ModelPicker({
           </Command>
         </PickerBody>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t px-3 py-2 sm:flex-nowrap">
-          <ModelCatalogStatus state={state} label={selectedLabel} onRetry={refresh} />
+          <ModelCatalogStatus
+            state={state}
+            label={selectedLabel}
+            inspection={catalogs.inspection}
+            onRetry={refresh}
+            onInstall={
+              onInstall &&
+              ((action) => {
+                setOpen(false);
+                onInstall(browseHarness, action);
+              })
+            }
+          />
           <PendingButton
             type="button"
             variant="ghost"

@@ -16,7 +16,11 @@ export const harnessErrors = {
   "empty-input": ["definitive"],
   "event-stream": ["definitive"],
   "event-timeout": ["definitive"],
+  /** Sessions of the harness are open, so its CLI cannot be replaced now. */
+  "harness-busy": ["transient"],
   "harness-error": ["transient"],
+  /** The harness CLI is being installed or updated. */
+  "harness-installing": ["transient"],
   "harness-unavailable": ["transient", "undelivered"],
   "invalid-command": ["definitive", "undelivered"],
   "invalid-config": ["definitive"],

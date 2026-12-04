@@ -10,6 +10,7 @@ import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessIdSchema,
   harnessInspectionSchema,
+  harnessInstallStateSchema,
   harnessLocalConfigurationSchema,
   harnessModelCatalogSchema,
   harnessNativeConfigurationSchema,
@@ -25,7 +26,9 @@ import {
 } from "@substrate/contracts/harness-runtime";
 import {
   harnessMethods,
+  installHarnessMethods,
   localHarnessMethods,
+  rendererInstallSchemas,
   rendererLocalSchemas,
   rendererSignInSchemas,
   signInHarnessMethods,
@@ -56,6 +59,7 @@ import { z } from "zod";
 const methodSchema = z.enum(harnessMethods);
 const localMethodSchema = z.enum(localHarnessMethods);
 const signInMethodSchema = z.enum(signInHarnessMethods);
+const installMethodSchema = z.enum(installHarnessMethods);
 const interruptReceiptSchema = z.object({ stillQueuedInputIds: z.array(z.string()).optional() });
 
 class CommandFailure extends Error {}
@@ -261,6 +265,30 @@ export function createHarnessController(options: {
     }
   }
 
+  async function runInstall(
+    target: HarnessWorker,
+    method: z.infer<typeof installMethodSchema>,
+    value: IpcValue,
+  ) {
+    switch (method) {
+      case "installHarness": {
+        const input = rendererInstallSchemas.installHarness.parse(value);
+        const state = harnessInstallStateSchema.parse(await target.request(method, input));
+        if (state.harness !== input.harness) throw new Error("Invalid install state.");
+        return state;
+      }
+      case "readInstall": {
+        const input = rendererInstallSchemas.readInstall.parse(value);
+        const state = harnessInstallStateSchema.parse(await target.request(method, input));
+        if (state.jobId !== input.jobId) throw new Error("Invalid install state.");
+        return state;
+      }
+      case "cancelInstall":
+        await target.request(method, rendererInstallSchemas.cancelInstall.parse(value));
+        return;
+    }
+  }
+
   async function perform(method: HarnessMethod, value?: IpcValue) {
     const session = capture();
     try {
@@ -308,6 +336,14 @@ export function createHarnessController(options: {
         local.assertCurrent(auth.identity);
         return result;
       }
+      const installMethod = installMethodSchema.safeParse(method);
+      if (installMethod.success) {
+        if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
+        const local = capture();
+        const result = await runInstall(worker, installMethod.data, value);
+        local.assertCurrent(auth.identity);
+        return result;
+      }
       const localMethod = localMethodSchema.safeParse(method);
       if (localMethod.success) {
         if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
@@ -334,6 +370,11 @@ export function createHarnessController(options: {
         throw new HarnessCommandError("agent-not-home", error.message);
       if (error instanceof WorkspaceRejected)
         throw new HarnessCommandError("invalid-workspace", error.message);
+      if (error instanceof HarnessWorkerError && error.code === "harness-busy")
+        throw new HarnessCommandError(
+          "harness-busy",
+          "Sessions of this harness are open. Finish or close them, then try again.",
+        );
       if (
         error instanceof HarnessAccessDenied ||
         (error instanceof HarnessWorkerError && error.code === "worker-stopped")
@@ -426,7 +467,11 @@ export function createHarnessController(options: {
       }
       // SAFETY: perform() returns the contract's output shape for each method; the bridge parses it again.
       const result = queue.then(() => perform(parsed.data, value)) as Promise<HarnessResult<M>>;
-      if (parsed.data !== "listModels" && !signInMethodSchema.safeParse(parsed.data).success)
+      if (
+        parsed.data !== "listModels" &&
+        !signInMethodSchema.safeParse(parsed.data).success &&
+        !installMethodSchema.safeParse(parsed.data).success
+      )
         queue = result.then(ignore, ignore);
       if (parsed.data === "synchronize") {
         // SAFETY: this run is a synchronize run.

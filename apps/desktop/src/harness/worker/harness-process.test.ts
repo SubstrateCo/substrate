@@ -100,13 +100,14 @@ function closed(events: HarnessEvent[]) {
   );
 }
 
-test("worker keeps OS login identity without inheriting provider credentials", () => {
-  const keys = ["USER", "LOGNAME", "ANTHROPIC_API_KEY"] as const;
+test("worker keeps OS login identity and proxy without inheriting provider credentials", () => {
+  const keys = ["USER", "LOGNAME", "HTTPS_PROXY", "ANTHROPIC_API_KEY"] as const;
   const previous = keys.map((key) => [key, process.env[key]] as const);
   const child = new FakeChild();
   let environment: ForkOptions["env"];
   process.env.USER = "mac-user";
   process.env.LOGNAME = "mac-login";
+  process.env.HTTPS_PROXY = "http://proxy.example:8080";
   process.env.ANTHROPIC_API_KEY = "not-for-the-worker";
   try {
     createHarnessProcess(
@@ -123,7 +124,11 @@ test("worker keeps OS login identity without inheriting provider credentials", (
       async () => ({ success: true, data: {} }),
     );
     child.answer("initialize");
-    expect(environment).toMatchObject({ USER: "mac-user", LOGNAME: "mac-login" });
+    expect(environment).toMatchObject({
+      USER: "mac-user",
+      LOGNAME: "mac-login",
+      HTTPS_PROXY: "http://proxy.example:8080",
+    });
     expect(environment).not.toHaveProperty("ANTHROPIC_API_KEY");
   } finally {
     child.kill();

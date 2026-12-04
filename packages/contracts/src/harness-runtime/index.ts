@@ -34,6 +34,16 @@ export {
 } from "./configuration.ts";
 export { harnessIdSchema } from "./ids.ts";
 export {
+  harnessInstallActions,
+  harnessInstallStateSchema,
+  harnessInstallStatuses,
+  harnessMissingCodes,
+  type HarnessInstallAction,
+  type HarnessInstallState,
+  type HarnessInstallStatus,
+  type HarnessMissingCode,
+} from "./install.ts";
+export {
   harnessInspectionSchema,
   harnessLocalConfigurationSchema,
   harnessNativeConfigurationSchema,

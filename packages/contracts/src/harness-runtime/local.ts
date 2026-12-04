@@ -1,4 +1,5 @@
 import { harnessIdSchema } from "./ids.ts";
+import { harnessMissingCodes } from "./install.ts";
 import { harnessKinds } from "./kinds.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp-connections.ts";
 import { z } from "zod";
@@ -29,6 +30,23 @@ export const harnessInspectionSchema = z.object({
   harness: z.enum(harnessKinds),
   available: z.boolean(),
   version: z.string().optional(),
+  /** Why the harness cannot run. Absent when available. */
+  missing: z.object({ code: z.enum(harnessMissingCodes), message: z.string() }).optional(),
+  /** The vendor command Substrate can run to install the CLI on this device. */
+  install: z.object({ command: z.string() }).optional(),
+  /**
+   * A newer CLI, and the command that installs it. required: the installed CLI is older than
+   * Substrate supports. busy: sessions of this harness are open, so Substrate will not update it.
+   */
+  update: z
+    .object({
+      latest: z.string().optional(),
+      command: z.string(),
+      required: z.boolean(),
+      busy: z.boolean(),
+    })
+    .optional(),
+  docsUrl: z.url(),
 });
 export type HarnessSkill = z.infer<typeof harnessSkillSchema>;
 export type HarnessNativeConfiguration = z.infer<typeof harnessNativeConfigurationSchema>;

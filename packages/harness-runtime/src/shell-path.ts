@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
-import { win32 } from "node:path";
+import { posix, win32 } from "node:path";
 
 export interface ShellPathProbe {
   platform: NodeJS.Platform;
@@ -118,6 +118,9 @@ function knownWindowsCliDirectories(env: Record<string, string | undefined>): st
           win32.join(localAppData, "Programs", "nodejs"),
           win32.join(localAppData, "Volta", "bin"),
           win32.join(localAppData, "pnpm"),
+          // The Codex installer and WinGet (OpenCode) install here.
+          win32.join(localAppData, "Programs", "OpenAI", "Codex", "bin"),
+          win32.join(localAppData, "Microsoft", "WinGet", "Links"),
         ]
       : []),
     ...(userProfile
@@ -128,6 +131,16 @@ function knownWindowsCliDirectories(env: Record<string, string | undefined>): st
         ]
       : []),
   ];
+}
+
+/**
+ * Where the vendor installers put agent CLIs. They edit shell rc files only when they can, so a
+ * login shell may not list these folders yet.
+ */
+function knownUnixCliDirectories(env: Record<string, string | undefined>): string[] {
+  const home = env.HOME?.trim();
+  if (!home) return [];
+  return [posix.join(home, ".local", "bin"), posix.join(home, ".opencode", "bin")];
 }
 
 /**
@@ -144,7 +157,12 @@ export async function computeSearchPath(probe: ShellPathProbe): Promise<string> 
       ...(await registryPath(probe)),
       knownWindowsCliDirectories(probe.env).join(";"),
     );
-  return mergePaths(probe.platform, await loginShellPath(probe), inherited);
+  return mergePaths(
+    probe.platform,
+    await loginShellPath(probe),
+    inherited,
+    knownUnixCliDirectories(probe.env).join(":"),
+  );
 }
 
 function run(command: string, args: string[], timeoutMs: number): Promise<string | undefined> {
@@ -188,4 +206,9 @@ export function searchPath(): Promise<string> {
     run,
   }).catch(() => inheritedPath(process.env));
   return cached;
+}
+
+/** Computes the PATH again on the next search, after an installer changed it. */
+export function resetSearchPath() {
+  cached = undefined;
 }

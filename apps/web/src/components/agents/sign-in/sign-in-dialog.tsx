@@ -1,11 +1,12 @@
 import type { HarnessSignInStatus } from "@substrate/contracts/harness-runtime";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { CommandStatus, type StatusLine } from "../command-status";
+import { OutputLog } from "../output-log";
 import { FormMessage } from "@/components/feedback/form-message";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { Button } from "@/components/ui/button";
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   Dialog,
   DialogBody,
@@ -24,7 +25,6 @@ import {
 } from "@/components/ui/input-otp";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
-import { outputSegments } from "@/lib/agents/sign-in-output";
 import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
 
 type SignInStatus = HarnessSignInStatus | "starting";
@@ -35,8 +35,6 @@ export type SignInDialogState = {
   output: string;
   verification?: { url: string; message: string };
 };
-
-type StatusLine = { icon: ReactNode; text: string };
 
 function statusLine(label: string, status: SignInStatus, waiting: string): StatusLine {
   switch (status) {
@@ -57,54 +55,6 @@ function statusLine(label: string, status: SignInStatus, waiting: string): Statu
     case "cancelled":
       return { icon: <CircleSlash aria-hidden="true" />, text: "Cancelled" };
   }
-}
-
-function positionedSegments(output: string) {
-  let start = 0;
-  return outputSegments(output).map((segment) => {
-    const positioned = { ...segment, start };
-    start += segment.text.length;
-    return positioned;
-  });
-}
-
-function OutputLog({ output, label }: { output: string; label: string }) {
-  const log = useRef<HTMLPreElement>(null);
-  const following = useRef(true);
-  useLayoutEffect(() => {
-    const element = log.current;
-    if (element && following.current) element.scrollTop = element.scrollHeight;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Follow the end of the log after new output renders.
-  }, [output]);
-  return (
-    <CodeBlock size="sm">
-      <CodeBlockContent
-        ref={log}
-        role="log"
-        aria-label={`${label} sign-in output`}
-        wrap
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 16;
-        }}
-        className="max-h-72 min-h-32"
-      >
-        {output ? (
-          positionedSegments(output).map((segment) =>
-            segment.href ? (
-              <TextLink key={segment.start} href={segment.href}>
-                {segment.text}
-              </TextLink>
-            ) : (
-              <span key={segment.start}>{segment.text}</span>
-            ),
-          )
-        ) : (
-          <span className="text-muted-foreground">No output yet.</span>
-        )}
-      </CodeBlockContent>
-    </CodeBlock>
-  );
 }
 
 function InputLine({
@@ -152,15 +102,6 @@ function InputLine({
   );
 }
 
-function SignInStatusLine({ status }: { status: StatusLine }) {
-  return (
-    <p role="status" className="flex items-center gap-2 text-sm [&>svg]:size-4 [&>svg]:shrink-0">
-      {status.icon}
-      <span className="min-w-0">{status.text}</span>
-    </p>
-  );
-}
-
 function TerminalSignInBody({
   label,
   state,
@@ -181,9 +122,9 @@ function TerminalSignInBody({
         <DialogDescription>Open the link below, then paste the code you get.</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <SignInStatusLine status={statusLine(label, state.status, `Waiting for ${label}`)} />
+        <CommandStatus status={statusLine(label, state.status, `Waiting for ${label}`)} />
         <div className="grid min-w-0 gap-3">
-          <OutputLog output={state.output} label={label} />
+          <OutputLog output={state.output} label={`${label} sign-in output`} />
           <InputLine disabled={state.status !== "running"} pending={sending} onSend={onSend} />
         </div>
         {error}
@@ -212,7 +153,7 @@ function AgentSignInBody({
         <DialogDescription>Your credentials stay with {label} on this desktop.</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <SignInStatusLine status={statusLine(label, status, "Finish in your browser")} />
+        <CommandStatus status={statusLine(label, status, "Finish in your browser")} />
         {verification && (
           <DeviceVerification verification={verification} onOpen={() => onSend("")} />
         )}

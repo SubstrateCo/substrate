@@ -3,6 +3,7 @@ import type { AgentConfiguration } from "@substrate/contracts/agents";
 import type {
   HarnessErrorCode,
   HarnessMcpServer,
+  HarnessInstallState,
   HarnessSignInState,
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
@@ -43,6 +44,7 @@ export const catalogAgent: AgentConfiguration = {
 };
 
 export const signInId = "6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d";
+export const installId = "2a7d4c1e-8b3f-4e6a-9c0d-1f2e3a4b5c6d";
 
 export function fixture(
   beforeScan?: () => Promise<void>,
@@ -54,6 +56,8 @@ export function fixture(
     holdExecute?: () => Promise<void>;
     localToolHandler?: LocalToolProxy;
     signInState?: Partial<HarnessSignInState>;
+    installState?: Partial<HarnessInstallState>;
+    failInstall?: HarnessErrorCode;
     accountsDirectory?: string;
     pickedWorkspace?: string | null;
   } = {},
@@ -164,6 +168,19 @@ export function fixture(
               command: "C:\\Users\\me\\agent.exe",
               ...options.signInState,
             };
+          if (method === "installHarness" || method === "readInstall") {
+            if (options.failInstall) throw new HarnessWorkerError(options.failInstall);
+            return {
+              jobId: installId,
+              harness: "claude",
+              action: "install",
+              status: "running",
+              output: "> irm https://claude.ai/install.ps1 | iex\n",
+              cursor: 42,
+              command: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+              ...options.installState,
+            };
+          }
           if (method === "listModels")
             return {
               harness: "codex",
@@ -186,6 +203,7 @@ export function fixture(
                   harness: "codex",
                   executable: "secret-path",
                   available: true,
+                  docsUrl: "https://developers.openai.com/codex/cli",
                 },
               ]
             : undefined;

@@ -31,6 +31,9 @@ const immediateMethods = [
   "sendSignInInput",
   "cancelSignIn",
   "signOut",
+  "installHarness",
+  "readInstall",
+  "cancelInstall",
 ] as const;
 
 function isImmediate(
@@ -114,6 +117,15 @@ port.on(
           return;
         case "signOut":
           void reply(data.id, () => current.signOut(data.value));
+          return;
+        case "installHarness":
+          void reply(data.id, () => current.installHarness(data.value));
+          return;
+        case "readInstall":
+          void reply(data.id, () => current.readInstall(data.value));
+          return;
+        case "cancelInstall":
+          void reply(data.id, () => current.cancelInstall(data.value));
           return;
       }
     }

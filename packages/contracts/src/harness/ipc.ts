@@ -1,5 +1,6 @@
 import { bridgeOutput, type BridgeAPI } from "../desktop/ipc.ts";
 import { harnessIdSchema } from "../harness-runtime/ids.ts";
+import { harnessInstallActions, type HarnessInstallState } from "../harness-runtime/install.ts";
 import { harnessKinds } from "../harness-runtime/kinds.ts";
 import { harnessSkillSchema } from "../harness-runtime/local.ts";
 import type { HarnessInspection, HarnessLocalConfiguration } from "../harness-runtime/local.ts";
@@ -77,6 +78,19 @@ export const rendererSignInSchemas = {
   }),
   cancelSignIn: z.strictObject({ loginId }),
   signOut: z.strictObject({ harness }),
+};
+const jobId = z.uuid();
+/**
+ * Installs and updates of harness CLIs on this desktop. The renderer names only the harness and
+ * the action: the runtime chooses the vendor command, and the renderer shows it to the owner first.
+ */
+export const rendererInstallSchemas = {
+  installHarness: z.strictObject({ harness, action: z.enum(harnessInstallActions) }),
+  readInstall: z.strictObject({
+    jobId,
+    cursor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  }),
+  cancelInstall: z.strictObject({ jobId }),
 };
 const connectionId = mcpConnectionIdSchema;
 /**
@@ -158,6 +172,15 @@ export const methods = {
   sendSignInInput: { input: rendererSignInSchemas.sendSignInInput },
   cancelSignIn: { input: rendererSignInSchemas.cancelSignIn },
   signOut: { input: rendererSignInSchemas.signOut },
+  installHarness: {
+    input: rendererInstallSchemas.installHarness,
+    output: bridgeOutput<HarnessInstallState>(),
+  },
+  readInstall: {
+    input: rendererInstallSchemas.readInstall,
+    output: bridgeOutput<HarnessInstallState>(),
+  },
+  cancelInstall: { input: rendererInstallSchemas.cancelInstall },
 };
 export type HarnessAPI = BridgeAPI<typeof methods> & {
   onAuthChange(callback: (change: HarnessAuthChange) => void): () => void;
@@ -174,11 +197,22 @@ export const signInHarnessMethods = Object.keys(rendererSignInSchemas) as [
   SignInHarnessMethod,
   ...SignInHarnessMethod[],
 ];
+export type InstallHarnessMethod = keyof typeof rendererInstallSchemas;
+// SAFETY: schema keys are the nonempty allowlist of renderer install operations.
+export const installHarnessMethods = Object.keys(rendererInstallSchemas) as [
+  InstallHarnessMethod,
+  ...InstallHarnessMethod[],
+];
 // SAFETY: the array holds exactly these literals; a tuple type allows only one rest element.
 export const harnessMethods = [
   "status",
   "synchronize",
   ...localHarnessMethods,
   ...signInHarnessMethods,
-] as ["status", "synchronize", ...(LocalHarnessMethod | SignInHarnessMethod)[]];
+  ...installHarnessMethods,
+] as [
+  "status",
+  "synchronize",
+  ...(LocalHarnessMethod | SignInHarnessMethod | InstallHarnessMethod)[],
+];
 export type HarnessMethod = (typeof harnessMethods)[number];

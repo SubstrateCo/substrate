@@ -120,7 +120,9 @@ describe("desktop harness authority", () => {
     expect(await f.controller.run("status")).toEqual({
       connected: true,
       organizationId: "org-1",
-      harnesses: [{ harness: "codex", available: true }],
+      harnesses: [
+        { harness: "codex", available: true, docsUrl: "https://developers.openai.com/codex/cli" },
+      ],
     });
   });
   test("configures each catalog agent with the instructions, skills and tools of the enabled apps", async () => {

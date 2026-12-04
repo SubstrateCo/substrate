@@ -1,4 +1,4 @@
-import type { HarnessKind } from "@substrate/contracts/harness-runtime";
+import type { HarnessKind, HarnessMissingCode } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
 import { binaryVersion, findCommands, isWindowsNative } from "../process.ts";
@@ -37,9 +37,24 @@ const defaultEnvironment = (): DetectEnvironment => ({
   },
 });
 
+/** The agent's CLI: the native agent itself, or the CLI its adapter drives. */
+export interface DetectedCli {
+  command: string;
+  version: string;
+}
+
 export type AgentDetection =
-  | { harness: HarnessKind; launch: AcpLaunch }
-  | { harness: HarnessKind; launch?: undefined; reason: string };
+  | { harness: HarnessKind; launch: AcpLaunch; cli: DetectedCli }
+  | {
+      harness: HarnessKind;
+      launch?: undefined;
+      code: HarnessMissingCode;
+      reason: string;
+      /** Set when the CLI runs but cannot be used, as when it is too old. */
+      cli?: DetectedCli;
+    };
+
+type Missing = { code: HarnessMissingCode; reason: string; cli?: DetectedCli };
 
 const versionPattern = /(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?/;
 
@@ -92,9 +107,9 @@ async function locateCli(
   name: string,
   path: string,
   environment: DetectEnvironment,
-): Promise<{ command: string } | { reason: string }> {
+): Promise<{ command: string } | Missing> {
   const { platform } = environment;
-  let reason = `${name} is not on PATH.`;
+  let missing: Missing = { code: "not-installed", reason: `${name} is not on PATH.` };
   for (const match of await findCommands(name, path, {
     platform,
     pathext: environment.env.PATHEXT,
@@ -102,16 +117,19 @@ async function locateCli(
     if (platform !== "win32" || isWindowsNative(match)) return { command: match };
     const command = await followNpmShim(name, match, environment.arch);
     if (command) return { command };
-    reason = `${name} on PATH is the launcher script ${basename(match)}, and no native ${name}.exe was found in its package. Install the native ${name} CLI.`;
+    missing = {
+      code: "launcher-script",
+      reason: `${name} on PATH is the launcher script ${basename(match)}, and no native ${name}.exe was found in its package. Install the native ${name} CLI.`,
+    };
   }
-  return { reason };
+  return missing;
 }
 
 async function detectCli(
   entry: AcpManifestEntry,
   path: string,
   environment: DetectEnvironment,
-): Promise<{ command: string; version: string } | { reason: string }> {
+): Promise<DetectedCli | Missing> {
   const name = entry.locate.cli;
   const located = await locateCli(name, path, environment);
   if ("reason" in located) return located;
@@ -120,11 +138,15 @@ async function detectCli(
   try {
     version = parseVersion(await binaryVersion(command));
   } catch {
-    return { reason: `${name} --version failed.` };
+    return { code: "broken", reason: `${name} --version failed.` };
   }
-  if (!version) return { reason: `${name} reported no version.` };
+  if (!version) return { code: "broken", reason: `${name} reported no version.` };
   if (entry.minVersion && compareVersions(version, entry.minVersion) < 0)
-    return { reason: `${name} ${version} is older than ${entry.minVersion}.` };
+    return {
+      code: "below-minimum",
+      reason: `${name} ${version} is older than ${entry.minVersion}.`,
+      cli: { command, version },
+    };
   return { command, version };
 }
 
@@ -147,11 +169,12 @@ export async function inspectAgent(
   const entry: AcpManifestEntry = acpManifest[harness];
   const path = await environment.searchPath();
   const cli = await detectCli(entry, path, environment);
-  if ("reason" in cli) return { harness, reason: cli.reason };
+  if ("reason" in cli) return { harness, ...cli };
   const { locate } = entry;
   if (locate.kind === "native")
     return {
       harness,
+      cli,
       launch: {
         harness,
         command: cli.command,
@@ -161,9 +184,16 @@ export async function inspectAgent(
       },
     };
   const script = await adapterScript(locate, environment);
-  if (!script) return { harness, reason: `The bundled ${locate.package} adapter is missing.` };
+  if (!script)
+    return {
+      harness,
+      code: "adapter-missing",
+      reason: `The bundled ${locate.package} adapter is missing.`,
+      cli,
+    };
   return {
     harness,
+    cli,
     launch: {
       harness,
       command: environment.execPath,

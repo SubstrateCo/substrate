@@ -15,7 +15,7 @@ import {
   type TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
-import { detectAgent, requireAgent } from "./acp/detect.ts";
+import { inspectAgent, requireAgent } from "./acp/detect.ts";
 import type { AcpDiagnosticLog } from "./acp/diagnostics.ts";
 import { openAcpPeer } from "./acp/index.ts";
 import type { HostTools } from "./adapters/tool-label.ts";
@@ -27,6 +27,9 @@ import type {
 } from "./adapters/types.ts";
 import { materialize, writeAgentFiles } from "./config.ts";
 import { HarnessError } from "./errors.ts";
+import { inspectHarness } from "./install/inspection.ts";
+import { createInstalls, type InstallOptions, type Installs } from "./install/jobs.ts";
+import { createUpdateChecks, type UpdateChecks } from "./install/updates.ts";
 import {
   createMcpProxy,
   type McpCredentialSource,
@@ -43,6 +46,7 @@ import {
   transitionSession,
   type NativeSessionState,
 } from "./session-machine.ts";
+import { resetSearchPath, searchPath } from "./shell-path.ts";
 import { createSignIns, type SignInOptions, type SignIns } from "./sign-in.ts";
 import * as skillPackages from "./skill-packages.ts";
 import { mkdir, realpath } from "node:fs/promises";
@@ -98,6 +102,10 @@ export interface HarnessHostOptions<Binding = unknown> {
   clock?: HostClock;
   /** Test seam. Defaults to ACP peers of detected agents. */
   signIn?: Partial<Omit<SignInOptions, "cwd">>;
+  /** Test seam. Defaults to the vendor commands and the device's PATH. */
+  install?: Partial<Omit<InstallOptions, "cwd" | "isBusy">>;
+  /** Test seam. Defaults to the URLs the CLIs check for their latest release. */
+  updates?: UpdateChecks;
 }
 
 export interface RuntimeHarnessHost extends HarnessHost {
@@ -112,6 +120,13 @@ export interface RuntimeHarnessHost extends HarnessHost {
   sendSignInInput(input: Parameters<SignIns["write"]>[0]): Promise<void>;
   cancelSignIn: SignIns["cancel"];
   signOut: SignIns["signOut"];
+  /**
+   * Runs the vendor's install command, or the CLI's own update command. Refused while sessions
+   * of the harness are open; new sessions of it wait until the job ends.
+   */
+  installHarness: Installs["start"];
+  readInstall(input: Parameters<Installs["read"]>[0]): Promise<ReturnType<Installs["read"]>>;
+  cancelInstall: Installs["cancel"];
 }
 
 const nativeCloseWaitMs = 2_000;
@@ -224,6 +239,26 @@ export async function createHarnessHost<Binding = unknown>(
     log: options.log,
     ...options.signIn,
   });
+  /** Open or opening sessions of the harness. An opening session of an unknown agent counts. */
+  function harnessBusy(harness: HarnessKind) {
+    for (const live of sessions.values()) if (live.agent.harness === harness) return true;
+    for (const entry of opening.values()) {
+      const agent = configurations
+        .get(entry.organizationId)
+        ?.agents.find((candidate) => candidate.id === entry.agentId);
+      if (!agent || agent.harness === harness) return true;
+    }
+    return false;
+  }
+  const installs = createInstalls({
+    cwd: accountDirectory,
+    searchPath,
+    resetSearchPath,
+    inspect: (harness) => inspectAgent(harness),
+    isBusy: harnessBusy,
+    ...options.install,
+  });
+  const updateChecks = options.updates ?? createUpdateChecks({ signal: modelDiscovery.signal });
   const assertOpen = () => {
     if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
   };
@@ -422,6 +457,11 @@ export async function createHarnessHost<Binding = unknown>(
     if (!agent)
       throw new HarnessError("agent-not-found", "Agent is not configured in this organization.");
     if (!agent.enabled) throw new HarnessError("agent-disabled", "This agent is disabled.");
+    if (installs.running(agent.harness))
+      throw new HarnessError(
+        "harness-installing",
+        "The harness CLI is being installed or updated.",
+      );
     const keeper = command.folder !== "main" && "keeper" in command.folder;
     let folder: string;
     if (command.folder === "main")
@@ -836,13 +876,26 @@ export async function createHarnessHost<Binding = unknown>(
     },
     async inspect() {
       assertOpen();
+      // The user may have installed or changed a CLI since the last check.
+      resetSearchPath();
       return Promise.all(
-        harnessKinds.map(async (harness) => {
-          const launch = await detectAgent(harness).catch(() => undefined);
-          return launch
-            ? { harness, available: true, version: launch.version }
-            : { harness, available: false };
-        }),
+        harnessKinds.map((harness) =>
+          inspectHarness(harness, {
+            detect: (kind) =>
+              inspectAgent(kind).catch(() => ({
+                harness: kind,
+                code: "broken" as const,
+                reason: "Detection failed.",
+              })),
+            latest: (kind) => updateChecks.latest(kind),
+            isBusy: harnessBusy,
+            environment: async () => ({
+              platform: process.platform,
+              env: process.env,
+              path: await searchPath(),
+            }),
+          }),
+        ),
       );
     },
     async closeOrganization(organizationId) {
@@ -897,6 +950,20 @@ export async function createHarnessHost<Binding = unknown>(
         throw new HarnessError("invalid-harness", "Unknown harness.");
       await signIns.signOut(input);
     },
+    async installHarness(input) {
+      assertOpen();
+      if (!harnessKinds.includes(input.harness))
+        throw new HarnessError("invalid-harness", "Unknown harness.");
+      return installs.start(input);
+    },
+    async readInstall(input) {
+      assertOpen();
+      return installs.read(input);
+    },
+    async cancelInstall(input) {
+      assertOpen();
+      await installs.cancel(input);
+    },
     async execute<C extends HarnessCommand>(command: C): Promise<HarnessCommandResult<C>> {
       assertOpen();
       // SAFETY: run() returns the result type of the command variant it was called with.
@@ -915,6 +982,7 @@ export async function createHarnessHost<Binding = unknown>(
       stopReaper();
       modelDiscovery.abort();
       void signIns.dispose();
+      void installs.dispose();
       disposal = (async () => {
         const pending = [...opening.values()];
         for (const entry of pending) cancelOpening(entry.lifecycle);
