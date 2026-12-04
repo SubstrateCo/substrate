@@ -75,3 +75,48 @@ func TestCloseFaultIsAuthenticatedAndTargetsOneTransport(t *testing.T) {
 		})
 	}
 }
+
+func TestFailFaultFailsOneRequestAndKeepsTheSession(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	target, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(target)
+	other, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(other)
+	arm := func(auth bool) int {
+		body, _ := json.Marshal(map[string]string{"sessionId": target.id})
+		req := httptest.NewRequest(http.MethodPost, "/__local/fault/fail-next", bytes.NewReader(body))
+		if auth {
+			req.Header.Set("Authorization", "Bearer secret")
+		}
+		response := httptest.NewRecorder()
+		r.ServeHTTP(response, req)
+		return response.Code
+	}
+	// A pull of a missing track succeeds with a per-track error, so any failure here is the fault.
+	pull := `{"tracks":[{"location":"remote","sessionId":"absent","trackName":"camera"}]}`
+	if code := arm(false); code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated fault: HTTP %d", code)
+	}
+	if recorder := serve(r, http.MethodPost, target.id+"/tracks/new", pull); recorder.Code != 200 {
+		t.Fatalf("unauthenticated request armed a fault: HTTP %d", recorder.Code)
+	}
+	if code := arm(true); code != http.StatusOK {
+		t.Fatalf("fault: HTTP %d", code)
+	}
+	if recorder := serve(r, http.MethodPost, other.id+"/tracks/new", pull); recorder.Code != 200 {
+		t.Fatalf("fault reached another session: HTTP %d", recorder.Code)
+	}
+	if recorder := serve(r, http.MethodPost, target.id+"/tracks/new", pull); recorder.Code != 400 {
+		t.Fatalf("armed request: HTTP %d", recorder.Code)
+	}
+	requireOpenSession(t, r, target)
+	if recorder := serve(r, http.MethodPost, target.id+"/tracks/new", pull); recorder.Code != 200 {
+		t.Fatalf("request after the fault: HTTP %d", recorder.Code)
+	}
+}

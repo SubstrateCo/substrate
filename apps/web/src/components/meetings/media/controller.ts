@@ -21,6 +21,13 @@ import { BehaviorSubject, Subscription, of } from "rxjs";
 
 const sources: MediaSource[] = ["microphone", "camera", "screen"];
 const iceRefreshAgeMs = 11 * 60 * 60_000;
+/** The SDK retries rejected operations forever; Cloudflare's video-room invalidates a session after 15 s without an answer. */
+const stallMs = 15_000;
+const recoveryBaseMs = 1_000;
+const recoveryMaxMs = 30_000;
+/** Cloudflare's video-room makes at most three automatic attempts before it needs a user reconnect. */
+const recoveryLimit = 3;
+const recoveringMessage = "Meeting media connection lost. Reconnecting…";
 function publicationKey(publication: ReceiverDemand) {
   return `${publication.participantId}:${publication.source}`;
 }
@@ -30,12 +37,23 @@ interface Publication {
   encodings: BehaviorSubject<RTCRtpEncodingParameters[]>;
   subscription: Subscription;
   id?: string;
+  stallTimer?: ReturnType<typeof setTimeout>;
 }
 interface Reception {
   publication: RemotePublication;
   quality: BehaviorSubject<string>;
   subscription: Subscription;
   track?: MediaStreamTrack;
+  stallTimer?: ReturnType<typeof setTimeout>;
+}
+/** Escalation for one remote publication: retry the reception, then replace the connection once, then stop. */
+interface Stall {
+  id: string;
+  locator: string;
+  stage: "retried" | "replaced" | "bad";
+}
+function locator(publication: RemotePublication) {
+  return `${publication.media?.sessionId}:${publication.media?.trackName}`;
 }
 interface Connection {
   sdk: MeetingTracks;
@@ -44,6 +62,8 @@ interface Connection {
   pc?: RTCPeerConnection;
   sessionId?: string;
   idleTimer?: ReturnType<typeof setTimeout>;
+  /** The SDK captured ICE credentials that have since been renewed. */
+  staleIce?: boolean;
   detachPeer?: () => void;
 }
 
@@ -96,6 +116,10 @@ export class MeetingMediaController {
   private iceServers: RTCIceServer[] = [];
   private iceRefreshTimer?: ReturnType<typeof setTimeout>;
   private iceRefresh?: Promise<void>;
+  private recoveryTimer?: ReturnType<typeof setTimeout>;
+  private recoveryAttempts = 0;
+  private recoveryFailed = false;
+  private readonly stalls = new Map<string, Stall>();
 
   constructor(
     private transport?: MeetingMediaSignaling,
@@ -143,10 +167,21 @@ export class MeetingMediaController {
       try {
         const servers = await this.transport!.getIceServers!();
         if (this.isLeft()) return;
+        // Keep live media; only the next peer needs the new credentials.
         this.iceServers = servers;
-        this.reset();
         this.scheduleIceRefresh();
-        void this.schedule();
+        const connection = this.connection;
+        if (!connection) return;
+        connection.staleIce = true;
+        try {
+          // Cloudflare TURN docs: refresh credentials during a session with setConfiguration().
+          connection.pc?.setConfiguration({
+            ...connection.pc.getConfiguration(),
+            iceServers: servers,
+          });
+        } catch {
+          /* The SDK may have closed this peer; its replacement is handled as stale. */
+        }
       } catch {
         this.scheduleIceRefresh(60_000);
       }
@@ -305,7 +340,10 @@ export class MeetingMediaController {
     this.publications = [...publications];
     for (const [key, slot] of this.receiving) {
       if (!this.wantsPublication(slot.publication)) this.removeReception(key, slot);
-      else slot.quality.next(this.wantedQuality(slot.publication));
+      else {
+        const quality = this.wantedQuality(slot.publication);
+        if (slot.quality.value !== quality) slot.quality.next(quality);
+      }
     }
     return this.schedule();
   }
@@ -404,7 +442,15 @@ export class MeetingMediaController {
     slot.subscription.unsubscribe();
     slot.track.complete();
     slot.encodings.complete();
+    clearTimeout(slot.stallTimer);
     this.setLocal(source, { published: false });
+    this.replaceUnclosed();
+  }
+  /** The SDK sends closes only while connected; replace the session so the server retires what it holds. */
+  private replaceUnclosed() {
+    const connection = this.connection;
+    if (connection?.pc && connection.pc.connectionState !== "connected")
+      this.recover(connection, this.recoveryAttempts > 0);
   }
   private wantsSource(source: MediaSource) {
     const local = this.state.local[source];
@@ -429,6 +475,7 @@ export class MeetingMediaController {
   }
   private removeReception(key: string, slot: Reception) {
     this.receiving.delete(key);
+    clearTimeout(slot.stallTimer);
     if (slot.track) slot.track.enabled = false;
     slot.subscription.unsubscribe();
     slot.quality.complete();
@@ -436,6 +483,7 @@ export class MeetingMediaController {
       (item) => item.publication.id !== slot.publication.id,
     );
     this.emit();
+    this.replaceUnclosed();
   }
   private newConnection(): Connection {
     const headers = new Headers();
@@ -454,10 +502,24 @@ export class MeetingMediaController {
       connection.sdk.session$.subscribe({
         next: ({ peerConnection: pc, sessionId }) => {
           if (this.left || this.connection !== connection) return;
+          if (!sessionId) {
+            // The SDK reads the id without a status check; an error body leaves it undefined.
+            void Promise.resolve().then(() => this.recover(connection));
+            return;
+          }
+          if (connection.pc && connection.staleIce) {
+            // The SDK rebuilt its peer with the ICE servers it captured at construction; use fresh ones.
+            connection.sessionId = sessionId;
+            void Promise.resolve().then(() => this.recover(connection, false));
+            return;
+          }
           connection.detachPeer?.();
           connection.pc = pc;
           connection.sessionId = sessionId;
-          for (const slot of this.publishing.values()) slot.id = undefined;
+          for (const [source, slot] of this.publishing) {
+            slot.id = undefined;
+            this.watchPublication(connection, source, slot);
+          }
           for (const source of sources) this.setLocal(source, { published: false });
           this.state.remote = [];
           this.emit();
@@ -478,16 +540,114 @@ export class MeetingMediaController {
     if (this.left) return;
     const active = this.connection ? [this.connection] : [];
     const failed = active.some((connection) => connection.pc?.connectionState === "failed");
+    // A bad publication is judged only against media that proves the connection works.
+    const flowing = this.flowing();
+    const connection = this.connection;
+    for (const [key, slot] of this.receiving) {
+      if (slot.track || this.stallStage(slot.publication) !== "bad") continue;
+      if (flowing) {
+        clearTimeout(slot.stallTimer);
+        slot.stallTimer = undefined;
+      } else if (connection && !slot.stallTimer) this.watchReception(connection, key, slot);
+    }
     const ready =
       [...this.publishing.values()].every((slot) => slot.id) &&
-      [...this.receiving.values()].every((slot) => slot.track);
-    if (failed) this.state.connection = "error";
-    else if (active.length === 0) this.state.connection = "idle";
+      [...this.receiving.values()].every(
+        (slot) => slot.track || (flowing && this.stallStage(slot.publication) === "bad"),
+      );
+    if (failed || this.recoveryFailed) this.state.connection = "error";
+    else if (active.length === 0)
+      this.state.connection = this.recoveryTimer ? "connecting" : "idle";
     else if (ready && active.every((connection) => connection.pc?.connectionState === "connected"))
       this.state.connection = "connected";
     else this.state.connection = "connecting";
-    if (this.state.connection === "connected") this.state.error = null;
+    if (this.state.connection === "connected") {
+      this.state.error = null;
+      if (this.publishing.size || this.receiving.size) this.recoveryAttempts = 0;
+    }
+    if (this.state.connection === "idle" && this.state.error === recoveringMessage)
+      this.state.error = null;
     this.emit();
+  }
+  private watchPublication(connection: Connection, source: MediaSource, slot: Publication) {
+    clearTimeout(slot.stallTimer);
+    slot.stallTimer = setTimeout(() => {
+      // A local publication that never gets an answer means the connection is broken.
+      if (this.connection === connection && this.publishing.get(source) === slot)
+        this.recover(connection);
+    }, stallMs);
+  }
+  private flowing() {
+    return (
+      [...this.publishing.values()].some((slot) => slot.id) ||
+      [...this.receiving.values()].some((slot) => slot.track)
+    );
+  }
+  private watchReception(connection: Connection, key: string, slot: Reception) {
+    clearTimeout(slot.stallTimer);
+    slot.stallTimer = setTimeout(() => {
+      slot.stallTimer = undefined;
+      this.receptionStalled(connection, key, slot);
+    }, stallMs);
+  }
+  private stallStage(publication: RemotePublication) {
+    const key = publicationKey(publication);
+    const stall = this.stalls.get(key);
+    if (stall && (stall.id !== publication.id || stall.locator !== locator(publication)))
+      this.stalls.delete(key);
+    return this.stalls.get(key)?.stage;
+  }
+  private markStall(publication: RemotePublication, stage: Stall["stage"]) {
+    this.stalls.set(publicationKey(publication), {
+      id: publication.id,
+      locator: locator(publication),
+      stage,
+    });
+  }
+  /** Cloudflare's error codes say to retry a failed subscription by itself; Orange Meets treats a dead pulled track per track. */
+  private receptionStalled(connection: Connection, key: string, slot: Reception) {
+    if (this.left || this.connection !== connection || this.receiving.get(key) !== slot) return;
+    if (!this.flowing()) {
+      // Nothing proves the connection works, so whatever the stage, the connection is at fault.
+      this.recover(connection);
+      return;
+    }
+    const stage = this.stallStage(slot.publication);
+    if (stage === "bad") return;
+    if (stage === "replaced") {
+      // It also stalled on a fresh, working connection: the publication is at fault. The SDK keeps retrying it.
+      this.markStall(slot.publication, "bad");
+      this.updateConnectionState();
+      return;
+    }
+    if (stage === "retried") {
+      // A retired session fails new operations while old slots still look ready.
+      this.markStall(slot.publication, "replaced");
+      this.recover(connection, false);
+      return;
+    }
+    this.markStall(slot.publication, "retried");
+    this.removeReception(key, slot);
+    void this.schedule();
+  }
+  /** Replace a connection the SDK will not replace itself; local capture survives. */
+  private recover(connection: Connection, penalty = true) {
+    if (this.left || this.connection !== connection) return;
+    this.reset();
+    if (penalty && this.recoveryAttempts >= recoveryLimit) {
+      this.recoveryFailed = true;
+      this.report(new Error("Meeting media connection lost. Reconnect to try again."));
+      return;
+    }
+    const delay = penalty
+      ? Math.min(recoveryBaseMs * 2 ** this.recoveryAttempts++, recoveryMaxMs)
+      : 0;
+    if (penalty) this.state.error = recoveringMessage;
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = undefined;
+      void this.schedule();
+    }, delay);
+    this.updateConnectionState();
   }
   private report(error: Error) {
     this.state.connection = "error";
@@ -497,7 +657,10 @@ export class MeetingMediaController {
   private reset() {
     const connection = this.connection;
     this.connection = undefined;
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = undefined;
     for (const slot of this.publishing.values()) {
+      clearTimeout(slot.stallTimer);
       slot.subscription.unsubscribe();
       slot.track.complete();
       slot.encodings.complete();
@@ -560,6 +723,7 @@ export class MeetingMediaController {
         }
         continue;
       }
+      if (this.recoveryTimer || this.recoveryFailed) continue;
       const connection = this.connection ?? this.newConnection();
       const slot: Publication = {
         origin: track,
@@ -568,12 +732,14 @@ export class MeetingMediaController {
         subscription: new Subscription(),
       };
       this.publishing.set(source, slot);
+      this.watchPublication(connection, source, slot);
       this.updateSourceHeaders();
       slot.subscription.add(
         connection.sdk.push(slot.track, { sendEncodings$: slot.encodings }).subscribe({
           next: (metadata) => {
             if (this.left || this.connection !== connection || this.publishing.get(source) !== slot)
               return;
+            clearTimeout(slot.stallTimer);
             slot.id = metadata.trackName;
             this.setLocal(source, { published: true });
             this.updateConnectionState();
@@ -588,6 +754,7 @@ export class MeetingMediaController {
       const key = publicationKey(publication);
       if (!this.wantsPublication(publication) || this.receiving.has(key) || !publication.media)
         continue;
+      if (this.recoveryTimer || this.recoveryFailed) continue;
       const connection = this.connection ?? this.newConnection();
       const slot: Reception = {
         publication,
@@ -595,6 +762,7 @@ export class MeetingMediaController {
         subscription: new Subscription(),
       };
       this.receiving.set(key, slot);
+      if (this.stallStage(publication) !== "bad") this.watchReception(connection, key, slot);
       slot.subscription.add(
         connection.sdk
           .pull(
@@ -609,6 +777,8 @@ export class MeetingMediaController {
                 track.enabled = false;
                 return;
               }
+              clearTimeout(slot.stallTimer);
+              this.stalls.delete(key);
               slot.track = track;
               track.enabled = true;
               this.state.remote = [
@@ -649,6 +819,9 @@ export class MeetingMediaController {
     ++this.generation;
     this.queue = Promise.resolve();
     this.reset();
+    this.recoveryAttempts = 0;
+    this.recoveryFailed = false;
+    this.stalls.clear();
     this.demandDirty = true;
     ++this.demandVersion;
     await this.schedule();

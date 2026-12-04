@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-// Local test control only. Never add this route to a production provider adapter.
-// Closing Pion closes the real ICE/DTLS transport; no browser state is simulated.
-func (r *relay) closeFault(w http.ResponseWriter, req *http.Request) {
+// Local test control only. Never add these routes to a production provider adapter.
+// Returns the one session the request selects, or writes the error response and returns nil.
+func (r *relay) faultSession(w http.ResponseWriter, req *http.Request) *session {
 	if req.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"errorCode": "method_not_allowed"})
-		return
+		return nil
 	}
 	var input struct {
 		SessionID           string `json:"sessionId"`
@@ -23,7 +23,7 @@ func (r *relay) closeFault(w http.ResponseWriter, req *http.Request) {
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil || (input.SessionID == "") == (input.ICEUsernameFragment == "") {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"errorCode": "one_session_selector_required"})
-		return
+		return nil
 	}
 	r.mu.Lock()
 	var selected *session
@@ -49,6 +49,14 @@ func (r *relay) closeFault(w http.ResponseWriter, req *http.Request) {
 	r.mu.Unlock()
 	if selected == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"errorCode": "session_not_found"})
+	}
+	return selected
+}
+
+// Closing Pion closes the real ICE/DTLS transport; no browser state is simulated.
+func (r *relay) closeFault(w http.ResponseWriter, req *http.Request) {
+	selected := r.faultSession(w, req)
+	if selected == nil {
 		return
 	}
 	selected.mu.Lock()
@@ -56,4 +64,18 @@ func (r *relay) closeFault(w http.ResponseWriter, req *http.Request) {
 	selected.mu.Unlock()
 	log.Printf("LOCAL FAULT: closed session %s", selected.id)
 	writeJSON(w, http.StatusOK, map[string]string{"sessionId": selected.id, "status": "closed"})
+}
+
+// Fails the session's next tracks/new request. Like Cloudflare, the failed request keeps the
+// session and its connected PeerConnection.
+func (r *relay) failFault(w http.ResponseWriter, req *http.Request) {
+	selected := r.faultSession(w, req)
+	if selected == nil {
+		return
+	}
+	selected.mu.Lock()
+	selected.failNext = true
+	selected.mu.Unlock()
+	log.Printf("LOCAL FAULT: next tracks/new fails for session %s", selected.id)
+	writeJSON(w, http.StatusOK, map[string]string{"sessionId": selected.id, "status": "armed"})
 }

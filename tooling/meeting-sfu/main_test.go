@@ -141,12 +141,206 @@ func TestUpdateSubscriptionLayerAndRejectUnknownMid(t *testing.T) {
 	if sub.preference.PreferredRID != "l" {
 		t.Fatal("layer was not switched")
 	}
-	if result.Tracks[1].ErrorCode != "update_track_error" {
+	if result.Tracks[1].ErrorCode != "update_track_error" || result.Tracks[1].ErrorDescription == "" {
 		t.Fatal("unknown mid was not rejected")
 	}
 	if r.sessions[s.id] != s {
 		t.Fatal("failed update retired the session")
 	}
+}
+
+func serve(r *relay, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/v1/apps/test/sessions/"+path, bytes.NewBufferString(body))
+	req.Header.Set("Authorization", "Bearer secret")
+	recorder := httptest.NewRecorder()
+	r.ServeHTTP(recorder, req)
+	return recorder
+}
+
+func requireOpenSession(t *testing.T, r *relay, s *session) {
+	t.Helper()
+	r.mu.Lock()
+	registered := r.sessions[s.id] == s
+	r.mu.Unlock()
+	if !registered {
+		t.Fatal("session was removed")
+	}
+	if s.pc.ConnectionState() == webrtc.PeerConnectionStateClosed || s.pc.SignalingState() == webrtc.SignalingStateClosed {
+		t.Fatal("session PeerConnection was closed")
+	}
+}
+
+// Cloudflare returns an error for a failed request and keeps the session.
+func TestFailedRequestKeepsSessionAndLeavesNoPublication(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	s, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(s)
+	if recorder := serve(r, http.MethodPut, s.id+"/renegotiate", `{}`); recorder.Code != 400 {
+		t.Fatalf("renegotiate without answer: HTTP %d", recorder.Code)
+	}
+	requireOpenSession(t, r, s)
+	invalid := `{"sessionDescription":{"type":"offer","sdp":"not sdp"},"tracks":[{"location":"local","trackName":"camera","mid":"0"}]}`
+	if recorder := serve(r, http.MethodPost, s.id+"/tracks/new", invalid); recorder.Code != 400 {
+		t.Fatalf("invalid publication offer: HTTP %d", recorder.Code)
+	}
+	requireOpenSession(t, r, s)
+	if r.publications[s.id+"/camera"] != nil || len(s.resources) != 0 {
+		t.Fatal("failed publication left registered state")
+	}
+	publisher, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}, "camera", "publisher")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = publisher.AddTrack(track); err != nil {
+		t.Fatal(err)
+	}
+	offer, err := description(publisher, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(exchange{SessionDescription: offer, Tracks: []trackRequest{{Location: "local", TrackName: "camera", Mid: publisher.GetTransceivers()[0].Mid()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recorder := serve(r, http.MethodPost, s.id+"/tracks/new", string(body)); recorder.Code != 200 {
+		t.Fatalf("valid publication after a failed one: HTTP %d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+// Forced closure leaves the PeerConnection connected, even without media.
+func TestForceClosingLastTrackKeepsSession(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	s, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(s)
+	pub := &publication{name: "camera", mid: "0", owner: s, ready: make(chan struct{})}
+	r.publications[s.id+"/camera"] = pub
+	s.resources["0"] = resource{publication: pub}
+	if recorder := serve(r, http.MethodPut, s.id+"/tracks/close", `{"tracks":[{"mid":"0"}],"force":true}`); recorder.Code != 200 {
+		t.Fatalf("force close: HTTP %d", recorder.Code)
+	}
+	requireOpenSession(t, r, s)
+	if len(s.resources) != 0 || r.publications[s.id+"/camera"] != nil {
+		t.Fatal("force-closed track remains registered")
+	}
+}
+
+// Cloudflare reports a missing or already closed mid and still closes the others.
+func TestForceCloseReportsMissingMidAndClosesOthers(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	s, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(s)
+	pub := &publication{name: "camera", mid: "0", owner: s, ready: make(chan struct{})}
+	r.publications[s.id+"/camera"] = pub
+	s.resources["0"] = resource{publication: pub}
+	recorder := serve(r, http.MethodPut, s.id+"/tracks/close", `{"tracks":[{"mid":"9"},{"mid":"0"}],"force":true}`)
+	var result exchange
+	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != 200 || len(result.Tracks) != 2 {
+		t.Fatalf("force close: HTTP %d %s", recorder.Code, recorder.Body.String())
+	}
+	if missing := result.Tracks[0]; missing.Mid != "9" || missing.ErrorCode != "close_track_error" || missing.ErrorDescription == "" {
+		t.Fatalf("missing mid was not reported: %+v", missing)
+	}
+	if closed := result.Tracks[1]; closed.Mid != "0" || closed.ErrorCode != "" {
+		t.Fatalf("existing mid was not closed: %+v", closed)
+	}
+	if len(s.resources) != 0 || !pub.closed {
+		t.Fatal("existing mid remains open")
+	}
+	recorder = serve(r, http.MethodPut, s.id+"/tracks/close", `{"tracks":[{"mid":"0"}],"force":true}`)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != 200 || len(result.Tracks) != 1 || result.Tracks[0].ErrorCode != "close_track_error" {
+		t.Fatalf("already closed mid: HTTP %d %s", recorder.Code, recorder.Body.String())
+	}
+	requireOpenSession(t, r, s)
+}
+
+// Cloudflare reports per-track failures in a 200 response.
+func TestRemoteTracksReportPartialFailurePerTrack(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	owner, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(owner)
+	s, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(s)
+	local, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}, "camera", owner.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready, closedReady := make(chan struct{}), make(chan struct{})
+	close(ready)
+	close(closedReady)
+	r.publications[owner.id+"/camera"] = &publication{name: "camera", owner: owner, ready: ready, track: local}
+	r.publications[owner.id+"/screen"] = &publication{name: "screen", owner: owner, ready: closedReady, track: local, closed: true}
+	r.publications[owner.id+"/silent"] = &publication{name: "silent", owner: owner, ready: make(chan struct{})}
+	defer func(previous time.Duration) { mediaTimeout = previous }(mediaTimeout)
+	mediaTimeout = 50 * time.Millisecond
+	request := func(names ...string) (*httptest.ResponseRecorder, map[string]any, exchange) {
+		t.Helper()
+		tracks := make([]trackRequest, 0, len(names))
+		for _, name := range names {
+			tracks = append(tracks, trackRequest{Location: "remote", SessionID: owner.id, TrackName: name})
+		}
+		body, err := json.Marshal(exchange{Tracks: tracks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorder := serve(r, http.MethodPost, s.id+"/tracks/new", string(body))
+		var raw map[string]any
+		var result exchange
+		if err := json.Unmarshal(recorder.Body.Bytes(), &raw); err != nil {
+			t.Fatalf("response %d: %s", recorder.Code, recorder.Body.String())
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return recorder, raw, result
+	}
+	recorder, raw, result := request("camera", "missing", "screen", "silent")
+	if recorder.Code != 200 || len(result.Tracks) != 4 || result.SessionDescription == nil || raw["requiresImmediateRenegotiation"] != true {
+		t.Fatalf("partial batch: HTTP %d %s", recorder.Code, recorder.Body.String())
+	}
+	if result.Tracks[0].Mid == "" || result.Tracks[0].ErrorCode != "" {
+		t.Fatalf("available track failed: %+v", result.Tracks[0])
+	}
+	for i, code := range []string{"not_found_track_error", "not_found_track_error", "empty_track_error"} {
+		track := result.Tracks[i+1]
+		if track.ErrorCode != code || track.ErrorDescription == "" || track.Mid != "" || track.SessionID != owner.id || track.TrackName == "" {
+			t.Fatalf("unavailable track was not reported as %s: %+v", code, track)
+		}
+	}
+	if len(s.resources) != 1 {
+		t.Fatalf("resources: %d", len(s.resources))
+	}
+	recorder, raw, result = request("missing")
+	if recorder.Code != 200 || len(result.Tracks) != 1 || result.Tracks[0].ErrorCode != "not_found_track_error" ||
+		raw["sessionDescription"] != nil || raw["requiresImmediateRenegotiation"] != false {
+		t.Fatalf("all-failed batch: HTTP %d %s", recorder.Code, recorder.Body.String())
+	}
+	requireOpenSession(t, r, s)
 }
 
 func TestPublishSubscribeAndSelectiveClose(t *testing.T) {

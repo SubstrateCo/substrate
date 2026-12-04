@@ -84,7 +84,14 @@ function fixture(joined = true) {
   const instances: {
     headers: Headers;
     ice: RTCIceServer[];
-    pc: { connectionState: string; closed: boolean; getSenders(): RTCRtpSender[] };
+    pc: {
+      connectionState: string;
+      closed: boolean;
+      configuration: RTCConfiguration;
+      getSenders(): RTCRtpSender[];
+    };
+    /** Emits a replacement peer, as the SDK does after an ICE failure. */
+    renew?: () => void;
     pushes: {
       tracks: MediaStreamTrack[];
       encodings: RTCRtpEncodingParameters[][];
@@ -98,6 +105,8 @@ function fixture(joined = true) {
       closed: boolean;
     }[];
   }[] = [];
+  /** asyncSessions: emit the session after a microtask, as the SDK does after its HTTP call. */
+  const options = { missingSessions: 0, asyncSessions: false };
   const signaling: MeetingMediaSignaling = {
     setReceiverDemand: mock(async () => {}),
     discardSession: mock(async () => {}),
@@ -109,6 +118,12 @@ function fixture(joined = true) {
       const pc = {
         connectionState: "connected",
         closed: false,
+        // SAFETY: The controller reads and replaces only iceServers in the peer configuration.
+        configuration: { iceServers: ice } as RTCConfiguration,
+        getConfiguration: () => pc.configuration,
+        setConfiguration: (configuration: RTCConfiguration) => {
+          pc.configuration = configuration;
+        },
         addEventListener: peerEvents.addEventListener.bind(peerEvents),
         removeEventListener: peerEvents.removeEventListener.bind(peerEvents),
         getSenders: (): RTCRtpSender[] => [],
@@ -119,17 +134,30 @@ function fixture(joined = true) {
           })),
         getStats: async () => new Map<string, never>(),
       };
-      const instance = { ice, headers, pc, pushes, pulls };
+      const instance: (typeof instances)[number] = { ice, headers, pc, pushes, pulls };
       instances.push(instance);
+      const number = instances.length;
       return {
         history,
         session$: new Observable((subscriber) => {
           const peer: Pick<RTCPeerConnection, "getSenders"> = pc;
-          // SAFETY: The SDK test seam supplies the peer lifecycle and event methods used by the controller.
-          subscriber.next({
-            peerConnection: peer as RTCPeerConnection,
-            sessionId: `session-${instances.length}`,
-          });
+          const missing = options.missingSessions > 0;
+          if (missing) --options.missingSessions;
+          const emit = () =>
+            // SAFETY: The SDK test seam supplies the peer lifecycle and event methods used by the controller.
+            subscriber.next({
+              peerConnection: peer as RTCPeerConnection,
+              // SAFETY: The SDK emits an undefined session id when sessions/new answers with an error body.
+              sessionId: (missing ? undefined : `session-${number}`) as string,
+            });
+          if (options.asyncSessions) void Promise.resolve().then(emit);
+          else emit();
+          instance.renew = () =>
+            // SAFETY: The SDK test seam supplies the peer lifecycle and event methods used by the controller.
+            subscriber.next({
+              peerConnection: peer as RTCPeerConnection,
+              sessionId: `session-${number}-renewed`,
+            });
           return () => {
             pc.closed = true;
           };
@@ -185,7 +213,29 @@ function fixture(joined = true) {
   };
   const controller = new MeetingMediaController(joined ? signaling : undefined, environment);
   controllers.push(controller);
-  return { controller, devices, captures, environment, signaling, instances, available, events };
+  return {
+    controller,
+    devices,
+    captures,
+    environment,
+    signaling,
+    instances,
+    available,
+    events,
+    options,
+  };
+}
+const remoteCamera: RemotePublication = {
+  id: "pub",
+  participantId: "other",
+  source: "camera",
+  media: { sessionId: "native-session", trackName: "native-camera", location: "remote" },
+};
+/** Fires due timers, then waits for the reconcile they scheduled. */
+async function elapse(f: ReturnType<typeof fixture>, ms: number) {
+  jest.advanceTimersByTime(ms);
+  await Promise.resolve();
+  await f.controller.updateDemand(videoDemand);
 }
 
 test("prejoin capture stays local until admission and authorized demand", async () => {
@@ -429,12 +479,299 @@ test("the controller does not replace SDK sessions while the SDK is negotiating"
   const f = fixture();
   await f.controller.setIntent("camera", true);
   await f.controller.updateDemand(videoDemand);
-  jest.advanceTimersByTime(120_000);
-  await f.controller.updateDemand(videoDemand);
+  await elapse(f, 14_000);
   expect(f.instances).toHaveLength(1);
   expect(f.instances[0]!.pc.closed).toBe(false);
   expect(f.controller.getSnapshot().connection).toBe("connecting");
   expect(f.captures).toHaveLength(1);
+});
+
+test("a stalled publication replaces the server session and keeps local capture", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  await elapse(f, 15_000);
+  expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1");
+  expect(f.instances[0]!.pc.closed).toBe(true);
+  expect(f.controller.getSnapshot()).toMatchObject({ connection: "connecting" });
+  expect(f.controller.getSnapshot().error).not.toBeNull();
+  await elapse(f, 1_000);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pushes[0]!.tracks).toEqual([f.captures[0]!.asTrack()]);
+  expect(f.captures[0]!.stops).toBe(0);
+  f.instances[1]!.pushes[0]!.output.next({ trackName: "pub" });
+  expect(f.controller.getSnapshot()).toMatchObject({ connection: "connected", error: null });
+});
+
+test("a reception stalled while nothing else is ready replaces the connection", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  jest.advanceTimersByTime(16_000);
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pulls[0]!.metadata).toEqual(remoteCamera.media);
+});
+
+test("a session without an id is replaced instead of used", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.options.missingSessions = 1;
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  await elapse(f, 0);
+  expect(f.instances[0]!.pc.closed).toBe(true);
+  expect(f.controller.getSnapshot().connection).toBe("connecting");
+  await elapse(f, 1_000);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pushes[0]!.tracks).toEqual([f.captures[0]!.asTrack()]);
+  expect(f.signaling.discardSession).not.toHaveBeenCalledWith(undefined);
+});
+
+test("automatic recovery backs off, gives up, and manual reconnect starts again", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  for (let attempt = 0; attempt < 6; ++attempt) await elapse(f, 60_000);
+  expect(f.instances).toHaveLength(4);
+  expect(f.controller.getSnapshot().connection).toBe("error");
+  expect(f.captures[0]!.stops).toBe(0);
+  await f.controller.reconnect();
+  expect(f.instances).toHaveLength(5);
+  await elapse(f, 16_000);
+  expect(f.instances).toHaveLength(6);
+});
+
+test("a connected session resets the recovery backoff", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  await elapse(f, 16_000);
+  await elapse(f, 17_000);
+  expect(f.instances).toHaveLength(3);
+  f.instances[2]!.pushes[0]!.output.next({ trackName: "pub" });
+  expect(f.controller.getSnapshot().connection).toBe("connected");
+  f.instances[2]!.renew!();
+  expect(f.instances).toHaveLength(3);
+  await elapse(f, 15_000);
+  await elapse(f, 1_000);
+  expect(f.instances).toHaveLength(4);
+});
+
+const remoteScreen: RemotePublication = {
+  id: "screen-pub",
+  participantId: "other",
+  source: "screen",
+  media: { sessionId: "native-session", trackName: "native-screen", location: "remote" },
+};
+function openPulls(f: ReturnType<typeof fixture>, publication: RemotePublication) {
+  return f.instances
+    .at(-1)!
+    .pulls.filter(
+      (pull) => !pull.closed && pull.metadata?.trackName === publication.media!.trackName,
+    );
+}
+function deliver(f: ReturnType<typeof fixture>, publication: RemotePublication) {
+  for (const pull of openPulls(f, publication)) pull.output.next(new Track().asTrack());
+}
+async function publishCamera(f: ReturnType<typeof fixture>) {
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  f.instances.at(-1)!.pushes.at(-1)!.output.next({ trackName: "pub" });
+}
+
+/** Leaves remoteScreen marked bad while remoteCamera delivers. */
+async function badScreenCall(f: ReturnType<typeof fixture>) {
+  await f.controller.setSubscriptions([remoteCamera, remoteScreen], [remoteCamera, remoteScreen]);
+  deliver(f, remoteCamera);
+  for (let step = 0; step < 10; ++step) {
+    await elapse(f, 16_000);
+    deliver(f, remoteCamera);
+  }
+}
+
+test("one remote publication that never delivers replaces the connection at most once", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  const states = new Set<string>();
+  f.controller.subscribe(() => states.add(f.controller.getSnapshot().connection));
+  await badScreenCall(f);
+  expect(f.instances).toHaveLength(2);
+  expect(states.has("error")).toBe(false);
+  expect(f.controller.getSnapshot()).toMatchObject({ connection: "connected", error: null });
+  expect(openPulls(f, remoteScreen)).toHaveLength(1);
+});
+
+test("a receive-only call on a broken connection gives up instead of showing connected", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.options.asyncSessions = true;
+  const states = new Set<string>();
+  f.controller.subscribe(() => states.add(f.controller.getSnapshot().connection));
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  for (let step = 0; step < 8; ++step) await elapse(f, 60_000);
+  expect(f.instances).toHaveLength(4);
+  expect(f.controller.getSnapshot().connection).toBe("error");
+  expect(states.has("connected")).toBe(false);
+});
+
+test("a bad reception left alone on the connection no longer reports connected", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await badScreenCall(f);
+  await f.controller.setSubscriptions([remoteScreen], [remoteScreen]);
+  expect(f.controller.getSnapshot().connection).toBe("connecting");
+  await elapse(f, 14_000);
+  expect(f.instances).toHaveLength(2);
+  await elapse(f, 2_000);
+  expect(f.instances).toHaveLength(3);
+});
+
+test("a bad mark is forgotten when the publication changes", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await badScreenCall(f);
+  const republished = {
+    ...remoteScreen,
+    id: "screen-pub-2",
+    media: { ...remoteScreen.media!, trackName: "native-screen-2" },
+  };
+  await f.controller.setSubscriptions([remoteCamera, republished], [remoteCamera, republished]);
+  expect(f.controller.getSnapshot().connection).toBe("connecting");
+  const pulls = f.instances[1]!.pulls.length;
+  await elapse(f, 16_000);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pulls.length).toBe(pulls + 1);
+});
+
+test("a hung pull recovers by retrying that reception on the same connection", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await publishCamera(f);
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  await elapse(f, 16_000);
+  expect(f.instances[0]!.pulls).toHaveLength(2);
+  expect(f.instances[0]!.pulls[0]!.closed).toBe(true);
+  deliver(f, remoteCamera);
+  expect(f.instances).toHaveLength(1);
+  expect(f.controller.getSnapshot()).toMatchObject({ connection: "connected", error: null });
+});
+
+test("a reception that stalls again after its retry replaces a retired session", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await publishCamera(f);
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  deliver(f, remoteCamera);
+  await f.controller.setSubscriptions([remoteCamera, remoteScreen], [remoteCamera, remoteScreen]);
+  await elapse(f, 16_000);
+  expect(f.instances).toHaveLength(1);
+  await elapse(f, 16_000);
+  expect(f.instances).toHaveLength(2);
+  f.instances[1]!.pushes[0]!.output.next({ trackName: "pub" });
+  deliver(f, remoteCamera);
+  deliver(f, remoteScreen);
+  expect(f.controller.getSnapshot()).toMatchObject({ connection: "connected", error: null });
+  await elapse(f, 60_000);
+  expect(f.instances).toHaveLength(2);
+});
+
+test("a slot that became unready later gets its own full stall time", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  await elapse(f, 10_000);
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  await elapse(f, 2_000);
+  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+  await elapse(f, 12_000);
+  expect(f.instances).toHaveLength(1);
+  expect(f.instances[0]!.pulls).toHaveLength(1);
+  await elapse(f, 2_000);
+  expect(f.instances).toHaveLength(1);
+  expect(f.instances[0]!.pulls).toHaveLength(2);
+});
+
+const staleIce = [{ urls: "turn:turn.cloudflare.com:3478", username: "old", credential: "old" }];
+const freshIce = [{ urls: "turn:turn.cloudflare.com:3478", username: "new", credential: "new" }];
+async function settle() {
+  for (let tick = 0; tick < 10; ++tick) await Promise.resolve();
+}
+async function renewedCall() {
+  jest.useFakeTimers();
+  const f = fixture(false);
+  f.signaling.getIceServers = mock(async () => freshIce);
+  await f.controller.attachSignaling(f.signaling, staleIce);
+  await publishCamera(f);
+  jest.advanceTimersByTime(11 * 60 * 60_000);
+  await settle();
+  return f;
+}
+
+test("credential renewal keeps a healthy connection and serves fresh credentials next", async () => {
+  const f = await renewedCall();
+  expect(f.signaling.getIceServers).toHaveBeenCalledTimes(1);
+  expect(f.instances).toHaveLength(1);
+  expect(f.instances[0]!.pc.closed).toBe(false);
+  expect(f.instances[0]!.pc.configuration.iceServers).toEqual(freshIce);
+  expect(f.controller.getSnapshot().connection).toBe("connected");
+  await f.controller.reconnect();
+  expect(f.instances[1]!.ice).toEqual(freshIce);
+});
+
+test("an SDK peer rebuilt with renewed-away credentials is replaced with fresh ones", async () => {
+  const f = await renewedCall();
+  f.instances[0]!.renew!();
+  await settle();
+  await elapse(f, 0);
+  expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1-renewed");
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.ice).toEqual(freshIce);
+  expect(f.instances[1]!.pushes[0]!.tracks).toEqual([f.captures[0]!.asTrack()]);
+  expect(f.captures[0]!.stops).toBe(0);
+});
+
+test("withdrawing a publication while disconnected replaces the session that still holds it", async () => {
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+  f.instances[0]!.pc.connectionState = "disconnected";
+  await f.controller.updateDemand(noDemand);
+  expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1");
+  expect(f.instances[0]!.pc.closed).toBe(true);
+  expect(f.captures[0]!.stops).toBe(0);
+});
+
+test("removing a reception while disconnected replaces the session that still holds it", async () => {
+  const f = fixture();
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  f.instances[0]!.pulls[0]!.output.next(new Track().asTrack());
+  f.instances[0]!.pc.connectionState = "disconnected";
+  await f.controller.setSubscriptions([], [remoteCamera]);
+  expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1");
+});
+
+test("withdrawing a publication while connected keeps the session", async () => {
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+  await f.controller.updateDemand(noDemand);
+  expect(f.signaling.discardSession).not.toHaveBeenCalled();
+  expect(f.instances[0]!.pc.closed).toBe(false);
+});
+
+test("unchanged receiver quality is not re-sent", async () => {
+  const f = fixture();
+  await f.controller.setSubscriptions([{ ...remoteCamera, quality: "low" }], [remoteCamera]);
+  await f.controller.setSubscriptions([{ ...remoteCamera, quality: "low" }], [remoteCamera]);
+  await f.controller.setSubscriptions([{ ...remoteCamera, quality: "low" }], [remoteCamera]);
+  expect(f.instances[0]!.pulls[0]!.qualities).toEqual(["l"]);
 });
 
 test("send policy lowers the high layer during screen sharing without replacing capture", async () => {

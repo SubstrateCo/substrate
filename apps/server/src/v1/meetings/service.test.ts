@@ -131,6 +131,8 @@ test("PartyTracks receiving authorizes the exact native session and track pair",
     sessionId: sender.sessionId,
     mid: "0",
   });
+  const requests = s.mediaRequests.length;
+  // A pair that names no receivable publication never reaches the provider.
   expect(
     await sdk.tracks(
       s.bob,
@@ -141,7 +143,8 @@ test("PartyTracks receiving authorizes the exact native session and track pair",
       },
       {},
     ),
-  ).toMatchObject({ success: false });
+  ).toEqual({ success: true, data: { tracks: [] } });
+  expect(s.mediaRequests).toHaveLength(requests);
 });
 
 test("SDK replacement fences its old session without withdrawing receive demand", async () => {
@@ -315,6 +318,329 @@ test("negotiated SDK close withdraws publication and rejects another participant
   });
 });
 
+test("PartyTracks rejects more than three published tracks with an accurate message", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const session = value(await sdk.session(s.alice, s.a));
+  const mids = ["0", "1", "2", "3"];
+  expect(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      session.sessionId,
+      {
+        tracks: mids.map((mid) => ({ location: "local", trackName: `native-${mid}`, mid })),
+        sessionDescription: offer(),
+      },
+      Object.fromEntries(mids.map((mid) => [mid, "audio" as const])),
+    ),
+  ).toMatchObject({
+    success: false,
+    error: { code: "INVALID_INPUT", message: "A publication accepts at most three tracks." },
+  });
+});
+
+async function publishNative(
+  s: Awaited<ReturnType<typeof fixture>>,
+  kinds: ("audio" | "video")[] = ["audio"],
+) {
+  const sdk = s.service.partytracks;
+  const sender = value(await sdk.session(s.alice, s.a));
+  value(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      sender.sessionId,
+      {
+        tracks: kinds.map((kind, index) => ({
+          location: "local",
+          trackName: `native-${kind}`,
+          mid: String(index),
+        })),
+        sessionDescription: {
+          type: "offer",
+          sdp: [
+            "v=0",
+            ...kinds.flatMap((kind, index) => [
+              `m=${kind} 9 RTP/AVP ${kind === "audio" ? "111" : "96"}`,
+              `a=mid:${index}`,
+              "a=sendonly",
+            ]),
+            "",
+          ].join("\r\n"),
+        },
+      },
+      Object.fromEntries(kinds.map((kind, index) => [String(index), kind])),
+    ),
+  );
+  const receiver = value(await sdk.session(s.bob, s.b));
+  const [connection] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.providerSessionId, receiver.sessionId));
+  // The SDK matches pull results by these two fields.
+  const key = (kind: string) => ({ trackName: `native-${kind}`, sessionId: sender.sessionId });
+  const remote = (kind: string) => ({ location: "remote" as const, ...key(kind) });
+  const receiverState = async () => ({
+    connection: (
+      await f.db.select().from(meetingConnections).where(eq(meetingConnections.id, connection!.id))
+    )[0],
+    tracks: (
+      await f.db.select().from(meetingTracks).where(eq(meetingTracks.connectionId, connection!.id))
+    ).map((track) => ({ kind: track.kind, state: track.state })),
+  });
+  return { sdk, sender, receiver, key, remote, receiverState };
+}
+
+test("PartyTracks pulls fall back to an available simulcast layer unless the SDK chose otherwise", async () => {
+  const s = await fixture();
+  const { sdk, receiver, key, remote } = await publishNative(s, ["video"]);
+  const pulled = value(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      { tracks: [{ ...remote("video"), simulcast: { preferredRid: "h" } }] },
+      {},
+    ),
+  );
+  expect(s.mediaRequests.at(-1)!.body).toEqual({
+    tracks: [
+      { ...remote("video"), simulcast: { preferredRid: "h", ridNotAvailable: "asciibetical" } },
+    ],
+  });
+  expect(pulled.tracks).toEqual([expect.objectContaining({ ...key("video"), mid: "0" })]);
+  value(
+    await sdk.quality(s.bob, s.b, receiver.sessionId, {
+      tracks: [{ ...remote("video"), mid: "0", simulcast: { preferredRid: "l" } }],
+    }),
+  );
+  expect(s.mediaRequests.at(-1)!.body).toEqual({
+    tracks: [
+      {
+        ...remote("video"),
+        mid: "0",
+        simulcast: { preferredRid: "l", ridNotAvailable: "asciibetical" },
+      },
+    ],
+  });
+  const chosen = { preferredRid: "h", ridNotAvailable: "none" as const };
+  value(
+    await sdk.quality(s.bob, s.b, receiver.sessionId, {
+      tracks: [{ ...remote("video"), mid: "0", simulcast: chosen }],
+    }),
+  );
+  expect(s.mediaRequests.at(-1)!.body).toEqual({
+    tracks: [{ ...remote("video"), mid: "0", simulcast: chosen }],
+  });
+});
+
+test("a stale publication in an SDK pull batch does not fail the other pulls", async () => {
+  const s = await fixture();
+  const { sdk, receiver, key, remote, receiverState } = await publishNative(s);
+  const result = value(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      { tracks: [remote("audio"), remote("ended")] },
+      {},
+    ),
+  );
+  expect(result.tracks).toEqual([expect.objectContaining({ ...key("audio"), mid: "0" })]);
+  // A publication the receiver cannot resolve is never forwarded to the provider.
+  expect(s.mediaRequests.at(-1)!.body).toEqual({ tracks: [remote("audio")] });
+  expect(await receiverState()).toMatchObject({
+    connection: { retiredAt: null, operationId: null, needsAnswer: false },
+    tracks: [{ kind: "audio", state: "active" }],
+  });
+});
+
+test("an SDK pull batch whose publications all ended lets the SDK retry each pull", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote, receiverState } = await publishNative(s);
+  const requests = s.mediaRequests.length;
+  for (const tracks of [[remote("ended")], [remote("ended"), remote("gone")]])
+    expect(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks }, {})).toEqual({
+      success: true,
+      data: { tracks: [] },
+    });
+  expect(s.mediaRequests).toHaveLength(requests);
+  expect(await receiverState()).toEqual({
+    connection: expect.objectContaining({ retiredAt: null, operationId: null, needsAnswer: false }),
+    tracks: [],
+  });
+});
+
+test("an SDK pull with no publication still fails for a caller who is not a participant", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote } = await publishNative(s);
+  const requests = s.mediaRequests.length;
+  const input = { tracks: [remote("ended")] };
+  expect(await sdk.tracks(s.alice, s.b, receiver.sessionId, input, {})).toMatchObject({
+    success: false,
+    error: { code: "NOT_FOUND" },
+  });
+  // Access revoked after the session check: the empty answer must not hide the revocation.
+  const meetings = s.bob.repositories.meetings;
+  let revoked = false;
+  const revoking = {
+    ...s.bob,
+    repositories: {
+      ...s.bob.repositories,
+      meetings: {
+        ...meetings,
+        resolvePublications: async (...args: Parameters<typeof meetings.resolvePublications>) => {
+          if (!revoked) await f.messaging("alice").removeMember(s.a.conversationId, f.bob);
+          revoked = true;
+          return meetings.resolvePublications(...args);
+        },
+      },
+    },
+  };
+  expect(await sdk.tracks(revoking, s.b, receiver.sessionId, input, {})).toMatchObject({
+    success: false,
+    error: { code: "NOT_FOUND" },
+  });
+  expect(s.mediaRequests).toHaveLength(requests);
+});
+
+async function subscribedCamera(s: Awaited<ReturnType<typeof fixture>>) {
+  const native = await publishNative(s, ["audio", "video"]);
+  const { sdk, receiver, remote } = native;
+  value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("video")] }, {}));
+  const update = () =>
+    sdk.quality(s.bob, s.b, receiver.sessionId, {
+      tracks: [{ ...remote("video"), mid: "0", simulcast: { preferredRid: "l" } }],
+    });
+  const operations = () =>
+    s.mediaRequests.map((request) => request.path.split("/").slice(1).join("/"));
+  return { ...native, update, operations };
+}
+
+test("an SDK layer update during a pending negotiation is applied after the answer", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote, update, operations } = await subscribedCamera(s);
+  s.failPulls([], true);
+  value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}));
+  const updated = update();
+  await Bun.sleep(400);
+  expect(operations()).not.toContain("tracks/update");
+  value(
+    await sdk.answer(s.bob, s.b, receiver.sessionId, {
+      sessionDescription: { type: "answer", sdp: "v=0\r\n" },
+    }),
+  );
+  value(await updated);
+  expect(operations().slice(-2)).toEqual(["renegotiate", "tracks/update"]);
+});
+
+test("an SDK layer update never reaches the provider while another operation is in flight", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote, update, operations } = await subscribedCamera(s);
+  let updated: ReturnType<typeof update> | undefined;
+  let during: string[] = [];
+  s.beforeAllocation(async () => {
+    updated = update();
+    await Bun.sleep(400);
+    during = operations();
+  });
+  value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}));
+  s.beforeAllocation(async () => {});
+  expect(during).not.toContain("tracks/update");
+  value(await updated!);
+  expect(operations().slice(-2)).toEqual(["tracks/new", "tracks/update"]);
+});
+
+test("an SDK layer update gives up after a bounded wait for an unanswered offer", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote, update, operations, receiverState } = await subscribedCamera(s);
+  s.failPulls([], true);
+  value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}));
+  expect(await update()).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect(operations()).not.toContain("tracks/update");
+  expect((await receiverState()).connection).toMatchObject({ retiredAt: null, needsAnswer: true });
+});
+
+test("a provider rejection of an SDK layer update leaves the connection usable", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote, update, receiverState } = await subscribedCamera(s);
+  s.failUpdate();
+  expect(await update()).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect(await receiverState()).toMatchObject({
+    connection: { retiredAt: null, operationId: null, needsAnswer: false },
+    tracks: [{ kind: "video", state: "active" }],
+  });
+  value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}));
+});
+
+test("a provider failure for one SDK pull keeps the batch's other pulls and the connection", async () => {
+  const s = await fixture();
+  const { sdk, receiver, key, remote, receiverState } = await publishNative(s, ["audio", "video"]);
+  s.failPulls(["native-video"]);
+  const result = value(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      { tracks: [remote("audio"), remote("video")] },
+      {},
+    ),
+  );
+  expect(result.tracks?.find((track) => track.trackName === "native-audio")?.mid).toBe("0");
+  expect(result.tracks?.find((track) => track.trackName === "native-video")?.mid).toBeUndefined();
+  const state = await receiverState();
+  expect(state.connection).toMatchObject({
+    retiredAt: null,
+    operationId: null,
+    needsAnswer: false,
+  });
+  expect(state.tracks.toSorted((a, b) => a.kind.localeCompare(b.kind))).toEqual([
+    { kind: "audio", state: "active" },
+    { kind: "video", state: "closed" },
+  ]);
+
+  s.failPulls([]);
+  const retried = value(
+    await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("video")] }, {}),
+  );
+  expect(retried.tracks?.[0]).toMatchObject({ ...key("video"), mid: "1" });
+});
+
+test("an SDK pull batch that fails entirely leaves negotiation matching the provider", async () => {
+  const s = await fixture();
+  const { sdk, receiver, key, remote, receiverState } = await publishNative(s);
+  s.failPulls(["native-audio"]);
+  // The SDK retries a pull only when a successful response omits its track.
+  expect(
+    value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {})),
+  ).toEqual({ tracks: [] });
+  expect(await receiverState()).toMatchObject({
+    connection: { retiredAt: null, operationId: null, needsAnswer: false },
+    tracks: [{ kind: "audio", state: "closed" }],
+  });
+
+  // A provider offer must still be answered, even when no pull succeeded.
+  s.failPulls(["native-audio"], true);
+  const offered = value(
+    await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}),
+  );
+  expect(offered.sessionDescription?.type).toBe("offer");
+  expect((await receiverState()).connection).toMatchObject({ retiredAt: null, needsAnswer: true });
+  value(
+    await sdk.answer(s.bob, s.b, receiver.sessionId, {
+      sessionDescription: { type: "answer", sdp: "v=0\r\n" },
+    }),
+  );
+  expect((await receiverState()).connection).toMatchObject({ needsAnswer: false });
+
+  s.failPulls([]);
+  const retried = value(
+    await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}),
+  );
+  expect(retried.tracks).toEqual([expect.objectContaining({ ...key("audio"), mid: "0" })]);
+});
+
 async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
   await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
@@ -337,6 +663,8 @@ async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
   let failAllocation = false;
   let failClosure = false;
   let failUpdate = false;
+  let failedPulls = new Set<string>();
+  let offerPulls = false;
   const mediaRequests: { path: string; body: unknown }[] = [];
   let beforeAllocation: (() => Promise<void>) | undefined;
   const sfu = createCloudflareSfu({ appId: "test", appSecret: "test" }, async (url, init) => {
@@ -353,6 +681,7 @@ async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
     }
     const json = z.string().parse(init?.body);
     mediaRequests.push({ path: url.split("/sessions/")[1]!, body: JSON.parse(json) });
+    if (url.endsWith("/renegotiate")) return Response.json({});
     const body = z
       .object({
         tracks: z.array(
@@ -367,16 +696,28 @@ async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
     if (url.endsWith("/tracks/new")) {
       await beforeAllocation?.();
       if (failAllocation) return Response.json({ errorCode: "internal_error" });
-      const tracks = body.tracks.map((t, index) => ({
-        ...t,
-        mid: t.mid ?? String(index),
-        status: "active",
-      }));
+      const allocated = sessions.get(sessionId)!.length;
+      const tracks = body.tracks
+        .filter((t) => !failedPulls.has(t.trackName))
+        .map((t, index) => ({
+          ...t,
+          mid: t.mid ?? String(allocated + index),
+          status: "active",
+        }));
       sessions.get(sessionId)!.push(...tracks);
       return Response.json({
-        tracks,
-        sessionDescription: { type: "answer", sdp: "answer" },
-        requiresImmediateRenegotiation: false,
+        tracks: [
+          ...tracks,
+          ...body.tracks
+            .filter((t) => failedPulls.has(t.trackName))
+            .map((t) => ({
+              trackName: t.trackName,
+              sessionId: t.sessionId,
+              errorCode: "not_found",
+            })),
+        ],
+        sessionDescription: { type: offerPulls ? "offer" : "answer", sdp: "answer" },
+        requiresImmediateRenegotiation: offerPulls,
       });
     }
     if (url.endsWith("/tracks/update"))
@@ -455,6 +796,10 @@ async function fixture(options: { ice?: MeetingIce; now?: () => number } = {}) {
     },
     failClosure: (fail: boolean) => {
       failClosure = fail;
+    },
+    failPulls: (trackNames: string[], offer = false) => {
+      failedPulls = new Set(trackNames);
+      offerPulls = offer;
     },
     beforeAllocation: (hook: () => Promise<void>) => {
       beforeAllocation = hook;

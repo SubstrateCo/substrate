@@ -42,7 +42,8 @@ export function createMeetingIce(
             Authorization: `Bearer ${config.apiToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ ttl: 43_200 }),
+          // Cloudflare's examples and PartyTracks use 24 h; credentials may last up to 48 h.
+          body: JSON.stringify({ ttl: 86_400 }),
           signal: AbortSignal.timeout(10_000),
           redirect: "error",
         },

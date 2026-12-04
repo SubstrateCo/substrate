@@ -32,7 +32,12 @@ type trackRequest struct {
 	Mid       string     `json:"mid,omitempty"`
 	Simulcast *simulcast `json:"simulcast,omitempty"`
 	ErrorCode string     `json:"errorCode,omitempty"`
+	// Cloudflare names each item's failure with errorCode and explains it here.
+	ErrorDescription string `json:"errorDescription,omitempty"`
 }
+
+// How long a subscription waits for the publisher's first RTP packet.
+var mediaTimeout = 8 * time.Second
 
 type simulcast struct {
 	PreferredRID     string `json:"preferredRid"`
@@ -87,6 +92,8 @@ type session struct {
 	pc        *webrtc.PeerConnection
 	resources map[string]resource
 	created   time.Time
+	// Set only by the local fault route.
+	failNext bool
 }
 
 type relay struct {
@@ -332,53 +339,102 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 			if requested.Location != "local" || requested.TrackName == "" || requested.Mid == "" {
 				return nil, errors.New("publication requires location, trackName and mid")
 			}
+		}
+		// A failed request keeps the session, so it must not keep this batch's publications.
+		added := make([]*publication, 0, len(input.Tracks))
+		release := func() {
+			r.mu.Lock()
+			for _, pub := range added {
+				delete(r.publications, s.id+"/"+pub.name)
+			}
+			r.mu.Unlock()
+			for _, pub := range added {
+				delete(s.resources, pub.mid)
+				pub.mu.Lock()
+				pub.closed = true
+				if pub.track == nil {
+					close(pub.ready)
+				}
+				pub.mu.Unlock()
+			}
+		}
+		for _, requested := range input.Tracks {
 			pub := &publication{name: requested.TrackName, mid: requested.Mid, owner: s, ready: make(chan struct{})}
 			r.mu.Lock()
 			key := s.id + "/" + pub.name
 			if r.publications[key] != nil {
 				r.mu.Unlock()
+				release()
 				return nil, errors.New("duplicate publication")
 			}
 			r.publications[key] = pub
 			r.mu.Unlock()
 			s.resources[pub.mid] = resource{publication: pub}
+			added = append(added, pub)
 		}
 		if err := s.pc.SetRemoteDescription(*input.SessionDescription); err != nil {
+			release()
 			return nil, err
 		}
 		answer, err := description(s.pc, false)
-		return map[string]any{"sessionDescription": answer, "tracks": input.Tracks}, err
+		if err != nil {
+			release()
+			return nil, err
+		}
+		return map[string]any{"sessionDescription": answer, "tracks": input.Tracks}, nil
+	}
+	for _, requested := range input.Tracks {
+		if requested.Location != "remote" {
+			return nil, errors.New("subscription requires remote location")
+		}
 	}
 	output := make([]trackRequest, 0, len(input.Tracks))
 	transceivers := make([]*webrtc.RTPTransceiver, 0, len(input.Tracks))
 	publications := make([]*publication, 0, len(input.Tracks))
 	subscriptions := make([]*subscription, 0, len(input.Tracks))
-	for _, requested := range input.Tracks {
-		if requested.Location != "remote" {
-			return nil, errors.New("subscription requires remote location")
+	indexes := make([]int, 0, len(input.Tracks))
+	// A failed request keeps the session, so it must not keep this batch's subscribers.
+	release := func() {
+		for i, sub := range subscriptions {
+			publications[i].mu.Lock()
+			delete(publications[i].subscribers, sub)
+			publications[i].mu.Unlock()
+			_ = s.pc.RemoveTrack(transceivers[i].Sender())
 		}
+	}
+	for _, requested := range input.Tracks {
 		r.mu.Lock()
 		pub := r.publications[requested.SessionID+"/"+requested.TrackName]
 		r.mu.Unlock()
+		// Like Cloudflare, report an unavailable track on its own entry and continue.
+		requested.Mid = ""
 		if pub == nil {
-			return nil, errors.New("publication not found")
+			requested.ErrorCode, requested.ErrorDescription = "not_found_track_error", "Publication not found"
+			output = append(output, requested)
+			continue
 		}
 		select {
 		case <-pub.ready:
 		case <-ctx.Done():
+			release()
 			return nil, ctx.Err()
-		case <-time.After(8 * time.Second):
-			return nil, errors.New("publisher has not sent RTP")
+		case <-time.After(mediaTimeout):
+			requested.ErrorCode, requested.ErrorDescription = "empty_track_error", "Publication sent no media in time"
+			output = append(output, requested)
+			continue
 		}
 		pub.mu.Lock()
 		local, closed := pub.track, pub.closed
 		if closed || local == nil {
 			pub.mu.Unlock()
-			return nil, errors.New("publication closed")
+			requested.ErrorCode, requested.ErrorDescription = "not_found_track_error", "Publication not found"
+			output = append(output, requested)
+			continue
 		}
 		forward, err := webrtc.NewTrackLocalStaticRTP(local.Codec(), pub.name, pub.owner.id)
 		if err != nil {
 			pub.mu.Unlock()
+			release()
 			return nil, err
 		}
 		sub := &subscription{track: forward, preference: requested.Simulcast, owner: s}
@@ -389,6 +445,10 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 		pub.mu.Unlock()
 		transceiver, err := s.pc.AddTransceiverFromTrack(forward, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
 		if err != nil {
+			pub.mu.Lock()
+			delete(pub.subscribers, sub)
+			pub.mu.Unlock()
+			release()
 			return nil, err
 		}
 		sender := transceiver.Sender()
@@ -409,16 +469,21 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 		transceivers = append(transceivers, transceiver)
 		publications = append(publications, pub)
 		subscriptions = append(subscriptions, sub)
+		indexes = append(indexes, len(output))
 		output = append(output, requested)
+	}
+	if len(transceivers) == 0 {
+		return map[string]any{"requiresImmediateRenegotiation": false, "tracks": output}, nil
 	}
 	// CreateOffer assigns MIDs after all requested transceivers have been added.
 	offer, err := description(s.pc, true)
 	if err != nil {
+		release()
 		return nil, err
 	}
 	for i, transceiver := range transceivers {
-		output[i].Mid = transceiver.Mid()
-		s.resources[output[i].Mid] = resource{publication: publications[i], sender: transceiver.Sender(), subscription: subscriptions[i]}
+		output[indexes[i]].Mid = transceiver.Mid()
+		s.resources[transceiver.Mid()] = resource{publication: publications[i], sender: transceiver.Sender(), subscription: subscriptions[i]}
 	}
 	return map[string]any{"sessionDescription": offer, "requiresImmediateRenegotiation": true, "tracks": output}, nil
 }
@@ -440,6 +505,10 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	if req.URL.Path == "/__local/fault/close" {
 		r.closeFault(w, req)
+		return
+	}
+	if req.URL.Path == "/__local/fault/fail-next" {
+		r.failFault(w, req)
 		return
 	}
 	prefix := "/v1/apps/" + r.appID + "/sessions/"
@@ -494,6 +563,7 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			if !exists || item.subscription == nil || track.Simulcast == nil ||
 				item.publication.name != track.TrackName || item.publication.owner.id != track.SessionID {
 				track.ErrorCode = "update_track_error"
+				track.ErrorDescription = "Track is not configured for the requested simulcast update"
 				continue
 			}
 			item.publication.mu.Lock()
@@ -502,6 +572,9 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			item.publication.keyframe()
 		}
 		result = map[string]any{"tracks": input.Tracks, "requiresImmediateRenegotiation": false}
+	case parts[1] == "tracks/new" && req.Method == http.MethodPost && s.failNext:
+		s.failNext = false
+		err = errors.New("local fault")
 	case parts[1] == "tracks/new" && req.Method == http.MethodPost:
 		result, err = r.tracks(req.Context(), s, input)
 	case parts[1] == "renegotiate" && req.Method == http.MethodPut:
@@ -528,8 +601,15 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				break
 			}
 		}
-		for _, track := range input.Tracks {
+		for i := range input.Tracks {
+			track := &input.Tracks[i]
 			item, exists := s.resources[track.Mid]
+			if !exists && input.Force {
+				// Cloudflare reports this item and still closes the remaining mids.
+				track.ErrorCode = "close_track_error"
+				track.ErrorDescription = "Track doesn't exist or was already closed"
+				continue
+			}
 			if exists && item.sender != nil {
 				item.publication.mu.Lock()
 				delete(item.publication.subscribers, item.subscription)
@@ -554,9 +634,6 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 			delete(s.resources, track.Mid)
 		}
-		if input.Force && len(s.resources) == 0 {
-			r.remove(s)
-		}
 		if input.Force {
 			result = map[string]any{"tracks": input.Tracks}
 		} else {
@@ -569,8 +646,8 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if err != nil {
+		// Like Cloudflare, a failed request keeps the session and its PeerConnection.
 		log.Printf("session %s %s: %v", s.id, parts[1], err)
-		r.remove(s)
 		writeJSON(w, 400, map[string]string{"errorCode": "media_exchange_failed"})
 		return
 	}

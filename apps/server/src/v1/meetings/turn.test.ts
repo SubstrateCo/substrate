@@ -64,7 +64,7 @@ test("TURN returns only short-lived ICE values and requests the modern array end
   expect(captured).toEqual({
     url: "https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/generate-ice-servers",
     authorization: "Bearer key-secret",
-    body: { ttl: 43_200 },
+    body: { ttl: 86_400 },
   });
 });
 
