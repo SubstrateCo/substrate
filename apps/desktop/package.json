@@ -7,7 +7,7 @@
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
-    "dev": "install-electron && bun --env-file=../../.env scripts/dev.ts",
+    "dev": "install-electron && bun --env-file=../../.env scripts/dev/dev.ts",
     "build": "bun scripts/build.ts",
     "build:dir": "bun run build && electron-builder --win --dir",
     "package": "bun run package:win",
@@ -50,7 +50,7 @@
     "electronLanguages": [
       "en-US"
     ],
-    "afterPack": "./scripts/after-pack.mjs",
+    "afterPack": "./scripts/packaging/after-pack.mjs",
     "asarUnpack": [
       "harness-worker-entry.mjs",
       "client-storage-migrations/**",

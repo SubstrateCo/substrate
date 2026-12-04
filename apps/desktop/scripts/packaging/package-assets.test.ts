@@ -1,4 +1,4 @@
-import { writeHarnessWorkerLoader } from "./harness-worker.ts";
+import { writeHarnessWorkerLoader } from "../harness-worker.ts";
 import {
   bundleLaunchPackage,
   stageInstalledPackages,

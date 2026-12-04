@@ -1,15 +1,15 @@
-import { applicationURL } from "../src/shell/navigation.ts";
-import { backendURL } from "../src/transport/protocols/bundled-renderer.ts";
+import { applicationURL } from "../../src/shell/navigation.ts";
+import { backendURL } from "../../src/transport/protocols/bundled-renderer.ts";
 import { prepareDevelopmentProtocol } from "./dev-protocol.ts";
 import { developmentServices, ensureDevelopmentServices } from "./dev-services.js";
-import { bundleHarnessWorker } from "./harness-worker.ts";
-import { bundlePreload } from "./preload.js";
+import { bundleHarnessWorker } from "../harness-worker.ts";
+import { bundlePreload } from "../preload.js";
 import electron from "electron";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
-const desktop = fileURLToPath(new URL("../", import.meta.url));
+const root = fileURLToPath(new URL("../../../../", import.meta.url));
+const desktop = fileURLToPath(new URL("../../", import.meta.url));
 const services: ReturnType<typeof Bun.spawn>[] = [];
 let windowProcess: ReturnType<typeof Bun.spawn> | undefined;
 const state = { stopping: false };
@@ -48,7 +48,7 @@ try {
     delete env.ELECTRON_RUN_AS_NODE;
     // Electron's Node entry returns its executable path, not its declared API namespace.
     windowProcess = Bun.spawn(
-      [executable.data, fileURLToPath(new URL("../src/main.ts", import.meta.url))],
+      [executable.data, fileURLToPath(new URL("../../src/main.ts", import.meta.url))],
       {
         cwd: desktop,
         env,
