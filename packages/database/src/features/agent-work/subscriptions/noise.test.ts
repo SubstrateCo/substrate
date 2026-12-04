@@ -1,7 +1,7 @@
 import { agentRequests } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
-import { subscriptionFixture } from "../../../testing/subscriptions";
-import { insertTurn } from "../../../testing/turns";
+import { setupDatabase } from "../../../testing/database/database";
+import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import { insertTurn } from "../../../testing/agent-work/turns";
 import { finishTurn } from "../host/lifecycle/finish";
 import { declineProposalInTransaction } from "../requests/decisions";
 import { expect, test } from "bun:test";

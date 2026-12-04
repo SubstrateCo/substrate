@@ -5,7 +5,7 @@ import {
   messagingParticipants,
   realtimeOutbox,
 } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { withCompetingMeetingHeartbeat } from "./test-support";
 import { expect, test } from "bun:test";

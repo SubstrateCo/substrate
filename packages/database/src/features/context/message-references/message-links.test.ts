@@ -9,7 +9,7 @@ import {
   notifications,
 } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";

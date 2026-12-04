@@ -24,7 +24,7 @@ import { createAttachmentRepository } from "./features/files/repository";
 import { ensureDiscussion } from "./features/messaging/discussions";
 import { notifications } from "./features/notifications/schema";
 import { createFeedService } from "./features/notifications/service";
-import { setupDatabase } from "./testing/database";
+import { setupDatabase } from "./testing/database/database";
 import { createAcceptedMessagingService } from "./testing/messaging";
 import {
   assignResponsible,

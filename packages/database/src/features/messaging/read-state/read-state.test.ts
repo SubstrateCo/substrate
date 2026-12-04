@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { commit } from "../../../core/effects";
 import { AccessDeniedError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { notifications } from "../../notifications/schema";
 import { messagingMessages, messagingParticipants } from "../schema";

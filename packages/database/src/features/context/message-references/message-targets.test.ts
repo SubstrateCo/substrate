@@ -2,7 +2,7 @@ import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisio
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { entities, user, member, userAgents } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";

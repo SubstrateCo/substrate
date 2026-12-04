@@ -12,7 +12,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { createStorageRepository } from "../../../core/storage/repository";
 import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { related } from "../../context/records/related";
 import { libraryRepository } from "./library";

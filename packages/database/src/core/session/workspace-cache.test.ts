@@ -1,6 +1,6 @@
 import { AccessDeniedError } from "../../errors";
 import { createRepositories } from "../../repositories";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { member } from "../organizations/schema";

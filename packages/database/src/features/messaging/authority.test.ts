@@ -1,5 +1,5 @@
 import { member, user } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { createMessagingService } from "./service";
 import { createSharingService } from "./sharing/service";

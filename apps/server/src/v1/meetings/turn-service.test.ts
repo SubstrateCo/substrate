@@ -2,7 +2,7 @@ import type { ServiceResult } from "@substrate/contracts/result";
 import { ConflictError } from "@substrate/database";
 
 import { meetingEndpoints } from "../../../../../packages/database/src/schema";
-import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { scopeFixture } from "../../test-support";
 import { createMeetingService } from "./service";
 import { createCloudflareSfu } from "./sfu/sfu";

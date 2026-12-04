@@ -1,10 +1,10 @@
-import { rootEntityValues } from "../core/entities/identity";
-import { RepositoryContext } from "../core/repository-context";
-import { createContextService } from "../features/context/service";
-import { ActorRepositories, createRepositories } from "../repositories";
-import * as schema from "../schema";
+import { rootEntityValues } from "../../core/entities/identity";
+import { RepositoryContext } from "../../core/repository-context";
+import { createContextService } from "../../features/context/service";
+import { ActorRepositories, createRepositories } from "../../repositories";
+import * as schema from "../../schema";
 import { resetTestData, testDatabase } from "./connection";
-import { createAcceptedMessagingService } from "./messaging";
+import { createAcceptedMessagingService } from "../messaging";
 import { beforeEach } from "bun:test";
 import { sql } from "drizzle-orm";
 

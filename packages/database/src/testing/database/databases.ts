@@ -1,5 +1,5 @@
-import { createDatabase } from "../client";
-import { migrateDatabase } from "../migrations";
+import { createDatabase } from "../../client";
+import { migrateDatabase } from "../../migrations";
 import { testDatabaseURL } from "./environment.ts";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";

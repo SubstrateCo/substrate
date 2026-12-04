@@ -7,7 +7,7 @@ import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { connectCalendar, providerEvent, syncCalendarEvents } from "../../testing/calendar";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "../tables/repository";

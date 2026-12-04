@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { ActorRepositories } from "../../repositories";
 import { actors, organizationApps } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";

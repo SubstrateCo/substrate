@@ -1,7 +1,7 @@
-import { ensureUserAgentActor } from "../core/actors/provisioning/provisioning";
-import { registerDevice } from "../core/devices/repository";
-import { user, userAgents } from "../schema";
-import type { setupDatabase } from "./database";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
+import { registerDevice } from "../../core/devices/repository";
+import { user, userAgents } from "../../schema";
+import type { setupDatabase } from "../database/database";
 
 type Fixture = ReturnType<typeof setupDatabase>;
 

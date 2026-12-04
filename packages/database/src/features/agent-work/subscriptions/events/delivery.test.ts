@@ -1,8 +1,8 @@
 import { subscriptionLevelRules } from "@substrate/contracts/agent-work";
 
 import { agentWorkItems, entityActivity } from "../../../../schema";
-import { setupDatabase } from "../../../../testing/database";
-import { subscriptionFixture } from "../../../../testing/subscriptions";
+import { setupDatabase } from "../../../../testing/database/database";
+import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { subscriptionEventBodies } from "./delivery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

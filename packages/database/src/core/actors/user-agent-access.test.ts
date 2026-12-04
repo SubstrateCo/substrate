@@ -2,7 +2,7 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { entityActivity } from "../../features/activity/schema";
 import { createRepositories } from "../../repositories";
 import { actors, entities, entityGrants, member, userAgents } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { ensureUserAgentActor } from "./provisioning/provisioning";
 import { expect, test } from "bun:test";

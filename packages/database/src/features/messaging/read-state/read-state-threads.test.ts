@@ -1,6 +1,6 @@
 import { commit } from "../../../core/effects";
 import { AccessDeniedError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { notifications } from "../../notifications/schema";
 import { createMessagingService } from "../service";

@@ -1,6 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { commit, effectsFor } from "../effects";
 import { claimOutbox, finishOutbox, outboxMaxAttempts } from "./outbox";
 import { realtimeOutbox } from "./schema";

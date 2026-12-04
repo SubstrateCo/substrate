@@ -8,7 +8,7 @@ import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { messagingParticipants } from "../messaging/schema";

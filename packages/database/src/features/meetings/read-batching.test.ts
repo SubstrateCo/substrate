@@ -1,7 +1,7 @@
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { measureDatabaseWork } from "../../measurement";
 import { member, user } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import {
   createMeetingRepository,

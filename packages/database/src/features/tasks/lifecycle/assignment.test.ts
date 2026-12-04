@@ -6,7 +6,7 @@ import { member } from "../../../core/organizations/schema";
 import { entityGrants } from "../../../core/permissions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { requireAssignee } from "./assignment";

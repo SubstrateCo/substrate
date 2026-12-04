@@ -1,7 +1,7 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { member, messageEntityReferences, messagingMessages } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { linkSummary } from "./links";
 import { mcpMessagingQueries } from "../messaging/messaging";

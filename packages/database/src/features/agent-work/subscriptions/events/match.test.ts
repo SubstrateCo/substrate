@@ -7,10 +7,10 @@ import {
   organizationApps,
   userAgents,
 } from "../../../../schema";
-import { ownedAgent } from "../../../../testing/agents";
-import { setupDatabase } from "../../../../testing/database";
+import { ownedAgent } from "../../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
-import { subscriptionFixture } from "../../../../testing/subscriptions";
+import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { recordActivities } from "../../../activity/activity";
 import { groupMatches, matchActivities } from "./match";
 import { updateSubscription } from "../subscriptions";

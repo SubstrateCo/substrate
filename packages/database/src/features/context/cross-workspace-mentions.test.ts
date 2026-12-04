@@ -1,7 +1,7 @@
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { actors, entities, member, notifications } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { messagingParticipants } from "../messaging/schema";
 import { createMessagingService } from "../messaging/service";

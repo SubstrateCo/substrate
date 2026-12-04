@@ -1,7 +1,7 @@
 import { session } from "../../../core/authentication/schema";
 import { AccessDeniedError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { notificationWorkspacePreferences } from "../preferences/preferences.schema";
 import { claimPushes, finishPush, loadPushDelivery, pushAttemptLimit } from "./push";

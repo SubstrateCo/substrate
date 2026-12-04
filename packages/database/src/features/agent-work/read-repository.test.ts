@@ -1,6 +1,6 @@
 import { workspaceContext } from "../../core/session/workspace";
-import { ownerAgentWork } from "../../testing/agent-work";
-import { setupDatabase } from "../../testing/database";
+import { ownerAgentWork } from "../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { createAgentWorkReadRepository } from "./read-repository";
 import { expect, test } from "bun:test";

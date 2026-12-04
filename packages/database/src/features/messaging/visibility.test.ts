@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { visibleConversations } from "./access";
 import { messagingConversations } from "./schema";
 import { expect, test } from "bun:test";

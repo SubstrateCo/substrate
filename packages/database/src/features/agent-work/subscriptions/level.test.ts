@@ -4,9 +4,9 @@ import type { SubscriptionLevel } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
 import { agentRequests, tasks } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { subscriptionFixture } from "../../../testing/subscriptions";
+import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool } from "../../mcp/execution/execution";
 import { updateSubscription, type SubscriptionRow } from "./subscriptions";
 import { expect, test } from "bun:test";

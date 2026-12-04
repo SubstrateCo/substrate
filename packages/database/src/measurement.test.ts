@@ -1,5 +1,5 @@
 import { measureDatabaseWork } from "./measurement";
-import { testDatabase } from "./testing/connection";
+import { testDatabase } from "./testing/database/connection";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 

@@ -17,7 +17,7 @@ import {
   providerEvent,
   syncCalendarEvents,
 } from "../../testing/calendar";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { receivesChange } from "../../testing/realtime";
 import { rejection } from "../../testing/rejection";
 import { claimCalendarSync, commitCalendarSync, failCalendarSync } from "./sync";

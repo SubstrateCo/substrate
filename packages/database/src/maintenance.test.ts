@@ -1,7 +1,7 @@
 import { rootEntityValues } from "./core/entities/identity";
 import { pruneRecords } from "./maintenance";
 import { entities, notifications } from "./schema";
-import { setupDatabase } from "./testing/database";
+import { setupDatabase } from "./testing/database/database";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

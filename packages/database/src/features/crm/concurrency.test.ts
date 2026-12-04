@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { crmStages } from "./schema";
 import { crmSettings } from "./settings/settings.schema";
 import { expect, test } from "bun:test";

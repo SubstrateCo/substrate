@@ -1,7 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { messagingConversations, messagingInvitations, user } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { sharingInvitationsHints } from "./routing";
 import { expect, test } from "bun:test";

@@ -2,7 +2,7 @@ import type { AttendeeResponseStatus, CalendarEventKind } from "@substrate/contr
 
 import { rootEntityValues } from "../core/entities/identity";
 import * as schema from "../schema";
-import type { setupDatabase } from "./database";
+import type { setupDatabase } from "./database/database";
 
 type Fixture = ReturnType<typeof setupDatabase>;
 

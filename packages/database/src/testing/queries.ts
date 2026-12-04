@@ -1,4 +1,4 @@
-import { discardEffects, testDatabase } from "./connection";
+import { discardEffects, testDatabase } from "./database/connection";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 const outboxInsert = /^\s*insert into "realtime_outbox"/i;

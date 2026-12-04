@@ -5,15 +5,15 @@ import {
   type InboxStatus,
 } from "@substrate/contracts/agent-work";
 
-import { commit } from "../core/effects";
-import type { DatabaseExecutor } from "../core/executor";
-import type { ResolvedDeviceIdentity } from "../core/session/device";
-import { claimTurns, type ClaimOptions } from "../features/agent-work/host/claims/claim";
-import { ensureSession, type EnsureSessionInput } from "../features/agent-work/queue/sessions";
-import { agentRoutines, agentTurns, agentWorkItems, userAgents } from "../schema";
+import { commit } from "../../core/effects";
+import type { DatabaseExecutor } from "../../core/executor";
+import type { ResolvedDeviceIdentity } from "../../core/session/device";
+import { claimTurns, type ClaimOptions } from "../../features/agent-work/host/claims/claim";
+import { ensureSession, type EnsureSessionInput } from "../../features/agent-work/queue/sessions";
+import { agentRoutines, agentTurns, agentWorkItems, userAgents } from "../../schema";
 import { agentWorkFixture } from "./agent-work";
 import { ownedAgent } from "./agents";
-import type { setupDatabase } from "./database";
+import type { setupDatabase } from "../database/database";
 import { asc, eq } from "drizzle-orm";
 
 type Fixture = ReturnType<typeof setupDatabase>;

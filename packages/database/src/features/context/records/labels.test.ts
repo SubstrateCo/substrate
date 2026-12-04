@@ -1,7 +1,7 @@
 import { organizationApps } from "../../../core/apps/schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { entityLinks } from "../../../core/links/schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { crmStages } from "../../crm/schema";
 import { beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";

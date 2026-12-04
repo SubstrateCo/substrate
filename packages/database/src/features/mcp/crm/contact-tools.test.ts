@@ -1,10 +1,10 @@
 import { organizationApps } from "../../../core/apps/schema";
 import { ValidationError } from "../../../errors";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
-import { detail, mcpFixture } from "../../../testing/mcp";
+import { setupDatabase } from "../../../testing/database/database";
+import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { rejection } from "../../../testing/rejection";
-import { dmTurn } from "../../../testing/turns";
+import { dmTurn } from "../../../testing/agent-work/turns";
 import { messageEntityReferences } from "../../context/schema";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";

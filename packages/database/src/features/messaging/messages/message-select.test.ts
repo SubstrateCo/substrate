@@ -1,6 +1,6 @@
 import { user, userAgents } from "../../../schema";
-import { ownedAgent } from "../../../testing/agents";
-import { setupDatabase } from "../../../testing/database";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../testing/database/database";
 import { messagingMessages, messagingParticipants } from "../schema";
 import { selectMessages } from "./messages";
 import { expect, test } from "bun:test";

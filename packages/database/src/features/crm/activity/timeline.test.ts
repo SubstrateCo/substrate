@@ -1,5 +1,5 @@
 import { RepositoryContext } from "../../../core/repository-context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { pageStatement, recordQueries } from "../../../testing/queries";
 import { timeline } from "./timeline";
 import { expect, test } from "bun:test";

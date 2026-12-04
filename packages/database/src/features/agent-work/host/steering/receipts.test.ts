@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { setupDatabase } from "../../../../testing/database";
-import { hostFixture } from "../../../../testing/host";
+import { setupDatabase } from "../../../../testing/database/database";
+import { hostFixture } from "../../../../testing/agent-work/host";
 import { agentTurns } from "../../turns/turns.schema";
 import { startTurn } from "../lifecycle/lifecycle";
 import { receiveInput } from "./receipts";

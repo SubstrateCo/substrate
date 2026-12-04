@@ -3,7 +3,7 @@ import { AppDisabledError } from "@substrate/database";
 
 import { entityGrants } from "../../../../../packages/database/src/core/permissions/schema";
 import { createRepositories } from "../../../../../packages/database/src/repositories";
-import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
 import { createCommittedPublisher } from "../../shared/committed";
 import { scopeFixture } from "../../test-support";

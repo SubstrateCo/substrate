@@ -9,7 +9,7 @@ import { claimOutbox, finishOutbox } from "@substrate/database/trusted";
 import { ensureHumanActor } from "../../../../../packages/database/src/core/actors/provisioning/provisioning";
 import { createMessagingService } from "../../../../../packages/database/src/features/messaging/service";
 import { createSharingService } from "../../../../../packages/database/src/features/messaging/sharing/service";
-import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
 import { environment } from "../../environment";
 import { createRealtimeHub } from "../realtime/hub";

@@ -13,7 +13,7 @@ import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";

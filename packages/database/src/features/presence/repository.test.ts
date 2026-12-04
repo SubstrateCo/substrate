@@ -11,7 +11,7 @@ import {
   realtimeOutbox,
   user,
 } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { createMessagingService } from "../messaging/service";
 import { createSharingService } from "../messaging/sharing/service";

@@ -5,8 +5,8 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import { agentSubscriptions, agentTurns } from "../../../../schema";
-import { setupDatabase } from "../../../../testing/database";
-import { subscriptionFixture } from "../../../../testing/subscriptions";
+import { setupDatabase } from "../../../../testing/database/database";
+import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { finishTurn } from "../../host/lifecycle/finish";
 import { ensureSession } from "../../queue/sessions";
 import { admitSubscriptionMatches } from "./match";

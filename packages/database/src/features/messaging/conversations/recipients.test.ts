@@ -2,7 +2,7 @@ import { messagingLimits } from "@substrate/contracts/messaging/input";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { actors, entityGrants, member, organization, user } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations, messagingParticipants } from "../schema";

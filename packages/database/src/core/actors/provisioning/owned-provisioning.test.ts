@@ -1,6 +1,6 @@
 import { AccessDeniedError } from "../../../errors";
 import { actors, entities, member, userAgents } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { workspaceContext } from "../../session/workspace";

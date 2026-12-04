@@ -3,7 +3,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";

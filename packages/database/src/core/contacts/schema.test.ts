@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { contactIdentifiers } from "./schema";
 import { describe, expect, test } from "bun:test";

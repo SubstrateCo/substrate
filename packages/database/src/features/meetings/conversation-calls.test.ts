@@ -1,8 +1,8 @@
 import { user } from "../../core/authentication/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { ownedAgent } from "../../testing/agents";
-import { setupDatabase } from "../../testing/database";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { agentWorkItems } from "../agent-work/queue/work-items.schema";
 import { moveMessages } from "../messaging/messages/editing/message-moves";

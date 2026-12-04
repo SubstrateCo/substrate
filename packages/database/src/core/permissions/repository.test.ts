@@ -1,7 +1,7 @@
 import { AccessDeniedError, ValidationError, type PermissionLevel } from "../../index";
 import { ActorRepositories } from "../../repositories";
 import { actors, entityGrants, member } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { createActor } from "../actors/provisioning/provisioning";

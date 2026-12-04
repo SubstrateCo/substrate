@@ -1,6 +1,6 @@
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingMessages } from "../../messaging/schema";
 import { messageEntityReferences } from "../schema";

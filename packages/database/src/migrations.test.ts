@@ -9,9 +9,9 @@ import {
   organizationApps,
   userAgents,
 } from "./schema";
-import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work";
-import { setupDatabase } from "./testing/database";
-import { dmTurn } from "./testing/turns";
+import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work/agent-work";
+import { setupDatabase } from "./testing/database/database";
+import { dmTurn } from "./testing/agent-work/turns";
 import { expect, test } from "bun:test";
 import { eq, sql, TransactionRollbackError } from "drizzle-orm";
 import { readFileSync } from "node:fs";

@@ -1,9 +1,9 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import { idempotentRequests, tasks } from "../../../../../packages/database/src/schema";
-import { setupDatabase } from "../../../../../packages/database/src/testing/database";
-import { mcpFixture } from "../../../../../packages/database/src/testing/mcp";
-import { dmTurn } from "../../../../../packages/database/src/testing/turns";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { mcpFixture } from "../../../../../packages/database/src/testing/agent-work/mcp";
+import { dmTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
 import { scopeFixture } from "../../test-support";
 import { createSharpImageCodec } from "../files/images/image";
 import { createMcpService } from "./service";

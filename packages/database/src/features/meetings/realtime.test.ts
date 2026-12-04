@@ -2,7 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import type { Committed } from "../../core/effects";
 import { realtimeOutbox } from "../../core/outbox/schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { finishMeetingCleanup, sweepMeetingState } from "./repository";
 import { meetingRings } from "./rings/rings.schema";
 import { meetingEndpoints, meetingTracks } from "./schema";

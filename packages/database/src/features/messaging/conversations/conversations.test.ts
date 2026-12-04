@@ -1,7 +1,7 @@
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { user, member, entityGrants, actors } from "../../../schema";
-import { ownedAgent } from "../../../testing/agents";
-import { setupDatabase } from "../../../testing/database";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";

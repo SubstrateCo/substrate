@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { measureDatabaseWork } from "../../measurement";
 import { ActorRepositories, createRepositories } from "../../repositories";
 import { entities, realtimeOutbox } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";

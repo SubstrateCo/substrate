@@ -2,7 +2,7 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
 import { measureDatabaseWork } from "../../../measurement";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { notifications } from "../../notifications/schema";
 import { messagingMessages } from "../schema";

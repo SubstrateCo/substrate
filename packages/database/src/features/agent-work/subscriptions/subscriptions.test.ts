@@ -2,9 +2,9 @@ import { subscriptionLimits } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentSubscriptions } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { subscriptionFixture } from "../../../testing/subscriptions";
+import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { endDeletedAgentWork } from "../turns/stop";
 import {
   includeAgentsRefused,

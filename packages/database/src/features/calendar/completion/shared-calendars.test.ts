@@ -5,7 +5,7 @@ import {
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { isUniqueViolation } from "../../../errors";
 import { enableCalendar, insertCalendar, insertMeeting } from "../../../testing/calendar-completion";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordMeetingInteractions } from "./completion";
 import { calendarEvents } from "../schema";

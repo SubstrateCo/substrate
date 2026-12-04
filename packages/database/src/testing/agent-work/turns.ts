@@ -3,14 +3,14 @@ import { parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
 import { turnMachine } from "@substrate/contracts/agent-work";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
-import type { DatabaseExecutor } from "../core/executor";
+import type { DatabaseExecutor } from "../../core/executor";
 import {
   availableAgentSlots,
   availableDeviceSlots,
-} from "../features/agent-work/host/claims/execution-slots";
-import { leaseUntil } from "../features/agent-work/host/leases/lease-time";
-import { ensureSession } from "../features/agent-work/queue/sessions";
-import { agentTurns } from "../schema";
+} from "../../features/agent-work/host/claims/execution-slots";
+import { leaseUntil } from "../../features/agent-work/host/leases/lease-time";
+import { ensureSession } from "../../features/agent-work/queue/sessions";
+import { agentTurns } from "../../schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 export interface TurnSpec {

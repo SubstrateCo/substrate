@@ -3,7 +3,7 @@ import { createTable, mutateRows, updateTable } from "@substrate/contracts/table
 import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { measureDatabaseWork } from "../../measurement";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { tablesRepository } from "./repository";
 import { expect, test } from "bun:test";

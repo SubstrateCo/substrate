@@ -4,9 +4,9 @@ import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisio
 import { registerDevice } from "../../../core/devices/repository";
 import { ValidationError } from "../../../errors";
 import { member } from "../../../schema";
-import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { hostFixture } from "../../../testing/host";
+import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { rejection } from "../../../testing/rejection";
 import { createAgentRepository } from "../../agents/repository";
 import { executeAgentTool } from "../../mcp/execution/execution";

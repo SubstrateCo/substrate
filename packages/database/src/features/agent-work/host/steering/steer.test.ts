@@ -1,9 +1,9 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { agentSessions, agentTurns, userAgents } from "../../../../schema";
-import { hostWork } from "../../../../testing/agent-work";
-import { setupDatabase } from "../../../../testing/database";
-import { hostFixture } from "../../../../testing/host";
+import { hostWork } from "../../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../../testing/database/database";
+import { hostFixture } from "../../../../testing/agent-work/host";
 import { ownerPreemptGraceMs, steerTurn } from "./steer";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

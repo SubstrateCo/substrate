@@ -2,7 +2,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";
 import { notifications } from "../schema";

@@ -1,19 +1,19 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import type { DatabaseExecutor } from "../core/executor";
-import type { RepositoryContext } from "../core/repository-context";
-import type { DeviceIdentity } from "../core/session/device";
-import type { SessionIdentity } from "../core/session/identity";
-import { workspaceContext } from "../core/session/workspace";
-import { proposalInput } from "../features/agent-work/requests/proposals";
-import { proposeToolCall } from "../features/mcp/execution/proposals";
-import { publishingTools } from "../features/mcp/messaging/publishing";
-import { requireLiveTurn, type ServerTurn } from "../features/mcp/execution/turn";
-import { createMessagingService } from "../features/messaging/service";
-import { createRepositories } from "../repositories";
+import type { DatabaseExecutor } from "../../core/executor";
+import type { RepositoryContext } from "../../core/repository-context";
+import type { DeviceIdentity } from "../../core/session/device";
+import type { SessionIdentity } from "../../core/session/identity";
+import { workspaceContext } from "../../core/session/workspace";
+import { proposalInput } from "../../features/agent-work/requests/proposals";
+import { proposeToolCall } from "../../features/mcp/execution/proposals";
+import { publishingTools } from "../../features/mcp/messaging/publishing";
+import { requireLiveTurn, type ServerTurn } from "../../features/mcp/execution/turn";
+import { createMessagingService } from "../../features/messaging/service";
+import { createRepositories } from "../../repositories";
 import { ownedAgent } from "./agents";
-import type { setupDatabase } from "./database";
+import type { setupDatabase } from "../database/database";
 import { callerOf, turnContexts, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;

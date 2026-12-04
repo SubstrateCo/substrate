@@ -1,5 +1,5 @@
 import { AccessDeniedError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";

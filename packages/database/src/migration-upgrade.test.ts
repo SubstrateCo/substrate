@@ -1,7 +1,7 @@
 import { proposalOutcome } from "@substrate/contracts/agent-work";
 
-import { seedMigrationUpgrade, taskActions } from "./testing/migration-seed";
-import { withMigrationUpgrade } from "./testing/migration-upgrade";
+import { seedMigrationUpgrade, taskActions } from "./testing/database/migration-seed";
+import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
 import { expect, test } from "bun:test";
 
 test("0010 databases upgrade to the record platform without losing data or stored calls", async () => {

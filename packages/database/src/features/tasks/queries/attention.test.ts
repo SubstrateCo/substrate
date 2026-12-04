@@ -1,5 +1,5 @@
 import { entityGrants } from "../../../core/permissions/schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

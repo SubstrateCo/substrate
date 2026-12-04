@@ -6,8 +6,8 @@ import {
   messagingParticipants,
   messageEntityReferences,
 } from "../../../schema";
-import { ownedAgent } from "../../../testing/agents";
-import { setupDatabase } from "../../../testing/database";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { linkSummary } from "../records/links";
 import { mcpMessagingQueries } from "./messaging";

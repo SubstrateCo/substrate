@@ -4,7 +4,7 @@ import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ConflictError } from "../../errors";
 import { createRepositories } from "../../repositories";
 import { member } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";

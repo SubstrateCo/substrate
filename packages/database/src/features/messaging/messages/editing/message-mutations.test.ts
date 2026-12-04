@@ -1,7 +1,7 @@
 import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { member, notifications, entityActivity, user } from "../../../../schema";
-import { ownedAgent } from "../../../../testing/agents";
-import { setupDatabase } from "../../../../testing/database";
+import { ownedAgent } from "../../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../../testing/messaging";
 import { rejection } from "../../../../testing/rejection";
 import { messageEntityReferences } from "../../../context/schema";

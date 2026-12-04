@@ -2,7 +2,7 @@ import { organizationConnections } from "../../../core/connections/schema";
 import { commit } from "../../../core/effects";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { idempotentRequests, realtimeOutbox } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";
 import { createMeetingRepository } from "../repository";

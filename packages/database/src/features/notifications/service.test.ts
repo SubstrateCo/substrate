@@ -11,8 +11,8 @@ import {
   messagingMessages,
   userAgents,
 } from "../../schema";
-import { ownedAgent } from "../../testing/agents";
-import { setupDatabase } from "../../testing/database";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";

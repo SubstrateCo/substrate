@@ -1,9 +1,9 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { agentRoutines, userAgents } from "../../../schema";
-import { hostWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { hostFixture } from "../../../testing/host";
+import { hostWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { createAgentRepository } from "../../agents/repository";
 import { createRoutine } from "../routines/routines";
 import { expect, test } from "bun:test";

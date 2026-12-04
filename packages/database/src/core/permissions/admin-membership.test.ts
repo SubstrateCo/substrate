@@ -1,6 +1,6 @@
 import { AccessDeniedError } from "../../errors";
-import { ownedAgent } from "../../testing/agents";
-import { setupDatabase } from "../../testing/database";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";

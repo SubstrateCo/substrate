@@ -1,4 +1,4 @@
-import { createTestDatabases } from "../../../packages/database/src/testing/databases";
+import { createTestDatabases } from "../../../packages/database/src/testing/database/databases";
 
 const databases = await createTestDatabases(1);
 try {

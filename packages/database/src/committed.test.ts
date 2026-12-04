@@ -8,11 +8,11 @@ import { proposeToolCall } from "./features/mcp/execution/proposals";
 import { requireLiveTurn } from "./features/mcp/execution/turn";
 import { createRepositories } from "./repositories";
 import { notifications, messagingInvitations, member, user } from "./schema";
-import { agentWorkFixture, hostWork, ownerAgentWork } from "./testing/agent-work";
-import { setupDatabase } from "./testing/database";
+import { agentWorkFixture, hostWork, ownerAgentWork } from "./testing/agent-work/agent-work";
+import { setupDatabase } from "./testing/database/database";
 import { recordQueries } from "./testing/queries";
 import { rejection } from "./testing/rejection";
-import { dmTurn } from "./testing/turns";
+import { dmTurn } from "./testing/agent-work/turns";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

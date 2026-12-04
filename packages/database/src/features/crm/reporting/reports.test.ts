@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

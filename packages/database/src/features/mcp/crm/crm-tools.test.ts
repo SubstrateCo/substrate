@@ -2,11 +2,11 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { member } from "../../../schema";
-import { ownerAgentWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { detail, mcpFixture } from "../../../testing/mcp";
+import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { rejection } from "../../../testing/rejection";
-import { dmTurn } from "../../../testing/turns";
+import { dmTurn } from "../../../testing/agent-work/turns";
 import { entityActivity } from "../../activity/schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

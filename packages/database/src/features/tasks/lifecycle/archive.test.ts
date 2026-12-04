@@ -1,7 +1,7 @@
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { queryTasks } from "../queries/queries";
 import { expect, test } from "bun:test";

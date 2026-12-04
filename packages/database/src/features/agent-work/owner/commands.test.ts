@@ -3,11 +3,11 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../schema";
-import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { hostFixture } from "../../../testing/host";
+import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { rejection } from "../../../testing/rejection";
-import { insertTurn, routineTurn } from "../../../testing/turns";
+import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { steerTurn } from "../host/steering/steer";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

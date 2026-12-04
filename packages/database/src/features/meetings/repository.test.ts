@@ -2,7 +2,7 @@ import { organizationConnections } from "../../core/connections/schema";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, ConflictError } from "../../errors";
 import { measureDatabaseWork } from "../../measurement";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";

@@ -1,6 +1,6 @@
 import { entities } from "../../core/entities/schema";
-import { ownedAgent } from "../../testing/agents";
-import { setupDatabase } from "../../testing/database";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { crmDealContacts, crmDeals } from "./schema";
 import { expect, test } from "bun:test";

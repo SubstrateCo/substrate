@@ -1,4 +1,4 @@
-import { testDatabase } from "../../../packages/database/src/testing/connection";
+import { testDatabase } from "../../../packages/database/src/testing/database/connection";
 import { createApp } from "./app";
 import { appFixture } from "./test-support";
 import { expect, test } from "bun:test";

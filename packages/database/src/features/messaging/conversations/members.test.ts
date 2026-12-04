@@ -1,5 +1,5 @@
 import { user, userAgents } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { activeMembers } from "./members";
 import { expect, test } from "bun:test";

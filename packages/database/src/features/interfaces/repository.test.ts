@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { interfacesRepository } from "./repository";
 import { interfaces } from "./schema";

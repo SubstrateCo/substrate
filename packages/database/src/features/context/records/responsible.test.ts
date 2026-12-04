@@ -1,7 +1,7 @@
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { projectRepository } from "../../projects/repository";
 import { taskRepository } from "../../tasks/repository";
 import { responsibleRecords } from "./responsible";

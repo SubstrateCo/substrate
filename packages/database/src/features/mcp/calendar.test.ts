@@ -7,10 +7,10 @@ import {
   providerEvent,
   syncCalendarEvents,
 } from "../../testing/calendar";
-import { setupDatabase } from "../../testing/database";
-import { mcpFixture } from "../../testing/mcp";
+import { setupDatabase } from "../../testing/database/database";
+import { mcpFixture } from "../../testing/agent-work/mcp";
 import { rejection } from "../../testing/rejection";
-import { dmTurn } from "../../testing/turns";
+import { dmTurn } from "../../testing/agent-work/turns";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

@@ -1,7 +1,7 @@
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { expect, test } from "bun:test";

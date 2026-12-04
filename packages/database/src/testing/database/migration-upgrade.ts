@@ -14,7 +14,7 @@ export async function withMigrationUpgrade(
   const admin = postgres(base.href, { max: 1 });
   const name = `substrate_upgrade_${crypto.randomUUID().replaceAll("-", "")}_test`;
   const folder = await mkdtemp(join(tmpdir(), "substrate-migrations-"));
-  const migrationsFolder = fileURLToPath(new URL("../../migrations", import.meta.url));
+  const migrationsFolder = fileURLToPath(new URL("../../../migrations", import.meta.url));
   let connection: postgres.Sql | undefined;
   let migrationConnection: postgres.Sql | undefined;
   let created = false;

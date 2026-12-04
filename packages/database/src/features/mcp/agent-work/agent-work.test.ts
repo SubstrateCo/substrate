@@ -4,11 +4,11 @@ import { maxPendingWakes } from "@substrate/contracts/agent-work";
 import { parseRoutineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { hostFixture } from "../../../testing/host";
+import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { rejection } from "../../../testing/rejection";
-import { routineTurn } from "../../../testing/turns";
+import { routineTurn } from "../../../testing/agent-work/turns";
 import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 

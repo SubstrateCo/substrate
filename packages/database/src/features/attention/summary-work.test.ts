@@ -1,5 +1,5 @@
 import { measureDatabaseWork } from "../../measurement";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { messagingMessages } from "../messaging/schema";
 import { accountAttention } from "./summary";

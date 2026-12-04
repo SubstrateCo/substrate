@@ -15,9 +15,9 @@ import {
   realtimeOutbox,
   user,
 } from "../../schema";
-import { discardEffects } from "../../testing/connection";
-import { setupDatabase } from "../../testing/database";
-import { testDatabaseURL } from "../../testing/environment";
+import { discardEffects } from "../../testing/database/connection";
+import { setupDatabase } from "../../testing/database/database";
+import { testDatabaseURL } from "../../testing/database/environment";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";

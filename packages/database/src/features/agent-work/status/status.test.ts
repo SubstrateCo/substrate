@@ -2,11 +2,11 @@ import { agentAsk, askRequestPayload } from "@substrate/contracts/agent-work";
 
 import { measureDatabaseWork } from "../../../measurement";
 import { agentRequests, agentSessions, agentTurns, agentWorkItems } from "../../../schema";
-import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work";
-import { ownedAgent } from "../../../testing/agents";
-import { setupDatabase } from "../../../testing/database";
+import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
-import { insertTurn, routineTurn, threadTurn } from "../../../testing/turns";
+import { insertTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { statusViews } from "./status";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";

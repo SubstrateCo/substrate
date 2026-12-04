@@ -1,5 +1,5 @@
-import { setupDatabase } from "../../../../testing/database";
-import { hostFixture, soon } from "../../../../testing/host";
+import { setupDatabase } from "../../../../testing/database/database";
+import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { startTurn } from "../lifecycle/lifecycle";
 import { reconcileHost } from "./reconcile";
 import { ownerPreemptGraceMs } from "../steering/steer";

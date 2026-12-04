@@ -1,6 +1,6 @@
 import { googleProductScopes } from "@substrate/contracts/integrations/google";
 
-import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createAuthPublisher } from "../realtime/publisher";
 import { createAuth } from "../server";

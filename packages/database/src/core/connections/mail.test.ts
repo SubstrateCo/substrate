@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { claimConnectionMail, finishConnectionMail } from "./mail";
 import { connectionRepository } from "./repository";
 import { connectionInvitations } from "./schema";

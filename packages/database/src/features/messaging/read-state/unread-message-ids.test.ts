@@ -1,6 +1,6 @@
 import { workspaceContext } from "../../../core/session/workspace";
 import { measureDatabaseWork } from "../../../measurement";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { messagingMessages } from "../schema";
 import { createMessagingRepository } from "../service";

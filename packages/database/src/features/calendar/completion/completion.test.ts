@@ -8,7 +8,7 @@ import { contactIdentifiers, contacts } from "../../../core/contacts/schema";
 import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import { enableCalendar, insertCalendar, insertMeeting } from "../../../testing/calendar-completion";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { entityActivity } from "../../activity/schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";

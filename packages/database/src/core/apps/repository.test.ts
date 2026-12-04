@@ -1,6 +1,6 @@
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { organizationApps, member } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { RepositoryContext } from "../repository-context";

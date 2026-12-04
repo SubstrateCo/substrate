@@ -1,5 +1,5 @@
 import { contacts, entities, entityGrants, entityLinks } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { relatedPair } from "../links/repository";
 import { rootEntityValues } from "./identity";

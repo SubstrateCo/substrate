@@ -1,10 +1,10 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database";
-import { mcpFixture } from "../../../testing/mcp";
+import { setupDatabase } from "../../../testing/database/database";
+import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { rejection } from "../../../testing/rejection";
-import { dmTurn } from "../../../testing/turns";
+import { dmTurn } from "../../../testing/agent-work/turns";
 import { messagingConversations } from "../../messaging/schema";
 import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";

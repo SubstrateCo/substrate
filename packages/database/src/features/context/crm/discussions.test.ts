@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { AccessDeniedError } from "../../../errors";
 import { entityGrants, member } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";
 import { messageEntityReferences } from "../schema";

@@ -5,7 +5,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
 import { messagingMessages } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { mcpSearchQueries } from "./search";
 import { expect, test } from "bun:test";

@@ -2,9 +2,9 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../core/devices/repository";
 import { agentRequests, agentSessions, agentTurns, agentWorkItems } from "../../schema";
-import { agentWorkFixture } from "../../testing/agent-work";
-import { ownedAgent } from "../../testing/agents";
-import { setupDatabase } from "../../testing/database";
+import { agentWorkFixture } from "../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 

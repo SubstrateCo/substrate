@@ -2,7 +2,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { RepositoryContext } from "../../core/repository-context";
 import { contextConversation } from "../../testing/context";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { listActivity } from "./activity";
 import { entityActivity } from "./schema";

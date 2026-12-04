@@ -1,6 +1,6 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { entities, projects } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

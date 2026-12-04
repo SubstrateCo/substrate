@@ -1,7 +1,7 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
 import { actors, entities, entityGrants } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { rootEntityValues } from "../entities/identity";

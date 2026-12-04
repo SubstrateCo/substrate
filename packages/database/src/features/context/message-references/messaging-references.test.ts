@@ -1,6 +1,6 @@
 import { user } from "../../../core/authentication/schema";
 import { AccessDeniedError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
 import { rejection } from "../../../testing/rejection";
 import {

@@ -2,7 +2,7 @@ import { createTable, mutateRows, queryRows, rowValues } from "@substrate/contra
 
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { pageStatement, recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { tablesRepository } from "../repository";

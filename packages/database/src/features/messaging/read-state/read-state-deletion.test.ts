@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { createMessagingService } from "../service";
 import { expect, test } from "bun:test";
 

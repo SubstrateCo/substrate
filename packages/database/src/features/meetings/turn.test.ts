@@ -1,5 +1,5 @@
 import { AccessDeniedError, ConflictError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { finishMeetingTurnCleanup, meetingTurnCleanupWork } from "./repository";
 import { meetingEndpoints } from "./schema";

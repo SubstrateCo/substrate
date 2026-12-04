@@ -1,9 +1,9 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../../core/devices/repository";
-import { hostWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { hostFixture } from "../../../testing/host";
+import { hostWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { createMessagingService } from "../../messaging/service";
 import { ownerBatchWindowMs, ownerMessageDebounceMs } from "../queue/items";
 import { expect, test } from "bun:test";

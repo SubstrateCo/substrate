@@ -1,7 +1,7 @@
 import { AccessDeniedError } from "../../../errors";
 import { agentWorkItems } from "../../../schema";
-import { agentWorkFixture } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
+import { agentWorkFixture } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

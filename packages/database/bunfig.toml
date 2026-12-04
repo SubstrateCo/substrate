@@ -1,2 +1,2 @@
 [test]
-preload = ["./src/testing/preload.ts"]
+preload = ["./src/testing/database/preload.ts"]

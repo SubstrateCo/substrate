@@ -3,11 +3,11 @@ import { staleProposalError } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../../errors";
 import { agentRequests } from "../../../../schema";
-import { ownerAgentWork } from "../../../../testing/agent-work";
-import { setupDatabase } from "../../../../testing/database";
-import { mcpFixture } from "../../../../testing/mcp";
+import { ownerAgentWork } from "../../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../../testing/database/database";
+import { mcpFixture } from "../../../../testing/agent-work/mcp";
 import { rejection } from "../../../../testing/rejection";
-import { dmTurn, threadTurn } from "../../../../testing/turns";
+import { dmTurn, threadTurn } from "../../../../testing/agent-work/turns";
 import { messagePlaces } from "./message-moves";
 import { expect, test } from "bun:test";
 

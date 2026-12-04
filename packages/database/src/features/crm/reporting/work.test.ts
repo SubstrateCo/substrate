@@ -1,6 +1,6 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { ActorRepositories } from "../../../repositories";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { dealHeader, dealHeaderOn } from "../deals/record";
 import { crmDeals } from "../schema";

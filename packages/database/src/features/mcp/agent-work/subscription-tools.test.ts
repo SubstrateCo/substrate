@@ -3,10 +3,10 @@ import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentSubscriptions } from "../../../schema";
-import { hostWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
+import { hostWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { subscriptionFixture } from "../../../testing/subscriptions";
+import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { levelRaiseRefused } from "../../agent-work/subscriptions/subscriptions";
 import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";

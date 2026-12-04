@@ -1,6 +1,6 @@
 import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { user, userAgents } from "../../../schema";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

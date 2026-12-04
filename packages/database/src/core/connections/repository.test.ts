@@ -11,7 +11,7 @@ import {
   organization,
   user,
 } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { connectedOrganizations, organizationPair } from "./access";
 import { acceptConnectionInvitation } from "./invitations";

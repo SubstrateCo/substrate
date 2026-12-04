@@ -5,7 +5,7 @@ import { RepositoryContext } from "../core/repository-context";
 import { AccessDeniedError } from "../errors";
 import { createMessagingService } from "../features/messaging/service";
 import * as schema from "../schema";
-import { setupDatabase } from "../testing/database";
+import { setupDatabase } from "../testing/database/database";
 import { seedDevelopmentDatabase } from "./seed";
 import { describe, expect, test } from "bun:test";
 import { and, eq, isNotNull, or } from "drizzle-orm";

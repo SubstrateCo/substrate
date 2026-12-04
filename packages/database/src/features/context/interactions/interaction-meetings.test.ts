@@ -2,13 +2,13 @@ import type { InteractionPeriod } from "@substrate/contracts/context/interaction
 
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
-import { ownedAgent } from "../../../testing/agents";
+import { ownedAgent } from "../../../testing/agent-work/agents";
 import {
   enableCalendar,
   insertCalendar,
   insertMeeting,
 } from "../../../testing/calendar-completion";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordMeetingInteractions } from "../../calendar/completion/completion";
 import { linkSummary } from "../../mcp/records/links";
 import { expect, test } from "bun:test";

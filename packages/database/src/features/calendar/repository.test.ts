@@ -14,7 +14,7 @@ import {
   providerEvent,
   syncCalendarEvents,
 } from "../../testing/calendar";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { contextContactInteractionRepository } from "../context/interactions/contact-interactions";
 import { expect, test } from "bun:test";

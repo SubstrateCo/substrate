@@ -8,7 +8,7 @@ import {
   storedFiles,
 } from "../../schema";
 import { contextConversation } from "../../testing/context";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { createCrmFromMessage } from "../crm/from-message";
 import { expect, test } from "bun:test";

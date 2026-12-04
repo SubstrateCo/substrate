@@ -8,11 +8,11 @@ import {
   desktopDevices,
   userAgents,
 } from "../../../schema";
-import { hostWork, ownerAgentWork } from "../../../testing/agent-work";
-import { setupDatabase } from "../../../testing/database";
-import { hostFixture } from "../../../testing/host";
+import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { setupDatabase } from "../../../testing/database/database";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { rejection } from "../../../testing/rejection";
-import { insertTurn, routineTurn } from "../../../testing/turns";
+import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { executeAgentTool } from "../../mcp/execution/execution";
 import { recordTurnSources } from "../turns/turn-sources";
 import { activityPageSize } from "./views";

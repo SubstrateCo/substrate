@@ -1,8 +1,8 @@
 import { ensureHumanActor } from "../../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../../errors";
 import { member } from "../../../schema";
-import { ownedAgent } from "../../../testing/agents";
-import { setupDatabase } from "../../../testing/database";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";

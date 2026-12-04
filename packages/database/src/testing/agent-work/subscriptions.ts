@@ -1,14 +1,14 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import type { AgentRef } from "../features/agent-work/queue/sessions";
+import type { AgentRef } from "../../features/agent-work/queue/sessions";
 import {
   createSubscription,
   type NewSubscription,
   type SubscriptionCaller,
   type SubscriptionRow,
-} from "../features/agent-work/subscriptions/subscriptions";
-import { agentSubscriptions, agentWorkItems } from "../schema";
-import type { setupDatabase } from "./database";
+} from "../../features/agent-work/subscriptions/subscriptions";
+import { agentSubscriptions, agentWorkItems } from "../../schema";
+import type { setupDatabase } from "../database/database";
 import { hostFixture } from "./host";
 import type { TurnSpec } from "./turns";
 import { asc, eq } from "drizzle-orm";

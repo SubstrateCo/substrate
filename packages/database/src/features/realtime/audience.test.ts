@@ -10,7 +10,7 @@ import {
   messagingParticipants,
   user,
 } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { approveFixtureParticipants } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { receivesChange } from "../../testing/realtime";

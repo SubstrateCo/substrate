@@ -1,5 +1,5 @@
 import { user } from "../schema";
-import type { setupDatabase } from "./database";
+import type { setupDatabase } from "./database/database";
 import { createAcceptedMessagingService } from "./messaging";
 
 type Fixture = ReturnType<typeof setupDatabase>;

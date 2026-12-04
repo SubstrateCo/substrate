@@ -3,7 +3,7 @@ import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { createStorageRepository } from "../../core/storage/repository";
 import { storageCandidates, storedFiles } from "../../core/storage/schema";
 import { entities } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { attachmentReferences } from "../files/repository";
 import { entityAttachments, messageAttachments } from "../files/schema";
 import { messagingMessages } from "../messaging/schema";

@@ -1,5 +1,5 @@
 import { AccessDeniedError, ConflictError, ValidationError } from "../../index";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entityLinks } from "./schema";
 import { describe, expect, test } from "bun:test";

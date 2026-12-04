@@ -1,6 +1,6 @@
 import { ConflictError } from "../../errors";
 import { idempotentRequests } from "../../schema";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { RepositoryContext } from "../repository-context";
 import {

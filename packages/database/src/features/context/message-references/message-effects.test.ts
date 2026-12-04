@@ -3,7 +3,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { entities, user, member, notifications, actors } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database";
+import { setupDatabase } from "../../../testing/database/database";
 import {
   approveFixtureParticipants,
   createAcceptedMessagingService,

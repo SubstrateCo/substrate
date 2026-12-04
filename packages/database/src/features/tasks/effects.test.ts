@@ -4,7 +4,7 @@ import { user } from "../../core/authentication/schema";
 import { RepositoryEffects } from "../../core/effects";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { sendMessageAs } from "../messaging/messages/messages";
 import { expect, test } from "bun:test";

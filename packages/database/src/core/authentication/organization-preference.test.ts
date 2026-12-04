@@ -1,4 +1,4 @@
-import { setupDatabase } from "../../testing/database";
+import { setupDatabase } from "../../testing/database/database";
 import { member } from "../organizations/schema";
 import { getRememberedOrganization, rememberOrganization } from "./organization-preference";
 import { user } from "./schema";
