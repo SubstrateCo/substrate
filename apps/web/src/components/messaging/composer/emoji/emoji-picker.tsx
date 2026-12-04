@@ -2,7 +2,7 @@ import { emojiCategories, type Emoji } from "@substrate/contracts/messaging/emoj
 
 import { useRef, useState, type ReactNode } from "react";
 
-import { recentEmojis, rememberEmoji } from "./emoji-data";
+import { recentEmojis, rememberEmoji } from "./quick-reactions";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
@@ -12,53 +12,6 @@ import { SmilePlus } from "lucide-react";
 
 const columns = 8;
 const allEmojis = emojiCategories.flatMap((category) => category.emojis);
-
-function EmojiGrid({
-  label,
-  emojis,
-  onPick,
-  onPreview,
-  offset,
-  active,
-  onFocus,
-}: {
-  label: string;
-  emojis: Emoji[];
-  onPick: (emoji: string) => void;
-  onPreview: (emoji: Emoji) => void;
-  offset: number;
-  active: number;
-  onFocus: (index: number) => void;
-}) {
-  return (
-    <section aria-label={label} className="space-y-1">
-      <Heading level={4} variant="label" className="px-1">
-        {label}
-      </Heading>
-      <div className="grid grid-cols-8 gap-0.5">
-        {emojis.map((item, index) => (
-          <Button
-            key={item.emoji}
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={item.name}
-            tabIndex={active === offset + index ? 0 : -1}
-            data-emoji-option=""
-            onPointerEnter={() => onPreview(item)}
-            onFocus={() => {
-              onFocus(offset + index);
-              onPreview(item);
-            }}
-            onClick={() => onPick(item.emoji)}
-          >
-            <span className="text-lg leading-none">{item.emoji}</span>
-          </Button>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 export function EmojiPicker({
   onSelect,
@@ -202,17 +155,33 @@ function EmojiPanel({ onPick: pick }: { onPick: (emoji: string) => void }) {
             No emoji match “{query.trim()}”
           </p>
         )}
-        {groups.map((category, index) => (
-          <EmojiGrid
-            key={category.name}
-            label={category.name}
-            emojis={category.emojis}
-            onPick={pick}
-            onPreview={setPreview}
-            offset={offsets[index]!}
-            active={active}
-            onFocus={setActive}
-          />
+        {groups.map((category, groupIndex) => (
+          <section key={category.name} aria-label={category.name} className="space-y-1">
+            <Heading level={4} variant="label" className="px-1">
+              {category.name}
+            </Heading>
+            <div className="grid grid-cols-8 gap-0.5">
+              {category.emojis.map((item, index) => (
+                <Button
+                  key={item.emoji}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={item.name}
+                  tabIndex={active === offsets[groupIndex]! + index ? 0 : -1}
+                  data-emoji-option=""
+                  onPointerEnter={() => setPreview(item)}
+                  onFocus={() => {
+                    setActive(offsets[groupIndex]! + index);
+                    setPreview(item);
+                  }}
+                  onClick={() => pick(item.emoji)}
+                >
+                  <span className="text-lg leading-none">{item.emoji}</span>
+                </Button>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
       <div aria-hidden="true" className="flex h-12 shrink-0 items-center gap-2 border-t px-3">

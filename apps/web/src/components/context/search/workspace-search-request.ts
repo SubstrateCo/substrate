@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { SearchKind } from "./workspace-search-view";
+import type { SearchKind } from "./workspace-search";
 
 export interface SearchRequest {
   id: number;

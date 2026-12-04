@@ -1,17 +1,19 @@
+import { tableFormSchema } from "@substrate/contracts/tables/forms";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
-import { CreateTableDialog } from "./create-table-dialog";
+import { NameDialog } from "./name-dialog";
 import { RowDetailsContent } from "./row-details";
-import { TableList } from "./table-list";
 import { TablePane } from "./table-pane";
-import { mutateTables } from "@/api/tables/requests";
+import { mutateTables, type listTables } from "@/api/tables/requests";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
@@ -22,7 +24,70 @@ import {
   tableRowQueryOptions,
   tablesQueryOptions,
 } from "@/queries/tables/options";
-import { Plus } from "lucide-react";
+import { Plus, Table2 } from "lucide-react";
+
+type TableListRow = Pick<
+  Awaited<ReturnType<typeof listTables>>[number],
+  "entityId" | "name" | "rowCount"
+>;
+
+const column = createAppColumnHelper<TableListRow>();
+
+function listColumns(organizationId: string) {
+  return column.columns([
+    column.accessor("name", {
+      header: "Name",
+      cell: ({ row }) => (
+        <Link
+          {...tableLink(organizationId, row.original.entityId)}
+          className={linkClass}
+          title={row.original.name}
+        >
+          {row.original.name}
+        </Link>
+      ),
+    }),
+    column.accessor("rowCount", {
+      header: "Rows",
+      cell: ({ getValue }) => getValue().toLocaleString(),
+      meta: { align: "end", width: "w-28" },
+    }),
+  ]);
+}
+
+function TableList({
+  tables,
+  loading,
+  onCreate,
+}: {
+  tables: TableListRow[];
+  loading: boolean;
+  onCreate: () => void;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const columns = useMemo(() => listColumns(organizationId), [organizationId]);
+  return (
+    <AppTable
+      name="Tables"
+      columns={columns}
+      data={tables}
+      getRowId={(table) => table.entityId}
+      loading={loading}
+      loadingMessage="Loading tables"
+      empty={{
+        icon: Table2,
+        title: "No tables yet",
+        description: "Create a table, add optional columns, and start with any blank row.",
+        action: (
+          <Button onClick={onCreate}>
+            <Plus aria-hidden="true" />
+            New table
+          </Button>
+        ),
+      }}
+    />
+  );
+}
 
 export function TablesWorkspace({
   tableId,
@@ -119,24 +184,10 @@ export function TablesWorkspace({
               <ResourceBoundary
                 state={listState}
                 name="tables"
-                loading={
-                  <TableList
-                    organizationId={organizationId}
-                    tables={[]}
-                    loading
-                    onCreate={openCreate}
-                  />
-                }
+                loading={<TableList tables={[]} loading onCreate={openCreate} />}
                 onRetry={() => void tables.refetch()}
               >
-                {(data) => (
-                  <TableList
-                    organizationId={organizationId}
-                    tables={data}
-                    loading={false}
-                    onCreate={openCreate}
-                  />
-                )}
+                {(data) => <TableList tables={data} loading={false} onCreate={openCreate} />}
               </ResourceBoundary>
             </PageSection>
           </>
@@ -172,11 +223,17 @@ export function TablesWorkspace({
           </PageSheet>
         )}
         {creating && (
-          <CreateTableDialog
+          <NameDialog
+            title="New table"
+            description="Create a blank table. A row name or title column is never required."
+            saveLabel="Create table"
+            field={{ id: "table-name", label: "Table name", maxLength: 200, autoFocus: true }}
+            schema={tableFormSchema}
+            requireName
             pending={create.isPending}
             error={create.error}
             onClose={() => setCreating(false)}
-            onCreate={(name) => create.mutate(name)}
+            onSave={(name) => create.mutate(name)}
           />
         )}
       </PageContent>

@@ -49,15 +49,13 @@ const dropdownMenuItemVariants = cva(
         workspace:
           "gap-3 px-2 py-2 focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-disabled:bg-accent data-disabled:text-accent-foreground data-disabled:opacity-100",
       },
-      inset: { true: "pl-7", false: "" },
     },
-    defaultVariants: { variant: "default", inset: false },
+    defaultVariants: { variant: "default" },
   },
 );
 
 function DropdownMenuItem({
   className,
-  inset,
   variant = "default",
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> &
@@ -65,21 +63,12 @@ function DropdownMenuItem({
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      data-inset={inset}
       data-variant={variant}
-      className={cn(dropdownMenuItemVariants({ variant, inset }), className)}
+      className={cn(dropdownMenuItemVariants({ variant }), className)}
       {...props}
     />
   );
 }
-
-const dropdownMenuSelectableItemVariants = cva(
-  "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground max-md:pointer-coarse:min-h-11 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  {
-    variants: { inset: { true: "pl-7", false: "" } },
-    defaultVariants: { inset: false },
-  },
-);
 
 function DropdownMenuRadioGroup({
   ...props
@@ -90,15 +79,15 @@ function DropdownMenuRadioGroup({
 function DropdownMenuRadioItem({
   className,
   children,
-  inset,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> &
-  VariantProps<typeof dropdownMenuSelectableItemVariants>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      data-inset={inset}
-      className={cn(dropdownMenuSelectableItemVariants({ inset }), className)}
+      className={cn(
+        "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground max-md:pointer-coarse:min-h-11 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
       {...props}
     >
       <span
@@ -114,22 +103,14 @@ function DropdownMenuRadioItem({
   );
 }
 
-const dropdownMenuLabelVariants = cva("px-1.5 py-1 text-xs font-medium text-muted-foreground", {
-  variants: { inset: { true: "pl-7", false: "" } },
-  defaultVariants: { inset: false },
-});
-
 function DropdownMenuLabel({
   className,
-  inset,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Label> &
-  VariantProps<typeof dropdownMenuLabelVariants>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Label>) {
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
-      data-inset={inset}
-      className={cn(dropdownMenuLabelVariants({ inset }), className)}
+      className={cn("px-1.5 py-1 text-xs font-medium text-muted-foreground", className)}
       {...props}
     />
   );
@@ -154,18 +135,14 @@ function DropdownMenuSub({ ...props }: React.ComponentProps<typeof DropdownMenuP
 
 function DropdownMenuSubTrigger({
   className,
-  inset,
   children,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
-  inset?: boolean;
-}) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
   return (
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
-      data-inset={inset}
       className={cn(
-        "flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:pl-7 max-md:pointer-coarse:min-h-11 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground max-md:pointer-coarse:min-h-11 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

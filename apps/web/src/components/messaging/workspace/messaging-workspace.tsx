@@ -7,21 +7,27 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { PaneState } from "../../feedback/states/pane-state";
 import { ConversationPane } from "../conversations/conversation-pane";
+import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
+import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
+import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
 import {
   ChannelCreateActions,
   DirectMessageCreateMenu,
 } from "@/components/messaging/conversations/create/conversation-create-menu";
 import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
-import { SharingInbox } from "@/components/messaging/sharing/sharing-inbox";
-import {
-  MessagingWorkspace as MessagingWorkspaceView,
-  WorkspaceLoading,
-} from "@/components/messaging/workspace/messaging-workspace-view";
+import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
+import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
-import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
+import { Button } from "@/components/ui/button";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -31,10 +37,12 @@ import type { Conversation } from "@/lib/messaging/conversations";
 import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
+import { connectionOptions } from "@/queries/connections/options";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { sharingInboxOptions } from "@/queries/messaging/sharing/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
-import { Unlink } from "lucide-react";
+import { Globe, Inbox, MessageCircle, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 type DirectMessageTarget =
@@ -56,11 +64,13 @@ export function MessagingWorkspace({
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const conversations = useQuery(conversationsQueryOptions(organizationId));
-  const { listed, selection, selecting } = useUnlistedSelection(
-    organizationId,
-    conversations,
-    conversationId,
-  );
+  const listed =
+    !conversationId || !!conversations.data?.some((item) => item.id === conversationId);
+  const selection = useQuery({
+    ...conversationsQueryOptions(organizationId, conversationId),
+    enabled: !!conversationId && conversations.isSuccess && !listed,
+  });
+  const selecting = !listed && (conversations.isPending || selection.isPending);
   const unread = useQuery(unreadCountsOptions(organizationId));
   const lastConversationId = usePreference(
     preferences.lastConversation({ userId, organizationId }),
@@ -135,58 +145,94 @@ export function MessagingWorkspace({
     }
   }, [isMobile, organizationId, sidebarOpen, sidebarSelectedId, userId]);
   const loading = conversations.isPending || selecting;
+  const {
+    value: creating,
+    open: create,
+    close,
+    restoreFocus,
+  } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
+  const state = resource.status;
   return (
-    <MessagingWorkspaceView
-      viewerId={userId}
-      invitations={<SharingInbox organizationId={organizationId} />}
-      state={resource.status}
-      conversations={sidebarConversations}
-      recentConversations={isMobile ? recentConversations(sidebarConversations, visitedIds) : []}
-      selectedId={selected?.id}
-      sidebarOpen={sidebarOpen}
-      onSidebarOpenChange={setSidebarOpen}
-      conversationLink={(id) => messageLink(organizationId, id)}
-      onSelect={() => setSidebarOpen(false)}
-      loading={loading}
-      error={conversations.error}
-      onRetry={() => void conversations.refetch()}
-      renderSectionActions={(section, onCreate) =>
-        section === "channel" ? (
-          <ChannelCreateActions onCreate={onCreate} />
-        ) : (
-          <DirectMessageCreateMenu
-            people={people}
-            agents={agents}
-            onCreate={onCreate}
-            onMessagePerson={(person) => messageTarget({ kind: "person", person })}
-            onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
-          />
-        )
-      }
-      renderCreate={(kind, { onClose, onRestoreFocus }) => (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageLayout
+        id="messages"
+        aria-label="Messages"
+        mobileView={sidebarOpen ? "sidebar" : "content"}
+        onMobileBack={() => setSidebarOpen(true)}
+      >
+        <ConversationSidebar
+          state={state}
+          invitations={<SharingInbox organizationId={organizationId} />}
+          loading={loading}
+          conversations={sidebarConversations}
+          recentConversations={
+            isMobile ? recentConversations(sidebarConversations, visitedIds) : []
+          }
+          viewerId={userId}
+          selectedId={selected?.id}
+          onSelect={() => setSidebarOpen(false)}
+          conversationLink={(id) => messageLink(organizationId, id)}
+          renderSectionActions={(section) =>
+            section === "channel" ? (
+              <ChannelCreateActions onCreate={create} />
+            ) : (
+              <DirectMessageCreateMenu
+                people={people}
+                agents={agents}
+                onCreate={create}
+                onMessagePerson={(person) => messageTarget({ kind: "person", person })}
+                onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
+              />
+            )
+          }
+        />
+        <PageContent>
+          {state === "error" || state === "unavailable" ? (
+            <PaneState
+              label={
+                state === "unavailable"
+                  ? "Conversations unavailable"
+                  : "Couldn’t load conversations"
+              }
+              description={
+                state === "unavailable"
+                  ? "Check that you still have access to this workspace."
+                  : undefined
+              }
+              error={conversations.error}
+              onRetry={state === "unavailable" ? undefined : () => void conversations.refetch()}
+            />
+          ) : (
+            <>
+              {state === "stale" && (
+                <StaleNotice className="px-4 py-2" title="Conversations may be out of date." />
+              )}
+              <WorkspaceSelection
+                selected={selected}
+                messageId={messageId}
+                turnId={turnId}
+                source={source}
+                sheet={sheet}
+                missing={!!conversationId && !selecting}
+                loading={loading}
+                onCreate={create}
+              />
+            </>
+          )}
+        </PageContent>
+      </PageLayout>
+      {creating && (
         <CreateConversationDialog
-          kind={kind}
-          onClose={onClose}
-          onRestoreFocus={onRestoreFocus}
+          kind={creating}
+          onClose={close}
+          onRestoreFocus={restoreFocus}
           onCreated={(id) => {
             open(id);
-            onClose();
+            close();
           }}
         />
       )}
-      renderContent={(onCreate) => (
-        <WorkspaceSelection
-          selected={selected}
-          messageId={messageId}
-          turnId={turnId}
-          source={source}
-          sheet={sheet}
-          missing={!!conversationId && !selecting}
-          loading={loading}
-          onCreate={onCreate}
-        />
-      )}
-    />
+    </div>
   );
 }
 
@@ -235,21 +281,73 @@ function WorkspaceSelection({
         description="It may have been deleted, or you may no longer have access. Check that you’re in the right workspace."
       />
     );
-  if (loading) return <WorkspaceLoading />;
+  if (loading)
+    return (
+      <section
+        aria-label="Conversation"
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
+      >
+        <ConversationHeader title={<SkeletonText width="10rem" />} />
+        <MessageLoading label="Loading your conversations" />
+      </section>
+    );
   return <WorkspaceEmpty onCreate={onCreate} />;
 }
 
-function useUnlistedSelection(
-  organizationId: string,
-  conversations: { data?: { id: string }[]; isSuccess: boolean; isPending: boolean },
-  conversationId?: string,
-) {
-  const listed =
-    !conversationId || !!conversations.data?.some((item) => item.id === conversationId);
-  const selection = useQuery({
-    ...conversationsQueryOptions(organizationId, conversationId),
-    enabled: !!conversationId && conversations.isSuccess && !listed,
-  });
-  const selecting = !listed && (conversations.isPending || selection.isPending);
-  return { listed, selection, selecting };
+function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKind) => void }) {
+  const { openSearch } = useWorkspaceSearch();
+  return (
+    <ContentNotice
+      icon={MessageCircle}
+      title="Your conversations start here"
+      description="Create a channel for your team, join an existing one, or message someone directly."
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => onCreate("channel")}>New channel</Button>
+          <Button variant="outline" onClick={() => openSearch("channel")}>
+            Browse channels
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+function SharingInbox({ organizationId }: { organizationId: string }) {
+  const sharing = useQuery(sharingInboxOptions(organizationId));
+  const connections = useQuery(connectionOptions(organizationId));
+  if (sharing.error || connections.error)
+    return (
+      <ErrorState
+        variant="inline"
+        title="Couldn’t load invitations"
+        onRetry={() => {
+          void sharing.refetch();
+          void connections.refetch();
+        }}
+      />
+    );
+  const items = [
+    ...(connections.data?.invitations ?? [])
+      .filter((invite) => invite.incoming)
+      .map((invite) => ({
+        key: invite.id,
+        label: `Connect ${invite.organizationName}`,
+        icon: Globe,
+        link: { to: "/accept-sharing/$invitationId" as const, params: { invitationId: invite.id } },
+      })),
+    ...(sharing.data ?? []).map((invite) => ({
+      key: invite.id,
+      label: `Join ${invite.name ?? "a conversation"}`,
+      icon: Inbox,
+      link: { to: "/accept-sharing/$invitationId" as const, params: { invitationId: invite.id } },
+    })),
+  ];
+  if (!items.length) return null;
+  return (
+    <SidebarNav
+      label="Sharing invitations"
+      groups={[{ label: `Invitations (${items.length})`, items }]}
+    />
+  );
 }

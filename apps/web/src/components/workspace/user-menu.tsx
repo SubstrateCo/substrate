@@ -1,19 +1,39 @@
 import type { PresenceState } from "@substrate/contracts/presence";
 
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type KeyboardEvent } from "react";
 
+import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import {
+  availabilityChange,
+  availabilityChoice,
+  availabilityChoiceSchema,
+} from "@/components/presence/availability";
 import { PresenceIndicator } from "@/components/presence/presence-indicator";
-import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { useInstallOffer } from "@/hooks/use-install-offer";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { initials } from "@/lib/people/initials";
-import { Building2, Settings } from "lucide-react";
+import { promptInstall } from "@/lib/pwa/install";
+import {
+  presencePreferencesOptions,
+  useUpdatePresencePreferences,
+} from "@/queries/presence/preferences";
+import { Building2, Download, Settings } from "lucide-react";
 
 function moveFocusWithArrows(event: KeyboardEvent<HTMLElement>) {
   if (event.defaultPrevented) return;
@@ -36,22 +56,21 @@ function moveFocusWithArrows(event: KeyboardEvent<HTMLElement>) {
 export function UserMenu({
   name,
   image,
+  organizationId,
   showOrganizationSettings,
   organizationName,
-  signOut,
   presence,
-  availability,
 }: {
   name: string;
   image?: string | null;
+  organizationId?: string | null;
   showOrganizationSettings: boolean;
   organizationName?: string;
-  signOut: ReactNode;
   presence?: PresenceState | "unknown";
-  availability?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const desktop = useMediaQuery("(min-width: 768px)");
+  const installOffer = useInstallOffer();
   const avatar = (compact = false) => (
     <span className="relative block size-full">
       <Avatar variant="user" className="size-full">
@@ -93,9 +112,9 @@ export function UserMenu({
           </div>
         </div>
         <Separator />
-        {availability && (
+        {organizationId && showOrganizationSettings && (
           <>
-            {availability}
+            <PresenceControls organizationId={organizationId} />
             <Separator />
           </>
         )}
@@ -114,7 +133,19 @@ export function UserMenu({
               </Link>
             </Button>
           )}
-          <InstallAppButton onClick={close} />
+          {installOffer === "prompt" && (
+            <Button
+              variant="ghost"
+              className="w-full justify-start"
+              onClick={() => {
+                close();
+                void promptInstall();
+              }}
+            >
+              <Download aria-hidden="true" />
+              Install app
+            </Button>
+          )}
         </div>
         <Separator />
         <div
@@ -129,9 +160,43 @@ export function UserMenu({
           data-user-menu-navigation=""
           className="[&_button]:w-full [&_button]:justify-start [&_svg]:text-muted-foreground"
         >
-          {signOut}
+          <SignOutButton />
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function PresenceControls({ organizationId }: { organizationId: string }) {
+  const preferences = useQuery(presencePreferencesOptions(organizationId));
+  const update = useUpdatePresencePreferences(organizationId);
+  return (
+    <div className="space-y-2 px-1">
+      {preferences.data ? (
+        <Select
+          value={availabilityChoice(preferences.data)}
+          disabled={update.isPending}
+          onValueChange={(value) =>
+            update.mutate(availabilityChange(availabilityChoiceSchema.parse(value)))
+          }
+        >
+          <SelectTrigger aria-label="Availability" variant="ghost" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="automatic">Automatic</SelectItem>
+            <SelectItem value="hour">Away for 1 hour</SelectItem>
+            <SelectItem value="today">Away for today</SelectItem>
+            <SelectItem value="away">Away until cleared</SelectItem>
+            <SelectItem value="offline">Appear offline</SelectItem>
+          </SelectContent>
+        </Select>
+      ) : (
+        <p role="status" className="px-2 text-sm text-muted-foreground">
+          {preferences.isError ? "Availability unavailable" : "Loading availability…"}
+        </p>
+      )}
+      <FormMessage error={update.error} errorDescription="Could not save availability." />
+    </div>
   );
 }

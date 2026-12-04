@@ -4,8 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { mixedKinds, mixedLimit, referenceSearchInput } from "./reference-search";
-import { narrowedSuggestions } from "./reference-suggestions";
+import {
+  mixedKinds,
+  mixedLimit,
+  narrowedSuggestions,
+  referenceSearchInput,
+} from "./reference-search";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { ReferencePickerView } from "@/components/messaging/references/reference-picker-view";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";

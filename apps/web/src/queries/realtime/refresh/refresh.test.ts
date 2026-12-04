@@ -1,13 +1,13 @@
+import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { messagePageCache } from "../../context/links";
 import { queryKeys } from "../../keys";
+import { testRealtimeCache } from "../test-support";
 import { createOptimisticHolds } from "./optimistic-holds";
 import { createRefresh, everything } from "./refresh";
-import { testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -109,7 +109,12 @@ async function changeDuringWrite(optimistic: boolean) {
     commit.resolve();
     await write;
     await advanceTimersAsync(25);
-    return { scans: scans(), reads, shownDuringWrite, shown: observer.getCurrentResult().data?.title };
+    return {
+      scans: scans(),
+      reads,
+      shownDuringWrite,
+      shown: observer.getCurrentResult().data?.title,
+    };
   } finally {
     commit.resolve();
     cache.dispose();
@@ -147,8 +152,7 @@ async function refreshEverything(inflightReads: "await" | "detach") {
       queryFn: () => read(),
     }).subscribe(() => {}),
   );
-  for (const query of client.getQueryCache().findAll({ queryKey: ["mounted"] }))
-    void query.fetch();
+  for (const query of client.getQueryCache().findAll({ queryKey: ["mounted"] })) void query.fetch();
   const refresh = createRefresh({
     queryClient: client,
     userId: "user",
@@ -159,10 +163,14 @@ async function refreshEverything(inflightReads: "await" | "detach") {
   const detached: Promise<unknown>[] = [];
   const scans = countScans(client);
   let settled = false;
-  const refreshing = refresh([everything], {
-    cancelled: () => false,
-    detach: (work) => detached.push(work),
-  }, { inflightReads }).then(() => {
+  const refreshing = refresh(
+    [everything],
+    {
+      cancelled: () => false,
+      detach: (work) => detached.push(work),
+    },
+    { inflightReads },
+  ).then(() => {
     settled = true;
   });
   await advanceTimersAsync(0);

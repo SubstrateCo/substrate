@@ -1,26 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { InteractionDashboard } from "./dashboard/interaction-dashboard";
-import { interactionWindow } from "./dashboard/interaction-period";
 import { InteractionDirectory } from "./directory/interaction-directory";
 import { InteractionProfile } from "./directory/interaction-profile";
-import { NewInteraction } from "./editor/new-interaction";
-import { loggedByField, periodField } from "./filters/interaction-filter-fields";
+import { NewInteraction } from "./editor/interaction-dialogs";
+import {
+  loggedByField,
+  periodField,
+  useSourceCalendarField,
+} from "./filters/interaction-filter-fields";
 import {
   interactionFiltersFrom,
   interactionFilterValue,
+  interactionWindow,
   type InteractionDays,
   type InteractionLoggedBy,
   sameSourceCalendars,
   type SourceCalendarFilter,
 } from "./filters/interaction-filters";
-import { useSourceCalendarField } from "./filters/use-source-calendar-field";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
-import type { InteractionSection } from "./interaction-types";
 import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
@@ -43,6 +45,8 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
 import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
+
+type InteractionSection = "dashboard" | "timeline" | "people" | "companies" | "person" | "company";
 
 const sections = [
   { value: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -87,6 +91,8 @@ export function InteractionsWorkspace({
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/interactions/" });
+  const dismiss = usePanelReturn();
+  const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const mobile = useMediaQuery("(max-width: 767px)");
   const activeDays = sectionDays(section, days);
@@ -97,21 +103,107 @@ export function InteractionsWorkspace({
       New interaction
     </Button>
   );
-  const setDays = (value: InteractionDays) =>
-    void navigate({
-      to: "/interactions",
-      search: (previous) => ({ ...previous, days: value }),
-    });
-  const setLoggedBy = (value: InteractionLoggedBy) =>
-    void navigate({
-      to: "/interactions",
-      search: (previous) => ({ ...previous, loggedBy: value }),
-    });
-  const setSourceCalendar = (value: SourceCalendarFilter) =>
+  const setSearch = (
+    value: SourceCalendarFilter | { days: InteractionDays } | { loggedBy: InteractionLoggedBy },
+  ) =>
     void navigate({
       to: "/interactions",
       search: (previous) => ({ ...previous, ...value }),
     });
+  const setDays = (days: InteractionDays) => setSearch({ days });
+  const setLoggedBy = (loggedBy: InteractionLoggedBy) => setSearch({ loggedBy });
+  const sectionLink = (value: InteractionSection, linkDays: InteractionDays) => ({
+    to: "/interactions" as const,
+    search: {
+      workspaceId: organizationId,
+      section: value,
+      days: linkDays,
+      loggedBy,
+      ...sourceCalendars,
+    },
+  });
+  const { period, dates } = interactionWindow(
+    organizationId,
+    activeDays === "all" ? 30 : Number(activeDays),
+  );
+  const sourcePeriod = { ...period, ...sourceCalendars };
+  const filter = { ...sourcePeriod, allTime: activeDays === "all" ? ("true" as const) : undefined };
+  const mine = loggedBy === "me" ? ("me" as const) : undefined;
+  let content;
+  if (section === "dashboard") {
+    const current = { days: activeDays, loggedBy, sourceCalendars };
+    content = (
+      <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <FilterBar
+            aria-label="Dashboard filters"
+            fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
+            value={interactionFilterValue(current)}
+            onValueChange={(value) => {
+              const next = interactionFiltersFrom(value, current);
+              if (next.days !== activeDays) setDays(next.days);
+              else if (next.loggedBy && next.loggedBy !== loggedBy) setLoggedBy(next.loggedBy);
+              else if (
+                next.sourceCalendars &&
+                !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
+              )
+                setSearch(next.sourceCalendars);
+            }}
+          />
+        </div>
+        <InteractionDashboard
+          key={`${activeDays}:${loggedBy}:${JSON.stringify(sourceCalendars)}`}
+          period={{ ...sourcePeriod, loggedBy: mine }}
+          dates={dates}
+          days={activeDays === "7" ? "7" : "30"}
+          onShowEveryone={() => setLoggedBy("anyone")}
+        />
+      </div>
+    );
+  } else if (section === "timeline")
+    content = (
+      <InteractionTimeline
+        key={activeDays}
+        period={{ ...filter, loggedBy: mine }}
+        days={activeDays}
+        onDaysChange={setDays}
+        loggedBy={loggedBy}
+        onSourceCalendarChange={setSearch}
+        onLoggedByChange={setLoggedBy}
+      />
+    );
+  else if (section === "people" || section === "companies")
+    content = (
+      <InteractionDirectory
+        key={`${section}:${activeDays}`}
+        period={filter}
+        days={activeDays}
+        onDaysChange={setDays}
+        type={section}
+        onSourceCalendarChange={setSearch}
+      />
+    );
+  else if (!profileId)
+    content = (
+      <ContentNotice
+        title="Select a record"
+        description="Choose a person or organization from the directory."
+      />
+    );
+  else
+    content = (
+      <InteractionProfile
+        key={`${profileId}:${activeDays}`}
+        entityId={profileId}
+        type={section === "person" ? "person" : "company"}
+        period={filter}
+        tab={tab ?? "activity"}
+        days={activeDays}
+        onDaysChange={setDays}
+        createAction={createButton}
+        onSourceCalendarChange={setSearch}
+      />
+    );
   return (
     <PageLayout id="interactions" aria-label="Interactions workspace">
       <PageSidebar
@@ -129,31 +221,13 @@ export function InteractionsWorkspace({
                 key: value,
                 label,
                 icon: <Icon aria-hidden="true" />,
-                link: {
-                  to: "/interactions",
-                  search: {
-                    workspaceId: organizationId,
-                    section: value,
-                    days: sectionDays(value, days),
-                    loggedBy,
-                    ...sourceCalendars,
-                  },
-                },
+                link: sectionLink(value, sectionDays(value, days)),
                 current: directorySectionOf(section) === value,
               })),
               {
                 key: "timeline",
                 label: "Timeline",
-                link: {
-                  to: "/interactions",
-                  search: {
-                    workspaceId: organizationId,
-                    section: "timeline",
-                    days,
-                    loggedBy,
-                    ...sourceCalendars,
-                  },
-                },
+                link: sectionLink("timeline", days),
                 current: section === "timeline",
               },
             ]}
@@ -168,16 +242,7 @@ export function InteractionsWorkspace({
               key: value,
               label,
               icon,
-              link: {
-                to: "/interactions",
-                search: {
-                  workspaceId: organizationId,
-                  section: value,
-                  days: sectionDays(value, days),
-                  loggedBy,
-                  ...sourceCalendars,
-                },
-              },
+              link: sectionLink(value, sectionDays(value, days)),
               current: directorySectionOf(section) === value,
             }))}
           />
@@ -193,18 +258,7 @@ export function InteractionsWorkspace({
             ) : (
               <PageHeader title={titles[section]} actions={createButton} />
             ))}
-          <InteractionsContent
-            section={section}
-            activeDays={activeDays}
-            loggedBy={loggedBy}
-            sourceCalendars={sourceCalendars}
-            onSourceCalendarChange={setSourceCalendar}
-            profileId={profileId}
-            tab={tab}
-            onDaysChange={setDays}
-            onLoggedByChange={setLoggedBy}
-            createButton={createButton}
-          />
+          {content}
         </div>
       </PageContent>
       {creating &&
@@ -213,7 +267,29 @@ export function InteractionsWorkspace({
         ) : (
           <NewInteraction onClose={() => setCreating(false)} />
         ))}
-      <InteractionRecordSheet recordId={recordId} />
+      <PageSheet
+        open={!!recordId}
+        label="Interaction"
+        onOpenChange={(open) => {
+          if (!open) dismiss({ recordId: undefined });
+        }}
+      >
+        {recordId && (
+          <InteractionDetail
+            key={recordId}
+            entityId={recordId}
+            renderContact={(contact) => (
+              <ContactProfileLink
+                contactEntityId={contact.entityId}
+                allTime
+                className="min-w-0 truncate underline-offset-4 hover:underline"
+              >
+                {contact.name}
+              </ContactProfileLink>
+            )}
+          />
+        )}
+      </PageSheet>
     </PageLayout>
   );
 }
@@ -229,142 +305,5 @@ function PersonInteraction({ contactId, onClose }: { contactId: string; onClose:
       contact={name === undefined ? undefined : { contactEntityId: contactId, name }}
       onClose={onClose}
     />
-  );
-}
-
-function InteractionsContent({
-  section,
-  activeDays,
-  loggedBy,
-  sourceCalendars,
-  onSourceCalendarChange,
-  profileId,
-  tab,
-  onDaysChange,
-  onLoggedByChange,
-  createButton,
-}: {
-  section: InteractionSection;
-  activeDays: InteractionDays;
-  loggedBy: InteractionLoggedBy;
-  sourceCalendars: SourceCalendarFilter;
-  onSourceCalendarChange: (value: SourceCalendarFilter) => void;
-  profileId?: string;
-  tab?: "activity" | "map";
-  onDaysChange: (days: InteractionDays) => void;
-  onLoggedByChange: (loggedBy: InteractionLoggedBy) => void;
-  createButton: ReactNode;
-}) {
-  const { organizationId } = useWorkspaceScope();
-  const calendarFields = useSourceCalendarField();
-  const { period, dates } = interactionWindow(
-    organizationId,
-    activeDays === "all" ? 30 : Number(activeDays),
-  );
-  const sourcePeriod = { ...period, ...sourceCalendars };
-  const filter = { ...sourcePeriod, allTime: activeDays === "all" ? ("true" as const) : undefined };
-  const mine = loggedBy === "me" ? ("me" as const) : undefined;
-  if (section === "dashboard") {
-    const current = { days: activeDays, loggedBy, sourceCalendars };
-    return (
-      <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <FilterBar
-            aria-label="Dashboard filters"
-            fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
-            value={interactionFilterValue(current)}
-            onValueChange={(value) => {
-              const next = interactionFiltersFrom(value, current);
-              if (next.days !== activeDays) onDaysChange(next.days);
-              else if (next.loggedBy && next.loggedBy !== loggedBy) onLoggedByChange(next.loggedBy);
-              else if (
-                next.sourceCalendars &&
-                !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
-              )
-                onSourceCalendarChange(next.sourceCalendars);
-            }}
-          />
-        </div>
-        <InteractionDashboard
-          key={`${activeDays}:${loggedBy}:${JSON.stringify(sourceCalendars)}`}
-          period={{ ...sourcePeriod, loggedBy: mine }}
-          dates={dates}
-          days={activeDays === "7" ? "7" : "30"}
-          onShowEveryone={() => onLoggedByChange("anyone")}
-        />
-      </div>
-    );
-  }
-  if (section === "timeline")
-    return (
-      <InteractionTimeline
-        key={activeDays}
-        period={{ ...filter, loggedBy: mine }}
-        days={activeDays}
-        onDaysChange={onDaysChange}
-        loggedBy={loggedBy}
-        onSourceCalendarChange={onSourceCalendarChange}
-        onLoggedByChange={onLoggedByChange}
-      />
-    );
-  if (section === "people" || section === "companies")
-    return (
-      <InteractionDirectory
-        key={`${section}:${activeDays}`}
-        period={filter}
-        days={activeDays}
-        onDaysChange={onDaysChange}
-        type={section}
-        onSourceCalendarChange={onSourceCalendarChange}
-      />
-    );
-  if (!profileId)
-    return (
-      <ContentNotice
-        title="Select a record"
-        description="Choose a person or organization from the directory."
-      />
-    );
-  return (
-    <InteractionProfile
-      key={`${profileId}:${activeDays}`}
-      entityId={profileId}
-      type={section === "person" ? "person" : "company"}
-      period={filter}
-      tab={tab ?? "activity"}
-      days={activeDays}
-      onDaysChange={onDaysChange}
-      createAction={createButton}
-      onSourceCalendarChange={onSourceCalendarChange}
-    />
-  );
-}
-
-function InteractionRecordSheet({ recordId }: { recordId?: string }) {
-  const dismiss = usePanelReturn();
-  return (
-    <PageSheet
-      open={!!recordId}
-      label="Interaction"
-      onOpenChange={(open) => {
-        if (!open) dismiss({ recordId: undefined });
-      }}
-    >
-      {recordId && (
-        <InteractionDetail
-          key={recordId}
-          entityId={recordId}
-          renderContact={(contact) => (
-            <ContactProfileLink
-              contactEntityId={contact.entityId}
-              allTime
-              className="min-w-0 truncate underline-offset-4 hover:underline"
-            >
-              {contact.name}
-            </ContactProfileLink>
-          )}
-        />
-      )}
-    </PageSheet>
   );
 }

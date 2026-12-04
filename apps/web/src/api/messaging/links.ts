@@ -9,7 +9,3 @@ export const listConversationLinks = ({
   signal,
 }: ApiInput<z.input<typeof conversationLinksInput>>) =>
   readResult(api.messaging.links.$get({ query: data }, { init: { signal } }));
-
-export type ConversationLinkSource = Awaited<
-  ReturnType<typeof listConversationLinks>
->["items"][number];

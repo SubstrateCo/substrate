@@ -1,8 +1,11 @@
 import { useRouter } from "@tanstack/react-router";
 
+import { PendingButton } from "../../feedback/actions/pending-button";
+import { EmailField, NativeField, NativeForm } from "../../forms/native-form";
+import { AuthFrame } from "../auth-frame";
+import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
-import { SignupForm } from "@/components/auth/signup/signup-form-view";
-import { InvitationSignupScreen, SignupScreen } from "@/components/auth/signup/signup-screen-view";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";
 import { useEmailSignup } from "@/queries/auth/mutations";
@@ -13,14 +16,23 @@ export function BrowserSignupForm({ redirect }: { redirect: string }) {
   const authHref = useAuthHref();
   const authLink = useAuthLink();
   const router = useRouter();
-  const Screen = safeRedirect(redirect).startsWith("/accept-invitation/")
-    ? InvitationSignupScreen
-    : SignupScreen;
+  const invitation = safeRedirect(redirect).startsWith("/accept-invitation/");
   return (
-    <Screen loginLink={authLink("/login", redirect)}>
-      <SignupForm
+    <AuthFrame
+      title={invitation ? "Create an account to join your team" : "Create your account"}
+      description={
+        invitation
+          ? "Use the email address that received the invitation. After you verify your email and sign in, you can accept it."
+          : "A shared home for your team and its work."
+      }
+      footer={
+        <>
+          Already have an account? <AuthLink {...authLink("/login", redirect)}>Sign in</AuthLink>
+        </>
+      }
+    >
+      <NativeForm
         pending={signup.isPending}
-        error={signup.error}
         onSubmit={(form) => {
           const email = formText(form, "email");
           signup.mutate(
@@ -34,7 +46,36 @@ export function BrowserSignupForm({ redirect }: { redirect: string }) {
             { onSuccess: () => router.navigate(authLink("/verify-email", redirect, email)) },
           );
         }}
-      />
-    </Screen>
+      >
+        <NativeField
+          id="name"
+          name="name"
+          label="Name"
+          autoComplete="name"
+          autoFocus
+          missingMessage="Enter your name."
+          required
+        />
+        <EmailField />
+        <NativeField
+          id="password"
+          name="password"
+          label="Password"
+          description="Use at least 8 characters."
+          type="password"
+          autoComplete="new-password"
+          minLength={8}
+          missingMessage="Choose a password."
+          required
+        />
+        <FormMessage
+          error={signup.error}
+          errorDescription="We couldn’t create your account. Please try again."
+        />
+        <PendingButton className="w-full" size="lg" pending={signup.isPending}>
+          Create account
+        </PendingButton>
+      </NativeForm>
+    </AuthFrame>
   );
 }

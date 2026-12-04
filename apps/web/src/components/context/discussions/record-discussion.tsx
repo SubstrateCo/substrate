@@ -6,7 +6,7 @@ import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { messageLink, type RecordLink } from "@/lib/navigation/record-links";
+import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useRecordDiscussion } from "@/queries/context/link-mutations";
 import { recordDiscussionOptions } from "@/queries/context/links";
@@ -51,21 +51,38 @@ export function RecordDiscussion({
       onRetry={() => void (lookup.error ? lookup.refetch() : messages.refetch())}
       conversationLink={
         <div className="flex items-center gap-2">
-          <DiscussionLink
-            link={conversationId ? messageLink(organizationId, conversationId) : undefined}
-            archived={archived}
-            pending={discussion.isPending || (known === undefined && lookup.isPending)}
-            onStart={() =>
-              discussion.mutate(entityId, {
-                onSuccess: ({ conversationId }) =>
-                  void navigate(messageLink(organizationId, conversationId)),
-                onError: (error) =>
-                  toast.error(
-                    actionErrorMessage(error, "Couldn’t open this discussion. Try again."),
-                  ),
-              })
-            }
-          />
+          {conversationId ? (
+            <Button asChild variant="link" size="xs" className="-ml-2 w-fit">
+              <Link {...messageLink(organizationId, conversationId)}>
+                View full conversation
+                <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+              </Link>
+            </Button>
+          ) : (
+            !archived && (
+              <Button
+                role="link"
+                variant="link"
+                size="xs"
+                className="-mx-2 w-fit"
+                disabled={discussion.isPending || (known === undefined && lookup.isPending)}
+                onClick={() =>
+                  discussion.mutate(entityId, {
+                    onSuccess: ({ conversationId }) =>
+                      void navigate(messageLink(organizationId, conversationId)),
+                    onError: (error) =>
+                      toast.error(
+                        actionErrorMessage(error, "Couldn’t open this discussion. Try again."),
+                      ),
+                  })
+                }
+              >
+                <MessageCircle aria-hidden="true" />
+                <span className="underline">View full conversation</span>
+                <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+              </Button>
+            )
+          )}
           {conversationId && !lookup.error && !messages.error && (
             <ConversationLinks
               conversationId={conversationId}
@@ -77,42 +94,5 @@ export function RecordDiscussion({
         </div>
       }
     />
-  );
-}
-
-function DiscussionLink({
-  link,
-  archived,
-  pending,
-  onStart,
-}: {
-  link?: RecordLink;
-  archived: boolean;
-  pending: boolean;
-  onStart: () => void;
-}) {
-  if (link)
-    return (
-      <Button asChild variant="link" size="xs" className="-ml-2 w-fit">
-        <Link {...link}>
-          View full conversation
-          <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-        </Link>
-      </Button>
-    );
-  if (archived) return null;
-  return (
-    <Button
-      role="link"
-      variant="link"
-      size="xs"
-      className="-mx-2 w-fit"
-      disabled={pending}
-      onClick={onStart}
-    >
-      <MessageCircle aria-hidden="true" />
-      <span className="underline">View full conversation</span>
-      <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-    </Button>
   );
 }

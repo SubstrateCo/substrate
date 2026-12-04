@@ -102,6 +102,7 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
           mcpServers: [],
           workspace: null,
         }),
+        onAuthChange: () => () => {},
         scanSkillPackages: async () => ({
           skills: [],
           updates: { frequency: "daily", lastAttemptAt: null, lastSuccessAt: null, error: null },

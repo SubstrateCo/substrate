@@ -5,24 +5,35 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
-import { AgentActivityView, type ConsoleRow } from "./agent-activity-view";
+import { WorkList, type WorkListRow } from "../work-list";
 import { WorkDetail } from "./work-detail";
 import { workEntryRow } from "./work-entry-row";
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { PageHeader } from "@/components/layout/page-header";
+import { PageBody } from "@/components/layout/page-layout";
+import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
-import { queueEntry, queueReasons, turnEntry } from "@/lib/agent-work/work-console";
+import { queueEntry, queueReasons, turnEntry, type WorkGroup } from "@/lib/agent-work/work-console";
 import { resourceState } from "@/lib/resource-state";
 import { agentActivityOptions, needsYouOptions, turnOptions } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { Laptop } from "lucide-react";
+import { Check, Clock, Hand, History, Laptop, ListTodo, MessageSquare } from "lucide-react";
+
+const groups: { group: WorkGroup; label: string; icon: typeof Check }[] = [
+  { group: "Needs you", label: "Needs you", icon: Hand },
+  { group: "Running", label: "In progress", icon: ListTodo },
+  { group: "Waiting", label: "Waiting", icon: Clock },
+  { group: "History", label: "Recent activity", icon: History },
+];
 
 export function AgentActivity({
   agentId,
@@ -111,7 +122,7 @@ export function AgentActivity({
       onSelectTurn(id);
     }
   };
-  const rows: ConsoleRow[] = entries.map((entry) => {
+  const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
     const session = sessions.get(
       entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
     );
@@ -156,6 +167,41 @@ export function AgentActivity({
   if (status) desktopLabel = "No desktop assigned";
   if (status?.device)
     desktopLabel = `${status.device.name} · ${status.device.online ? "online" : "offline"}`;
+  const summary =
+    desktopLabel || activeCount > 0 || waiting.length > 0 ? (
+      <>
+        {desktopLabel && (
+          <span className="flex items-center gap-2">
+            <Laptop aria-hidden="true" className="size-3.5 shrink-0" />
+            {desktopLabel}
+          </span>
+        )}
+        {(activeCount > 0 || waiting.length > 0) && (
+          <span>
+            {activeCount} active · {waiting.length} waiting
+          </span>
+        )}
+      </>
+    ) : null;
+  const pagination: PagerProps | undefined =
+    pageIndex > 0 || !!page?.nextCursor
+      ? {
+          name: "Work history",
+          pageIndex,
+          pageCount: -1,
+          canPrevious: pageIndex > 0,
+          canNext: !!page?.nextCursor,
+          disabled: activity.isFetching,
+          onPageChange: (index) => {
+            if (index < pages.length) setPageIndex(index);
+            else
+              void activity.fetchNextPage().then((result) => {
+                if (!result.isError) setPageIndex(index);
+              });
+          },
+        }
+      : undefined;
+  const idle = rows.length > 0 && rows.every((row) => row.group === "History");
   let detail: ReactNode;
   if (selected) {
     detail = (
@@ -192,55 +238,66 @@ export function AgentActivity({
     );
   }
   return (
-    <AgentActivityView
-      name={name}
-      summary={
-        desktopLabel || activeCount > 0 || waiting.length > 0 ? (
-          <>
-            {desktopLabel && (
+    <section aria-label="Agent work" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageBody width="reading">
+        <PageHeader
+          title="Work"
+          description={`What ${name} is working on and what’s ready for you.`}
+          actions={
+            <Button variant="outline" size="sm" onClick={onMessage}>
+              <MessageSquare aria-hidden />
+              Message {name}
+            </Button>
+          }
+        />
+        {(summary || idle) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2">{summary}</div>
+            {idle && (
               <span className="flex items-center gap-2">
-                <Laptop aria-hidden="true" className="size-3.5 shrink-0" />
-                {desktopLabel}
+                <Check aria-hidden className="size-3.5" />
+                No active work
               </span>
             )}
-            {(activeCount > 0 || waiting.length > 0) && (
-              <span>
-                {activeCount} active · {waiting.length} waiting
-              </span>
-            )}
-          </>
-        ) : null
-      }
-      onCloseDetail={onClearSelection}
-      onMessage={onMessage}
-      rows={rows}
-      loading={activity.isPending}
-      error={activity.error ?? needsYou.error}
-      onRetry={() => {
-        void activity.refetch();
-        void needsYou.refetch();
-      }}
-      onSelect={onSelect}
-      detail={detail}
-      pagination={
-        pageIndex > 0 || !!page?.nextCursor
-          ? {
-              name: "Work history",
-              pageIndex,
-              pageCount: -1,
-              canPrevious: pageIndex > 0,
-              canNext: !!page?.nextCursor,
-              disabled: activity.isFetching,
-              onPageChange: (index) => {
-                if (index < pages.length) setPageIndex(index);
-                else
-                  void activity.fetchNextPage().then((result) => {
-                    if (!result.isError) setPageIndex(index);
-                  });
-              },
-            }
-          : undefined
-      }
-    />
+          </div>
+        )}
+        <WorkList
+          collapsible
+          groups={groups.map(({ group, label, icon }) => ({
+            label,
+            listLabel: group === "History" ? "Work history" : `${group} work`,
+            icon,
+            rows: rows.filter((row) => row.group === group),
+            footer: group === "History" && pagination ? <Pager {...pagination} /> : undefined,
+          }))}
+          loading={activity.isPending}
+          error={activity.error ?? needsYou.error}
+          onRetry={() => {
+            void activity.refetch();
+            void needsYou.refetch();
+          }}
+          onSelect={onSelect}
+          empty={
+            <ContentNotice
+              icon={ListTodo}
+              title="Ready for the first task"
+              description={`Send ${name} a message to get started. Progress and results will appear here.`}
+              action={
+                <Button size="sm" onClick={onMessage}>
+                  Message {name}
+                </Button>
+              }
+            />
+          }
+        />
+      </PageBody>
+      <PageSheet
+        open={!!detail}
+        onOpenChange={(open) => !open && onClearSelection()}
+        label="Work details"
+      >
+        {detail}
+      </PageSheet>
+    </section>
   );
 }

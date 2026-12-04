@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
-import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-update-notice";
+import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
 import { usePushSync } from "@/hooks/use-push-sync";

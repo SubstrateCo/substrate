@@ -1,7 +1,26 @@
+import { PendingButton } from "../../feedback/actions/pending-button";
+import { EmailField, NativeForm } from "../../forms/native-form";
+import { AuthFrame } from "../auth-frame";
+import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
-import { VerifyEmailScreen as VerifyEmailScreenView } from "@/components/auth/verification/verify-email-screen-view";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { Button } from "@/components/ui/button";
 import { useAuthHref, useAuthLink } from "@/hooks/use-auth-href";
 import { useSendVerificationEmail } from "@/queries/auth/mutations";
+
+const verifyCopy = {
+  title: "Verify your email",
+  description:
+    "Open the link we emailed you to finish setting up your account. Need a new one? Resend it below.",
+  action: "Resend verification email",
+};
+
+const invalidLinkCopy = {
+  title: "This verification link doesn’t work",
+  description:
+    "It may have expired or already been used. Send a new one and open it from your inbox.",
+  action: "Send a new link",
+};
 
 export function VerifyEmailScreen({
   redirect,
@@ -15,16 +34,48 @@ export function VerifyEmailScreen({
   const authHref = useAuthHref();
   const authLink = useAuthLink();
   const resend = useSendVerificationEmail((email) => authHref("/login", redirect, email));
+  const sentTo = resend.isSuccess ? resend.variables : undefined;
+  const footer = <AuthLink {...authLink("/login", redirect, email)}>Back to sign in</AuthLink>;
+  if (sentTo)
+    return (
+      <AuthFrame
+        title="Check your inbox"
+        description={
+          <>
+            We sent a new verification link to{" "}
+            <span className="font-medium wrap-anywhere text-foreground">{sentTo}</span>. Open it,
+            then sign in. Check your spam folder if it doesn’t arrive.
+          </>
+        }
+        footer={footer}
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          onClick={() => resend.reset()}
+        >
+          Use a different email
+        </Button>
+      </AuthFrame>
+    );
+  const copy = error ? invalidLinkCopy : verifyCopy;
   return (
-    <VerifyEmailScreenView
-      email={email}
-      invalid={Boolean(error)}
-      pending={resend.isPending}
-      sentTo={resend.isSuccess ? resend.variables : undefined}
-      error={resend.error}
-      onSubmit={(form) => resend.mutate(formText(form, "email"))}
-      onReset={() => resend.reset()}
-      loginLink={authLink("/login", redirect, email)}
-    />
+    <AuthFrame title={copy.title} description={copy.description} footer={footer}>
+      <NativeForm
+        pending={resend.isPending}
+        onSubmit={(form) => resend.mutate(formText(form, "email"))}
+      >
+        <EmailField defaultValue={email} />
+        <FormMessage
+          error={resend.error}
+          errorDescription="We couldn’t send a verification email. Please try again."
+        />
+        <PendingButton className="w-full" size="lg" pending={resend.isPending}>
+          {copy.action}
+        </PendingButton>
+      </NativeForm>
+    </AuthFrame>
   );
 }

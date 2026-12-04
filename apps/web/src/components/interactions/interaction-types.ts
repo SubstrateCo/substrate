@@ -7,14 +7,6 @@ import { Calendar, Mail, MessageSquare, Layers, NotebookPen, Phone } from "lucid
 export type InteractionActivity = Awaited<ReturnType<typeof getInteractionActivity>>;
 export type InteractionRow = Awaited<ReturnType<typeof getInteractionTimeline>>["items"][number];
 export type InteractionSources = Readonly<Record<string, InteractionSourceEvent>>;
-export const emptySources: InteractionSources = {};
-export type InteractionSection =
-  | "dashboard"
-  | "timeline"
-  | "people"
-  | "companies"
-  | "person"
-  | "company";
 
 export const interactionOrigins = {
   manual: { tag: "Manual", short: "Manual", long: "Logged manually" },
@@ -67,3 +59,12 @@ export const interactionTypes = {
   InteractionKind,
   { label: string; icon: typeof Mail; color: string; textClass: string }
 >;
+
+/** The participants as one short phrase: "Ada", "Ada and Bo", or "Ada, Bo and 3 others". */
+export function participantNames(participants: readonly { name: string }[]) {
+  const [first, second, ...rest] = participants.map((participant) => participant.name);
+  if (!first) return "No contact you can read";
+  if (!second) return first;
+  if (!rest.length) return `${first} and ${second}`;
+  return `${first}, ${second} and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
+}

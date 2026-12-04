@@ -1,6 +1,6 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-import type { RoutineRowActions } from "./routine-row";
+import type { RoutineRowActions } from "./routines";
 import { describeSchedule } from "./schedule";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";

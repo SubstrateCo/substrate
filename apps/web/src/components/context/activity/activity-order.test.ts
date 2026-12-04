@@ -1,4 +1,4 @@
-import { orderActivity } from "./activity-order";
+import { orderActivity } from "./activity-format";
 import { describe, expect, test } from "bun:test";
 
 describe("activity chronology", () => {

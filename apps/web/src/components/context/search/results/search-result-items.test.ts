@@ -2,7 +2,7 @@ import { requiredAppsForEntityType, type AppId } from "@substrate/contracts/apps
 import type { ContextSearchKind } from "@substrate/contracts/context/input";
 import type { EntityType } from "@substrate/contracts/records";
 
-import { searchResultItems } from "./search-result-items";
+import { searchResultItems } from "./search-items";
 import {
   interfaceLink,
   messageLink,

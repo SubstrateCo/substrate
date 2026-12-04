@@ -37,4 +37,4 @@ function Heading({
   );
 }
 
-export { Heading, headingVariants };
+export { Heading };

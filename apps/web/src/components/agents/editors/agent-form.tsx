@@ -1,17 +1,23 @@
+import { startupInstructions } from "@substrate/contracts/agent-tools";
 import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/agents";
 import { saveAgentInput } from "@substrate/contracts/agents";
-import type { HarnessKind } from "@substrate/contracts/harness-runtime";
+import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId, type ReactNode } from "react";
 
-import { AgentInstructions } from "./agent-instructions";
+import { HarnessInstaller } from "@/components/agents/install/harness-installer";
+import { HarnessAvailability } from "@/components/agents/model-picker/harness-availability";
+import { ModelPicker } from "@/components/agents/model-picker/model-picker";
+import { HarnessAccount } from "@/components/agents/sign-in/harness-account";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import type { FormDialogEditor } from "@/components/feedback/dialogs/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsFooter } from "@/components/layout/settings-section";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Field,
   FieldContent,
@@ -19,8 +25,14 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field";
+import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
+import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { cn } from "cn";
+import { ChevronRight } from "lucide-react";
 import { z } from "zod";
 
 const agentFields = saveAgentInput.extend({
@@ -30,8 +42,6 @@ const agentFields = saveAgentInput.extend({
     .min(1, "Enter an agent name.")
     .max(200, "Use an agent name of 200 characters or fewer."),
 });
-
-export type AgentSection = "skills" | "mcps";
 
 function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   return (
@@ -45,40 +55,109 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   );
 }
 
-export type AgentModelField = {
+function ModelField({
+  id,
+  agentId,
+  harness,
+  model,
+  disabled,
+  memory,
+  onChange,
+}: {
   id: string;
+  agentId?: string;
   harness: HarnessKind;
   model: string | undefined;
   disabled: boolean;
   memory?: boolean;
   onChange: (harness: HarnessKind, model: string | undefined) => void;
-};
+}) {
+  const { userId, organizationId } = useWorkspaceScope();
+  return (
+    <HarnessInstaller>
+      {(install) => (
+        <HarnessAccount agentId={agentId} harness={harness}>
+          {(signIn) => (
+            <>
+              <ModelPicker
+                key={`${userId}/${organizationId}`}
+                id={id}
+                agentId={agentId}
+                harness={harness}
+                model={model}
+                memory={memory}
+                disabled={disabled}
+                onSignIn={signIn}
+                onInstall={install}
+                onChange={onChange}
+              />
+              {!memory && <HarnessAvailability harness={harness} onInstall={install} />}
+            </>
+          )}
+        </HarnessAccount>
+      )}
+    </HarnessInstaller>
+  );
+}
 
-type AgentFormProps = {
-  renderModel: (field: AgentModelField) => ReactNode;
-  renderStartupInstructions: (draft: { harness: HarnessKind; name: string }) => ReactNode;
-  agent?: AgentConfiguration;
-  pending: boolean;
-  renderCreate?: (editor: FormDialogEditor) => ReactNode;
-  onSave: (input: SaveAgentInput, options: { onSuccess: () => void }) => void;
-  error?: Error | null;
-  onResetError?: () => void;
-};
+function StartupInstructions({
+  harness,
+  name,
+  agentId,
+}: {
+  harness: HarnessKind;
+  name: string;
+  agentId?: string;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const text = startupInstructions({
+    harness,
+    name: name.trim() || "Your agent’s name",
+    id: agentId ?? "Assigned when saved",
+    organizationId,
+  }).trimEnd();
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="grid gap-3">
+      <div className="space-y-1">
+        <Heading level={4} variant="inherit" id={titleId} className="sr-only">
+          Substrate instructions
+        </Heading>
+        <p className="text-xs text-muted-foreground">
+          Written with your additional instructions to a managed block in{" "}
+          {harnessInstructionsFiles[harness]}. Substrate refreshes that block when a session opens
+          and keeps the rest of the file.
+        </p>
+      </div>
+      <CodeBlock size="sm" variant="muted">
+        <CodeBlockContent wrap className="max-h-64">
+          {text}
+        </CodeBlockContent>
+      </CodeBlock>
+    </section>
+  );
+}
 
 export function AgentForm({
-  renderModel,
-  renderStartupInstructions,
   agent,
   pending,
   renderCreate,
   onSave,
   error: saveError,
   onResetError,
-}: AgentFormProps) {
+}: {
+  agent?: AgentConfiguration;
+  pending: boolean;
+  renderCreate?: (editor: FormDialogEditor) => ReactNode;
+  onSave: (input: SaveAgentInput, options: { onSuccess: () => void }) => void;
+  error?: Error | null;
+  onResetError?: () => void;
+}) {
   const error = saveError
     ? actionErrorMessage(saveError, "We couldn’t save this agent. Try again.")
     : undefined;
   const formId = useId();
+  const instructionsId = useId();
   const defaultValues: SaveAgentInput = agent
     ? {
         id: agent.id,
@@ -146,17 +225,18 @@ export function AgentForm({
           <form.Subscribe selector={(state) => [state.values.harness, state.values.model] as const}>
             {([harness, model]) => (
               <div className="grid min-w-0 gap-2">
-                {renderModel({
-                  id: `${formId}-model`,
-                  harness,
-                  model,
-                  disabled: busy,
-                  onChange: (nextHarness, nextModel) => {
+                <ModelField
+                  id={`${formId}-model`}
+                  agentId={agent?.id}
+                  harness={harness}
+                  model={model}
+                  disabled={busy}
+                  onChange={(nextHarness, nextModel) => {
                     if (nextHarness !== harness) form.setFieldValue("memoryModel", undefined);
                     form.setFieldValue("harness", nextHarness);
                     form.setFieldValue("model", nextModel);
-                  },
-                })}
+                  }}
+                />
               </div>
             )}
           </form.Subscribe>
@@ -168,14 +248,15 @@ export function AgentForm({
             {([harness, model]) => (
               <Field>
                 <FieldLabel htmlFor={`${formId}-memory-model`}>Memory model</FieldLabel>
-                {renderModel({
-                  id: `${formId}-memory-model`,
-                  harness,
-                  model,
-                  memory: true,
-                  disabled: busy,
-                  onChange: (_harness, value) => form.setFieldValue("memoryModel", value),
-                })}
+                <ModelField
+                  id={`${formId}-memory-model`}
+                  agentId={agent?.id}
+                  harness={harness}
+                  model={model}
+                  memory
+                  disabled={busy}
+                  onChange={(_harness, value) => form.setFieldValue("memoryModel", value)}
+                />
                 <FieldDescription>
                   The model it uses to review and organize its memory.
                 </FieldDescription>
@@ -191,21 +272,64 @@ export function AgentForm({
           >
             {([harness, name, guide]) => (
               <form.Field name="instructions">
-                {(field) => (
-                  <AgentInstructions
-                    startupInstructions={renderStartupInstructions({ harness, name })}
-                    defaults={guide ?? true}
-                    creating={!agent}
-                    value={field.state.value}
-                    invalid={!field.state.meta.isValid}
-                    errors={field.state.meta.errors}
-                    onBlur={field.handleBlur}
-                    onChange={(value) => {
-                      field.handleChange(value);
-                      if (!field.state.meta.isValid) void field.validate("blur");
-                    }}
-                  />
-                )}
+                {(field) => {
+                  const invalid = !field.state.meta.isValid;
+                  return (
+                    <div className="grid gap-3">
+                      <Field data-invalid={invalid}>
+                        <FieldLabel htmlFor={instructionsId}>
+                          {agent
+                            ? "Additional instructions (optional)"
+                            : "What should it help with? (optional)"}
+                        </FieldLabel>
+                        <Textarea
+                          id={instructionsId}
+                          placeholder="For example: Review releases and summarize risks."
+                          className={cn("max-h-128", agent ? "min-h-32" : "min-h-24")}
+                          maxLength={100000}
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => {
+                            field.handleChange(event.target.value);
+                            if (!field.state.meta.isValid) void field.validate("blur");
+                          }}
+                          aria-invalid={invalid}
+                          aria-describedby={invalid ? `${instructionsId}-error` : undefined}
+                        />
+                        {invalid && (
+                          <FieldError
+                            id={`${instructionsId}-error`}
+                            errors={field.state.meta.errors}
+                          />
+                        )}
+                      </Field>
+                      {(guide ?? true) && (
+                        <Collapsible asChild>
+                          <div className="group/rules">
+                            <CollapsibleTrigger asChild>
+                              <Pressable className="flex w-full items-center gap-2 rounded-md py-2 text-sm text-muted-foreground select-none hover:text-foreground">
+                                <ChevronRight
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 transition-transform duration-150 ease-out group-data-[state=open]/rules:rotate-90 motion-reduce:transition-none"
+                                />
+                                Built-in rules
+                              </Pressable>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                              <div className="max-h-64 overflow-y-auto rounded-lg bg-inset p-3">
+                                <StartupInstructions
+                                  harness={harness}
+                                  name={name}
+                                  agentId={agent?.id}
+                                />
+                              </div>
+                            </CollapsibleContent>
+                          </div>
+                        </Collapsible>
+                      )}
+                    </div>
+                  );
+                }}
               </form.Field>
             )}
           </form.Subscribe>

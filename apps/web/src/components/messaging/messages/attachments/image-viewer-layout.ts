@@ -1,4 +1,4 @@
-import type { ImageSize } from "./image-thumbnail";
+export type ImageSize = { width: number; height: number };
 
 export function fitViewerImage(
   image: ImageSize,

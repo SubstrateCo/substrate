@@ -25,7 +25,7 @@ import { Bell, BellOff, Crown, Ellipsis, Globe, LogOut, Trash2 } from "lucide-re
 const muteChoices = ["off", "1h", "8h", "24h", "forever"] as const satisfies readonly MuteChoice[];
 const defaultLevel = "default";
 
-export type ConversationNotificationMenu = {
+type ConversationNotificationMenu = {
   defaultLevel: NotificationLevel;
   level: NotificationLevel | null | undefined;
   mute: MuteState | undefined;

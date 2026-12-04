@@ -1,5 +1,4 @@
 import { AgentForm } from "./editors/agent-form";
-import { useAgentFieldRenderers } from "./editors/use-agent-field-renderers";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -16,10 +15,8 @@ export function NewAgentDialog({
   const { userId } = useWorkspaceScope();
   const { save } = useAgentMutations(userId);
   const createFocus = useFocusReturn();
-  const renderers = useAgentFieldRenderers();
   return (
     <AgentForm
-      {...renderers}
       pending={save.isPending}
       error={save.variables && !save.variables.id ? save.error : null}
       onResetError={() => save.reset()}

@@ -26,11 +26,12 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await expect(tasksSwitch).not.toBeChecked();
   await expect(crmSwitch).not.toBeChecked();
   await expect(page.getByRole("region", { name: "Personal apps", exact: true })).toHaveCount(0);
+  // The retired local mail app is gone; the only Inbox link is the notifications Inbox.
   await expect(
     page
       .getByRole("navigation", { name: "Apps", exact: true })
       .getByRole("link", { name: /^Inbox/ }),
-  ).toHaveCount(0);
+  ).toHaveAttribute("href", /^\/notifications(?:\?|$)/);
   for (const core of ["Messages", "Contacts", "Interactions", "Agents", "Files"])
     await expect(
       apps.getByRole("region", { name: core, exact: true }).getByText("Required", { exact: true }),

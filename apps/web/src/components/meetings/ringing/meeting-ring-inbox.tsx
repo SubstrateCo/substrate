@@ -1,19 +1,80 @@
+import type { DesktopMeetingAlertAPI } from "@substrate/contracts/desktop/meeting-alert-ipc";
 import type { MeetingRing } from "@substrate/contracts/meeting-rings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { respondMeetingRing } from "@/api/meetings/rings";
+import { useEffect, useSyncExternalStore } from "react";
+
+import { cancelMeetingRing, createMeetingRing, respondMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { MeetingIncomingNotice } from "@/components/meetings/ringing/meeting-incoming-notice";
-import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-sound-notice";
-import { useIncomingCallAlert } from "@/components/meetings/ringing/use-incoming-call-alert";
-import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
-import { meetingRingInboxOptions } from "@/queries/meetings/rings";
+import type { MeetingSoundController } from "@/components/meetings/sounds";
+import type { MeetingOutputStatus } from "@/components/meetings/sounds/output-routing";
+import { PersonAvatar } from "@/components/people/person-avatar";
+import { Button } from "@/components/ui/button";
+import type { Conversation } from "@/lib/messaging/conversations";
+import { meetingRingInboxOptions, meetingRingListOptions } from "@/queries/meetings/rings";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, PhoneIncoming, PhoneOutgoing } from "lucide-react";
+
+/** Rings while `ring` is pending, and stops when it ends. Incoming rings unlock audio first. */
+function useRingSound(
+  sounds: MeetingSoundController | undefined,
+  ring: { id: string; expiresAt: string } | undefined,
+  direction: "incoming" | "outgoing",
+) {
+  const ringId = ring?.id;
+  const expiresAt = ring?.expiresAt;
+  useEffect(() => {
+    if (!sounds) return;
+    if (!ringId || !expiresAt) {
+      sounds.setRing(null);
+      return;
+    }
+    if (direction === "incoming") void sounds.activate();
+    sounds.setRing({ id: ringId, direction, expiresAt: Date.parse(expiresAt) });
+  }, [direction, expiresAt, ringId, sounds]);
+}
+
+export function MeetingRingSoundNotice({ sounds }: { sounds: MeetingSoundController }) {
+  const status = useSyncExternalStore(sounds.subscribe, sounds.getStatus);
+  const output = useSyncExternalStore(sounds.subscribe, sounds.getOutputStatus);
+  const outputIssues: Partial<Record<MeetingOutputStatus, string>> = {
+    unavailable: "Call sound output is unavailable. Check your system sound settings.",
+    unsupported: "Ring speaker selection is unavailable. Using the system default.",
+    denied: "Ring speaker access was denied. Using the system default.",
+    failed: "Your ring speaker is unavailable. Using the system default.",
+  };
+  const outputIssue = outputIssues[output];
+  if (status === "disposed" || ((status === "ready" || status === "inactive") && !outputIssue))
+    return null;
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-2 border-b bg-inset px-4 py-1 text-xs text-muted-foreground"
+    >
+      <span>
+        {outputIssue ||
+          (status === "unavailable"
+            ? "Call sounds are unavailable on this device."
+            : "Call sound is blocked. The incoming call is still shown above.")}
+      </span>
+      {status === "blocked" && (
+        <Button
+          variant="link"
+          size="xs"
+          onClick={() => {
+            void sounds.activate();
+          }}
+        >
+          Enable call sound
+        </Button>
+      )}
+    </div>
+  );
+}
 
 function PendingMeetingRing({
   organizationId,
@@ -47,19 +108,45 @@ function PendingMeetingRing({
     },
   });
   const sounds = workspace?.sounds;
+  const callerName = ring.callerDisplayName;
   return (
     <>
-      <MeetingIncomingNotice
-        callerName={ring.callerDisplayName}
-        channelName={channel ? conversationName(channel) : "Private channel"}
-        pending={respond.isPending}
-        busy={!!workspace?.selection}
-        onAccept={() => {
-          void sounds?.activate();
-          respond.mutate("accepted");
-        }}
-        onDecline={() => respond.mutate("declined")}
-      />
+      <section
+        role="region"
+        aria-label="Incoming meeting call"
+        className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 border-b bg-inset px-4 py-3"
+      >
+        <PersonAvatar name={callerName} size="md" />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <PhoneIncoming aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <span className="truncate">{callerName} is calling</span>
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            {channel ? conversationName(channel) : "Private channel"} · Private channel meeting
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={respond.isPending}
+            onClick={() => respond.mutate("declined")}
+          >
+            Decline
+          </Button>
+          <Button
+            size="sm"
+            disabled={respond.isPending || !!workspace?.selection}
+            onClick={() => {
+              void sounds?.activate();
+              respond.mutate("accepted");
+            }}
+          >
+            Review and join
+          </Button>
+        </div>
+      </section>
       {sounds && <MeetingRingSoundNotice sounds={sounds} />}
       {respond.error && (
         <InlineNotice icon={CircleAlert} tone="warning">
@@ -75,7 +162,16 @@ export function MeetingRingInbox({ organizationId }: { organizationId: string })
   const inbox = useQuery(meetingRingInboxOptions(organizationId));
   const ring = inbox.error ? undefined : inbox.data?.rings.find((item) => item.state === "pending");
   useRingSound(workspace?.sounds, ring, "incoming");
-  useIncomingCallAlert(organizationId, ring?.id);
+  const ringId = ring?.id;
+  useEffect(() => {
+    const desktop: Window & { substrateMeetingAlert?: DesktopMeetingAlertAPI } = window;
+    const bridge = desktop.substrateMeetingAlert;
+    if (!bridge || !ringId) return;
+    void bridge.setIncoming({ organizationId, ringId }).catch(() => {});
+    return () => {
+      void bridge.setIncoming(null).catch(() => {});
+    };
+  }, [organizationId, ringId]);
   if (!ring) return null;
   return (
     <PendingMeetingRing
@@ -84,5 +180,106 @@ export function MeetingRingInbox({ organizationId }: { organizationId: string })
       ring={ring}
       onResponded={() => void inbox.refetch()}
     />
+  );
+}
+
+export function MeetingCallingMembers({
+  organizationId,
+  conversation,
+  callId,
+  participantId,
+  presentActorIds,
+}: {
+  organizationId: string;
+  conversation: Conversation;
+  callId: string;
+  participantId: string;
+  presentActorIds: string[];
+}) {
+  const workspace = useMeetingWorkspace();
+  const rings = useQuery(meetingRingListOptions(organizationId, conversation.id, callId));
+  const pending = rings.data?.rings.filter((ring) => ring.state === "pending") ?? [];
+  const targets = conversation.members.filter(
+    (member) => member.type === "human" && !presentActorIds.includes(member.actorId),
+  );
+  const call = useMutation({
+    mutationFn: async (requests: { targetActorId: string; requestId: string }[]) => {
+      const results = await Promise.allSettled(
+        requests.map((request) =>
+          createMeetingRing({
+            data: {
+              organizationId,
+              conversationId: conversation.id,
+              callId,
+              participantId,
+              ...request,
+            },
+          }),
+        ),
+      );
+      if (results.length && results.every((result) => result.status === "rejected"))
+        throw new Error("No eligible channel members could be called.");
+    },
+    onSettled: () => {
+      void rings.refetch();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: () =>
+      Promise.all(
+        pending.map((ring) => cancelMeetingRing({ data: { organizationId, ringId: ring.id } })),
+      ),
+    onSuccess: () => {
+      workspace?.sounds.setRing(null);
+      void rings.refetch();
+    },
+  });
+  const sounds = workspace?.sounds;
+  const error = call.error || cancel.error;
+  useRingSound(sounds, pending[0], "outgoing");
+  if (!targets.length && !pending.length) return null;
+  return (
+    <div className="shrink-0 border-b px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-xs text-muted-foreground">
+          {pending.length
+            ? `Calling ${pending.length} ${pending.length === 1 ? "channel member" : "channel members"}…`
+            : "Call people who already have channel access."}
+        </p>
+        {pending.length ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            Cancel ringing
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={call.isPending || !targets.length}
+            onClick={() => {
+              void sounds?.activate();
+              call.mutate(
+                targets.map((member) => ({
+                  targetActorId: member.actorId,
+                  requestId: crypto.randomUUID(),
+                })),
+              );
+            }}
+          >
+            <PhoneOutgoing />
+            Call channel members
+          </Button>
+        )}
+      </div>
+      {error && (
+        <InlineNotice icon={CircleAlert} tone="warning">
+          {actionErrorMessage(error, "Couldn’t update the call.")}
+        </InlineNotice>
+      )}
+    </div>
   );
 }

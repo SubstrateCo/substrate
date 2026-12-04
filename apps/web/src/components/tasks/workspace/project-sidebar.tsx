@@ -1,10 +1,12 @@
 import { projectCapabilities } from "@substrate/contracts/access/capabilities";
 
+import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { useState, type Ref } from "react";
 
 import { SkeletonText } from "../../feedback/states/skeleton-text";
+import { useProjectRestore } from "../archive/archive-actions";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -24,38 +26,38 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { preferences } from "@/lib/device-preferences";
-import { listPhase } from "@/lib/resource-state";
+import { workLink } from "@/lib/navigation/record-links";
+import { listPhase, resourceState } from "@/lib/resource-state";
+import { archivedProjectsQueryOptions } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { ChevronRight, Plus, RotateCcw } from "lucide-react";
 
 export function ProjectSidebar({
   projects,
-  archivedProjects = [],
   selectedId,
   loading,
   error,
   onRetry,
   onCreate,
   onSelect,
-  onRestore,
-  restoringId,
-  projectLink,
   createButtonRef,
 }: {
   projects: Project[];
-  archivedProjects?: Project[];
   selectedId?: string;
   loading: boolean;
   error?: Error | null;
   onRetry: () => void;
   onCreate: () => void;
   onSelect: (id: string) => void;
-  onRestore?: (id: string) => void;
-  restoringId?: string;
-  projectLink: (id: string) => LinkProps;
   createButtonRef?: Ref<HTMLButtonElement>;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const archivedProjects =
+    resourceState(useQuery(archivedProjectsQueryOptions(organizationId))).data ?? [];
+  const restore = useProjectRestore(organizationId);
+  const projectLink = (id: string) => workLink(organizationId, id);
   const phase = listPhase({ items: projects, loading, error });
   const selected = [...projects, ...archivedProjects].find(
     (project) => project.entityId === selectedId,
@@ -151,8 +153,8 @@ export function ProjectSidebar({
               projects={archivedProjects}
               selectedId={selectedId}
               onSelect={onSelect}
-              onRestore={onRestore}
-              restoringId={restoringId}
+              onRestore={restore.restore}
+              restoringId={restore.pendingId}
               projectLink={projectLink}
             />
           )}
@@ -173,7 +175,7 @@ function ArchivedProjects({
   projects: Project[];
   selectedId?: string;
   onSelect: (id: string) => void;
-  onRestore?: (id: string) => void;
+  onRestore: (id: string) => void;
   restoringId?: string;
   projectLink: (id: string) => LinkProps;
 }) {
@@ -219,18 +221,17 @@ function ArchivedProjects({
                   link={projectLink(project.entityId)}
                   fill
                 />
-                {onRestore &&
-                  projectCapabilities({ level: project.level, archived: true }).canArchive && (
-                    <RowActions label={`Actions for ${project.name}`} className="pr-1">
-                      <RowAction
-                        label={`Restore ${project.name}`}
-                        disabled={restoringId === project.entityId}
-                        onClick={() => onRestore(project.entityId)}
-                      >
-                        <RotateCcw aria-hidden="true" />
-                      </RowAction>
-                    </RowActions>
-                  )}
+                {projectCapabilities({ level: project.level, archived: true }).canArchive && (
+                  <RowActions label={`Actions for ${project.name}`} className="pr-1">
+                    <RowAction
+                      label={`Restore ${project.name}`}
+                      disabled={restoringId === project.entityId}
+                      onClick={() => onRestore(project.entityId)}
+                    >
+                      <RotateCcw aria-hidden="true" />
+                    </RowAction>
+                  </RowActions>
+                )}
               </div>
             ))}
           </div>

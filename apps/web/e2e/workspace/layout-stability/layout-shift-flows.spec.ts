@@ -1,3 +1,5 @@
+import { coreAppIds } from "@substrate/contracts/apps";
+
 import { result } from "../../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../../server/integration/test-support/crm";
 import { selectCrmOption } from "../../test-support/crm";
@@ -33,7 +35,7 @@ const test = base.extend<{ audited: AuditedClient }>({
       const enabled = await account.request.patch("/api/v1/organizations/apps", {
         data: {
           organizationId: account.organizationId,
-          enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm", "tables"],
+          enabledApps: [...coreAppIds, "tasks", "crm", "tables"],
         },
       });
       expect(enabled.ok(), "The isolated workspace enables the audited apps").toBe(true);

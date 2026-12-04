@@ -1,5 +1,6 @@
-import { browserMediaEnvironment } from "./environment";
-import { screenCaptureError } from "./screen-capture-error";
+import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media";
+
+import { screenCaptureError } from "./errors";
 import type {
   AudioEnergySample,
   MediaSource,
@@ -28,6 +29,15 @@ const recoveryMaxMs = 30_000;
 /** Cloudflare's video-room makes at most three automatic attempts before it needs a user reconnect. */
 const recoveryLimit = 3;
 const recoveringMessage = "Meeting media connection lost. Reconnecting…";
+function browserMediaEnvironment(): MeetingMediaEnvironment {
+  const desktopWindow: Window & { readonly substrateMedia?: DesktopMediaAPI } = window;
+  const bridge = desktopWindow.substrateMedia;
+  return {
+    devices: navigator.mediaDevices,
+    beginScreenCapture: bridge ? () => bridge.beginScreenCapture() : undefined,
+    getScreenCaptureFailure: bridge ? () => bridge.getScreenCaptureFailure() : undefined,
+  };
+}
 function publicationKey(publication: ReceiverDemand) {
   return `${publication.participantId}:${publication.source}`;
 }
@@ -240,11 +250,6 @@ export class MeetingMediaController {
       microphoneChanged && this.state.local.microphone.intended && this.capture("microphone"),
       cameraChanged && this.state.local.camera.intended && this.capture("camera"),
     ]);
-  }
-  async setAudioProcessing(options: Pick<MediaDevicePreferences, "noiseSuppression">) {
-    if (this.noiseSuppression === options.noiseSuppression) return;
-    this.noiseSuppression = options.noiseSuppression;
-    if (this.state.local.microphone.intended) await this.capture("microphone");
   }
   async setDevice(source: "microphone" | "camera", deviceId: string) {
     const changed = (this.devices[source] ?? "") !== deviceId;

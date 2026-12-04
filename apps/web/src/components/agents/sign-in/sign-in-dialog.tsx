@@ -1,12 +1,10 @@
 import type { HarnessSignInStatus } from "@substrate/contracts/harness-runtime";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
-import { CommandStatus, type StatusLine } from "../command-status";
-import { OutputLog } from "../output-log";
+import { CommandFooter, CommandStatus, OutputLog, type StatusLine } from "../command-output";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -29,7 +27,7 @@ import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
 
 type SignInStatus = HarnessSignInStatus | "starting";
 
-export type SignInDialogState = {
+type SignInDialogState = {
   type: "agent" | "terminal";
   status: SignInStatus;
   output: string;
@@ -102,67 +100,6 @@ function InputLine({
   );
 }
 
-function TerminalSignInBody({
-  label,
-  state,
-  sending,
-  onSend,
-  error,
-}: {
-  label: string;
-  state: SignInDialogState;
-  sending: boolean;
-  onSend: (text: string) => Promise<void>;
-  error: ReactNode;
-}) {
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Connect {label}</DialogTitle>
-        <DialogDescription>Open the link below, then paste the code you get.</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <CommandStatus status={statusLine(label, state.status, `Waiting for ${label}`)} />
-        <div className="grid min-w-0 gap-3">
-          <OutputLog output={state.output} label={`${label} sign-in output`} />
-          <InputLine disabled={state.status !== "running"} pending={sending} onSend={onSend} />
-        </div>
-        {error}
-      </DialogBody>
-    </>
-  );
-}
-
-function AgentSignInBody({
-  label,
-  status,
-  error,
-  verification,
-  onSend,
-}: {
-  label: string;
-  status: SignInStatus;
-  error: ReactNode;
-  verification?: SignInDialogState["verification"];
-  onSend: (text: string) => Promise<void>;
-}) {
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Connect {label}</DialogTitle>
-        <DialogDescription>Your credentials stay with {label} on this desktop.</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <CommandStatus status={statusLine(label, status, "Finish in your browser")} />
-        {verification && (
-          <DeviceVerification verification={verification} onOpen={() => onSend("")} />
-        )}
-        {error}
-      </DialogBody>
-    </>
-  );
-}
-
 function DeviceVerification({
   verification,
   onOpen,
@@ -208,40 +145,6 @@ function DeviceVerification({
   );
 }
 
-function SignInFooter({
-  status,
-  onCancel,
-  onRetry,
-  onClose,
-}: {
-  status: SignInStatus;
-  onCancel: () => void;
-  onRetry: () => void;
-  onClose: () => void;
-}) {
-  if (status === "starting" || status === "running")
-    return (
-      <Button type="button" variant="outline" onClick={onCancel}>
-        Cancel
-      </Button>
-    );
-  const closeButton = (
-    <Button type="button" variant="outline" onClick={onClose}>
-      Close
-    </Button>
-  );
-  if (status === "succeeded")
-    return <div className="flex flex-col-reverse gap-2 sm:flex-row">{closeButton}</div>;
-  return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row">
-      {closeButton}
-      <Button type="button" onClick={onRetry}>
-        Try again
-      </Button>
-    </div>
-  );
-}
-
 export function SignInDialog({
   label,
   state,
@@ -270,24 +173,45 @@ export function SignInDialog({
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent size="lg">
         {state.type === "terminal" ? (
-          <TerminalSignInBody
-            label={label}
-            state={state}
-            sending={sending}
-            onSend={onSend}
-            error={message}
-          />
+          <>
+            <DialogHeader>
+              <DialogTitle>Connect {label}</DialogTitle>
+              <DialogDescription>
+                Open the link below, then paste the code you get.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <CommandStatus status={statusLine(label, state.status, `Waiting for ${label}`)} />
+              <div className="grid min-w-0 gap-3">
+                <OutputLog output={state.output} label={`${label} sign-in output`} />
+                <InputLine
+                  disabled={state.status !== "running"}
+                  pending={sending}
+                  onSend={onSend}
+                />
+              </div>
+              {message}
+            </DialogBody>
+          </>
         ) : (
-          <AgentSignInBody
-            label={label}
-            status={state.status}
-            error={message}
-            verification={state.verification}
-            onSend={onSend}
-          />
+          <>
+            <DialogHeader>
+              <DialogTitle>Connect {label}</DialogTitle>
+              <DialogDescription>
+                Your credentials stay with {label} on this desktop.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <CommandStatus status={statusLine(label, state.status, "Finish in your browser")} />
+              {state.verification && (
+                <DeviceVerification verification={state.verification} onOpen={() => onSend("")} />
+              )}
+              {message}
+            </DialogBody>
+          </>
         )}
         <DialogFooter>
-          <SignInFooter
+          <CommandFooter
             status={state.status}
             onCancel={onCancel}
             onRetry={onRetry}

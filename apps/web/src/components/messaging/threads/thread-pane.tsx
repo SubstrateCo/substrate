@@ -1,27 +1,38 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { PaneState } from "../../feedback/states/pane-state";
 import { Composer } from "../composer/composer";
 import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
+import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import {
   AgentWorkMessages,
   AgentWorkNotice,
 } from "@/components/agent-work/conversation/agent-work-slot";
-import type { MessageContextState } from "@/components/context/references/message-context";
+import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
+import type { MessageContextState } from "@/components/context/references/use-message-references";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageHeader } from "@/components/layout/page-header";
+import { PageAside } from "@/components/layout/page-layout";
+import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
+import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
 import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
-import { ThreadPane as ThreadPaneView } from "@/components/messaging/threads/thread-pane-view";
 import { useActorPresence } from "@/components/presence/use-presence";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
+import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
 import { messagePageOptions } from "@/queries/context/links";
 import { useConversationRead } from "@/queries/messaging/unread/read-state";
-import { MessagesSquare } from "lucide-react";
+import { MessagesSquare, X } from "lucide-react";
 
 export function ThreadPane({
   conversationId,
@@ -84,42 +95,53 @@ export function ThreadPane({
       messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
       threadId={threadId}
     >
-      <ThreadPaneView
-        state={resource.status}
-        error={replies.error}
-        onRetry={() => void replies.refetch()}
-        replies={
-          <ThreadReplies
-            root={rootMessage}
-            loaded={!!resource.data}
-            empty={empty}
-            canPost={canPost}
-            list={
-              <MessageList
-                messages={replyRows}
-                conversationId={conversationId}
-                olderPage={history.hasPrevious}
-                sending={history.sending}
-                canPost={canPost}
-                previousDate={root?.createdAt}
-                onLatestVisibleChange={setLatestVisible}
-                header={
-                  <>
-                    {rootMessage}
-                    <OlderMessages
-                      label="Older replies"
-                      {...history}
-                      onOlder={() => loadOlder(rows[0]?.id)}
-                    />
-                  </>
-                }
-                footer={<JumpToLatest label="Latest replies" {...history} />}
-              />
-            }
-          />
-        }
-        composer={
-          <>
+      {resource.status === "error" || resource.status === "unavailable" ? (
+        <PaneState
+          label="Thread unavailable"
+          error={replies.error}
+          onRetry={resource.status === "unavailable" ? undefined : () => void replies.refetch()}
+        />
+      ) : (
+        <>
+          {resource.status === "stale" && (
+            <StaleNotice className="px-4 py-2" title="Replies may be out of date." />
+          )}
+          {!resource.data || empty ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
+              <div className="shrink-0">{rootMessage}</div>
+              {!resource.data ? (
+                <MessageLoading label="Loading replies" />
+              ) : (
+                <ContentNotice
+                  icon={MessagesSquare}
+                  title="No replies yet"
+                  description={canPost ? "Reply below to start the thread." : undefined}
+                />
+              )}
+            </div>
+          ) : (
+            <MessageList
+              messages={replyRows}
+              conversationId={conversationId}
+              olderPage={history.hasPrevious}
+              sending={history.sending}
+              canPost={canPost}
+              previousDate={root?.createdAt}
+              onLatestVisibleChange={setLatestVisible}
+              header={
+                <>
+                  {rootMessage}
+                  <OlderMessages
+                    label="Older replies"
+                    {...history}
+                    onOlder={() => loadOlder(rows[0]?.id)}
+                  />
+                </>
+              }
+              footer={<JumpToLatest label="Latest replies" {...history} />}
+            />
+          )}
+          <div className="mt-auto shrink-0">
             <AgentWorkNotice threadId={threadId} />
             {canPost && (
               <Composer
@@ -128,9 +150,9 @@ export function ThreadPane({
                 label="Reply in thread"
               />
             )}
-          </>
-        }
-      />
+          </div>
+        </>
+      )}
     </AgentWorkMessages>
   );
 }
@@ -159,33 +181,116 @@ function useRootContext(
   };
 }
 
-function ThreadReplies({
-  root,
-  loaded,
-  empty,
-  canPost,
-  list,
+/** The conversation's aside: an agent turn's transcript, or the open thread. */
+export function ConversationAside({
+  conversation,
+  messageId,
+  turnId,
+  target,
+  timeline,
+  onTranscriptClose,
+  onThreadClose,
 }: {
-  root: ReactNode;
-  loaded: boolean;
-  empty: boolean;
-  canPost: boolean;
-  list: ReactNode;
+  conversation: Conversation;
+  messageId?: string;
+  turnId?: string;
+  target: UseQueryResult<MessageTarget>;
+  timeline: Message[];
+  onTranscriptClose: () => void;
+  onThreadClose: () => void;
 }) {
-  if (!loaded || empty)
+  if (turnId)
     return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
-        <div className="shrink-0">{root}</div>
-        {!loaded ? (
-          <MessageLoading label="Loading replies" />
-        ) : (
-          <ContentNotice
-            icon={MessagesSquare}
-            title="No replies yet"
-            description={canPost ? "Reply below to start the thread." : undefined}
-          />
-        )}
-      </div>
+      <ConversationTurnTranscript
+        key={turnId}
+        conversation={conversation}
+        turnId={turnId}
+        onClose={onTranscriptClose}
+      />
     );
-  return list;
+  if (!messageId || target.error) return null;
+  return (
+    <ThreadAside
+      conversation={conversation}
+      messageId={messageId}
+      target={target.data}
+      timeline={timeline}
+      onClose={onThreadClose}
+    />
+  );
+}
+
+function ThreadAside({
+  conversation,
+  messageId,
+  target,
+  timeline,
+  onClose,
+}: {
+  conversation: Conversation;
+  messageId: string;
+  target?: MessageTarget;
+  timeline: Message[];
+  onClose: () => void;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+  useFocusWhenCovered(close);
+  const root = timeline.find((message) => message.id === messageId && !message.threadId);
+  const thread: Pick<MessageTarget, "root" | "message"> | undefined =
+    target ?? (root && { root, message: root });
+  const activeThreadId = thread?.root.id;
+  return (
+    <PageAside aria-label="Thread" animate={false}>
+      <PageHeader
+        variant="pane"
+        title={
+          <span className="flex min-w-0 items-baseline gap-2">
+            Thread
+            <Button variant="link" size="xs" className="min-w-0" onClick={onClose}>
+              <span className="truncate font-normal text-muted-foreground">
+                {conversationTextLabel(conversation)}
+              </span>
+            </Button>
+          </span>
+        }
+        actions={
+          <>
+            {thread &&
+              conversation.joined &&
+              ["channel", "dm", "group"].includes(conversation.kind) && (
+                <ChannelMeetingAction
+                  organizationId={organizationId}
+                  conversation={conversation}
+                  threadHeader
+                  {...threadMeetingTarget(thread.root)}
+                />
+              )}
+            <IconAction label="Close thread" ref={close} onClick={onClose}>
+              <X />
+            </IconAction>
+          </>
+        }
+      />
+      {activeThreadId ? (
+        <ThreadPane
+          key={activeThreadId}
+          conversationId={conversation.id}
+          threadId={activeThreadId}
+          contextMessageIds={timeline.map((message) => message.id)}
+          root={thread.root}
+          targetMessage={thread.message}
+          canPost={conversation.canPost}
+        />
+      ) : (
+        <MessageLoading label="Loading replies" />
+      )}
+    </PageAside>
+  );
 }

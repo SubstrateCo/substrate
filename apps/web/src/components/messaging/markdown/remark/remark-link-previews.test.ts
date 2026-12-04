@@ -14,7 +14,7 @@ test("only the first two standalone recognized URLs expand, not unknown domains 
     paragraph("https://example.com"),
     paragraph("https://github.com/acme/work", false),
     paragraph("https://github.com/acme/work/issues/1"),
-    paragraph("https://www.figma.com/design/abc/Plan"),
+    paragraph("https://www.reddit.com/r/acme/comments/abc/plan"),
     paragraph("https://docs.google.com/document/d/abc"),
   ];
   remarkLinkPreviews()({ type: "root", children });

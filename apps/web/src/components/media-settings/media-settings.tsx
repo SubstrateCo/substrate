@@ -1,22 +1,31 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { MediaDeviceSelect } from "./media-device-select";
-import { useMediaTest } from "./use-media-test";
+import { MediaTestSession } from "./media-test-session";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
   SettingsFooter,
+  SettingsRow,
   SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useMediaDevices } from "@/hooks/use-media-devices";
 import {
+  mediaAudioConstraints,
   mediaDevicePreference,
+  mediaInputConstraint,
   resolveMediaDeviceId,
   useMediaDevicePreferences,
 } from "@/lib/device-preferences/media";
@@ -30,6 +39,180 @@ const testDevices = {
   camera: { preference: "cameraId", kind: "videoinput" },
   speaker: { preference: "speakerId", kind: "audiooutput" },
 } as const;
+
+type TestKind = "microphone" | "camera" | "speaker";
+
+// oxlint-disable-next-line deslop/prefer-literal-union -- DOMException.name is an open platform string; unknown names use the generic message.
+function mediaTestError(name: string) {
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return "Permission is blocked. Allow access in your system or app settings, then try again. You may need to restart the app.";
+  if (name === "NotFoundError" || name === "OverconstrainedError")
+    return "This device is not available. Connect a device or choose System default.";
+  if (name === "NotReadableError" || name === "AbortError")
+    return "This device could not start. It may be in use by another app.";
+  return "The device test could not start. Check your device and try again.";
+}
+
+type TestState =
+  | { status: "idle" }
+  | { status: "active"; kind: TestKind; stream?: MediaStream }
+  | { status: "error"; error: string };
+
+function useMediaTest() {
+  const resources = useRef(new MediaTestSession());
+  const [state, setState] = useState<TestState>({ status: "idle" });
+  const [level, setLevel] = useState(0);
+  const stop = useCallback(() => {
+    resources.current.stop();
+    setState({ status: "idle" });
+    setLevel(0);
+  }, []);
+
+  useEffect(() => {
+    const session = resources.current;
+    return () => session.stop();
+  }, []);
+
+  const start = async (kind: TestKind, deviceId: string, noiseSuppression: boolean) => {
+    stop();
+    const run = resources.current.begin();
+    setState({ status: "active", kind });
+    try {
+      if (kind === "speaker") {
+        const context = new AudioContext();
+        run.own(() => void context.close());
+        const destination = context.createMediaStreamDestination();
+        const audio = new Audio();
+        audio.srcObject = destination.stream;
+        run.own(() => {
+          audio.pause();
+          audio.srcObject = null;
+          destination.stream.getTracks().forEach((track) => track.stop());
+        });
+        // oxlint-disable-next-line deslop/no-runtime-typeof -- Output routing is an optional browser capability.
+        if (typeof audio.setSinkId === "function") await audio.setSinkId(deviceId);
+        if (!run.current()) return;
+        const tone = context.createOscillator();
+        const volume = context.createGain();
+        volume.gain.value = 0.08;
+        tone.connect(volume).connect(destination);
+        tone.frequency.value = 440;
+        tone.start();
+        run.own(() => tone.stop());
+        await context.resume();
+        if (!run.current()) return;
+        await audio.play();
+        if (!run.current()) return;
+        const timer = window.setTimeout(stop, 1000);
+        run.own(() => window.clearTimeout(timer));
+        return;
+      }
+      const media = await navigator.mediaDevices.getUserMedia(
+        kind === "camera"
+          ? { video: mediaInputConstraint(deviceId), audio: false }
+          : { audio: mediaAudioConstraints(deviceId, noiseSuppression), video: false },
+      );
+      run.own(() => media.getTracks().forEach((track) => track.stop()));
+      if (!run.current()) return;
+      media.getTracks().forEach((track) => {
+        track.addEventListener("ended", stop);
+        run.own(() => track.removeEventListener("ended", stop));
+      });
+      if (kind === "camera") {
+        setState({ status: "active", kind, stream: media });
+      } else {
+        const context = new AudioContext();
+        run.own(() => void context.close());
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 256;
+        context.createMediaStreamSource(media).connect(analyser);
+        await context.resume();
+        if (!run.current()) return;
+        const samples = new Uint8Array(analyser.fftSize);
+        let frame = 0;
+        const measure = () => {
+          if (!run.current()) return;
+          analyser.getByteTimeDomainData(samples);
+          const power = samples.reduce((sum, sample) => sum + ((sample - 128) / 128) ** 2, 0);
+          setLevel(Math.min(100, Math.sqrt(power / samples.length) * 300));
+          frame = requestAnimationFrame(measure);
+        };
+        measure();
+        run.own(() => cancelAnimationFrame(frame));
+      }
+    } catch (cause) {
+      if (!run.current()) return;
+      stop();
+      setState({
+        status: "error",
+        error: mediaTestError(cause instanceof DOMException ? cause.name : ""),
+      });
+    }
+  };
+
+  return {
+    active: state.status === "active" ? state.kind : null,
+    stream: (state.status === "active" && state.stream) || null,
+    error: state.status === "error" ? state.error : null,
+    level,
+    start,
+    stop,
+  };
+}
+
+function MediaDeviceSelect({
+  label,
+  kind,
+  savedId,
+  devices,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  kind: MediaDeviceKind;
+  savedId: string;
+  devices: MediaDeviceInfo[];
+  disabled?: boolean;
+  onChange: (id: string) => void;
+}) {
+  const available = devices.filter((device) => device.kind === kind && device.deviceId);
+  const resolved = resolveMediaDeviceId(savedId, kind, devices);
+  let description: string | undefined;
+  if (disabled && kind === "audiooutput")
+    description = "This app uses your system output. Change it in your system sound settings.";
+  else if (disabled) description = "Media devices are unavailable in this app environment.";
+  else if (savedId && !resolved)
+    description = "Saved device unavailable. Using System default until it reconnects.";
+  else if (available.length === 0)
+    description = "No devices listed. Connect a device and allow access with a test.";
+  return (
+    <SettingsRow
+      label={label}
+      description={description}
+      control={
+        <Select
+          value={resolved || "system-default"}
+          disabled={disabled}
+          onValueChange={(value) => onChange(value === "system-default" ? "" : value)}
+        >
+          <SelectTrigger aria-label={label} className="w-56 max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="system-default">System default</SelectItem>
+            {available
+              .filter((device) => device.deviceId !== "default")
+              .map((device, index) => (
+                <SelectItem key={device.deviceId} value={device.deviceId}>
+                  {device.label || `${label} ${index + 1}`}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+      }
+    />
+  );
+}
 
 export function MediaSettings({ userId }: { userId: string }) {
   const saved = useMediaDevicePreferences(userId);
@@ -66,7 +249,7 @@ export function MediaSettings({ userId }: { userId: string }) {
     stop();
     form.setFieldValue(key, deviceId);
   };
-  const start = async (kind: "microphone" | "camera" | "speaker") => {
+  const start = async (kind: TestKind) => {
     const device = testDevices[kind];
     await test.start(
       kind,
@@ -75,7 +258,7 @@ export function MediaSettings({ userId }: { userId: string }) {
     );
     void refresh().catch(() => {});
   };
-  const controls = (kind: "microphone" | "camera" | "speaker", label: string) => (
+  const controls = (kind: TestKind, label: string) => (
     <Button
       type="button"
       variant="outline"

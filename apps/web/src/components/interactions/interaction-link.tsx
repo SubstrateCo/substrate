@@ -1,20 +1,20 @@
 import { Link } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 
+import { participantNames } from "./interaction-types";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { UserRound } from "lucide-react";
 
-export function InteractionLink({
+/** Opens a record in the sheet over the current page. */
+export function RecordOverlayLink({
   entityId,
-  children,
-  className,
-  "aria-label": label,
+  ...props
 }: {
   entityId: string;
-  children: ReactNode;
-  className?: string;
-  "aria-label"?: string;
-}) {
+} & ComponentProps<"a">) {
   return (
     <Link
       to="."
@@ -25,11 +25,8 @@ export function InteractionLink({
         interactionId: undefined,
       })}
       resetScroll={false}
-      className={className}
-      aria-label={label}
-    >
-      {children}
-    </Link>
+      {...props}
+    />
   );
 }
 
@@ -78,6 +75,44 @@ export function ContactProfileLink({
         days: allTime ? "all" : previous.days,
       })}
       {...props}
+    />
+  );
+}
+
+/** Each readable participant as a link to their profile, separated by commas. */
+export function ParticipantLinks({
+  participants,
+  className,
+}: {
+  participants: readonly { contactEntityId: string; name: string }[];
+  className?: string;
+}) {
+  if (!participants.length) return <span>{participantNames(participants)}</span>;
+  return (
+    <span title={participantNames(participants)}>
+      {participants.map((participant, index) => (
+        <Fragment key={participant.contactEntityId}>
+          {index > 0 && ", "}
+          <ContactProfileLink contactEntityId={participant.contactEntityId} className={className}>
+            {participant.name}
+          </ContactProfileLink>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+export function OwnInteractionsNotice({ onShowEveryone }: { onShowEveryone: () => void }) {
+  return (
+    <ContentNotice
+      title="You haven’t logged interactions in this period"
+      icon={UserRound}
+      description="Only interactions you logged are shown. Include your teammates’ interactions, or create one."
+      action={
+        <Button variant="outline" size="sm" onClick={onShowEveryone}>
+          Show everyone’s interactions
+        </Button>
+      }
     />
   );
 }

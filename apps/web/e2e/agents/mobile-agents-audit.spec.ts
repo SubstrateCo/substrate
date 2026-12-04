@@ -17,16 +17,17 @@ test("mobile audit agent list creation messages and work", async ({ account, cli
   await page.keyboard.press("Escape");
   const agent = await createAgent(account, "Mobile design reviewer");
   await visit(user, undefined, "/agents");
-  const switcher = page.getByRole("button", { name: "Agents: Needs you", exact: true });
-  await expect(switcher).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeInViewport();
-  await switcher.click();
-  await expect(page.getByRole("menuitem", { name: agent.name, exact: true })).toBeVisible();
+  const sidebar = page.getByRole("complementary", { name: "Agents", exact: true });
+  const agentLink = sidebar
+    .getByRole("region", { name: "Your agents", exact: true })
+    .getByRole("link", { name: agent.name, exact: true });
+  await expect(agentLink).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Needs you", exact: true })).toBeVisible();
   await captureScreenshot(page, "mobile-agents-list", { fullPage: false });
-  await page.getByRole("menuitem", { name: agent.name, exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: `Agents: ${agent.name}`, exact: true }),
-  ).toBeVisible();
+  await agentLink.click();
+  await expect(sidebar).not.toBeVisible();
+  const back = page.getByRole("button", { name: "Back to agents", exact: true });
+  await expect(back).toBeVisible();
   const start = page.getByRole("button", { name: "Start conversation", exact: true });
   await expect(start).toBeVisible();
   await captureScreenshot(page, "mobile-agent-messages-empty", { fullPage: false });
@@ -53,8 +54,8 @@ test("mobile audit agent list creation messages and work", async ({ account, cli
   expect
     .soft(box!.x + box!.width, "agent settings action stays on screen")
     .toBeLessThanOrEqual(390);
-  await page.getByRole("button", { name: `Agents: ${agent.name}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Needs you", exact: true }).click();
+  await back.click();
+  await sidebar.getByRole("link", { name: "Needs you", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeInViewport();
 });
 
@@ -83,6 +84,10 @@ test("mobile audit agent needs-you question and loaded work transcript", async (
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/agents");
+  await page
+    .getByRole("navigation", { name: "Agent views", exact: true })
+    .getByRole("link", { name: /^Needs you/ })
+    .click();
   await page
     .getByRole("list", { name: "Questions", exact: true })
     .getByRole("button", { name: /Which color should the mobile launch use/ })

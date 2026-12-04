@@ -56,7 +56,7 @@ function filterField(column: TableColumn, actors: TableActor[]): FilterField | u
         options: actors.map((actor) => ({
           value: actor.entityId,
           label: actor.name,
-          group: actor.type === "agent" ? "Agents" : "People",
+          group: "People",
         })),
       };
     case "select":

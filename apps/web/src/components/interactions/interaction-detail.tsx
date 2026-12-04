@@ -4,8 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
-import { interactionOrigins, interactionTypes } from "./interaction-types";
-import { participantNames } from "./participant-names";
+import { interactionOrigins, interactionTypes, participantNames } from "./interaction-types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
@@ -17,7 +16,7 @@ import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import {
   InteractionChangeDialog,
   type InteractionChange,
-} from "@/components/interactions/editor/interaction-change-dialog";
+} from "@/components/interactions/editor/interaction-dialogs";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Property } from "@/components/layout/record-section";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
@@ -84,16 +83,7 @@ export function InteractionDetail({
   const { interaction } = data;
   const { canEdit } = entityCapabilities({ level: data.level, archived: false });
   const open = (action: InteractionChange["action"]) =>
-    change.open({
-      entityId,
-      summary: interaction.summary,
-      action,
-      origin: interaction.origin,
-      kind: interaction.kind,
-      occurredAt: interaction.occurredAt,
-      endedAt: interaction.endedAt,
-      participants: interaction.participants,
-    });
+    change.open({ ...interaction, entityId, action });
   const kind = interactionTypes[interaction.kind].label;
   return (
     <InteractionFrame>

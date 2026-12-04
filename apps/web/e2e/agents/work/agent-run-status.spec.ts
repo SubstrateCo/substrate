@@ -262,6 +262,8 @@ test("finished work moves to the published result and keeps its existing transcr
   await expect(user.page.getByRole("status", { name: "Agent status", exact: true })).toHaveText("");
   await expect(result.getByRole("button", { name: "Stop run", exact: true })).toHaveCount(0);
   await result.getByRole("button", { name: /Open transcript/ }).click();
-  await expect(user.page.getByRole("link", { name: "The reply", exact: true })).toBeVisible();
-  await expect(user.page.getByText("Checked the launch plan.")).toBeVisible();
+  const transcript = user.page.getByRole("complementary", { name: "Agent transcript" });
+  await expect(transcript.getByText("Checked the launch plan.")).toBeVisible();
+  await transcript.getByRole("button", { name: "Run details", exact: true }).click();
+  await expect(transcript.getByRole("link", { name: "The reply", exact: true })).toBeVisible();
 });

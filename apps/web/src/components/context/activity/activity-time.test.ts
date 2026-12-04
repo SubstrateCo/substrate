@@ -1,4 +1,4 @@
-import { activityTime } from "./activity-time";
+import { activityTime } from "./activity-format";
 import { expect, test } from "bun:test";
 
 test("today's activity shows a compact clock without seconds or a repeated date", () => {

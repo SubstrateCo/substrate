@@ -5,11 +5,6 @@ import type {
   meetingHeartbeatInput,
   meetingEndInput,
   meetingRemoveInput,
-  meetingPublishInput,
-  meetingSubscribeInput,
-  meetingQualityInput,
-  meetingRenegotiateInput,
-  meetingCloseInput,
 } from "@substrate/contracts/meetings";
 
 import { api } from "@/api/client";
@@ -38,25 +33,3 @@ export const removeMeetingParticipant = ({
   signal,
 }: ApiInput<z.input<typeof meetingRemoveInput>>) =>
   readResult(api.meetings.remove.$post({ json: data }, { init: { signal } }));
-export const publishMeetingTracks = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingPublishInput>>) =>
-  readResult(api.meetings.publish.$post({ json: data }, { init: { signal } }));
-export const subscribeMeetingTracks = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingSubscribeInput>>) =>
-  readResult(api.meetings.subscribe.$post({ json: data }, { init: { signal } }));
-export const renegotiateMeeting = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingRenegotiateInput>>) =>
-  readResult(api.meetings.renegotiate.$post({ json: data }, { init: { signal } }));
-export const setMeetingQuality = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingQualityInput>>) =>
-  readResult(api.meetings.quality.$post({ json: data }, { init: { signal } }));
-export const closeMeetingTracks = ({ data, signal }: ApiInput<z.input<typeof meetingCloseInput>>) =>
-  readResult(api.meetings.close.$post({ json: data }, { init: { signal } }));

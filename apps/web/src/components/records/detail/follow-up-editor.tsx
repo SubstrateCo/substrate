@@ -108,7 +108,11 @@ export function FollowUpEditor({ entityId, onClose }: { entityId: string; onClos
                 <Checkbox
                   id="followup-consent"
                   checked={field.state.value}
-                  onCheckedChange={(checked) => field.handleChange(checked === true)}
+                  onCheckedChange={(checked) => {
+                    field.handleChange(checked === true);
+                    // A stale blur error would block the first submit, so a change revalidates.
+                    field.handleBlur();
+                  }}
                 />
                 <FieldContent>
                   <FieldLabel htmlFor="followup-consent">

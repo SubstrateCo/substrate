@@ -8,8 +8,8 @@ import type {
 } from "@substrate/contracts/notifications/preferences";
 import { notificationLevels } from "@substrate/contracts/notifications/preferences";
 
-import { NotificationScheduleRows } from "./notification-schedule-rows";
-import { MuteSelect, SettingSelect } from "./setting-select";
+import { timeOptions, weekdayNames } from "@/components/agent-work/routines/schedule";
+import { OptionSelect } from "@/components/forms/option-select";
 import {
   SettingsCard,
   SettingsRow,
@@ -17,10 +17,18 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings-section";
 import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionBridge } from "@/lib/desktop/bridges";
-import { formatDateTime } from "@/lib/format/date";
-import { levelLabels, muteState, muteUntil, type MuteChoice } from "@/lib/notifications/mute";
+import { formatDateTime, formatTimeZone } from "@/lib/format/date";
+import {
+  levelLabels,
+  muteLabels,
+  muteState,
+  muteUntil,
+  type MuteChoice,
+  type MuteState,
+} from "@/lib/notifications/mute";
 
 type AccountChange = Partial<AccountNotificationPreferences>;
 
@@ -260,5 +268,157 @@ export function WorkspaceAlertSettings({
         </div>
       </SettingsCard>
     </SettingsSection>
+  );
+}
+
+const pad = (value: number) => String(value).padStart(2, "0");
+const clock = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+const minutes = (time: string) => {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return hour * 60 + minute;
+};
+
+const windowOptions = (current: number, other: number) =>
+  timeOptions(clock(current)).filter((option) => option.value !== clock(other));
+
+function NotificationScheduleRows({
+  schedule,
+  disabled,
+  onEnable,
+  onChange,
+  onDisable,
+}: {
+  schedule: NotificationSchedule | null;
+  disabled: boolean;
+  onEnable: () => void;
+  onChange: (change: Partial<Omit<NotificationSchedule, "timeZone">>) => void;
+  onDisable: () => void;
+}) {
+  return (
+    <>
+      <SettingsToggle
+        label="Schedule"
+        id="notification-schedule"
+        description={
+          schedule
+            ? `You get alerts only on the chosen days and hours. Times use ${formatTimeZone(schedule.timeZone)}.`
+            : "Get alerts only on the days and hours you choose."
+        }
+        checked={schedule !== null}
+        disabled={disabled}
+        onCheckedChange={(checked) => (checked ? onEnable() : onDisable())}
+      />
+      {schedule && (
+        <>
+          <SettingsRow
+            label="Days"
+            control={
+              <ToggleGroup
+                type="multiple"
+                variant="segmented"
+                size="sm"
+                spacing={0.5}
+                aria-label="Days with alerts"
+                value={schedule.days.map(String)}
+                disabled={disabled}
+                onValueChange={(values) => {
+                  if (values.length) onChange({ days: values.map(Number).sort((a, b) => a - b) });
+                }}
+              >
+                {weekdayNames.map((name, day) => (
+                  <ToggleGroupItem key={name} value={String(day)} aria-label={name}>
+                    {name.slice(0, 3)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            }
+          />
+          <SettingsRow
+            label="From"
+            htmlFor="notification-schedule-start"
+            control={
+              <SettingSelect
+                id="notification-schedule-start"
+                value={clock(schedule.start)}
+                options={windowOptions(schedule.start, schedule.end)}
+                disabled={disabled}
+                onChange={(value) => onChange({ start: minutes(value) })}
+              />
+            }
+          />
+          <SettingsRow
+            label="To"
+            htmlFor="notification-schedule-end"
+            description={schedule.end < schedule.start ? "Ends the next day." : undefined}
+            control={
+              <SettingSelect
+                id="notification-schedule-end"
+                value={clock(schedule.end)}
+                options={windowOptions(schedule.end, schedule.start)}
+                disabled={disabled}
+                onChange={(value) => onChange({ end: minutes(value) })}
+              />
+            }
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function SettingSelect<T extends string>({
+  id,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <OptionSelect
+      value={value}
+      disabled={disabled}
+      options={options}
+      onChange={onChange}
+      trigger={{ id, className: "w-56" }}
+    />
+  );
+}
+
+const timedMute = "until";
+
+function MuteSelect({
+  id,
+  state,
+  choices,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  state: MuteState;
+  choices: readonly MuteChoice[];
+  disabled?: boolean;
+  onChange: (choice: MuteChoice) => void;
+}) {
+  const options: { value: MuteChoice | typeof timedMute; label: string }[] = choices.map(
+    (choice) => ({ value: choice, label: muteLabels[choice] }),
+  );
+  if (state.kind === "until")
+    options.splice(1, 0, { value: timedMute, label: `Until ${formatDateTime(state.until)}` });
+  return (
+    <SettingSelect
+      id={id}
+      value={state.kind}
+      options={options}
+      disabled={disabled}
+      onChange={(value) => {
+        if (value !== timedMute) onChange(value);
+      }}
+    />
   );
 }

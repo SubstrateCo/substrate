@@ -1,33 +1,184 @@
 import type {
   AgentRequestView,
   AgentStatusView,
+  AgentWorkItemView,
   AgentWorkSessionView,
+  AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 import { wakeReason } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
+import { useState } from "react";
+
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
-import { InboxReceipt } from "../../turns/inbox-receipt";
-import { WorkStatusTag } from "../../work-status-tag";
-import { RemoveQueuedWork } from "./remove-queued-work";
-import { ScheduledWake } from "./scheduled-wake";
-import { StopWorkButton } from "./stop-work-button";
-import { WorkSources } from "./work-sources";
+import { InboxReceipt } from "../../turns/turn-work";
+import { useStopTurn } from "../../turns/use-stop-turn";
+import { WorkStatusTag } from "../../work-ui";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { RecordSection } from "@/components/layout/record-section";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { turnLabel, turnTone } from "@/lib/agent-work/status";
-import { queueReasons, queueStatus, type WorkEntry } from "@/lib/agent-work/work-console";
-import { agentLink } from "@/lib/navigation/record-links";
-import { ArrowRight, ArrowUpRight, FileText } from "lucide-react";
+import {
+  queueReasons,
+  queueStatus,
+  workSubject,
+  type WorkEntry,
+} from "@/lib/agent-work/work-console";
+import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { useAttentionAction, useCancelWake } from "@/queries/agent-work/mutations";
+import { ArrowRight, ArrowUpRight, FileText, Square, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+
+export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
+  if (!onStop && !stopping) return null;
+  return (
+    <Button variant="outline" size="sm" disabled={stopping} onClick={onStop}>
+      <Square aria-hidden />
+      {stopping ? "Stopping…" : "Stop"}
+    </Button>
+  );
+}
+
+export function RemoveQueuedWork({
+  items,
+  onRemoved,
+}: {
+  items: readonly AgentWorkItemView[];
+  onRemoved?: () => void;
+}) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const remove = useAttentionAction(userId, organizationId);
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="destructive-ghost"
+        size="sm"
+        disabled={remove.isPending}
+        onClick={() => {
+          remove.reset();
+          setConfirming(true);
+        }}
+      >
+        <Trash2 aria-hidden="true" />
+        Remove from queue
+      </Button>
+      {confirming && (
+        <ConfirmDialog
+          title="Remove this work from the queue?"
+          description={`Removes ${items.length === 1 ? "this input" : `all ${items.length} inputs in this batch`} so the agent will not run it. Source messages and records are kept.`}
+          confirmLabel="Remove from queue"
+          destructive
+          pending={remove.isPending}
+          error={remove.error}
+          onClose={() => setConfirming(false)}
+          onConfirm={() =>
+            remove.mutate(
+              { kind: "discard", ids: items.map((item) => item.id) },
+              {
+                onSuccess: () => {
+                  setConfirming(false);
+                  onRemoved?.();
+                },
+              },
+            )
+          }
+        />
+      )}
+    </>
+  );
+}
+
+/** A wake the agent set for itself, which the owner can cancel before it runs. */
+function ScheduledWake({ item }: { item: AgentWorkItemView }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const cancel = useCancelWake(userId, organizationId);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-muted-foreground">
+        Wakes at <Timestamp value={item.availableAt} format="datetime" />
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={cancel.isPending}
+        onClick={() =>
+          cancel.mutate(item.id, {
+            onError: (error) =>
+              toast.error(actionErrorMessage(error, "We couldn’t cancel the wake. Try again.")),
+          })
+        }
+      >
+        {cancel.isPending ? "Cancelling…" : "Cancel wake"}
+      </Button>
+    </div>
+  );
+}
+
+function WorkSources({
+  organizationId,
+  session,
+  sources,
+  previews,
+}: {
+  organizationId: string;
+  session?: AgentWorkSessionView;
+  sources: { messageId: string; conversationId: string }[];
+  previews: Record<string, string>;
+}) {
+  if (session?.placeVisible === false)
+    return <p className="text-sm text-muted-foreground">{hiddenConversation}</p>;
+  if (sources.length)
+    return sources.map((source, index) => {
+      const label = sources.length > 1 ? `Source message ${index + 1}` : "Open source message";
+      return (
+        <Link
+          key={source.messageId}
+          {...messageLink(organizationId, source.conversationId, source.messageId)}
+          aria-label={label}
+          className="grid w-fit gap-1 text-sm text-primary hover:underline"
+        >
+          <span className="flex items-center gap-2">
+            {label}
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
+          </span>
+          {previews[source.messageId] && (
+            <span className="text-sm text-foreground">
+              {workSubject(previews[source.messageId])}
+            </span>
+          )}
+        </Link>
+      );
+    });
+  const place = session?.origin ?? session?.destination;
+  if (place)
+    return (
+      <Link
+        {...messageLink(organizationId, place.conversationId, place.threadId ?? undefined)}
+        className="text-sm text-primary hover:underline"
+      >
+        Open conversation
+      </Link>
+    );
+  let label = "No accessible source message";
+  if (session?.kind === "routine") label = "Scheduled routine";
+  return <p className="text-sm text-muted-foreground">{label}</p>;
+}
 
 export function WorkDetail({
   entry,

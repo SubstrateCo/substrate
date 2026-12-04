@@ -1,10 +1,14 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
-import { NeedsAttentionContent, type NeedsAttentionAction } from "./needs-attention-card";
+import { TechnicalDetails } from "../work-ui";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionReasonText } from "@/lib/agent-work/status";
 import { useAttentionAction } from "@/queries/agent-work/mutations";
+import { CircleAlert } from "lucide-react";
+
+type NeedsAttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
 
 const failures: Record<NeedsAttentionAction, string> = {
   retry: "We couldn’t retry. Try again.",
@@ -13,6 +17,23 @@ const failures: Record<NeedsAttentionAction, string> = {
   resend: "We couldn’t resend the message. Try again.",
   discard: "We couldn’t discard the message. Try again.",
 };
+
+type ActionButton = {
+  action: NeedsAttentionAction;
+  label: string;
+  variant: "default" | "outline" | "ghost";
+};
+
+const uncertainActions: ActionButton[] = [
+  { action: "resend", label: "Resend", variant: "default" },
+  { action: "discard", label: "Discard", variant: "outline" },
+];
+
+const stoppedActions: ActionButton[] = [
+  { action: "retry", label: "Retry", variant: "default" },
+  { action: "startFresh", label: "Start fresh", variant: "outline" },
+  { action: "dismiss", label: "Dismiss", variant: "ghost" },
+];
 
 export function NeedsAttention({
   turn,
@@ -29,29 +50,35 @@ export function NeedsAttention({
   const failure = attempt.isError
     ? actionErrorMessage(attempt.error, failures[attempt.variables.kind])
     : undefined;
-  const run = (kind: NeedsAttentionAction, ids: readonly string[]) => () =>
-    attempt.mutate({ kind, ids });
   const uncertain = turn.attentionReason === "uncertain_input" && uncertainItemIds.length > 0;
+  const error = turn.error ?? null;
   return (
-    <NeedsAttentionContent
-      text={attentionReasonText(turn.attentionReason, agentName)}
-      error={turn.error ?? null}
-      pending={pending}
-      failure={failure}
-      actions={
-        uncertain
-          ? {
-              kind: "uncertain",
-              onResend: run("resend", uncertainItemIds),
-              onDiscard: run("discard", uncertainItemIds),
+    <>
+      <p>{attentionReasonText(turn.attentionReason, agentName)}</p>
+      {error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
+      {failure && (
+        <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+          <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+          {failure}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(uncertain ? uncertainActions : stoppedActions).map(({ action, label, variant }) => (
+          <PendingButton
+            key={action}
+            type="button"
+            size="sm"
+            variant={variant}
+            disabled={!!pending}
+            pending={pending === action}
+            onClick={() =>
+              attempt.mutate({ kind: action, ids: uncertain ? uncertainItemIds : [turn.id] })
             }
-          : {
-              kind: "stopped",
-              onRetry: run("retry", [turn.id]),
-              onStartFresh: run("startFresh", [turn.id]),
-              onDismiss: run("dismiss", [turn.id]),
-            }
-      }
-    />
+          >
+            {label}
+          </PendingButton>
+        ))}
+      </div>
+    </>
   );
 }

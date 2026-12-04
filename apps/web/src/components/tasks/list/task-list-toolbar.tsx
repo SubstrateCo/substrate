@@ -85,7 +85,7 @@ export function TaskListToolbar({
   filtered: boolean;
   shown: number;
   total: number;
-  viewControl?: ReactNode;
+  viewControl: ReactNode;
 }) {
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
   const mobile = useMediaQuery("(max-width: 767px)");

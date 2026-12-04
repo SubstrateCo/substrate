@@ -39,67 +39,30 @@ function CodeBlock({
 function CodeBlockContent({
   className,
   children,
-  style,
   wrap = false,
-  lineNumbers = false,
-  startLine = 1,
   ...props
 }: React.ComponentProps<"pre"> & {
   wrap?: boolean;
-  lineNumbers?: boolean;
-  startLine?: number;
 }) {
   return (
     <pre
       data-slot="code-block-content"
       data-wrap={wrap || undefined}
-      data-numbered={lineNumbers || undefined}
       dir="ltr"
       tabIndex={0}
-      style={{ counterReset: `line ${startLine - 1}`, ...style }}
       className={cn(
-        "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
+        "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
         className,
       )}
       {...props}
     >
       <code
         data-slot="code-block-code"
-        className="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
+        className="grid min-h-lh min-w-max content-start in-data-wrap:min-w-0"
       >
-        {/* oxlint-disable-next-line deslop/no-runtime-typeof -- children is any ReactNode; only a plain string can be split into numbered lines. */}
-        {lineNumbers && typeof children === "string"
-          ? children
-              .replace(/\n$/, "")
-              .split("\n")
-              .map((line, index) => <CodeBlockLine key={index}>{line}</CodeBlockLine>)
-          : children}
+        {children}
       </code>
     </pre>
-  );
-}
-
-function CodeBlockLine({ className, children, ...props }: React.ComponentProps<"span">) {
-  // An empty line holds a newline so copying a selection keeps blank lines.
-  const empty =
-    children === undefined ||
-    children === null ||
-    children === "" ||
-    (Array.isArray(children) && children.length === 0);
-
-  return (
-    <span
-      data-slot="code-block-line"
-      className={cn(
-        "relative -mx-3 block min-h-lh px-3 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:inset-s-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)/'']:before:content-[counter(line)/'']",
-        className,
-      )}
-      {...props}
-    >
-      <span data-slot="code-block-line-content" className="min-w-0">
-        {empty ? "\n" : children}
-      </span>
-    </span>
   );
 }
 

@@ -1,17 +1,39 @@
 import type { AttentionSummary } from "@substrate/contracts/attention";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
+import { ErrorState } from "../../feedback/states/error-state";
+import { SkeletonText } from "../../feedback/states/skeleton-text";
+import { WorkspaceTile } from "../workspace-tile";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { OrganizationSwitcher as OrganizationSwitcherView } from "@/components/organizations/switcher/organization-switcher-view";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { badgeCount } from "@/components/feedback/badges/badge-count";
+import { CountBadge } from "@/components/feedback/badges/count-badge";
+import { emphasisVariants } from "@/components/layout/emphasis";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Image } from "@/components/ui/image";
+import { Spinner } from "@/components/ui/spinner";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { initials } from "@/lib/people/initials";
 import { resourceState } from "@/lib/resource-state";
 import {
   currentOrganizationQueryOptions,
   organizationsQueryOptions,
 } from "@/queries/organizations/options";
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
+import { cn } from "cn";
+import { Check, ChevronDown, Settings } from "lucide-react";
 import { toast } from "sonner";
 
 export function OrganizationSwitcher({
@@ -25,33 +47,162 @@ export function OrganizationSwitcher({
   const current = useQuery(currentOrganizationQueryOptions(organizationId));
   const name = (current.isSuccess && current.data.name) || "Workspace";
   const logo = current.isSuccess ? current.data.logo : null;
-  const organizations = useQuery({ ...organizationsQueryOptions(), enabled: open });
+  const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
+  const organizations = resourceState(organizationsQuery).data ?? [];
   const switchOrganization = useActivateOrganization();
+  const pending = switchOrganization.isPending;
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const hasOtherAttention = attention.some(
+    (row) => row.organizationId !== organizationId && row.count > 0,
+  );
+  const trigger = (
+    <DropdownMenuTrigger asChild>
+      <Button
+        variant={mobile ? "outline" : "workspace"}
+        size={mobile ? "selection" : "icon-lg"}
+        className={cn("relative", mobile && "w-full min-w-0 justify-start")}
+        aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}
+        disabled={pending}
+        aria-busy={pending}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-6 items-center justify-center overflow-hidden rounded-md text-xs",
+            emphasisVariants({ reason: "initials" }),
+          )}
+        >
+          {pending ? (
+            <Spinner aria-hidden="true" role="presentation" />
+          ) : (
+            <Image src={logo} className="size-full object-contain" fallback={initials(name)} />
+          )}
+        </span>
+        {mobile && (
+          <>
+            <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+          </>
+        )}
+        {hasOtherAttention && (
+          <span
+            aria-hidden="true"
+            className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-rail"
+          />
+        )}
+      </Button>
+    </DropdownMenuTrigger>
+  );
   return (
-    <OrganizationSwitcherView
-      organizationId={organizationId}
-      name={name}
-      logo={logo}
-      open={open}
-      onOpenChange={setOpen}
-      organizations={resourceState(organizations).data ?? []}
-      attention={attention}
-      state={resourceState(organizations).status}
-      pending={switchOrganization.isPending}
-      loadError={organizations.error}
-      onRetry={() => void organizations.refetch()}
-      onSelect={(id) =>
-        switchOrganization.mutate(id, {
-          onError: (error) =>
-            toast.error(
-              actionErrorMessage(
-                error,
-                "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
-              ),
-            ),
-        })
-      }
-      manageHref="/organizations"
-    />
+    <div className="relative min-w-0 md:shrink-0">
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        {mobile ? (
+          trigger
+        ) : (
+          <ActionTooltip
+            label={
+              <>
+                {name}
+                {hasOtherAttention && " · Unread activity in other workspaces"}
+              </>
+            }
+            side="right"
+          >
+            {trigger}
+          </ActionTooltip>
+        )}
+        <DropdownMenuContent
+          align="start"
+          side={mobile ? "bottom" : "right"}
+          sideOffset={12}
+          // oxlint-disable-next-line shadcn/no-restyle -- Workspace names need a wider content-sized menu, capped at 24rem; this is specific to the organization switcher.
+          className="max-w-sm min-w-64"
+        >
+          <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+          {resourceState(organizationsQuery).status === "loading" && !organizations.length && (
+            <div role="status" aria-label="Loading workspaces">
+              <div aria-hidden="true">
+                <div className="flex items-center gap-3 px-2 py-2 text-sm">
+                  <SwitcherItemContent />
+                </div>
+                <div className="flex items-center gap-3 px-2 py-2 text-sm">
+                  <SwitcherItemContent />
+                </div>
+              </div>
+            </div>
+          )}
+          {organizationsQuery.error && (
+            <ErrorState
+              variant="compact"
+              title="Couldn’t load workspaces"
+              description="Try again to update your workspace list."
+              onRetry={() => void organizationsQuery.refetch()}
+            />
+          )}
+          {organizations.map((organization) => {
+            const isCurrent = organization.id === organizationId;
+            const attentionCount =
+              attention.find((row) => row.organizationId === organization.id)?.count ?? 0;
+            return (
+              <DropdownMenuItem
+                key={organization.id}
+                disabled={isCurrent}
+                aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}
+                variant="workspace"
+                onSelect={() =>
+                  switchOrganization.mutate(organization.id, {
+                    onError: (error) =>
+                      toast.error(
+                        actionErrorMessage(
+                          error,
+                          "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
+                        ),
+                      ),
+                  })
+                }
+              >
+                <SwitcherItemContent
+                  organization={organization}
+                  current={isCurrent}
+                  attentionCount={attentionCount}
+                />
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/organizations" className="gap-3 px-2 py-2">
+              <Settings />
+              Manage workspaces
+            </Link>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function SwitcherItemContent({
+  organization,
+  current,
+  attentionCount = 0,
+}: {
+  organization?: { name: string; logo?: string | null };
+  current?: boolean;
+  attentionCount?: number;
+}) {
+  return (
+    <>
+      <WorkspaceTile name={organization?.name} logo={organization?.logo} />
+      <span className="min-w-0 flex-1 truncate" title={organization?.name}>
+        {organization?.name ?? <SkeletonText width="8rem" />}
+      </span>
+      {attentionCount > 0 && (
+        <CountBadge aria-label={`${attentionCount} unread items`}>
+          {badgeCount(attentionCount)}
+        </CountBadge>
+      )}
+      {current && <Check className="size-4 shrink-0" />}
+    </>
   );
 }

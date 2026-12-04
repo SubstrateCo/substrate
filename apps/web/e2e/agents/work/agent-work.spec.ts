@@ -98,7 +98,8 @@ test("agent messages and task activity retain attribution and source links", asy
   });
   const article = user.page.getByRole("article").filter({ hasText: "Agent progress report" });
   await expect(article.getByText(agent.name, { exact: true })).toBeVisible();
-  await expect(article.getByText("Agent", { exact: true })).toBeVisible();
+  // The avatar alone marks an agent's message; the "Agent" tag was removed in 04a9203d.
+  await expect(article.getByText("Agent", { exact: true })).toHaveCount(0);
   const task = await callTool(owner, turn, "create_task", {
     projectId: created.entityId,
     title: "Agent follow-up",
@@ -120,7 +121,7 @@ test("agent messages and task activity retain attribution and source links", asy
   await user.page.getByRole("link", { name: "View full conversation", exact: true }).click();
   const notes = user.page.getByRole("article").filter({ hasText: "Agent investigation notes" });
   await expect(notes.getByText(agent.name, { exact: true })).toBeVisible();
-  await expect(notes.getByText("Agent", { exact: true })).toBeVisible();
+  await expect(notes.getByText("Agent", { exact: true })).toHaveCount(0);
   expect(new URL(user.page.url()).searchParams.get("conversationId")).toBe(
     discussion.conversationId,
   );

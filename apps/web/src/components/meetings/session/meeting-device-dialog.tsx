@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-sound-notice";
+import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-inbox";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,45 +21,98 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { resolveMediaDeviceId } from "@/lib/device-preferences/media";
+import { useNow } from "@/hooks/timing/use-now";
+import {
+  resolveMediaDeviceId,
+  setMediaDevicePreference,
+  useMediaDevicePreferences,
+} from "@/lib/device-preferences/media";
+import {
+  meetingRingPreference,
+  useMeetingRingPreferences,
+} from "@/lib/device-preferences/meeting-ring";
+
+export function MeetingIdleDialog({
+  deadline,
+  onStay,
+  onLeave,
+}: {
+  deadline: number;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  const now = useNow(true);
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1_000));
+  return (
+    <Dialog open>
+      <DialogContent
+        showCloseButton={false}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Are you still there?</DialogTitle>
+          <DialogDescription>
+            Nobody has spoken for a while. You will leave the meeting in {seconds} seconds unless
+            you choose to stay.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onLeave}>
+            Leave
+          </Button>
+          <Button onClick={onStay}>Stay in meeting</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function MeetingDeviceDialog({
+  userId,
   devices,
-  microphoneId,
-  cameraId,
-  speakerId,
-  onMicrophone,
-  onCamera,
-  onSpeaker,
-  onClose,
-  ringVolume,
-  ringSpeakerId,
-  onRingVolume,
-  onRingSpeaker,
   sounds,
+  onClose,
 }: {
+  userId: string;
   devices: MediaDeviceInfo[];
-  microphoneId?: string;
-  cameraId?: string;
-  speakerId?: string;
-  onMicrophone: (deviceId: string) => void;
-  onCamera: (deviceId: string) => void;
-  onSpeaker: (deviceId: string) => void;
-  onClose: () => void;
-  ringVolume: number;
-  ringSpeakerId: string;
-  onRingVolume: (volume: number) => void;
-  onRingSpeaker: (deviceId: string) => void;
   sounds: MeetingSoundController;
+  onClose: () => void;
 }) {
   const id = useId();
+  const preferences = useMediaDevicePreferences(userId);
+  const ring = useMeetingRingPreferences(userId);
+  const setRing = (patch: Partial<typeof ring>) => {
+    const preference = meetingRingPreference(userId);
+    preference.write({ ...preference.read(), ...patch });
+  };
   // oxlint-disable-next-line deslop/no-runtime-typeof -- Speaker routing is an optional browser capability.
   const outputSupported = typeof HTMLMediaElement.prototype.setSinkId === "function";
   const fields = [
-    { kind: "audioinput", label: "Microphone", saved: microphoneId ?? "", onChange: onMicrophone },
-    { kind: "videoinput", label: "Camera", saved: cameraId ?? "", onChange: onCamera },
-    { kind: "audiooutput", label: "Speaker", saved: speakerId ?? "", onChange: onSpeaker },
-    { kind: "audiooutput", label: "Ring speaker", saved: ringSpeakerId, onChange: onRingSpeaker },
+    {
+      kind: "audioinput",
+      label: "Microphone",
+      saved: preferences.microphoneId,
+      onChange: (deviceId) => setMediaDevicePreference(userId, "microphoneId", deviceId),
+    },
+    {
+      kind: "videoinput",
+      label: "Camera",
+      saved: preferences.cameraId,
+      onChange: (deviceId) => setMediaDevicePreference(userId, "cameraId", deviceId),
+    },
+    {
+      kind: "audiooutput",
+      label: "Speaker",
+      saved: preferences.speakerId,
+      onChange: (deviceId) => setMediaDevicePreference(userId, "speakerId", deviceId),
+    },
+    {
+      kind: "audiooutput",
+      label: "Ring speaker",
+      saved: ring.speakerId,
+      onChange: (speakerId) => setRing({ speakerId }),
+    },
   ] satisfies {
     kind: MediaDeviceKind;
     label: string;
@@ -122,12 +175,12 @@ export function MeetingDeviceDialog({
               );
             })}
             <Field>
-              <FieldLabel htmlFor={`${id}-ring-volume`}>Ring volume · {ringVolume}%</FieldLabel>
+              <FieldLabel htmlFor={`${id}-ring-volume`}>Ring volume · {ring.volume}%</FieldLabel>
               <Slider
                 id={`${id}-ring-volume`}
                 aria-label="Ring volume"
-                value={[ringVolume]}
-                onValueChange={([volume]) => onRingVolume(volume)}
+                value={[ring.volume]}
+                onValueChange={([volume]) => setRing({ volume })}
                 min={0}
                 max={100}
                 step={5}

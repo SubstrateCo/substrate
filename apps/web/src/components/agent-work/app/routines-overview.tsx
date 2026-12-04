@@ -1,16 +1,36 @@
+import type { AgentConfiguration } from "@substrate/contracts/agents";
+
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 
+import type { ReactNode } from "react";
+
+import { AttentionAgentAvatar } from "../work-ui";
 import { workEntryRow } from "./activity/work-entry-row";
-import type { AgentListItem } from "./agents-workspace-view";
-import { AttentionAgentAvatar } from "./attention-agent-avatar";
-import { RoutinesOverviewView } from "./routines-overview-view";
 import { useAgentsSearch } from "./use-agents-search";
-import type { WorkListGroup } from "./work-list";
+import { WorkList, type WorkListGroup } from "./work-list";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { FilterBar, type FilterValue } from "@/components/filters";
+import { PageHeader } from "@/components/layout/page-header";
+import { PageBody, PageToolbar } from "@/components/layout/page-layout";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { routineActivity } from "@/lib/agent-work/routines/activity";
-import { routineHistorySince, type RoutineDateRange } from "@/lib/agent-work/routines/date-range";
+import {
+  routineDateRanges,
+  routineHistorySince,
+  type RoutineDateRange,
+} from "@/lib/agent-work/routines/date-range";
 import { routineEnded } from "@/lib/agent-work/routines/groups";
 import type { WorkGroup } from "@/lib/agent-work/work-console";
 import type { ResourceState } from "@/lib/resource-state";
@@ -19,7 +39,7 @@ import {
   routineOverviewOptions,
   routinesOptions,
 } from "@/queries/agent-work/server";
-import { Check, Clock, Hand, ListTodo } from "lucide-react";
+import { Bot, CalendarDays, Check, ChevronDown, Clock, Hand, ListTodo, Repeat } from "lucide-react";
 
 export function RoutinesOverview({
   agents,
@@ -28,7 +48,7 @@ export function RoutinesOverview({
   onSelect,
   onManage,
 }: {
-  agents: AgentListItem[];
+  agents: Pick<AgentConfiguration, "id" | "name" | "avatar">[];
   catalog: ResourceState<unknown>;
   onRetryCatalog: () => void;
   onSelect: (agentId: string, target: { turnId?: string; itemId?: string }) => void;
@@ -115,93 +135,230 @@ export function RoutinesOverview({
     catalog.status === "loading" ||
     (agents.length > 0 &&
       (activity.isPending || needsYou.isPending || schedules.some((query) => query.isPending)));
-  return (
-    <RoutinesOverviewView
-      agents={agents}
-      agentId={agentId}
-      onAgentChange={(id) =>
-        setFilters({ agentFilter: id === "all" ? undefined : id, page: undefined })
-      }
-      search={search}
-      onSearchChange={(query) => setFilters({ query: query || undefined })}
-      dateRange={dateRange}
-      onDateRangeChange={(range) =>
-        setFilters({ dateRange: range === "all" ? undefined : range, page: undefined })
-      }
-      onClearFilters={() =>
-        setFilters({
-          query: undefined,
-          agentFilter: undefined,
-          dateRange: undefined,
-          page: undefined,
-        })
-      }
-      onManage={onManage}
-      routineCount={routines.length}
-      groups={groups}
-      loading={loading}
-      error={error}
-      onRetry={() => {
-        onRetryCatalog();
-        void activity.refetch();
-        void needsYou.refetch();
-        schedules.forEach((query) => void query.refetch());
-      }}
-      stats={[
-        {
-          label: "Active routines",
-          value: routines.filter(
-            (routine) =>
-              routine.enabled &&
-              routine.revision === routine.approvedRevision &&
-              !routineEnded(routine, now),
-          ).length,
-        },
-        {
-          label: "Running now",
-          value: entries.filter(({ entry }) => entry.group === "Running").length,
-        },
-        {
-          label: "Waiting",
-          value: entries.filter(({ entry }) => entry.group === "Waiting").length,
-        },
-        {
-          label: "Past runs",
-          value: entries.filter(({ entry }) => entry.group === "History").length,
-        },
-      ]}
-      onSelect={(id) => {
-        const selected = entries.find(({ entry }) => entry.id === id);
-        if (selected)
-          onSelect(
-            selected.agentId,
-            selected.entry.kind === "turn" ? { turnId: id } : { itemId: id },
-          );
-      }}
-      pagination={
-        pageIndex > 0 || page?.some(({ activity }) => !!activity.nextCursor)
-          ? {
-              name: "Routine history",
-              summary: `${history.length} past runs on this page`,
-              pageIndex,
-              pageCount: -1,
-              canPrevious: pageIndex > 0,
-              canNext: !!page?.some(({ activity }) => !!activity.nextCursor),
-              disabled: activity.isFetching,
-              onPageChange: (index) => {
-                const next = index || undefined;
-                if (index < pages.length) setFilters({ query: undefined, page: next });
-                else {
-                  setFilters({ query: undefined });
-                  void activity.fetchNextPage().then((result) => {
-                    if (!result.isError) setFilters({ page: next });
-                  });
-                }
-              },
+  const stats = [
+    {
+      label: "Active routines",
+      value: routines.filter(
+        (routine) =>
+          routine.enabled &&
+          routine.revision === routine.approvedRevision &&
+          !routineEnded(routine, now),
+      ).length,
+    },
+    {
+      label: "Running now",
+      value: entries.filter(({ entry }) => entry.group === "Running").length,
+    },
+    {
+      label: "Waiting",
+      value: entries.filter(({ entry }) => entry.group === "Waiting").length,
+    },
+    {
+      label: "Past runs",
+      value: entries.filter(({ entry }) => entry.group === "History").length,
+    },
+  ];
+  const pagination: PagerProps | undefined =
+    pageIndex > 0 || page?.some(({ activity }) => !!activity.nextCursor)
+      ? {
+          name: "Routine history",
+          summary: `${history.length} past runs on this page`,
+          pageIndex,
+          pageCount: -1,
+          canPrevious: pageIndex > 0,
+          canNext: !!page?.some(({ activity }) => !!activity.nextCursor),
+          disabled: activity.isFetching,
+          onPageChange: (index) => {
+            const next = index || undefined;
+            if (index < pages.length) setFilters({ query: undefined, page: next });
+            else {
+              setFilters({ query: undefined });
+              void activity.fetchNextPage().then((result) => {
+                if (!result.isError) setFilters({ page: next });
+              });
             }
-          : undefined
-      }
-      filtered={!!needle || agentId !== "all" || dateRange !== "all"}
-    />
+          },
+        }
+      : undefined;
+  const clearFilters = () =>
+    setFilters({
+      query: undefined,
+      agentFilter: undefined,
+      dateRange: undefined,
+      page: undefined,
+    });
+  const filterValue: FilterValue<"agent" | "date"> = {};
+  if (agentId !== "all") filterValue.agent = { operator: "is", values: [agentId] };
+  if (dateRange !== "all") filterValue.date = { operator: "is", values: [dateRange] };
+  let manage: ReactNode;
+  if (agents.length === 1)
+    manage = (
+      <Button variant="outline" size="sm" onClick={() => onManage(agents[0]!.id)}>
+        Manage routines
+      </Button>
+    );
+  else if (agents.length > 1)
+    manage = (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm">
+            Manage routines <ChevronDown aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {agents.map((agent) => (
+            <DropdownMenuItem key={agent.id} onSelect={() => onManage(agent.id)}>
+              <span aria-hidden>
+                <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
+              </span>
+              {agent.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  let emptyTitle = "No routines yet";
+  let emptyDescription =
+    "Give an agent a schedule for recurring work. Its progress and results will appear here.";
+  let emptyAction: ReactNode;
+  if (routines.length > 0) {
+    emptyTitle = "No routine runs yet";
+    emptyDescription =
+      "Your schedules are set up. Runs and results will appear here when scheduled work starts.";
+  }
+  if (agents.length === 1)
+    emptyAction = (
+      <Button size="sm" onClick={() => onManage(agents[0]!.id)}>
+        Manage routines
+      </Button>
+    );
+  if (!!needle || agentId !== "all" || dateRange !== "all") {
+    emptyTitle = "No matching routine runs";
+    emptyDescription =
+      "Try another date range or agent, or clear your search. Search covers the current page.";
+    emptyAction = (
+      <Button variant="outline" size="sm" onClick={clearFilters}>
+        Clear filters
+      </Button>
+    );
+  }
+  return (
+    <section aria-label="Routines overview" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageBody
+        width="reading"
+        scroll="body"
+        header={
+          <div className="space-y-4">
+            <PageHeader
+              title="Routines"
+              leading={<MobileBackButton label="Back to agents" />}
+              description="Scheduled work and results across your agents."
+              actions={manage}
+            />
+            <dl aria-label="Routine summary" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              {stats.map((stat) => (
+                <div key={stat.label} className="flex items-center gap-2">
+                  <dt className="text-muted-foreground">{stat.label}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {loading || error ? "—" : stat.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <PageToolbar>
+              <Input
+                type="search"
+                aria-label="Search routine history"
+                placeholder="Search this page…"
+                value={search}
+                onChange={(event) => setFilters({ query: event.target.value || undefined })}
+                className="w-72 max-w-full min-w-0 max-sm:w-full"
+              />
+              <FilterBar
+                aria-label="Routine filters"
+                value={filterValue}
+                onValueChange={(value) => {
+                  const id = value.agent?.values[0] ?? "all";
+                  setFilters({ agentFilter: id === "all" ? undefined : id, page: undefined });
+                  const nextRange: RoutineDateRange =
+                    routineDateRanges.find((range) => range.value === value.date?.values[0])
+                      ?.value ?? "all";
+                  setFilters({
+                    dateRange: nextRange === "all" ? undefined : nextRange,
+                    page: undefined,
+                  });
+                }}
+                onClear={clearFilters}
+                fields={[
+                  {
+                    id: "agent",
+                    label: "Agent",
+                    icon: Bot,
+                    kind: "option",
+                    operators: ["is"],
+                    options: agents.map((agent) => ({
+                      value: agent.id,
+                      label: agent.name,
+                      icon: (
+                        <span aria-hidden>
+                          <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
+                        </span>
+                      ),
+                    })),
+                  },
+                  {
+                    id: "date",
+                    label: "Date",
+                    icon: CalendarDays,
+                    kind: "option",
+                    operators: ["is"],
+                    options: routineDateRanges.filter((range) => range.value !== "all"),
+                  },
+                ]}
+              />
+              {search.trim() && agentId === "all" && dateRange === "all" && (
+                <Button variant="ghost" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </PageToolbar>
+            <p className="text-xs text-muted-foreground">
+              {dateRange === "all" && "All time. "}Date filters apply to past runs. Current work
+              stays visible.
+            </p>
+          </div>
+        }
+        footer={pagination && <Pager {...pagination} />}
+      >
+        <WorkList
+          collapsible
+          groups={groups}
+          loading={loading}
+          error={error}
+          onRetry={() => {
+            onRetryCatalog();
+            void activity.refetch();
+            void needsYou.refetch();
+            schedules.forEach((query) => void query.refetch());
+          }}
+          onSelect={(id) => {
+            const selected = entries.find(({ entry }) => entry.id === id);
+            if (selected)
+              onSelect(
+                selected.agentId,
+                selected.entry.kind === "turn" ? { turnId: id } : { itemId: id },
+              );
+          }}
+          empty={
+            <ContentNotice
+              icon={Repeat}
+              title={emptyTitle}
+              description={emptyDescription}
+              action={emptyAction}
+            />
+          }
+        />
+      </PageBody>
+    </section>
   );
 }

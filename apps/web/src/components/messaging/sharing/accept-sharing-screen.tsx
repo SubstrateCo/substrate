@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, linkOptions, useRouter } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import {
   invitationOutcome,
@@ -11,14 +11,16 @@ import {
 } from "./invitation-outcome";
 import type { SharingInvitation } from "@/api/messaging/sharing";
 import { AuthFrame } from "@/components/auth/auth-frame";
-import { AuthNavLink } from "@/components/auth/auth-link";
+import { AuthLink, AuthNavLink } from "@/components/auth/auth-link";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { SharingAcceptanceForm } from "@/components/messaging/sharing/sharing-acceptance-form";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
 import {
@@ -28,7 +30,7 @@ import {
 } from "@/queries/messaging/sharing/mutations";
 import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
-import { RefreshCw } from "lucide-react";
+import { Globe, RefreshCw } from "lucide-react";
 
 function useSharingActivation() {
   const activate = useActivateSharingOrganization();
@@ -68,6 +70,8 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
     error: invite.error,
   });
   const mutationError = accept.error ?? decline.error ?? activate.error;
+  const busy = accept.isPending || decline.isPending || activate.isPending;
+  const invitation = outcome.kind === "respond" ? outcome.invitation : undefined;
   const retry = () => void invite.refetch();
   const copy =
     outcome.kind === "missing" || outcome.kind === "closed" ? unavailableCopy : invitationCopy;
@@ -90,32 +94,109 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
           onRetry={() => void organizations.refetch()}
         />
       )}
-      <InvitationOutcomeView
-        outcome={outcome}
-        opening={activate.isPending}
-        onOpen={activateShared}
-        onCheckApproval={retry}
-        renderForm={(invitation) => (
-          <SharingAcceptanceForm
-            invitation={invitation}
-            organizations={organizations.data ?? []}
-            organizationId={organizationId}
-            confirmed={confirmed}
-            busy={accept.isPending || decline.isPending || activate.isPending}
-            error={mutationError}
-            onOrganization={setSelected}
-            onConfirmed={setConfirmed}
-            onAccept={() =>
-              accept.mutate(undefined, {
-                onSuccess: (result) => {
-                  if (result.status === "accepted") activateShared(result);
-                },
-              })
-            }
-            onDecline={() => decline.mutate()}
-          />
-        )}
-      />
+      {invitation ? (
+        <div className="space-y-5">
+          <div className="flex items-start gap-3 rounded-lg border p-3 wrap-anywhere">
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
+            >
+              <Globe className="size-4" />
+            </span>
+            <div className="min-w-0 space-y-1 text-sm">
+              <p>
+                <span className="font-medium">{invitation.hostName}</span>{" "}
+                {invitation.kind === "connection" ? (
+                  "invited your organization to connect."
+                ) : (
+                  <>
+                    invited you to{" "}
+                    <span className="font-medium">{invitation.name ?? "a conversation"}</span>.
+                  </>
+                )}
+              </p>
+              <p className="text-muted-foreground">Invited email: {invitation.email}</p>
+              <p className="text-muted-foreground">
+                {invitation.purpose === "organization"
+                  ? "An owner or admin must approve for your workspace. Other members can request approval."
+                  : "Only you are invited. Other members of your workspace don’t get access."}
+              </p>
+            </div>
+          </div>
+          <Field>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <FieldLabel htmlFor="sharing-organization">Your workspace</FieldLabel>
+              {!invitation.targetOrganizationId && (
+                <AuthLink
+                  className="text-sm font-normal text-muted-foreground hover:text-foreground"
+                  to="/onboarding"
+                  search={{ redirect: `/accept-sharing/${invitation.id}` }}
+                >
+                  Create a workspace
+                </AuthLink>
+              )}
+            </div>
+            <OptionSelect
+              value={organizationId}
+              onChange={setSelected}
+              disabled={busy || !!invitation.targetOrganizationId}
+              options={(organizations.data ?? [])
+                .filter((org) => org.id !== invitation.hostOrganizationId)
+                .map((org) => ({ value: org.id, label: org.name }))}
+              trigger={{ id: "sharing-organization", className: "w-full" }}
+              placeholder="Choose your workspace"
+            />
+          </Field>
+          <Field orientation="horizontal" className="items-start">
+            <Checkbox
+              id="accept-sharing-history"
+              className="mt-0.5"
+              checked={confirmed}
+              onCheckedChange={(value) => setConfirmed(value === true)}
+              disabled={busy}
+            />
+            <FieldLabel htmlFor="accept-sharing-history">
+              {invitation.kind === "connection"
+                ? "I approve connecting these organizations. Channels and records are not shared automatically."
+                : "I understand that participants can read the full conversation history. Linked private records are not shared."}
+            </FieldLabel>
+          </Field>
+          <FormMessage error={mutationError} />
+          <div className="flex flex-col gap-2">
+            <PendingButton
+              className="w-full"
+              size="lg"
+              pending={busy}
+              disabled={!organizationId || !confirmed}
+              onClick={() =>
+                accept.mutate(undefined, {
+                  onSuccess: (result) => {
+                    if (result.status === "accepted") activateShared(result);
+                  },
+                })
+              }
+            >
+              Accept invitation
+            </PendingButton>
+            <Button
+              variant="outline"
+              size="lg"
+              className="w-full"
+              disabled={busy}
+              onClick={() => decline.mutate()}
+            >
+              Decline invitation
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <InvitationOutcomeView
+          outcome={outcome}
+          opening={activate.isPending}
+          onOpen={activateShared}
+          onCheckApproval={retry}
+        />
+      )}
       {outcome.kind !== "respond" && <FormMessage error={mutationError} />}
     </AuthFrame>
   );
@@ -137,13 +218,11 @@ function InvitationOutcomeView({
   opening,
   onOpen,
   onCheckApproval,
-  renderForm,
 }: {
   outcome: InvitationOutcome<SharingInvitation>;
   opening: boolean;
   onOpen: (workspace: AcceptedWorkspace) => void;
   onCheckApproval: () => void;
-  renderForm: (invitation: SharingInvitation) => ReactNode;
 }) {
   if (outcome.kind === "declined")
     return <FormMessage message="Invitation declined. No access was granted." />;
@@ -174,7 +253,6 @@ function InvitationOutcomeView({
         </Button>
       </>
     );
-  if (outcome.kind === "respond") return renderForm(outcome.invitation);
   if (outcome.kind === "closed") return <WorkspacesLink />;
   return null;
 }

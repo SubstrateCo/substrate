@@ -43,11 +43,10 @@ export function DiscussionPreview({
         {() => (
           <ol className="space-y-4">
             {latest.map((message) => (
-              <DiscussionRow
-                key={message.id}
-                avatar={<ActorAvatar actor={messageAuthor(message)} className="mt-0.5" />}
-                byline={
-                  <>
+              <li key={message.id} className="flex min-w-0 gap-2">
+                <ActorAvatar actor={messageAuthor(message)} className="mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-baseline gap-2">
                     <span className="truncate text-xs font-medium">
                       {messageAuthorName(message)}
                     </span>
@@ -55,10 +54,8 @@ export function DiscussionPreview({
                       value={message.createdAt}
                       className="shrink-0 text-xs text-muted-foreground"
                     />
-                  </>
-                }
-                body={
-                  message.deletedAt ? (
+                  </div>
+                  {message.deletedAt ? (
                     <DeletedMessageBody />
                   ) : (
                     <DiscussionBody
@@ -66,9 +63,9 @@ export function DiscussionPreview({
                         message.body || (message.attachments.length ? "Shared an attachment" : "")
                       }
                     />
-                  )
-                }
-              />
+                  )}
+                </div>
+              </li>
             ))}
           </ol>
         )}
@@ -85,25 +82,5 @@ function DiscussionBody({ body }: { body: string }) {
     <div className="line-clamp-3 max-h-16 overflow-hidden wrap-anywhere">
       <MessageMarkdown body={body} references={references} referencesLoading={loading} />
     </div>
-  );
-}
-
-function DiscussionRow({
-  avatar,
-  byline,
-  body,
-}: {
-  avatar: ReactNode;
-  byline: ReactNode;
-  body: ReactNode;
-}) {
-  return (
-    <li className="flex min-w-0 gap-2">
-      {avatar}
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">{byline}</div>
-        {body}
-      </div>
-    </li>
   );
 }

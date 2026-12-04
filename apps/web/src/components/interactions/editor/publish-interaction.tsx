@@ -5,8 +5,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { InteractionFormFields } from "./interaction-form";
-import type { ParticipantChoice } from "./participants-field";
+import { InteractionFormFields, type ParticipantChoice } from "./interaction-dialogs";
 import { interactionKindOptions, useInteractionForm } from "./use-interaction-form";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";

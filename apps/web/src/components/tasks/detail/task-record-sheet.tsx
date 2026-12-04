@@ -2,14 +2,15 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { TaskDetail } from "./task-detail";
-import { TaskSheet, UnavailableTask } from "./task-sheet";
+import { TaskDetail, TaskSheet } from "./task-detail";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink } from "@/lib/navigation/record-links";
 import { useProject } from "@/queries/tasks/use-project";
+import { Unlink } from "lucide-react";
 
 export type TaskRecord = { projectEntityId: string; taskEntityId: string };
 
@@ -74,5 +75,13 @@ function TaskRecordState({ children }: { children: ReactNode }) {
       <PageSheetHeader title="Task" />
       <PageSheetBody className="flex flex-col">{children}</PageSheetBody>
     </>
+  );
+}
+
+export function UnavailableTask({ description }: { description: string }) {
+  return (
+    <TaskRecordState>
+      <ContentNotice icon={Unlink} title="Task unavailable" description={description} />
+    </TaskRecordState>
   );
 }

@@ -51,16 +51,71 @@ export function CalendarAgenda({
                 <ContentNotice variant="inline" title="No events" />
               ) : (
                 <SettingsList>
-                  {events.map((event) => (
-                    <AgendaRow
-                      key={event.entityId}
-                      event={event}
-                      day={group.day}
-                      ended={eventEnded(event, now)}
-                      selected={event.entityId === selectedEventId}
-                      link={eventLink(event)}
-                    />
-                  ))}
+                  {events.map((event) => {
+                    const selected = event.entityId === selectedEventId;
+                    const cancelled = event.status === "cancelled";
+                    let titleState: "read" | "closed" | "canceled" = "read";
+                    if (cancelled) titleState = "canceled";
+                    else if (eventEnded(event, now)) titleState = "closed";
+                    return (
+                      <li key={event.entityId}>
+                        <Item asChild>
+                          <Link
+                            {...eventLink(event)}
+                            aria-current={selected ? "true" : undefined}
+                            className={cn(
+                              "items-start focus-visible:bg-row-hover",
+                              selected &&
+                                "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
+                            )}
+                          >
+                            <ItemMedia className="basis-full justify-start @min-[32rem]:w-36 @min-[32rem]:basis-auto">
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {agendaTimeLabel(event, group.day)}
+                              </span>
+                            </ItemMedia>
+                            <ItemMedia>
+                              <CalendarColorDot color={event.color} className="mt-1.5" />
+                            </ItemMedia>
+                            <ItemContent className="min-w-0">
+                              <ItemTitle className="max-w-full flex-wrap">
+                                <span
+                                  className={cn(
+                                    "truncate text-sm font-medium",
+                                    rowTitleVariants({ state: titleState, selected }),
+                                  )}
+                                >
+                                  {eventTitle(event.title)}
+                                </span>
+                                {cancelled && <Tag>Cancelled</Tag>}
+                              </ItemTitle>
+                              <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                                <span className="truncate">{event.calendarName}</span>
+                                {event.location && (
+                                  <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                                    <MapPin aria-hidden className="size-3 shrink-0" />
+                                    <span className="truncate">{event.location}</span>
+                                  </span>
+                                )}
+                                {event.conferenceUrl && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Video aria-hidden className="size-3 shrink-0" />
+                                    Video call
+                                  </span>
+                                )}
+                                {event.attendeeCount > 1 && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Users aria-hidden className="size-3 shrink-0" />
+                                    {`${event.attendeeCount} people`}
+                                  </span>
+                                )}
+                              </span>
+                            </ItemContent>
+                          </Link>
+                        </Item>
+                      </li>
+                    );
+                  })}
                 </SettingsList>
               )}
             </li>
@@ -68,82 +123,5 @@ export function CalendarAgenda({
         })}
       </ol>
     </div>
-  );
-}
-
-function AgendaRow({
-  event,
-  day,
-  ended,
-  selected,
-  link,
-}: {
-  event: CalendarEventSummary;
-  day: Date;
-  ended: boolean;
-  selected: boolean;
-  link: LinkProps;
-}) {
-  const cancelled = event.status === "cancelled";
-  let titleState: "read" | "closed" | "canceled" = "read";
-  if (cancelled) titleState = "canceled";
-  else if (ended) titleState = "closed";
-  return (
-    <li>
-      <Item asChild>
-        <Link
-          {...link}
-          aria-current={selected ? "true" : undefined}
-          className={cn(
-            "items-start focus-visible:bg-row-hover",
-            selected &&
-              "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
-          )}
-        >
-          <ItemMedia className="basis-full justify-start @min-[32rem]:w-36 @min-[32rem]:basis-auto">
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {agendaTimeLabel(event, day)}
-            </span>
-          </ItemMedia>
-          <ItemMedia>
-            <CalendarColorDot color={event.color} className="mt-1.5" />
-          </ItemMedia>
-          <ItemContent className="min-w-0">
-            <ItemTitle className="max-w-full flex-wrap">
-              <span
-                className={cn(
-                  "truncate text-sm font-medium",
-                  rowTitleVariants({ state: titleState, selected }),
-                )}
-              >
-                {eventTitle(event.title)}
-              </span>
-              {cancelled && <Tag>Cancelled</Tag>}
-            </ItemTitle>
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-              <span className="truncate">{event.calendarName}</span>
-              {event.location && (
-                <span className="inline-flex max-w-full min-w-0 items-center gap-1">
-                  <MapPin aria-hidden className="size-3 shrink-0" />
-                  <span className="truncate">{event.location}</span>
-                </span>
-              )}
-              {event.conferenceUrl && (
-                <span className="inline-flex items-center gap-1">
-                  <Video aria-hidden className="size-3 shrink-0" />
-                  Video call
-                </span>
-              )}
-              {event.attendeeCount > 1 && (
-                <span className="inline-flex items-center gap-1">
-                  <Users aria-hidden className="size-3 shrink-0" />
-                  {`${event.attendeeCount} people`}
-                </span>
-              )}
-            </span>
-          </ItemContent>
-        </Link>
-      </Item>
-    </li>
   );
 }

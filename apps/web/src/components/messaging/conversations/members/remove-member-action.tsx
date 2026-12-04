@@ -1,8 +1,11 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
 import { membersButtonSelector, type HeaderMember } from "../header/conversation-header";
+import { removeAgent } from "@/api/messaging/requests";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useConversationAgents } from "@/queries/messaging/conversations/agents";
 import { useRemoveMember } from "@/queries/messaging/messages/mutations";
+import { invalidateAddedMembers } from "@/queries/messaging/mutations";
 
 const removalCopy = {
   person:
@@ -25,14 +28,19 @@ export function RemoveMemberDialog({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const client = useQueryClient();
   const remove = useRemoveMember(organizationId, conversationId, member.actorId);
-  const agents = useConversationAgents(organizationId, conversationId);
+  const removeAgentMember = useMutation({
+    mutationFn: (actorId: string) =>
+      removeAgent({ data: { organizationId, conversationId, actorId } }),
+    onSuccess: () => invalidateAddedMembers(client, organizationId, conversationId),
+  });
   const removal =
     member.type === "agent"
       ? {
-          mutation: agents.remove,
+          mutation: removeAgentMember,
           description: removalCopy.agent,
-          confirm: () => agents.remove.mutate(member.actorId, { onSuccess: onClose }),
+          confirm: () => removeAgentMember.mutate(member.actorId, { onSuccess: onClose }),
         }
       : {
           mutation: remove,

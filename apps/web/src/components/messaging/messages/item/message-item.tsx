@@ -2,15 +2,22 @@ import type { PresenceState } from "@substrate/contracts/presence";
 
 import { useSearch } from "@tanstack/react-router";
 
-import { Fragment, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { LinkMessageWork } from "../../../context/links/link-message-work";
-import type { MessageContextState } from "../../../context/references/message-context";
 import { ReferencedMessageBody } from "../../../context/references/referenced-message-body";
-import { EditMessageComposer } from "./edit-message-composer";
-import { MessageActionSheet } from "./message-action-sheet";
-import { useMessageActions, type MessageAction } from "./message-actions";
+import {
+  useMessageReferences,
+  type MessageContextState,
+} from "../../../context/references/use-message-references";
+import { useMessageActions } from "./message-actions";
+import {
+  MessageActionSheet,
+  MessageActionsMenu,
+  MessageReactions,
+  MessageToolbar,
+} from "./message-interactions";
 import { messageAttachmentUrl, messageAttachmentPreviewUrl } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
 import { useAgentWorkMood } from "@/components/agent-work/conversation/agent-work-context";
@@ -20,31 +27,38 @@ import {
   AgentWorkStatus,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { emphasisVariants } from "@/components/layout/emphasis";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
-import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
-import { LinkedMessage } from "@/components/messaging/messages/item/linked-message";
-import { MessageItem as MessageItemView } from "@/components/messaging/messages/item/message-item-view";
-import { messageAuthor } from "@/components/messaging/messages/message-author";
-import { MessageReaction } from "@/components/messaging/messages/reactions/message-reaction";
-import { ReactionPeopleDialog } from "@/components/messaging/messages/reactions/reaction-people-dialog";
-import { PersonCardProvider } from "@/components/messaging/people/person-card-slot";
-import { PersonHoverCard } from "@/components/messaging/people/person-hover-card";
-import { useArrivedLive } from "@/components/motion/use-arrived-live";
-import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
+  ComposerDraftReferences,
+  ComposerDrafts,
+} from "@/components/messaging/composer/composer-draft-context";
+import { Composer } from "@/components/messaging/composer/composer-view";
+import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
+import { messageAuthor } from "@/components/messaging/messages/message-author";
+import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
+import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
+import { ReactionPeopleDialog } from "@/components/messaging/messages/reactions/message-reaction";
+import {
+  PersonCardProvider,
+  PersonCardTarget,
+  PersonHoverCard,
+} from "@/components/messaging/people/person-card";
+import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
+import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
+import { useArrivedLive } from "@/components/motion/use-arrived-live";
+import { ActorAvatar } from "@/components/people/actor-avatar";
+import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import type { ActorIdentity } from "@/lib/actors/identity";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 import { useToggleReaction } from "@/queries/messaging/messages/reactions";
+import { cn } from "cn";
 import { Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 
@@ -72,6 +86,10 @@ export function MessageItem({
   const { organizationId } = useWorkspaceScope();
   const linked = useSearch({ strict: false, select: (search) => search.messageId === message.id });
   const highlighted = linked && !threadRoot && !!message.threadId;
+  const linkedTarget = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
   const [editing, setEditing] = useState(false);
   const { remove } = useMessageMutations(organizationId, message.conversationId, message.id);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
@@ -110,8 +128,61 @@ export function MessageItem({
           actionErrorMessage(error, "Your reaction couldn’t be saved. Try selecting it again."),
         ),
     });
+  const onReact = canPost ? react : undefined;
+  const author = messageAuthor(message);
+  const inEditor = !message.deletedAt && canPost && editing;
+  const onOpenActions = touch
+    ? () => {
+        const active = document.activeElement;
+        sheetOpener.current = active === document.body ? null : active;
+        setSheetOpen(true);
+      }
+    : undefined;
+  const attachmentScope = {
+    organizationId,
+    conversationId: message.conversationId,
+    messageId: message.id,
+  };
+  let content: ReactNode;
+  if (message.deletedAt) content = <DeletedMessageBody />;
+  else if (inEditor)
+    content = (
+      <EditMessageComposer
+        message={message}
+        context={context}
+        onClose={() => {
+          flushSync(() => setEditing(false));
+          actionsTrigger.current?.focus();
+        }}
+      />
+    );
+  else
+    content = (
+      <>
+        {message.meeting ? (
+          <CallMessage message={{ ...message, meeting: message.meeting }} />
+        ) : (
+          <ReferencedMessageBody context={context} body={message.body} />
+        )}
+        <MessageAttachments
+          sender={{ actor: author, createdAt: message.createdAt }}
+          attachments={message.attachments}
+          previewHref={(attachment) =>
+            messageAttachmentPreviewUrl({ ...attachmentScope, attachmentId: attachment.id })
+          }
+          href={(attachment) =>
+            messageAttachmentUrl({ ...attachmentScope, attachmentId: attachment.id })
+          }
+        />
+        {!!message.editedAt && <span className="text-xs text-muted-foreground">Edited</span>}
+      </>
+    );
   return (
-    <LinkedMessage highlighted={highlighted}>
+    <div
+      ref={linkedTarget}
+      tabIndex={highlighted ? -1 : undefined}
+      aria-label={highlighted ? "Linked message" : undefined}
+    >
       <PersonCardProvider
         render={(actorId, name, trigger) => (
           <PersonHoverCard conversationId={message.conversationId} actorId={actorId} name={name}>
@@ -119,89 +190,82 @@ export function MessageItem({
           </PersonHoverCard>
         )}
       >
-        <MessageItemView
-          message={message}
-          authorPresence={authorPresence}
-          renderReaction={(item) => (
-            <MessageReaction
-              message={message}
-              reaction={item}
-              onReact={canPost ? react : undefined}
-              pending={reaction.isPending}
-              onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
-            />
-          )}
-          grouped={grouped && !highlighted && !message.meeting}
-          highlighted={highlighted}
+        <MessageRowLayout
+          author={
+            grouped && !highlighted && !message.meeting
+              ? { continued: `${author.name}, continued` }
+              : {
+                  avatar: (
+                    <span className="relative mt-0.5 h-fit shrink-0">
+                      <ActorAvatar
+                        actor={author}
+                        size="lg"
+                        mood={workMood ?? undefined}
+                        presence={authorPresence}
+                      />
+                      <AgentWorkBadge messageId={message.id} />
+                    </span>
+                  ),
+                  byline: (
+                    <MessageByline
+                      message={message}
+                      author={author}
+                      status={
+                        message.authorType === "agent" ? (
+                          <AgentWorkStatus messageId={message.id} />
+                        ) : undefined
+                      }
+                    />
+                  ),
+                }
+          }
+          highlighted={highlighted || inEditor}
           arriving={arrivedLive && message.authorType === "agent"}
-          editor={
-            canPost && editing ? (
-              <EditMessageComposer
-                message={message}
-                context={context}
-                onClose={() => {
-                  flushSync(() => setEditing(false));
-                  actionsTrigger.current?.focus();
-                }}
-              />
-            ) : undefined
-          }
-          body={
-            <>
-              {message.meeting ? (
-                <CallMessage message={{ ...message, meeting: message.meeting }} />
-              ) : (
-                <ReferencedMessageBody context={context} body={message.body} />
-              )}
-              <MessageAttachments
-                sender={{ actor: messageAuthor(message), createdAt: message.createdAt }}
-                attachments={message.attachments}
-                previewHref={(attachment) =>
-                  messageAttachmentPreviewUrl({
-                    organizationId,
-                    conversationId: message.conversationId,
-                    messageId: message.id,
-                    attachmentId: attachment.id,
-                  })
-                }
-                href={(attachment) =>
-                  messageAttachmentUrl({
-                    organizationId,
-                    conversationId: message.conversationId,
-                    messageId: message.id,
-                    attachmentId: attachment.id,
-                  })
-                }
-              />
-            </>
-          }
-          actions={<MessageActionsMenu actions={actions} trigger={actionsTrigger} />}
-          onOpenActions={
-            touch
-              ? () => {
-                  const active = document.activeElement;
-                  sheetOpener.current = active === document.body ? null : active;
-                  setSheetOpen(true);
-                }
-              : undefined
-          }
+          onLongPress={inEditor ? undefined : onOpenActions}
           actionsOpen={sheetOpen}
-          authorMood={workMood ?? undefined}
-          avatarBadge={<AgentWorkBadge messageId={message.id} />}
-          status={
-            message.authorType === "agent" ? <AgentWorkStatus messageId={message.id} /> : undefined
+          touchActions={
+            !inEditor &&
+            touch && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label="Open message actions"
+                aria-haspopup="dialog"
+                onClick={onOpenActions}
+              >
+                <Ellipsis aria-hidden="true" />
+              </Button>
+            )
           }
-          onThread={onThread}
-          unreadReplies={unreadReplies}
-          onReact={canPost ? react : undefined}
-          pending={reaction.isPending}
+          toolbar={
+            !inEditor && (
+              <MessageToolbar
+                message={message}
+                onReact={onReact}
+                pending={reaction.isPending}
+                onThread={onThread}
+                actions={<MessageActionsMenu actions={actions} trigger={actionsTrigger} />}
+              />
+            )
+          }
         >
+          {content}
+          <MessageReactions
+            message={message}
+            onReact={onReact}
+            pending={reaction.isPending}
+            onThread={onThread}
+            unreadReplies={unreadReplies}
+            onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
+          />
           {touch && (
             <MessageActionSheet
               open={sheetOpen}
               onOpenChange={setSheetOpen}
               message={message}
-              onReact={canPost ? react : undefined}
+              onReact={onReact}
               pending={reaction.isPending}
               actions={actions}
             />
@@ -236,67 +300,105 @@ export function MessageItem({
               restoreFocus={restoreFocus}
             />
           )}
-        </MessageItemView>
+        </MessageRowLayout>
         <AgentWorkSlot messageId={message.id} fromAgent={message.authorType === "agent"} />
       </PersonCardProvider>
-    </LinkedMessage>
+    </div>
   );
 }
 
-function MessageActionsMenu({
-  actions,
-  trigger,
+function MessageByline({
+  message,
+  author,
+  status,
 }: {
-  actions: MessageAction[][];
-  trigger: RefObject<HTMLButtonElement | null>;
+  message: Message;
+  author: ActorIdentity;
+  status?: ReactNode;
 }) {
-  // An afterClose action, such as opening the inline editor, runs once the menu has closed.
-  // While the menu is open, its focus trap would pull focus back from the editor.
-  const afterClose = useRef<(() => void) | null>(null);
-  const groups = actions.filter((group) => group.length);
+  const hasPersonCard = useHasPersonCard();
+  const { name } = author;
   return (
-    <DropdownMenu>
-      <ActionTooltip label="More message actions">
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={trigger}
-            type="button"
-            size="icon"
-            variant="ghost"
-            aria-label="More message actions"
-          >
-            <Ellipsis aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-      </ActionTooltip>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          const next = afterClose.current;
-          if (!next) return;
-          afterClose.current = null;
-          event.preventDefault();
-          next();
-        }}
-      >
-        {groups.map((group, index) => (
-          <Fragment key={group[0]!.label}>
-            {index > 0 && <DropdownMenuSeparator />}
-            {group.map(({ label, icon: Icon, onSelect, destructive, afterClose: deferred }) => (
-              <DropdownMenuItem
-                key={label}
-                variant={destructive ? "destructive" : "default"}
-                onSelect={() => {
-                  if (deferred) afterClose.current = onSelect;
-                  else onSelect();
-                }}
-              >
-                <Icon aria-hidden="true" /> {label}
-              </DropdownMenuItem>
-            ))}
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <PersonCardTarget actorId={message.authorActorEntityId} name={name}>
+        <span
+          className={cn(
+            "text-sm wrap-anywhere",
+            emphasisVariants({ reason: "author" }),
+            hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
+          )}
+        >
+          {name}
+        </span>
+      </PersonCardTarget>
+      <Timestamp
+        value={message.createdAt}
+        format="time"
+        className="shrink-0 text-xs text-muted-foreground"
+      />
+      {message.authorExternal && <Tag>External</Tag>}
+      {status && <span className="flex min-w-max flex-1 self-center">{status}</span>}
+    </>
+  );
+}
+
+const draftKey = "edit";
+
+function EditMessageComposer({
+  message,
+  context,
+  onClose,
+}: {
+  message: Message;
+  context: MessageContextState;
+  onClose: () => void;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const [body, setBody] = useState(message.body);
+  const existing = useMessageReferences(context);
+  const [references] = useState(
+    () => new Map<string, WorkspaceReference[]>([[draftKey, existing]]),
+  );
+  const { edit } = useMessageMutations(organizationId, message.conversationId, message.id);
+  const cancel = () => {
+    if (!edit.isPending) onClose();
+  };
+  return (
+    <ComposerDrafts
+      value={{
+        get: () => body,
+        set: (_key, value) => setBody(value),
+        clear: () => {},
+      }}
+    >
+      <ComposerDraftReferences value={references}>
+        <Composer
+          className="px-0 pt-1 pb-1"
+          draftKey={draftKey}
+          label="Edit message"
+          autoFocus
+          hasAttachments={message.attachments.length > 0}
+          submitLabel="Save"
+          errorDescription="Your message couldn’t be updated. Try again."
+          submitDisabled={body.trim() === message.body}
+          pending={edit.isPending}
+          error={edit.error}
+          onCancel={cancel}
+          secondaryAction={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={edit.isPending}
+              onClick={cancel}
+            >
+              Cancel
+            </Button>
+          }
+          conversationId={message.conversationId}
+          onSend={(next) => edit.mutate(next, { onSuccess: onClose })}
+        />
+      </ComposerDraftReferences>
+    </ComposerDrafts>
   );
 }

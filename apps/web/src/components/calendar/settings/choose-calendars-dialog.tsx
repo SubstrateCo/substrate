@@ -1,9 +1,11 @@
 import type { ProviderCalendarOption } from "@substrate/contracts/calendar";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { useId, useState } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
-import { calendarErrorCopy } from "./error-copy";
+import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -24,6 +26,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
+import type { useConnectCalendars } from "@/queries/calendar/mutations";
+import { providerCalendarsOptions } from "@/queries/calendar/options";
 import { CalendarDays, RotateCcw, TriangleAlert } from "lucide-react";
 
 const initialSelection = (options: readonly ProviderCalendarOption[]) =>
@@ -33,31 +37,33 @@ const initialSelection = (options: readonly ProviderCalendarOption[]) =>
     ),
   );
 
-export function ChooseCalendarsDialog({
+export function ChooseCalendars({
+  organizationId,
+  credentialAccountId,
   accountName,
-  options,
-  loadError,
-  accessRequired,
-  pending,
-  error,
+  mutation,
   reconnecting,
+  reconnectError,
   onReconnect,
-  onRetry,
-  onConnect,
   onClose,
 }: {
+  organizationId: string;
+  credentialAccountId: string;
   accountName: string;
-  options: readonly ProviderCalendarOption[] | undefined;
-  loadError: Error | null;
-  accessRequired: boolean;
-  pending: boolean;
-  error: Error | null;
+  mutation: ReturnType<typeof useConnectCalendars>;
   reconnecting: boolean;
+  reconnectError: Error | null;
   onReconnect: () => void;
-  onRetry: () => void;
-  onConnect: (providerCalendarIds: string[]) => void;
   onClose: () => void;
 }) {
+  const id = useId();
+  const query = useQuery(providerCalendarsOptions(organizationId, credentialAccountId));
+  const options = query.data;
+  const loadError = query.error;
+  const accessRequired =
+    isCalendarAccessRequired(query.error) || isCalendarAccessRequired(mutation.error);
+  const pending = mutation.isPending;
+  const error = reconnectError ?? mutation.error;
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const selected = chosen ?? (options ? initialSelection(options) : new Set<string>());
   const toggle = (calendarId: string, checked: boolean) => {
@@ -69,6 +75,57 @@ export function ChooseCalendarsDialog({
   const available = options?.filter((option) => !option.connectedEntityId) ?? [];
   const count = selected.size;
   const modal = modalDialogProps({ pending, onClose });
+  let list;
+  if (loadError)
+    list = (
+      <ErrorState
+        variant="compact"
+        title="Couldn’t load your calendars"
+        onRetry={() => void query.refetch()}
+      />
+    );
+  else if (!options) list = <LoadingState label="Loading calendars" variant="compact" />;
+  else if (options.length === 0)
+    list = (
+      <ContentNotice
+        variant="compact"
+        icon={CalendarDays}
+        title="No calendars in this account"
+        description="Create a calendar in Google Calendar, then try again."
+      />
+    );
+  else
+    list = (
+      <div role="group" aria-label="Calendars" className="grid gap-2">
+        {options.map((option, index) => {
+          const connected = !!option.connectedEntityId;
+          return (
+            <FieldLabel key={option.providerCalendarId} htmlFor={`${id}-${index}`}>
+              <Field orientation="horizontal" className="min-w-0">
+                <Checkbox
+                  id={`${id}-${index}`}
+                  checked={connected || selected.has(option.providerCalendarId)}
+                  disabled={connected || pending}
+                  onCheckedChange={(checked) => toggle(option.providerCalendarId, checked === true)}
+                />
+                <CalendarColorDot color={option.color} />
+                <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
+                  <span className="block min-w-0 truncate sm:flex-1" title={option.name}>
+                    {option.name}
+                  </span>
+                  {(option.isPrimary || connected) && (
+                    <div className="mt-1 flex flex-wrap gap-1 sm:mt-0">
+                      {option.isPrimary && <Tag>Primary</Tag>}
+                      {connected && <Tag>Connected</Tag>}
+                    </div>
+                  )}
+                </div>
+              </Field>
+            </FieldLabel>
+          );
+        })}
+      </div>
+    );
   return (
     <Dialog {...modal.root}>
       <DialogContent {...modal.content}>
@@ -98,23 +155,11 @@ export function ChooseCalendarsDialog({
               Substrate can’t read this account’s calendars. Reconnect to grant calendar access.
             </InlineNotice>
           )}
-          {!(accessRequired && loadError) && (
-            <CalendarOptions
-              options={options}
-              loadError={loadError}
-              selected={selected}
-              pending={pending}
-              onToggle={toggle}
-              onRetry={onRetry}
-            />
-          )}
+          {!(accessRequired && loadError) && list}
           {!accessRequired && (
             <FormMessage
               error={error}
-              errorDescription={calendarErrorCopy(
-                error,
-                "Couldn’t connect these calendars. Try again.",
-              )}
+              errorDescription="Couldn’t connect these calendars. Try again."
             />
           )}
         </DialogBody>
@@ -125,94 +170,17 @@ export function ChooseCalendarsDialog({
           <PendingButton
             pending={pending}
             disabled={accessRequired || count === 0 || available.length === 0}
-            onClick={() => onConnect([...selected])}
+            onClick={() =>
+              mutation.mutate(
+                { credentialAccountId, providerCalendarIds: [...selected] },
+                { onSuccess: onClose },
+              )
+            }
           >
             {count > 1 ? `Connect ${count} calendars` : "Connect calendar"}
           </PendingButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function CalendarOptions({
-  options,
-  loadError,
-  selected,
-  pending,
-  onToggle,
-  onRetry,
-}: {
-  options: readonly ProviderCalendarOption[] | undefined;
-  loadError: Error | null;
-  selected: ReadonlySet<string>;
-  pending: boolean;
-  onToggle: (calendarId: string, checked: boolean) => void;
-  onRetry: () => void;
-}) {
-  if (loadError)
-    return <ErrorState variant="compact" title="Couldn’t load your calendars" onRetry={onRetry} />;
-  if (!options) return <LoadingState label="Loading calendars" variant="compact" />;
-  if (options.length === 0)
-    return (
-      <ContentNotice
-        variant="compact"
-        icon={CalendarDays}
-        title="No calendars in this account"
-        description="Create a calendar in Google Calendar, then try again."
-      />
-    );
-  return (
-    <CalendarOptionList
-      options={options}
-      selected={selected}
-      pending={pending}
-      onToggle={onToggle}
-    />
-  );
-}
-
-function CalendarOptionList({
-  options,
-  selected,
-  pending,
-  onToggle,
-}: {
-  options: readonly ProviderCalendarOption[];
-  selected: ReadonlySet<string>;
-  pending: boolean;
-  onToggle: (calendarId: string, checked: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <div role="group" aria-label="Calendars" className="grid gap-2">
-      {options.map((option, index) => {
-        const connected = !!option.connectedEntityId;
-        return (
-          <FieldLabel key={option.providerCalendarId} htmlFor={`${id}-${index}`}>
-            <Field orientation="horizontal" className="min-w-0">
-              <Checkbox
-                id={`${id}-${index}`}
-                checked={connected || selected.has(option.providerCalendarId)}
-                disabled={connected || pending}
-                onCheckedChange={(checked) => onToggle(option.providerCalendarId, checked === true)}
-              />
-              <CalendarColorDot color={option.color} />
-              <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
-                <span className="block min-w-0 truncate sm:flex-1" title={option.name}>
-                  {option.name}
-                </span>
-                {(option.isPrimary || connected) && (
-                  <div className="mt-1 flex flex-wrap gap-1 sm:mt-0">
-                    {option.isPrimary && <Tag>Primary</Tag>}
-                    {connected && <Tag>Connected</Tag>}
-                  </div>
-                )}
-              </div>
-            </Field>
-          </FieldLabel>
-        );
-      })}
-    </div>
   );
 }

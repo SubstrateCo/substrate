@@ -1,4 +1,4 @@
-import { notificationFilterInput } from "./notification-filters";
+import { notificationFilterInput } from "./inbox-model";
 import { expect, test } from "bun:test";
 
 test("notification filters omit unset choices and canonicalize the selected types", () => {

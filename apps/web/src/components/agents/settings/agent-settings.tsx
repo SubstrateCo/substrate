@@ -1,41 +1,71 @@
-import type {
-  AgentConfiguration as AgentConfigurationView,
-  AgentRunSettings as AgentRunSettingsData,
+import {
+  agentOptionalAppIds,
+  agentTriggers,
+  type AgentConfiguration as AgentConfigurationView,
+  type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
 
 import { useQuery } from "@tanstack/react-query";
-import type { LinkProps } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
+
+import { useId } from "react";
 
 import { AgentAppearance } from "./agent-appearance";
-import { AgentApps } from "./agent-apps";
-import { AgentGeneralSettings } from "./agent-general-settings";
-import { AgentSettingsLayout, type AgentSettingsNavItem } from "./agent-settings-layout";
-import { AgentSettingsLoading } from "./agent-settings-loading";
-import { AgentMemory } from "./memory/agent-memory";
+import { AgentMemory, MemoryLoading } from "./memory/agent-memory";
 import { Routines } from "@/components/agent-work/routines/routines";
 import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
+import { WorkRowLoading } from "@/components/agent-work/work-ui";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
-import { AgentRunSettings } from "@/components/agents/run-settings/agent-run-settings";
-import { AgentWorkingFolder } from "@/components/agents/run-settings/agent-working-folder";
+import { ConfigurationListLoading } from "@/components/agents/device/configuration-page";
+import { AgentForm } from "@/components/agents/editors/agent-form";
+import {
+  AgentRunSettings,
+  AgentWorkingFolder,
+  TriggersGroup,
+} from "@/components/agents/run-settings/agent-run-settings";
+import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { PageBody, SidebarNav } from "@/components/layout/page-layout";
+import { SettingsPanel } from "@/components/layout/settings-page";
+import {
+  GroupTitle,
+  SettingsList,
+  SettingsRow,
+  SettingsToggle,
+} from "@/components/layout/settings-section";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   agentSettingsPageLabels,
   agentSettingsPages,
   type AgentSettingsPage,
 } from "@/lib/agent-work/agent-sections";
+import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useAgentMutations } from "@/queries/agents/mutations";
 import {
   BellRing,
   Brain,
   Blocks,
   CalendarClock,
+  Check,
+  ChevronDown,
   Palette,
   Power,
   Sparkles,
   SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 
 const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   overview: SlidersHorizontal,
@@ -59,6 +89,197 @@ const pageDescriptions: Record<AgentSettingsPage, string> = {
   mcps: "Services it can use through MCP. Connections stay on its desktop.",
 };
 
+const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
+  tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
+  crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
+};
+
+type NavItem = {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  link: LinkProps;
+  current: boolean;
+};
+
+/** On a phone the sections are a menu, as in the workspace settings. */
+function SectionMenu({ nav }: { nav: readonly NavItem[] }) {
+  const current = nav.find((item) => item.current);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className="w-full min-w-0 justify-between">
+          <span className="truncate">Settings: {current?.label ?? "Choose section"}</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {nav.map(({ key, label, icon: Icon, link, current: selected }) => (
+          <DropdownMenuItem key={key} asChild>
+            <Link {...link} aria-current={selected ? "page" : undefined}>
+              <Icon aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {selected && <Check aria-hidden="true" />}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function PageLoading({ page }: { page: AgentSettingsPage }) {
+  switch (page) {
+    case "overview":
+      return (
+        <div className="grid min-w-0 gap-4">
+          <div className="grid gap-2">
+            <span className="text-sm font-medium">Agent name</span>
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <div className="grid gap-2">
+            <span className="text-sm font-medium">Model</span>
+            <Skeleton className="h-14 w-full" />
+          </div>
+          <div className="grid gap-2">
+            <span className="text-sm font-medium">Memory model</span>
+            <Skeleton className="h-14 w-full" />
+          </div>
+          <div className="grid gap-2">
+            <span className="text-sm font-medium">Additional instructions (optional)</span>
+            <Skeleton className="h-32 w-full" />
+          </div>
+        </div>
+      );
+    case "appearance":
+      return <Skeleton className="h-40 w-full" />;
+    case "memory":
+      return <MemoryLoading />;
+    case "running":
+      return (
+        <TriggersGroup>
+          {Object.entries(agentTriggers).map(([kind, meta]) => (
+            <SettingsRow
+              key={kind}
+              label={meta.title}
+              description={meta.description}
+              control={<Skeleton className="h-5 w-9" />}
+            />
+          ))}
+        </TriggersGroup>
+      );
+    case "routines":
+    case "subscriptions":
+      return (
+        <SettingsList>
+          <WorkRowLoading />
+          <WorkRowLoading />
+        </SettingsList>
+      );
+    case "skills":
+    case "mcps":
+      return <ConfigurationListLoading section={page} />;
+  }
+}
+
+function AgentGeneralSettings({
+  agent,
+  onDeleted,
+}: {
+  agent: AgentConfigurationView;
+  onDeleted: () => void;
+}) {
+  const { userId } = useWorkspaceScope();
+  const { save, remove } = useAgentMutations(userId);
+  const pending = save.isPending || remove.isPending;
+  return (
+    <div className="grid min-w-0 gap-6">
+      <AgentForm
+        key={agent.id}
+        agent={agent}
+        pending={pending}
+        error={save.variables?.id === agent.id ? save.error : null}
+        onResetError={() => save.reset()}
+        onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
+      />
+      <DangerZoneCard
+        title="Delete agent"
+        actionLabel={`Delete ${agent.name}`}
+        description="Its direct conversations are deleted. Messages in shared conversations stay. You can’t undo this."
+        confirmTitle={`Delete ${agent.name}?`}
+        confirmDescription="This deletes its direct conversations and all their messages in every workspace. Messages in shared conversations stay. This can’t be undone."
+        pending={pending}
+        error={remove.error}
+        errorDescription="We couldn’t delete this agent. Try again."
+        onReset={() => remove.reset()}
+        onConfirm={(onDone) =>
+          // The refetched catalog drops the agent and unmounts this view first, so
+          // mutate's own callbacks would not run.
+          void remove
+            .mutateAsync(agent.id)
+            .then(() => {
+              toast.success("Agent deleted.");
+              onDone();
+              onDeleted();
+            })
+            .catch(() => {})
+        }
+      />
+    </div>
+  );
+}
+
+/** The optional Substrate apps the agent uses. It always keeps the core tools. */
+function AgentApps({ agent }: { agent: AgentConfigurationView }) {
+  const { userId } = useWorkspaceScope();
+  const apps = useOrganizationApps();
+  const { save } = useAgentMutations(userId);
+  const id = useId();
+  const shown = save.isPending && save.variables.id === agent.id ? save.variables : agent;
+  const disabledApps = shown.disabledApps ?? [];
+  const available = agentOptionalAppIds.filter((app) => apps.enabled(app));
+  if (!available.length) return null;
+  return (
+    <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-3">
+      <GroupTitle
+        id={`${id}-title`}
+        title="Substrate apps"
+        description="Each app adds its skill and tools. It can always reply, message and search."
+      />
+      <div className="grid min-w-0 divide-y border-y">
+        {available.map((app) => (
+          <SettingsToggle
+            key={app}
+            label={appCopy[app].label}
+            description={appCopy[app].description}
+            id={`agent-app-${app}`}
+            checked={!disabledApps.includes(app)}
+            disabled={save.isPending}
+            onCheckedChange={(enabled) => {
+              save.reset();
+              save.mutate(
+                savedAgentInput(agent, {
+                  disabledApps: enabled
+                    ? agent.disabledApps.filter((disabled) => disabled !== app)
+                    : [...agent.disabledApps, app],
+                }),
+              );
+            }}
+          />
+        ))}
+      </div>
+      <FormMessage
+        error={save.variables?.id === agent.id ? save.error : null}
+        errorDescription="We couldn’t save that change. Try again."
+      />
+    </section>
+  );
+}
+
+/**
+ * Agent settings fill the agent's pane: sections on the left, the chosen one on the right. A
+ * narrower pane shows the sections as a row above it, and a phone as a menu.
+ */
 export function AgentSettings({
   agentId,
   page,
@@ -81,107 +302,109 @@ export function AgentSettings({
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const agent = catalog.data?.agents.find((item) => item.id === agentId);
   const runSettings = catalog.data?.runSettings.find((item) => item.agentId === agentId);
-  const nav: AgentSettingsNavItem[] = agentSettingsPages.map((item) => ({
+  const nav: NavItem[] = agentSettingsPages.map((item) => ({
     key: item,
     label: agentSettingsPageLabels[item],
     icon: pageIcons[item],
     link: pageLink(item),
     current: item === page,
   }));
-  return (
-    <AgentSettingsLayout
-      nav={nav}
-      title={agentSettingsPageLabels[page]}
-      description={pageDescriptions[page]}
-    >
-      <AgentSettingsPageBody
-        agent={agent}
-        runSettings={runSettings}
-        error={catalog.error}
-        onRetry={() => void catalog.refetch()}
-        page={page}
-        onDeleted={onDeleted}
-        routineId={routineId}
-        routineRevision={routineRevision}
-        onShowAllRoutines={onShowAllRoutines}
-      />
-    </AgentSettingsLayout>
-  );
-}
-
-function AgentSettingsPageBody({
-  agent,
-  runSettings,
-  error,
-  onRetry,
-  page,
-  onDeleted,
-  routineId,
-  routineRevision,
-  onShowAllRoutines,
-}: {
-  agent: AgentConfigurationView | undefined;
-  runSettings: AgentRunSettingsData | undefined;
-  error: Error | null;
-  onRetry: () => void;
-  page: AgentSettingsPage;
-  onDeleted: () => void;
-  routineId?: string;
-  routineRevision?: number;
-  onShowAllRoutines: () => void;
-}) {
-  if (!agent && error)
-    return <ErrorState variant="compact" title="Couldn’t load agent settings" onRetry={onRetry} />;
-  if (!agent) return <AgentSettingsLoading page={page} />;
-  const homeDevice = runSettings?.homeDevice ?? null;
-  switch (page) {
-    case "overview":
-      return <AgentGeneralSettings agent={agent} onDeleted={onDeleted} />;
-    case "appearance":
-      return <AgentAppearance agent={agent} />;
-    case "running":
+  function pageBody() {
+    if (!agent && catalog.error)
       return (
-        <div className="grid min-w-0 gap-6">
-          {runSettings && <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />}
-          <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
-        </div>
-      );
-    case "routines":
-      return (
-        <Routines
-          agentId={agent.id}
-          name={agent.name}
-          selectedId={routineId}
-          selectedRevision={routineRevision}
-          onShowAllRoutines={onShowAllRoutines}
+        <ErrorState
+          variant="compact"
+          title="Couldn’t load agent settings"
+          onRetry={() => void catalog.refetch()}
         />
       );
-    case "subscriptions":
-      return <Subscriptions agentId={agent.id} name={agent.name} />;
-    case "memory":
-      return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
-    case "skills":
+    if (!agent)
       return (
-        <div className="grid min-w-0 gap-6">
-          <AgentApps agent={agent} />
+        <div role="status" aria-label="Loading agent settings">
+          <div aria-hidden="true">
+            <PageLoading page={page} />
+          </div>
+        </div>
+      );
+    const homeDevice = runSettings?.homeDevice ?? null;
+    switch (page) {
+      case "overview":
+        return <AgentGeneralSettings agent={agent} onDeleted={onDeleted} />;
+      case "appearance":
+        return <AgentAppearance agent={agent} />;
+      case "running":
+        return (
+          <div className="grid min-w-0 gap-6">
+            {runSettings && (
+              <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />
+            )}
+            <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
+          </div>
+        );
+      case "routines":
+        return (
+          <Routines
+            agentId={agent.id}
+            name={agent.name}
+            selectedId={routineId}
+            selectedRevision={routineRevision}
+            onShowAllRoutines={onShowAllRoutines}
+          />
+        );
+      case "subscriptions":
+        return <Subscriptions agentId={agent.id} name={agent.name} />;
+      case "memory":
+        return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
+      case "skills":
+        return (
+          <div className="grid min-w-0 gap-6">
+            <AgentApps agent={agent} />
+            <AgentConfiguration
+              key={`${agent.harness}/skills`}
+              agentId={agent.id}
+              harness={agent.harness}
+              section="skills"
+              homeDevice={homeDevice}
+            />
+          </div>
+        );
+      case "mcps":
+        return (
           <AgentConfiguration
-            key={`${agent.harness}/skills`}
+            key={`${agent.harness}/mcps`}
             agentId={agent.id}
             harness={agent.harness}
-            section="skills"
+            section="mcps"
             homeDevice={homeDevice}
           />
-        </div>
-      );
-    case "mcps":
-      return (
-        <AgentConfiguration
-          key={`${agent.harness}/mcps`}
-          agentId={agent.id}
-          harness={agent.harness}
-          section="mcps"
-          homeDevice={homeDevice}
-        />
-      );
+        );
+    }
   }
+  return (
+    <section
+      aria-label="Agent settings"
+      className="@container/settings flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col @3xl/settings:flex-row">
+        {/* Padding lines the first section up with the page title, and the menu with the page. */}
+        <div className="shrink-0 border-b px-4 py-3 @3xl/settings:w-56 @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:px-3 @3xl/settings:py-6">
+          <nav aria-label="Settings sections" className="md:hidden">
+            <SectionMenu nav={nav} />
+          </nav>
+          <div className="max-md:hidden">
+            <SidebarNav
+              label="Settings sections"
+              items={nav}
+              listClassName="md:flex-row @3xl/settings:flex-col"
+            />
+          </div>
+        </div>
+        <PageBody width="reading">
+          <SettingsPanel title={agentSettingsPageLabels[page]} description={pageDescriptions[page]}>
+            {pageBody()}
+          </SettingsPanel>
+        </PageBody>
+      </div>
+    </section>
+  );
 }

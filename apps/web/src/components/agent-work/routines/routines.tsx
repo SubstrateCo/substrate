@@ -2,22 +2,315 @@ import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useRef } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
+import { WorkRowLoading } from "../work-ui";
 import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
 import { RoutineApprovalView } from "./routine-approval-view";
-import { RoutineListView } from "./routine-list-view";
-import type { RoutineRowActions } from "./routine-row";
 import { describeSchedule } from "./schedule";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { SegmentedControl } from "@/components/forms/segmented-control";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { RecordSection, recordRows } from "@/components/layout/record-section";
+import { SettingsList } from "@/components/layout/settings-section";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Switch } from "@/components/ui/switch";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
+import {
+  groupRoutines,
+  needsApproval,
+  routineEnded,
+  type RoutineFilter,
+  type RoutineGroup,
+} from "@/lib/agent-work/routines/groups";
+import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
+import { listPhase } from "@/lib/resource-state";
 import { useRoutineActions } from "@/queries/agent-work/mutations";
 import { routinesOptions } from "@/queries/agent-work/server";
+import { CalendarClock, Hand, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+
+const groupTitles: Record<RoutineGroup, string> = {
+  needsYou: "Needs you",
+  soon: "Next 24 hours",
+  later: "Later",
+  paused: "Paused",
+  ended: "Ended",
+};
+
+const filterOptions = [
+  { value: "all", label: "All" },
+  { value: "needsYou", label: "Needs you" },
+  { value: "active", label: "Active" },
+  { value: "paused", label: "Paused" },
+  { value: "ended", label: "Ended" },
+] as const satisfies readonly { value: RoutineFilter; label: string }[];
+
+function nextRun(routine: AgentRoutineView) {
+  if (!routine.enabled || !routine.nextFireAt) return undefined;
+  return {
+    text: `Next run ${formatDateTime(routine.nextFireAt)}`,
+    title: `${formatZonedDateTime(routine.nextFireAt, routine.timezone)} in the schedule’s time zone`,
+  };
+}
+
+export type RoutineRowActions = {
+  onEdit: (routineId: string) => void;
+  onDelete: (routine: AgentRoutineView) => void;
+  onApprove: (routine: AgentRoutineView) => void;
+  onEnabledChange: (routine: AgentRoutineView, enabled: boolean) => void;
+  approvingId?: string;
+  togglingId?: string;
+};
+
+function RoutineRow({
+  routine,
+  now,
+  detail,
+  onApprove,
+  onEnabledChange,
+  approvingId,
+  togglingId,
+  ...actions
+}: { routine: AgentRoutineView; now: number; detail?: ReactNode } & RoutineRowActions) {
+  const ended = routineEnded(routine, now);
+  if (!ended && needsApproval(routine))
+    return (
+      <RoutineRowLayout
+        routine={routine}
+        icon={<Hand aria-hidden="true" className="text-warning" />}
+        tag={<Tag tone="warning">Needs your approval</Tag>}
+        detail={detail}
+        control={
+          <PendingButton
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={`Approve ${routine.name}`}
+            disabled={!!approvingId}
+            pending={approvingId === routine.id}
+            onClick={() => onApprove(routine)}
+          >
+            Approve
+          </PendingButton>
+        }
+        {...actions}
+      />
+    );
+  const next = ended ? undefined : nextRun(routine);
+  return (
+    <RoutineRowLayout
+      routine={routine}
+      ended={ended}
+      icon={<CalendarClock aria-hidden="true" className="text-muted-foreground" />}
+      tag={ended ? <Tag>Ended</Tag> : undefined}
+      next={next && <ItemDescription title={next.title}>{next.text}</ItemDescription>}
+      detail={detail}
+      control={
+        ended ? null : (
+          <Switch
+            aria-label={`Run ${routine.name} on schedule`}
+            checked={routine.enabled}
+            disabled={togglingId === routine.id}
+            onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
+          />
+        )
+      }
+      {...actions}
+    />
+  );
+}
+
+function RoutineRowLayout({
+  routine,
+  ended = false,
+  icon,
+  tag,
+  next,
+  detail,
+  control,
+  onEdit,
+  onDelete,
+}: {
+  routine: AgentRoutineView;
+  ended?: boolean;
+  icon: ReactNode;
+  tag?: ReactNode;
+  next?: ReactNode;
+  detail?: ReactNode;
+  control: ReactNode;
+} & Pick<RoutineRowActions, "onEdit" | "onDelete">) {
+  return (
+    <Item asChild size="xs" className="group/row">
+      <li>
+        <ItemMedia variant="icon">{icon}</ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="max-w-full">
+            <span className="truncate">{routine.name}</span>
+            {tag}
+          </ItemTitle>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <ActionTooltip
+              label={formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)}
+            >
+              <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
+            </ActionTooltip>
+            {next}
+            {routine.expiresAt && (
+              <ItemDescription title={formatZonedDateTime(routine.expiresAt, routine.timezone)}>
+                {ended ? "Deadline" : "Ends"}{" "}
+                {formatZonedDateTime(routine.expiresAt, routine.timezone)}
+              </ItemDescription>
+            )}
+            {routine.maxRuns !== null && (
+              <ItemDescription>
+                {routine.runsStarted} of {routine.maxRuns} runs started
+              </ItemDescription>
+            )}
+          </div>
+          {detail}
+        </ItemContent>
+        <ItemActions className="self-start">
+          <RowActions label={`Actions for ${routine.name}`}>
+            <RowAction label={`Edit ${routine.name}`} onClick={() => onEdit(routine.id)}>
+              <Pencil />
+            </RowAction>
+            <RowAction
+              label={`Delete ${routine.name}`}
+              destructive
+              onClick={() => onDelete(routine)}
+            >
+              <Trash2 />
+            </RowAction>
+          </RowActions>
+          {control}
+        </ItemActions>
+      </li>
+    </Item>
+  );
+}
+
+function NewRoutineButton({ onAdd }: { onAdd: () => void }) {
+  return (
+    <Button type="button" size="sm" onClick={onAdd}>
+      <Plus aria-hidden="true" />
+      New routine
+    </Button>
+  );
+}
+
+function RoutineList({
+  routines,
+  now,
+  loading,
+  error,
+  onRetry,
+  onAdd,
+  ...actions
+}: {
+  routines: AgentRoutineView[];
+  now: number;
+  loading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+  onAdd: () => void;
+} & RoutineRowActions) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<RoutineFilter>("all");
+  const groups = groupRoutines(routines, { now, query, filter });
+  return (
+    <div className="grid min-w-0 gap-4">
+      {routines.length > 0 && (
+        <div className="grid min-w-0 gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <Input
+              type="search"
+              aria-label="Search routines"
+              placeholder={`Search ${routines.length} routines`}
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <NewRoutineButton onAdd={onAdd} />
+          </div>
+          <SegmentedControl
+            aria-label="Show routines"
+            value={filter}
+            options={filterOptions}
+            onValueChange={setFilter}
+          />
+        </div>
+      )}
+      <ListBody
+        phase={listPhase({ items: routines, loading, error })}
+        loading={
+          <div role="status" aria-label="Loading routines">
+            <SettingsList hidden>
+              <WorkRowLoading />
+              <WorkRowLoading />
+            </SettingsList>
+          </div>
+        }
+        error={<ErrorState variant="compact" title="Couldn’t load routines" onRetry={onRetry} />}
+        empty={
+          <ContentNotice
+            variant="compact"
+            icon={CalendarClock}
+            title="No routines yet"
+            action={<NewRoutineButton onAdd={onAdd} />}
+          />
+        }
+        stale={<StaleNotice title="Couldn’t refresh routines" onRetry={onRetry} />}
+      >
+        {() =>
+          groups.length ? (
+            <div className="grid min-w-0 gap-6" role="list" aria-label="Routines">
+              {groups.map(({ group, routines: items }) => (
+                <div role="listitem" key={group}>
+                  <RecordSection title={groupTitles[group]} count={items.length}>
+                    <ul aria-label={groupTitles[group]} className={recordRows}>
+                      {items.map((routine) => (
+                        <RoutineRow
+                          key={routine.id}
+                          routine={routine}
+                          now={now}
+                          detail={<ItemDescription>{routine.prompt}</ItemDescription>}
+                          {...actions}
+                        />
+                      ))}
+                    </ul>
+                  </RecordSection>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ContentNotice variant="compact" icon={Search} title="No routines match" />
+          )
+        }
+      </ListBody>
+    </div>
+  );
+}
 
 const blank = (): RoutineDraft => ({
   name: "",
@@ -105,33 +398,29 @@ export function Routines({
         },
       ),
   };
-  const list = {
-    name,
-    routines: routines.data ?? [],
-    now,
-    loading: routines.isPending,
-    error: routines.error,
-    onRetry: () => void routines.refetch(),
-    onAdd: () => editor.open("new"),
-    ...rowActions,
-  };
-  let content;
-  if (selectedId)
-    content = (
-      <RoutineApprovalView
-        routine={routines.data?.find((routine) => routine.id === selectedId)}
-        revision={selectedRevision}
-        loading={routines.isPending}
-        error={routines.error}
-        onRetry={() => void routines.refetch()}
-        onShowAll={onShowAllRoutines}
-        {...rowActions}
-      />
-    );
-  else content = <RoutineListView {...list} />;
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
-      {content}
+      {selectedId ? (
+        <RoutineApprovalView
+          routine={routines.data?.find((routine) => routine.id === selectedId)}
+          revision={selectedRevision}
+          loading={routines.isPending}
+          error={routines.error}
+          onRetry={() => void routines.refetch()}
+          onShowAll={onShowAllRoutines}
+          {...rowActions}
+        />
+      ) : (
+        <RoutineList
+          routines={routines.data ?? []}
+          now={now}
+          loading={routines.isPending}
+          error={routines.error}
+          onRetry={() => void routines.refetch()}
+          onAdd={() => editor.open("new")}
+          {...rowActions}
+        />
+      )}
       {editingId && (
         <RoutineEditor
           key={editingId}

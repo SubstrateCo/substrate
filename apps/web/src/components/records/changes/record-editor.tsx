@@ -236,7 +236,11 @@ function DealEditor({
                   kinds={["company"]}
                   label="Company"
                   value={field.state.value}
-                  onChange={(value) => field.handleChange(value)}
+                  onChange={(value) => {
+                    field.handleChange(value);
+                    // The picker has no blur, so a choice revalidates the customer rule.
+                    field.handleBlur();
+                  }}
                   initialLabel={record?.companyName}
                 />
               )}
@@ -247,7 +251,10 @@ function DealEditor({
                   kinds={["contact"]}
                   label="Primary contact"
                   value={field.state.value}
-                  onChange={(value) => field.handleChange(value)}
+                  onChange={(value) => {
+                    field.handleChange(value);
+                    field.handleBlur();
+                  }}
                   initialLabel={record?.primaryContactName}
                 />
               )}

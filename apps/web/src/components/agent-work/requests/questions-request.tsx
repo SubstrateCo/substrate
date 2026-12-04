@@ -1,12 +1,15 @@
 import type { AgentRequestPayload, AgentRequestResponse } from "@substrate/contracts/agent-work";
 
-import { useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { QuestionOptions } from "./question-options";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   questionAnswer,
   questionReady,
@@ -80,15 +83,34 @@ export function QuestionsRequest({
     event.preventDefault();
     choose(option.label);
   };
+  const count = payload.questions.length;
+  const shortcuts = Math.min(question.options.length, 9);
   return (
     <div className="group/question grid min-w-0 grid-cols-1 gap-3" onKeyDown={onKeyDown}>
-      <QuestionPrompt
-        question={question}
-        step={step}
-        count={payload.questions.length}
-        promptId={`${id}-question`}
-        promptRef={promptRef}
-      />
+      <div className="grid min-w-0 grid-cols-1 gap-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          {(question.header || question.optional) && (
+            <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
+              {question.header && <span className="font-medium">{question.header}</span>}
+              {question.header && question.optional && " · "}
+              {question.optional && "Optional"}
+            </span>
+          )}
+          {count > 1 && (
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+              Question {step + 1} of {count}
+            </span>
+          )}
+        </div>
+        <p
+          ref={promptRef}
+          id={`${id}-question`}
+          tabIndex={-1}
+          className="rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          {question.question}
+        </p>
+      </div>
       <QuestionOptions
         question={question}
         selected={draft?.selected}
@@ -114,105 +136,123 @@ export function QuestionsRequest({
           }}
         />
       )}
-      <QuestionActions
-        step={step}
-        pending={pending}
-        ready={ready}
-        skipping={skipping}
-        nextLabel={nextButtonLabel(last, skipping)}
-        shortcuts={Math.min(question.options.length, 9)}
-        onBack={() => goTo(step - 1)}
-        onNext={next}
-      />
-    </div>
-  );
-}
-
-function QuestionPrompt({
-  question,
-  step,
-  count,
-  promptId,
-  promptRef,
-}: {
-  question: Question;
-  step: number;
-  count: number;
-  promptId: string;
-  promptRef: RefObject<HTMLParagraphElement | null>;
-}) {
-  return (
-    <div className="grid min-w-0 grid-cols-1 gap-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        {(question.header || question.optional) && (
-          <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
-            {question.header && <span className="font-medium">{question.header}</span>}
-            {question.header && question.optional && " · "}
-            {question.optional && "Optional"}
-          </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {step > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => goTo(step - 1)}
+          >
+            Back
+          </Button>
         )}
-        {count > 1 && (
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-            Question {step + 1} of {count}
+        <PendingButton
+          type="button"
+          size="sm"
+          variant={skipping ? "outline" : "default"}
+          disabled={!ready}
+          pending={pending}
+          onClick={next}
+        >
+          {nextButtonLabel(last, skipping)}
+        </PendingButton>
+        {shortcuts > 1 && (
+          <span
+            aria-hidden="true"
+            className="ml-auto hidden text-xs text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none sm:inline"
+          >
+            Press 1–{shortcuts} to choose
           </span>
         )}
       </div>
-      <p
-        ref={promptRef}
-        id={promptId}
-        tabIndex={-1}
-        className="rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        {question.question}
-      </p>
     </div>
   );
 }
 
-function QuestionActions({
-  step,
-  pending,
-  ready,
-  skipping,
-  nextLabel,
-  shortcuts,
-  onBack,
-  onNext,
-}: {
-  step: number;
-  pending: boolean;
-  ready: boolean;
-  skipping: boolean;
-  nextLabel: string;
-  shortcuts: number;
-  onBack: () => void;
-  onNext: () => void;
-}) {
+function OptionText({ option }: { option: Question["options"][number] }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {step > 0 && (
-        <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={onBack}>
-          Back
-        </Button>
+    <FieldContent className="min-w-0 wrap-anywhere">
+      <span>{option.label}</span>
+      {option.description && (
+        <span className="text-xs font-normal text-muted-foreground">{option.description}</span>
       )}
-      <PendingButton
-        type="button"
-        size="sm"
-        variant={skipping ? "outline" : "default"}
-        disabled={!ready}
-        pending={pending}
-        onClick={onNext}
+    </FieldContent>
+  );
+}
+
+function OptionShortcut({ index }: { index: number }) {
+  return (
+    index < 9 && (
+      <span
+        aria-hidden="true"
+        className="mt-px opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none max-md:hidden"
       >
-        {nextLabel}
-      </PendingButton>
-      {shortcuts > 1 && (
-        <span
-          aria-hidden="true"
-          className="ml-auto hidden text-xs text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none sm:inline"
-        >
-          Press 1–{shortcuts} to choose
-        </span>
-      )}
-    </div>
+        <Kbd>{index + 1}</Kbd>
+      </span>
+    )
+  );
+}
+
+function QuestionOptions({
+  question,
+  selected,
+  idPrefix,
+  labelledBy,
+  pending,
+  onChoose,
+}: {
+  question: Question;
+  selected: string[] | undefined;
+  idPrefix: string;
+  labelledBy: string;
+  pending: boolean;
+  onChoose: (label: string) => void;
+}) {
+  const firstSelection = selected?.[0];
+  const secondSelection = selected?.[1];
+  const selectedLabels =
+    question.multiSelect && selected && selected.length > 2 ? new Set(selected) : undefined;
+  if (question.multiSelect)
+    return (
+      <div role="group" aria-labelledby={labelledBy} className="grid min-w-0 grid-cols-1 gap-2">
+        {question.options.map((option, index) => (
+          <FieldLabel key={option.label} htmlFor={`${idPrefix}-${index}`}>
+            <Field orientation="horizontal">
+              <Checkbox
+                id={`${idPrefix}-${index}`}
+                checked={
+                  selectedLabels?.has(option.label) ??
+                  (firstSelection === option.label || secondSelection === option.label)
+                }
+                disabled={pending}
+                onCheckedChange={() => onChoose(option.label)}
+              />
+              <OptionText option={option} />
+              <OptionShortcut index={index} />
+            </Field>
+          </FieldLabel>
+        ))}
+      </div>
+    );
+  return (
+    <RadioGroup
+      className="min-w-0 grid-cols-1"
+      aria-labelledby={labelledBy}
+      value={firstSelection ?? ""}
+      disabled={pending}
+      onValueChange={onChoose}
+    >
+      {question.options.map((option, index) => (
+        <FieldLabel key={option.label} htmlFor={`${idPrefix}-${index}`}>
+          <Field orientation="horizontal">
+            <RadioGroupItem id={`${idPrefix}-${index}`} value={option.label} />
+            <OptionText option={option} />
+            <OptionShortcut index={index} />
+          </Field>
+        </FieldLabel>
+      ))}
+    </RadioGroup>
   );
 }

@@ -36,7 +36,7 @@ test("phone app tabs do not change for conversations, threads, projects, or task
       "Agents",
       "Tasks",
       "Search",
-      "Alerts",
+      "Inbox",
       "Apps",
     ]);
   };

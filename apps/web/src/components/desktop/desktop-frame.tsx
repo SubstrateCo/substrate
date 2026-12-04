@@ -1,9 +1,37 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 
-import { DesktopTitleBarContext } from "@/components/desktop/desktop-title-bar-context";
 import { useTheme } from "@/components/theme/theme-context";
 import { windowBridge } from "@/lib/desktop/bridges";
 import { desktop } from "@/lib/desktop/identity";
+
+const DesktopTitleBarContext = createContext<
+  | {
+      center: HTMLElement | null;
+      end: HTMLElement | null;
+    }
+  | undefined
+>(undefined);
+
+export function DesktopTitleBarContent({
+  children,
+  position = "center",
+}: {
+  children: ReactNode;
+  position?: "center" | "end";
+}) {
+  const targets = useContext(DesktopTitleBarContext);
+  if (!targets) return children;
+  const target = targets[position];
+  return target ? createPortal(children, target) : null;
+}
 
 export function DesktopFrame({ children }: { children: ReactNode }) {
   const bridge = windowBridge();

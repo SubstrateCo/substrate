@@ -8,6 +8,7 @@ const shell = [
   "GET /api/v1/agent-work/needs-you",
   "GET /api/v1/attention",
   "GET /api/v1/context/notifications/unread",
+  "GET /api/v1/meetings/rings/inbox",
   "GET /api/v1/messaging/unread",
   "GET /api/v1/organizations/apps",
   "GET /api/v1/organizations/current",
@@ -43,9 +44,11 @@ test("messaging stays within its request budget and reuses loaded data", async (
         "GET /api/v1/attention",
         "GET /api/v1/messaging/unread",
         "GET /api/v1/agent-work/conversations/:id/work",
-        "GET /api/v1/agent-work/status",
+        "GET /api/v1/connections",
+        "GET /api/v1/meetings/snapshot",
         "GET /api/v1/messaging/conversations",
         "GET /api/v1/messaging/messages",
+        "GET /api/v1/messaging/sharing/inbox",
         "GET /api/v1/organizations/people",
         "POST /api/v1/agents/list",
         "POST /api/v1/context/message-page",
@@ -61,6 +64,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
     expect(await requests.take("messaging-next-conversation")).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
       "GET /api/v1/attention",
+      "GET /api/v1/meetings/snapshot",
       "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",
@@ -96,9 +100,10 @@ test("messaging stays within its request budget and reuses loaded data", async (
     ]);
   });
 
-  await test.step("typing loads the reference suggestions once", async () => {
+  await test.step("typing a mention loads the reference suggestions once", async () => {
     const composer = window.page.getByRole("textbox", { name: /^Message / });
-    await composer.pressSequentially("Two words");
+    // Ordinary words send nothing; the @ trigger warms the suggestions.
+    await composer.pressSequentially("Two words @");
     expect(await requests.take("messaging-typing")).toEqual(["POST /api/v1/context/search"]);
   });
 });

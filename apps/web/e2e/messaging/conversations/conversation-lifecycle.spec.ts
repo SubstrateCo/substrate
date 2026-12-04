@@ -26,7 +26,7 @@ test("an owner can delete a direct conversation for both participants", async ({
     .poll(() => new URL(sender.page.url()).searchParams.get("conversationId"))
     .not.toBe(dm.id);
   await expect(
-    member.page.getByRole("heading", { name: "Conversation unavailable", exact: true }),
+    member.page.getByRole("heading", { name: "Conversation unavailable", exact: true, level: 2 }),
   ).toBeVisible();
   await expect(member.page.getByRole("article").filter({ hasText: body })).toHaveCount(0);
 });
@@ -187,6 +187,6 @@ test("a member leaves a private channel and loses access to it", async ({ actors
   await expect(member.page.getByText(channel.name, { exact: true })).toHaveCount(0);
   await visit(member, channel.id);
   await expect(
-    member.page.getByRole("heading", { name: "Conversation unavailable", exact: true }),
+    member.page.getByRole("heading", { name: "Conversation unavailable", exact: true, level: 2 }),
   ).toBeVisible();
 });

@@ -1,16 +1,6 @@
 import { useContext, type ReactNode } from "react";
 
-import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
-
-export function AgentWorkProvider({
-  children,
-  render,
-}: {
-  children: ReactNode;
-  render: AgentWorkRenderer;
-}) {
-  return <AgentWorkContext.Provider value={render}>{children}</AgentWorkContext.Provider>;
-}
+import { AgentWorkContext } from "./agent-work-context";
 
 export function AgentWorkMessages({
   messageIds,

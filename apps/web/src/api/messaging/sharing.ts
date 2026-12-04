@@ -49,5 +49,4 @@ export const listSharingConversations = ({
 export type SharedConversation = Awaited<ReturnType<typeof listSharingConversations>>[number];
 export const listSharingInbox = ({ data, signal }: ApiInput<z.input<typeof workspaceInput>>) =>
   readResult(sharing.inbox.$get({ query: data }, { init: { signal } }));
-export type SharingRequest = Awaited<ReturnType<typeof listSharingInbox>>[number];
 export type SharingDetails = Awaited<ReturnType<typeof listSharing>>;

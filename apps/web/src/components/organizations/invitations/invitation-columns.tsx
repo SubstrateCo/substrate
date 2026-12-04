@@ -1,6 +1,6 @@
 import { createAppColumnHelper, dateTimeColumn } from "../../table/index";
+import { InvitationStatus } from "./invitation-details";
 import { invitationState } from "./invitation-state";
-import { InvitationStatus } from "./invitation-status";
 import { roleLabel } from "@/lib/organizations/member-policy";
 
 export type InvitationDetail = { role: string; expired: boolean; expiresAt: Date | string };

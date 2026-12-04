@@ -74,7 +74,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
       true,
     );
     await expect(navigation.locator("a,button")).toHaveCount(6);
-    await expect(navigation.getByRole("link", { name: /^Alerts/ })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: /^Inbox/ })).toBeVisible();
     await expect(allApps).toBeVisible();
     for (const control of await navigation.locator("a,button").all()) {
       const bounds = (await control.boundingBox())!;

@@ -9,19 +9,23 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { useState } from "react";
 
+import { TaskBlockedCue } from "../list/task-list-item";
 import type { Task } from "../types";
-import { TaskLinks as TaskLinksView } from "./task-links-view";
-import { blockedTaskIds, taskRelations } from "./task-relations";
+import { blockedTaskIds, taskRelations, type TaskRelation } from "./task-relations";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
-import { RecordSectionAction } from "@/components/layout/record-section";
+import { RowAction } from "@/components/layout/actions/row-actions";
+import { RecordSection, RecordSectionAction } from "@/components/layout/record-section";
 import { RecordPicker } from "@/components/records/record-picker";
+import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { Plus } from "lucide-react";
+import { Plus, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 const initialRelation: TaskLinkRelation = "blocked_by";
@@ -33,6 +37,7 @@ export function TaskLinks({ task }: { task: Task }) {
   const canEdit = capabilities.canEdit && !isArchivedTask(task);
   const write = useTasksMutation(organizationId);
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<TaskRelation | null>(null);
   const detail = resource.data;
   const target = detail && {
     organizationId,
@@ -58,20 +63,17 @@ export function TaskLinks({ task }: { task: Task }) {
   });
   const otherTaskEntityId = useSelector(form.store, (state) => state.values.otherTaskEntityId);
   if (!detail || !target) return null;
-  const linkFailed = (error: Error) =>
-    toast.error(actionErrorMessage(error, "Couldn’t change the links. Try again."));
+  const pending = write.isPending;
+  const visible = taskRelations(detail.links, task.entityId).filter(
+    (row) => row.other && row.relation !== "related_to",
+  );
   return (
-    <TaskLinksView
-      relations={taskRelations(detail.links, task.entityId)}
-      blocked={blockedTaskIds(detail.links, detail.tasks).has(task.entityId)}
-      pending={write.isPending}
-      onRemove={
-        canEdit
-          ? (linkId) =>
-              write.mutate({ ...target, action: "removeTaskLink", linkId }, { onError: linkFailed })
-          : undefined
-      }
-      add={
+    <RecordSection
+      aria-label="Linked tasks"
+      title="Linked tasks"
+      count={visible.length || undefined}
+      cue={blockedTaskIds(detail.links, detail.tasks).has(task.entityId) && <TaskBlockedCue />}
+      actions={
         canEdit && (
           <>
             <RecordSectionAction
@@ -89,7 +91,7 @@ export function TaskLinks({ task }: { task: Task }) {
                 title="Link a task"
                 saveLabel="Link task"
                 description="Choose a dependency or duplicate. Use Linked records for general context."
-                pending={write.isPending}
+                pending={pending}
                 disabled={!otherTaskEntityId}
                 error={write.error}
                 onClose={() => setOpen(false)}
@@ -99,7 +101,7 @@ export function TaskLinks({ task }: { task: Task }) {
                   {(field) => (
                     <SelectField
                       label="How this task relates"
-                      disabled={write.isPending}
+                      disabled={pending}
                       value={field.state.value}
                       onChange={field.handleChange}
                       onBlur={field.handleBlur}
@@ -120,7 +122,7 @@ export function TaskLinks({ task }: { task: Task }) {
                       kinds={["task"]}
                       value={field.state.value}
                       excludeIds={[task.entityId]}
-                      disabled={write.isPending}
+                      disabled={pending}
                       onChange={(id) => field.handleChange(id)}
                     />
                   )}
@@ -130,6 +132,74 @@ export function TaskLinks({ task }: { task: Task }) {
           </>
         )
       }
-    />
+    >
+      {!visible.length && <ContentNotice variant="inline" title="No linked tasks" />}
+      {taskLinkRelations
+        .filter((relation) => relation !== "related_to")
+        .map((relation) => {
+          const rows = visible.filter((row) => row.relation === relation);
+          if (!rows.length) return null;
+          const label = taskLinkRelationLabels[relation];
+          return (
+            <div key={relation} role="group" aria-label={label}>
+              <RelatedRecords
+                records={rows.flatMap<RecordRelation>(({ other }) =>
+                  other
+                    ? [
+                        {
+                          entityId: other.entityId,
+                          entityType: "task",
+                          title: other.title,
+                          archived: false,
+                          location: other.projectEntityId,
+                          relation: label,
+                          direction: "none",
+                        },
+                      ]
+                    : [],
+                )}
+                renderActions={
+                  canEdit
+                    ? (record) => (
+                        <RowAction
+                          label={`Unlink ${record.title}`}
+                          destructive
+                          disabled={pending}
+                          onClick={() =>
+                            setRemoving(
+                              rows.find((row) => row.other?.entityId === record.entityId) ?? null,
+                            )
+                          }
+                        >
+                          <Unlink aria-hidden="true" />
+                        </RowAction>
+                      )
+                    : undefined
+                }
+              />
+            </div>
+          );
+        })}
+      {removing && canEdit && (
+        <ConfirmDialog
+          title={`Unlink ${removing.other?.title ?? "task"}?`}
+          description="Remove this task relation. Both tasks and their access stay unchanged."
+          destructive
+          confirmLabel="Unlink task"
+          pending={pending}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => {
+            write.mutate(
+              { ...target, action: "removeTaskLink", linkId: removing.id },
+              {
+                onError: (error) =>
+                  toast.error(actionErrorMessage(error, "Couldn’t change the links. Try again.")),
+              },
+            );
+            setRemoving(null);
+          }}
+        />
+      )}
+    </RecordSection>
   );
 }

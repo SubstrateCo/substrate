@@ -1,0 +1,199 @@
+import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+
+import {
+  cameraQuality,
+  createReceiverDemandWriter,
+  mediaFromSnapshot,
+  meetingReceiverDemand,
+} from "./demand";
+import type { ReceiverDemand } from "./types";
+import { describe, expect, test } from "bun:test";
+
+const snapshot: MeetingSnapshot = {
+  availability: "available",
+  conversationId: "conversation",
+  call: {
+    id: "call",
+    hostActorId: "host",
+    startedAt: "2026-12-01T12:00:00.000Z",
+    participants: [
+      {
+        id: "self",
+        actorId: "self-actor",
+        displayName: "Self",
+        isHost: true,
+        receiveAudio: true,
+        receiveVideo: true,
+        receiveScreen: true,
+        publishKinds: ["audio"],
+      },
+      {
+        id: "other",
+        actorId: "other-actor",
+        displayName: "Other",
+        isHost: false,
+        receiveAudio: true,
+        receiveVideo: true,
+        receiveScreen: true,
+        publishKinds: [],
+      },
+    ],
+    tracks: [
+      { id: "own-camera", participantId: "self", kind: "video" },
+      { id: "other-camera", participantId: "other", kind: "video" },
+    ],
+  },
+};
+
+test("only server publishKinds authorize publication, not membership or broad receiver flags", () => {
+  expect(mediaFromSnapshot(snapshot, "self")).toEqual({
+    demand: { microphone: true, camera: false, screen: false },
+    publications: [{ id: "other-camera", participantId: "other", source: "camera" }],
+  });
+});
+
+test("an unavailable snapshot cannot retain prior publication authority or remote tracks", () => {
+  expect(mediaFromSnapshot({ ...snapshot, availability: "unavailable" }, "self")).toEqual({
+    demand: { microphone: false, camera: false, screen: false },
+    publications: [],
+  });
+});
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { resolve, promise };
+}
+
+test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand", async () => {
+  const started = deferred();
+  const release = deferred();
+  let persisted: ReceiverDemand[] = [];
+  let first = true;
+  const write = createReceiverDemandWriter(async (readLatest) => {
+    const payload = readLatest();
+    if (first) {
+      first = false;
+      started.resolve();
+      await release.promise;
+    }
+    persisted = payload;
+  });
+  const narrow = write([{ participantId: "other", source: "microphone" }]);
+  await started.promise;
+  const restored: ReceiverDemand[] = [
+    { participantId: "other", source: "microphone" },
+    { participantId: "other", source: "camera" },
+  ];
+  const visibilityChange = write(restored);
+  const heartbeat = write(restored);
+  release.resolve();
+  await Promise.all([narrow, visibilityChange, heartbeat]);
+  expect(persisted).toEqual(restored);
+});
+
+test("a heartbeat waiting behind another signaling request uses demand current at dispatch", async () => {
+  const dispatch = deferred();
+  const transmitted: ReceiverDemand[][] = [];
+  const write = createReceiverDemandWriter(async (readLatest) => {
+    await dispatch.promise;
+    transmitted.push(readLatest());
+  });
+  const queuedNarrow = write([]);
+  const camera: ReceiverDemand[] = [{ participantId: "other", source: "camera" }];
+  const restored = write(camera);
+  dispatch.resolve();
+  await Promise.all([queuedNarrow, restored]);
+  expect(transmitted).toEqual([camera, camera]);
+});
+
+describe("meeting receiver demand", () => {
+  test("carries tile quality only on camera demands", () => {
+    expect(
+      meetingReceiverDemand(["other"], "self", ["other"], true, {
+        cameraQualities: { other: "low" },
+      }),
+    ).toEqual([
+      { participantId: "other", source: "microphone" },
+      { participantId: "other", source: "camera", quality: "low" },
+      { participantId: "other", source: "screen" },
+    ]);
+  });
+  test("receives all other people's audio but only visible cameras", () => {
+    const demand = meetingReceiverDemand(
+      ["self", "visible", "offscreen"],
+      "self",
+      ["visible"],
+      true,
+    );
+    expect(demand).toEqual([
+      { participantId: "visible", source: "microphone" },
+      { participantId: "visible", source: "camera" },
+      { participantId: "visible", source: "screen" },
+      { participantId: "offscreen", source: "microphone" },
+      { participantId: "offscreen", source: "screen" },
+    ]);
+  });
+
+  test("withdraws all visual demand when minimized or hidden, without dropping audio", () => {
+    expect(meetingReceiverDemand(["self", "other"], "self", ["self", "other"], false)).toEqual([
+      { participantId: "other", source: "microphone" },
+    ]);
+  });
+
+  test("never asks to receive the local participant's own tracks", () => {
+    expect(meetingReceiverDemand(["self"], "self", ["self"], true)).toEqual([]);
+  });
+
+  test("withdraws remote screens while sharing locally, keeping audio and visible cameras", () => {
+    expect(
+      meetingReceiverDemand(["self", "visible", "offscreen"], "self", ["visible"], true, {
+        localSharing: true,
+        activeScreenParticipantIds: ["visible"],
+      }),
+    ).toEqual([
+      { participantId: "visible", source: "microphone" },
+      { participantId: "visible", source: "camera" },
+      { participantId: "offscreen", source: "microphone" },
+    ]);
+  });
+
+  test("receives only the first active remote screen, ignoring local and absent sharers", () => {
+    expect(
+      meetingReceiverDemand(["self", "first", "second"], "self", [], true, {
+        activeScreenParticipantIds: ["self", "absent", "second", "first"],
+      }),
+    ).toEqual([
+      { participantId: "first", source: "microphone" },
+      { participantId: "second", source: "microphone" },
+      { participantId: "second", source: "screen" },
+    ]);
+  });
+
+  test("requests screens from all remote participants when nobody is sharing", () => {
+    expect(
+      meetingReceiverDemand(["self", "first", "second"], "self", [], true, {
+        activeScreenParticipantIds: [],
+      }),
+    ).toEqual([
+      { participantId: "first", source: "microphone" },
+      { participantId: "first", source: "screen" },
+      { participantId: "second", source: "microphone" },
+      { participantId: "second", source: "screen" },
+    ]);
+  });
+});
+
+test("filmstrip-only cameras use low quality and the staged camera uses high", () => {
+  expect(cameraQuality("other", "focused", false, 900)).toBe("low");
+  expect(cameraQuality("focused", "focused", false, 100)).toBe("high");
+  expect(cameraQuality("focused", "focused", true, 900)).toBe("low");
+});
+
+test("grid cameras switch quality at 360 CSS pixels", () => {
+  expect(cameraQuality("camera", null, false, 359)).toBe("low");
+  expect(cameraQuality("camera", null, false, 360)).toBe("high");
+  expect(cameraQuality("camera", null, false, 720)).toBe("high");
+});

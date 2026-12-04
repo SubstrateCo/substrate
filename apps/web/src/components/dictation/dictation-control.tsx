@@ -2,10 +2,13 @@ import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 
 import { useEffect, useRef, useState } from "react";
 
-import { DictationControlView } from "@/components/dictation/dictation-control-view";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dictationBridge } from "@/lib/desktop/bridges";
 import { useDictationStatus } from "@/queries/desktop/dictation";
+import { Mic, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 export type DictationTarget = {
@@ -107,13 +110,56 @@ function ConnectedDictationControl({
     setLocalPhase("idle");
     if (current) void bridge.cancel({ id: current.id }).catch(() => {});
   }
+  const blocked = disabled || (localPhase === "idle" && status.data.phase !== "idle");
+  const recording = localPhase === "recording";
+  const waiting = localPhase === "starting" || localPhase === "transcribing";
+  const label = recording ? "Stop dictation" : "Dictate with Hex";
+  const icon = recording ? <Square /> : <Mic />;
+  const statusLabel = {
+    idle: "",
+    recording: "Listening…",
+    starting: "Opening Hex…",
+    transcribing: "Transcribing…",
+  }[localPhase];
   return (
-    <DictationControlView
-      phase={localPhase}
-      disabled={disabled || (localPhase === "idle" && status.data.phase !== "idle")}
-      onStart={() => void start()}
-      onStop={() => void stop()}
-      onCancel={cancel}
-    />
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            disabled={blocked || waiting}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => void (recording ? stop() : start())}
+          >
+            {waiting ? <Spinner /> : icon}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+      {localPhase !== "idle" && (
+        <>
+          <span role="status" className="text-xs text-muted-foreground">
+            {statusLabel}
+          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Cancel dictation"
+                onClick={cancel}
+              >
+                <X />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Cancel dictation</TooltipContent>
+          </Tooltip>
+        </>
+      )}
+    </>
   );
 }

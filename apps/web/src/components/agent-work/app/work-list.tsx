@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { WorkStatusTag } from "../work-status-tag";
+import { WorkStatusTag } from "../work-ui";
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";

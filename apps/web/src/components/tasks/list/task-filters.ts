@@ -1,4 +1,4 @@
-import { taskPriorityOrder } from "../task-cues/task-labels";
+import { taskPriorityOrder } from "../task-cues/task-options";
 import type { Task } from "../types";
 import type { FilterValue } from "@/components/filters";
 import { isClosedTask } from "@/lib/tasks/task-status";

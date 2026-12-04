@@ -9,6 +9,7 @@ import {
   parseSchedule,
   scheduleCron,
   timeOptions,
+  timeZones,
   weekdayNames,
   type Frequency,
   type Schedule,
@@ -20,10 +21,20 @@ import {
   type RoutineField,
 } from "./routine-draft";
 import { RoutineEndingFields } from "./routine-ending-fields";
-import { TimeZonePicker } from "./time-zone-picker";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
+import { Button } from "@/components/ui/button";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxSearch,
+  ComboboxTrigger,
+  type ComboboxOption,
+} from "@/components/ui/combobox";
 import {
   Field,
   FieldContent,
@@ -36,6 +47,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { formatTimeZone } from "@/lib/format/date";
 
 const fieldOrder: readonly RoutineField[] = [
   "name",
@@ -221,6 +233,69 @@ export function RoutineEditor({
         </Field>
       </div>
     </FormDialog>
+  );
+}
+
+function TimeZonePicker({
+  id,
+  value,
+  invalid,
+  describedBy,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  invalid?: boolean;
+  describedBy?: string;
+  disabled?: boolean;
+  onChange: (zone: string) => void;
+}) {
+  const zones = timeZones(value).map((zone): ComboboxOption => ({
+    value: zone,
+    label: formatTimeZone(zone),
+  }));
+  const current = zones.find((zone) => zone.value === value) ?? null;
+  return (
+    <Combobox
+      items={zones}
+      value={current}
+      onValueChange={(next) => {
+        if (next) onChange(next.value);
+      }}
+      isItemEqualToValue={(item, chosen) => item.value === chosen.value}
+      filter={(zone, query) => {
+        const text = query.trim().toLowerCase();
+        return zone.label.toLowerCase().includes(text) || zone.value.toLowerCase().includes(text);
+      }}
+      disabled={disabled}
+    >
+      <ComboboxTrigger
+        render={
+          <Button
+            id={id}
+            type="button"
+            variant="field"
+            role="combobox"
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+          />
+        }
+      >
+        <span className="truncate">{current?.label ?? "Choose a time zone"}</span>
+      </ComboboxTrigger>
+      <ComboboxContent>
+        <ComboboxSearch aria-label="Search time zones" placeholder="Search time zones" />
+        <ComboboxEmpty>No time zones match.</ComboboxEmpty>
+        <ComboboxList>
+          {(zone: ComboboxOption) => (
+            <ComboboxItem key={zone.value} value={zone}>
+              <span className="truncate">{zone.label}</span>
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 

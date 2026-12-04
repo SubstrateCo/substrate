@@ -4,6 +4,8 @@ import { hashKey, type Mutation, type QueryClient, type QueryKey } from "@tansta
  * A mutation that writes query data before its server write commits names those queries in
  * `meta.optimistic`. Realtime refreshes hold them until it settles, pauses or leaves the cache,
  * then refresh them, so a read that predates the commit cannot replace the optimistic value.
+ * A write that rereads queries when it settles may name them too: the held refresh skips a
+ * query read since, so the write's own change is read once.
  */
 interface MutationMeta extends Record<string, unknown> {
   optimistic?: readonly QueryKey[];

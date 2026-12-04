@@ -1,29 +1,75 @@
-import type { McpConnectionView } from "@substrate/contracts/harness-runtime";
+import {
+  maxHarnessMcpServers,
+  maxMcpConnections,
+  mcpCatalogEntry,
+  type McpConnectionView,
+} from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import { ConfigurationStatus } from "../device/configuration-status";
-import { AddConnectionDialog } from "./catalog/add-connection-dialog";
-import { mcpErrorMessage, usesOAuth } from "./connection-labels";
-import type { ConnectionRowActions } from "./connection-row";
-import { McpConnectionsSection } from "./connections-section";
-import { McpConnectionEditor } from "./editor/connection-editor";
-import { McpSignInDialog, type SignInState } from "./sign-in-dialog";
-import { McpTestDialog } from "./test-connection-dialog";
+import {
+  BuiltInGroup,
+  CatalogRow,
+  ConfigurationList,
+  ConfigurationSearch,
+  ConfigurationStatus,
+} from "../device/configuration-page";
+import { configurationSections, matchesSearch } from "../device/configuration-sections";
+import { AddConnectionDialog } from "./add-connection-dialog";
+import { ConnectionBadge } from "./connection-badge";
+import { McpSignInDialog, McpTestDialog, type SignInState } from "./connection-dialogs";
+import { McpConnectionEditor } from "./connection-editor";
+import {
+  agentLimitReached,
+  connectionDetail,
+  connectionStatus,
+  mcpErrorMessage,
+  needsSignIn,
+  usesOAuth,
+} from "./connection-labels";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { SettingsNote } from "@/components/layout/settings-section";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import type { McpConnectionsController } from "@/lib/desktop/agents/mcp-connections";
 import {
   mcpCatalogLogosOptions,
   mcpConnectionsController,
   mcpConnectionsOptions,
-  mcpConnectionTestOptions,
   useMcpConnectionMutations,
 } from "@/queries/agents/mcp-connections";
+import {
+  Blocks,
+  Ellipsis,
+  Info,
+  LogIn,
+  LogOut,
+  Pencil,
+  PlugZap,
+  Plus,
+  Trash2,
+  Unplug,
+} from "lucide-react";
 import { toast } from "sonner";
 
 type McpDialog =
@@ -33,57 +79,24 @@ type McpDialog =
   | { kind: "signIn" }
   | { kind: "delete"; view: McpConnectionView };
 
-function TestConnection({
-  userId,
-  organizationId,
-  view,
-  controller,
-  onSignIn,
-  onClose,
-  onRestoreFocus,
-}: {
-  userId: string;
-  organizationId: string;
-  view: McpConnectionView;
-  controller: McpConnectionsController | undefined;
-  onSignIn: () => void;
-  onClose: () => void;
-  onRestoreFocus: () => void;
-}) {
-  const test = useQuery(
-    mcpConnectionTestOptions(userId, organizationId, view.connection.id, controller),
-  );
-  return (
-    <McpTestDialog
-      name={view.connection.name}
-      result={test.data}
-      pending={test.isFetching}
-      error={test.error}
-      onRetry={() => void test.refetch()}
-      onSignIn={onSignIn}
-      onClose={onClose}
-      onRestoreFocus={onRestoreFocus}
-    />
-  );
-}
-
 /** The agent's MCP page: the desktop's connections, which this agent uses, and their dialogs. */
 export function McpConnections({
   agentId,
   homeDevice,
 }: {
-  agentId?: string;
+  agentId: string;
   homeDevice: { name: string; current: boolean } | null;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const controller = mcpConnectionsController(organizationId, !!agentId && !!homeDevice?.current);
-  const available = !!controller && !!agentId;
+  const controller = mcpConnectionsController(organizationId, !!homeDevice?.current);
+  const available = !!controller;
   const list = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
   const logos = useQuery(mcpCatalogLogosOptions(userId, available ? controller : undefined)).data;
   const mutations = useMcpConnectionMutations(userId, organizationId, controller);
   const container = useRef<HTMLDivElement>(null);
   const { value: dialog, open, close, restoreFocus } = useStateDialog<McpDialog>(container);
   const [signingIn, setSigningIn] = useState<{ id: string; name: string }>();
+  const [query, setQuery] = useState("");
   const views = list.data ?? [];
 
   const closeDialog = () => {
@@ -112,7 +125,6 @@ export function McpConnections({
     },
   };
   const setAgent = (view: McpConnectionView, enabled: boolean) => {
-    if (!agentId) return;
     const name = view.connection.name;
     mutations.setAgent.mutate(
       { agentId, connectionId: view.connection.id, enabled },
@@ -126,57 +138,223 @@ export function McpConnections({
       },
     );
   };
-  const actions: ConnectionRowActions = {
-    onSignIn: (view) => {
-      open({ kind: "signIn" });
-      startSignIn(view.connection.id, view.connection.name);
-    },
-    onUse: (view) => setAgent(view, true),
-    onStopUsing: (view) => setAgent(view, false),
-    onTest: (view) => open({ kind: "test", view }),
-    onEdit: (view) => open({ kind: "edit", view }),
-    onSignOut: (view) =>
-      mutations.signOut.mutate(view.connection.id, {
-        onSuccess: () => toast.success(`Signed out of ${view.connection.name}.`),
-        onError: (error) => toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
-      }),
-    onDelete: (view) => open({ kind: "delete", view }),
+  const signInTo = (view: McpConnectionView) => {
+    open({ kind: "signIn" });
+    startSignIn(view.connection.id, view.connection.name);
   };
 
-  let status = (
-    <ConfigurationStatus
-      available={available}
-      agentId={agentId}
-      homeDeviceName={homeDevice?.name}
-      section="mcps"
-      pending={list.isPending}
-      error={null}
-      onRetry={() => void list.refetch()}
-    />
-  );
-  if (available && list.error)
-    status = (
-      <ErrorState
-        variant="compact"
-        title="Couldn't read this desktop's connections"
-        onRetry={() => void list.refetch()}
-      />
+  const shownViews = available ? list.data : undefined;
+  const all = shownViews ?? [];
+  const full = agentLimitReached(all, agentId);
+  const shown = all.filter((view) => {
+    const detail = connectionDetail(view.connection);
+    return matchesSearch(query, view.connection.name, detail.target);
+  });
+  const used = shown.filter((view) => view.agentIds.includes(agentId));
+  const others = shown.filter((view) => !view.agentIds.includes(agentId));
+  const hasOthers = all.some((view) => !view.agentIds.includes(agentId));
+  const copy = configurationSections.mcps;
+  const busy =
+    mutations.setAgent.isPending || mutations.remove.isPending || mutations.signOut.isPending;
+  const row = (view: McpConnectionView, isUsed: boolean) => {
+    const { connection } = view;
+    const detail = connectionDetail(connection);
+    const status = connectionStatus(view);
+    const signInNeeded = needsSignIn(view);
+    // The catalog entry's logo, for a server that names no icon of its own.
+    const logo = connection.catalogId ? logos?.[connection.catalogId] : undefined;
+    const menuLabel = `Actions for ${connection.name}`;
+    return (
+      <li key={connection.id}>
+        <Item className="flex-nowrap max-sm:flex-wrap">
+          <ItemMedia>
+            <ConnectionBadge
+              entry={mcpCatalogEntry(connection.catalogId)}
+              transport={connection.transport}
+              icon={view.icon ?? logo}
+            />
+          </ItemMedia>
+          <ItemContent className="min-w-0 basis-48">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <ItemTitle className="max-w-full wrap-anywhere">{connection.name}</ItemTitle>
+              {status && (
+                <Tag tone={status.tone} size="sm">
+                  {status.label}
+                </Tag>
+              )}
+            </div>
+            <ItemDescription className="wrap-anywhere">
+              {detail.kind} · <code className="text-xs">{detail.target}</code>
+            </ItemDescription>
+          </ItemContent>
+          <ItemActions className="ml-auto">
+            {isUsed && signInNeeded && (
+              <Button
+                type="button"
+                size="sm"
+                aria-label={`Sign in to ${connection.name}`}
+                disabled={busy}
+                onClick={() => signInTo(view)}
+              >
+                Sign in
+              </Button>
+            )}
+            {!isUsed && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Use ${connection.name}`}
+                disabled={busy || full}
+                onClick={() => setAgent(view, true)}
+              >
+                Use
+              </Button>
+            )}
+            <DropdownMenu>
+              <ActionTooltip label={menuLabel}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={menuLabel}>
+                    <Ellipsis />
+                  </Button>
+                </DropdownMenuTrigger>
+              </ActionTooltip>
+              <DropdownMenuContent align="end">
+                {!isUsed && signInNeeded && (
+                  <DropdownMenuItem onSelect={() => signInTo(view)}>
+                    <LogIn />
+                    Sign in
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
+                  <PlugZap />
+                  Test connection
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
+                  <Pencil />
+                  Edit
+                </DropdownMenuItem>
+                {usesOAuth(connection) && view.signIn === "signed-in" && (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      mutations.signOut.mutate(connection.id, {
+                        onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
+                        onError: (error) =>
+                          toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
+                      })
+                    }
+                  >
+                    <LogOut />
+                    Sign out
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                {isUsed && (
+                  <DropdownMenuItem onSelect={() => setAgent(view, false)}>
+                    <Unplug />
+                    Stop using with this agent
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => open({ kind: "delete", view })}
+                >
+                  <Trash2 />
+                  Delete from this desktop
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </ItemActions>
+        </Item>
+      </li>
     );
+  };
 
   return (
     <div ref={container} tabIndex={-1}>
-      <McpConnectionsSection
-        agentId={agentId ?? ""}
-        views={available ? list.data : undefined}
-        logos={logos}
-        available={available}
-        status={status}
-        busy={
-          mutations.setAgent.isPending || mutations.remove.isPending || mutations.signOut.isPending
-        }
-        actions={actions}
-        onAdd={() => open({ kind: "add" })}
-      />
+      <div className="grid min-w-0 gap-6">
+        <div className="flex flex-wrap items-center gap-2">
+          {all.length > 0 && (
+            <ConfigurationSearch
+              label="connections"
+              count={all.length}
+              value={query}
+              onChange={setQuery}
+            />
+          )}
+          <Button
+            type="button"
+            size="sm"
+            className="ml-auto"
+            disabled={!available || !shownViews || full || all.length >= maxMcpConnections}
+            onClick={() => open({ kind: "add" })}
+          >
+            <Plus />
+            Add connection
+          </Button>
+        </div>
+        {available && list.error ? (
+          <ErrorState
+            variant="compact"
+            title="Couldn't read this desktop's connections"
+            onRetry={() => void list.refetch()}
+          />
+        ) : (
+          <ConfigurationStatus
+            available={available}
+            homeDeviceName={homeDevice?.name}
+            section="mcps"
+            pending={list.isPending}
+            error={null}
+            onRetry={() => void list.refetch()}
+          />
+        )}
+        {shownViews && (
+          <ConfigurationList title={copy.listTitle} description={copy.description}>
+            {used.length ? (
+              used.map((view) => row(view, true))
+            ) : (
+              <li className="px-3 py-2.5 text-sm text-muted-foreground">
+                {query.trim()
+                  ? "No connections match."
+                  : "This agent uses no connections yet. Add one to give it more tools."}
+              </li>
+            )}
+          </ConfigurationList>
+        )}
+        {shownViews && hasOthers && (
+          <ConfigurationList
+            title="Other connections on this desktop"
+            description="Other agents use these. Use one here without setting it up again."
+          >
+            {others.length ? (
+              others.map((view) => row(view, false))
+            ) : (
+              <li className="px-3 py-2.5 text-sm text-muted-foreground">No connections match.</li>
+            )}
+          </ConfigurationList>
+        )}
+        {full && (
+          <SettingsNote icon={<Info />}>
+            This agent uses {maxHarnessMcpServers} connections, the most it can use. Stop using one
+            to add another.
+          </SettingsNote>
+        )}
+        <BuiltInGroup
+          title="Built-in server"
+          description="Substrate connects every session to your workspace. It can't be removed."
+          count={1}
+          noun="server"
+        >
+          <ConfigurationList label="Built-in server">
+            <CatalogRow
+              name="substrate"
+              detail="Your Substrate workspace"
+              picture={<Blocks aria-hidden="true" className="text-muted-foreground" />}
+            />
+          </ConfigurationList>
+        </BuiltInGroup>
+      </div>
       {dialog?.kind === "add" && (
         <AddConnectionDialog
           addedCatalogIds={
@@ -245,15 +423,10 @@ export function McpConnections({
         />
       )}
       {dialog?.kind === "test" && (
-        <TestConnection
-          userId={userId}
-          organizationId={organizationId}
+        <McpTestDialog
           view={dialog.view}
           controller={controller}
-          onSignIn={() => {
-            open({ kind: "signIn" });
-            startSignIn(dialog.view.connection.id, dialog.view.connection.name);
-          }}
+          onSignIn={() => signInTo(dialog.view)}
           onClose={closeDialog}
           onRestoreFocus={restoreFocus}
         />

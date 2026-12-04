@@ -1,8 +1,4 @@
-import {
-  permissionLabels,
-  permissionLevels,
-  type PermissionLevel,
-} from "@substrate/contracts/access/levels";
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { taskFields } from "@substrate/contracts/tasks/input";
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
@@ -10,10 +6,19 @@ import type { ProjectGrant } from "@substrate/contracts/tasks/project-access";
 
 import type { z } from "zod";
 
-export const projectPermissionOptions = permissionLevels.map((value) => ({
-  value,
-  label: permissionLabels[value],
-}));
+export const projectTabs = [
+  { value: "tasks", label: "Tasks" },
+  { value: "archived", label: "Archived" },
+  { value: "discussions", label: "Discussions" },
+  { value: "settings", label: "Settings" },
+] as const;
+
+export type ProjectTab = (typeof projectTabs)[number]["value"];
+
+export function isProjectTab(value: string): value is ProjectTab {
+  return projectTabs.some((tab) => tab.value === value);
+}
+
 export interface Project {
   entityId: string;
   name: string;

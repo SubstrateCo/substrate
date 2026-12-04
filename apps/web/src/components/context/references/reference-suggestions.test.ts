@@ -1,4 +1,4 @@
-import { narrowedSuggestions } from "./reference-suggestions";
+import { narrowedSuggestions } from "./reference-search";
 import { expect, test } from "bun:test";
 
 const rows = [

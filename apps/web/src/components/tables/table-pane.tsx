@@ -1,4 +1,5 @@
 import { permissionVerbs } from "@substrate/contracts/access/levels";
+import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
   canTitleRows,
   type TableColumn,
@@ -13,9 +14,8 @@ import { useRef, useState } from "react";
 
 import { ColumnForm } from "./column-form";
 import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
-import type { SaveCell } from "./grid/editable-cell";
-import { TableGrid } from "./grid/table-grid";
-import { SaveViewDialog } from "./save-view-dialog";
+import { TableGrid, type SaveCell } from "./grid/table-grid";
+import { NameDialog } from "./name-dialog";
 import type { DataRow, TableDetail } from "./types";
 import { mutateTables } from "@/api/tables/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -471,7 +471,12 @@ export function TablePane({
         />
       )}
       {dialog.value?.kind === "saveView" && (
-        <SaveViewDialog
+        <NameDialog
+          title="Save view"
+          description="Save these filters, sort and visible columns for everyone who can open this table. A view does not change access."
+          saveLabel="Save view"
+          field={{ id: "view-name", label: "View name", maxLength: 100 }}
+          schema={viewFormSchema}
           name={view?.name ?? ""}
           pending={mutation.isPending}
           error={mutation.error}

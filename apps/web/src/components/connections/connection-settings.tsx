@@ -142,7 +142,7 @@ function ConnectionRows({
         <SettingsRow
           key={connection.id}
           label={connection.name}
-          description={connectionDescription(connection)}
+          description={connection.disconnectedAt ? "Disconnected" : "Connected"}
           control={
             data.admin &&
             !connection.disconnectedAt && (
@@ -187,11 +187,6 @@ function ConnectionRows({
       ))}
     </>
   );
-}
-
-function connectionDescription(connection: Connections["connections"][number]) {
-  if (connection.disconnectedAt) return "Disconnected";
-  return "Connected";
 }
 
 function invitationDescription(invitation: Connections["invitations"][number]) {

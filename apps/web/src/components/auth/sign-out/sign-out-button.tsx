@@ -1,17 +1,19 @@
-import { SignOutButton as SignOutButtonView } from "@/components/auth/sign-out/sign-out-button-view";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useAuthHref } from "@/hooks/use-auth-href";
 import { leaveDocument } from "@/lib/navigation/unsaved-drafts";
 import { useSignOut } from "@/queries/auth/mutations";
+import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 
 export function SignOutButton({ destination }: { destination?: string }) {
   const signOut = useSignOut();
   const authHref = useAuthHref();
   return (
-    <SignOutButtonView
+    <PendingButton
+      variant="ghost"
       pending={signOut.isPending}
-      onSignOut={() =>
+      onClick={() =>
         void leaveDocument(authHref("/login", destination ?? "/messages"), async () => {
           const { revocationError } = await signOut.mutateAsync();
           if (revocationError)
@@ -20,6 +22,9 @@ export function SignOutButton({ destination }: { destination?: string }) {
           toast.error(actionErrorMessage(error, "We couldn't sign you out. Please try again.")),
         )
       }
-    />
+    >
+      <LogOut aria-hidden="true" />
+      Sign out
+    </PendingButton>
   );
 }

@@ -1,8 +1,15 @@
-import type { MessageContextState } from "./message-context";
+import type { MessagePageContext } from "@/api/context/links";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
+
+export type MessageContextState = {
+  data?: MessagePageContext;
+  loading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+};
 
 export function useMessageReferences(context: MessageContextState): WorkspaceReference[] {
   const { organizationId } = useWorkspaceScope();

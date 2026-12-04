@@ -147,6 +147,7 @@ test("task discussion mentions notify people and backlink referenced tasks throu
     visit(sender, undefined, "/tasks", { projectId: created.entityId, taskId: source.id }),
     visit(member, undefined, "/notifications"),
   ]);
+  await member.page.getByRole("tab", { name: "Updates", exact: true }).click();
   await sender.page.getByRole("link", { name: "View full conversation", exact: true }).click();
   const editor = sender.page.getByRole("textbox", { name: /^Message / });
   await expect(editor).toBeVisible();

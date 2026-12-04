@@ -23,8 +23,6 @@ const allowed = {
   "apps/mobile/src/components/workspace/source-message-action.tsx":
     "CRM records made from a message.",
   "apps/mobile/src/features/records/requests.ts": "Mobile record screens, which skip tables.",
-  "apps/web/src/components/context/search/workspace-search-view.tsx":
-    "Workspace search tabs mix tasks and projects with messages.",
   "apps/web/src/components/context/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",
   "packages/database/src/features/mcp/records/search.ts":

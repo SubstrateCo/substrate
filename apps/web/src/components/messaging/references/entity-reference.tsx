@@ -5,8 +5,8 @@ import { Link } from "@tanstack/react-router";
 
 import { entityKinds } from "@/components/context/entity-kinds";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { PersonCardTarget } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
-import { PersonCardTarget } from "@/components/messaging/people/person-card-slot";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
 import { plainReferenceText } from "@/lib/messaging/reference-token";

@@ -1,5 +1,43 @@
+import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { OptionalAppId } from "@substrate/contracts/apps";
+import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { NotificationGroupFilters } from "@substrate/contracts/context/notification-groups";
+import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
+import { recordTypes } from "@substrate/contracts/records";
+
+import type { KeyboardEvent } from "react";
+
 import type { getTaskAttention } from "@/api/tasks/requests";
+import type { FilterValue } from "@/components/filters";
+import type { ActorIdentity } from "@/lib/actors/identity";
 import type { AttentionEntry } from "@/lib/agent-work/attention/inbox";
+import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
+import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
+import type { NotificationEvent, NotificationGroup } from "@/queries/context/notifications/groups";
+
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  actorName: string | null;
+  actorImage: string | null;
+  actorAvatar?: AgentAvatarCode | null;
+  source: {
+    kind: "record" | ConversationKind;
+    name: string;
+    private?: boolean;
+  };
+  excerpt: string | null;
+  entityType: ContextTargetType | null;
+  link: RecordLink;
+  read: boolean;
+  createdAt: string;
+  count?: number;
+  unreadCount?: number;
+  otherActorCount?: number;
+  mixedKinds?: boolean;
+};
 
 export type FocusTask = Awaited<ReturnType<typeof getTaskAttention>>["items"][number];
 export type FocusItem =
@@ -8,3 +46,116 @@ export type FocusItem =
 
 export const focusItemId = (item: FocusItem) =>
   item.kind === "decision" ? item.entry.id : `task:${item.task.entityId}`;
+
+type NotificationFilterFieldId = "status" | "type";
+export type NotificationFilters = FilterValue<NotificationFilterFieldId>;
+
+export function notificationFilterInput(value: NotificationFilters): NotificationGroupFilters {
+  const status = value.status?.values[0];
+  const kinds = ["assignment", "mention", "message", "reply"].filter((kind) =>
+    value.type?.values.includes(kind),
+  );
+  return {
+    filter: status === "read" || status === "unread" ? status : "all",
+    kinds: kinds.length ? kinds.join(",") : undefined,
+  };
+}
+
+export function showsNotification(
+  item: Pick<NotificationEvent | NotificationGroup, "entityType">,
+  enabled: (app: OptionalAppId) => boolean,
+) {
+  return !item.entityType || recordTypes[item.entityType].apps.every(enabled);
+}
+
+export function notificationPresentation(
+  organizationId: string,
+  item: NotificationEvent | NotificationGroup,
+): Notification {
+  return {
+    ...item,
+    read: "unreadCount" in item ? item.unreadCount === 0 : !!item.readAt,
+    link: item.conversationId
+      ? messageLink(organizationId, item.conversationId, item.messageId!)
+      : recordLink(organizationId, {
+          entityType: item.entityType!,
+          entityId: item.entityId!,
+          location: item.location,
+        }),
+  };
+}
+
+export function notificationActor(item: {
+  actorName: string | null;
+  actorImage: string | null;
+  actorAvatar?: AgentAvatarCode | null;
+}): ActorIdentity {
+  const name = item.actorName ?? "Someone";
+  if (item.actorAvatar) return { kind: "agent", name, avatar: item.actorAvatar };
+  return { kind: "person", name, image: item.actorImage };
+}
+
+const direct = new Set(["dm", "agent_dm"]);
+
+/** What happened in an update, as "<people> <action> <place>". Direct messages name no place. */
+export function updateSummary(
+  item: Pick<Notification, "kind" | "actorName" | "otherActorCount" | "source">,
+) {
+  const actor = item.actorName ?? "Someone";
+  const others = item.otherActorCount ?? 0;
+  let people = actor;
+  if (others === 1) people = `${actor} and 1 other`;
+  else if (others > 1) people = `${actor} and ${others} others`;
+  if (item.source.kind === "record") return { people, action: "assigned you", place: true };
+  if (direct.has(item.source.kind)) return { people, action: "sent you a message", place: false };
+  const action = {
+    mention: "mentioned you in",
+    reply: "replied in a thread in",
+    message: "posted in",
+    assignment: "replied in a thread in",
+  }[item.kind];
+  return { people, action, place: true };
+}
+
+const dueGroupLabels = ["Overdue", "Today", "Next 7 days", "Later", "No date"] as const;
+type DueGroupLabel = (typeof dueGroupLabels)[number];
+
+/**
+ * Splits items into due groups, in group order, keeping the given order inside each group.
+ * `today` and every due date are date-only strings, such as "2026-12-03".
+ */
+export function dueGroups<T>(items: readonly T[], due: (item: T) => string | null, today: string) {
+  const start = parseDateOnly(today);
+  const weekEnd = start
+    ? formatDateOnly(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7))
+    : today;
+  const groups = new Map<DueGroupLabel, T[]>();
+  for (const item of items) {
+    const date = due(item);
+    let label: DueGroupLabel = "Later";
+    if (!date) label = "No date";
+    else if (date < today) label = "Overdue";
+    else if (date === today) label = "Today";
+    else if (date <= weekEnd) label = "Next 7 days";
+    groups.set(label, [...(groups.get(label) ?? []), item]);
+  }
+  return dueGroupLabels.flatMap((label) => {
+    const rows = groups.get(label);
+    return rows ? [{ label, items: rows }] : [];
+  });
+}
+
+export function navigateInboxRows(event: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowDown: 1, ArrowUp: -1, j: 1, k: -1 }[event.key];
+  if (!step || !(event.target instanceof HTMLElement) || !event.target.matches("[data-inbox-row]"))
+    return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-inbox-row]")];
+  const index = rows.findIndex((row) => row === event.target);
+  const nextIndex = index + step;
+  if (nextIndex < 0) return;
+  const next = rows.at(nextIndex);
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+  next.scrollIntoView({ block: "nearest" });
+}

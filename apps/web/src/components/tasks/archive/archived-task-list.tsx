@@ -1,40 +1,39 @@
-import { taskStatusLabels } from "@substrate/contracts/tasks";
-
-import { TaskAssigneeAvatar } from "../assignee/task-assignee-avatar";
+import { TaskAssigneeAvatar, TaskRowTitle, TaskStatusMenu } from "../list/task-list-item";
 import {
   TaskGroupHeaderLayout,
   taskRowAssigneeClassName,
   taskRowClassName,
   taskRowContentClassName,
 } from "../list/task-list-layout";
-import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task } from "../types";
-import { archivedByName } from "./archived-by";
+import { archivedByName, useTaskArchive } from "./archive-actions";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageBody } from "@/components/layout/page-layout";
-import { rowStateVariants, rowTitleVariants } from "@/components/layout/row-state";
+import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
-import { hiddenTaskInline, isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { isArchivedTask } from "@/lib/tasks/task-status";
 import { cn } from "cn";
-import { Archive, CornerDownRight, RotateCcw } from "lucide-react";
+import { Archive, RotateCcw } from "lucide-react";
 
 /** The project's archived tasks, newest first. They are read-only until someone restores them. */
 export function ArchivedTaskList({
   detail,
+  canEdit,
   selectedId,
   onSelect,
-  onRestore,
-  restorePendingId,
 }: {
   detail: ProjectDetail;
+  /** Editors can restore archived tasks. */
+  canEdit: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onRestore?: (task: Task) => void;
-  restorePendingId?: string;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const archive = useTaskArchive(organizationId);
   const tasks = detail.tasks
     .filter(isArchivedTask)
     .sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""));
@@ -82,8 +81,8 @@ export function ArchivedTaskList({
                   archivedBy={archivedByName(detail, task.archivedByActorEntityId)}
                   selected={task.entityId === selectedId}
                   onSelect={() => onSelect(task.entityId)}
-                  onRestore={onRestore && (() => onRestore(task))}
-                  restorePending={restorePendingId === task.entityId}
+                  onRestore={canEdit ? () => archive.restore(task) : undefined}
+                  restorePending={archive.pendingId === task.entityId}
                 />
               ))}
             </ul>
@@ -128,9 +127,7 @@ function ArchivedTaskRow({
         !selected && "has-focus-visible:bg-row-hover",
       )}
     >
-      <span className="flex size-6 shrink-0 items-center justify-center">
-        <TaskStatusIcon status={task.status} />
-      </span>
+      <TaskStatusMenu status={task.status} title={task.title} />
       <Pressable
         focus="inset"
         aria-current={selected || undefined}
@@ -138,25 +135,7 @@ function ArchivedTaskRow({
         // oxlint-disable-next-line shadcn/require-static-classes -- The static row layout shared with the task list, so archived rows line up with active ones.
         className={cn(taskRowContentClassName, "text-left")}
       >
-        <span className="flex min-w-0 flex-1 flex-col items-start gap-1 @md:flex-row @md:items-center @md:gap-2">
-          <span className="sr-only">{taskStatusLabels[task.status]}: </span>
-          <span
-            className={cn(
-              "line-clamp-2 wrap-anywhere @md:line-clamp-none @md:truncate",
-              rowTitleVariants({ state: isClosedTask(task) ? "closed" : "read", selected }),
-            )}
-            title={task.title}
-          >
-            {task.title}
-          </span>
-          {task.parentTaskEntityId && (
-            <span className="hidden min-w-0 shrink items-center gap-1 text-xs text-muted-foreground @md:flex">
-              <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
-              <span className="sr-only">, subtask of </span>
-              <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
-            </span>
-          )}
-        </span>
+        <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} />
       </Pressable>
       {task.archivedAt && (
         <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground @sm:flex">

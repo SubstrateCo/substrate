@@ -42,7 +42,11 @@ export default defineConfig({
       env: {
         NODE_ENV: "test",
         SUBSTRATE_MEASURE_WORK: "1",
-        REALTIME_CHANNEL: "substrate:realtime:e2e",
+        // A second stack on other ports gets its own channel, so parallel runs do not cross-talk.
+        REALTIME_CHANNEL:
+          apiURL === "http://localhost:3101"
+            ? "substrate:realtime:e2e"
+            : `substrate:realtime:e2e:${new URL(apiURL).port}`,
         DATABASE_URL:
           process.env.E2E_DATABASE_URL ??
           "postgres://substrate_e2e:substrate_e2e@localhost:5434/substrate_e2e_test",

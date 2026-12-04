@@ -350,8 +350,12 @@ test("dashboard and timeline use real sample records in dark mode", async ({ acc
   await expect(
     page.getByRole("heading", { name: "Interaction timeline", exact: true }),
   ).toBeVisible();
+  // The search and filters live in the URL, so a reload keeps them.
   await page.reload();
-  await expect(list.getByRole("listitem")).toHaveCount(50);
+  await expect(
+    page.getByRole("searchbox", { name: "Search interactions", exact: true }),
+  ).toHaveValue("Maya");
+  await expect(list.getByRole("listitem")).toHaveCount(9);
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(total(page)).toHaveText("51");
   await page.setViewportSize({ width: 600, height: 900 });

@@ -1,11 +1,16 @@
-import type { CalendarAccountView } from "@substrate/contracts/calendar";
+import type {
+  CalendarAccountView,
+  CalendarSyncStatus,
+  CalendarView,
+} from "@substrate/contracts/calendar";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
+import { CalendarColorDot } from "../calendar-color";
 import { ProviderIcon } from "../provider-icon";
-import { CalendarColumnHeader, CalendarRow, type CalendarRowActions } from "./calendar-row";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { Button } from "@/components/ui/button";
@@ -13,18 +18,74 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
-import { Ellipsis, Plus, RefreshCw, RotateCcw, TriangleAlert, Unlink } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import {
+  calendarActions,
+  canSyncNow,
+  pastYearAvailable,
+  providerLabels,
+  syncingLabel,
+  syncStatusLabels,
+  syncSummary,
+  type StatusTone,
+} from "@/lib/calendar/labels";
+import { formatFullTimestamp, formatShortDate } from "@/lib/format/date";
+import { cn } from "cn";
+import {
+  Check,
+  CircleAlert,
+  Clock,
+  Ellipsis,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  TriangleAlert,
+  Unlink,
+  type LucideIcon,
+} from "lucide-react";
 
-export interface CalendarAccountActions extends CalendarRowActions {
+export interface CalendarAccountActions {
+  onRecordsInteractions: (calendar: CalendarView, value: boolean) => void;
+  onPause: (calendar: CalendarView, paused: boolean) => void;
+  onSync: (calendar: CalendarView) => void;
+  onBackfill: (calendar: CalendarView) => void;
+  onDisconnect: (calendar: CalendarView) => void;
+  onReconnect: (calendar: CalendarView) => void;
   onSyncAccount: (account: CalendarAccountView) => void;
   onAddCalendars: (account: CalendarAccountView) => void;
   onRemoveAccount: (account: CalendarAccountView) => void;
   onReconnectAccess: () => void;
 }
+
+/**
+ * The calendar table's columns. Below the container breakpoint the row stacks: the name and its
+ * menu share the first line, and sync and interactions take full lines under it.
+ */
+const columns = {
+  name: "col-span-10 @2xl:col-span-4",
+  sync: "col-span-12 @2xl:col-span-4",
+  interactions: "col-span-12 @2xl:col-span-3",
+  menu: "col-span-2 col-start-11 row-start-1 justify-self-end @2xl:col-span-1 @2xl:col-start-12",
+};
+
+const toneIcons: Partial<Record<StatusTone, LucideIcon>> = {
+  success: Check,
+  warning: TriangleAlert,
+  destructive: CircleAlert,
+};
+
+/** Neutral statuses share a tone, so each names itself with its own icon. */
+const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
+  pending: Clock,
+  paused: Pause,
+  disconnected: Unlink,
+};
 
 export function CalendarAccountCard({
   account,
@@ -132,7 +193,17 @@ export function CalendarAccountCard({
           </InlineNotice>
         </div>
       )}
-      {account.calendars.length > 0 && <CalendarColumnHeader />}
+      {account.calendars.length > 0 && (
+        /* Column titles above the calendar rows, shown when the rows sit side by side. */
+        <div
+          aria-hidden="true"
+          className="hidden grid-cols-12 gap-x-4 border-t bg-inset px-5 py-2 text-xs font-medium text-muted-foreground @2xl:grid"
+        >
+          <span className={columns.name}>Calendar</span>
+          <span className={columns.sync}>Sync</span>
+          <span className={columns.interactions}>Contacts and interactions</span>
+        </div>
+      )}
       {account.calendars.length > 0 ? (
         <ul aria-label={`Calendars from ${name}`} className="divide-y border-t">
           {account.calendars.map((calendar) => (
@@ -151,5 +222,160 @@ export function CalendarAccountCard({
         </div>
       )}
     </section>
+  );
+}
+
+export function CalendarRow({
+  calendar,
+  now,
+  pending,
+  actions,
+}: {
+  calendar: CalendarView;
+  now: number;
+  pending: boolean;
+  actions?: CalendarAccountActions;
+}) {
+  const id = useId();
+  const live = calendar.syncStatus !== "disconnected";
+  const summary = syncSummary(calendar, now);
+  const allowed = calendarActions(calendar);
+  const { label, tone } = calendar.syncing ? syncingLabel : syncStatusLabels[calendar.syncStatus];
+  const StatusIcon =
+    calendar.syncing || tone === "working"
+      ? undefined
+      : (toneIcons[tone] ?? neutralIcons[calendar.syncStatus]);
+  const on = calendar.recordsInteractions;
+  return (
+    <li
+      aria-label={calendar.name}
+      className="grid min-w-0 grid-cols-12 items-start gap-x-4 gap-y-3 px-5 py-4"
+    >
+      <div className={cn("flex min-w-0 items-center gap-2 pt-0.5", columns.name)}>
+        <CalendarColorDot color={calendar.color} />
+        <span className="min-w-0 truncate font-medium" title={calendar.name}>
+          {calendar.name}
+        </span>
+        {calendar.isPrimary && <Tag>Primary</Tag>}
+      </div>
+      <div className={cn("min-w-0 space-y-1.5", columns.sync)}>
+        <Tag
+          tone={tone === "neutral" ? "default" : tone}
+          icon={StatusIcon && <StatusIcon aria-hidden="true" className="size-3 shrink-0" />}
+          className="shrink-0"
+        >
+          {label}
+        </Tag>
+        <p
+          className={cn(
+            "text-xs text-muted-foreground",
+            summary.tone === "warning" && "text-foreground",
+          )}
+          title={calendar.lastSyncedAt ? formatFullTimestamp(calendar.lastSyncedAt) : undefined}
+        >
+          {summary.text}
+          {summary.detail && <span className="block text-muted-foreground">{summary.detail}</span>}
+        </p>
+        {actions && allowed.reconnect && (
+          <InlineAction disabled={pending} onClick={() => actions.onReconnect(calendar)}>
+            Reconnect
+          </InlineAction>
+        )}
+      </div>
+      {actions && live && (
+        <div className={cn("flex min-w-0 items-start gap-3", columns.interactions)}>
+          <Switch
+            aria-label="Create contacts and interactions"
+            aria-describedby={`${id}-since`}
+            checked={on}
+            disabled={pending}
+            onCheckedChange={(value) => actions.onRecordsInteractions(calendar, value)}
+          />
+          <div className="min-w-0 space-y-1 text-xs">
+            <p id={`${id}-since`} className="text-muted-foreground">
+              <span className="font-medium text-foreground @2xl:hidden">
+                Contacts and interactions:{" "}
+              </span>
+              {on ? `Since ${formatShortDate(calendar.interactionsFrom, now)}` : "Off"}
+            </p>
+            {pastYearAvailable(calendar, now) && (
+              <InlineAction disabled={pending} onClick={() => actions.onBackfill(calendar)}>
+                Include the past year
+              </InlineAction>
+            )}
+          </div>
+        </div>
+      )}
+      {actions && live && (
+        <div className={columns.menu}>
+          <DropdownMenu>
+            <ActionTooltip label={`Actions for ${calendar.name}`}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={pending}
+                  aria-label={`Actions for ${calendar.name}`}
+                >
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+            </ActionTooltip>
+            <DropdownMenuContent align="end">
+              {allowed.sync && (
+                <DropdownMenuItem
+                  disabled={calendar.syncing}
+                  onSelect={() => actions.onSync(calendar)}
+                >
+                  <RefreshCw />
+                  Sync now
+                </DropdownMenuItem>
+              )}
+              {allowed.pause && (
+                <DropdownMenuItem onSelect={() => actions.onPause(calendar, true)}>
+                  <Pause />
+                  Pause sync
+                </DropdownMenuItem>
+              )}
+              {allowed.resume && (
+                <DropdownMenuItem onSelect={() => actions.onPause(calendar, false)}>
+                  <Play />
+                  Resume sync
+                </DropdownMenuItem>
+              )}
+              {allowed.disconnect && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => actions.onDisconnect(calendar)}
+                  >
+                    <Unlink />
+                    Disconnect calendar
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function InlineAction({
+  disabled,
+  onClick,
+  children,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    // The negative margin lines the label up with the text above it.
+    <Button variant="link" size="xs" className="-mx-2" disabled={disabled} onClick={onClick}>
+      {children}
+    </Button>
   );
 }

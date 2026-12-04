@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { ConversationSourceBar } from "./header/conversation-header";
-import { ContactLink } from "@/components/contacts/contact-link";
 import { entityKinds } from "@/components/context/entity-kinds";
-import { CrmRecordSheet } from "@/components/crm/crm-record-sheet";
+import { CrmRecordSheet } from "@/components/crm/deals/deal-detail";
+import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -37,20 +36,25 @@ export function ConversationSource({ source }: { source: MessageSource }) {
   if (!shown || !name) return null;
   const { icon: Icon, label } = entityKinds[source.type];
   return (
-    <ConversationSourceBar
-      icon={<Icon aria-hidden="true" />}
-      label={`From ${label.toLowerCase()}`}
-      link={<SourceLink source={source} name={name} />}
-    />
+    <nav
+      aria-label="Opened from"
+      className="flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
+    >
+      <Icon aria-hidden="true" />
+      <span className="shrink-0">{`From ${label.toLowerCase()}`}</span>
+      <span className="min-w-0 truncate text-foreground">
+        <SourceLink source={source} name={name} />
+      </span>
+    </nav>
   );
 }
 
 function SourceLink({ source, name }: { source: MessageSource; name: string }) {
   if (source.type === "contact")
     return (
-      <ContactLink entityId={source.entityId} className={linkClassName}>
+      <RecordOverlayLink entityId={source.entityId} className={linkClassName}>
         {name}
-      </ContactLink>
+      </RecordOverlayLink>
     );
   if (source.type === "company")
     return (

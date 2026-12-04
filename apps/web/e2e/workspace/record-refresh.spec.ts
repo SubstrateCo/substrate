@@ -16,6 +16,8 @@ const listPaths = { companies: "/api/v1/contacts/companies", deals: "/api/v1/crm
 async function record(actor: Actor, kind: Kind) {
   const name = `Private ${kind} refresh`;
   const summary = `Private ${kind} context`;
+  // Unchanged writes publish no realtime hint, so each refresh changes a field the checks ignore.
+  let refreshes = 0;
   if (kind === "contacts") {
     const created = await createCrm(actor, {
       action: "createContact",
@@ -32,6 +34,7 @@ async function record(actor: Actor, kind: Kind) {
             action: "updateContact",
             entityId: created.entityId,
             displayName: name,
+            givenName: `Refresh ${++refreshes}`,
             notes: summary,
           }),
         ),
@@ -50,6 +53,7 @@ async function record(actor: Actor, kind: Kind) {
             entityId: created.entityId,
             name,
             summary,
+            domain: `refresh-${++refreshes}.example.com`,
           }),
         ),
     };
@@ -78,6 +82,7 @@ async function record(actor: Actor, kind: Kind) {
           entityId: created.entityId,
           expectedVersion: version++,
           ...fields,
+          expectedCloseDate: `2027-01-${10 + ++refreshes}`,
         }),
       ),
   };

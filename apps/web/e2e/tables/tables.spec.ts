@@ -256,13 +256,13 @@ test("Boolean cells toggle directly and unset values appear unchecked", async ({
   const unset = user.page.getByRole("checkbox", { name: "Approved", checked: false });
   await expect(unset).toHaveCount(1);
   await expect(unset.locator("..")).not.toContainText("Not set");
-  await unset.check();
+  await unset.click();
   await expect(user.page.getByRole("checkbox", { name: "Approved", checked: true })).toHaveCount(2);
   await expect(boxes.first()).toBeEnabled();
   await expect(boxes.last()).toBeEnabled();
   await user.page.reload();
   await expect(user.page.getByRole("checkbox", { name: "Approved", checked: true })).toHaveCount(2);
-  await boxes.first().uncheck();
+  await boxes.first().click();
   await expect(user.page.getByRole("checkbox", { name: "Approved", checked: false })).toHaveCount(
     1,
   );
@@ -530,7 +530,12 @@ test("source links stay hidden until explicitly referenced, and row details link
   await captureScreenshot(user.page, "tables-message-row-reference");
   await rowLink.click();
   const sheet = user.page.getByRole("dialog", { name: "Table row", exact: true });
-  await expect(sheet.getByRole("link", { name: fixture.table.name, exact: true })).toBeVisible();
+  // The discussion below can mention the table too, so read the link in the details aside.
+  await expect(
+    sheet
+      .getByRole("complementary", { name: "Record details" })
+      .getByRole("link", { name: fixture.table.name, exact: true }),
+  ).toBeVisible();
   await expect(
     sheet.getByRole("heading", { name: "Source-backed row", exact: true }),
   ).toBeVisible();

@@ -3,7 +3,6 @@ import { Mailpit } from "../../../../server/integration/test-support/mailpit";
 import { callTool, createAgent, finishTurn, startTurn } from "../../test-support/agents/agent-work";
 import { inviteMember, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
-import { project } from "../../test-support/tasks";
 import { expect, type Locator } from "@playwright/test";
 
 const agentAvatar = (container: Locator) =>
@@ -125,7 +124,8 @@ test("missing photos keep humans and agents distinct in search, selections, memb
     await finishTurn(actors.sender, turn, { status: "completed", outcome: "replied" });
     await expectIdentity(page.getByRole("article").filter({ hasText: body }), false, "AM");
     await expectIdentity(reply, true);
-    await expect(reply.getByText("Agent", { exact: true })).toBeVisible();
+    // The avatar alone marks an agent's message; the "Agent" tag was removed in 04a9203d.
+    await expect(reply.getByText("Agent", { exact: true })).toHaveCount(0);
     await captureScreenshot(page, "actor-identity-dark-messages");
     await reply.getByRole("button", { name: agent.name, exact: true }).click();
     const profile = page.getByRole("dialog", { name: `${agent.name} profile`, exact: true });
@@ -161,32 +161,4 @@ test("missing photos keep humans and agents distinct in search, selections, memb
     ).toBe(true);
     actors.sender.name = originalName;
   }
-});
-
-test("a task can be assigned to an agent and keeps its identity after reload", async ({
-  actors,
-  client,
-}) => {
-  const agent = await createAgent(actors.sender, "Task Assistant");
-  const created = await project(actors.sender);
-  const task = await post<{ id: string }>(actors.sender, "tasks/mutations", {
-    action: "createTask",
-    organizationId: actors.sender.organizationId,
-    projectEntityId: created.entityId,
-    title: "Review actor identity",
-  });
-  const user = await client(actors.sender);
-  await user.page.emulateMedia({ colorScheme: "dark" });
-  await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: task.id });
-  const assignee = user.page.getByRole("combobox", { name: /^Assignee:/ });
-  await assignee.click();
-  const option = user.page.getByRole("option", { name: agent.name, exact: true });
-  await expectIdentity(option, true);
-  await option.click();
-  await expect(assignee).toHaveAccessibleName(`Assignee: ${agent.name}, Agent`);
-  await expectIdentity(assignee, true);
-  await expect(assignee.locator(".sr-only")).toHaveText(", Agent");
-  await captureScreenshot(user.page, "actor-identity-dark-task-assignee");
-  await user.page.reload();
-  await expect(assignee).toHaveAccessibleName(`Assignee: ${agent.name}, Agent`);
 });

@@ -1,4 +1,4 @@
-import { personSearchLimit, personSearchMatches } from "./person-search-matches";
+import { personSearchLimit, personSearchMatches } from "./search-items";
 import { describe, expect, test } from "bun:test";
 
 const person = (id: string, name: string, email: string) => ({ id, name, email, image: null });

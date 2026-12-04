@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { BrandMark } from "./brand-mark";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";
@@ -29,7 +28,19 @@ export function AuthFrame({
         )}
       >
         <div className="mb-5 flex min-h-8 flex-wrap items-center justify-between gap-2">
-          <BrandMark className="shrink-0" />
+          <span className="flex shrink-0 items-center gap-2 text-sm font-medium">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="size-6 shrink-0 rounded-md bg-primary text-primary-foreground shadow-surface"
+            >
+              <rect x="6" y="6" width="5" height="5" rx="1.25" fill="currentColor" />
+              <rect x="13" y="6" width="5" height="5" rx="1.25" fill="currentColor" opacity="0.6" />
+              <rect x="6" y="13" width="5" height="5" rx="1.25" fill="currentColor" opacity="0.6" />
+              <rect x="13" y="13" width="5" height="5" rx="2.5" fill="currentColor" />
+            </svg>
+            <span className="truncate">Substrate</span>
+          </span>
           {actions && (
             <nav
               aria-label="Account"

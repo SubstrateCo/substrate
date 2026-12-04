@@ -1,3 +1,5 @@
+import { coreAppIds } from "@substrate/contracts/apps";
+
 import { createCrm } from "../../../../server/integration/test-support/crm";
 import { Mailpit } from "../../../../server/integration/test-support/mailpit";
 import { conversation, inviteMember, type Actor } from "../../test-support/fixtures";
@@ -173,17 +175,7 @@ for (const viewport of [
             const apps = await account.request.patch("/api/v1/organizations/apps", {
               data: {
                 organizationId: account.organizationId,
-                enabledApps: [
-                  "messages",
-                  "contacts",
-                  "interactions",
-                  "agents",
-                  "tasks",
-                  "crm",
-                  "calendar",
-                  "tables",
-                  "interfaces",
-                ],
+                enabledApps: [...coreAppIds, "tasks", "crm", "calendar", "tables", "interfaces"],
               },
             });
             expect(apps.ok(), "All optional apps are enabled for the audit owner").toBe(true);

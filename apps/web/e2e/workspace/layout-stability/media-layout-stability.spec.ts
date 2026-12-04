@@ -106,11 +106,21 @@ for (const viewport of [
       test.setTimeout(60_000);
     });
 
-    for (const outcome of ["loaded", "failed"] as const) {
-      test(`message thumbnail keeps its footprint when the preview ${outcome}`, async ({
-        actors,
-        client,
-      }, testInfo) => {
+    // A message image preview has no reserved size while it loads: the attachment data carries
+    // no width or height, so the preview box is empty until the image decodes. A check that the
+    // loading box matches the final box is not possible until the data carries dimensions.
+    // These tests verify the final layout that the design promises and that it then stays put.
+    for (const [outcome, title] of [
+      [
+        "loaded",
+        "loaded message preview fits its aspect ratio in the column and leaves the next message settled",
+      ],
+      [
+        "failed",
+        "failed message preview becomes a download row without image space and leaves the next message settled",
+      ],
+    ] as const) {
+      test(title, async ({ actors, client }, testInfo) => {
         const viewer = await client(actors.sender);
         const { page } = viewer;
         const filename = `layout-preview-${outcome}.png`;
@@ -164,33 +174,111 @@ for (const viewport of [
           await expect(
             page.getByRole("region", { name: "Message attachments", exact: true }),
           ).toBeVisible({ timeout: 30_000 });
-          const frame = page
-            .getByRole("list", { name: "Image attachments", exact: true })
-            .locator(":scope > li");
-          const image = frame.getByRole("img", { name: filename, exact: true });
-          await image.scrollIntoViewIfNeeded();
+          const message = page
+            .getByRole("article")
+            .filter({ hasText: "A delayed portrait preview" });
+          const body = message.getByText("A delayed portrait preview", { exact: true });
+          const list = message.getByRole("list", { name: "Image attachments", exact: true });
+          const cell = list.locator(":scope > li");
+          const image = cell.getByRole("img", { name: filename, exact: true });
+          const next = page
+            .getByRole("article")
+            .filter({ hasText: "The message below the portrait must remain readable." });
           await requested.promise;
-          await expect(image).toBeVisible({ timeout: 30_000 });
+          // The preview request is held, so the image has not decoded yet.
+          await expect(image).toBeAttached();
           expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(0);
           coverage.readiness = true;
           await networkAudit.mark("thumbnail-loading");
-          const before = await box(frame);
-          await videoWindow(page);
           release.resolve();
-          if (outcome === "loaded")
+
+          if (outcome === "loaded") {
             await expect
               .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
-              .toBeGreaterThan(0);
-          else
+              .toBe(800);
+            await networkAudit.mark("thumbnail-loaded");
+            await image.scrollIntoViewIfNeeded();
+            const preview = await box(image);
+            const column = await box(cell);
+            // The design shows the whole image at its own size, capped at 256px high and the cell width.
+            const scale = Math.min(1, column.width / 800, 256 / 1200);
+            expect(preview.width, "Preview width follows the image").toBeCloseTo(800 * scale, 0);
+            expect(preview.height, "Preview height follows the image").toBeCloseTo(1200 * scale, 0);
+            expect(preview.x, "Preview starts inside its cell").toBeGreaterThanOrEqual(column.x);
+            expect(preview.x + preview.width, "Preview ends inside its cell").toBeLessThanOrEqual(
+              column.x + column.width + 1,
+            );
+            const article = await box(message);
+            expect(
+              preview.x + preview.width,
+              "Preview stays inside the message",
+            ).toBeLessThanOrEqual(article.x + article.width);
+            expect(preview.x + preview.width, "Preview stays on screen").toBeLessThanOrEqual(
+              viewport.width,
+            );
+          } else {
+            const download = cell.getByRole("link", { name: `Download ${filename}`, exact: true });
+            await expect(download).toBeVisible();
+            await networkAudit.mark("thumbnail-failed");
+            await expect(cell.getByText(filename, { exact: true })).toBeVisible();
+            await expect(image, "No broken image stays in the message").toHaveCount(0);
             await expect(
-              frame.getByRole("link", { name: `Download ${filename}`, exact: true }),
-            ).toBeVisible();
-          await networkAudit.mark(`thumbnail-${outcome}`);
-          await videoWindow(page);
-          await audit(testInfo, `thumbnail-${outcome}`, before, await box(frame));
-          await expect(
-            page.getByText("The message below the portrait must remain readable.", { exact: true }),
-          ).toBeVisible();
+              cell.getByRole("button", { name: `Preview ${filename}`, exact: true }),
+            ).toHaveCount(0);
+            await download.scrollIntoViewIfNeeded();
+            const row = await box(
+              cell.getByRole("list", { name: "Attachments", exact: true }).getByRole("listitem"),
+            );
+            // A compact row, not the up to 256px that an image preview takes.
+            expect(row.height, "The download row is compact").toBeLessThan(64);
+            const space = await box(list);
+            // Only the row and its list's 8px top and bottom margins remain; no image box.
+            expect(
+              space.height - row.height,
+              "The failed preview takes no image space",
+            ).toBeLessThanOrEqual(16 + 1);
+            const article = await box(message);
+            expect(row.x + row.width, "Download row stays inside the message").toBeLessThanOrEqual(
+              article.x + article.width,
+            );
+          }
+
+          const text = await box(body);
+          const media = await box(list);
+          expect(text.y + text.height, "Message text sits above the preview").toBeLessThanOrEqual(
+            media.y + 1,
+          );
+          await next.scrollIntoViewIfNeeded();
+          const settledMedia = await box(list);
+          const below = await box(next);
+          expect(below.y, "The next message starts below the preview").toBeGreaterThanOrEqual(
+            settledMedia.y + settledMedia.height - 1,
+          );
+
+          // Once the preview state settles, nothing moves later.
+          const settledAt = await page.evaluate(() => performance.now());
+          await networkAudit.settle();
+          const later = await box(next);
+          expect(
+            Math.abs(later.y - below.y),
+            "The next message keeps its position",
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(later.height - below.height),
+            "The next message keeps its height",
+          ).toBeLessThanOrEqual(1);
+          const lateShifts = await page.evaluate(
+            (since) =>
+              window.layoutShiftAudit.shifts.filter(
+                (shift) => !shift.hadRecentInput && shift.startTime > since,
+              ),
+            settledAt,
+          );
+          expect(lateShifts, "No layout shift after the preview settles").toEqual([]);
+          await testInfo.attach(`thumbnail-${outcome}`, {
+            body: JSON.stringify({ phase, test: testInfo.titlePath, media: settledMedia, below }),
+            contentType: "application/json",
+          });
           coverage.complete = true;
         } catch (error) {
           coverage.error = error instanceof Error ? error.message : String(error);

@@ -3,16 +3,21 @@ import { useQuery } from "@tanstack/react-query";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
-import { OrganizationPicture } from "@/components/organizations/settings/organization-picture";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
+import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
+import { resourceState } from "@/lib/resource-state";
+import { usePictureMutations } from "@/queries/files/mutations";
 import { useOrganizationMutations } from "@/queries/organizations/mutations";
 import { organizationQueryOptions } from "@/queries/organizations/options";
 
 export function OrganizationGeneral({ organizationId }: { organizationId: string }) {
   const organization = useQuery(organizationQueryOptions(organizationId));
   const { rename } = useOrganizationMutations(organizationId);
+  const resource = resourceState(organization);
+  const pictureMutations = usePictureMutations({ kind: "organization-logo", organizationId });
   return (
     <SettingsPanel
       title="General"
@@ -54,7 +59,17 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
               )}
             </SettingsDetail>
           )}
-          <OrganizationPicture organizationId={organizationId} />
+          <PictureSettings
+            layout="row"
+            state={resource.status}
+            title="Logo"
+            description="Shown in the workspace switcher for everyone in it."
+            kind="organization-logo"
+            value={resource.data?.logo}
+            name={resource.data?.name}
+            onRetry={() => void organization.refetch()}
+            {...pictureMutationProps(pictureMutations)}
+          />
         </div>
       </SettingsCard>
     </SettingsPanel>

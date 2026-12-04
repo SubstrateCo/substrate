@@ -1,23 +1,46 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { linkOptions, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 
+import type { ComponentProps, ReactNode } from "react";
+
+import { CalendarColorDot } from "../calendar-color";
 import { CalendarEventPanel } from "../event/calendar-event-panel";
 import { CalendarSettings } from "../settings/calendar-settings";
-import { CalendarMonth } from "./calendar-month";
-import { CalendarWeek, type CalendarGridProps } from "./calendar-week";
+import { CalendarAgenda } from "./calendar-agenda";
+import { CalendarFilter } from "./calendar-filter";
 import {
-  CalendarAgendaBody,
-  CalendarEventsView,
-  CalendarWorkspaceView,
-  type CalendarBodyState,
-  type CalendarSection,
-} from "./calendar-workspace-view";
+  hiddenCalendarsFrom,
+  hiddenCalendarsValue,
+  type CalendarFilterFieldId,
+} from "./calendar-filter-value";
+import { CalendarMonth } from "./calendar-month";
+import { CalendarWeek } from "./calendar-week";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { InlineNotice } from "@/components/feedback/inline-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { FilterBar, type FilterField } from "@/components/filters";
+import { OptionSelect } from "@/components/forms/option-select";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
+import { PageHeader } from "@/components/layout/page-header";
+import {
+  PageContent,
+  PageLayout,
+  PageSidebar,
+  PageSidebarContent,
+  PageSidebarHeader,
+  SidebarNav,
+} from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   eventRange,
   groupEventsByDay,
@@ -28,11 +51,59 @@ import {
   type CalendarViewMode,
 } from "@/lib/calendar/events/days";
 import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
-import { groupCalendarsByAccount } from "@/lib/calendar/groups";
+import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
 import { calendarHealth } from "@/lib/calendar/health";
 import { preferences } from "@/lib/device-preferences";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
+import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Settings,
+  TriangleAlert,
+} from "lucide-react";
+
+type CalendarSection = "calendar" | "settings";
+
+const sections = [
+  { value: "calendar", label: "Calendar", icon: CalendarDays },
+  { value: "settings", label: "Settings", icon: Settings },
+] as const;
+
+const viewOptions = [
+  { value: "agenda", label: "Agenda" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+] as const;
+
+function calendarFilterFields(
+  groups: readonly CalendarGroup[],
+): FilterField<CalendarFilterFieldId>[] {
+  return [
+    {
+      id: "calendar",
+      label: "Calendar",
+      icon: CalendarDays,
+      kind: "option",
+      multiple: true,
+      checks: "unchosen",
+      operators: ["is not"],
+      pluralLabel: "calendars",
+      options: groups.flatMap((group) =>
+        group.calendars.map((calendar) => ({
+          value: calendar.entityId,
+          label: calendar.name,
+          icon: <CalendarColorDot color={calendar.color} />,
+          group: group.label,
+        })),
+      ),
+    },
+  ];
+}
 
 export function CalendarWorkspace({
   section = "calendar",
@@ -46,13 +117,112 @@ export function CalendarWorkspace({
 }) {
   if (section === "settings")
     return (
-      <CalendarWorkspaceView section="settings">
+      <CalendarFrame section="settings">
         <CalendarSettings />
-      </CalendarWorkspaceView>
+      </CalendarFrame>
     );
   return <CalendarEvents {...props} />;
 }
 
+function SettingsLink({ children, ...props }: Omit<ComponentProps<typeof Button>, "asChild">) {
+  const { organizationId } = useWorkspaceScope();
+  return (
+    <Button {...props} asChild>
+      <Link {...calendarSettingsLink(organizationId)}>{children}</Link>
+    </Button>
+  );
+}
+
+/** The Calendar app frame: the section links, the calendar list, and one section's content. */
+function CalendarFrame({
+  section,
+  calendars,
+  children,
+  aside,
+}: {
+  section: CalendarSection;
+  /** The calendar list to filter by, in the calendar section. */
+  calendars?: ComponentProps<typeof CalendarFilter>;
+  children: ReactNode;
+  aside?: ReactNode;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const items = sections.map(({ value, label, icon }) => ({
+    key: value,
+    label,
+    icon,
+    link: linkOptions({ to: "/calendar", search: { workspaceId: organizationId, section: value } }),
+    current: section === value,
+  }));
+  const showsCalendars = !!calendars && calendars.groups.length > 0;
+  const filter = calendars && <CalendarFilter {...calendars} />;
+  return (
+    <PageLayout id="calendar" aria-label="Calendar">
+      <PageSidebar
+        aria-label="Calendar"
+        mobileNavigation={
+          <MobileSectionNav
+            label="Calendar sections"
+            current={sections.find((item) => item.value === section)!.label}
+            items={items.map(({ icon: Icon, ...item }) => ({
+              ...item,
+              icon: <Icon aria-hidden="true" />,
+            }))}
+            actions={
+              showsCalendars && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="selection">
+                      Calendars
+                      <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" aria-label="Calendars">
+                    <div className="max-h-64 overflow-y-auto">{filter}</div>
+                  </PopoverContent>
+                </Popover>
+              )
+            }
+          />
+        }
+      >
+        <PageSidebarHeader title="Calendar" />
+        <PageSidebarContent>
+          <SidebarNav label="Calendar sections" items={items} />
+          {showsCalendars && filter}
+        </PageSidebarContent>
+      </PageSidebar>
+      <PageContent className="@container">{children}</PageContent>
+      {aside}
+    </PageLayout>
+  );
+}
+
+function StepButton({
+  label,
+  direction,
+  onClick,
+  mobile,
+}: {
+  label: string;
+  direction: "previous" | "next";
+  onClick: () => void;
+  mobile: boolean;
+}) {
+  const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
+  return (
+    <IconAction
+      label={label}
+      size={mobile ? "selection" : "icon-sm"}
+      className="min-w-11 md:min-w-0"
+      onClick={onClick}
+    >
+      <Icon />
+    </IconAction>
+  );
+}
+
+/** The calendar section: toolbar, filters, sync health, and the selected view. */
 function CalendarEvents({
   view: requestedView,
   date,
@@ -67,6 +237,7 @@ function CalendarEvents({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
+  const mobile = useMediaQuery("(max-width: 767px)");
   // The route fills `view` from the saved preference before it renders.
   const view = requestedView ?? preferences.calendarView.read();
   const hidden: ReadonlySet<string> = new Set(hiddenIds);
@@ -88,10 +259,6 @@ function CalendarEvents({
   });
   const calendarGroups = settings.data ? groupCalendarsByAccount(settings.data) : [];
   const accessRequired = isCalendarAccessRequired(events.error);
-  let state: CalendarBodyState = "ready";
-  if (settings.error || (events.error && !accessRequired)) state = "error";
-  else if (!settings.data || (!events.data && !accessRequired)) state = "loading";
-  else if (calendarGroups.length === 0) state = "no-calendars";
   // Collapse after the calendar filter, so hiding one copy's calendar still shows the meeting.
   const visible = collapseSharedMeetings(
     (events.data ?? []).filter((event) => !hidden.has(event.calendarEntityId)),
@@ -125,8 +292,65 @@ function CalendarEvents({
       resetScroll: false,
     });
   const titleDate = view === "week" ? days[3]! : anchor;
+  const unit = view === "agenda" ? "two weeks" : view;
+  const health = calendarHealth(settings.data, accessRequired);
+  const grid = { days, events: visible, now, selectedEventId: eventId, eventLink };
+  let body: ReactNode;
+  if (settings.error || (events.error && !accessRequired))
+    body = (
+      <ErrorState
+        title="Couldn’t load your calendar"
+        onRetry={() => {
+          void settings.refetch();
+          void events.refetch();
+        }}
+      />
+    );
+  else if (!settings.data || (!events.data && !accessRequired))
+    body = (
+      <div className="p-6">
+        <LoadingState label="Loading events" rows={5} />
+      </div>
+    );
+  else if (calendarGroups.length === 0)
+    body = (
+      <ContentNotice
+        icon={CalendarDays}
+        title="No calendars connected"
+        description="Connect your Google Calendar to see your meetings here. Calendars sync read-only."
+        action={
+          <SettingsLink>
+            <Plus aria-hidden />
+            Connect a calendar
+          </SettingsLink>
+        }
+      />
+    );
+  else if (view === "week") body = <CalendarWeek {...grid} />;
+  else if (view === "month") body = <CalendarMonth {...grid} />;
+  else {
+    const agendaDays = groupEventsByDay(visible, days, showsToday ? today : undefined);
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {agendaDays.length > 0 ? (
+          <CalendarAgenda
+            days={agendaDays}
+            now={now}
+            selectedEventId={eventId}
+            eventLink={eventLink}
+          />
+        ) : (
+          <ContentNotice
+            icon={CalendarDays}
+            title="Nothing scheduled"
+            description="No events in these two weeks. Hidden calendars are not shown."
+          />
+        )}
+      </div>
+    );
+  }
   return (
-    <CalendarWorkspaceView
+    <CalendarFrame
       section="calendar"
       calendars={{
         groups: calendarGroups,
@@ -146,62 +370,87 @@ function CalendarEvents({
         />
       }
     >
-      <CalendarEventsView
-        state={state}
-        onRetry={() => {
-          void settings.refetch();
-          void events.refetch();
-        }}
-        calendarGroups={calendarGroups}
-        hidden={hidden}
-        onHiddenChange={setHidden}
-        toolbar={{
-          title:
-            view !== "agenda"
+      <PageHeader
+        variant="pane"
+        title={
+          <span className="my-2 block">
+            {view !== "agenda"
               ? formatMonthYear(titleDate)
-              : formatDateRange(days[0]!, days.at(-1)!, now),
-          view,
-          showsToday,
-          onToday: () => search({ date: undefined }),
-          onStep: (direction) => search({ date: shiftAnchor(view, anchor, direction) }),
-          onViewChange: (next) => {
-            preferences.calendarView.write(next);
-            search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
-          },
-        }}
-        health={calendarHealth(settings.data, accessRequired)}
-        body={
-          <CalendarBody
-            view={view}
-            days={days}
-            events={visible}
-            now={now}
-            today={showsToday ? today : undefined}
-            selectedEventId={eventId}
-            eventLink={eventLink}
-          />
+              : formatDateRange(days[0]!, days.at(-1)!, now)}
+          </span>
+        }
+        className="h-auto min-h-12 flex-wrap [&>div:last-child]:max-w-full [&>div:last-child]:shrink"
+        actions={
+          <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
+            {/* A phone shows Today only when it can move, so the range and its controls share a row. */}
+            {!(mobile && showsToday) && (
+              <Button
+                variant="outline"
+                size={mobile ? "selection" : "sm"}
+                disabled={showsToday}
+                onClick={() => search({ date: undefined })}
+              >
+                Today
+              </Button>
+            )}
+            <div role="group" aria-label="Change period" className="flex gap-0.5">
+              <StepButton
+                label={`Previous ${unit}`}
+                direction="previous"
+                mobile={mobile}
+                onClick={() => search({ date: shiftAnchor(view, anchor, -1) })}
+              />
+              <StepButton
+                label={`Next ${unit}`}
+                direction="next"
+                mobile={mobile}
+                onClick={() => search({ date: shiftAnchor(view, anchor, 1) })}
+              />
+            </div>
+            <OptionSelect
+              value={view}
+              options={viewOptions}
+              onChange={(next) => {
+                preferences.calendarView.write(next);
+                search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
+              }}
+              trigger={{
+                size: "sm",
+                className: "min-h-11 md:min-h-0",
+                "aria-label": "Calendar view",
+              }}
+            />
+          </div>
         }
       />
-    </CalendarWorkspaceView>
-  );
-}
-
-function CalendarBody({
-  view,
-  today,
-  ...grid
-}: CalendarGridProps & {
-  view: CalendarViewMode;
-  today: Date | undefined;
-}) {
-  if (view === "week") return <CalendarWeek {...grid} />;
-  if (view === "month") return <CalendarMonth {...grid} />;
-  return (
-    <CalendarAgendaBody
-      days={groupEventsByDay(grid.events, grid.days, today)}
-      now={grid.now}
-      selectedEventId={grid.selectedEventId}
-      eventLink={grid.eventLink}
-    />
+      {calendarGroups.length > 0 && (
+        <div className="hidden md:contents">
+          <div className="shrink-0 border-b px-4 py-2">
+            <FilterBar
+              aria-label="Calendar filters"
+              fields={calendarFilterFields(calendarGroups)}
+              value={hiddenCalendarsValue(hidden, calendarGroups)}
+              onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
+            />
+          </div>
+        </div>
+      )}
+      {health && (
+        <div className="shrink-0 px-4 pt-3">
+          <InlineNotice
+            icon={TriangleAlert}
+            tone="warning"
+            action={
+              <SettingsLink variant="outline" size="sm">
+                {health.action}
+              </SettingsLink>
+            }
+          >
+            {health.message}
+          </InlineNotice>
+        </div>
+      )}
+      {body}
+    </CalendarFrame>
   );
 }

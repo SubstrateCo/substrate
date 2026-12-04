@@ -33,13 +33,16 @@ test("ordinary DMs alert outside messaging and opening them persists the read po
   ).toBeVisible();
   await apps.getByRole("link", { name: /^Inbox/ }).click();
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
+  const update = page
+    .getByRole("region", { name: "Notification activity", exact: true })
+    .getByRole("listitem")
+    .filter({ has: page.getByText(body, { exact: true }) });
   await expect(
-    page.getByRole("button", {
-      name: `${body}, unread`,
+    update.getByRole("link", {
+      name: `${actors.sender.name} sent you a message, unread`,
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByText(body, { exact: true })).toBeVisible();
   await apps.getByRole("link", { name: "Messages, unread messages", exact: true }).click();
   const row = conversationButton(page, actors.sender.name);
   await expect(row.getByLabel("1 unread message", { exact: true })).toBeVisible();

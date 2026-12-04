@@ -1,5 +1,4 @@
-import type { MessageContextState } from "./message-context";
-import { useMessageReferences } from "./use-message-references";
+import { useMessageReferences, type MessageContextState } from "./use-message-references";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 
 export function ReferencedMessageBody({
@@ -10,5 +9,7 @@ export function ReferencedMessageBody({
   body: string;
 }) {
   const references = useMessageReferences(context);
-  return <MessageMarkdown body={body} referencesLoading={context.loading} references={references} />;
+  return (
+    <MessageMarkdown body={body} referencesLoading={context.loading} references={references} />
+  );
 }

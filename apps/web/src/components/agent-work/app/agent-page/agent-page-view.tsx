@@ -1,18 +1,24 @@
+import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import { agentDirectMessage } from "@substrate/contracts/messaging/conversations";
 
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { WorkIndicator } from "../../work-indicator";
+import { WorkIndicator } from "../../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
-import type { AgentHeaderStatus } from "@/lib/agent-work/status";
-import type { RecordLink } from "@/lib/navigation/record-links";
+import { agentHeaderStatus, type AgentHeaderStatus } from "@/lib/agent-work/status";
+import { conversationTextLabel } from "@/lib/messaging/conversations";
+import { messageLink } from "@/lib/navigation/record-links";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
 import { CircleAlert, MonitorOff } from "lucide-react";
 
@@ -29,58 +35,39 @@ function HeaderStatusIcon({ status }: { status: AgentHeaderStatus }) {
   return <MonitorOff aria-hidden="true" className="size-3.5 shrink-0" />;
 }
 
-function HeaderStatus({
-  status,
-  elsewhere,
-}: {
-  status: AgentHeaderStatus;
-  elsewhere?: { link: RecordLink; label: string };
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <HeaderStatusIcon status={status} />
-      <span className={cn("shrink-0", toneText[status.tone])}>{status.label}</span>
-      {elsewhere && (
-        <span className="flex min-w-0 gap-1">
-          in
-          <Link
-            {...elsewhere.link}
-            className="truncate font-medium text-foreground hover:underline"
-          >
-            {elsewhere.label}
-          </Link>
-        </span>
-      )}
-    </span>
-  );
-}
-
-export function AgentPageView({
+export function AgentPage({
+  agentId,
   name,
   avatar,
   status,
-  elsewhere,
   view,
-  onViewChange,
   settingsOpen,
+  onViewChange,
   onOpenSettings,
   messages,
   work,
   settings,
 }: {
-  name: ReactNode;
+  agentId: string;
+  name: string;
   avatar: AgentAvatarCode;
-  status?: AgentHeaderStatus | null;
-  elsewhere?: { link: RecordLink; label: string };
+  status?: AgentStatusView;
   view: AgentView;
-  onViewChange: (view: AgentView) => void;
   settingsOpen: boolean;
+  onViewChange: (view: AgentView) => void;
   onOpenSettings: () => void;
   messages: ReactNode;
   work: ReactNode;
-  /** Shown instead of messages or work while settings are open. */
+  /** The agent's settings, shown in place of messages or work while open. */
   settings: ReactNode;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
+  const header =
+    status && agentHeaderStatus(status, agentDirectMessage(conversations, agentId)?.id);
+  const place = conversations.find(
+    (conversation) => conversation.id === header?.elsewhereConversationId,
+  );
   let body = <div className="flex min-h-0 min-w-0 flex-1 flex-col">{work}</div>;
   if (settingsOpen) body = <div className="flex min-h-0 min-w-0 flex-1 flex-col">{settings}</div>;
   else if (view === "messages")
@@ -94,7 +81,23 @@ export function AgentPageView({
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="truncate">{name}</span>
-            {status && <HeaderStatus status={status} elsewhere={elsewhere} />}
+            {header && (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <HeaderStatusIcon status={header} />
+                <span className={cn("shrink-0", toneText[header.tone])}>{header.label}</span>
+                {place && (
+                  <span className="flex min-w-0 gap-1">
+                    in
+                    <Link
+                      {...messageLink(organizationId, place.id)}
+                      className="truncate font-medium text-foreground hover:underline"
+                    >
+                      {conversationTextLabel(place)}
+                    </Link>
+                  </span>
+                )}
+              </span>
+            )}
           </span>
         }
         icon={
@@ -102,11 +105,11 @@ export function AgentPageView({
             <AgentAvatarView
               avatar={avatar}
               size="md"
-              mood={status?.mood ?? undefined}
+              mood={header?.mood ?? undefined}
               ambient="lively"
               interactive
             />
-            {status && <WorkIndicator tone={status.tone} />}
+            {header && <WorkIndicator tone={header.tone} />}
           </span>
         }
         actions={

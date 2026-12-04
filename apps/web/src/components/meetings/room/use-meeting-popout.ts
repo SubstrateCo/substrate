@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 function syncTheme(target: Document) {
   target.documentElement.className = document.documentElement.className;
@@ -35,8 +35,22 @@ export function useMeetingPopout(onReturn: () => void) {
       target.close();
     };
   }, [onReturn, target]);
+  const owner = target ?? window;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      owner.document.addEventListener("visibilitychange", changed);
+      return () => owner.document.removeEventListener("visibilitychange", changed);
+    },
+    [owner],
+  );
+  const visible = useSyncExternalStore(
+    subscribe,
+    () => owner.document.visibilityState === "visible",
+    () => true,
+  );
   return {
     target,
+    visible,
     open() {
       if (target && !target.closed) {
         target.focus();

@@ -1,16 +1,77 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
+import { cameraQuality } from "../media/demand";
 import type { CameraQuality } from "../media/types";
-import { cameraQuality } from "./camera-quality";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { MeetingParticipantTile } from "@/components/meetings/room/meeting-participant-tile";
-import type { MeetingParticipantView } from "@/components/meetings/room/meeting-view-types";
-import { Grid2X2, Users } from "lucide-react";
+import { PersonAvatar } from "@/components/people/person-avatar";
+import { cn } from "cn";
+import { Grid2X2, Maximize2, MicOff, Users } from "lucide-react";
+
+export type MeetingParticipantView = {
+  id: string;
+  name: string;
+  image?: string | null;
+  organizationName?: string;
+  local: boolean;
+  host: boolean;
+  microphoneEnabled?: boolean;
+  speaking?: boolean;
+  video?: ReactNode;
+};
 
 type MeetingLayoutStyle = CSSProperties & {
   [property: `--meeting-${string}`]: string | number;
 };
+
+function MeetingParticipantTile({
+  participant,
+  focused = false,
+  onFocus,
+}: {
+  participant: MeetingParticipantView;
+  focused?: boolean;
+  onFocus?: () => void;
+}) {
+  return (
+    <div
+      aria-label={`${participant.name}${participant.local ? ", you" : ""}${participant.speaking ? ", speaking" : ""}`}
+      className={cn(
+        "relative flex aspect-video min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-lg border bg-inset",
+        participant.speaking && "border-primary ring-1 ring-primary",
+        focused && "aspect-auto h-full w-full",
+      )}
+    >
+      {participant.video ? (
+        <div className="absolute inset-0 [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
+          {participant.video}
+        </div>
+      ) : (
+        <div className="flex min-h-0 items-center justify-center overflow-hidden px-4 pt-2 pb-10">
+          <PersonAvatar name={participant.name} image={participant.image} size="xl" />
+        </div>
+      )}
+      <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-surface px-3 py-2 text-foreground">
+        {participant.microphoneEnabled === false && (
+          <MicOff
+            aria-label="Microphone muted"
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        )}
+        <span className="min-w-0 flex-1 truncate text-xs font-medium">
+          {participant.name}
+          {participant.local && " (you)"}
+          {participant.host && " · Host"}
+        </span>
+        {onFocus && (
+          <IconAction label={`Focus ${participant.name}`} size="icon-xs" onClick={onFocus}>
+            <Maximize2 />
+          </IconAction>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function MeetingStage({
   participants,

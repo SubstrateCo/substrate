@@ -8,6 +8,8 @@ import {
   workspaceApps,
   type WorkspaceAppId,
 } from "./apps/workspace-apps";
+import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +23,7 @@ import {
 import { cn } from "cn";
 import { LayoutGrid, Search, Settings } from "lucide-react";
 
-type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
+export type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
 
 function Destination({
@@ -86,18 +88,17 @@ export function MobileWorkspaceNav({
   inboxBadge,
   switcher,
   userMenu,
-  updateIndicator,
-  onSearch,
+  searchable,
 }: {
   apps: readonly App[];
   badges: Partial<Record<WorkspaceAppId, AppBadge>>;
   inboxBadge: AppBadge;
   switcher: ReactNode;
   userMenu: ReactNode;
-  updateIndicator?: ReactNode;
-  workspaceName?: string;
-  onSearch?: () => void;
+  /** Shows Search in the phone navigation. The Electron title bar keeps its own search field. */
+  searchable: boolean;
 }) {
+  const workspaceSearch = useWorkspaceSearch();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const location = useLocation();
@@ -126,8 +127,22 @@ export function MobileWorkspaceNav({
   );
   const openSearch = () => {
     setOpen(false);
-    onSearch?.();
+    workspaceSearch.openSearch("all");
   };
+  const searchButton = (inSheet: boolean) =>
+    searchable && (
+      <Button
+        variant="rail"
+        size="selection"
+        className={inSheet ? "min-w-0 flex-col" : "min-w-0 flex-1 flex-col"}
+        aria-label="Search"
+        data-workspace-search-trigger
+        onClick={openSearch}
+      >
+        <Search aria-hidden="true" className="size-5" />
+        <span className="mt-1 text-xs">Search</span>
+      </Button>
+    );
   const secondaryActive =
     !primary.some((app) => pathname.startsWith(app.to)) &&
     !pathname.startsWith(notificationsApp.to);
@@ -146,19 +161,8 @@ export function MobileWorkspaceNav({
           search={searchFor(app.to)}
         />
       ))}
-      {onSearch && (
-        <Button
-          variant="rail"
-          size="selection"
-          className="min-w-0 flex-1 flex-col"
-          aria-label="Search"
-          data-workspace-search-trigger
-          onClick={openSearch}
-        >
-          <Search aria-hidden="true" className="size-5" />
-          <span className="mt-1 text-xs">Search</span>
-        </Button>
-      )}
+      {searchButton(false)}
+
       <Destination
         app={notificationsApp}
         label="Inbox"
@@ -200,19 +204,8 @@ export function MobileWorkspaceNav({
               aria-label="All workspace apps"
               className="grid grid-cols-2 gap-2 @3xs:grid-cols-3"
             >
-              {onSearch && (
-                <Button
-                  variant="rail"
-                  size="selection"
-                  className="min-w-0 flex-col"
-                  aria-label="Search"
-                  data-workspace-search-trigger
-                  onClick={openSearch}
-                >
-                  <Search aria-hidden="true" className="size-5" />
-                  <span className="mt-1 text-xs">Search</span>
-                </Button>
-              )}
+              {searchButton(true)}
+
               {apps.map((app) => (
                 <Destination
                   key={app.id}
@@ -230,7 +223,7 @@ export function MobileWorkspaceNav({
                 onSelect={() => setOpen(false)}
               />
             </nav>
-            {updateIndicator}
+            <DesktopUpdateRail />
           </DialogBody>
           <DialogFooter>
             <Button variant="ghost" size="selection" className="w-full justify-start" asChild>

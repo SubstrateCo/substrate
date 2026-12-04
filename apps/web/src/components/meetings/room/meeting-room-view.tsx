@@ -1,15 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
-import { MeetingControls } from "@/components/meetings/room/meeting-controls";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
-import type {
-  MeetingControlsProps,
-  MeetingParticipantView,
-} from "@/components/meetings/room/meeting-view-types";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
@@ -21,12 +16,200 @@ import {
   Video,
   X,
   CircleAlert,
+  LogOut,
+  Maximize2,
+  Mic,
+  MicOff,
+  MonitorUp,
+  Settings,
+  VideoOff,
 } from "lucide-react";
+
+export type MeetingControlsProps = {
+  microphoneEnabled: boolean;
+  cameraEnabled: boolean;
+  sharing: boolean;
+  onMicrophone: () => void;
+  onCamera: () => void;
+  onShare: () => void;
+  onDevices: () => void;
+  onLeave: () => void;
+};
+
+function MeetingControls({
+  microphoneEnabled,
+  cameraEnabled,
+  sharing,
+  onMicrophone,
+  onCamera,
+  onShare,
+  onDevices,
+  onLeave,
+}: MeetingControlsProps) {
+  return (
+    <div
+      role="group"
+      aria-label="Meeting controls"
+      className="flex flex-wrap items-center justify-center gap-2"
+    >
+      <IconAction
+        label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
+        variant={microphoneEnabled ? "accent" : "outline"}
+        size="icon"
+        aria-pressed={microphoneEnabled}
+        onClick={onMicrophone}
+      >
+        {microphoneEnabled ? <Mic /> : <MicOff />}
+      </IconAction>
+      <IconAction
+        label={cameraEnabled ? "Turn camera off" : "Turn camera on"}
+        variant={cameraEnabled ? "accent" : "outline"}
+        size="icon"
+        aria-pressed={cameraEnabled}
+        onClick={onCamera}
+      >
+        {cameraEnabled ? <Video /> : <VideoOff />}
+      </IconAction>
+      <IconAction
+        label={sharing ? "Stop sharing" : "Share screen"}
+        variant={sharing ? "accent" : "outline"}
+        size="icon"
+        aria-pressed={sharing}
+        onClick={onShare}
+      >
+        <MonitorUp />
+      </IconAction>
+      <IconAction label="Device settings" variant="outline" size="icon" onClick={onDevices}>
+        <Settings />
+      </IconAction>
+      <Button className="ml-2" variant="destructive" onClick={onLeave}>
+        <LogOut /> Leave
+      </Button>
+    </div>
+  );
+}
+
+export function MeetingPopoutView({
+  title,
+  status,
+  controls,
+  onReturn,
+  ...stage
+}: ComponentProps<typeof MeetingStage> & {
+  title: string;
+  status?: string | null;
+  controls: MeetingControlsProps;
+  onReturn: () => void;
+}) {
+  return (
+    <section aria-label={`Meeting in ${title}`} className="flex h-screen min-w-0 flex-col">
+      <PageHeader
+        variant="pane"
+        title={title}
+        icon={<Video />}
+        actions={
+          <Button variant="outline" size="sm" onClick={onReturn}>
+            <ArrowLeft /> Return to main window
+          </Button>
+        }
+      />
+      {status && (
+        <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+          {status}
+        </p>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <MeetingStage {...stage} />
+      </div>
+      <div className="shrink-0 border-t px-3 py-3">
+        <MeetingControls {...controls} />
+      </div>
+    </section>
+  );
+}
+
+export function MeetingCallBar({
+  title,
+  count,
+  controls: { microphoneEnabled, cameraEnabled, sharing, onMicrophone, onCamera, onShare, onLeave },
+  reconnecting,
+  onOpen,
+  onPopOut,
+  poppedOut,
+}: {
+  title: string;
+  count: number;
+  controls: MeetingControlsProps;
+  reconnecting: boolean;
+  onOpen: () => void;
+  onPopOut: () => void;
+  poppedOut: boolean;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label="Ongoing meeting"
+      className="flex min-w-0 shrink-0 flex-col gap-2 border-b bg-inset px-3 py-2 sm:flex-row sm:items-center"
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Video aria-hidden="true" className="size-4 shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{title}</p>
+          <p role="status" className="text-xs text-muted-foreground">
+            {reconnecting
+              ? "Reconnecting…"
+              : `${count} in meeting${sharing ? " · Sharing screen" : ""}`}
+          </p>
+        </div>
+      </div>
+      <div
+        role="group"
+        aria-label="Ongoing meeting controls"
+        className="flex flex-wrap items-center justify-end gap-2"
+      >
+        <IconAction
+          label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
+          aria-pressed={microphoneEnabled}
+          onClick={onMicrophone}
+        >
+          {microphoneEnabled ? <Mic /> : <MicOff />}
+        </IconAction>
+        <IconAction
+          label={cameraEnabled ? "Turn camera off" : "Turn camera on"}
+          aria-pressed={cameraEnabled}
+          onClick={onCamera}
+        >
+          {cameraEnabled ? <Video /> : <VideoOff />}
+        </IconAction>
+        {sharing && (
+          <IconAction
+            label="Stop sharing"
+            variant="accent"
+            aria-pressed={sharing}
+            onClick={onShare}
+          >
+            <MonitorUp />
+          </IconAction>
+        )}
+        <Button variant="outline" size="sm" onClick={onOpen}>
+          <Maximize2 />
+          {poppedOut ? "Show call window" : "Open call"}
+        </Button>
+        {!poppedOut && (
+          <IconAction label="Pop out call" onClick={onPopOut}>
+            <ArrowUpRight />
+          </IconAction>
+        )}
+        <Button aria-label="Leave meeting" variant="destructive-ghost" size="sm" onClick={onLeave}>
+          <LogOut /> Leave
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export function MeetingRoomView({
   title,
-  participants,
-  screenShare,
   connection,
   error,
   controls,
@@ -36,12 +219,10 @@ export function MeetingRoomView({
   onPopOut,
   onRetry,
   notice,
-  onVisibleParticipantsChange,
   onStageVisibleChange,
-}: {
+  ...stage
+}: ComponentProps<typeof MeetingStage> & {
   title: string;
-  participants: MeetingParticipantView[];
-  screenShare?: { name: string; content: ReactNode };
   connection: "connecting" | "connected" | "reconnecting" | "error";
   error?: string | null;
   controls: MeetingControlsProps;
@@ -51,12 +232,9 @@ export function MeetingRoomView({
   onPopOut: () => void;
   onRetry: () => void;
   notice?: ReactNode;
-  onVisibleParticipantsChange?: (
-    ids: string[],
-    qualities: Record<string, import("../media/types").CameraQuality>,
-  ) => void;
   onStageVisibleChange?: (visible: boolean) => void;
 }) {
+  const { participants } = stage;
   const [panel, setPanel] = useState<"chat" | "people" | null>(() =>
     window.matchMedia("(min-width: 1024px)").matches ? "chat" : null,
   );
@@ -128,11 +306,7 @@ export function MeetingRoomView({
       )}
       <PageLayout id="meeting" aria-label="Meeting">
         <PageContent variant="pane" scroll="content">
-          <MeetingStage
-            participants={participants}
-            screenShare={screenShare}
-            onVisibleParticipantsChange={onVisibleParticipantsChange}
-          />
+          <MeetingStage {...stage} />
         </PageContent>
         {panel && (
           <PageAside aria-label={panel === "chat" ? "Meeting chat" : "Participants"}>

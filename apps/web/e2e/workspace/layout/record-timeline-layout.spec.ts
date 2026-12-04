@@ -1,3 +1,5 @@
+import { coreAppIds } from "@substrate/contracts/apps";
+
 import { result } from "../../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../../server/integration/test-support/crm";
 import { test } from "../../test-support/workspace-fixtures";
@@ -132,7 +134,7 @@ for (const viewport of [
         const enabled = await account.request.patch("/api/v1/organizations/apps", {
           data: {
             organizationId: account.organizationId,
-            enabledApps: ["messages", "contacts", "interactions", "agents", "tasks", "crm"],
+            enabledApps: [...coreAppIds, "tasks", "crm"],
           },
         });
         expect(enabled.ok()).toBe(true);

@@ -2,11 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { ConversationLinksView } from "./conversation-links-view";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { LinkPreview } from "@/components/links/domain-link";
 import { Pager } from "@/components/table/pagination/table-pagination";
 import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
+import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { conversationLinksOptions } from "@/queries/messaging/links";
@@ -54,30 +60,59 @@ function ConversationLinksContent({
   const { organizationId } = useWorkspaceScope();
   const pages = useCursorPages<string>();
   const query = useQuery(conversationLinksOptions(organizationId, conversationId, pages.cursor));
-  const resource = resourceState(query);
-  const cursor = resource.data?.nextCursor;
+  const { status, data } = resourceState(query);
+  const cursor = data?.nextCursor;
+  const items = data?.items ?? [];
+  const onRetry = () => void query.refetch();
+  if (status === "loading") return <LoadingState label="Loading links" rows={3} />;
+  if (status === "unavailable")
+    return (
+      <ContentNotice
+        title="Links unavailable"
+        description="This conversation was removed or you no longer have access."
+      />
+    );
+  if (status === "error") return <ErrorState title="Couldn’t load links" onRetry={onRetry} />;
   return (
-    <ConversationLinksView
-      state={resource.status}
-      items={resource.data?.items ?? []}
-      onRetry={() => void query.refetch()}
-      onMessage={onMessage}
-      pager={
-        (pages.pageIndex > 0 || cursor) && (
-          <Pager
-            name="Shared links"
-            pageIndex={pages.pageIndex}
-            pageCount={-1}
-            canPrevious={pages.pageIndex > 0}
-            canNext={!!cursor}
-            disabled={query.isFetching}
-            onPageChange={(index) => {
-              if (index < pages.pageIndex) pages.previous();
-              else if (cursor) pages.next(cursor);
-            }}
-          />
-        )
-      }
-    />
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {status === "stale" && <StaleNotice title="Links may be out of date." onRetry={onRetry} />}
+      {!items.length && (
+        <ContentNotice
+          icon={Link2}
+          title="No shared links yet"
+          description="Links shared in messages and replies appear here."
+        />
+      )}
+      <ul className="space-y-4 empty:hidden">
+        {items.map((source) => (
+          <li key={source.messageId} className="space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              <span>{source.authorName}</span>
+              <Timestamp value={source.createdAt} />
+              <Button variant="ghost" size="xs" onClick={() => onMessage(source.messageId)}>
+                {source.threadId ? "Jump to reply" : "Jump to message"}
+              </Button>
+            </div>
+            {source.links.map((link) => (
+              <LinkPreview key={link.href} link={link} />
+            ))}
+          </li>
+        ))}
+      </ul>
+      {items.length > 0 && (pages.pageIndex > 0 || cursor) && (
+        <Pager
+          name="Shared links"
+          pageIndex={pages.pageIndex}
+          pageCount={-1}
+          canPrevious={pages.pageIndex > 0}
+          canNext={!!cursor}
+          disabled={query.isFetching}
+          onPageChange={(index) => {
+            if (index < pages.pageIndex) pages.previous();
+            else if (cursor) pages.next(cursor);
+          }}
+        />
+      )}
+    </div>
   );
 }

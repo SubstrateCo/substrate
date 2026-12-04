@@ -1,0 +1,218 @@
+import type {
+  DesktopUpdatesAPI,
+  DesktopUpdateStatus,
+} from "@substrate/contracts/desktop/updates-ipc";
+
+import { Link } from "@tanstack/react-router";
+
+import { useState } from "react";
+
+import {
+  updateNoticeContent,
+  updateRailLabel,
+  useDesktopUpdates,
+  type UpdateNoticeAction,
+} from "./update-status";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { usePersistentToast } from "@/hooks/use-persistent-toast";
+import { updatesBridge } from "@/lib/desktop/bridges";
+import { useDesktopUpdateCommand, type DesktopUpdateCommand } from "@/queries/desktop/mutations";
+import { ArrowUpRight, CircleAlert, CircleArrowUp, X } from "lucide-react";
+import { toast } from "sonner";
+
+const toastId = "desktop-update";
+const commands: Record<UpdateNoticeAction, DesktopUpdateCommand> = {
+  install: "install",
+  download: "download",
+  retry: "check",
+};
+
+export function DesktopUpdateNotice() {
+  const bridge = updatesBridge();
+  if (!bridge) return null;
+  return <UpdateNoticeToast bridge={bridge} />;
+}
+
+function UpdateNoticeToast({ bridge }: { bridge: DesktopUpdatesAPI }) {
+  const status = useDesktopUpdates(bridge);
+  const { pending, run } = useDesktopUpdateCommand(bridge);
+  const [dismissedKey, setDismissedKey] = useState<string>();
+  const content = status && updateNoticeContent(status);
+  const shown = content && content.key !== dismissedKey ? content : null;
+  usePersistentToast(
+    toastId,
+    shown ? (
+      <div className="flex w-full min-w-0 items-start gap-2">
+        {shown.tone === "error" && (
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-sm font-medium wrap-anywhere">{shown.title}</p>
+          <p className="text-sm wrap-anywhere text-muted-foreground">{shown.description}</p>
+          {shown.action && (
+            <div className="mt-3 flex gap-2">
+              <PendingButton
+                type="button"
+                size="sm"
+                variant={shown.tone === "error" ? "outline" : "default"}
+                pending={pending}
+                onClick={() => {
+                  if (shown.action) run(commands[shown.action.kind]);
+                }}
+              >
+                {shown.action.label}
+              </PendingButton>
+            </div>
+          )}
+        </div>
+        <IconAction
+          label="Close"
+          type="button"
+          size="icon-xs"
+          className="absolute top-2 right-2"
+          onClick={() => toast.dismiss(toastId)}
+        >
+          <X aria-hidden="true" />
+        </IconAction>
+      </div>
+    ) : null,
+    () => {
+      if (shown) setDismissedKey(shown.key);
+    },
+  );
+  if (status?.state.status !== "installing") return null;
+  return (
+    <Dialog open>
+      <DialogContent
+        showCloseButton={false}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Restarting to update</DialogTitle>
+          <DialogDescription>
+            Substrate will close and reopen with version {status.state.version}.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <div role="status" className="flex items-center gap-3 text-muted-foreground">
+            <Spinner aria-hidden="true" />
+            <span>Stopping agents and background services safely…</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            This can take a moment. You don’t need to click Update again.
+          </p>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function DesktopUpdateRail() {
+  const status = useDesktopUpdates(updatesBridge());
+  const label = status && updateRailLabel(status);
+  if (!label) return null;
+  return (
+    <ActionTooltip label={label} side="right">
+      <Button variant="rail" size="icon-lg" className="relative" asChild>
+        <Link to="/settings/user/preferences" hash="updates" aria-label={label}>
+          <CircleArrowUp aria-hidden="true" className="size-5" />
+          <span
+            aria-hidden="true"
+            className="absolute top-2 right-2 size-2 rounded-full bg-warning ring-2 ring-rail"
+          />
+        </Link>
+      </Button>
+    </ActionTooltip>
+  );
+}
+
+export function DesktopUpdateSettings() {
+  const bridge = updatesBridge();
+  const status = useDesktopUpdates(bridge);
+  if (!bridge || !status || status.install === "unavailable") return null;
+
+  return (
+    <div id="updates" tabIndex={-1} className="scroll-mt-6">
+      <SettingsSection title="Updates">
+        <SettingsCard>
+          <SettingsRow
+            label={`Substrate ${status.appVersion}`}
+            description={<span role="status">{updateDescription(status)}</span>}
+            control={<UpdateControl bridge={bridge} status={status} />}
+          />
+        </SettingsCard>
+      </SettingsSection>
+    </div>
+  );
+}
+
+function updateDescription({ install, state }: DesktopUpdateStatus) {
+  switch (state.status) {
+    case "checking":
+      return "Checking for updates";
+    case "current":
+      return "You’re up to date.";
+    case "available":
+      return install === "manual"
+        ? `Version ${state.version} is available. Download it and replace the app in Applications.`
+        : `Version ${state.version} is available.`;
+    case "downloading":
+      return `Downloading version ${state.version} (${Math.floor(state.percent)}%).`;
+    case "ready":
+      return `Version ${state.version} is ready. Restart Substrate to install it.`;
+    case "installing":
+      return `Stopping background work before installing version ${state.version}. Substrate will reopen automatically.`;
+    case "error":
+      return "Couldn’t finish the update. Try again, or close and reopen Substrate.";
+    case "idle":
+      return;
+  }
+}
+
+function UpdateControl({
+  bridge,
+  status: { install, state },
+}: {
+  bridge: DesktopUpdatesAPI;
+  status: DesktopUpdateStatus;
+}) {
+  const { pending, run } = useDesktopUpdateCommand(bridge);
+  if (state.status === "installing") return <PendingButton pending>Restarting…</PendingButton>;
+  if (state.status === "ready" && install === "automatic")
+    return (
+      <PendingButton pending={pending} onClick={() => run("install")}>
+        Restart to update
+      </PendingButton>
+    );
+  if (state.status === "available" && install === "manual")
+    return (
+      <Button disabled={pending} onClick={() => run("download")}>
+        <ArrowUpRight aria-hidden="true" />
+        Download
+      </Button>
+    );
+  return (
+    <PendingButton
+      variant="outline"
+      pending={pending || state.status === "checking"}
+      disabled={state.status === "downloading"}
+      onClick={() => run("check")}
+    >
+      Check for updates
+    </PendingButton>
+  );
+}

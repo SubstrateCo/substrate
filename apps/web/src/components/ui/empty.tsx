@@ -1,29 +1,19 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from "class-variance-authority";
 import { cn } from "cn";
-
-const emptyVariants = cva(
-  "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 border-dashed p-6 text-center text-balance",
-  {
-    variants: {
-      variant: {
-        default: "rounded-xl",
-        pane: "rounded-none text-foreground",
-      },
-    },
-    defaultVariants: { variant: "default" },
-  },
-);
 
 function Empty({
   className,
-  variant = "default",
+  variant,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof emptyVariants>) {
+}: React.ComponentProps<"div"> & { variant: "pane" }) {
   return (
     <div
       data-slot="empty"
       data-variant={variant}
-      className={cn(emptyVariants({ variant }), className)}
+      className={cn(
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-none border-dashed p-6 text-center text-balance text-foreground",
+        className,
+      )}
       {...props}
     />
   );
@@ -44,23 +34,19 @@ const emptyMediaVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-transparent",
         icon: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4",
         error:
           "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-destructive [&_svg:not([class*='size-'])]:size-4",
       },
-    },
-    defaultVariants: {
-      variant: "default",
     },
   },
 );
 
 function EmptyMedia({
   className,
-  variant = "default",
+  variant,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof emptyMediaVariants>) {
+}: React.ComponentProps<"div"> & { variant: "icon" | "error" }) {
   return (
     <div
       data-slot="empty-icon"

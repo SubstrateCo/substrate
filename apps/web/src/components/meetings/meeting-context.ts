@@ -3,21 +3,22 @@ import { createContext, useContext } from "react";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import type { Conversation } from "@/lib/messaging/conversations";
 
+export type MeetingSelection = {
+  organizationId: string;
+  conversation: Conversation;
+  threadId?: string;
+  callId?: string;
+};
+
 export type MeetingWorkspaceContextValue = {
   userId: string;
-  conversationId: string | null;
   openMeeting: (
     organizationId: string,
     conversation: Conversation,
     threadId?: string,
     callId?: string,
   ) => void;
-  selection: {
-    organizationId: string;
-    conversation: Conversation;
-    threadId?: string;
-    callId?: string;
-  } | null;
+  selection: MeetingSelection | null;
   closeMeeting: () => void;
   expanded: boolean;
   setExpanded: (expanded: boolean) => void;

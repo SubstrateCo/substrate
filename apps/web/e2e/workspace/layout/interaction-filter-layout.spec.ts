@@ -1,3 +1,5 @@
+import { coreAppIds } from "@substrate/contracts/apps";
+
 import { test } from "../../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";
 
@@ -15,15 +17,7 @@ for (const viewport of [
       const enabled = await account.request.patch("/api/v1/organizations/apps", {
         data: {
           organizationId: account.organizationId,
-          enabledApps: [
-            "messages",
-            "contacts",
-            "interactions",
-            "agents",
-            "tasks",
-            "crm",
-            "calendar",
-          ],
+          enabledApps: [...coreAppIds, "tasks", "crm", "calendar"],
         },
       });
       expect(enabled.ok()).toBe(true);

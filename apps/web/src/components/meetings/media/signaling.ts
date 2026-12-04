@@ -1,7 +1,6 @@
 import type { MeetingSnapshot, meetingParticipantInput } from "@substrate/contracts/meetings";
 
-import { createReceiverDemandWriter } from "./receiver-demand";
-import { sourceKinds } from "./snapshot";
+import { createReceiverDemandWriter, sourceKinds } from "./demand";
 import type { MeetingMediaSignaling } from "./types";
 import { api } from "@/api/client";
 import { getMeetingIceServers, heartbeatMeeting } from "@/api/meetings/requests";

@@ -1,14 +1,34 @@
-import { DesktopUpdateSettings } from "@/components/desktop-updates/desktop-update-settings";
+import { DesktopUpdateSettings } from "@/components/desktop-updates/desktop-updates";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
-import { ConversationOpeningSettings } from "@/components/settings/preferences/conversation-opening-settings";
+import { EmojiPopover } from "@/components/messaging/composer/emoji/emoji-picker";
+import {
+  defaultQuickReactions,
+  replaceQuickReaction,
+  setQuickReactions,
+  useQuickReactions,
+} from "@/components/messaging/composer/emoji/quick-reactions";
 import { DesktopPreferences } from "@/components/settings/preferences/desktop-preferences";
 import { KeyboardShortcutsSettings } from "@/components/settings/preferences/keyboard-shortcuts-settings";
-import { QuickReactionsSettings } from "@/components/settings/preferences/quick-reactions-settings";
 import { ThemeControl } from "@/components/theme/theme-control";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { preferences, usePreference } from "@/lib/device-preferences";
+import { RotateCcw } from "lucide-react";
+
+const openingOptions = [
+  { value: "unread", label: "First unread" },
+  { value: "latest", label: "Latest" },
+] as const;
 
 export function UserPreferences() {
+  const opening = usePreference(preferences.conversationOpening);
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const quickReactions = useQuickReactions();
+  const emojis = quickReactions.map((item) => item.emoji);
   return (
     <SettingsPanel title="Preferences" description="Settings for this device only.">
       <div className="min-w-0 space-y-6">
@@ -24,9 +44,64 @@ export function UserPreferences() {
         <SettingsSection title="Messages">
           <SettingsCard>
             <div className="min-w-0">
-              <ConversationOpeningSettings />
+              <SettingsRow
+                label="When opening a conversation"
+                description="Start at the first unread message or the latest message. Reaching the latest marks the conversation as read."
+                control={
+                  <SegmentedControl
+                    aria-label="When opening a conversation"
+                    value={opening}
+                    options={openingOptions}
+                    onValueChange={preferences.conversationOpening.write}
+                  />
+                }
+              />
               <Separator />
-              <QuickReactionsSettings />
+              <SettingsRow
+                label="Quick reactions"
+                description={
+                  mobile
+                    ? "Quick reactions for messages. Select one to replace it."
+                    : "Shown first when you point at a message. Select one to replace it."
+                }
+                control={
+                  <div
+                    role="group"
+                    aria-label="Quick reactions"
+                    className="flex items-center gap-2"
+                  >
+                    {quickReactions.map(({ emoji, name }, slot) => (
+                      <EmojiPopover
+                        key={slot}
+                        label={`Replace ${name}`}
+                        onSelect={(next) =>
+                          setQuickReactions(replaceQuickReaction(emojis, slot, next))
+                        }
+                      >
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={`Replace ${name}`}
+                        >
+                          <span aria-hidden="true" className="text-lg leading-none">
+                            {emoji}
+                          </span>
+                        </Button>
+                      </EmojiPopover>
+                    ))}
+                    {emojis.join() !== defaultQuickReactions.join() && (
+                      <IconAction
+                        label="Reset quick reactions"
+                        type="button"
+                        onClick={() => setQuickReactions([...defaultQuickReactions])}
+                      >
+                        <RotateCcw aria-hidden="true" />
+                      </IconAction>
+                    )}
+                  </div>
+                }
+              />
             </div>
           </SettingsCard>
         </SettingsSection>

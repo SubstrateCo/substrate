@@ -2,15 +2,24 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { AssignedWork } from "./assigned/assigned-work";
+import { AssignedWork } from "./inbox-assigned";
 import { FocusDetail, InboxFocus } from "./inbox-focus";
-import { focusItemId } from "./inbox-model";
-import { InboxView, type InboxSection } from "./inbox-view";
-import { notificationFilterInput, type NotificationFilters } from "./notification-filters";
-import { notificationPresentation, showsNotification } from "./notification-presentation";
-import { InboxUpdateFilters } from "./updates/inbox-update-filters";
-import { InboxUpdates } from "./updates/inbox-updates";
+import {
+  focusItemId,
+  notificationFilterInput,
+  notificationPresentation,
+  showsNotification,
+  type NotificationFilters,
+} from "./inbox-model";
+import { InboxUpdates } from "./inbox-updates";
+import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-console-layout";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { SegmentedControl } from "@/components/forms/segmented-control";
+import { PageHeader } from "@/components/layout/page-header";
+import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
@@ -28,9 +37,26 @@ import {
 } from "@/queries/context/notifications/mutations";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { taskAttentionOptions } from "@/queries/tasks/options";
+import { CheckCheck, X } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
+
+const statuses = [
+  { value: "unread", label: "Unread" },
+  { value: "all", label: "All" },
+  { value: "read", label: "Read" },
+] as const;
+
+const types = [
+  { value: "all", label: "Everything" },
+  { value: "mention", label: "Mentions" },
+  { value: "reply", label: "Replies" },
+  { value: "assignment", label: "Assignments" },
+  { value: "message", label: "Messages" },
+] as const;
+
+type InboxSection = "focus" | "updates" | "assigned";
 
 export function NotificationList({ onClose }: { onClose?: () => void }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -141,48 +167,128 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       />
     );
   if (section === "assigned") list = <AssignedWork today={today} />;
+  const count = entries.length + tasks.length;
+  const truncated = tasksEnabled && (dueState.data?.hasMore ?? false);
+  const onFilters = (next: NotificationFilters) => {
+    setFilters(next);
+    back();
+  };
   return (
-    <InboxView
-      section={section}
-      onSection={(next) => {
-        setSection(next);
-        back();
-      }}
-      count={entries.length + tasks.length}
-      truncated={tasksEnabled && (dueState.data?.hasMore ?? false)}
-      hasUnreadUpdates={!unread.error && (unread.data?.unread ?? false)}
-      onClose={onClose}
-      toolbar={
-        section === "updates" && (
-          <InboxUpdateFilters
-            filters={filters}
-            onFilters={(next) => {
-              setFilters(next);
-              back();
-            }}
-            readingAll={readAll.isPending}
-            hasUnread={unread.data?.unread ?? false}
-            onReadAll={() =>
-              readAll.mutate(null, {
-                onError: (error) =>
-                  toast.error(actionErrorMessage(error, "Couldn’t mark updates as read.")),
-              })
-            }
-          />
-        )
-      }
-      list={list}
-      detail={
-        section === "focus" &&
-        focused && (
-          <FocusDetail
-            key={focusItemId(focused)}
-            item={focused}
-            organizationId={organizationId}
-            onBack={back}
-          />
-        )
-      }
-    />
+    <PageLayout id="notifications" aria-label="Inbox">
+      <PageContent className="max-md:pointer-coarse:[&_[data-size^=icon]]:min-w-11 max-md:pointer-coarse:[&_[data-slot=button]]:min-h-11 max-md:pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11">
+        <WorkConsoleLayout
+          label="Inbox queue"
+          header={
+            <>
+              <div className="flex shrink-0 items-center gap-2 border-b">
+                <PageHeader
+                  variant="pane"
+                  bordered={false}
+                  title="Inbox"
+                  actions={
+                    onClose && (
+                      <IconAction label="Close inbox" onClick={onClose}>
+                        <X aria-hidden="true" />
+                      </IconAction>
+                    )
+                  }
+                />
+                <Tabs
+                  value={section}
+                  onValueChange={(value) => {
+                    if (value === "focus" || value === "updates" || value === "assigned") {
+                      setSection(value);
+                      back();
+                    }
+                  }}
+                >
+                  <TabsList variant="line" aria-label="Inbox views">
+                    <TabsTrigger value="focus">
+                      Focus{" "}
+                      {count > 0 && (
+                        <span className="tabular-nums">
+                          {count}
+                          {truncated && "+"}
+                        </span>
+                      )}
+                    </TabsTrigger>
+                    <TabsTrigger value="updates" aria-label="Updates">
+                      Updates
+                      {!unread.error && (unread.data?.unread ?? false) && (
+                        <span
+                          role="img"
+                          aria-label="Unread updates"
+                          className="size-1.5 shrink-0 rounded-full bg-primary"
+                        />
+                      )}
+                    </TabsTrigger>
+                    <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+              {section === "updates" && (
+                <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
+                  <SegmentedControl
+                    aria-label="Update status"
+                    value={filters.status?.values[0] ?? "all"}
+                    options={statuses}
+                    onValueChange={(value) =>
+                      onFilters({
+                        ...filters,
+                        status: value === "all" ? undefined : { operator: "is", values: [value] },
+                      })
+                    }
+                  />
+                  {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
+                  <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
+                    <SegmentedControl
+                      aria-label="Update type"
+                      value={filters.type?.values[0] ?? "all"}
+                      options={types}
+                      onValueChange={(value) =>
+                        onFilters({
+                          ...filters,
+                          type: value === "all" ? undefined : { operator: "is", values: [value] },
+                        })
+                      }
+                    />
+                  </div>
+                  <PendingButton
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto"
+                    aria-label="Mark all as read"
+                    pending={readAll.isPending}
+                    disabled={!(unread.data?.unread ?? false)}
+                    onClick={() =>
+                      readAll.mutate(null, {
+                        onError: (error) =>
+                          toast.error(actionErrorMessage(error, "Couldn’t mark updates as read.")),
+                      })
+                    }
+                  >
+                    <CheckCheck aria-hidden="true" />
+                    <span className="hidden sm:inline">Mark all as read</span>
+                    <span className="sm:hidden">Read all</span>
+                  </PendingButton>
+                </div>
+              )}
+            </>
+          }
+          list={list}
+          detail={
+            section === "focus" &&
+            focused && (
+              <FocusDetail
+                key={focusItemId(focused)}
+                item={focused}
+                organizationId={organizationId}
+                onBack={back}
+              />
+            )
+          }
+        />
+      </PageContent>
+    </PageLayout>
   );
 }

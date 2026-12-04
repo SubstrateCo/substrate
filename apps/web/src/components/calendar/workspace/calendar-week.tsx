@@ -12,7 +12,6 @@ import {
   initialScrollMinutes,
   layoutDay,
   nowMinutes,
-  type PlacedEvent,
 } from "@/lib/calendar/events/week-layout";
 import {
   formatDayLabel,
@@ -40,13 +39,7 @@ export type CalendarGridProps = {
   eventLink: (event: CalendarEventSummary) => LinkProps;
 };
 
-export function CalendarWeek({
-  days,
-  events,
-  now,
-  selectedEventId,
-  eventLink,
-}: CalendarGridProps) {
+export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: CalendarGridProps) {
   const mobile = useMediaQuery("(max-width: 767px)");
   const [weekday, setWeekday] = useState(() => {
     const selected = events.find((event) => event.entityId === selectedEventId);
@@ -182,72 +175,80 @@ export function CalendarWeek({
               className="grid min-w-0 flex-1 grid-cols-1 md:grid-cols-7"
             >
               {columns.map(({ day, placed }) => (
-                <DayColumn
+                <ul
                   key={day.getTime()}
-                  day={day}
-                  placed={placed}
-                  now={now}
-                  selectedEventId={selectedEventId}
-                  eventLink={eventLink}
-                />
+                  aria-label={formatDayLabel(day, now)}
+                  className="relative min-w-0 border-l"
+                >
+                  {hours.map((hour) => (
+                    <li key={hour} aria-hidden="true" className="h-12 border-b border-border/60" />
+                  ))}
+                  {placed.map((item) => {
+                    const { event } = item;
+                    const title = eventTitle(event.title);
+                    const time = formatTimeRange(event.startsAt, event.endsAt);
+                    const selected = event.entityId === selectedEventId;
+                    return (
+                      <li
+                        key={event.entityId}
+                        style={{
+                          "--event-top": percent(item.top),
+                          "--event-height": percent(item.height),
+                          "--event-left": `${(item.column / item.columns) * 100}%`,
+                          "--event-width": `${100 / item.columns}%`,
+                        }}
+                        className="absolute top-(--event-top) left-(--event-left) h-(--event-height) w-(--event-width) p-px pr-1"
+                      >
+                        <Link
+                          {...eventLink(event)}
+                          aria-current={selected ? "true" : undefined}
+                          aria-label={`${title}, ${time}`}
+                          title={`${title} · ${time}`}
+                          style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+                          className={cn(
+                            eventVariants({
+                              density: blockDensity(item.height),
+                              ended: eventEnded(event, now),
+                              selected,
+                              cancelled: event.status === "cancelled",
+                            }),
+                          )}
+                        >
+                          {item.height < oneLineBlockMinutes ? (
+                            <>
+                              <span className="max-w-full shrink-0 truncate font-medium">
+                                {title}
+                              </span>
+                              <span className="min-w-0 truncate text-muted-foreground">
+                                {formatTime(event.startsAt)}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="block truncate font-medium">{title}</span>
+                              <span className="block truncate text-muted-foreground">{time}</span>
+                            </>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                  {isSameDay(day, now) && (
+                    <li
+                      aria-hidden="true"
+                      style={{ "--now-top": percent(nowMinutes(new Date(now))) }}
+                      className="pointer-events-none absolute inset-x-0 top-(--now-top) z-10 h-0.5 bg-primary"
+                    >
+                      <span className="absolute -top-1 -left-1 size-2.5 rounded-full bg-primary" />
+                    </li>
+                  )}
+                </ul>
               ))}
             </div>
           </div>
         </div>
       </div>
     </div>
-  );
-}
-
-function DayColumn({
-  day,
-  placed,
-  now,
-  selectedEventId,
-  eventLink,
-}: {
-  day: Date;
-  placed: readonly PlacedEvent[];
-  now: number;
-  selectedEventId?: string;
-  eventLink: (event: CalendarEventSummary) => LinkProps;
-}) {
-  const today = isSameDay(day, now);
-  return (
-    <ul aria-label={formatDayLabel(day, now)} className="relative min-w-0 border-l">
-      {hours.map((hour) => (
-        <li key={hour} aria-hidden="true" className="h-12 border-b border-border/60" />
-      ))}
-      {placed.map((item) => (
-        <li
-          key={item.event.entityId}
-          style={{
-            "--event-top": percent(item.top),
-            "--event-height": percent(item.height),
-            "--event-left": `${(item.column / item.columns) * 100}%`,
-            "--event-width": `${100 / item.columns}%`,
-          }}
-          className="absolute top-(--event-top) left-(--event-left) h-(--event-height) w-(--event-width) p-px pr-1"
-        >
-          <EventBlock
-            event={item.event}
-            minutes={item.height}
-            ended={eventEnded(item.event, now)}
-            link={eventLink(item.event)}
-            selected={item.event.entityId === selectedEventId}
-          />
-        </li>
-      ))}
-      {today && (
-        <li
-          aria-hidden="true"
-          style={{ "--now-top": percent(nowMinutes(new Date(now))) }}
-          className="pointer-events-none absolute inset-x-0 top-(--now-top) z-10 h-0.5 bg-primary"
-        >
-          <span className="absolute -top-1 -left-1 size-2.5 rounded-full bg-primary" />
-        </li>
-      )}
-    </ul>
   );
 }
 
@@ -276,53 +277,4 @@ function blockDensity(minutes: number) {
   if (minutes < compactBlockMinutes) return "compact";
   if (minutes < oneLineBlockMinutes) return "one-line";
   return "default";
-}
-
-function EventBlock({
-  event,
-  minutes,
-  ended,
-  link,
-  selected,
-}: {
-  event: CalendarEventSummary;
-  minutes: number;
-  ended: boolean;
-  link: LinkProps;
-  selected: boolean;
-}) {
-  const title = eventTitle(event.title);
-  const time = formatTimeRange(event.startsAt, event.endsAt);
-  const oneLine = minutes < oneLineBlockMinutes;
-  return (
-    <Link
-      {...link}
-      aria-current={selected ? "true" : undefined}
-      aria-label={`${title}, ${time}`}
-      title={`${title} · ${time}`}
-      style={{ "--calendar-color": event.color ?? "var(--primary)" }}
-      className={cn(
-        eventVariants({
-          density: blockDensity(minutes),
-          ended,
-          selected,
-          cancelled: event.status === "cancelled",
-        }),
-      )}
-    >
-      {oneLine ? (
-        <>
-          <span className="max-w-full shrink-0 truncate font-medium">{title}</span>
-          <span className="min-w-0 truncate text-muted-foreground">
-            {formatTime(event.startsAt)}
-          </span>
-        </>
-      ) : (
-        <>
-          <span className="block truncate font-medium">{title}</span>
-          <span className="block truncate text-muted-foreground">{time}</span>
-        </>
-      )}
-    </Link>
-  );
 }

@@ -11,7 +11,6 @@ const itemVariants = cva(
       variant: {
         default: "border-transparent",
         outline: "border-border",
-        muted: "border-transparent bg-muted/50",
       },
       size: {
         default: "gap-2.5 px-3 py-2.5",
@@ -119,16 +118,6 @@ function ItemActions({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function ItemHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-header"
-      className={cn("flex basis-full items-center justify-between gap-2", className)}
-      {...props}
-    />
-  );
-}
-
 function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -139,13 +128,4 @@ function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-export {
-  Item,
-  ItemMedia,
-  ItemContent,
-  ItemActions,
-  ItemTitle,
-  ItemDescription,
-  ItemHeader,
-  ItemFooter,
-};
+export { Item, ItemMedia, ItemContent, ItemActions, ItemTitle, ItemDescription, ItemFooter };

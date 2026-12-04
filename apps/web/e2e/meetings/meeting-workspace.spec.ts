@@ -5,6 +5,7 @@ import {
   enablePreview,
   meetingChannel,
   meetingThemes,
+  realMediaBrowserArgs,
   setMeetingTheme,
 } from "./test-support";
 import { expect } from "@playwright/test";
@@ -12,8 +13,14 @@ import { expect } from "@playwright/test";
 test.use({
   channel: "chromium",
   launchOptions: {
-    args: ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+    args: realMediaBrowserArgs,
   },
+});
+
+// Later specs in this worker find the shared actors by their fixture names.
+test.afterEach(async ({ actors }) => {
+  for (const actor of [actors.sender, actors.member])
+    await actor.request.post("/api/auth/update-user", { data: { name: actor.name } });
 });
 
 for (const theme of meetingThemes) {
@@ -97,7 +104,10 @@ for (const theme of meetingThemes) {
       .click();
     await expect(room.getByRole("button", { name: "Participants, 2", exact: true })).toBeVisible();
     await expect
-      .poll(async () => (await readMediaProbe(page)).inboundVideoFrames)
+      .poll(async () => (await readMediaProbe(page)).inboundVideoFrames, {
+        message: "The host decodes video received through the real SFU",
+        timeout: 45_000,
+      })
       .toBeGreaterThan(0);
     const cameraTrack = await room
       .getByLabel("Your camera preview", { exact: true })

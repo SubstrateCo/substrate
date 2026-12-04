@@ -1,6 +1,6 @@
 import type { DesktopUpdateStatus } from "@substrate/contracts/desktop/updates-ipc";
 
-import { updateRailLabel } from "./update-rail-label";
+import { updateRailLabel } from "./update-status";
 import { expect, test } from "bun:test";
 
 const status = (state: DesktopUpdateStatus["state"]): DesktopUpdateStatus => ({

@@ -1,15 +1,37 @@
-import type { SubscriptionView } from "@substrate/contracts/agent-work";
+import type { SubscriptionScope, SubscriptionView } from "@substrate/contracts/agent-work";
+import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import type { EntityType } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { useRef } from "react";
 
+import { WorkRowLoading } from "../work-ui";
 import { SubscriptionEditor } from "./subscription-editor";
-import { SubscriptionListView } from "./subscription-list-view";
-import type { SubscriptionRowActions } from "./subscription-row";
+import { entityKinds } from "@/components/context/entity-kinds";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { RecordSection, recordRows } from "@/components/layout/record-section";
+import { SettingsList } from "@/components/layout/settings-section";
+import { Button } from "@/components/ui/button";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Switch } from "@/components/ui/switch";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   blankSubscriptionDraft,
@@ -19,17 +41,173 @@ import {
   type SubscriptionDraft,
 } from "@/lib/agent-work/subscriptions/draft";
 import {
+  describeEventGroups,
+  describeSubscriptionFigures,
+  groupSubscriptions,
+  subscriptionCreatorLabel,
+  subscriptionLevelLabels,
+  subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
+  type SubscriptionGroup,
+  type SubscriptionTarget,
 } from "@/lib/agent-work/subscriptions/subscriptions";
+import { formatDateTime } from "@/lib/format/date";
+import { recordLink } from "@/lib/navigation/record-links";
+import { listPhase } from "@/lib/resource-state";
 import { useSubscriptionActions } from "@/queries/agent-work/mutations";
 import { subscriptionsOptions } from "@/queries/agent-work/server";
+import { BellRing, Layers, LockKeyhole, Pencil, Plus, Trash2, UserRoundCheck } from "lucide-react";
 import { toast } from "sonner";
 
 const saveFailed = "We couldn’t save this subscription. Try again.";
 
+const groupTitles: Record<SubscriptionGroup, string> = {
+  active: "Active",
+  paused: "Paused",
+};
+
 const nameOf = (subscription: SubscriptionView) =>
   subscriptionTargetText(subscriptionTarget(subscription));
+
+const linkable = (type: EntityType): type is ContextTargetType =>
+  contextTargetTypes.some((candidate) => candidate === type);
+
+const hasKind = (type: EntityType): type is Extract<EntityType, keyof typeof entityKinds> =>
+  type in entityKinds;
+
+const iconProps = { "aria-hidden": true, className: "text-muted-foreground" } as const;
+
+/** The record kind's icon, or the scope's icon when the subscription names no record. */
+function SubscriptionIcon({
+  scope,
+  target,
+}: {
+  scope: SubscriptionScope;
+  target: SubscriptionTarget;
+}) {
+  if (target.kind === "hidden") return <LockKeyhole {...iconProps} />;
+  if (target.kind === "text")
+    return scope === "responsible" ? <UserRoundCheck {...iconProps} /> : <Layers {...iconProps} />;
+  const type = target.record.entityType;
+  if (!hasKind(type)) return <Layers {...iconProps} />;
+  const Icon = entityKinds[type].icon;
+  return <Icon {...iconProps} />;
+}
+
+/** What a subscription listens to. A readable record links to its page. */
+function SubscriptionTargetName({
+  organizationId,
+  target,
+}: {
+  organizationId: string;
+  target: SubscriptionTarget;
+}) {
+  if (target.kind === "hidden")
+    return <span className="truncate text-muted-foreground">{target.text}</span>;
+  if (target.kind === "text") return <span className="truncate">{target.text}</span>;
+  const { record } = target;
+  const name = linkable(record.entityType) ? (
+    <Link
+      {...recordLink(organizationId, { entityType: record.entityType, entityId: record.id })}
+      className="truncate text-primary hover:underline"
+    >
+      {record.title}
+    </Link>
+  ) : (
+    <span className="truncate">{record.title}</span>
+  );
+  if (target.kind === "record") return name;
+  return (
+    <span className="flex min-w-0 gap-1">
+      <span className="shrink-0">Everything in</span>
+      {name}
+    </span>
+  );
+}
+
+function SubscriptionRow({
+  subscription,
+  agentName,
+  organizationId,
+  onEdit,
+  onDelete,
+  onPausedChange,
+  togglingId,
+}: {
+  subscription: SubscriptionView;
+  agentName: string;
+  organizationId: string;
+  onEdit: (subscriptionId: string) => void;
+  onDelete: (subscription: SubscriptionView) => void;
+  onPausedChange: (subscription: SubscriptionView, paused: boolean) => void;
+  togglingId?: string;
+}) {
+  const target = subscriptionTarget(subscription);
+  const name = subscriptionTargetText(target);
+  const paused = subscription.status === "paused";
+  return (
+    <Item asChild size="xs" className="group/row">
+      <li>
+        <ItemMedia variant="icon">
+          <SubscriptionIcon scope={subscription.scope} target={target} />
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="max-w-full">
+            <SubscriptionTargetName organizationId={organizationId} target={target} />
+            <Tag>{subscriptionLevelLabels[subscription.level]}</Tag>
+            {paused && <Tag>{subscriptionStatusLabel(subscription)}</Tag>}
+          </ItemTitle>
+          {subscription.instructions && (
+            <p className="text-sm wrap-anywhere whitespace-pre-wrap">{subscription.instructions}</p>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <ItemDescription>{describeEventGroups(subscription.groups)}</ItemDescription>
+            {subscription.includeAgents && (
+              <ItemDescription>Also hears other agents</ItemDescription>
+            )}
+            <ItemDescription>
+              {subscriptionCreatorLabel(subscription.createdBy, agentName)}
+            </ItemDescription>
+            {describeSubscriptionFigures(subscription.figures).map((figure) => (
+              <ItemDescription key={figure}>{figure}</ItemDescription>
+            ))}
+            {subscription.lastFiredAt && (
+              <ItemDescription>Last run {formatDateTime(subscription.lastFiredAt)}</ItemDescription>
+            )}
+          </div>
+          {subscription.pauseReason === "quiet" && (
+            <ItemDescription>
+              Paused because its recent runs had nothing to tell you. Turn it on to listen again.
+            </ItemDescription>
+          )}
+        </ItemContent>
+        <ItemActions className="self-start">
+          <RowActions label={`Actions for ${name}`} className="opacity-100">
+            <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
+              <Pencil />
+            </RowAction>
+            {subscription.createdBy !== "system" && (
+              <RowAction
+                label={`Delete ${name}`}
+                destructive
+                onClick={() => onDelete(subscription)}
+              >
+                <Trash2 />
+              </RowAction>
+            )}
+          </RowActions>
+          <Switch
+            aria-label={`Listen to ${name}`}
+            checked={!paused}
+            disabled={togglingId === subscription.id}
+            onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
+          />
+        </ItemActions>
+      </li>
+    </Item>
+  );
+}
 
 /** The owner's view of the record changes an agent listens to. Agent settings show it only to the owner. */
 export function Subscriptions({ agentId, name }: { agentId: string; name: string }) {
@@ -45,6 +223,8 @@ export function Subscriptions({ agentId, name }: { agentId: string; name: string
   const deleting = deletion.value;
   const editing = subscriptions.data?.find((subscription) => subscription.id === editingId);
   const saveError = actions.create.error ?? actions.update.error;
+  const items = subscriptions.data ?? [];
+  const onRetry = () => void subscriptions.refetch();
   const close = () => {
     editor.close();
     actions.create.reset();
@@ -64,37 +244,94 @@ export function Subscriptions({ agentId, name }: { agentId: string; name: string
     if (Object.keys(changes).length === 0) return close();
     actions.update.mutate({ subscriptionId: editing.id, changes }, { onSuccess: onSaved("saved") });
   };
-  const rowActions: SubscriptionRowActions = {
-    onEdit: (subscriptionId) => editor.open(subscriptionId),
-    onDelete: (subscription) => deletion.open(subscription),
-    togglingId: toggles.update.isPending ? toggles.update.variables.subscriptionId : undefined,
-    onPausedChange: (subscription, paused) =>
-      toggles.update.mutate(
-        { subscriptionId: subscription.id, changes: { paused } },
-        {
-          onSuccess: () =>
-            toast.success(`${nameOf(subscription)} ${paused ? "paused" : "turned on"}.`),
-          onError: (error) =>
-            toast.error(
-              actionErrorMessage(error, "We couldn’t change this subscription. Try again."),
-            ),
-        },
-      ),
-  };
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
-      <SubscriptionListView
-        agentName={name}
-        organizationId={organizationId}
-        subscriptions={subscriptions.data ?? []}
-        loading={subscriptions.isPending}
-        error={subscriptions.error}
-        onRetry={() => void subscriptions.refetch()}
-        onAdd={() => editor.open("new")}
-        onSetUp={() => setup.open(true)}
-        settingUp={actions.review.isPending}
-        {...rowActions}
-      />
+      <div className="grid min-w-0 gap-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" onClick={() => editor.open("new")}>
+            <Plus aria-hidden="true" />
+            New subscription
+          </Button>
+          <PendingButton
+            type="button"
+            size="sm"
+            variant="outline"
+            pending={actions.review.isPending}
+            onClick={() => setup.open(true)}
+          >
+            Set up subscriptions
+          </PendingButton>
+        </div>
+        <ListBody
+          phase={listPhase({ items, loading: subscriptions.isPending, error: subscriptions.error })}
+          loading={
+            <div role="status" aria-label="Loading subscriptions">
+              <SettingsList hidden>
+                <WorkRowLoading />
+                <WorkRowLoading />
+              </SettingsList>
+            </div>
+          }
+          error={
+            <ErrorState variant="compact" title="Couldn’t load subscriptions" onRetry={onRetry} />
+          }
+          empty={
+            <ContentNotice
+              variant="compact"
+              icon={BellRing}
+              title="No subscriptions yet"
+              description={`A subscription tells ${name} when records change, so it can keep you posted or act in the background. Add one, or ask ${name} to set up its own.`}
+            />
+          }
+          stale={<StaleNotice title="Couldn’t refresh subscriptions" onRetry={onRetry} />}
+        >
+          {() => (
+            <div className="grid min-w-0 gap-6" role="list" aria-label="Subscriptions">
+              {groupSubscriptions(items).map(({ group, subscriptions: rows }) => (
+                <div role="listitem" key={group}>
+                  <RecordSection title={groupTitles[group]} count={rows.length}>
+                    <ul aria-label={groupTitles[group]} className={recordRows}>
+                      {rows.map((subscription) => (
+                        <SubscriptionRow
+                          key={subscription.id}
+                          subscription={subscription}
+                          agentName={name}
+                          organizationId={organizationId}
+                          onEdit={(subscriptionId) => editor.open(subscriptionId)}
+                          onDelete={(row) => deletion.open(row)}
+                          togglingId={
+                            toggles.update.isPending
+                              ? toggles.update.variables.subscriptionId
+                              : undefined
+                          }
+                          onPausedChange={(row, paused) =>
+                            toggles.update.mutate(
+                              { subscriptionId: row.id, changes: { paused } },
+                              {
+                                onSuccess: () =>
+                                  toast.success(
+                                    `${nameOf(row)} ${paused ? "paused" : "turned on"}.`,
+                                  ),
+                                onError: (error) =>
+                                  toast.error(
+                                    actionErrorMessage(
+                                      error,
+                                      "We couldn’t change this subscription. Try again.",
+                                    ),
+                                  ),
+                              },
+                            )
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </RecordSection>
+                </div>
+              ))}
+            </div>
+          )}
+        </ListBody>
+      </div>
       {editingId && (editing || editingId === "new") && (
         <SubscriptionEditor
           key={editingId}

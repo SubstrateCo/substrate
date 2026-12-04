@@ -31,7 +31,12 @@ test("messages and thread controls remain usable at 640px", async ({ actors, cli
   ).toBeVisible();
   await sender.page.getByRole("button", { name: "Close thread", exact: true }).click();
   await sender.page.getByRole("button", { name: "Back to conversations", exact: true }).click();
-  await conversationButton(sender.page, channel.name).click();
+  // Below the md breakpoint the sidebar also lists the channel under recent conversations.
+  await sender.page
+    .getByRole("region", { name: "Recent conversations", exact: true })
+    .getByRole("link")
+    .filter({ has: sender.page.getByText(channel.name, { exact: true }) })
+    .click();
   await expect(editor).toBeInViewport();
   expect(
     await sender.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -107,11 +112,12 @@ test("cross-organization dm and channel creation and bidirectional live messages
       });
     }
     await acceptCollaboration(actors.partner, channel.id);
+    // A direct message heading starts with the partner's presence, such as "Active".
     await expect(
       sender.page.getByRole("heading", {
         level: 1,
-        name: kind === "channel" ? name : actors.partner.name,
-        exact: true,
+        name: kind === "channel" ? name : new RegExp(`(?:^|\\s)${actors.partner.name}$`),
+        exact: kind === "channel",
       }),
     ).toBeVisible();
     const partnerSince = partner.events.length;

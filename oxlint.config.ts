@@ -170,24 +170,6 @@ export default defineConfig({
         ],
       },
     },
-    {
-      files: ["apps/web/src/components/ui/code-block.tsx"],
-      rules: {
-        "shadcn/no-arbitrary-values": [
-          "error",
-          {
-            allow: [
-              "grid-cols-[auto_1fr]",
-              "in-data-numbered:[counter-increment:line]",
-              "content-[counter(line)]",
-              "in-data-numbered:supports-[content:counter(line)/'']:before:content-[counter(line)/'']",
-              "content-['+']",
-              "content-['−']",
-            ],
-          },
-        ],
-      },
-    },
     ...designConfig.overrides,
     ...architectureConfig.overrides,
     ...mobileConfig.overrides,

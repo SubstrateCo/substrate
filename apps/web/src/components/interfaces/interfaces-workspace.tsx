@@ -1,15 +1,68 @@
-import { useQuery } from "@tanstack/react-query";
+import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { InterfaceList } from "./interface-list";
-import { InterfacePane } from "./interface-pane";
+import { useState } from "react";
+
+import { interfaceRegistry } from "./catalog/registry";
+import { useInterfaceRuntime } from "./use-interface-runtime";
+import {
+  mutateInterfaces,
+  type InterfaceDetail,
+  type InterfaceResponse,
+} from "@/api/interfaces/requests";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
-import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
+import {
+  PageContent,
+  PageLayout,
+  PageSection,
+  PageToolbar,
+  PageToolbarActions,
+} from "@/components/layout/page-layout";
+import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { formatDateTime } from "@/lib/format/date";
 import { interfaceLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { interfaceQueryOptions, interfacesQueryOptions } from "@/queries/interfaces/options";
+import { queryKeys } from "@/queries/keys";
+import {
+  ActionProvider,
+  Renderer,
+  StateProvider,
+  ValidationProvider,
+  VisibilityProvider,
+  useActions,
+  type Spec,
+} from "@json-render/react";
+import {
+  ArrowRight,
+  Globe,
+  Info,
+  LayoutDashboard,
+  RotateCw,
+  Search,
+  TriangleAlert,
+  UserPlus,
+  Users,
+} from "lucide-react";
 
 export function InterfacesWorkspace({ interfaceId }: { interfaceId?: string }) {
   const { organizationId } = useWorkspaceScope();
@@ -60,5 +113,267 @@ export function InterfacesWorkspace({ interfaceId }: { interfaceId?: string }) {
         </PageSection>
       </PageContent>
     </PageLayout>
+  );
+}
+
+function InterfaceList({
+  organizationId,
+  interfaces,
+}: {
+  organizationId: string;
+  interfaces: { entityId: string; name: string; description: string; updatedAt: string }[];
+}) {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLocaleLowerCase();
+  const matches = interfaces.filter((item) =>
+    `${item.name} ${item.description}`.toLocaleLowerCase().includes(query),
+  );
+
+  if (!interfaces.length) {
+    return (
+      <ContentNotice
+        icon={LayoutDashboard}
+        title="No interfaces yet"
+        description="Ask an agent to build one. For example: “Make me a dashboard of open deals by stage, with a button to mark one won.”"
+      />
+    );
+  }
+
+  return (
+    <PageSection>
+      <PageToolbar>
+        <Input
+          type="search"
+          aria-label="Search interfaces"
+          placeholder="Search interfaces"
+          className="w-72 max-w-full"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <PageToolbarActions>
+          <span className="text-xs text-muted-foreground">
+            {interfaces.length} {interfaces.length === 1 ? "interface" : "interfaces"}
+          </span>
+        </PageToolbarActions>
+      </PageToolbar>
+      {matches.length ? (
+        <ul aria-label="Interfaces" className="grid gap-2">
+          {matches.map((item) => (
+            <li key={item.entityId}>
+              <Item asChild variant="outline">
+                <Link {...interfaceLink(organizationId, item.entityId)}>
+                  <ItemMedia variant="icon">
+                    <LayoutDashboard aria-hidden="true" />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{item.name}</ItemTitle>
+                    {item.description && <ItemDescription>{item.description}</ItemDescription>}
+                    <span className="text-xs text-muted-foreground">
+                      Updated <Timestamp value={item.updatedAt} />
+                    </span>
+                  </ItemContent>
+                  <ItemActions>
+                    <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                  </ItemActions>
+                </Link>
+              </Item>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ContentNotice
+          icon={Search}
+          title="No matching interfaces"
+          description="Try a different name or keyword."
+        />
+      )}
+    </PageSection>
+  );
+}
+
+function InterfacePane({
+  organizationId,
+  response,
+}: {
+  organizationId: string;
+  response: InterfaceResponse;
+}) {
+  const detail = response.interface;
+  const hosts = detail.definition.network.hosts;
+  const client = useQueryClient();
+  const [reloads, setReloads] = useState(0);
+  const [sharing, setSharing] = useState(false);
+  const share = useMutation({
+    mutationFn: (input: { actorId: string; level: PermissionLevel | null }) =>
+      mutateInterfaces({
+        data: {
+          action: "shareInterface",
+          organizationId,
+          requestId: crypto.randomUUID(),
+          interfaceId: detail.entityId,
+          actorEntityId: input.actorId,
+          level: input.level,
+        },
+      }),
+    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.interfaces(organizationId) }),
+  });
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-6" aria-label={detail.name}>
+      <PageHeader
+        title={detail.name}
+        description={detail.description || undefined}
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setReloads((count) => count + 1)}>
+              <RotateCw aria-hidden="true" />
+              Reload
+            </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Info aria-hidden="true" />
+                  Details
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end">
+                <div className="grid gap-4">
+                  <div className="grid gap-1">
+                    <span className="font-medium">Version {detail.version}</span>
+                    <span className="text-muted-foreground">
+                      Updated {formatDateTime(detail.updatedAt)}
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground">
+                    Runs on this device with your access. Each person sees only the records they can
+                    open.
+                  </p>
+                  <div className="grid gap-2">
+                    <span className="flex items-center gap-2 font-medium">
+                      <Globe aria-hidden="true" className="size-4" />
+                      Web access
+                    </span>
+                    {hosts.length ? (
+                      <ul
+                        className="grid gap-1 text-muted-foreground"
+                        aria-label="Web hosts this interface can reach"
+                      >
+                        {hosts.map((host) => (
+                          <li key={host} className="truncate font-mono text-xs">
+                            {host}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        None. It reaches only Substrate data.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                share.reset();
+                setSharing(true);
+              }}
+            >
+              {detail.level === "owner" ? (
+                <UserPlus aria-hidden="true" />
+              ) : (
+                <Users aria-hidden="true" />
+              )}
+              {detail.level === "owner" ? "Share" : "View access"}
+            </Button>
+          </>
+        }
+      />
+      <InterfaceView
+        key={`${detail.entityId}:${detail.version}:${reloads}`}
+        organizationId={organizationId}
+        detail={detail}
+      />
+      {sharing && (
+        <ShareAccessDialog
+          name={detail.name}
+          canManage={detail.level === "owner"}
+          idPrefix="share-interface"
+          description="Sharing an interface does not share its data. Each person sees the records they can already open."
+          effect={(person, level) =>
+            `${person} will ${level ? `be able to ${permissionVerbs[level]}` : "lose their direct access to"} ${detail.name}. They still see only the records their own access allows.`
+          }
+          people={response.people}
+          members={detail.members}
+          pending={share.isPending}
+          onSave={async (actorId, level) => {
+            await share.mutateAsync({ actorId, level });
+          }}
+          onClose={() => setSharing(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+/** A confirmation the spec asked for before an action, in the app's own dialog. */
+function ActionConfirmation() {
+  const { pendingConfirmation, confirm, cancel } = useActions();
+  const request = pendingConfirmation?.action.confirm;
+  if (!request) return null;
+  return (
+    <ConfirmDialog
+      title={request.title}
+      description={request.message}
+      confirmLabel={request.confirmLabel ?? "Continue"}
+      cancelLabel={request.cancelLabel}
+      destructive={request.variant === "danger"}
+      onConfirm={confirm}
+      onClose={cancel}
+    />
+  );
+}
+
+/**
+ * Renders one interface version and runs its scripts on this device. Mount it with a key per
+ * version so a new version starts from its own state.
+ */
+function InterfaceView({
+  organizationId,
+  detail,
+}: {
+  organizationId: string;
+  detail: InterfaceDetail;
+}) {
+  const { store, handlers, run, refresh } = useInterfaceRuntime(organizationId, detail);
+  // SAFETY: the server accepted this spec only after checking it against the component catalog.
+  const spec = detail.definition.spec as Spec;
+  return (
+    <div className="@container flex min-w-0 flex-col gap-4" aria-busy={run.running > 0}>
+      {run.error && (
+        <InlineNotice
+          icon={TriangleAlert}
+          tone="warning"
+          action={
+            <Button size="sm" variant="outline" onClick={() => void refresh()}>
+              Try again
+            </Button>
+          }
+        >
+          {run.error}
+        </InlineNotice>
+      )}
+      <StateProvider store={store}>
+        <VisibilityProvider>
+          <ValidationProvider>
+            <ActionProvider handlers={handlers}>
+              <Renderer spec={spec} registry={interfaceRegistry} loading={run.running > 0} />
+              <ActionConfirmation />
+            </ActionProvider>
+          </ValidationProvider>
+        </VisibilityProvider>
+      </StateProvider>
+    </div>
   );
 }

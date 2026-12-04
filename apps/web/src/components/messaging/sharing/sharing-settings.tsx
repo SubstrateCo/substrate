@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
-import type { SharedConversation, SharingRequest } from "@/api/messaging/sharing";
+import type { SharedConversation } from "@/api/messaging/sharing";
 import { ConnectionSettings } from "@/components/connections/connection-settings";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -19,7 +19,7 @@ import { SettingsCard } from "@/components/layout/settings-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { Button } from "@/components/ui/button";
-import { listPhase, type ListPhase } from "@/lib/resource-state";
+import { listPhase } from "@/lib/resource-state";
 import {
   sharingConversationOptions,
   sharingInboxOptions,
@@ -49,19 +49,131 @@ export function SharingSettings({ organizationId }: { organizationId: string }) 
   return (
     <CollaborationPanel>
       <ConnectionSettings organizationId={organizationId} />
-      <SharingRequestsCard
-        phase={listPhase({ items: inbox.data, loading: inbox.isPending, error: inbox.error })}
-        onRetry={retry}
-      />
-      <SharedConversationsCard
-        phase={listPhase({
-          items: conversations.data,
-          loading: conversations.isPending,
-          error: conversations.error,
-        })}
-        onRetry={retry}
-        onManage={open}
-      />
+      <SettingsCard title="Requests">
+        <ListBody
+          phase={listPhase({ items: inbox.data, loading: inbox.isPending, error: inbox.error })}
+          loading={
+            <div role="status" aria-label="Loading requests">
+              <ContentNotice
+                variant="compact"
+                icon={Inbox}
+                title="Loading requests"
+                description="Invitations from other organizations to share a conversation appear here."
+              />
+            </div>
+          }
+          error={<ErrorState variant="compact" title="Couldn’t load requests" onRetry={retry} />}
+          empty={
+            <ContentNotice
+              variant="compact"
+              icon={Inbox}
+              title="No pending requests"
+              description="Invitations from other organizations to share a conversation appear here."
+            />
+          }
+          stale={<StaleNotice title="This information may be out of date." onRetry={retry} />}
+        >
+          {(requests) =>
+            requests.map((invite) => (
+              <div key={invite.id} className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm wrap-anywhere">
+                  {invite.name ?? "Conversation"} · {invite.email}
+                </p>
+                <Button asChild variant="outline">
+                  <Link to="/accept-sharing/$invitationId" params={{ invitationId: invite.id }}>
+                    Review
+                  </Link>
+                </Button>
+              </div>
+            ))
+          }
+        </ListBody>
+      </SettingsCard>
+      <SettingsCard title="Shared conversations">
+        <ListBody
+          phase={listPhase({
+            items: conversations.data,
+            loading: conversations.isPending,
+            error: conversations.error,
+          })}
+          loading={
+            <div role="status" aria-label="Loading shared conversations">
+              <ContentNotice
+                variant="compact"
+                icon={Globe}
+                title="Loading conversations"
+                description="Conversations shared with other organizations appear here."
+              />
+            </div>
+          }
+          error={
+            <ErrorState
+              variant="compact"
+              title="Couldn’t load shared conversations"
+              onRetry={retry}
+            />
+          }
+          empty={
+            <ContentNotice
+              variant="compact"
+              icon={Globe}
+              title="No conversations to manage"
+              description="Conversations shared with other organizations appear here."
+            />
+          }
+          stale={<StaleNotice title="This information may be out of date." onRetry={retry} />}
+        >
+          {(rows) => (
+            <ul aria-label="Shared conversations" className="divide-y">
+              {rows.map((conversation) => {
+                const details = sharedConversationDetails(conversation);
+                return (
+                  <li
+                    key={conversation.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2"
+                  >
+                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                      {conversation.kind === "channel" ? (
+                        <Globe
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : (
+                        <ConversationKindIcon
+                          kind={conversation.kind}
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="wrap-anywhere">
+                            {sharedConversationName(conversation) ?? (
+                              <span className="text-muted-foreground">
+                                A conversation you can’t open
+                              </span>
+                            )}
+                          </span>
+                          {conversation.status && (
+                            <Tag>{sharedStatusLabels[conversation.status]}</Tag>
+                          )}
+                        </span>
+                        {details && (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {details}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    <Button variant="ghost" onClick={() => open(conversation.id)}>
+                      Manage
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </ListBody>
+      </SettingsCard>
       {selected && (
         <SharingManager
           organizationId={organizationId}
@@ -86,148 +198,6 @@ function CollaborationPanel({ children }: { children: ReactNode }) {
   );
 }
 
-function SharingRequestsCard({
-  phase,
-  onRetry,
-}: {
-  phase: ListPhase<SharingRequest>;
-  onRetry: () => void;
-}) {
-  return (
-    <SettingsCard title="Requests">
-      <ListBody
-        phase={phase}
-        loading={
-          <div role="status" aria-label="Loading requests">
-            <ContentNotice
-              variant="compact"
-              icon={Inbox}
-              title="Loading requests"
-              description="Invitations from other organizations to share a conversation appear here."
-            />
-          </div>
-        }
-        error={<ErrorState variant="compact" title="Couldn’t load requests" onRetry={onRetry} />}
-        empty={
-          <ContentNotice
-            variant="compact"
-            icon={Inbox}
-            title="No pending requests"
-            description="Invitations from other organizations to share a conversation appear here."
-          />
-        }
-        stale={<StaleNotice title="This information may be out of date." onRetry={onRetry} />}
-      >
-        {(requests) =>
-          requests.map((invite) => (
-            <div key={invite.id} className="flex flex-wrap items-center justify-between gap-3">
-              <SharingRequestContent
-                title={
-                  <>
-                    {invite.name ?? "Conversation"} · {invite.email}
-                  </>
-                }
-                action={
-                  <Button asChild variant="outline">
-                    <Link to="/accept-sharing/$invitationId" params={{ invitationId: invite.id }}>
-                      Review
-                    </Link>
-                  </Button>
-                }
-              />
-            </div>
-          ))
-        }
-      </ListBody>
-    </SettingsCard>
-  );
-}
-
-function SharedConversationsCard({
-  phase,
-  onRetry,
-  onManage,
-}: {
-  phase: ListPhase<SharedConversation>;
-  onRetry: () => void;
-  onManage: (conversationId: string) => void;
-}) {
-  return (
-    <SettingsCard title="Shared conversations">
-      <ListBody
-        phase={phase}
-        loading={
-          <div role="status" aria-label="Loading shared conversations">
-            <ContentNotice
-              variant="compact"
-              icon={Globe}
-              title="Loading conversations"
-              description="Conversations shared with other organizations appear here."
-            />
-          </div>
-        }
-        error={
-          <ErrorState
-            variant="compact"
-            title="Couldn’t load shared conversations"
-            onRetry={onRetry}
-          />
-        }
-        empty={
-          <ContentNotice
-            variant="compact"
-            icon={Globe}
-            title="No conversations to manage"
-            description="Conversations shared with other organizations appear here."
-          />
-        }
-        stale={<StaleNotice title="This information may be out of date." onRetry={onRetry} />}
-      >
-        {(conversations) => (
-          <ul aria-label="Shared conversations" className="divide-y">
-            {conversations.map((conversation) => (
-              <li
-                key={conversation.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-2"
-              >
-                <SharedConversationTitle
-                  icon={
-                    conversation.kind === "channel" ? (
-                      <Globe aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <ConversationKindIcon
-                        kind={conversation.kind}
-                        className="size-4 shrink-0 text-muted-foreground"
-                      />
-                    )
-                  }
-                  title={sharedConversationTitle(conversation)}
-                  details={sharedConversationDetails(conversation)}
-                  status={
-                    conversation.status && <Tag>{sharedStatusLabels[conversation.status]}</Tag>
-                  }
-                />
-                <Button variant="ghost" onClick={() => onManage(conversation.id)}>
-                  Manage
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </ListBody>
-    </SettingsCard>
-  );
-}
-
-function SharingRequestContent({ title, action }: { title: ReactNode; action?: ReactNode }) {
-  return (
-    <>
-      <p className="text-sm wrap-anywhere">{title}</p>
-      {action}
-    </>
-  );
-}
-
 const sharedStatusLabels: Record<SharedConversationStatus, string> = {
   connected: "Connected",
   "needs-approval": "Needs approval",
@@ -238,14 +208,6 @@ function sharedConversationName(conversation: SharedConversation) {
   if (conversation.displayName) return conversation.displayName;
   if (conversation.accessible)
     return conversation.kind === "dm" ? "Direct message" : "Group conversation";
-}
-
-function sharedConversationTitle(conversation: SharedConversation) {
-  return (
-    sharedConversationName(conversation) ?? (
-      <span className="text-muted-foreground">A conversation you can’t open</span>
-    )
-  );
 }
 
 function sharedConversationDetails(conversation: SharedConversation) {
@@ -260,29 +222,4 @@ function sharedConversationDetails(conversation: SharedConversation) {
   if (participantCount !== null)
     parts.push(`${participantCount} ${participantCount === 1 ? "member" : "members"}`);
   return parts.join(" · ");
-}
-
-function SharedConversationTitle({
-  icon,
-  title,
-  details,
-  status,
-}: {
-  icon: ReactNode;
-  title: ReactNode;
-  details?: ReactNode;
-  status?: ReactNode;
-}) {
-  return (
-    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-      {icon}
-      <span className="min-w-0">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="wrap-anywhere">{title}</span>
-          {status}
-        </span>
-        {details && <span className="block truncate text-xs text-muted-foreground">{details}</span>}
-      </span>
-    </span>
-  );
 }

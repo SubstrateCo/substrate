@@ -1,4 +1,6 @@
 import {
+  mutationOptions,
+  MutationObserver,
   queryOptions,
   skipToken,
   useQuery,
@@ -83,6 +85,25 @@ export function invalidateReadState(
   ]);
 }
 
+type ReadInput = Omit<Parameters<typeof markConversationRead>[0]["data"], "organizationId">;
+
+/**
+ * The first read of a pane, which refreshes what it changed once it commits. Its realtime echo
+ * can arrive before the response; the hold makes that echo wait and skip the count the read
+ * itself rereads, instead of reading it twice.
+ */
+export function conversationReadOptions(client: QueryClient, organizationId: string) {
+  return mutationOptions({
+    meta: { optimistic: [queryKeys.messageUnread(organizationId)] },
+    // Offline, the read fails at once, as the lease renewals do; it does not wait to resume.
+    networkMode: "always",
+    mutationFn: (data: ReadInput) => markConversationRead({ data: { ...data, organizationId } }),
+    onSuccess: (result) => {
+      void invalidateReadState(client, organizationId, result);
+    },
+  });
+}
+
 const leaseRenewal = 30_000;
 const foreground = () => document.visibilityState === "visible" && document.hasFocus();
 
@@ -98,11 +119,14 @@ export function useConversationRead(
   useEffect(() => {
     if (!messageId) return;
     const key = `${organizationId}:${conversationId}:${threadId ?? ""}`;
-    const send = (viewing: boolean) => {
+    const send = (viewing: boolean, first = false) => {
+      const data = { conversationId, threadId, messageId, viewing };
       const sent = queue.current.then(() =>
-        markConversationRead({
-          data: { organizationId, conversationId, threadId, messageId, viewing },
-        }),
+        first
+          ? new MutationObserver(client, conversationReadOptions(client, organizationId)).mutate(
+              data,
+            )
+          : markConversationRead({ data: { ...data, organizationId } }),
       );
       queue.current = sent.catch(() => {});
       return sent;
@@ -121,12 +145,9 @@ export function useConversationRead(
       }
       if (!read) {
         read = true;
-        send(true).then(
-          (result) => invalidateReadState(client, organizationId, result),
-          () => {
-            read = false;
-          },
-        );
+        send(true, true).catch(() => {
+          read = false;
+        });
       } else if (!holding) void send(true).catch(() => {});
       holding = true;
     };

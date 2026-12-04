@@ -6,8 +6,12 @@ import {
   type InteractionPeriod,
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
+import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
+
+import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { withClause, type FilterValue } from "@/components/filters";
+import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
 type FilterClause = NonNullable<FilterValue[string]>;
 
@@ -129,3 +133,52 @@ export const sourceCalendarsOf = (period: SourceCalendarFilter): SourceCalendarF
   sourceCalendarEntityIds: period.sourceCalendarEntityIds,
   excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
 });
+
+/** Filters kept in the interactions URL, and a writer that replaces the current entry. */
+export function useInteractionSearch() {
+  const search = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
+  const navigate = useNavigate({ from: "/interactions/" });
+  const setSearch = (next: Partial<typeof search>) =>
+    void navigate({
+      to: "/interactions",
+      search: (previous) => ({ ...previous, ...next }),
+      replace: true,
+    });
+  return [search, setSearch] as const;
+}
+
+export type InteractionScopeFieldId = "scope";
+
+const timelineModes: readonly CrmTimelineMode[] = ["linked", "participants"];
+
+export function interactionScopeValue(mode: CrmTimelineMode): FilterValue<InteractionScopeFieldId> {
+  return { scope: { operator: "is", values: [mode] } };
+}
+
+export function interactionScopeMode(
+  value: FilterValue<InteractionScopeFieldId>,
+  current: CrmTimelineMode,
+): CrmTimelineMode {
+  return timelineModes.find((mode) => mode === value.scope?.values[0]) ?? current;
+}
+
+export function interactionDay(period: InteractionPeriod, day: string): InteractionPeriod {
+  const start = parseDateOnly(day)!;
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+  return { ...period, from: start.toISOString(), until: end.toISOString() };
+}
+
+export function interactionWindow(organizationId: string, days: number, now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const dates = Array.from({ length: days }, (_, i) =>
+    formatDateOnly(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)),
+  );
+  const period: InteractionPeriod = {
+    organizationId,
+    from: start.toISOString(),
+    until: end.toISOString(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+  return { period, dates };
+}

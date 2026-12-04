@@ -5,20 +5,26 @@ import type { ComponentType } from "react";
 import {
   AlertView,
   BadgeView,
+  ButtonView,
+  CardView,
+  CheckboxView,
+  DataTableView,
   EmptyStateView,
+  GridView,
   HeadingView,
   LinkView,
   MetricView,
   ProgressView,
+  RecordLinkView,
+  SelectView,
+  SeparatorView,
+  StackView,
+  TableViewView,
+  TextInputView,
   TextView,
-} from "./content";
-import { DataTableView } from "./data-table";
-import { ButtonView, CheckboxView, SelectView, TextInputView } from "./inputs";
-import { CardView, GridView, SeparatorView, StackView } from "./layout";
-import { RecordLinkView, TableViewView } from "./records";
-import type { CatalogProps } from "./types";
+  type CatalogProps,
+} from "./components";
 import type { ComponentRegistry } from "@json-render/react";
-
 const components = {
   Stack: StackView,
   Grid: GridView,

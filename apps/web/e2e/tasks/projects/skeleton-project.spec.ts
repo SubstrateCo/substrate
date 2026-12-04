@@ -10,11 +10,10 @@ test("project loading placeholders give way to the real project and remain nonin
   const user = await client(actors.sender);
   const release = Promise.withResolvers<void>();
   const projectHeld = Promise.withResolvers<void>();
-  const projectsHeld = Promise.withResolvers<void>();
-  await user.page.route(/\/api\/v1\/tasks\/projects?(?:\?|$)/, async (route) => {
+  // The route loader resolves the project directory first, so only the project itself is held.
+  await user.page.route(/\/api\/v1\/tasks\/project(?:\?|$)/, async (route) => {
     const response = await route.fetch();
-    if (new URL(route.request().url()).pathname.endsWith("/projects")) projectsHeld.resolve();
-    else projectHeld.resolve();
+    projectHeld.resolve();
     await release.promise;
     await route.fulfill({ response });
   });
@@ -31,13 +30,10 @@ test("project loading placeholders give way to the real project and remain nonin
       (event) => event.type === "ready",
       "The real authenticated WebSocket completes its ready handshake",
     );
-    await Promise.all([projectHeld.promise, projectsHeld.promise]);
+    await projectHeld.promise;
     const sidebar = user.page.getByRole("complementary", { name: "Projects", exact: true });
     const loading = user.page.getByRole("status", { name: "Loading project", exact: true });
-    await expect(sidebar.getByRole("status", { name: "Loading projects" })).toBeVisible();
-    await expect(
-      sidebar.getByRole("status", { name: "Loading projects" }).getByRole("button"),
-    ).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: created.name, exact: true })).toBeVisible();
     await expect(loading).toBeVisible();
     await expect(loading.getByText("Tasks", { exact: true })).toBeVisible();
     await expect(loading.getByText("Discussions", { exact: true })).toBeVisible();

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { InteractionRollup } from "@/components/interactions/timeline/interaction-rollup";
+import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
 import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";

@@ -1,29 +1,48 @@
 import { needsYouCount } from "@substrate/contracts/agent-work/needs-you";
+import { isOptionalApp } from "@substrate/contracts/apps";
+import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
+import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { useContext, useEffect, type ReactNode } from "react";
 
+import { ErrorState } from "../feedback/states/error-state";
+import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
+import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
 import { isAccessFailure } from "@/api/access-failure";
-import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
-import { WorkspaceSearchProvider } from "@/components/context/search/workspace-search-context";
-import { WorkspaceTools } from "@/components/context/search/workspace-tools";
-import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-update-rail";
+import { getAttention } from "@/api/attention";
+import {
+  WorkspaceSearchProvider,
+  WorkspaceTools,
+} from "@/components/context/search/workspace-tools";
+import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
+import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
+import { MeetingWorkspaceSurface } from "@/components/meetings/session/meeting-session";
 import { OrganizationSwitcher } from "@/components/organizations/switcher/organization-switcher";
-import { PresenceControls } from "@/components/presence/presence-controls";
 import { useActorPresence } from "@/components/presence/use-presence";
-import { useAppShortcuts } from "@/components/workspace/apps/use-app-shortcuts";
-import { useDesktopAttention } from "@/components/workspace/use-desktop-attention";
+import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
+import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
+import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
+import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
+import { Button } from "@/components/ui/button";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
-import { WorkspaceShell } from "@/components/workspace/workspace-shell";
-import { desktopPlatform } from "@/lib/desktop/bridges";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { attentionBridge, desktopPlatform } from "@/lib/desktop/bridges";
+import { applyAppBadge } from "@/lib/push/app-badge";
 import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { notificationUnreadOptions } from "@/queries/context/notifications/groups";
+import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import { cn } from "cn";
+import type { LucideIcon } from "lucide-react";
 
 export function WorkspaceFrame({
   userId,
@@ -48,62 +67,207 @@ export function WorkspaceFrame({
   useAppShortcuts();
   const attention = useDesktopAttention(userId);
   const showSearch = !!organizationId && !isAccessFailure(organization.error);
+  const realtimeContainerRef = useContext(RealtimeContainerContext);
+  const apps = useOrganizationApps();
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const agentsNeedYou = !needsYou.error && needsYouCount(needsYou.data) > 0;
+  const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
+    messages: {
+      unread: !unreadMessages.error && !!unreadMessages.data?.some((row) => row.unreadCount > 0),
+      unreadLabel: "unread messages",
+    },
+    agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
+  };
+  const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
+  const inboxBadge = {
+    unread: (!notifications.error && !!notifications.data?.unread) || agentsNeedYou,
+    unreadLabel: agentsNeedYou ? "needs your action" : "unread updates",
+    dotTone: agentsNeedYou ? ("warning" as const) : ("primary" as const),
+  };
+  const switcher = organizationId ? (
+    <OrganizationSwitcher
+      organizationId={organizationId}
+      attention={attention?.organizations ?? []}
+    />
+  ) : (
+    <Link to="/organizations" aria-label="Workspaces">
+      OS
+    </Link>
+  );
+  const userMenu = (
+    <UserMenu
+      name={name}
+      image={image}
+      organizationId={organizationId}
+      showOrganizationSettings={!!organization.data}
+      organizationName={organization.data?.name}
+      presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+    />
+  );
   return (
     <MeetingWorkspaceProvider key={userId} userId={userId}>
       <WorkspaceSearchProvider>
-        <WorkspaceShell
-          organizationId={organizationId}
-          unavailable={isAccessFailure(organization.error)}
-          hasUnreadNotifications={!notifications.error && notifications.data?.unread}
-          hasUnreadMessages={
-            !unreadMessages.error && unreadMessages.data?.some((row) => row.unreadCount > 0)
-          }
-          agentsNeedYou={!needsYou.error && needsYouCount(needsYou.data) > 0}
-          workspaceName={organization.data?.name}
-          searchable={showSearch && !desktopPlatform()}
-          tools={
-            showSearch && (
+        <main
+          data-workspace-shell
+          className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
+        >
+          {desktop ? (
+            <nav
+              aria-label="Apps"
+              className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
+            >
+              {switcher}
+              <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
+                {visibleApps.map(({ id, ...app }) => (
+                  <WorkspaceAppButton key={id} {...app} {...badges[id]} />
+                ))}
+                <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
+                  <DesktopUpdateRail />
+                  <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
+                </div>
+              </div>
+              {userMenu}
+            </nav>
+          ) : (
+            <MobileWorkspaceNav
+              apps={visibleApps}
+              badges={badges}
+              inboxBadge={inboxBadge}
+              switcher={switcher}
+              userMenu={userMenu}
+              searchable={showSearch && !desktopPlatform()}
+            />
+          )}
+          <div
+            ref={realtimeContainerRef}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
+          >
+            <MeetingNativeShare />
+            {showSearch && (
               <WorkspaceTools
                 key={organizationId}
                 organizationId={organizationId}
                 userId={userId}
               />
-            )
-          }
-          switcher={
-            organizationId ? (
-              <OrganizationSwitcher
-                organizationId={organizationId}
-                attention={attention?.organizations ?? []}
-              />
-            ) : (
-              <Link to="/organizations" aria-label="Workspaces">
-                OS
-              </Link>
-            )
-          }
-          userMenu={
-            <UserMenu
-              name={name}
-              image={image}
-              showOrganizationSettings={!!organization.data}
-              organizationName={organization.data?.name}
-              presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
-              availability={
-                organizationId && organization.data ? (
-                  <PresenceControls organizationId={organizationId} />
-                ) : undefined
-              }
-              signOut={<SignOutButton />}
-            />
-          }
-          updateIndicator={<DesktopUpdateRail />}
-          error={organization.error}
-          onRetry={() => void organization.refetch()}
-        >
-          {children}
-        </WorkspaceShell>
+            )}
+            {organizationId && <MeetingRingInbox organizationId={organizationId} />}
+            {organization.error && (
+              <div className="shrink-0 p-3">
+                <ErrorState
+                  variant="compact"
+                  title="Couldn’t load workspace details"
+                  description="Some workspace controls may be unavailable. Try again to update your workspace details."
+                  onRetry={() => void organization.refetch()}
+                />
+              </div>
+            )}
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+              <MeetingWorkspaceSurface />
+              {!isAccessFailure(organization.error) && children}
+            </div>
+          </div>
+        </main>
       </WorkspaceSearchProvider>
     </MeetingWorkspaceProvider>
   );
+}
+
+function WorkspaceAppButton({
+  label,
+  icon: Icon,
+  to,
+  shortcut,
+  unread = false,
+  unreadLabel = "unread notifications",
+  dotTone = "primary",
+}: {
+  label: string;
+  icon: LucideIcon;
+  to: NonNullable<LinkProps["to"]>;
+  shortcut: ShortcutId;
+  unread?: boolean;
+  unreadLabel?: string;
+  dotTone?: "primary" | "warning";
+}) {
+  const hotkey = useShortcut(shortcut);
+  return (
+    <ActionTooltip
+      label={
+        <>
+          {label}
+          {hotkey && <ShortcutKeys hotkey={hotkey} />}
+        </>
+      }
+      side="right"
+    >
+      <Button variant="rail" size="icon-lg" className="relative" asChild>
+        <Link
+          to={to}
+          activeOptions={{ includeSearch: false }}
+          activeProps={{ "aria-current": "page" }}
+          aria-label={unread ? `${label}, ${unreadLabel}` : label}
+          aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
+        >
+          <Icon className="size-5" />
+          {unread && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute top-2 right-2 size-2 rounded-full ring-2 ring-rail",
+                dotTone === "warning" ? "bg-warning" : "bg-primary",
+              )}
+            />
+          )}
+        </Link>
+      </Button>
+    </ActionTooltip>
+  );
+}
+
+// Text fields, menus, and listboxes keep their keys through `ignoreInputs`. Open dialogs own the
+// keyboard too, so a sequence typed inside one does not leave it.
+function inDialog(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest("[role=dialog], [role=alertdialog]");
+}
+
+function useAppShortcuts() {
+  const navigate = useNavigate();
+  const apps = useOrganizationApps();
+  useHotkeys(
+    [...workspaceApps, notificationsApp].map((app) => ({
+      hotkey: appHotkeys[app.shortcut],
+      callback: (event: KeyboardEvent) => {
+        if (inDialog(event.target)) return;
+        if ("id" in app && isOptionalApp(app.id) && !apps.enabled(app.id)) return;
+        void navigate({ to: app.to });
+      },
+    })),
+    { ignoreDefaultPrevented: true },
+  );
+}
+
+function useDesktopAttention(userId: string) {
+  const bridge = attentionBridge();
+  const summary = useQuery({
+    queryKey: queryKeys.attention(userId),
+    queryFn: ({ signal }) => getAttention(signal),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: true,
+    retry: false,
+  });
+  const count = isAccessFailure(summary.error) ? 0 : summary.data?.count;
+  useEffect(() => {
+    if (count === undefined) return;
+    // The installed web app has no desktop bridge, so it badges its own icon.
+    if (bridge) void bridge.set({ userId, count }).catch(() => {});
+    else void applyAppBadge(count);
+  }, [bridge, userId, count]);
+  useEffect(
+    () => () => {
+      if (bridge) void bridge.set({ userId, count: 0 }).catch(() => {});
+      else void applyAppBadge(0);
+    },
+    [bridge, userId],
+  );
+  return isAccessFailure(summary.error) ? undefined : summary.data;
 }

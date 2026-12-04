@@ -6,20 +6,17 @@ import type {
 } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 
-import { ProposalBacklink } from "../requests/proposal-backlink";
 import { RequestCard } from "../requests/request-card";
-import { InboxReceipt } from "../turns/inbox-receipt";
-import { TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
-import { WorkIndicator } from "../work-indicator";
-import type { AgentWorkRenderer } from "./agent-work-context";
-import { AgentWorkProvider } from "./agent-work-slot";
-import { AttentionTarget } from "./attention-target";
+import { InboxReceipt, TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
+import { WorkIndicator } from "../work-ui";
+import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
-import { useVisibleTurnStatuses } from "./use-visible-turn-statuses";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
 import { noticeLines, noticeThread } from "@/lib/agent-work/conversation/composer-notice";
@@ -49,6 +46,55 @@ import {
   needsYouOptions,
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { CornerUpLeft } from "lucide-react";
+
+export type TurnVisibilityChange = (turnId: string, element: Element, visible: boolean) => void;
+
+function useVisibleTurnStatuses() {
+  const [visible, setVisible] = useState<ReadonlyMap<string, ReadonlySet<Element>>>(
+    new Map<string, ReadonlySet<Element>>(),
+  );
+  const onVisibilityChange: TurnVisibilityChange = useCallback((turnId, element, inView) => {
+    setVisible((previous) => {
+      const elements = previous.get(turnId) ?? new Set<Element>();
+      if (previous.has(turnId) && elements.has(element) === inView) return previous;
+      const nextElements = new Set(elements);
+      if (inView) nextElements.add(element);
+      else nextElements.delete(element);
+      const next = new Map(previous);
+      next.set(turnId, nextElements);
+      return next;
+    });
+  }, []);
+  const offscreen = new Set(
+    [...visible].flatMap(([turnId, elements]) => (elements.size === 0 ? [turnId] : [])),
+  );
+  const visibleIds = new Set(
+    [...visible].flatMap(([turnId, elements]) => (elements.size > 0 ? [turnId] : [])),
+  );
+  return { offscreen, visibleIds, onVisibilityChange };
+}
+
+const lastControl = (element: Element) =>
+  [...element.querySelectorAll("button:not(:disabled), input:not(:disabled)")].at(-1);
+
+function AttentionTarget({
+  id,
+  onVisibilityChange,
+  children,
+}: {
+  id: string;
+  onVisibilityChange: TurnVisibilityChange;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useVisibilityReport(ref, id, onVisibilityChange, { threshold: 1, target: lastControl });
+  return (
+    <div ref={ref} data-attention-target={id}>
+      {children}
+    </div>
+  );
+}
 
 function messageWorkLookups(
   turns: readonly AgentWorkTurnView[],
@@ -242,7 +288,7 @@ export function ConversationAgentWork({
             mood: status.tone === "working" ? "working" : null,
           };
         });
-      return <ComposerNotice lines={lines} attention={attention} startingTopic={false} />;
+      return <ComposerNotice lines={lines} attention={attention} />;
     };
 
     return {
@@ -261,7 +307,20 @@ export function ConversationAgentWork({
               const link = proposalSourceLink(organizationId, request);
               return (
                 <div key={`b${request.id}`} className="pr-4 pl-16">
-                  <ProposalBacklink link={link?.link} label={link?.label} />
+                  <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <CornerUpLeft aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span>You approved this</span>
+                    {link?.link && link.label ? (
+                      <Link
+                        {...link.link}
+                        className="min-w-0 truncate font-medium text-primary hover:underline"
+                      >
+                        from {link.label}
+                      </Link>
+                    ) : (
+                      <span>from a conversation you can’t open</span>
+                    )}
+                  </p>
                 </div>
               );
             })}
@@ -353,5 +412,5 @@ export function ConversationAgentWork({
       notice,
     };
   }
-  return <AgentWorkProvider render={forMessages()}>{children}</AgentWorkProvider>;
+  return <AgentWorkContext.Provider value={forMessages()}>{children}</AgentWorkContext.Provider>;
 }

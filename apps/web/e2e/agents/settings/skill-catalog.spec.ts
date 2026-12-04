@@ -122,6 +122,7 @@ test("catalog settings show native package state and save an update frequency", 
           workspace: null,
         }),
         scanSkillPackages: async () => structuredClone(packages),
+        onAuthChange: () => () => {},
         setSkillUpdateFrequency: async ({ frequency }) => {
           packages.updates.frequency = frequency;
         },

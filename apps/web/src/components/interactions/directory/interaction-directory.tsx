@@ -8,7 +8,11 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo, useState } from "react";
 
-import { frequencyField, periodField } from "../filters/interaction-filter-fields";
+import {
+  frequencyField,
+  periodField,
+  useSourceCalendarField,
+} from "../filters/interaction-filter-fields";
 import {
   interactionFiltersFrom,
   interactionFilterValue,
@@ -17,9 +21,8 @@ import {
   sameSourceCalendars,
   type SourceCalendarFilter,
   sourceCalendarsOf,
+  useInteractionSearch,
 } from "../filters/interaction-filters";
-import { useInteractionSearch } from "../filters/use-interaction-search";
-import { useSourceCalendarField } from "../filters/use-source-calendar-field";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";

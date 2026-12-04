@@ -1,7 +1,15 @@
 import { conversation, isolateContext, post, send, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { project } from "../test-support/tasks";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+
+/** Keeps URL-derived link names: a title fetched from the public site would replace them. */
+async function withoutFetchedTitles(page: Page) {
+  isolateContext(page);
+  await page.route("**/api/v1/links/metadata", (route) =>
+    route.fulfill({ json: { success: true, data: { title: null } } }),
+  );
+}
 
 test("shared links use local product marks and follow the selected app theme", async ({
   account,
@@ -10,15 +18,13 @@ test("shared links use local product marks and follow the selected app theme", a
   const channel = await conversation(account);
   const products = [
     ["https://github.com/acme/work", "github"],
-    ["https://figma.com/design/abc", "figma"],
-    ["https://notion.so/abc", "notion"],
-    ["https://linear.app/acme/issue/ACME-1", "linear"],
+    ["https://x.com/acme/status/1", "x"],
+    ["https://www.reddit.com/r/acme", "reddit"],
     ["https://docs.google.com/document/d/abc", "google-docs"],
     ["https://docs.google.com/spreadsheets/d/abc", "google-sheets"],
     ["https://docs.google.com/presentation/d/abc", "google-slides"],
     ["https://drive.google.com/file/d/abc", "google-drive"],
     ["https://youtu.be/abc", "youtube"],
-    ["https://loom.com/share/abc", "loom"],
     ["https://meet.google.com/abc-defg-hij", "google-meet"],
     ["https://zoom.us/j/123", "zoom"],
     ["https://teams.microsoft.com/l/meetup-join/abc", "microsoft-teams"],
@@ -45,7 +51,7 @@ test("shared links use local product marks and follow the selected app theme", a
       });
       const icon = row.locator("img:visible");
       await expect(icon).toHaveCount(1);
-      const filename = product === "github" ? `github-${theme}` : product;
+      const filename = product === "github" || product === "x" ? `${product}-${theme}` : product;
       await expect(icon).toHaveAttribute(
         "src",
         new RegExp(`${filename}[^/]*\\.svg|^data:image/svg\\+xml`),
@@ -93,6 +99,7 @@ test("recognized previews can be hidden, and shared links jump to their source",
   const channel = await conversation(actors.sender);
   const sender = await client(actors.sender);
   const { page } = sender;
+  await withoutFetchedTitles(page);
   await visit(sender, channel.id);
   await send(page, "https://github.com/acme/work/pull/42?tab=files");
   const message = page.getByRole("article").filter({
@@ -111,23 +118,26 @@ test("recognized previews can be hidden, and shared links jump to their source",
     }),
   ).toBeVisible();
   await message.getByRole("button", { name: "Reply in thread", exact: true }).click();
-  await send(page, "Review https://www.figma.com/design/abc/Launch", "Reply in thread");
+  await send(page, "Review https://www.reddit.com/r/acme/comments/abc/launch", "Reply in thread");
   await page.getByRole("button", { name: "Shared links", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
-  await expect(sheet.getByRole("link", { name: "Design", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Reddit", exact: true })).toBeVisible();
   await expect(sheet.getByRole("link", { name: "acme/work · Pull request #42" })).toBeVisible();
   await sheet.getByRole("button", { name: "Jump to reply", exact: true }).click();
   await expect(sheet).not.toBeVisible();
   const thread = page.getByRole("complementary", { name: "Thread", exact: true });
   await expect(
-    thread.getByRole("link", { name: "https://www.figma.com/design/abc/Launch", exact: true }),
+    thread.getByRole("link", {
+      name: "https://www.reddit.com/r/acme/comments/abc/launch",
+      exact: true,
+    }),
   ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Shared links", exact: true }).click();
   await expect(
     page
       .getByRole("dialog", { name: "Shared links" })
-      .getByRole("link", { name: "Design", exact: true }),
+      .getByRole("link", { name: "Reddit", exact: true }),
   ).toBeVisible();
 });
 
@@ -149,10 +159,11 @@ test("a task's shared links preserve discussion context and open the exact sourc
   });
   const source = await post<{ id: string }>(account, "messaging/messages", {
     conversationId: discussion.conversationId,
-    body: "https://www.figma.com/design/abc/Task",
+    body: "https://www.reddit.com/r/acme/comments/abc/task",
   });
   const user = await client(account);
   const { page } = user;
+  await withoutFetchedTitles(page);
   await visit(user, undefined, "/tasks", { projectId: work.entityId, taskId: task.id });
   const detail = page.getByRole("region", { name: "Task details", exact: true });
   await expect(
@@ -160,14 +171,14 @@ test("a task's shared links preserve discussion context and open the exact sourc
   ).toBeVisible();
   await detail.getByRole("button", { name: "Shared links", exact: true }).click();
   const links = page.getByRole("dialog", { name: "Shared links", exact: true });
-  await expect(links.getByRole("link", { name: "Design", exact: true })).toBeVisible();
+  await expect(links.getByRole("link", { name: "Reddit", exact: true })).toBeVisible();
   await links.getByRole("button", { name: "Jump to message", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`messageId=${source.id}`));
   await expect(
     page
       .getByRole("complementary", { name: "Thread", exact: true })
       .getByRole("article")
-      .filter({ hasText: "Figma · www.figma.com" }),
+      .filter({ hasText: "Reddit · www.reddit.com" }),
   ).toBeVisible();
 });
 

@@ -1,17 +1,19 @@
-import { post, test, visit } from "../test-support/fixtures";
+import { post, visit } from "../test-support/fixtures";
 import { detail, project } from "../test-support/tasks";
+import { test } from "../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";
 
+// Its own workspace: other specs leave open tasks and deals for the worker's shared actors.
 test("Assigned opens the viewer's open assigned task and leaves out unassigned and completed work", async ({
-  actors,
+  account,
   client,
 }) => {
-  const created = await project(actors.sender);
-  const data = await detail(actors.sender, created.entityId);
-  const self = data.actors.find((actor) => actor.name === actors.sender.name)!;
-  const task = await post<{ id: string }>(actors.sender, "tasks/mutations", {
+  const created = await project(account);
+  const data = await detail(account, created.entityId);
+  const self = data.actors.find((actor) => actor.name === account.name)!;
+  const task = await post<{ id: string }>(account, "tasks/mutations", {
     action: "createTask",
-    organizationId: actors.sender.organizationId,
+    organizationId: account.organizationId,
     projectEntityId: created.entityId,
     title: "Review the assigned launch",
     description: "",
@@ -21,15 +23,15 @@ test("Assigned opens the viewer's open assigned task and leaves out unassigned a
     ["An unassigned launch", {}],
     ["A completed launch", { assigneeActorEntityId: self.entityId, status: "completed" }],
   ] as const)
-    await post(actors.sender, "tasks/mutations", {
+    await post(account, "tasks/mutations", {
       action: "createTask",
-      organizationId: actors.sender.organizationId,
+      organizationId: account.organizationId,
       projectEntityId: created.entityId,
       title,
       description: "",
       ...extra,
     });
-  const user = await client(actors.sender);
+  const user = await client(account);
   await visit(user, undefined, "/notifications");
   await user.page.getByRole("tab", { name: "Assigned", exact: true }).click();
   const work = user.page.getByRole("region", { name: "Assigned work", exact: true });

@@ -1,7 +1,5 @@
 import {
   maxHarnessMcpServers,
-  mcpCatalogEntry,
-  type McpCatalogAuth,
   type McpConnection,
   type McpConnectionView,
 } from "@substrate/contracts/harness-runtime";
@@ -52,19 +50,6 @@ export function connectionStatus(view: McpConnectionView): ConnectionStatus | un
     tone: "success",
   };
 }
-
-export const catalogEntryOf = (connection: McpConnection) => mcpCatalogEntry(connection.catalogId);
-
-export const catalogAuthTag = (auth: McpCatalogAuth) => {
-  switch (auth.type) {
-    case "oauth":
-      return "Browser sign-in";
-    case "oauth-client":
-      return "Your OAuth app";
-    case "token":
-      return "API key";
-  }
-};
 
 export const agentLimitReached = (views: readonly McpConnectionView[], agentId: string) =>
   views.filter((view) => view.agentIds.includes(agentId)).length >= maxHarnessMcpServers;

@@ -1,17 +1,51 @@
-import type { ResourceAction } from "@substrate/contracts/organizations/resources";
-import { resourceActionLabels } from "@substrate/contracts/organizations/resources";
+import {
+  managedResourceActions,
+  resourceActionLabels,
+  type ManagedResource,
+  type ResourceAction,
+} from "@substrate/contracts/organizations/resources";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { ManagedResourcesView } from "./managed-resources-view";
+import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
+import { AppTable, createAppColumnHelper } from "@/components/table";
 import { resourceState } from "@/lib/resource-state";
 import { managedResourcesQueryOptions, useManageResource } from "@/queries/organizations/resources";
+import { Archive, ArchiveRestore, Blocks, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+
+const actionIcons = { archive: Archive, restore: ArchiveRestore, delete: Trash2 };
+const column = createAppColumnHelper<ManagedResource>();
+const columns = column.columns([
+  column.accessor("name", {
+    header: "Name",
+    cell: ({ getValue }) => (
+      <span className="block truncate font-medium" title={getValue()}>
+        {getValue()}
+      </span>
+    ),
+  }),
+  column.accessor((row) => recordTypes[row.type].label, {
+    id: "type",
+    header: "Type",
+    meta: { width: "w-36" },
+  }),
+  column.accessor("archived", {
+    header: "Status",
+    meta: { width: "w-28" },
+    cell: ({ getValue }) => <Tag>{getValue() ? "Archived" : "Active"}</Tag>,
+  }),
+]);
 
 export function ManagedResources({ organizationId }: { organizationId: string }) {
   const list = useQuery(managedResourcesQueryOptions(organizationId));
@@ -19,6 +53,7 @@ export function ManagedResources({ organizationId }: { organizationId: string })
   const fallback = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<{ entityId: string; action: ResourceAction }>(fallback);
   const resource = resourceState(list);
+  const onRetry = () => void list.refetch();
   const target = resource.data?.find((row) => row.entityId === dialog.value?.entityId);
   const action = dialog.value?.action;
   let description = "The resource becomes active again. Existing access stays unchanged.";
@@ -31,20 +66,79 @@ export function ManagedResources({ organizationId }: { organizationId: string })
   if (action === "archive" && target?.type === "project")
     description =
       "The project and its tasks become read-only. Members keep their access. This does not give you access to its content.";
+  const actions = (row: ManagedResource) =>
+    managedResourceActions(row).map((rowAction) => {
+      const Icon = actionIcons[rowAction];
+      return (
+        <RowAction
+          key={rowAction}
+          label={`${resourceActionLabels[rowAction]} ${row.name}`}
+          destructive={rowAction === "delete"}
+          onClick={() => {
+            manage.reset();
+            dialog.open({ entityId: row.entityId, action: rowAction });
+          }}
+        >
+          <Icon aria-hidden="true" />
+        </RowAction>
+      );
+    });
   return (
     <SettingsPanel
       title="Resources"
       description="Archive or delete workspace resources. Managing a resource does not give you access to its content."
     >
       <div ref={fallback} tabIndex={-1}>
-        <ManagedResourcesView
-          resource={resource}
-          onRetry={() => void list.refetch()}
-          onAction={(resource, action) => {
-            manage.reset();
-            dialog.open({ entityId: resource.entityId, action });
-          }}
-        />
+        {resource.status === "unavailable" && (
+          <ErrorState
+            title="Resources unavailable"
+            description="Organization admin access is required."
+          />
+        )}
+        {resource.status === "error" && (
+          <ErrorState title="Resources unavailable" onRetry={onRetry} />
+        )}
+        {resource.status === "loading" && (
+          <div role="status" aria-label="Loading resources">
+            <ContentNotice
+              variant="compact"
+              icon={Blocks}
+              title="Loading resources"
+              description="Projects, CRM records, tables and interfaces appear here."
+            />
+          </div>
+        )}
+        {resource.data && (
+          <div className="space-y-3">
+            {resource.status === "stale" && (
+              <StaleNotice title="This list may be out of date." onRetry={onRetry} />
+            )}
+            <AppTable
+              name="Organization resources"
+              columns={columns}
+              data={resource.data}
+              getRowId={(row) => row.entityId}
+              empty={{
+                title: "No resources",
+                description: "Projects, CRM records, tables and interfaces appear here.",
+                icon: Blocks,
+                variant: "compact",
+              }}
+              rowActions={{ label: (row) => `${row.name} actions`, width: "w-24", render: actions }}
+              renderMobileRow={(row) => (
+                <>
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <span className="min-w-0 font-medium wrap-anywhere">{row.name}</span>
+                    <RowActions label={`${row.name} actions`}>{actions(row)}</RowActions>
+                  </div>
+                  <span className="text-sm text-muted-foreground">
+                    {recordTypes[row.type].label} · {row.archived ? "Archived" : "Active"}
+                  </span>
+                </>
+              )}
+            />
+          </div>
+        )}
       </div>
       {target && action && (
         <ConfirmDialog

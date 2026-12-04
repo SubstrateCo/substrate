@@ -8,6 +8,7 @@ import {
   expectMeetingControlsInView,
   meetingChannel,
   meetingThemes,
+  realMediaBrowserArgs,
   setMeetingTheme,
 } from "./test-support";
 import { expect } from "@playwright/test";
@@ -15,7 +16,7 @@ import { expect } from "@playwright/test";
 test.use({
   channel: "chromium",
   launchOptions: {
-    args: ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+    args: realMediaBrowserArgs,
   },
 });
 

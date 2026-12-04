@@ -17,6 +17,10 @@ for (const layout of [
       await actors.member.request.post("/api/auth/organization/set-active", {
         data: { organizationId: actors.member.organizationId },
       });
+      // Later specs in this worker find the shared member by its fixture name.
+      await actors.member.request.post("/api/auth/update-user", {
+        data: { name: actors.member.name },
+      });
     });
     test("shows decisions, due work and grouped updates in both themes", async ({
       actors,

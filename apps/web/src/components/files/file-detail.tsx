@@ -1,18 +1,21 @@
 import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
+import { fileNameFormSchema } from "@substrate/contracts/files/forms";
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { FileActionsMenu } from "./file-actions-menu";
-import { FileMoveDialog, FileNameDialog } from "./file-dialogs";
 import { fileSize, fileType } from "./file-presentation";
 import { fileDownloadUrl, fileImageUrl, getFileAccess, shareFileRecord } from "@/api/files/library";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { FormTextField } from "@/components/forms/form-text-field";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/detail/record-activity";
 import {
@@ -20,10 +23,17 @@ import {
   RecordDetailLoading,
 } from "@/components/records/detail/record-detail-layout";
 import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { filesLink, recordLink } from "@/lib/navigation/record-links";
@@ -35,7 +45,7 @@ import {
   useFileLibraryMutations,
 } from "@/queries/files/library";
 import { queryKeys } from "@/queries/keys";
-import { Download, File } from "lucide-react";
+import { Download, File, FolderInput, Trash2, UserPlus } from "lucide-react";
 
 export function FileDetail({ recordId }: { recordId: string }) {
   const { organizationId } = useWorkspaceScope();
@@ -273,5 +283,145 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         />
       )}
     </>
+  );
+}
+
+function FileActionsMenu({
+  onMove,
+  onShare,
+  onDelete,
+}: {
+  onMove: () => void;
+  onShare?: () => void;
+  onDelete: () => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pending = useRef<(() => void) | null>(null);
+  return (
+    <DropdownMenu>
+      <MoreActionsTrigger triggerRef={trigger} />
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          const action = pending.current;
+          pending.current = null;
+          if (!action) return;
+          event.preventDefault();
+          trigger.current?.focus();
+          action();
+        }}
+      >
+        <DropdownMenuItem
+          onSelect={() => {
+            pending.current = onMove;
+          }}
+        >
+          <FolderInput aria-hidden="true" />
+          Move
+        </DropdownMenuItem>
+        {onShare && (
+          <DropdownMenuItem
+            onSelect={() => {
+              pending.current = onShare;
+            }}
+          >
+            <UserPlus aria-hidden="true" />
+            Share
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            pending.current = onDelete;
+          }}
+        >
+          <Trash2 aria-hidden="true" />
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function FileNameDialog({
+  record,
+  pending,
+  error,
+  onSave,
+  onClose,
+}: {
+  record?: LibraryRecord;
+  pending: boolean;
+  error: Error | null;
+  onSave: (name: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const form = useForm({
+    defaultValues: { name: record?.name ?? "" },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: fileNameFormSchema },
+    onSubmit: ({ value }) => onSave(fileNameFormSchema.parse(value).name).catch(() => {}),
+  });
+  const empty = useSelector(form.store, (state) => !state.values.name.trim());
+  return (
+    <FormDialog
+      title={record ? "Rename" : "New folder"}
+      saveLabel={record ? "Save" : "Create folder"}
+      description={null}
+      pending={pending}
+      error={error}
+      disabled={empty}
+      onClose={onClose}
+      onSubmit={() => form.handleSubmit()}
+    >
+      <form.Field name="name">
+        {(field) => (
+          <FormTextField field={field} id="file-name" label="Name" autoFocus maxLength={255} />
+        )}
+      </form.Field>
+    </FormDialog>
+  );
+}
+function FileMoveDialog({
+  record,
+  pending,
+  error,
+  onSave,
+  onClose,
+}: {
+  record: LibraryRecord;
+  pending: boolean;
+  error: Error | null;
+  onSave: (parentFolderId: string | null) => Promise<void>;
+  onClose: () => void;
+}) {
+  const form = useForm({
+    defaultValues: { folder: "" },
+    onSubmit: ({ value }) => onSave(value.folder || null).catch(() => {}),
+  });
+  return (
+    <FormDialog
+      title={`Move ${record.name}`}
+      saveLabel="Move item"
+      description="Choose a destination, or leave it empty for My files. This item and its contents will use the destination’s access. Moving to the root makes it private to you."
+      pending={pending}
+      error={error}
+      onClose={onClose}
+      onSubmit={() => form.handleSubmit()}
+    >
+      <form.Field name="folder">
+        {(field) => (
+          <RecordPicker
+            kinds={["file_folder"]}
+            label="Destination folder"
+            editable
+            excludeIds={[record.entityId]}
+            value={field.state.value}
+            onChange={field.handleChange}
+          />
+        )}
+      </form.Field>
+    </FormDialog>
   );
 }

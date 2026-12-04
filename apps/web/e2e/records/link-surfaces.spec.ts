@@ -9,7 +9,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 const driveFile = "https://drive.google.com/file/d/release-review/view?usp=sharing#details";
 const driveFolder = "https://drive.google.com/drive/u/0/folders/release-assets?usp=drive_link";
-const design = "https://www.figma.com/design/release/Launch";
+const design = "https://www.reddit.com/r/release/comments/abc/launch";
 const description = `Release files\n\n${driveFile}\n\nDesign review: ${design}`;
 
 async function theme(page: Page, name: string, mode: "light" | "dark") {
@@ -332,10 +332,11 @@ test("calendar descriptions, locations and meeting links use brand marks in both
   for (const mode of ["dark", "light"] as const) {
     await theme(page, account.name, mode);
     await preview(panel, driveFile);
-    const location = panel.locator('[data-slot="item"]').filter({
-      has: page.locator(`a[href="${design}"]`),
-    });
-    await loadedIcon(location.locator("img:visible"));
+    // The seeded location is a Figma link, which is no longer a recognized brand (7d4506d0),
+    // so it stays a plain link with no brand mark.
+    const location = panel.locator('a[href="https://www.figma.com/design/release/Launch"]');
+    await expect(location.first()).toBeVisible();
+    await expect(location.locator("img")).toHaveCount(0);
     await loadedIcon(panel.locator('a[href="https://meet.google.com/abc-defg-hij"] img:visible'));
     await captureScreenshot(page, `links-calendar-${mode}`);
   }

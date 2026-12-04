@@ -1,12 +1,18 @@
 import { isolateContext, test, visit, type Client } from "../test-support/fixtures";
 import { installMediaProbe, readMediaDiagnostics } from "./media-probe";
-import { enablePreview, meetingChannel, meetingThemes, setMeetingTheme } from "./test-support";
+import {
+  enablePreview,
+  meetingChannel,
+  meetingThemes,
+  realMediaBrowserArgs,
+  setMeetingTheme,
+} from "./test-support";
 import { expect, type Page } from "@playwright/test";
 
 test.use({
   channel: "chromium",
   launchOptions: {
-    args: ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+    args: realMediaBrowserArgs,
   },
 });
 
@@ -37,7 +43,7 @@ async function cameraCapture(page: Page) {
 /** `close` ends the relay session; `fail-next` fails its next tracks/new and keeps it connected. */
 async function injectLocalFault(page: Page, peerId: number, fault: "close" | "fail-next") {
   const api = new URL(process.env.CLOUDFLARE_SFU_API_URL ?? "");
-  if (api.protocol !== "http:" || api.hostname !== "127.0.0.1")
+  if (api.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(api.hostname))
     throw new Error("Recovery fault injection requires the local SFU.");
   const secret = process.env.CLOUDFLARE_SFU_APP_SECRET;
   if (!secret) throw new Error("The local SFU test secret must be set.");

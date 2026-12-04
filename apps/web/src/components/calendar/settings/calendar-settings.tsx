@@ -1,33 +1,49 @@
 import {
   backfillPastDays,
+  calendarSyncIntervalMs,
   type CalendarAccountView,
   type CalendarView,
 } from "@substrate/contracts/calendar";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import type { CalendarAccountActions } from "./calendar-account-card";
-import { CalendarSettingsFrame, CalendarSettingsView } from "./calendar-settings-view";
-import { ChooseCalendars } from "./choose-calendars";
-import { calendarErrorCopy } from "./error-copy";
+import { ProviderIcon } from "../provider-icon";
+import {
+  CalendarAccountCard,
+  CalendarRow,
+  type CalendarAccountActions,
+} from "./calendar-account-card";
+import { ChooseCalendars } from "./choose-calendars-dialog";
+import { authClient } from "@/api/auth/client";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { PageBody } from "@/components/layout/page-layout";
+import { SettingsPanel } from "@/components/layout/settings-page";
+import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { calendarAccountName } from "@/lib/calendar/groups";
-import { canSyncNow } from "@/lib/calendar/labels";
-import { useCalendarAccountLink, useUnlinkCalendarAccount } from "@/queries/calendar/account-link";
+import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
+import { startGoogleLink } from "@/lib/integrations/google-link";
 import {
+  invalidateCalendars,
   useCalendarAction,
   useConnectCalendars,
   useSyncCalendars,
   useUpdateCalendar,
 } from "@/queries/calendar/mutations";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
+import { CalendarDays, RotateCcw, TriangleAlert } from "lucide-react";
+
+const syncMinutes = calendarSyncIntervalMs / 60_000;
 
 type Dialog =
   | { kind: "choose"; account: CalendarAccountView }
@@ -35,13 +51,34 @@ type Dialog =
   | { kind: "backfill"; calendar: CalendarView }
   | { kind: "disconnect"; calendar: CalendarView };
 
+function useCalendarAccountLink() {
+  return useMutation({ mutationFn: () => startGoogleLink("calendar") });
+}
+
+function useUnlinkCalendarAccount(organizationId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (credentialAccountId: string) => {
+      const result = await authClient.unlinkAccount({ accountId: credentialAccountId });
+      if (result.error) throw new Error("Account unlink failed.");
+    },
+    onSettled: () => invalidateCalendars(client, organizationId),
+  });
+}
+
 /** Calendar settings inside the Calendar app, for the session user's own calendars. */
 export function CalendarSettings() {
   const { organizationId } = useWorkspaceScope();
   return (
-    <CalendarSettingsFrame>
-      <CalendarSettingsContent key={organizationId} organizationId={organizationId} />
-    </CalendarSettingsFrame>
+    // Scrolls the settings column inside the Calendar app's content pane.
+    <PageBody width="reading">
+      <SettingsPanel
+        title="Calendar settings"
+        description="Connect your calendars and choose which meetings create contacts and interactions."
+      >
+        <CalendarSettingsContent key={organizationId} organizationId={organizationId} />
+      </SettingsPanel>
+    </PageBody>
   );
 }
 
@@ -66,13 +103,18 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
   if (query.error)
     return <ErrorState title="Couldn’t load your calendars" onRetry={() => void query.refetch()} />;
   if (!query.data) return <LoadingState label="Loading calendars" />;
+  const settings = query.data;
   const syncingAccountId = sync.isPending ? sync.variables.accountId : null;
   const pendingCalendarId =
-    savingCalendar(query.data.accounts, update, action, connect) ??
+    savingCalendar(settings.accounts, update, action, connect) ??
     (sync.isPending && !syncingAccountId ? (sync.variables.calendarEntityIds[0] ?? null) : null);
   const syncCalendars = (calendarEntityIds: string[], accountId: string | null) => {
     reset();
     sync.mutate({ calendarEntityIds, accountId });
+  };
+  const relink = () => {
+    reset();
+    link.mutate();
   };
   const actions: CalendarAccountActions = {
     onSync: (calendar) => syncCalendars([calendar.entityId], null),
@@ -101,35 +143,86 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
     },
     onAddCalendars: (account) => open({ kind: "choose", account }),
     onRemoveAccount: (account) => open({ kind: "remove", account }),
-    onReconnectAccess: () => {
-      reset();
-      link.mutate();
-    },
+    onReconnectAccess: relink,
   };
   const inlineError = dialog
     ? null
     : (update.error ?? action.error ?? sync.error ?? connect.error ?? link.error);
   const accessRequired = isCalendarAccessRequired(inlineError);
+  const error = accessRequired ? null : inlineError;
+  const connectButtons = (variant: "default" | "outline") =>
+    settings.providers.map((provider) => (
+      <PendingButton
+        key={provider}
+        variant={variant}
+        size={variant === "outline" ? "sm" : "default"}
+        pending={link.isPending}
+        onClick={relink}
+      >
+        <ProviderIcon provider={provider} />
+        {`Connect ${providerLabels[provider]} account`}
+      </PendingButton>
+    ));
   return (
     <>
-      <CalendarSettingsView
-        settings={query.data}
-        now={now}
-        pendingCalendarId={pendingCalendarId}
-        syncingAccountId={syncingAccountId}
-        linking={link.isPending}
-        error={accessRequired ? null : inlineError}
-        errorDescription={calendarErrorCopy(
-          inlineError,
-          "Couldn’t complete this change. Try again.",
+      <SettingsSection
+        title="Connected accounts"
+        description={`Calendars sync every ${syncMinutes} minutes. After a meeting with outside attendees ends, they’re added as contacts with an interaction for the meeting.`}
+        actions={settings.accounts.length > 0 ? connectButtons("outline") : undefined}
+      >
+        {accessRequired && (
+          <InlineNotice
+            icon={TriangleAlert}
+            tone="warning"
+            action={
+              <PendingButton variant="outline" size="sm" pending={link.isPending} onClick={relink}>
+                <RotateCcw aria-hidden />
+                Reconnect with calendar access
+              </PendingButton>
+            }
+          >
+            Substrate lost access to this calendar. Reconnect to grant calendar access again.
+          </InlineNotice>
         )}
-        accessRequired={accessRequired}
-        actions={actions}
-        onConnect={() => {
-          reset();
-          link.mutate();
-        }}
-      />
+        {error && (
+          <FormMessage error={error} errorDescription="Couldn’t complete this change. Try again." />
+        )}
+        {settings.accounts.length === 0 ? (
+          <ContentNotice
+            variant="compact"
+            icon={CalendarDays}
+            title="No calendars connected"
+            description="Connect a calendar to see your meetings here and keep contacts up to date."
+            action={settings.providers.length > 0 ? connectButtons("default") : undefined}
+          />
+        ) : (
+          <div className="grid gap-4">
+            {settings.accounts.map((account) => (
+              <CalendarAccountCard
+                key={account.credentialAccountId}
+                account={account}
+                now={now}
+                pendingCalendarId={pendingCalendarId}
+                syncingAccount={syncingAccountId === account.credentialAccountId}
+                reconnecting={link.isPending}
+                actions={actions}
+              />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+      {settings.detachedCalendars.length > 0 && (
+        <SettingsSection
+          title="Disconnected calendars"
+          description="Their account was removed. Meetings and interactions they recorded are kept."
+        >
+          <SettingsList>
+            {settings.detachedCalendars.map((calendar) => (
+              <CalendarRow key={calendar.entityId} calendar={calendar} now={now} pending={false} />
+            ))}
+          </SettingsList>
+        </SettingsSection>
+      )}
       {dialog && (
         <CalendarSettingsDialog
           dialog={dialog}

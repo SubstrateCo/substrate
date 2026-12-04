@@ -2,39 +2,65 @@ import type { ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
+import type { MeetingControlsProps } from "@/components/meetings/room/meeting-room-view";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Mic, MicOff, Settings, TriangleAlert, Video, VideoOff, LockKeyhole } from "lucide-react";
 
+export function MeetingEnded({
+  removed,
+  idle,
+  onClose,
+}: {
+  removed: boolean;
+  idle?: boolean;
+  onClose: () => void;
+}) {
+  let title = removed ? "You were removed from this meeting" : "This meeting has ended";
+  let description = removed
+    ? "Your microphone, camera, and screen sharing have stopped. Channel access is checked separately."
+    : "Your conversation and shared messages are still available in the channel.";
+  if (idle) {
+    title = "You left this idle meeting";
+    description =
+      "Nobody spoke for a while, so you left automatically. Your microphone, camera, and screen sharing have stopped.";
+  }
+  return (
+    <ContentNotice
+      icon={VideoOff}
+      title={title}
+      description={description}
+      action={
+        <Button variant="outline" onClick={onClose}>
+          Back to channel
+        </Button>
+      }
+    />
+  );
+}
+
 export function MeetingPrejoin({
   title,
   preview,
-  microphoneEnabled,
-  cameraEnabled,
+  controls: { microphoneEnabled, cameraEnabled, onMicrophone, onCamera, onDevices },
   pending,
   error,
-  onMicrophone,
-  onCamera,
-  onDevices,
   onJoin,
   onCancel,
-  cameraStatus = "off",
-  joinDisabled = false,
+  cameraStatus,
+  joinDisabled,
 }: {
   title: string;
   preview: ReactNode;
-  microphoneEnabled: boolean;
-  cameraEnabled: boolean;
+  controls: MeetingControlsProps;
   pending: boolean;
   error?: string | null;
-  onMicrophone: () => void;
-  onCamera: () => void;
-  onDevices: () => void;
   onJoin: () => void;
   onCancel: () => void;
-  cameraStatus?: "off" | "starting" | "blocked" | "unavailable";
-  joinDisabled?: boolean;
+  cameraStatus: "off" | "starting" | "blocked" | "unavailable";
+  joinDisabled: boolean;
 }) {
   let cameraLabel = "Your camera is off";
   if (cameraStatus === "starting") cameraLabel = "Starting your camera…";

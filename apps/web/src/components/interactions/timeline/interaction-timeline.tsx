@@ -11,6 +11,7 @@ import {
   periodField,
   scopeField,
   typeField,
+  useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
 import {
   interactionFiltersFrom,
@@ -23,11 +24,17 @@ import {
   sameSourceCalendars,
   type SourceCalendarFilter,
   sourceCalendarsOf,
+  useInteractionSearch,
 } from "../filters/interaction-filters";
-import { useInteractionSearch } from "../filters/use-interaction-search";
-import { useSourceCalendarField } from "../filters/use-source-calendar-field";
-import { OwnInteractionsNotice } from "../own-interactions-notice";
-import { InteractionList } from "./interaction-list";
+import {
+  InteractionRecordLink,
+  OwnInteractionsNotice,
+  ParticipantLinks,
+} from "../interaction-link";
+import { interactionOrigins, interactionTypes } from "../interaction-types";
+import { InteractionRow } from "./interaction-history";
+import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
+import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -179,7 +186,51 @@ function TimelinePage({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Card size="sm" className="min-h-0 flex-1">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {items.length ? <InteractionList rows={items} sources={sources} /> : empty}
+          {items.length ? (
+            <ol aria-label="Interactions" className="grid gap-px">
+              {items.map((row) => {
+                const minutes = row.endedAt
+                  ? Math.round((Date.parse(row.endedAt) - Date.parse(row.occurredAt)) / 60000)
+                  : null;
+                return (
+                  <InteractionRow
+                    key={row.entityId}
+                    icon
+                    kind={row.kind}
+                    occurredAt={row.occurredAt}
+                    contact={
+                      <ParticipantLinks
+                        participants={row.participants}
+                        className="underline-offset-4 hover:underline"
+                      />
+                    }
+                    summary={
+                      <InteractionRecordLink
+                        entityId={row.entityId}
+                        className="underline-offset-4 hover:underline"
+                        aria-label={`Open interaction: ${row.summary}`}
+                      >
+                        {row.summary}
+                      </InteractionRecordLink>
+                    }
+                    details={[
+                      <span key="kind">{interactionTypes[row.kind].label}</span>,
+                      <span key="actor">Logged by {row.actor.displayName}</span>,
+                      ...(minutes === null
+                        ? []
+                        : [<span key="minutes">{minutes} min recorded</span>]),
+                      <Tag key="origin">{interactionOrigins[row.origin].tag}</Tag>,
+                    ]}
+                    source={
+                      <MeetingSourceLink source={sources[row.entityId]} className="max-w-full" />
+                    }
+                  />
+                );
+              })}
+            </ol>
+          ) : (
+            empty
+          )}
         </div>
       </Card>
       {(pages.pageIndex > 0 || nextCursor) && (

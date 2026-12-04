@@ -169,6 +169,7 @@ test("assignment notifies a project member, whose discussion message reaches the
     visit(sender, undefined, "/tasks", { projectId: created.entityId }),
     visit(member, undefined, "/notifications"),
   ]);
+  await member.page.getByRole("tab", { name: "Updates", exact: true }).click();
   const since = member.events.length;
   await sender.page
     .getByRole("group", { name: "Project actions", exact: true })

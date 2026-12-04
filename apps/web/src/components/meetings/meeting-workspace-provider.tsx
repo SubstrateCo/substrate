@@ -3,18 +3,13 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
-import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
+import {
+  MeetingWorkspaceContext,
+  type MeetingSelection,
+} from "@/components/meetings/meeting-context";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
-import type { Conversation } from "@/lib/messaging/conversations";
-
-type Selection = {
-  organizationId: string;
-  conversation: Conversation;
-  threadId?: string;
-  callId?: string;
-};
 
 export function MeetingWorkspaceProvider({
   userId,
@@ -23,7 +18,7 @@ export function MeetingWorkspaceProvider({
   userId: string;
   children: ReactNode;
 }) {
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<MeetingSelection | null>(null);
   const [expanded, setExpanded] = useState(true);
   const [sounds] = useState(createMeetingSoundController);
   const router = useRouter();
@@ -46,7 +41,6 @@ export function MeetingWorkspaceProvider({
     <MeetingWorkspaceContext
       value={{
         userId,
-        conversationId: selection?.conversation.id ?? null,
         selection,
         expanded,
         setExpanded,

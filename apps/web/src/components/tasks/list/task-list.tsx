@@ -1,4 +1,6 @@
-import { taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
+import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
+
+import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { useId, type ReactNode } from "react";
 
@@ -6,25 +8,35 @@ import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
+import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task } from "../types";
 import {
   clearedFilters,
+  defaultTaskFilters,
   filterTasks,
   hasActiveFilters,
   type TaskFilters,
   type TaskView,
 } from "./task-filters";
 import { TaskListItem, TaskListRowPreview } from "./task-list-item";
-import { TaskFilterLayout } from "./task-list-layout";
+import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
-import { TaskStatusGroup } from "./task-status-group";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageBody } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { Heading } from "@/components/ui/heading";
+import { Pressable } from "@/components/ui/pressable";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
-import { useDndContext } from "@dnd-kit/core";
-import { Archive, ListTodo, Plus, SearchX } from "lucide-react";
+import { useTaskUpdate } from "@/queries/tasks/mutations";
+import { useDndContext, useDroppable } from "@dnd-kit/core";
+import { cn } from "cn";
+import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
+import { toast } from "sonner";
 
 type TaskCues = (task: Task) => {
   assignee: ProjectDetail["actors"][number] | undefined;
@@ -32,32 +44,72 @@ type TaskCues = (task: Task) => {
   blocked: boolean;
 };
 
+const viewOptions = [
+  { value: "list", label: "List", icon: ListTodo },
+  { value: "board", label: "Board", icon: Columns3 },
+] as const;
+
+/** The task view and filters kept in the tasks URL. Defaults stay out of the URL. */
+function useTaskListSearch() {
+  const search = useSearch({ from: "/_authenticated/_frame/_workspace/tasks/" });
+  const navigate = useNavigate({ from: "/tasks/" });
+  const replace = (next: Partial<typeof search>) =>
+    void navigate({
+      to: "/tasks",
+      search: (previous) => ({ ...previous, ...next }),
+      replace: true,
+      resetScroll: false,
+    });
+  const filters: TaskFilters = {
+    query: search.search ?? defaultTaskFilters.query,
+    assignee: search.assignee ?? defaultTaskFilters.assignee,
+    scope: search.show ?? defaultTaskFilters.scope,
+    sort: search.order ?? defaultTaskFilters.sort,
+  };
+  return {
+    view: search.layout ?? "list",
+    filters,
+    onViewChange: (view: TaskView) => replace({ layout: view === "list" ? undefined : view }),
+    onFiltersChange: (next: TaskFilters) =>
+      replace({
+        search: next.query || undefined,
+        assignee: next.assignee === defaultTaskFilters.assignee ? undefined : next.assignee,
+        show: next.scope === "all" ? undefined : next.scope,
+        order: next.sort === "default" ? undefined : next.sort,
+      }),
+  };
+}
+
 export function TaskList({
   detail,
-  view,
-  viewControl,
-  filters,
-  onFiltersChange,
+  canEdit,
   selectedId,
   onSelect,
   onCreate,
-  onStatusChange,
   onShowArchived,
-  statusPending = false,
 }: {
   detail: ProjectDetail;
+  canEdit: boolean;
   /** Opens the Archived tab from the empty state when every task is archived. */
   onShowArchived?: () => void;
-  view: TaskView;
-  viewControl?: ReactNode;
-  filters: TaskFilters;
-  onFiltersChange: (filters: TaskFilters) => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCreate?: (status?: TaskStatus) => void;
-  onStatusChange?: (taskId: string, status: TaskStatus) => void;
-  statusPending?: boolean;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
+  const update = useTaskUpdate(organizationId, detail.project.entityId);
+  const statusPending = update.isPending;
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const viewControl = (
+    <SegmentedControl
+      aria-label="Task view"
+      value={view}
+      options={viewOptions}
+      iconOnly={mobile}
+      onValueChange={onViewChange}
+    />
+  );
   const sections = preferences.taskSections(detail.project.entityId);
   const collapsed = usePreference(sections);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
@@ -78,6 +130,19 @@ export function TaskList({
       : undefined,
     blocked: blocked.has(task.entityId),
   });
+  const onStatusChange = canEdit
+    ? (taskId: string, status: TaskStatus) => {
+        const task = tasksById.get(taskId);
+        if (task)
+          update.mutate(
+            {
+              taskEntityId: task.entityId,
+              status,
+            },
+            { onError: () => toast.error("Couldn't change the status. It was set back.") },
+          );
+      }
+    : undefined;
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
@@ -95,11 +160,9 @@ export function TaskList({
               viewControl={viewControl}
             />
           ) : (
-            viewControl && (
-              <TaskFilterLayout>
-                <div className="ml-auto">{viewControl}</div>
-              </TaskFilterLayout>
-            )
+            <TaskFilterLayout>
+              <div className="ml-auto">{viewControl}</div>
+            </TaskFilterLayout>
           )
         }
       >
@@ -313,6 +376,73 @@ function TaskStatusGroupRows({
           </Collapsible>
         );
       })}
+    </div>
+  );
+}
+
+function TaskStatusGroup({
+  id,
+  status,
+  count,
+  open,
+  onToggle,
+  onCreate,
+  dropDisabled,
+  source,
+  children,
+}: {
+  id: string;
+  status: TaskStatus;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  onCreate?: (status: TaskStatus) => void;
+  dropDisabled: boolean;
+  /** The dragged task is already here, so a drop changes nothing and the group stays plain. */
+  source: boolean;
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: status, disabled: dropDisabled });
+  const label = taskStatusLabels[status];
+  return (
+    <div
+      ref={setNodeRef}
+      role="group"
+      aria-labelledby={`${id}-label`}
+      className={cn(isOver && !source && "bg-row-highlight ring-2 ring-inset ring-ring/50")}
+    >
+      <TaskGroupHeaderLayout>
+        <Heading level={2} variant="inherit" className="min-w-0 flex-1">
+          <Pressable
+            className="flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={onToggle}
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={`size-3 text-muted-foreground transition-transform duration-150 ease-out group-focus-within/header:opacity-100 group-hover/header:opacity-100 [@media(hover:hover)]:opacity-0 ${open ? "rotate-90" : ""}`}
+            />
+            <TaskStatusIcon status={status} />
+            <span id={`${id}-label`}>{label}</span>
+            <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+          </Pressable>
+        </Heading>
+        {onCreate && (
+          <span className="transition-opacity duration-150 group-hover/header:opacity-100 has-focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
+            <IconAction
+              size="icon-xs"
+              label={`Add task to ${label}`}
+              onClick={() => onCreate(status)}
+            >
+              <Plus aria-hidden="true" />
+            </IconAction>
+          </span>
+        )}
+      </TaskGroupHeaderLayout>
+      <ul id={id} hidden={!open}>
+        {children}
+      </ul>
     </div>
   );
 }

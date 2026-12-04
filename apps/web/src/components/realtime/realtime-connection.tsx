@@ -3,17 +3,17 @@ import type { RealtimeStatus } from "@substrate/contracts/realtime";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { PresenceProvider } from "@/components/presence/presence-provider";
-import { usePresenceTransport } from "@/components/presence/use-presence";
+import { PresenceContext } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { realtimeBridge } from "@/lib/desktop/bridges";
 import { createBrowserPresenceActivity } from "@/lib/presence/activity";
 import { createBrowserRealtime } from "@/lib/realtime/browser";
 import { refreshSession } from "@/queries/auth/session";
+import { createPresenceSubscription } from "@/queries/presence/subscription";
 import { createRealtimeCache, type RealtimeHealth } from "@/queries/realtime/cache";
 
 type LiveState = { socket: RealtimeStatus; health: RealtimeHealth };
@@ -50,6 +50,24 @@ export function RealtimeConnection({
   );
 }
 
+function PresenceProvider({
+  organizationId,
+  children,
+}: {
+  organizationId: string;
+  children: ReactNode;
+}) {
+  const queryClient = useQueryClient();
+  const value = useMemo(
+    () => ({
+      organizationId,
+      subscription: createPresenceSubscription({ queryClient, organizationId }),
+    }),
+    [organizationId, queryClient],
+  );
+  return <PresenceContext value={value}>{children}</PresenceContext>;
+}
+
 function RealtimeConnectionContent({
   userId,
   organizationId,
@@ -61,7 +79,7 @@ function RealtimeConnectionContent({
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const presence = usePresenceTransport();
+  const presence = useContext(PresenceContext)?.subscription;
   const [live, dispatch] = useReducer(liveState, { socket: "connecting", health: "fresh" });
   const status = liveStatus(live);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);

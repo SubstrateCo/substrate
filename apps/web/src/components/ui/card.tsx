@@ -44,25 +44,16 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-const cardTitleVariants = cva("font-heading leading-snug font-medium", {
-  variants: {
-    size: {
-      default: "text-base group-data-[size=sm]/card:text-sm",
-      lg: "text-xl",
-    },
-  },
-  defaultVariants: {
-    size: "default",
-  },
-});
-
-function CardTitle({
-  className,
-  size,
-  ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof cardTitleVariants>) {
+function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="card-title" className={cn(cardTitleVariants({ size }), className)} {...props} />
+    <div
+      data-slot="card-title"
+      className={cn(
+        "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

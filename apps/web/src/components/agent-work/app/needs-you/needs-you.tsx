@@ -7,27 +7,47 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { AttentionEntryBody } from "../../attention/attention-entry-body";
-import { AttentionAgentAvatar } from "../attention-agent-avatar";
+import { AttentionAgentAvatar, WorkStatusTag } from "../../work-ui";
 import { useAgentsSearch } from "../use-agents-search";
-import type { WorkListGroup } from "../work-list";
-import { NeedsYouDetailView } from "./needs-you-detail-view";
-import { NeedsYouView } from "./needs-you-view";
+import { WorkList, type WorkListGroup } from "../work-list";
+import { WorkConsoleLayout } from "./work-console-layout";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { OptionSelect } from "@/components/forms/option-select";
+import { PageHeader } from "@/components/layout/page-header";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { RecordSection } from "@/components/layout/record-section";
+import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   attentionAgent,
   attentionEntries,
   type AttentionEntry,
+  type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { ArrowUpRight, Hand, MessageCircle, RotateCcw } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CheckCheck,
+  Hand,
+  MessageCircle,
+  RotateCcw,
+} from "lucide-react";
 
 const placeLinkClass = "flex w-fit items-center gap-2 text-sm text-primary hover:underline";
+
+const detailLabels: Record<AttentionGroup, string> = {
+  Questions: "Needs your answer",
+  Approvals: "Needs your approval",
+  Recovery: "Needs a decision",
+};
 
 export function NeedsYou({
   selectedId,
@@ -122,32 +142,60 @@ export function NeedsYou({
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
     detail = (
-      <NeedsYouDetailView
+      <section
         key={selected.id}
-        subject={selected.subject}
-        group={selected.group}
-        agent={
-          <AttentionAgentAvatar
-            avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-            name={agent.name}
-          />
-        }
-        agentLink={agentLink(organizationId, agent.id, { view: "work", turnId })}
-        createdAt={selected.createdAt}
-        onBack={onBack}
-        source={
-          place.link ? (
-            <Link {...place.link} className={placeLinkClass}>
-              In {place.label}
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
-            </Link>
-          ) : (
-            <p className="text-sm text-muted-foreground">{place.label}</p>
-          )
-        }
+        aria-label="Decision details"
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        <AttentionEntryBody key={selected.id} entry={selected} />
-      </NeedsYouDetailView>
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" />
+            Back to inbox
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
+              Open agent
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
+            <header className="grid gap-2">
+              <Heading level={2} variant="record">
+                {selected.subject}
+              </Heading>
+              <div className="flex flex-wrap items-center gap-2">
+                <WorkStatusTag
+                  status={{ tone: "attention", label: detailLabels[selected.group] }}
+                />
+                <AttentionAgentAvatar
+                  avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
+                  name={agent.name}
+                />
+                <span className="text-xs text-muted-foreground">
+                  Waiting <Timestamp value={selected.createdAt} />
+                </span>
+              </div>
+            </header>
+            <RecordSection title="From">
+              {place.link ? (
+                <Link {...place.link} className={placeLinkClass}>
+                  In {place.label}
+                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                </Link>
+              ) : (
+                <p className="text-sm text-muted-foreground">{place.label}</p>
+              )}
+            </RecordSection>
+            <RecordSection
+              title={selected.group === "Recovery" ? "What happens next" : "Your response"}
+            >
+              <AttentionEntryBody key={selected.id} entry={selected} />
+            </RecordSection>
+          </div>
+        </div>
+      </section>
     );
   } else if (selectedId && entries.length && !needsYou.error) {
     detail = (
@@ -162,23 +210,58 @@ export function NeedsYou({
       </div>
     );
   }
+  const count = filtered.length;
   return (
-    <NeedsYouView
-      groups={groups}
-      count={filtered.length}
-      agentId={filter}
-      agents={agents}
-      onAgentChange={(id) =>
-        setSearch({
-          agentFilter: id === "all" ? undefined : id,
-          attentionId: undefined,
-          section: "needs-you",
-        })
+    <WorkConsoleLayout
+      label="Needs you inbox"
+      header={
+        <>
+          <PageHeader
+            variant="pane"
+            leading={<MobileBackButton label="Back to agents" />}
+            title="Needs you"
+            icon={<Hand aria-hidden="true" className="size-5" />}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+            <p className="text-xs text-muted-foreground">
+              {count} pending {count === 1 ? "decision" : "decisions"} · Oldest first
+            </p>
+            {agents.length > 1 && (
+              <OptionSelect
+                value={filter}
+                onChange={(id) =>
+                  setSearch({
+                    agentFilter: id === "all" ? undefined : id,
+                    attentionId: undefined,
+                    section: "needs-you",
+                  })
+                }
+                options={[
+                  { value: "all", label: "All agents" },
+                  ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+                ]}
+                trigger={{ "aria-label": "Filter by agent", size: "sm", className: "max-w-56" }}
+              />
+            )}
+          </div>
+        </>
       }
-      loading={needsYou.isPending}
-      error={needsYou.error}
-      onRetry={() => void needsYou.refetch()}
-      onSelect={onSelect}
+      list={
+        <WorkList
+          groups={groups}
+          loading={needsYou.isPending}
+          error={needsYou.error}
+          onRetry={() => void needsYou.refetch()}
+          onSelect={onSelect}
+          empty={
+            <ContentNotice
+              icon={CheckCheck}
+              title={filter === "all" ? "Nothing needs you" : "Nothing needs you from this agent"}
+              description="Pending questions, approvals, and recovery decisions appear here. Finished work stays in each agent’s Work history."
+            />
+          }
+        />
+      }
       detail={detail}
     />
   );

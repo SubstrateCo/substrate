@@ -1,18 +1,19 @@
 import { atLeast } from "@substrate/contracts/access/levels";
-import { listLibrary } from "@substrate/contracts/files/library";
+import { listLibrary, type LibraryRecord } from "@substrate/contracts/files/library";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { FileNameDialog } from "./file-dialogs";
-import { FileList } from "./file-list";
+import { FileNameDialog } from "./file-detail";
+import { fileIcon, fileSize, fileType } from "./file-presentation";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { RowAction } from "@/components/layout/actions/row-actions";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
 import {
   PageLayout,
@@ -24,17 +25,28 @@ import {
   PageSidebarContent,
   SidebarNav,
 } from "@/components/layout/page-layout";
+import { AppTable, tableLink } from "@/components/table/app-table";
 import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
+import { createAppColumnHelper } from "@/components/table/table";
+import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { filesLink, recordLink } from "@/lib/navigation/record-links";
 import {
   fileLibraryOptions,
   fileRecordOptions,
   useFileLibraryMutations,
 } from "@/queries/files/library";
-import { Files, Info, Plus, Upload, Users, UserRound } from "lucide-react";
+import { Files, Folder, Info, LockKeyhole, Plus, Upload, Users, UserRound } from "lucide-react";
+
+const views = [
+  { key: "all", label: "All files", icon: Files, search: {} },
+  { key: "mine", label: "My files", icon: UserRound, search: { view: "mine" } },
+  { key: "shared", label: "Shared with me", icon: Users, search: { view: "shared" } },
+] as const;
 
 export function FilesWorkspace({
   folderId,
@@ -94,9 +106,7 @@ export function FilesWorkspace({
       Number(b.entityType === "file_folder") - Number(a.entityType === "file_folder") ||
       a.name.localeCompare(b.name),
   );
-  let title = "All files";
-  if (view === "mine") title = "My files";
-  if (view === "shared") title = "Shared with me";
+  let title: string = views.find((item) => item.key === view)?.label ?? "All files";
   if (folderId) title = folder.data?.name ?? "Folder";
   return (
     <PageLayout id="files" aria-label="Files application">
@@ -105,29 +115,13 @@ export function FilesWorkspace({
         <PageSidebarContent>
           <SidebarNav
             label="File views"
-            items={[
-              {
-                key: "all",
-                label: "All files",
-                icon: Files,
-                current: view === "all",
-                link: { to: "/files", search: { workspaceId: organizationId } },
-              },
-              {
-                key: "mine",
-                label: "My files",
-                icon: UserRound,
-                current: view === "mine",
-                link: { to: "/files", search: { workspaceId: organizationId, view: "mine" } },
-              },
-              {
-                key: "shared",
-                label: "Shared with me",
-                icon: Users,
-                current: view === "shared",
-                link: { to: "/files", search: { workspaceId: organizationId, view: "shared" } },
-              },
-            ]}
+            items={views.map(({ key, label, icon, search }) => ({
+              key,
+              label,
+              icon,
+              current: view === key,
+              link: { to: "/files", search: { workspaceId: organizationId, ...search } },
+            }))}
           />
         </PageSidebarContent>
       </PageSidebar>
@@ -224,17 +218,64 @@ export function FilesWorkspace({
                 <NativeSelectOption value="file">Files</NativeSelectOption>
               </NativeSelect>
             </PageToolbar>
-            <FileList
-              organizationId={organizationId}
-              items={items}
+            <AppTable
+              name="Files"
+              columns={fileColumns(organizationId)}
+              data={items}
+              getRowId={(item) => item.entityId}
               loading={list.isPending}
               error={list.error}
               onRetry={() => void list.refetch()}
-              pageIndex={pages.pageIndex}
-              hasNextPage={!!list.data?.nextCursor}
-              onPageChange={(index) => {
-                if (index < pages.pageIndex) pages.previous();
-                else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
+              empty={{
+                title: "A place for your files",
+                description: "Upload a file or create a folder.",
+                icon: Folder,
+              }}
+              pagination={{
+                mode: "server",
+                pageIndex: pages.pageIndex,
+                pageSize: 50,
+                hasNextPage: !!list.data?.nextCursor,
+                onPageChange: (index) => {
+                  if (index < pages.pageIndex) pages.previous();
+                  else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
+                },
+              }}
+              rowActions={{
+                label: (item) => `Details for ${item.name}`,
+                render: (item) => (
+                  <RowAction
+                    label={`Details for ${item.name}`}
+                    onClick={() =>
+                      void navigate({
+                        to: ".",
+                        search: (previous) => ({ ...previous, record: item.entityId }),
+                      })
+                    }
+                  >
+                    <Info aria-hidden="true" />
+                  </RowAction>
+                ),
+              }}
+              renderMobileRow={(item) => {
+                const Icon = fileIcon(item);
+                return (
+                  <Item asChild>
+                    <Link {...target(organizationId, item)} aria-label={item.name}>
+                      <ItemMedia variant="icon">
+                        <Icon aria-hidden="true" />
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>{item.name}</ItemTitle>
+                        <ItemDescription>
+                          {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
+                          <Timestamp value={item.updatedAt} />
+                        </ItemDescription>
+                      </ItemContent>
+                      <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
+                    </Link>
+                  </Item>
+                );
               }}
             />
           </PageSection>
@@ -262,4 +303,47 @@ export function FilesWorkspace({
       </PageContent>
     </PageLayout>
   );
+}
+
+const column = createAppColumnHelper<LibraryRecord>();
+const target = (organizationId: string, item: LibraryRecord) =>
+  item.entityType === "file_folder"
+    ? filesLink(organizationId, item.entityId)
+    : recordLink(organizationId, item);
+function fileColumns(organizationId: string) {
+  return column.columns([
+    column.accessor("name", {
+      header: "Name",
+      meta: { width: "fill" },
+      cell: ({ row }) => {
+        const Icon = fileIcon(row.original);
+        return (
+          <Link
+            {...target(organizationId, row.original)}
+            className={`${tableLink} flex items-center gap-3`}
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground">
+              <Icon aria-hidden="true" className="size-4" />
+            </span>
+            <span className="truncate">{row.original.name}</span>
+          </Link>
+        );
+      },
+    }),
+    column.accessor("entityType", {
+      header: "Type",
+      meta: { width: "w-28", hideBelow: "@3xl" },
+      cell: ({ row }) => fileType(row.original),
+    }),
+    column.accessor("updatedAt", {
+      header: "Modified",
+      meta: { width: "w-36" },
+      cell: ({ row }) => <Timestamp value={row.original.updatedAt} />,
+    }),
+    column.accessor("size", {
+      header: "Size",
+      meta: { width: "w-20", align: "end", hideBelow: "@3xl" },
+      cell: ({ row }) => fileSize(row.original.size),
+    }),
+  ]);
 }

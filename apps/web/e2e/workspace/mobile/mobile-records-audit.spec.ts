@@ -432,6 +432,11 @@ test("mobile audit: every table cell editor and column configuration", async ({
   const { page } = user;
   await visit(user, undefined, "/tables", { tableId: table.entityId });
   for (const column of columns) {
+    if (column.type === "checkbox") {
+      // Boolean cells are direct checkboxes with no editor dialog (8dc9a3fb).
+      await expect(page.getByRole("checkbox", { name: column.name, exact: true })).toBeVisible();
+      continue;
+    }
     await page.getByRole("button", { name: new RegExp(`^Edit ${column.name}:`) }).click();
     const dialog = page.getByRole("dialog", { name: `Edit ${column.name}`, exact: true });
     await expect(dialog).toBeVisible();

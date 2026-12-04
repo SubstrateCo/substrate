@@ -213,7 +213,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           <RecordField
             label={recordLabels[target.kind ?? "record"]}
             record={target.record}
-            kind={recordKinds[target.kind ?? "record"]}
+            kind={target.kind ?? "record"}
           />
         </PreviewFields>
       );
@@ -290,13 +290,6 @@ const recordLabels: Record<RecordVerbKind, string> = {
   project: "Project",
   interaction: "Interaction",
   record: "Record",
-};
-
-const recordKinds: Record<RecordVerbKind, RecordKind> = {
-  task: "task",
-  project: "project",
-  interaction: "interaction",
-  record: "record",
 };
 
 const deleteEffects = {

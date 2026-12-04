@@ -1,6 +1,6 @@
 import type { DesktopUpdateStatus } from "@substrate/contracts/desktop/updates-ipc";
 
-import { updateNoticeContent } from "./update-notice-content";
+import { updateNoticeContent } from "./update-status";
 import { describe, expect, test } from "bun:test";
 
 const status = (

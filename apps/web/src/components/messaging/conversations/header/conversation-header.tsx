@@ -5,8 +5,6 @@ import { useRef, useState, type ReactNode } from "react";
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
-import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
-import { ConversationOrganizations } from "./conversation-organizations";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
@@ -15,9 +13,21 @@ import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
-import { Users } from "lucide-react";
+import { ChevronDown, Globe, Users } from "lucide-react";
+
+type ChannelOrganization = {
+  id: string;
+  name: string;
+  host: boolean;
+  own: boolean;
+};
+
+function ownOrganizationFirst(organizations: readonly ChannelOrganization[]) {
+  return [...organizations].sort((a, b) => Number(b.own) - Number(a.own));
+}
 
 export type HeaderMember = {
   actorId: string;
@@ -33,7 +43,7 @@ export type HeaderMember = {
 
 export const membersButtonSelector = "[data-conversation-members]";
 
-function MembersButton({
+export function MembersButton({
   members,
   organizations,
   renderMemberAction,
@@ -113,6 +123,57 @@ function MembersButton({
   );
 }
 
+function ConversationOrganizations({
+  organizations,
+  members,
+}: {
+  organizations: ChannelOrganization[];
+  members: { organizationId: string }[];
+}) {
+  const wide = useMediaQuery("(min-width: 768px)");
+  const ordered = ownOrganizationFirst(organizations);
+  return (
+    <Popover>
+      <ActionTooltip label="Organizations">
+        <PopoverTrigger asChild>
+          <Button variant="disclosure" size={wide ? "sm" : "icon-sm"} aria-label="Organizations">
+            <Globe aria-hidden="true" />
+            <span className="max-md:hidden">Organizations</span>
+            <ChevronDown aria-hidden="true" data-icon="inline-end" className="max-md:hidden" />
+          </Button>
+        </PopoverTrigger>
+      </ActionTooltip>
+      <PopoverContent
+        variant="reference"
+        align="end"
+        className="w-80"
+        aria-label="Organizations in this channel"
+      >
+        <p className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">
+          Organizations in this channel
+        </p>
+        <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
+          {ordered.map((org) => {
+            const count = members.filter((member) => member.organizationId === org.id).length;
+            return (
+              <li key={org.id} className="px-2 py-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
+                  {org.host && <Tag>Host</Tag>}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
+                  {count === 1 ? "member" : "members"}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ConversationHeader({
   title,
   visibility,
@@ -177,66 +238,5 @@ export function ConversationHeader({
         </>
       }
     />
-  );
-}
-
-/** The header of a record discussion: the record's icon and a link to the record. */
-export function DiscussionHeader({
-  icon,
-  link,
-  members,
-  organizations,
-  renderMemberAction,
-  addMembers,
-  actions,
-}: {
-  icon: ReactNode;
-  link: ReactNode;
-  members: HeaderMember[];
-  organizations: ChannelOrganization[];
-  renderMemberAction?: (member: HeaderMember) => ReactNode;
-  addMembers?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <PageHeader
-      variant="pane"
-      title={link}
-      icon={icon}
-      actions={
-        <>
-          {members.length > 0 && (
-            <MembersButton
-              members={members}
-              organizations={organizations}
-              renderMemberAction={renderMemberAction}
-            />
-          )}
-          {addMembers}
-          {actions}
-        </>
-      }
-    />
-  );
-}
-
-export function ConversationSourceBar({
-  icon,
-  label,
-  link,
-}: {
-  icon: ReactNode;
-  label: string;
-  link: ReactNode;
-}) {
-  return (
-    <nav
-      aria-label="Opened from"
-      className="flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
-    >
-      {icon}
-      <span className="shrink-0">{label}</span>
-      <span className="min-w-0 truncate text-foreground">{link}</span>
-    </nav>
   );
 }

@@ -29,10 +29,6 @@ export function ContactsWorkspace({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/contacts/" });
   const dismiss = usePanelReturn();
-  const link = (value: ContactsSection) => ({
-    to: "/contacts" as const,
-    search: { workspaceId: organizationId, section: value },
-  });
   const companies = section === "companies";
   return (
     <PageLayout id="contacts" aria-label="Contacts">
@@ -42,7 +38,7 @@ export function ContactsWorkspace({
           key: value,
           label,
           icon,
-          link: link(value),
+          link: { to: "/contacts", search: { workspaceId: organizationId, section: value } },
           current: section === value,
         }))}
       />

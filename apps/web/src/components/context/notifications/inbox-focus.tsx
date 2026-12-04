@@ -1,22 +1,33 @@
 import { Link } from "@tanstack/react-router";
 
-import { InboxDetail } from "./inbox-detail";
-import type { FocusTask, FocusItem } from "./inbox-model";
-import { navigateInboxRows } from "./inbox-navigation";
+import type { ReactNode } from "react";
+
+import { navigateInboxRows, type FocusItem, type FocusTask } from "./inbox-model";
 import { AttentionEntryBody } from "@/components/agent-work/attention/attention-entry-body";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageHeader } from "@/components/layout/page-header";
 import { RecordSection } from "@/components/layout/record-section";
 import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
-import { ArrowUpRight, CheckCheck, Hand, ListTodo, MessageCircle, RotateCcw } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CheckCheck,
+  Hand,
+  ListTodo,
+  MessageCircle,
+  RotateCcw,
+} from "lucide-react";
 
 const reasons = {
   Questions: "Answer needed",
@@ -142,8 +153,8 @@ function FocusRow({
   onSelect,
 }: {
   subject: string;
-  context: React.ReactNode;
-  icon: React.ReactNode;
+  context: ReactNode;
+  icon: ReactNode;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -238,5 +249,44 @@ export function FocusDetail({
         </Button>
       </div>
     </InboxDetail>
+  );
+}
+
+function InboxDetail({
+  title,
+  label,
+  context,
+  onBack,
+  children,
+}: {
+  title: string;
+  label: string;
+  context?: ReactNode;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label="Inbox detail" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader
+        variant="pane"
+        title={label}
+        leading={
+          <IconAction label="Back to inbox" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" />
+          </IconAction>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
+        <div className="mx-auto grid w-full max-w-2xl content-start gap-6">
+          <div className="space-y-2">
+            <Heading level={2} variant="record">
+              {title}
+            </Heading>
+            {context && <div className="text-xs text-muted-foreground">{context}</div>}
+          </div>
+          {children}
+        </div>
+      </div>
+    </section>
   );
 }

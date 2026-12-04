@@ -49,9 +49,7 @@ function storedCellText(
         ? value
             .map((id) => {
               const actor = actors.find((actor) => actor.entityId === id);
-              return actor
-                ? `${actor.name}${actor.type === "agent" ? " (Agent)" : ""}`
-                : "Unavailable assignee";
+              return actor?.name ?? "Unavailable assignee";
             })
             .join(", ") || "Not set"
         : "Not set";

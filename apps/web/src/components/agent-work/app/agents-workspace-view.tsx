@@ -1,18 +1,30 @@
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { needsYouCount } from "@substrate/contracts/agent-work/needs-you";
 
-import { Link, type LinkProps } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 
-import type { ReactNode, Ref } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
-import { WorkIndicator } from "../work-indicator";
+import { ActivityTurnTranscript } from "../transcript/turn-transcript";
+import { WorkIndicator } from "../work-ui";
+import { AgentActivity } from "./activity/agent-activity";
+import { AgentMessages } from "./agent-page/agent-messages";
+import { AgentPage } from "./agent-page/agent-page-view";
+import { NeedsYou } from "./needs-you/needs-you";
+import { RoutinesOverview } from "./routines-overview";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
+import { AgentSettings } from "@/components/agents/settings/agent-settings";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { PaneState } from "@/components/feedback/states/pane-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
   PageLayout,
@@ -21,51 +33,276 @@ import {
   PageSidebarGroupTitle,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { WorkStatus } from "@/lib/agent-work/status";
-import { listPhase, type ResourceState } from "@/lib/resource-state";
+import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
+import { agentStatus } from "@/lib/agent-work/status";
+import { agentLink } from "@/lib/navigation/record-links";
+import { listPhase, resourceState } from "@/lib/resource-state";
+import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { cn } from "cn";
-import { Hand, Plus, Repeat } from "lucide-react";
+import {
+  Bot,
+  Hand,
+  Laptop,
+  MessageCircle,
+  Plus,
+  Repeat,
+  Unlink,
+  type LucideIcon,
+} from "lucide-react";
 
-export type AgentListItem = Pick<AgentConfiguration, "id" | "name" | "avatar"> & {
-  status?: WorkStatus;
+type AgentsSearch = {
+  agentId?: string;
+  turnId?: string;
+  itemId?: string;
+  attentionId?: string;
+  messageId?: string;
+  view?: AgentView;
+  settings?: AgentSettingsPage;
 };
 
-export function AgentsWorkspaceView({
-  agents,
-  catalog,
-  onRetryCatalog,
-  needsYouCount,
-  selectedAgentId,
-  needsYouSelected,
-  onMobileBack,
-  routinesSelected,
-  routinesLink,
-  agentLink,
-  onCreate,
-  createButtonRef,
-  editor,
-  content,
-  aside,
+const steps: { icon: LucideIcon; title: string; description: string }[] = [
+  {
+    icon: Bot,
+    title: "Name it and pick a model",
+    description: "Say what it should help with. You can change everything later.",
+  },
+  {
+    icon: Laptop,
+    title: "Run it on your desktop",
+    description: "It works through the Substrate desktop app, with the tools you already use.",
+  },
+  {
+    icon: MessageCircle,
+    title: "Send it a message",
+    description: "Message it directly or add it to a conversation. Its questions show up here.",
+  },
+];
+
+function FirstAgent({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+      <div className="mx-auto grid w-full max-w-4xl gap-8">
+        <div className="grid justify-items-start gap-5">
+          <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
+            <Bot aria-hidden="true" className="size-5" />
+          </span>
+          <PageHeader
+            title="Create your first agent"
+            leading={<MobileBackButton label="Back to agents" />}
+            description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
+          />
+          <Button type="button" onClick={onCreate}>
+            <Plus aria-hidden="true" />
+            New agent
+          </Button>
+        </div>
+        <ol aria-label="How agents work" className="grid gap-3 sm:grid-cols-3">
+          {steps.map((step, index) => (
+            <li key={step.title} className="grid content-start gap-2 rounded-xl border bg-card p-4">
+              <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <step.icon aria-hidden="true" className="size-4" />
+                Step {index + 1}
+              </span>
+              <p className="text-sm font-medium">{step.title}</p>
+              <p className="text-sm text-muted-foreground">{step.description}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+export function AgentsWorkspace({
+  agentId,
+  routineId,
+  routineRevision,
+  turnId,
+  itemId,
+  attentionId,
+  messageId,
+  view,
+  settings,
+  section,
 }: {
-  agents: AgentListItem[];
-  catalog: ResourceState<unknown>;
-  onRetryCatalog: () => void;
-  needsYouCount: number;
-  selectedAgentId?: string;
-  needsYouSelected: boolean;
-  onMobileBack: () => void;
-  routinesSelected: boolean;
-  routinesLink: LinkProps;
-  agentLink: (agentId?: string) => LinkProps;
-  onCreate: () => void;
-  createButtonRef?: Ref<HTMLButtonElement>;
-  editor?: ReactNode;
-  content: ReactNode;
-  aside?: ReactNode;
+  agentId?: string;
+  routineId?: string;
+  routineRevision?: number;
+  turnId?: string;
+  itemId?: string;
+  attentionId?: string;
+  messageId?: string;
+  view: AgentView;
+  settings?: AgentSettingsPage;
+  section?: "routines" | "needs-you";
 }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const navigate = useNavigate({ from: "/agents" });
+  const dismiss = usePanelReturn();
+  const [creating, setCreating] = useState(false);
+  const [transcript, setTranscript] = useState<{ agentId: string; turnId: string }>();
+  const newAgentButton = useRef<HTMLButtonElement>(null);
+  const focusAfterRender = useFocusAfterRender();
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  const catalogState = resourceState(catalog);
+  const statuses = useQuery(agentStatusOptions(userId, organizationId));
+  const status = (id: string) => statuses.data?.find((entry) => entry.userAgentId === id);
+  const agents = (catalogState.data?.agents ?? []).map((agent) => {
+    const derived = status(agent.id);
+    return {
+      id: agent.id,
+      name: agent.name,
+      enabled: agent.enabled,
+      avatar: agent.avatar,
+      status: derived && agentStatus(derived),
+    };
+  });
+  const retryCatalog = () => void catalog.refetch();
+  const selected = agents.find((agent) => agent.id === agentId);
+  const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const desktop = useMediaQuery("(min-width: 768px)");
+  const go = ({ agentId: id, ...target }: AgentsSearch) =>
+    void navigate(agentLink(organizationId, id, target));
+  // The Needs you agent filter stays while the owner opens and closes items.
+  const goNeedsYou = (target: { attentionId?: string; section?: "needs-you" }) => {
+    const link = agentLink(organizationId, undefined, target);
+    void navigate({
+      ...link,
+      search: (previous) => ({ ...link.search, agentFilter: previous.agentFilter }),
+    });
+  };
+  const changeSettings = (page?: AgentSettingsPage) => {
+    if (!page) return dismiss({ settings: undefined });
+    void navigate({
+      to: "/agents",
+      search: (previous) => ({ ...previous, settings: page }),
+      resetScroll: false,
+    });
+  };
+  const changeView = (next: AgentView) =>
+    settings && next === view ? changeSettings() : go({ agentId: selected?.id, view: next });
+  const onDeleted = () => {
+    go({});
+    focusAfterRender(() => newAgentButton.current);
+  };
+  const routinesSelected = section === "routines" && !agentId;
+  const needsYouSelected = section === "needs-you" || !!attentionId;
+  const pendingCount = needsYouCount(needsYou.data);
+  let content: ReactNode;
+  if (routinesSelected)
+    content = (
+      <RoutinesOverview
+        agents={agents}
+        catalog={catalogState}
+        onRetryCatalog={retryCatalog}
+        onSelect={(id, target) => go({ agentId: id, view: "work", ...target })}
+        onManage={(id) => go({ agentId: id, settings: "routines" })}
+      />
+    );
+  else if (!agentId)
+    content =
+      catalogState.status === "ready" && !agents.length ? (
+        <FirstAgent onCreate={() => setCreating(true)} />
+      ) : (
+        <NeedsYou
+          agentAvatars={agents}
+          selectedId={attentionId}
+          onSelect={(id) => goNeedsYou({ attentionId: id })}
+          onBack={() => goNeedsYou({ section: "needs-you" })}
+        />
+      );
+  else if (selected)
+    content = (
+      <AgentPage
+        key={selected.id}
+        agentId={selected.id}
+        name={selected.name}
+        avatar={selected.avatar}
+        status={status(selected.id)}
+        view={view}
+        settingsOpen={!!settings}
+        onViewChange={changeView}
+        onOpenSettings={() => changeSettings("overview")}
+        messages={
+          <AgentMessages
+            agentId={selected.id}
+            name={selected.name}
+            enabled={selected.enabled}
+            messageId={messageId}
+            turnId={turnId}
+            onNavigate={(target) =>
+              go({ agentId: selected.id, view: "messages", settings, ...target })
+            }
+            onSettings={() => changeSettings("running")}
+          />
+        }
+        work={
+          <AgentActivity
+            agentId={selected.id}
+            name={selected.name}
+            status={status(selected.id)}
+            selectedTurnId={turnId}
+            selectedItemId={itemId}
+            onSelectQueue={(id) => go({ agentId: selected.id, view: "work", itemId: id })}
+            onSelectTurn={(id) => go({ agentId: selected.id, view: "work", turnId: id })}
+            onClearSelection={() => {
+              if (turnId || itemId) go({ agentId: selected.id, view: "work" });
+            }}
+            onTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
+            onMessage={() => changeView("messages")}
+          />
+        }
+        settings={
+          settings && (
+            <AgentSettings
+              agentId={selected.id}
+              page={settings}
+              pageLink={(page) =>
+                agentLink(organizationId, selected.id, {
+                  view,
+                  messageId,
+                  turnId,
+                  itemId,
+                  settings: page,
+                })
+              }
+              routineId={routineId}
+              routineRevision={routineRevision}
+              onShowAllRoutines={() =>
+                void navigate({
+                  to: "/agents",
+                  search: (previous) => ({
+                    ...previous,
+                    routineId: undefined,
+                    routineRevision: undefined,
+                  }),
+                })
+              }
+              onDeleted={onDeleted}
+            />
+          )
+        }
+      />
+    );
+  else if (catalogState.status === "loading") content = <PaneState label="Loading agent" />;
+  else if (catalogState.status === "unavailable" || catalogState.status === "ready")
+    content = (
+      <ContentNotice
+        icon={Unlink}
+        title="Agent unavailable"
+        description="This agent may have been deleted or you may no longer have access."
+      />
+    );
+  else
+    content = (
+      <PaneState label="Couldn’t load agent" error={catalogState.error} onRetry={retryCatalog} />
+    );
   const routines = (
     <Button
       asChild
@@ -74,7 +311,10 @@ export function AgentsWorkspaceView({
       aria-current={routinesSelected ? "page" : undefined}
       className="w-full justify-start"
     >
-      <Link {...routinesLink} activeOptions={{ explicitUndefined: true }}>
+      <Link
+        {...agentLink(organizationId, undefined, { section: "routines" })}
+        activeOptions={{ explicitUndefined: true }}
+      >
         <Repeat aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-left">Routines</span>
       </Link>
@@ -85,14 +325,14 @@ export function AgentsWorkspaceView({
       <PageLayout
         id="agents"
         aria-label="Agents"
-        mobileView={selectedAgentId || routinesSelected || needsYouSelected ? "content" : "sidebar"}
-        onMobileBack={onMobileBack}
+        mobileView={agentId || routinesSelected || needsYouSelected ? "content" : "sidebar"}
+        onMobileBack={() => go({})}
       >
         <PageSidebar aria-label="Agents">
           <PageSidebarHeader
             title="Agents"
             actions={
-              <IconAction label="New agent" ref={createButtonRef} onClick={onCreate}>
+              <IconAction label="New agent" ref={newAgentButton} onClick={() => setCreating(true)}>
                 <Plus aria-hidden="true" />
               </IconAction>
             }
@@ -104,16 +344,19 @@ export function AgentsWorkspaceView({
                 variant="sidebar"
                 size={desktop ? "default" : "selection"}
                 aria-current={
-                  !selectedAgentId && !routinesSelected && (desktop || needsYouSelected)
+                  !agentId && !routinesSelected && (desktop || needsYouSelected)
                     ? "page"
                     : undefined
                 }
                 className="w-full justify-start"
               >
-                <Link {...agentLink()} activeOptions={{ explicitUndefined: true }}>
+                <Link
+                  {...agentLink(organizationId, undefined, { section: "needs-you" })}
+                  activeOptions={{ explicitUndefined: true }}
+                >
                   <Hand aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-left">Needs you</span>
-                  {needsYouCount > 0 && (
+                  {pendingCount > 0 && (
                     <span
                       className={cn(
                         "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums",
@@ -121,7 +364,7 @@ export function AgentsWorkspaceView({
                       )}
                     >
                       <span className="sr-only">, </span>
-                      {needsYouCount}
+                      {pendingCount}
                     </span>
                   )}
                 </Link>
@@ -130,15 +373,15 @@ export function AgentsWorkspaceView({
             </nav>
             <section
               aria-label="Your agents"
-              aria-busy={catalog.status === "loading"}
+              aria-busy={catalogState.status === "loading"}
               className="grid min-w-0 grid-cols-1 gap-0.5"
             >
               <PageSidebarGroupTitle>Your agents</PageSidebarGroupTitle>
               <ListBody
                 phase={listPhase({
                   items: agents,
-                  loading: catalog.status === "loading",
-                  error: catalog.error,
+                  loading: catalogState.status === "loading",
+                  error: catalogState.error,
                 })}
                 loading={<LoadingState label="Loading agents" variant="compact" />}
                 error={
@@ -146,11 +389,11 @@ export function AgentsWorkspaceView({
                     <ErrorState
                       variant="inline"
                       title={
-                        catalog.status === "unavailable"
+                        catalogState.status === "unavailable"
                           ? "Agents unavailable"
                           : "Couldn’t load agents"
                       }
-                      onRetry={catalog.status === "unavailable" ? undefined : onRetryCatalog}
+                      onRetry={catalogState.status === "unavailable" ? undefined : retryCatalog}
                     />
                   </div>
                 }
@@ -163,7 +406,7 @@ export function AgentsWorkspaceView({
                   <StaleNotice
                     className="px-2"
                     title="Couldn’t load agents"
-                    onRetry={onRetryCatalog}
+                    onRetry={retryCatalog}
                   />
                 }
               >
@@ -174,10 +417,10 @@ export function AgentsWorkspaceView({
                       asChild
                       variant="sidebar"
                       size={desktop ? "default" : "selection"}
-                      aria-current={agent.id === selectedAgentId ? "page" : undefined}
+                      aria-current={agent.id === agentId ? "page" : undefined}
                       className="w-full justify-start"
                     >
-                      <Link {...agentLink(agent.id)}>
+                      <Link {...agentLink(organizationId, agent.id)}>
                         <span className="relative grid size-6 shrink-0 place-items-center">
                           <AgentAvatarView avatar={agent.avatar} />
                           {agent.status && (
@@ -199,9 +442,26 @@ export function AgentsWorkspaceView({
           </PageSidebarContent>
         </PageSidebar>
         <PageContent>{content}</PageContent>
-        {aside}
+        {view === "work" && selected && transcript?.agentId === selected.id && (
+          <ActivityTurnTranscript
+            key={transcript.turnId}
+            agentId={selected.id}
+            agentName={selected.name}
+            device={status(selected.id)?.device?.name}
+            turnId={transcript.turnId}
+            onClose={() => setTranscript(undefined)}
+          />
+        )}
       </PageLayout>
-      {editor}
+      {creating && (
+        <NewAgentDialog
+          onClose={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false);
+            go({ agentId: id });
+          }}
+        />
+      )}
     </>
   );
 }

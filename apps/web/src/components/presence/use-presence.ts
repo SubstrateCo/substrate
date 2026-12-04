@@ -1,18 +1,19 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { useCallback, useContext, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect } from "react";
 
-import { PresenceContext } from "./presence-context";
 import { queryKeys } from "@/queries/keys";
 import {
   selectActorPresence,
+  type createPresenceSubscription,
   type PresencePriority,
   type PresenceSnapshot,
 } from "@/queries/presence/subscription";
 
-export function usePresenceTransport() {
-  return useContext(PresenceContext)?.subscription;
-}
+export const PresenceContext = createContext<{
+  organizationId: string;
+  subscription: ReturnType<typeof createPresenceSubscription>;
+} | null>(null);
 
 /** Connected surfaces supply actor IDs; visual avatars never resolve identity or fetch. */
 export function useActorPresence(
