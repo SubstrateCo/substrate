@@ -15,6 +15,8 @@ export const listProjects = ({ data, signal }: ApiInput<z.input<typeof projectLi
   readResult(api.tasks.projects.$get({ query: data }, { init: { signal } }));
 export const getTaskAttention = ({ data, signal }: ApiInput<z.input<typeof taskAttentionInput>>) =>
   readResult(api.tasks.attention.$get({ query: data }, { init: { signal } }));
+export const getAssignedTasks = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
+  readResult(api.tasks.assigned.$get({ query: data }, { init: { signal } }));
 export const getProject = ({ data, signal }: ApiInput<z.input<typeof projectRequest>>) =>
   readResult(api.tasks.project.$get({ query: data }, { init: { signal } }));
 export const getTaskLocation = ({ data, signal }: ApiInput<z.input<typeof taskLocationRequest>>) =>

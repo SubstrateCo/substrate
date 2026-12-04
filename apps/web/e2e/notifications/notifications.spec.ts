@@ -1,7 +1,7 @@
 import { acceptCollaboration, conversation, post, test, visit } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("groups replies, preserves unread state while reviewing, and opens the exact source", async ({
+test("groups replies, preserves unread state while expanding, and opening the source reads it", async ({
   actors,
   account,
   client,
@@ -24,24 +24,30 @@ test("groups replies, preserves unread state while reviewing, and opens the exac
   const user = await client(account);
   await visit(user, undefined, "/notifications");
   await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
-  const list = user.page.getByRole("list", { name: "Notification activity" });
+  const list = user.page.getByRole("region", { name: "Notification activity" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list).toContainText("2 new updates");
-  await list.getByRole("button", { name: /Please review the final release checklist/ }).click();
-  const detail = user.page.getByRole("region", { name: "Inbox detail", exact: true });
-  const events = detail.getByRole("list", { name: "Group events" });
+  await expect(list.getByLabel("2 new updates", { exact: true })).toBeVisible();
+  await expect(
+    list.getByText("Please review the final release checklist.", { exact: true }),
+  ).toBeVisible();
+  await list.getByRole("button", { name: "Show all 2 updates", exact: true }).click();
+  const events = list.getByRole("list", { name: "Group events" });
   await expect(events.getByRole("listitem")).toHaveCount(2);
-  const unread = await account.request.get("/api/v1/context/notifications/unread", {
-    params: { organizationId: account.organizationId },
-  });
-  expect((await unread.json()).data).toEqual({ unread: true });
+  const unread = () =>
+    account.request
+      .get("/api/v1/context/notifications/unread", {
+        params: { organizationId: account.organizationId },
+      })
+      .then(async (response) => (await response.json()).data);
+  expect(await unread()).toEqual({ unread: true });
   await expect(events.locator(`a[href*="messageId=${latest.id}"]`)).toContainText("Please review");
-  await detail.getByRole("link", { name: "Open conversation", exact: true }).click();
+  await list.getByRole("link", { name: /replied in a thread in .*, unread$/ }).click();
   await expect(
     user.page
       .getByRole("complementary", { name: "Thread", exact: true })
       .getByText("Please review the final release checklist.", { exact: true }),
   ).toBeVisible();
+  await expect.poll(unread).toEqual({ unread: false });
 });
 
 test("read, undo, unread filters and reload use persisted group state", async ({
@@ -63,7 +69,7 @@ test("read, undo, unread filters and reload use persisted group state", async ({
   const { page } = user;
   await visit(user, undefined, "/notifications");
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
-  const list = page.getByRole("list", { name: "Notification activity" });
+  const list = page.getByRole("region", { name: "Notification activity" });
   await list.getByRole("button", { name: "Mark as read", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
@@ -100,7 +106,7 @@ test("mark all clears unread groups beyond the loaded page", async ({
   const { page } = user;
   await visit(user, undefined, "/notifications");
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
-  const list = page.getByRole("list", { name: "Notification activity" });
+  const list = page.getByRole("region", { name: "Notification activity" });
   await expect(list.getByRole("listitem")).toHaveCount(20);
   await page.getByRole("button", { name: "Show older", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(21);
@@ -126,16 +132,14 @@ test("type filters keep unrelated updates out of the list", async ({ actors, acc
   const user = await client(account);
   await visit(user, undefined, "/notifications");
   await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
-  await user.page.getByRole("combobox", { name: "Update type", exact: true }).click();
-  await user.page.getByRole("option", { name: "Mentions", exact: true }).click();
-  await user.page.keyboard.press("Escape");
+  await user.page.getByRole("radio", { name: "Mentions", exact: true }).click();
   await expect(user.page.getByRole("heading", { name: "No matching updates" })).toBeVisible();
   await expect(
     user.page.getByRole("button", { name: "Mark all as read", exact: true }),
   ).toBeEnabled();
 });
 
-test("an access failure removes cached update details instead of showing stale private content", async ({
+test("an access failure removes cached update previews instead of showing stale private content", async ({
   actors,
   account,
   client,
@@ -155,12 +159,8 @@ test("an access failure removes cached update details instead of showing stale p
   const { page } = user;
   await visit(user, undefined, "/notifications");
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
-  await page
-    .getByRole("list", { name: "Notification activity" })
-    .getByRole("button", { name: `${body}, unread`, exact: true })
-    .click();
-  const detail = page.getByRole("region", { name: "Inbox detail", exact: true });
-  await expect(detail.getByText(body, { exact: true })).toBeVisible();
+  const list = page.getByRole("region", { name: "Notification activity" });
+  await expect(list.getByText(body, { exact: true })).toBeVisible();
   await page.route("**/api/v1/context/notifications/groups?**", (route) =>
     route.fulfill({
       status: 403,
@@ -171,10 +171,10 @@ test("an access failure removes cached update details instead of showing stale p
       }),
     }),
   );
-  await detail.getByRole("button", { name: "Mark as read", exact: true }).click();
+  await list.getByRole("button", { name: "Mark as read", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Updates unavailable", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(body, { exact: true })).toHaveCount(0);
-  await expect(detail).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 });

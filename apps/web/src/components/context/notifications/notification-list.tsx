@@ -2,16 +2,15 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { AssignedWork } from "./assigned/assigned-work";
 import { FocusDetail, InboxFocus } from "./inbox-focus";
 import { focusItemId } from "./inbox-model";
 import { InboxView, type InboxSection } from "./inbox-view";
 import { notificationFilterInput, type NotificationFilters } from "./notification-filters";
 import { notificationPresentation, showsNotification } from "./notification-presentation";
-import { InboxUpdateDetail } from "./updates/inbox-update-detail";
 import { InboxUpdateFilters } from "./updates/inbox-update-filters";
 import { InboxUpdates } from "./updates/inbox-updates";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { MyWork } from "@/components/records/related/my-work";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
@@ -66,7 +65,6 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
     ...notificationPresentation(organizationId, item),
     id: item.groupKey,
   }));
-  const selected = items.find((item) => item.id === selectedId);
   const focusItems = [
     ...entries.map((entry) => ({ kind: "decision" as const, entry })),
     ...tasks.map((task) => ({ kind: "task" as const, task })),
@@ -74,12 +72,13 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
   const focused = focusItems.find((item) => focusItemId(item) === selectedId);
   const change = useSetNotificationRead(organizationId);
   const readAll = useReadNotifications(organizationId);
-  const mark = (id: string, read: boolean) => {
+  const mark = (id: string, read: boolean, quiet = false) => {
     const group = groups.get(id);
     if (!group || change.isPending) return;
     const target = { groupKey: id, through: group.newestCursor, read };
     change.mutate(target, {
       onSuccess: () => {
+        if (quiet) return;
         toast.success(read ? "Marked as read" : "Marked as unread", {
           action: {
             label: "Undo",
@@ -105,9 +104,11 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       state={feedState.status}
       unreadOnly={filter === "unread" && !kinds}
       filtered={filter !== "all" || !!kinds}
-      selectedId={selectedId}
       pending={change.isPending}
-      onSelect={setSelectedId}
+      onOpen={(id) => {
+        // Opening the source reads the update; the undo toast is only for explicit triage.
+        if (groups.get(id)?.unreadCount) mark(id, true, true);
+      }}
       onRead={mark}
       onShowAll={() => setFilters({})}
       onRetry={() => void feed.refetch()}
@@ -139,12 +140,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
         }}
       />
     );
-  if (section === "assigned")
-    list = (
-      <div className="mx-auto w-full max-w-3xl">
-        <MyWork />
-      </div>
-    );
+  if (section === "assigned") list = <AssignedWork today={today} />;
   return (
     <InboxView
       section={section}
@@ -176,24 +172,15 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       }
       list={list}
       detail={
-        section === "focus"
-          ? focused && (
-              <FocusDetail
-                key={focusItemId(focused)}
-                item={focused}
-                organizationId={organizationId}
-                onBack={back}
-              />
-            )
-          : selected && (
-              <InboxUpdateDetail
-                key={selected.id}
-                item={selected}
-                onBack={back}
-                onRead={(read) => mark(selected.id, read)}
-                pending={change.isPending}
-              />
-            )
+        section === "focus" &&
+        focused && (
+          <FocusDetail
+            key={focusItemId(focused)}
+            item={focused}
+            organizationId={organizationId}
+            onBack={back}
+          />
+        )
       }
     />
   );

@@ -1,3 +1,5 @@
+import { result } from "../../../server/integration/test-support/api";
+import { createCrm, readCrm } from "../../../server/integration/test-support/crm";
 import { callTool, claimTurn, createAgent, finishTurn } from "../test-support/agents/agent-work";
 import { post, type Actor } from "../test-support/fixtures";
 import { detail, share } from "../test-support/tasks";
@@ -70,9 +72,16 @@ export async function inboxTasks(owner: Actor, colleague: Actor) {
   const self = data.actors.find((actor) => actor.name === owner.name)!;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const inDays = (days: number) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
   for (const [title, dueDate] of [
     ["Review the release checklist", "2026-01-01"],
     ["Confirm the customer onboarding flow", today],
+    ["Write the launch announcement", inDays(3)],
+    ["Plan the quarterly roadmap", inDays(30)],
+    ["Tidy the design backlog", null],
   ]) {
     const response = await colleague.request.post("/api/v1/tasks/mutations", {
       data: {
@@ -80,11 +89,22 @@ export async function inboxTasks(owner: Actor, colleague: Actor) {
         organizationId: owner.organizationId,
         projectEntityId: project.id,
         title: title!,
-        dueDate: dueDate!,
+        dueDate,
         assigneeActorEntityId: self.entityId,
       },
     });
     expect(response.ok(), await response.text()).toBe(true);
   }
+  const stages = await result<{ id: string }[]>(await readCrm(owner, "pipeline"));
+  const company = await createCrm(owner, { action: "createCompany", name: "Northwind" });
+  await createCrm(owner, {
+    action: "createDeal",
+    title: "Northwind renewal",
+    companyEntityId: company.entityId,
+    stageId: stages[0]!.id,
+    amount: "48000",
+    currency: "USD",
+    expectedCloseDate: inDays(5),
+  });
   return self.entityId;
 }

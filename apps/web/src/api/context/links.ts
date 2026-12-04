@@ -1,7 +1,6 @@
 import type {
   contextEntity,
   contextRelated,
-  contextResponsible,
   contextMessagePage,
   contextTargets,
   contextLink,
@@ -17,16 +16,6 @@ import type { z } from "zod";
 export const getMessagePage = ({ data, signal }: ApiInput<z.input<typeof contextMessagePage>>) =>
   readResult(api.context["message-page"].$post({ json: data }, { init: { signal } }));
 export type MessagePageContext = Awaited<ReturnType<typeof getMessagePage>>[number];
-export const getResponsibleRecords = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof contextResponsible>>) =>
-  readResult(
-    api.context.responsible.$get(
-      { query: { ...data, limit: data.limit?.toString() } },
-      { init: { signal } },
-    ),
-  ).then((result) => result.result);
 export const getRelatedContext = ({ data, signal }: ApiInput<z.input<typeof contextRelated>>) =>
   readResult(
     api.context.related.$get(

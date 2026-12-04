@@ -1,27 +1,20 @@
-import type { ContextTargetType } from "@substrate/contracts/context/input";
-
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { getResponsibleRecords } from "@/api/context/links";
+import { getOwnedDeals } from "@/api/crm/requests";
+import { getAssignedTasks } from "@/api/tasks/requests";
 
-export const responsibleRecordsOptions = (organizationId: string, entityType: ContextTargetType) =>
-  infiniteQueryOptions({
-    queryKey: [...queryKeys.responsible(organizationId), entityType],
-    // SAFETY: The first page has no cursor; later pages use the server's cursor for this type.
-    initialPageParam: undefined as string | undefined,
-    queryFn: async ({ signal, pageParam }) => {
-      const result = await getResponsibleRecords({
-        data: { organizationId, entityType, after: pageParam, limit: 20 },
-        signal,
-      });
-      return (
-        result.groups.find((group) => group.entityType === entityType) ?? {
-          items: [],
-          nextCursor: null,
-        }
-      );
-    },
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
+// Responsible keys refresh whenever a record's details change, such as its status or due date.
+export const assignedTasksOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.responsible(organizationId), "tasks"],
+    queryFn: ({ signal }) => getAssignedTasks({ data: { organizationId }, signal }),
+    retry: false,
+  });
+
+export const ownedDealsOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.responsible(organizationId), "deals"],
+    queryFn: ({ signal }) => getOwnedDeals({ data: { organizationId }, signal }),
     retry: false,
   });

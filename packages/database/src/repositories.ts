@@ -251,6 +251,7 @@ function standalone(
       "people",
       "grants",
       "followUps",
+      "ownedDeals",
       "settings",
       "timeline",
       "requireExportAccess",
@@ -283,7 +284,7 @@ function standalone(
       "list",
       "exportStart",
     ]),
-    tasks: domain("tasks", ["get", "list", "listLinks", "exportPage", "attention"]),
+    tasks: domain("tasks", ["get", "list", "listLinks", "exportPage", "attention", "assigned"]),
     messaging: domain("messaging", [
       "listConversations",
       "unreadCounts",

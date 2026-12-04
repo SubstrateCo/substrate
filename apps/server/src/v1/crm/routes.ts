@@ -50,6 +50,9 @@ export function createCrmRoutes(service: CrmService, scopes: Scopes) {
     .get("/pipeline", v("query", crmWorkspace), scopes.workspace("query"), async (c) =>
       respond(c, await service.pipeline(c.var.scope)),
     )
+    .get("/owned-deals", v("query", crmWorkspace), scopes.workspace("query"), async (c) =>
+      respond(c, await service.ownedDeals(c.var.scope)),
+    )
     .post("/mutations", v("json", crmWrite), scopes.workspace("json"), async (c) =>
       respond(c, await service.mutate(c.var.scope, c.req.valid("json"))),
     );

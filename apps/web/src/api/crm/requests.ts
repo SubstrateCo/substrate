@@ -13,6 +13,8 @@ export const getDeal = ({ data, signal }: ApiInput<{ organizationId: string; ent
   readResult(api.crm.deal.$get({ query: data }, { init: { signal } }));
 export const getPipeline = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
   readResult(api.crm.pipeline.$get({ query: data }, { init: { signal } }));
+export const getOwnedDeals = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
+  readResult(api.crm["owned-deals"].$get({ query: data }, { init: { signal } }));
 export const getFollowUps = ({
   data,
   signal,

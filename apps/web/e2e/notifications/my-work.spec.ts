@@ -2,7 +2,7 @@ import { post, test, visit } from "../test-support/fixtures";
 import { detail, project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
-test("My work opens the viewer’s assigned record from notifications", async ({
+test("Assigned opens the viewer's open assigned task and leaves out unassigned and completed work", async ({
   actors,
   client,
 }) => {
@@ -17,22 +17,25 @@ test("My work opens the viewer’s assigned record from notifications", async ({
     description: "",
     assigneeActorEntityId: self.entityId,
   });
-  await post(actors.sender, "tasks/mutations", {
-    action: "createTask",
-    organizationId: actors.sender.organizationId,
-    projectEntityId: created.entityId,
-    title: "An unassigned launch",
-    description: "",
-  });
+  for (const [title, extra] of [
+    ["An unassigned launch", {}],
+    ["A completed launch", { assigneeActorEntityId: self.entityId, status: "completed" }],
+  ] as const)
+    await post(actors.sender, "tasks/mutations", {
+      action: "createTask",
+      organizationId: actors.sender.organizationId,
+      projectEntityId: created.entityId,
+      title,
+      description: "",
+      ...extra,
+    });
   const user = await client(actors.sender);
   await visit(user, undefined, "/notifications");
   await user.page.getByRole("tab", { name: "Assigned", exact: true }).click();
-  const work = user.page.getByRole("region", { name: "My work", exact: true });
-  const assigned = work.getByRole("link", { name: "Review the assigned launch", exact: true });
+  const work = user.page.getByRole("region", { name: "Assigned work", exact: true });
+  const assigned = work.getByRole("link", { name: /^Review the assigned launch/ });
   await expect(assigned).toBeVisible();
-  await expect(work.getByRole("link", { name: "An unassigned launch", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(work.getByRole("link")).toHaveCount(1);
   await assigned.click();
   await expect(
     user.page.getByRole("heading", { name: "Review the assigned launch", exact: true }),

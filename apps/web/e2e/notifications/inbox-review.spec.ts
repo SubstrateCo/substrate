@@ -132,17 +132,24 @@ for (const layout of [
           fullPage: false,
         });
         await page.getByRole("tab", { name: "Assigned", exact: true }).click();
+        const assigned = page.getByRole("region", { name: "Assigned work", exact: true });
         await expect(
-          page
-            .getByRole("region", { name: "My work", exact: true })
-            .getByRole("link", { name: "Review the release checklist", exact: true }),
+          assigned.getByRole("link", { name: /^Review the release checklist/ }),
         ).toBeVisible();
+        await expect(assigned.getByRole("link", { name: /^Northwind renewal/ })).toBeVisible();
+        await expect(assigned.getByRole("heading", { level: 2 })).toHaveText([
+          "Overdue 1",
+          "Today 1",
+          "Next 7 days 2",
+          "Later 1",
+          "No date 1",
+        ]);
         await captureScreenshot(page, `inbox-${layout.name}-assigned-${colorScheme}`, {
           fullPage: false,
         });
         await page.getByRole("tab", { name: "Updates", exact: true }).click();
-        const list = page.getByRole("list", { name: "Notification activity" });
-        await expect(list.getByText("3 new updates", { exact: false })).toBeVisible();
+        const list = page.getByRole("region", { name: "Notification activity" });
+        await expect(list.getByLabel("3 new updates", { exact: true })).toBeVisible();
         for (const action of await list
           .getByRole("button", { name: "Mark as read", exact: true })
           .all()) {
@@ -152,7 +159,7 @@ for (const layout of [
         await captureScreenshot(page, `inbox-${layout.name}-updates-${colorScheme}`, {
           fullPage: false,
         });
-        await list.getByRole("button", { name: /The navigation update is ready/ }).click();
+        await list.getByRole("button", { name: "Show all 3 updates", exact: true }).click();
         await expect(
           page.getByRole("list", { name: "Group events" }).getByRole("listitem"),
         ).toHaveCount(3);
@@ -162,7 +169,7 @@ for (const layout of [
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
-        await page.getByRole("button", { name: "Back to inbox", exact: true }).click();
+        await list.getByRole("button", { name: "Hide updates", exact: true }).click();
         await page.getByRole("tab", { name: /^Focus/ }).click();
       }
       await page.getByRole("tab", { name: "Updates", exact: true }).click();

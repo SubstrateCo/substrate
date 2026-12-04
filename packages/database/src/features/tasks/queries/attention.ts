@@ -3,15 +3,18 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { projectHeader } from "../../projects/record";
 import { liveTask } from "../access";
 import { tasks } from "../tasks.schema";
-import { and, asc, eq, isNull, lte, notInArray } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, notInArray, type SQL } from "drizzle-orm";
 
-export async function tasksNeedingAttention(ctx: RepositoryContext, today: string) {
+/** The viewer's open tasks in readable projects, soonest due first and undated last. */
+async function openAssignedTasks(ctx: RepositoryContext, limit: number, condition?: SQL) {
   const rows = await ctx.db
     .select({
       entityId: tasks.entityId,
       title: entities.title,
       projectEntityId: tasks.projectEntityId,
       projectName: projectHeader.title,
+      status: tasks.status,
+      priority: tasks.priority,
       dueDate: tasks.dueDate,
     })
     .from(tasks)
@@ -26,10 +29,18 @@ export async function tasksNeedingAttention(ctx: RepositoryContext, today: strin
         liveTask(),
         ctx.readable(projectHeader.entityId, "view", "project"),
         notInArray(tasks.status, ["completed", "canceled"]),
-        lte(tasks.dueDate, today),
+        condition,
       ),
     )
     .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
-    .limit(51);
-  return { items: rows.slice(0, 50), hasMore: rows.length > 50 };
+    .limit(limit + 1);
+  return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
+export function tasksNeedingAttention(ctx: RepositoryContext, today: string) {
+  return openAssignedTasks(ctx, 50, lte(tasks.dueDate, today));
+}
+
+export function assignedTasks(ctx: RepositoryContext) {
+  return openAssignedTasks(ctx, 100);
 }

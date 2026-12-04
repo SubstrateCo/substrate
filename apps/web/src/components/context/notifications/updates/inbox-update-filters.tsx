@@ -1,7 +1,21 @@
 import type { NotificationFilters } from "../notification-filters";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { OptionSelect } from "@/components/forms/option-select";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import { CheckCheck } from "lucide-react";
+
+const statuses = [
+  { value: "unread", label: "Unread" },
+  { value: "all", label: "All" },
+  { value: "read", label: "Read" },
+] as const;
+
+const types = [
+  { value: "all", label: "Everything" },
+  { value: "mention", label: "Mentions" },
+  { value: "reply", label: "Replies" },
+  { value: "assignment", label: "Assignments" },
+  { value: "message", label: "Messages" },
+] as const;
 
 export function InboxUpdateFilters({
   filters,
@@ -17,44 +31,36 @@ export function InboxUpdateFilters({
   onReadAll: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b px-4 py-2 md:px-6">
-      <div className="flex min-w-0 items-center gap-1">
-        <OptionSelect
-          value={filters.status?.values[0] ?? "all"}
-          options={[
-            { value: "unread", label: "Unread" },
-            { value: "all", label: "All updates" },
-            { value: "read", label: "Read" },
-          ]}
-          onChange={(value) =>
-            onFilters({
-              ...filters,
-              status: value === "all" ? undefined : { operator: "is", values: [value] },
-            })
-          }
-          trigger={{ "aria-label": "Update status", size: "sm", variant: "ghost" }}
-        />
-        <OptionSelect
+    <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
+      <SegmentedControl
+        aria-label="Update status"
+        value={filters.status?.values[0] ?? "all"}
+        options={statuses}
+        onValueChange={(value) =>
+          onFilters({
+            ...filters,
+            status: value === "all" ? undefined : { operator: "is", values: [value] },
+          })
+        }
+      />
+      {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
+      <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
+        <SegmentedControl
+          aria-label="Update type"
           value={filters.type?.values[0] ?? "all"}
-          options={[
-            { value: "all", label: "All types" },
-            { value: "mention", label: "Mentions" },
-            { value: "reply", label: "Replies" },
-            { value: "assignment", label: "Assignments" },
-            { value: "message", label: "Messages" },
-          ]}
-          onChange={(value) =>
+          options={types}
+          onValueChange={(value) =>
             onFilters({
               ...filters,
               type: value === "all" ? undefined : { operator: "is", values: [value] },
             })
           }
-          trigger={{ "aria-label": "Update type", size: "sm", variant: "ghost" }}
         />
       </div>
       <PendingButton
         variant="ghost"
         size="sm"
+        className="ml-auto"
         aria-label="Mark all as read"
         pending={readingAll}
         disabled={!hasUnread}

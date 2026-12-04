@@ -22,7 +22,7 @@ test("touch swipes persist read and unread, vertical scroll does not triage, and
   const { page } = user;
   await visit(user, undefined, "/notifications");
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
-  const list = page.getByRole("list", { name: "Notification activity" });
+  const list = page.getByRole("region", { name: "Notification activity" });
   const row = list.getByRole("listitem").first();
   const cdp = await page.context().newCDPSession(page);
   const swipe = async (dx: number, dy = 0) => {

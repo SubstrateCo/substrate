@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { navigateInboxRows } from "../inbox-navigation";
 import type { Notification } from "../notification-item";
 import { InboxUpdateRow } from "./inbox-update-row";
@@ -7,6 +9,8 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
+import { formatDayLabel } from "@/lib/format/date";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { Inbox } from "lucide-react";
 
@@ -15,9 +19,8 @@ export function InboxUpdates({
   state,
   unreadOnly,
   filtered,
-  selectedId,
   pending,
-  onSelect,
+  onOpen,
   onRead,
   onShowAll,
   onRetry,
@@ -27,9 +30,8 @@ export function InboxUpdates({
   state: ResourceStatus;
   unreadOnly: boolean;
   filtered: boolean;
-  selectedId?: string;
   pending: boolean;
-  onSelect: (id: string) => void;
+  onOpen: (id: string) => void;
   onRead: (id: string, read: boolean) => void;
   onShowAll: () => void;
   onRetry: () => void;
@@ -43,7 +45,7 @@ export function InboxUpdates({
         description="Check that you still have access to this workspace."
       />
     );
-  if (state === "error") return <ErrorState title="Couldn’t load updates" onRetry={onRetry} />;
+  if (state === "error") return <ErrorState title="Couldn't load updates" onRetry={onRetry} />;
   let emptyTitle = "No updates yet";
   let emptyDescription = "Mentions, replies and assignments will appear here.";
   if (filtered) {
@@ -52,8 +54,13 @@ export function InboxUpdates({
       ? "Nothing new to read. Pending actions stay in Focus."
       : "Try another filter to see more activity.";
   }
+  const days = new Map<string, Notification[]>();
+  for (const item of items) {
+    const day = formatDayLabel(item.createdAt);
+    days.set(day, [...(days.get(day) ?? []), item]);
+  }
   return (
-    <div className="mx-auto grid w-full max-w-3xl content-start gap-4">
+    <div className="grid w-full min-w-0 content-start gap-4">
       {state === "stale" && <StaleNotice title="Updates may be out of date." onRetry={onRetry} />}
       {!items.length ? (
         <ContentNotice
@@ -69,22 +76,22 @@ export function InboxUpdates({
           }
         />
       ) : (
-        <ul
+        <section
           aria-label="Notification activity"
-          className="grid min-w-0 gap-px"
+          className="grid min-w-0 gap-6"
           onKeyDown={navigateInboxRows}
         >
-          {items.map((item) => (
-            <InboxUpdateRow
-              key={item.id}
-              item={item}
-              selected={item.id === selectedId}
-              onSelect={() => onSelect(item.id)}
-              onRead={(read) => onRead(item.id, read)}
+          {[...days].map(([day, rows]) => (
+            <UpdateDay
+              key={day}
+              day={day}
+              items={rows}
               pending={pending}
+              onOpen={onOpen}
+              onRead={onRead}
             />
           ))}
-        </ul>
+        </section>
       )}
       {paging.hasMore && (
         <PendingButton
@@ -98,5 +105,39 @@ export function InboxUpdates({
         </PendingButton>
       )}
     </div>
+  );
+}
+
+function UpdateDay({
+  day,
+  items,
+  pending,
+  onOpen,
+  onRead,
+}: {
+  day: string;
+  items: Notification[];
+  pending: boolean;
+  onOpen: (id: string) => void;
+  onRead: (id: string, read: boolean) => void;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="grid min-w-0 gap-1">
+      <Heading level={2} variant="label" id={headingId} className="px-3">
+        {day}
+      </Heading>
+      <ul aria-labelledby={headingId} className="grid min-w-0 gap-px">
+        {items.map((item) => (
+          <InboxUpdateRow
+            key={item.id}
+            item={item}
+            onOpen={() => onOpen(item.id)}
+            onRead={(read) => onRead(item.id, read)}
+            pending={pending}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }

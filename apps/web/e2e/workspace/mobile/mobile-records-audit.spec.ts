@@ -261,31 +261,26 @@ test("mobile audit: notifications empty, grouped, expanded and unread filter", a
   }
   await page.reload();
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
-  const list = page.getByRole("list", { name: "Notification activity", exact: true });
-  const group = list.getByRole("button", { name: /The launch review is ready for your approval/ });
-  await expect(list).toContainText("2 new updates");
+  const list = page.getByRole("region", { name: "Notification activity", exact: true });
+  const expand = list.getByRole("button", { name: "Show all 2 updates", exact: true });
+  await expect(list.getByLabel("2 new updates", { exact: true })).toBeVisible();
   await capture(page, "notifications-grouped");
-  await group.click();
+  await expand.click();
   await expect(
     page.getByRole("list", { name: "Group events", exact: true }).getByRole("link"),
   ).toHaveCount(2);
   await capture(page, "notifications-expanded");
   await page.setViewportSize({ width: 320, height: 568 });
   await capture(page, "notifications-expanded-320");
-  await page.getByRole("button", { name: "Back to inbox", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Update status", exact: true })).toContainText(
-    "Unread",
-  );
-  await expect(list).toContainText("2 new updates");
-  await group.tap();
+  await list.getByRole("button", { name: "Hide updates", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Unread", exact: true })).toBeChecked();
+  await expect(list.getByLabel("2 new updates", { exact: true })).toBeVisible();
+  await expand.tap();
   await expect(
     page.getByRole("list", { name: "Group events", exact: true }).getByRole("link"),
   ).toHaveCount(2);
   await capture(page, "notifications-filtered");
-  await page
-    .getByRole("region", { name: "Inbox detail", exact: true })
-    .getByRole("button", { name: "Mark as read", exact: true })
-    .tap();
+  await list.getByRole("button", { name: "Mark as read", exact: true }).tap();
   await expect(
     page.getByRole("heading", { name: "You’re all caught up", exact: true }),
   ).toBeVisible();

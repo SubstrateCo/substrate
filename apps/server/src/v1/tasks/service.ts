@@ -20,6 +20,9 @@ export function createTasksService(deps: {
   function getAttention(scope: WorkspaceScope, input: z.output<typeof taskAttentionInput>) {
     return serviceResult(() => scope.repositories.tasks.attention(input.today));
   }
+  function getAssigned(scope: WorkspaceScope) {
+    return serviceResult(() => scope.repositories.tasks.assigned());
+  }
   function listProjects(scope: WorkspaceScope, input: z.output<typeof projectList>) {
     return serviceResult(async () => {
       const { repositories } = scope;
@@ -118,6 +121,7 @@ export function createTasksService(deps: {
   return {
     export: exportProject,
     getAttention,
+    getAssigned,
     listProjects,
     getProject,
     getTaskLocation,

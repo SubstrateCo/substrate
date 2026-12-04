@@ -30,6 +30,7 @@ export function createCrmService(deps: { publish: CommittedPublisher }) {
       }),
     followUps: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.crm.followUps(id)),
+    ownedDeals: (scope: WorkspaceScope) => serviceResult(() => scope.repositories.crm.ownedDeals()),
     report: (
       scope: WorkspaceScope,
       from: string,
