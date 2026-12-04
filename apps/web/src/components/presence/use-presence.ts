@@ -1,10 +1,14 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect } from "react";
 
 import { PresenceContext } from "./presence-context";
 import { queryKeys } from "@/queries/keys";
-import type { PresencePriority, PresenceSnapshot } from "@/queries/presence/subscription";
+import {
+  selectActorPresence,
+  type PresencePriority,
+  type PresenceSnapshot,
+} from "@/queries/presence/subscription";
 
 export function usePresenceTransport() {
   return useContext(PresenceContext)?.subscription;
@@ -21,9 +25,14 @@ export function useActorPresence(
     () => context?.subscription.register(ids ? ids.split(",") : [], priority),
     [context, ids, priority],
   );
-  const { data } = useQuery<PresenceSnapshot>({
+  const select = useCallback(
+    (snapshot: PresenceSnapshot) => selectActorPresence(snapshot, ids ? ids.split(",") : []),
+    [ids],
+  );
+  const { data } = useQuery({
     queryKey: queryKeys.presenceSnapshot(context?.organizationId ?? ""),
     queryFn: skipToken,
+    select,
   });
   return context ? (data ?? {}) : {};
 }

@@ -2,7 +2,11 @@ import type { PresenceState } from "@substrate/contracts/presence";
 
 import { QueryClient, QueryObserver, skipToken } from "@tanstack/react-query";
 
-import { createPresenceSubscription, type PresenceSnapshot } from "./subscription";
+import {
+  createPresenceSubscription,
+  selectActorPresence,
+  type PresenceSnapshot,
+} from "./subscription";
 import { queryKeys } from "@/queries/keys";
 import { createRealtimeCache } from "@/queries/realtime/cache";
 import { expect, test } from "bun:test";
@@ -57,6 +61,90 @@ test("mounted surfaces batch one sorted replacement union and keep shared actors
   f.flush();
   expect(f.requests.at(-1)).toEqual([]);
   f.queryClient.clear();
+});
+
+test("switching channel watches preserves shared presence and clears actors that leave", () => {
+  const f = fixture();
+  f.subscription.register(["viewer"], "self");
+  const leaveChannel = f.subscription.register(["alice", "bob"], "foreground");
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [
+      ["viewer", "active"],
+      ["alice", "away"],
+      ["bob", "active"],
+    ],
+  });
+  leaveChannel();
+  f.subscription.register(["alice", "carol"], "foreground");
+  f.flush();
+  expect(f.requests.at(-1)).toEqual(["alice", "carol", "viewer"]);
+  expect(f.read()).toEqual({ viewer: "active", alice: "away" });
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [
+      ["viewer", "active"],
+      ["alice", "away"],
+      ["carol", "active"],
+    ],
+  });
+  expect(f.read()).toEqual({ viewer: "active", alice: "away", carol: "active" });
+  f.queryClient.clear();
+});
+
+test("presence consumers see only their actors and stay unchanged when other actors update", () => {
+  const f = fixture();
+  f.subscription.register(["viewer", "alice"]);
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [
+      ["viewer", "active"],
+      ["alice", "away"],
+    ],
+  });
+  const observer = new QueryObserver(f.queryClient, {
+    queryKey: queryKeys.presenceSnapshot("workspace"),
+    queryFn: skipToken,
+    select: (snapshot: PresenceSnapshot) => selectActorPresence(snapshot, ["viewer"]),
+    notifyOnChangeProps: ["data"],
+  });
+  const updates: PresenceSnapshot[] = [];
+  const unsubscribe = observer.subscribe(({ data }) => {
+    if (data) updates.push(data);
+  });
+  try {
+    const initial = observer.getCurrentResult().data;
+    expect(initial).toEqual({ viewer: "active" });
+    f.subscription.receive({
+      type: "presence",
+      version: 1,
+      organizationId: "workspace",
+      entries: [["alice", "active"]],
+    });
+    expect(observer.getCurrentResult().data).toBe(initial);
+    expect(updates).toEqual([]);
+    f.subscription.receive({
+      type: "presence",
+      version: 1,
+      organizationId: "workspace",
+      entries: [["viewer", "away"]],
+    });
+    expect(updates).toEqual([{ viewer: "away" }]);
+    f.subscription.receive({ type: "status", status: "disconnected" });
+    expect(observer.getCurrentResult().data).toEqual({});
+    expect(updates.at(-1)).toEqual({});
+  } finally {
+    unsubscribe();
+    f.queryClient.clear();
+  }
 });
 
 test("the watch limit leaves excess actors unknown and reserves a slot for the displayed own actor", () => {

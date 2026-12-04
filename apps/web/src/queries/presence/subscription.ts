@@ -8,6 +8,15 @@ import { queryKeys } from "@/queries/keys";
 export type PresenceSnapshot = Readonly<Partial<Record<string, PresenceState>>>;
 export type PresencePriority = "background" | "foreground" | "self";
 
+export function selectActorPresence(snapshot: PresenceSnapshot, actorIds: readonly string[]) {
+  const selected: Partial<Record<string, PresenceState>> = {};
+  for (const actorId of actorIds) {
+    const state = snapshot[actorId];
+    if (state !== undefined) selected[actorId] = state;
+  }
+  return selected;
+}
+
 /** One replacement subscription for all mounted presence surfaces. */
 export function createPresenceSubscription({
   queryClient,
@@ -47,8 +56,13 @@ export function createPresenceSubscription({
       return;
     watched = next;
     const attempt = ++generation;
-    // Removed, inaccessible and omitted actors must never inherit an older known state.
-    clear();
+    // Keep continuously watched actors stable during navigation. Reconnects and access
+    // rechecks still discard known state before requesting a fresh snapshot.
+    if (force) clear();
+    else
+      queryClient.setQueryData<PresenceSnapshot>(key, (previous = {}) =>
+        selectActorPresence(previous, next),
+      );
     const request: Parameters<NonNullable<RealtimeAPI["watchPresence"]>>[0] = { actorIds: next };
     if (refresh) request.refresh = true;
     void bridge.watchPresence(request).catch(() => {
