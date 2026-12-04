@@ -1,10 +1,10 @@
 import { agentMessages, newTasks, noWrites, replied, spokenDay, tableNamed } from "./helpers.ts";
 import { openBuilt, runsClean } from "./interface-runner.ts";
-import { built } from "./interface-scenarios.ts";
-import type { RunRecord } from "./runner.ts";
-import { calls, check, said, type Scenario } from "./scenario.ts";
-import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "./seeds.ts";
-import { day, type World } from "./world.ts";
+import { built } from "./interfaces.ts";
+import type { RunRecord } from "../runner.ts";
+import { calls, check, said, type Scenario } from "../scenario.ts";
+import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "../world/seeds.ts";
+import { day, type World } from "../world/world.ts";
 
 const vendorTables = new WeakMap<World, Vendors>();
 

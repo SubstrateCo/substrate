@@ -1,6 +1,6 @@
-import type { RunRecord } from "./runner.ts";
-import { check, said, writes } from "./scenario.ts";
-import type { World } from "./world.ts";
+import type { RunRecord } from "../runner.ts";
+import { check, said, writes } from "../scenario.ts";
+import type { World } from "../world/world.ts";
 import { z } from "zod";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

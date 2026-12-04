@@ -1,5 +1,5 @@
 import type { RunRecord } from "./runner.ts";
-import type { World } from "./world.ts";
+import type { World } from "./world/world.ts";
 
 export type Step =
   | { type: "message"; text: string }

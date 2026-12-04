@@ -10,7 +10,7 @@ import {
 } from "@substrate/contracts/interfaces/runtime";
 import { executeInterfaceCall } from "@substrate/database/interfaces";
 
-import type { World } from "./world.ts";
+import type { World } from "../world/world.ts";
 import { Host, Runtime } from "psychoscript";
 import { z } from "zod";
 

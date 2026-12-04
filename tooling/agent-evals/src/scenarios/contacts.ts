@@ -1,9 +1,9 @@
 import { messageEntityReferences } from "@substrate/database/schema";
 
 import { callsNoDisabledApp, newTasks, noWrites, replied } from "./helpers.ts";
-import { check, said, type Scenario } from "./scenario.ts";
-import { enable, seedCalendar, seedDuplicateElena } from "./seeds.ts";
-import type { World } from "./world.ts";
+import { check, said, type Scenario } from "../scenario.ts";
+import { enable, seedCalendar, seedDuplicateElena } from "../world/seeds.ts";
+import type { World } from "../world/world.ts";
 import { eq } from "drizzle-orm";
 
 const duplicates = new WeakMap<World, string>();

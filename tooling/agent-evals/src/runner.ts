@@ -38,7 +38,7 @@ import { createHarnessHost } from "@substrate/harness-runtime";
 import { acpRequestData } from "@substrate/harness-runtime/requests";
 
 import type { Scenario, Step } from "./scenario.ts";
-import { seedWorld, type World } from "./world.ts";
+import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";

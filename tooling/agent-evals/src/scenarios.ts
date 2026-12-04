@@ -1,9 +1,9 @@
 import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
 import { notifications } from "@substrate/database/schema";
 
-import { calendarScenarios } from "./calendar-scenarios.ts";
-import { contactScenarios } from "./contact-scenarios.ts";
-import { fileScenarios } from "./file-scenarios.ts";
+import { calendarScenarios } from "./scenarios/calendar.ts";
+import { contactScenarios } from "./scenarios/contacts.ts";
+import { fileScenarios } from "./scenarios/files.ts";
 import {
   agentMessages,
   agentSubscriptions,
@@ -16,13 +16,13 @@ import {
   spokenDay,
   task,
   tasksIn,
-} from "./helpers.ts";
-import { interfaceScenarios } from "./interface-scenarios.ts";
-import { multiAppScenarios } from "./multi-app-scenarios.ts";
+} from "./scenarios/helpers.ts";
+import { interfaceScenarios } from "./scenarios/interfaces.ts";
+import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
-import { tableScenarios } from "./table-scenarios.ts";
-import { workflowScenarios } from "./workflow-scenarios.ts";
-import { day } from "./world.ts";
+import { tableScenarios } from "./scenarios/tables.ts";
+import { workflowScenarios } from "./scenarios/workflows.ts";
+import { day } from "./world/world.ts";
 import { and, eq, isNull } from "drizzle-orm";
 
 const quoteDay = spokenDay(5);

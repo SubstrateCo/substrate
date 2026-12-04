@@ -1,7 +1,7 @@
 import { newTasks, noWrites, replied, saysTime, tableNamed } from "./helpers.ts";
-import { check, said, type Scenario } from "./scenario.ts";
-import { enable, rowsBy, seedCalendar } from "./seeds.ts";
-import { day, type World } from "./world.ts";
+import { check, said, type Scenario } from "../scenario.ts";
+import { enable, rowsBy, seedCalendar } from "../world/seeds.ts";
+import { day, type World } from "../world/world.ts";
 import { z } from "zod";
 
 const meetingsTable = new WeakMap<

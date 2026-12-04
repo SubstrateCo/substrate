@@ -1,5 +1,5 @@
 import { coreScenarios } from "./core.ts";
-import { createEvalDatabase } from "./database.ts";
+import { createEvalDatabase } from "./world/database.ts";
 import { grade, markdown, summarize, type GradedRun, type ModelSummary } from "./report.ts";
 import { runDirectory, runScenario, type ModelTarget } from "./runner.ts";
 import { areas } from "./scenario.ts";
