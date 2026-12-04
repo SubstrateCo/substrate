@@ -1,14 +1,14 @@
 import { alertText, noticeTarget, noticeURL } from "@substrate/contracts/notifications/notice";
 import type { PushPayload, PushSubscriptionInput } from "@substrate/contracts/notifications/push";
 
-import { actors } from "../../core/actors/schema";
-import { session } from "../../core/authentication/schema";
-import type { DatabaseExecutor } from "../../core/executor";
-import { AccessDeniedError } from "../../errors";
-import { accountNotificationRepository } from "./preferences";
+import { actors } from "../../../core/actors/schema";
+import { session } from "../../../core/authentication/schema";
+import type { DatabaseExecutor } from "../../../core/executor";
+import { AccessDeniedError } from "../../../errors";
+import { accountNotificationRepository } from "../preferences/preferences";
 import { pushSubscriptions } from "./push.schema";
-import { notifications } from "./schema";
-import { createFeedService } from "./service";
+import { notifications } from "../schema";
+import { createFeedService } from "../service";
 import { and, eq, gt, sql } from "drizzle-orm";
 
 /** A push older than this is no longer news, so it is dropped. */

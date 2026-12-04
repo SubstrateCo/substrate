@@ -7,7 +7,7 @@ import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../projects/archive";
 import { archivedTaskMessage } from "../tasks/access";
 import { tasks } from "../tasks/tasks.schema";
-import { crmContextTargets, isCrmContextType } from "./crm-targets";
+import { crmContextTargets, isCrmContextType } from "./crm/targets";
 import { and, eq } from "drizzle-orm";
 
 type Minimum = "view" | "edit" | "owner";

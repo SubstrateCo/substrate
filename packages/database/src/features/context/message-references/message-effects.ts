@@ -18,7 +18,7 @@ import {
   messagingParticipants,
 } from "../../messaging/schema";
 import { notify } from "../../notifications/effects";
-import { notificationWorkspacePreferences } from "../../notifications/preferences.schema";
+import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { messageEntityReferences } from "../schema";
 import { contextTargetsOf } from "../target-page";
 import { checkMessagingReferences } from "./messaging-references";

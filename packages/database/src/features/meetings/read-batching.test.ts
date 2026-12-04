@@ -9,7 +9,7 @@ import {
   meetingCleanupWork,
   sweepMeetingState,
 } from "./repository";
-import { createMeetingRingRepository } from "./rings";
+import { createMeetingRingRepository } from "./rings/rings";
 import { meetingCalls, meetingConnections, meetingTracks } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

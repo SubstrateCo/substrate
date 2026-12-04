@@ -1,20 +1,20 @@
 import type { RecordLabel } from "@substrate/contracts/context/input";
 
-import { activeActorCondition, visibleActorCondition } from "../../core/actors/access";
-import { actorDisplayName } from "../../core/actors/display-name";
-import { actors } from "../../core/actors/schema";
-import { enabledApps } from "../../core/apps/access";
-import { contactAddresses, contactUrls } from "../../core/contacts/details.schema";
-import { contactIdentifiers } from "../../core/contacts/schema";
-import { entities } from "../../core/entities/schema";
-import { entityLinks } from "../../core/links/schema";
-import type { RepositoryContext } from "../../core/repository-context";
-import type { SessionIdentity } from "../../core/session/identity";
-import { crmStages } from "../crm/schema";
-import { visibleConversations } from "../messaging/access";
-import { conversationDisplayName } from "../messaging/display-name";
-import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { readableTargetsOf } from "./target-page";
+import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
+import { actorDisplayName } from "../../../core/actors/display-name";
+import { actors } from "../../../core/actors/schema";
+import { enabledApps } from "../../../core/apps/access";
+import { contactAddresses, contactUrls } from "../../../core/contacts/details.schema";
+import { contactIdentifiers } from "../../../core/contacts/schema";
+import { entities } from "../../../core/entities/schema";
+import { entityLinks } from "../../../core/links/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { crmStages } from "../../crm/schema";
+import { visibleConversations } from "../../messaging/access";
+import { conversationDisplayName } from "../../messaging/display-name";
+import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { readableTargetsOf } from "../target-page";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 const label = (

@@ -1,30 +1,30 @@
 import { qualifyMeeting } from "@substrate/contracts/calendar/qualification";
 import type { InteractionParticipantRole } from "@substrate/contracts/context/interactions";
 
-import { matchPeopleByEmail, type EmailContactMatch } from "../../core/contacts/email";
-import { normalizedIdentifier } from "../../core/contacts/inputs";
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
+import { matchPeopleByEmail, type EmailContactMatch } from "../../../core/contacts/email";
+import { normalizedIdentifier } from "../../../core/contacts/inputs";
+import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import {
   participantIds,
   requireParticipants,
   writeParticipants,
   type ParticipantInput,
-} from "../../core/contacts/interactions/participants";
-import { commit, type Committed } from "../../core/effects";
-import type { DatabaseExecutor } from "../../core/executor";
-import { createdFromLink, recordCreatedFrom } from "../../core/links/repository";
-import { entityLinks } from "../../core/links/schema";
-import type { RepositoryContext } from "../../core/repository-context";
-import { workspaceContext } from "../../core/session/workspace";
-import { AccessDeniedError, ValidationError } from "../../errors";
-import { contactApplicationRepository } from "../contacts/repository";
-import { createInteraction } from "../context/interactions/create-interaction";
-import { recordParticipantActivity } from "../context/interactions/interaction-activity";
-import { completionGates, endedMeetingsQuery } from "./completion-queries";
+} from "../../../core/contacts/interactions/participants";
+import { commit, type Committed } from "../../../core/effects";
+import type { DatabaseExecutor } from "../../../core/executor";
+import { createdFromLink, recordCreatedFrom } from "../../../core/links/repository";
+import { entityLinks } from "../../../core/links/schema";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { workspaceContext } from "../../../core/session/workspace";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { contactApplicationRepository } from "../../contacts/repository";
+import { createInteraction } from "../../context/interactions/create-interaction";
+import { recordParticipantActivity } from "../../context/interactions/interaction-activity";
+import { completionGates, endedMeetingsQuery } from "./queries";
 import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
-import { belongsToAnotherMember, eventAttendees } from "./ownership";
-import { eventHeader, eventHeaderOn, eventRecord, type EventRow } from "./record";
-import { calendarEvents, calendars } from "./schema";
+import { belongsToAnotherMember, eventAttendees } from "../ownership";
+import { eventHeader, eventHeaderOn, eventRecord, type EventRow } from "../record";
+import { calendarEvents, calendars } from "../schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 type Meeting = { organizationId: string; eventEntityId: string };

@@ -6,4 +6,4 @@ export {
   type CalendarSyncClaim,
   type CalendarSyncFailure,
 } from "./sync";
-export { claimEndedMeetings, recordMeetingInteractions } from "./completion";
+export { claimEndedMeetings, recordMeetingInteractions } from "./completion/completion";

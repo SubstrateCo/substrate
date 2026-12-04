@@ -36,8 +36,8 @@ import {
   toWorkspace,
   workspaceColumns,
   workspaceJoin,
-} from "./preferences";
-import { notificationPreferences, notificationWorkspacePreferences } from "./preferences.schema";
+} from "./preferences/preferences";
+import { notificationPreferences, notificationWorkspacePreferences } from "./preferences/preferences.schema";
 import { visibleRecordTarget } from "./record-target";
 import { notifications } from "./schema";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";

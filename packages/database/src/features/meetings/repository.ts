@@ -19,7 +19,7 @@ import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
 import { meetingMembers, meetingSession } from "./access";
 import { demanded, receives } from "./demand";
-import { hasAnyPendingMeetingRings, reconcileMeetingRings, ringMeetingMembers } from "./rings";
+import { hasAnyPendingMeetingRings, reconcileMeetingRings, ringMeetingMembers } from "./rings/rings";
 import {
   meetingCalls,
   meetingConnections,

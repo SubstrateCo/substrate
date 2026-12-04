@@ -4,8 +4,8 @@ import type {
   NotificationPreview,
 } from "@substrate/contracts/notifications/preferences";
 
-import { user } from "../../core/authentication/schema";
-import { member } from "../../core/organizations/schema";
+import { user } from "../../../core/authentication/schema";
+import { member } from "../../../core/organizations/schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,

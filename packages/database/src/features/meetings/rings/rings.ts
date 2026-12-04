@@ -6,16 +6,16 @@ import type {
 } from "@substrate/contracts/meeting-rings";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../core/effects";
-import type { DatabaseExecutor } from "../../core/executor";
-import { claimRequest, requestFingerprint, saveRequestResult } from "../../core/requests/once";
-import type { SessionIdentity } from "../../core/session/identity";
-import type { ResolvedWorkspace } from "../../core/session/workspace";
-import { AccessDeniedError, ConflictError } from "../../errors";
-import { meetingMembers, meetingSession } from "./access";
-import { claimCall, meetingHeartbeatLifetimeMs } from "./repository";
+import { effectsFor } from "../../../core/effects";
+import type { DatabaseExecutor } from "../../../core/executor";
+import { claimRequest, requestFingerprint, saveRequestResult } from "../../../core/requests/once";
+import type { SessionIdentity } from "../../../core/session/identity";
+import type { ResolvedWorkspace } from "../../../core/session/workspace";
+import { AccessDeniedError, ConflictError } from "../../../errors";
+import { meetingMembers, meetingSession } from "../access";
+import { claimCall, meetingHeartbeatLifetimeMs } from "../repository";
 import { meetingRings } from "./rings.schema";
-import { meetingCalls, meetingEndpoints } from "./schema";
+import { meetingCalls, meetingEndpoints } from "../schema";
 import { and, eq, gt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 

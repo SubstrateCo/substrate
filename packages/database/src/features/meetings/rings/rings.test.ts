@@ -1,15 +1,15 @@
-import { organizationConnections } from "../../core/connections/schema";
-import { commit } from "../../core/effects";
-import { AccessDeniedError, ConflictError } from "../../errors";
-import { idempotentRequests, realtimeOutbox } from "../../schema";
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
-import { messagingParticipants } from "../messaging/schema";
-import { createMeetingRepository } from "./repository";
+import { organizationConnections } from "../../../core/connections/schema";
+import { commit } from "../../../core/effects";
+import { AccessDeniedError, ConflictError } from "../../../errors";
+import { idempotentRequests, realtimeOutbox } from "../../../schema";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { messagingParticipants } from "../../messaging/schema";
+import { createMeetingRepository } from "../repository";
 import { createMeetingRingRepository, reconcileMeetingRings } from "./rings";
 import { meetingRings } from "./rings.schema";
-import { meetingCalls, meetingEndpoints } from "./schema";
-import { withCompetingMeetingHeartbeat } from "./test-support";
+import { meetingCalls, meetingEndpoints } from "../schema";
+import { withCompetingMeetingHeartbeat } from "../test-support";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

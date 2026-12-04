@@ -1,12 +1,12 @@
-import { session } from "../../core/authentication/schema";
-import { AccessDeniedError } from "../../errors";
-import { createRepositories } from "../../repositories";
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
-import { notificationWorkspacePreferences } from "./preferences.schema";
+import { session } from "../../../core/authentication/schema";
+import { AccessDeniedError } from "../../../errors";
+import { createRepositories } from "../../../repositories";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { notificationWorkspacePreferences } from "../preferences/preferences.schema";
 import { claimPushes, finishPush, loadPushDelivery, pushAttemptLimit } from "./push";
 import { pushSubscriptions } from "./push.schema";
-import { notifications } from "./schema";
+import { notifications } from "../schema";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 

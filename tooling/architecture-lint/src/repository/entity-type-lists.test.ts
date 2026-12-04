@@ -13,7 +13,7 @@ import { test } from "node:test";
  */
 const allowed = {
   "packages/contracts/src/agent-tools/tools/crm.ts": "CRM tool kinds; CRM per-type code.",
-  "packages/database/src/features/calendar/contact-name.ts":
+  "packages/database/src/features/calendar/completion/contact-name.ts":
     "Role mailbox names, not entity types.",
   "packages/database/src/features/context/access.ts": "Task and project per-type context code.",
   "packages/database/src/features/crm/activity/timeline.ts": "CRM per-type timeline code.",

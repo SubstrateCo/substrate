@@ -1,8 +1,8 @@
-import { companies } from "../../core/contacts/companies.schema";
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
-import { contacts } from "../../core/contacts/schema";
-import { unarchivedCondition } from "../../core/entities/archive";
-import { crmDeals } from "../crm/schema";
+import { companies } from "../../../core/contacts/companies.schema";
+import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { contacts } from "../../../core/contacts/schema";
+import { unarchivedCondition } from "../../../core/entities/archive";
+import { crmDeals } from "../../crm/schema";
 
 const target = <
   Table extends typeof contacts | typeof companies | typeof crmDeals | typeof contactInteractions,

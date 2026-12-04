@@ -8,7 +8,7 @@ import { agentWorkItems } from "../agent-work/work-items.schema";
 import { moveMessages } from "../messaging/messages/message-moves";
 import { messagingMessages } from "../messaging/schema";
 import { createMeetingRepository } from "./repository";
-import { meetingRings } from "./rings.schema";
+import { meetingRings } from "./rings/rings.schema";
 import { meetingCalls } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

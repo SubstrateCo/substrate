@@ -1,8 +1,8 @@
 import type { MeetingRingState } from "@substrate/contracts/meeting-rings";
 
-import { actors } from "../../core/actors/schema";
-import { idColumn } from "../../core/ids";
-import { meetingCalls, meetingEndpoints } from "./schema";
+import { actors } from "../../../core/actors/schema";
+import { idColumn } from "../../../core/ids";
+import { meetingCalls, meetingEndpoints } from "../schema";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,

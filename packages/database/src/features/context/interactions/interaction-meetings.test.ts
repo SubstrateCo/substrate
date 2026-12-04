@@ -9,8 +9,8 @@ import {
   insertMeeting,
 } from "../../../testing/calendar-completion";
 import { setupDatabase } from "../../../testing/database";
-import { recordMeetingInteractions } from "../../calendar/completion";
-import { linkSummary } from "../../mcp/links";
+import { recordMeetingInteractions } from "../../calendar/completion/completion";
+import { linkSummary } from "../../mcp/records/links";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

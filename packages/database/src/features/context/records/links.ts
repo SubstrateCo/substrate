@@ -1,11 +1,11 @@
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 
-import { requireUnarchived, requireUnarchivedId } from "../../core/entities/archive";
-import { linkRepository } from "../../core/links/repository";
-import type { RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError } from "../../errors";
-import { recordActivity } from "../activity/activity";
-import { contextTargetsOf } from "./target-page";
+import { requireUnarchived, requireUnarchivedId } from "../../../core/entities/archive";
+import { linkRepository } from "../../../core/links/repository";
+import type { RepositoryContext } from "../../../core/repository-context";
+import { AccessDeniedError } from "../../../errors";
+import { recordActivity } from "../../activity/activity";
+import { contextTargetsOf } from "../target-page";
 
 async function sourceAccess(ctx: RepositoryContext, entityId: string) {
   const access = await ctx.requireAccess(entityId, "edit", { type: contextEntityTypes });

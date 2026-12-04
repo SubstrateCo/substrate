@@ -4,7 +4,7 @@ import type { Committed } from "../../core/effects";
 import { realtimeOutbox } from "../../core/outbox/schema";
 import { setupDatabase } from "../../testing/database";
 import { finishMeetingCleanup, sweepMeetingState } from "./repository";
-import { meetingRings } from "./rings.schema";
+import { meetingRings } from "./rings/rings.schema";
 import { meetingEndpoints, meetingTracks } from "./schema";
 import { withCompetingMeetingHeartbeat } from "./test-support";
 import { expect, test } from "bun:test";

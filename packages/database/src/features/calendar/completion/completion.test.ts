@@ -3,16 +3,16 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import {
   contactInteractions,
   interactionParticipants,
-} from "../../core/contacts/interactions/interactions.schema";
-import { contactIdentifiers, contacts } from "../../core/contacts/schema";
-import { entities } from "../../core/entities/schema";
-import { entityLinks } from "../../core/links/schema";
-import { enableCalendar, insertCalendar, insertMeeting } from "../../testing/calendar-completion";
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
-import { entityActivity } from "../activity/schema";
+} from "../../../core/contacts/interactions/interactions.schema";
+import { contactIdentifiers, contacts } from "../../../core/contacts/schema";
+import { entities } from "../../../core/entities/schema";
+import { entityLinks } from "../../../core/links/schema";
+import { enableCalendar, insertCalendar, insertMeeting } from "../../../testing/calendar-completion";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { entityActivity } from "../../activity/schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";
-import { calendarEvents, calendars } from "./schema";
+import { calendarEvents, calendars } from "../schema";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 

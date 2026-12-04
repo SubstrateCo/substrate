@@ -1,5 +1,5 @@
-import { session, user } from "../../core/authentication/schema";
-import { idColumn } from "../../core/ids";
+import { session, user } from "../../../core/authentication/schema";
+import { idColumn } from "../../../core/ids";
 import { sql } from "drizzle-orm";
 import { check, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 

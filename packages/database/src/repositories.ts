@@ -35,7 +35,7 @@ import { libraryRepository } from "./features/files/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
 import { createMeetingRepository } from "./features/meetings/repository";
-import { createMeetingRingRepository, hasPendingMeetingRings } from "./features/meetings/rings";
+import { createMeetingRingRepository, hasPendingMeetingRings } from "./features/meetings/rings/rings";
 import { createMessagingRepository } from "./features/messaging/service";
 import {
   readSharingInvitation,
@@ -49,8 +49,8 @@ import {
 import {
   accountNotificationRepository,
   notificationPreferencesRepository,
-} from "./features/notifications/preferences";
-import { pushSubscriptionRepository } from "./features/notifications/push";
+} from "./features/notifications/preferences/preferences";
+import { pushSubscriptionRepository } from "./features/notifications/push/push";
 import { createFeedRepository } from "./features/notifications/service";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";

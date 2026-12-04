@@ -16,7 +16,7 @@ import { RepositoryContext } from "./core/repository-context";
 import { storedFiles } from "./core/storage/schema";
 import { AccessDeniedError, ValidationError } from "./errors";
 import { entityActivity } from "./features/activity/schema";
-import { recordLabels } from "./features/context/record-labels";
+import { recordLabels } from "./features/context/records/labels";
 import { related } from "./features/context/records/related";
 import { messageEntityReferences } from "./features/context/schema";
 import { contextSearch } from "./features/context/search";

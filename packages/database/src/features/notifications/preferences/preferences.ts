@@ -12,12 +12,12 @@ import {
 } from "@substrate/contracts/notifications/preferences";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../core/effects";
-import type { DatabaseExecutor } from "../../core/executor";
-import type { RepositoryContext } from "../../core/repository-context";
-import type { SessionIdentity } from "../../core/session/identity";
-import { AccessDeniedError, ValidationError } from "../../errors";
-import { messagingParticipants } from "../messaging/schema";
+import { effectsFor } from "../../../core/effects";
+import type { DatabaseExecutor } from "../../../core/executor";
+import type { RepositoryContext } from "../../../core/repository-context";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { messagingParticipants } from "../../messaging/schema";
 import { notificationPreferences, notificationWorkspacePreferences } from "./preferences.schema";
 import { and, eq, isNull } from "drizzle-orm";
 import type { z } from "zod";

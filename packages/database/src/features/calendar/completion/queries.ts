@@ -1,10 +1,10 @@
-import { activeActorCondition } from "../../core/actors/access";
-import { actors } from "../../core/actors/schema";
-import { user } from "../../core/authentication/schema";
-import { entities } from "../../core/entities/schema";
-import type { DatabaseExecutor } from "../../core/executor";
-import { appEnabledCondition } from "../../core/permissions/app-visibility";
-import { calendarEvents, calendars } from "./schema";
+import { activeActorCondition } from "../../../core/actors/access";
+import { actors } from "../../../core/actors/schema";
+import { user } from "../../../core/authentication/schema";
+import { entities } from "../../../core/entities/schema";
+import type { DatabaseExecutor } from "../../../core/executor";
+import { appEnabledCondition } from "../../../core/permissions/app-visibility";
+import { calendarEvents, calendars } from "../schema";
 import { and, asc, eq, gte, lte, sql, type SQLWrapper } from "drizzle-orm";
 
 function liveEntity(organizationId: SQLWrapper, entityId: SQLWrapper) {
