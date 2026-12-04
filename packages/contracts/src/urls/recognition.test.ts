@@ -18,8 +18,6 @@ describe("URL recognition", () => {
     ["https://drive.google.com/file/d/private/view?usp=sharing", "Google Drive", "File"],
     ["https://drive.google.com/drive/u/0/folders/private?usp=drive_link", "Google Drive", "File"],
     ["https://drive.google.com/open?id=private", "Google Drive", "File"],
-    ["https://www.figma.com/design/abc/New-design", "Figma", "Design"],
-    ["https://linear.app/acme/issue/ENG-12/title", "Linear", "ENG-12"],
     ["https://youtu.be/abc", "YouTube", "Video"],
     ["https://meet.google.com/abc-defg-hij", "Google Meet", "Meeting"],
     ["https://acme.zoom.us/j/123?pwd=secret", "Zoom", "Meeting"],
@@ -33,9 +31,51 @@ describe("URL recognition", () => {
       "https://evilgithub.com/a/b",
       "https://evil.github.com/a/b",
       "https://zoom.us.evil.test/j/123",
+      "https://x.com.evil.test/user/status/123",
+      "https://evilx.com/user",
+      "https://evil.x.com/user",
+      "https://reddit.com.evil.test/r/test",
+      "https://evilreddit.com/r/test",
+      "https://evil.reddit.com/r/test",
+      "https://redd.it.evil.test/123",
     ]) {
       expect(recognizeUrl(url)?.provider).toBe("web");
     }
+  });
+
+  test.each(["x.com", "www.x.com"])("recognizes X links on %s", (host) => {
+    const href = `https://${host}/user/status/123?s=20#reply`;
+    expect(recognizeUrl(href)).toMatchObject({
+      provider: "x",
+      site: "X",
+      title: "X",
+      kind: "page",
+      href,
+    });
+  });
+
+  test.each(["reddit.com", "www.reddit.com", "old.reddit.com", "redd.it"])(
+    "recognizes Reddit links on %s",
+    (host) => {
+      const href = `https://${host}/r/test/comments/123?sort=new#comment`;
+      expect(recognizeUrl(href)).toMatchObject({
+        provider: "reddit",
+        site: "Reddit",
+        title: "Reddit",
+        kind: "page",
+        href,
+      });
+    },
+  );
+
+  test.each([
+    "https://www.figma.com/design/abc/New-design",
+    "https://notion.so/page",
+    "https://workspace.notion.site/page",
+    "https://linear.app/acme/issue/ENG-12/title",
+    "https://www.loom.com/share/123",
+  ])("treats removed brands as normal web links: %s", (href) => {
+    expect(recognizeUrl(href)).toMatchObject({ provider: "web", kind: "page", href });
   });
 
   test("preserves signed destinations and does not expose query strings in titles", () => {

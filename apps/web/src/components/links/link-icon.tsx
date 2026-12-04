@@ -1,6 +1,5 @@
 import type { RecognizedUrl } from "@substrate/contracts/urls";
 
-import figma from "./icons/figma.svg";
 import githubDark from "./icons/github-dark.svg";
 import githubLight from "./icons/github-light.svg";
 import googleDocs from "./icons/google-docs.svg";
@@ -8,10 +7,10 @@ import googleDrive from "./icons/google-drive.svg";
 import googleMeet from "./icons/google-meet.svg";
 import googleSheets from "./icons/google-sheets.svg";
 import googleSlides from "./icons/google-slides.svg";
-import linear from "./icons/linear.svg";
-import loom from "./icons/loom.svg";
 import microsoftTeams from "./icons/microsoft-teams.svg";
-import notion from "./icons/notion.svg";
+import reddit from "./icons/reddit.svg";
+import xDark from "./icons/x-dark.svg";
+import xLight from "./icons/x-light.svg";
 import youtube from "./icons/youtube.svg";
 import zoom from "./icons/zoom.svg";
 import { Image } from "@/components/ui/image";
@@ -19,11 +18,9 @@ import { FileText, Globe, Link2, PenTool, Play, Video } from "lucide-react";
 
 const brands = {
   github: { src: githubLight, darkSrc: githubDark },
-  figma: { src: figma },
-  notion: { src: notion },
-  linear: { src: linear },
   youtube: { src: youtube },
-  loom: { src: loom },
+  x: { src: xLight, darkSrc: xDark },
+  reddit: { src: reddit },
   meet: { src: googleMeet },
   zoom: { src: zoom },
   teams: { src: microsoftTeams },

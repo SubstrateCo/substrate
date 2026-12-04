@@ -1,11 +1,9 @@
 export type UrlProvider =
   | "github"
-  | "figma"
   | "google"
-  | "notion"
-  | "linear"
   | "youtube"
-  | "loom"
+  | "x"
+  | "reddit"
   | "meet"
   | "zoom"
   | "teams"
@@ -57,8 +55,6 @@ export function recognizeUrl(href: string): RecognizedUrl | null {
       );
     return identify("github", "GitHub", repo || "GitHub");
   }
-  if (host === "figma.com" || host === "www.figma.com")
-    return identify("figma", "Figma", "Design", "design");
   if (host === "docs.google.com") {
     if (path[0] === "document") return identify("google", "Google Docs", "Document", "document");
     if (path[0] === "spreadsheets")
@@ -67,19 +63,11 @@ export function recognizeUrl(href: string): RecognizedUrl | null {
       return identify("google", "Google Slides", "Presentation", "document");
   }
   if (host === "drive.google.com") return identify("google", "Google Drive", "File", "document");
-  if (host === "notion.so" || host.endsWith(".notion.so") || host.endsWith(".notion.site"))
-    return identify("notion", "Notion", "Page", "document");
-  if (host === "linear.app")
-    return identify(
-      "linear",
-      "Linear",
-      path[1] === "issue" && path[2] ? path[2] : "Issue",
-      "issue",
-    );
   if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(host))
     return identify("youtube", "YouTube", "Video", "video");
-  if (host === "loom.com" || host === "www.loom.com")
-    return identify("loom", "Loom", "Video", "video");
+  if (host === "x.com" || host === "www.x.com") return identify("x", "X", "X");
+  if (["reddit.com", "www.reddit.com", "old.reddit.com", "redd.it"].includes(host))
+    return identify("reddit", "Reddit", "Reddit");
   if (host === "meet.google.com") return identify("meet", "Google Meet", "Meeting", "meeting");
   if (host === "zoom.us" || host.endsWith(".zoom.us"))
     return identify("zoom", "Zoom", "Meeting", "meeting");
