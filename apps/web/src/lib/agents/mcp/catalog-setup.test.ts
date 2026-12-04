@@ -14,6 +14,20 @@ const entry = (id: string): McpCatalogEntry => {
 };
 
 describe("catalog setup", () => {
+  test.each([
+    ["exa", "https://mcp.exa.ai/mcp", { "x-api-key": "search-key" }],
+    ["parallel", "https://mcp.parallel.ai/mcp", { Authorization: "Bearer search-key" }],
+  ])("sets up %s search with its API key header", (id, url, secrets) => {
+    const result = catalogSetup(entry(id), {
+      ...emptyCatalogSetup(),
+      token: " search-key ",
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.secrets).toEqual(secrets);
+    expect(result.connection).toMatchObject({ catalogId: id, transport: "http", url });
+    expect(result.signIn).toBe(false);
+  });
+
   test("an API key becomes the entry's secret header with its prefix", () => {
     const linear = entry("linear");
     const tokenMethod = linear.auth.findIndex((auth) => auth.type === "token");

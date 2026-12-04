@@ -6,6 +6,7 @@ import type { McpConnectionInput } from "./connections.ts";
  */
 
 export const mcpCatalogCategories = [
+  "Search",
   "Projects",
   "Docs and knowledge",
   "Communication",
@@ -74,6 +75,48 @@ export const mcpOAuthRedirectUri = (port = mcpOAuthCallbackPort) =>
   `http://127.0.0.1:${port}${mcpOAuthRedirectPath}`;
 
 export const mcpCatalog: readonly McpCatalogEntry[] = [
+  {
+    id: "exa",
+    name: "Exa",
+    publisher: "Exa",
+    description: "Search the web and read page content.",
+    category: "Search",
+    color: "#1F40ED",
+    logoUrl: "https://exa.ai/apple-touch-icon.png",
+    transport: "http",
+    url: "https://mcp.exa.ai/mcp",
+    auth: [
+      {
+        type: "token",
+        label: "API key",
+        header: "x-api-key",
+        prefix: "",
+        setupUrl: "https://dashboard.exa.ai/api-keys",
+      },
+    ],
+    docsUrl: "https://exa.ai/docs/reference/exa-mcp",
+  },
+  {
+    id: "parallel",
+    name: "Parallel",
+    publisher: "Parallel",
+    description: "Search the web, read pages and research questions with citations.",
+    category: "Search",
+    color: "#FB631B",
+    logoUrl: "https://parallel.ai/apple-icon.png",
+    transport: "http",
+    url: "https://mcp.parallel.ai/mcp",
+    auth: [
+      {
+        type: "token",
+        label: "API key",
+        header: "Authorization",
+        prefix: "Bearer ",
+        setupUrl: "https://platform.parallel.ai",
+      },
+    ],
+    docsUrl: "https://docs.parallel.ai/integrations/mcp/quickstart",
+  },
   {
     id: "linear",
     name: "Linear",
