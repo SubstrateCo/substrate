@@ -22,13 +22,13 @@ import {
 } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import {
   subscriptionDraftErrors,
   type CreatedScope,
   type SubscriptionDraft,
   type SubscriptionDraftField,
-} from "@/lib/agent-work/subscription-draft";
+} from "@/lib/agent-work/subscriptions/draft";
 import {
   eventGroupLabels,
   subscribableContainerKinds,
@@ -36,7 +36,7 @@ import {
   subscribableTypes,
   subscriptionLevelDescriptions,
   subscriptionLevelLabels,
-} from "@/lib/agent-work/subscriptions";
+} from "@/lib/agent-work/subscriptions/subscriptions";
 
 const scopeOptions = [
   { value: "record", label: "One record" },

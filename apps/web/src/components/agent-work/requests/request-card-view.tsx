@@ -13,8 +13,8 @@ import {
   proposalTargetHidden,
   proposalTargetLoading,
   type ProposalTarget,
-} from "@/lib/agent-work/proposal-target";
-import { requestDeadline, requestOutcome } from "@/lib/agent-work/requests";
+} from "@/lib/agent-work/requests/proposal-target";
+import { requestDeadline, requestOutcome } from "@/lib/agent-work/requests/requests";
 import { formatDuration } from "@/lib/agent-work/time";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { ArrowUpRight, CircleAlert, Hand, Lightbulb } from "lucide-react";

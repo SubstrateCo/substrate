@@ -1,5 +1,5 @@
 import { collapseSharedMeetings } from "./shared-meetings";
-import { calendarEvent } from "./test-support";
+import { calendarEvent } from "../test-support";
 import { expect, test } from "bun:test";
 
 const copy = (calendarEntityId: string, overrides: Partial<Parameters<typeof calendarEvent>[0]>) =>

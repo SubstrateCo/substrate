@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import type { SignInDialogState } from "./sign-in-dialog";
-import { harnessLabel } from "@/lib/agents/harness-meta";
+import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { harnessSignInQueryOptions, useHarnessSignInMutations } from "@/queries/agents/sign-in";
 import { toast } from "sonner";
 

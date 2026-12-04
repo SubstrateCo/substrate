@@ -7,7 +7,7 @@ import { RecordSection } from "@/components/layout/record-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import type { AttentionGroup } from "@/lib/agent-work/attention-inbox";
+import type { AttentionGroup } from "@/lib/agent-work/attention/inbox";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 export function NeedsYouDetailView({

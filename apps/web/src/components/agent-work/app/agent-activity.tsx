@@ -16,7 +16,7 @@ import { PageSheetBody, PageSheetHeader } from "@/components/layout/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
-import { isOpenRequest } from "@/lib/agent-work/requests";
+import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
 import { queueEntry, queueReasons, turnEntry } from "@/lib/agent-work/work-console";
 import { resourceState } from "@/lib/resource-state";

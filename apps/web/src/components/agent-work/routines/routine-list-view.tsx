@@ -18,7 +18,7 @@ import {
   groupRoutines,
   type RoutineFilter,
   type RoutineGroup,
-} from "@/lib/agent-work/routine-groups";
+} from "@/lib/agent-work/routines/groups";
 import { listPhase } from "@/lib/resource-state";
 import { CalendarClock, Plus, Search } from "lucide-react";
 

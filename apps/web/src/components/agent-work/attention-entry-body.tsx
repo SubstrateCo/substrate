@@ -1,7 +1,7 @@
 import { UncertainInput } from "./app/uncertain-input";
 import { NeedsAttention } from "./needs-attention";
 import { RequestCard } from "./requests/request-card";
-import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention-inbox";
+import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 
 export function AttentionEntryBody({ entry }: { entry: AttentionEntry }) {
   if (entry.kind === "request") return <RequestCard request={entry.request} inline />;

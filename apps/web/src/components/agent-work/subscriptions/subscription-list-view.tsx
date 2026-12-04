@@ -10,7 +10,7 @@ import { StaleNotice } from "@/components/feedback/stale-notice";
 import { RecordSection, recordRows } from "@/components/layout/record-section";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
-import { groupSubscriptions, type SubscriptionGroup } from "@/lib/agent-work/subscriptions";
+import { groupSubscriptions, type SubscriptionGroup } from "@/lib/agent-work/subscriptions/subscriptions";
 import { listPhase } from "@/lib/resource-state";
 import { BellRing, Plus } from "lucide-react";
 

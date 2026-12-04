@@ -1,6 +1,6 @@
 import type { AgentActivityView, AgentRequestView } from "@substrate/contracts/agent-work";
 
-import { entryTime, queueEntry, turnEntry, type WorkEntry } from "./work-console";
+import { entryTime, queueEntry, turnEntry, type WorkEntry } from "../work-console";
 
 export type RoutineActivityPage = { agentId: string; activity: AgentActivityView }[];
 export type RoutineActivityEntry = { agentId: string; entry: WorkEntry };

@@ -5,7 +5,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-runtime";
 
-import { transcriptNotice } from "./status";
+import { transcriptNotice } from "../status";
 
 type StepState = "done" | "current" | "error" | "interrupted" | "pending" | "paused" | "cancelled";
 

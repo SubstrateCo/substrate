@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CalendarAgenda } from "./calendar-agenda";
 import type { CalendarGridProps } from "./calendar-week";
 import { Button } from "@/components/ui/button";
-import { eventOnDay, groupEventsByDay } from "@/lib/calendar/days";
+import { eventOnDay, groupEventsByDay } from "@/lib/calendar/events/days";
 import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
 
 export function CalendarMonthMobile({

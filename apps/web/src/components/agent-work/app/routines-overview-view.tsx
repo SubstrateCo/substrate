@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { routineDateRanges, type RoutineDateRange } from "@/lib/agent-work/routine-date-range";
+import { routineDateRanges, type RoutineDateRange } from "@/lib/agent-work/routines/date-range";
 import { Bot, CalendarDays, ChevronDown, Repeat } from "lucide-react";
 
 export function RoutinesOverviewView({

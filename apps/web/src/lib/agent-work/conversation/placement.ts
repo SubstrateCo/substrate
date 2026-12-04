@@ -4,7 +4,7 @@ import type {
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 
-import { waits } from "./status";
+import { waits } from "../status";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
   values.reduce<T | undefined>(

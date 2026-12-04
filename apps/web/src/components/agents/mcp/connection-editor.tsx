@@ -18,7 +18,7 @@ import {
   connectionFromDraft,
   draftFromConnection,
   type McpConnectionDraft,
-} from "@/lib/agents/mcp-connection-draft";
+} from "@/lib/agents/mcp/connection-draft";
 
 const transports = [
   { value: "stdio", label: "Local command" },

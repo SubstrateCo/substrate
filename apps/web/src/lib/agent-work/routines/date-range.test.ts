@@ -1,4 +1,4 @@
-import { routineHistorySince } from "./routine-date-range";
+import { routineHistorySince } from "./date-range";
 import { expect, test } from "bun:test";
 
 test("routine date ranges use local calendar days and include today", () => {

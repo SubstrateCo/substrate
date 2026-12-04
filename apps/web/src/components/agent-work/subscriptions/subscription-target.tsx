@@ -5,7 +5,7 @@ import type { EntityType } from "@substrate/contracts/records";
 import { Link } from "@tanstack/react-router";
 
 import { entityKinds } from "@/components/context/entity-kinds";
-import type { SubscriptionTarget } from "@/lib/agent-work/subscriptions";
+import type { SubscriptionTarget } from "@/lib/agent-work/subscriptions/subscriptions";
 import { recordLink } from "@/lib/navigation/record-links";
 import { Layers, LockKeyhole, UserRoundCheck } from "lucide-react";
 

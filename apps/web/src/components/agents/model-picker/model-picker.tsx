@@ -29,9 +29,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel, harnessOptions, harnessSetupState } from "@/lib/agents/harness-meta";
-import { type ModelCatalogState, modelCatalogState } from "@/lib/agents/model-catalog-state";
-import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/pinned-catalogs";
+import { harnessLabel, harnessOptions, harnessSetupState } from "@/lib/agents/harness/harness-meta";
+import { type ModelCatalogState, modelCatalogState } from "@/lib/agents/harness/model-catalog-state";
+import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/harness/pinned-catalogs";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
 import { harnessModelsQueryOptions } from "@/queries/agents/models";

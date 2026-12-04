@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import type { InstallDialogState } from "./install-dialog";
-import { harnessLabel } from "@/lib/agents/harness-meta";
+import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
 import { harnessInstallQueryOptions, useHarnessInstallMutations } from "@/queries/agents/install";
 import { toast } from "sonner";

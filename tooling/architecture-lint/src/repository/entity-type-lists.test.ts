@@ -27,9 +27,9 @@ const allowed = {
     "Workspace search tabs mix tasks and projects with messages.",
   "apps/web/src/components/context/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",
-  "packages/database/src/features/mcp/search.ts":
+  "packages/database/src/features/mcp/records/search.ts":
     "Agent search output keeps task and project rows in their own shapes.",
-  "apps/web/src/lib/agent-work/proposal-target.ts":
+  "apps/web/src/lib/agent-work/requests/proposal-target.ts":
     "Proposal preview kinds mix tasks and projects with people and messages.",
   "apps/web/src/lib/navigation/record-links.ts": "Per-type record navigation.",
   "apps/web/src/routes/_authenticated/_frame/_workspace/messages.tsx":

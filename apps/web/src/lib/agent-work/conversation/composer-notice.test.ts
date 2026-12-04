@@ -1,6 +1,6 @@
 import { noticeLines, noticeThread } from "./composer-notice";
 import type { ConversationAgent } from "./conversation-agents";
-import { conversationId, status, turn } from "./test-support";
+import { conversationId, status, turn } from "../test-support";
 import { expect, test } from "bun:test";
 
 const member: ConversationAgent = { agentId: "agent", name: "Researcher", member: true };

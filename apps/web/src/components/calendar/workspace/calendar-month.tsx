@@ -11,7 +11,7 @@ import {
   eventEnded,
   eventOnDay,
   eventTitle,
-} from "@/lib/calendar/days";
+} from "@/lib/calendar/events/days";
 import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 

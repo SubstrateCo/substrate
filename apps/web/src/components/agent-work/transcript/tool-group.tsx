@@ -12,7 +12,7 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { formatDuration } from "@/lib/agent-work/time";
-import type { TranscriptEntry, TranscriptGroup } from "@/lib/agent-work/transcript";
+import type { TranscriptEntry, TranscriptGroup } from "@/lib/agent-work/transcript/transcript";
 import { FileSearch, Pencil, Search, Terminal, Wrench } from "lucide-react";
 
 type Step = Extract<TranscriptEntry, { type: "step" }>;

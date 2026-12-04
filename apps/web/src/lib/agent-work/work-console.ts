@@ -7,7 +7,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 
 import { hiddenConversation } from "./hidden-records";
-import { isOpenRequest } from "./requests";
+import { isOpenRequest } from "./requests/requests";
 import { type WorkStatus } from "./status";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
 

@@ -10,7 +10,7 @@ import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SettingsNote } from "@/components/layout/settings-section";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { TextLink } from "@/components/ui/text-link";
-import type { CatalogSetupErrors, CatalogSetupValues } from "@/lib/agents/mcp-catalog-setup";
+import type { CatalogSetupErrors, CatalogSetupValues } from "@/lib/agents/mcp/catalog-setup";
 import { Info } from "lucide-react";
 
 function methodLabel(auth: McpCatalogAuth) {

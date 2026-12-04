@@ -20,7 +20,7 @@ import {
   subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
-} from "@/lib/agent-work/subscriptions";
+} from "@/lib/agent-work/subscriptions/subscriptions";
 import { formatDateTime } from "@/lib/format/date";
 import { Pencil, Trash2 } from "lucide-react";
 

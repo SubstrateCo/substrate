@@ -15,7 +15,7 @@ import type {
   ProposalTarget,
   RecordKind,
   RecordVerbKind,
-} from "@/lib/agent-work/proposal-target";
+} from "@/lib/agent-work/requests/proposal-target";
 
 const hiddenText: Record<RecordKind, string> = {
   conversation: hiddenConversation,

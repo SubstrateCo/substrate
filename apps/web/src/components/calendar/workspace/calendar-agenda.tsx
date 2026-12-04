@@ -9,7 +9,7 @@ import { rowTitleVariants } from "@/components/layout/row-state";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { agendaTimeLabel, eventEnded, eventTitle, type AgendaDay } from "@/lib/calendar/days";
+import { agendaTimeLabel, eventEnded, eventTitle, type AgendaDay } from "@/lib/calendar/events/days";
 import { formatDayLabel, formatShortDate, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 import { MapPin, Users, Video } from "lucide-react";

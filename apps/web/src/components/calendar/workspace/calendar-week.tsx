@@ -6,14 +6,14 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { compareEvents, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/days";
+import { compareEvents, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/events/days";
 import {
   dayMinutes,
   initialScrollMinutes,
   layoutDay,
   nowMinutes,
   type PlacedEvent,
-} from "@/lib/calendar/week-layout";
+} from "@/lib/calendar/events/week-layout";
 import {
   formatDayLabel,
   formatHour,

@@ -6,7 +6,7 @@ import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { Tag } from "@/components/feedback/tag";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorIdentity, actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
-import { harnessLabel } from "@/lib/agents/harness-meta";
+import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { roleLabel } from "@/lib/organizations/member-policy";
 import { Bot, LockKeyhole } from "lucide-react";
 

@@ -3,7 +3,7 @@ import type { InteractionSourceEvent } from "@substrate/contracts/calendar";
 import { Link } from "@tanstack/react-router";
 
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { eventTitle } from "@/lib/calendar/days";
+import { eventTitle } from "@/lib/calendar/events/days";
 import { formatDateOnly } from "@/lib/format/date";
 import { calendarLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";

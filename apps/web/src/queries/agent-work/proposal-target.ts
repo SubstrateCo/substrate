@@ -9,7 +9,7 @@ import {
   proposalTarget,
   type ProposalLookups,
   type ProposalTarget,
-} from "@/lib/agent-work/proposal-target";
+} from "@/lib/agent-work/requests/proposal-target";
 import { recordLabelsOptions } from "@/queries/context/links";
 import { projectQueryOptions } from "@/queries/tasks/options";
 

@@ -1,6 +1,6 @@
 import type { Notification } from "./notification-item";
 import type { getTaskAttention } from "@/api/tasks/requests";
-import type { AttentionEntry } from "@/lib/agent-work/attention-inbox";
+import type { AttentionEntry } from "@/lib/agent-work/attention/inbox";
 
 export type FocusTask = Awaited<ReturnType<typeof getTaskAttention>>["items"][number];
 export type FocusItem =

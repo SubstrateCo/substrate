@@ -1,7 +1,7 @@
 import { memoryLimits, type MemoryEntry, type MemoryScope } from "@substrate/contracts/agent-work";
 
 import { groupMemories, memoryEditError, memoryTextLimit } from "./memory";
-import { hiddenSubscriptionRecord } from "./subscriptions";
+import { hiddenSubscriptionRecord } from "./subscriptions/subscriptions";
 import { subscription } from "./test-support";
 import { expect, test } from "bun:test";
 

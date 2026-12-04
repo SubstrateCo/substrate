@@ -1,5 +1,5 @@
-import type { AttentionEntry } from "./attention-inbox";
-import { attentionAgent } from "./attention-inbox";
+import type { AttentionEntry } from "./inbox";
+import { attentionAgent } from "./inbox";
 
 export function attentionNotices(entries: readonly AttentionEntry[], visible: ReadonlySet<string>) {
   const groups = Map.groupBy(

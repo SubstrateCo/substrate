@@ -8,10 +8,10 @@ import { workEntryRow } from "./work-entry-row";
 import type { WorkListGroup } from "./work-list";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
-import { isOpenRequest } from "@/lib/agent-work/requests";
-import { routineActivity } from "@/lib/agent-work/routine-activity";
-import { routineHistorySince, type RoutineDateRange } from "@/lib/agent-work/routine-date-range";
-import { routineEnded } from "@/lib/agent-work/routine-groups";
+import { isOpenRequest } from "@/lib/agent-work/requests/requests";
+import { routineActivity } from "@/lib/agent-work/routines/activity";
+import { routineHistorySince, type RoutineDateRange } from "@/lib/agent-work/routines/date-range";
+import { routineEnded } from "@/lib/agent-work/routines/groups";
 import type { WorkGroup } from "@/lib/agent-work/work-console";
 import type { ResourceState } from "@/lib/resource-state";
 import {

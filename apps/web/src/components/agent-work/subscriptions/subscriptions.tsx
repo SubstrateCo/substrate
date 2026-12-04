@@ -17,8 +17,8 @@ import {
   subscriptionCreateFields,
   subscriptionDraft,
   type SubscriptionDraft,
-} from "@/lib/agent-work/subscription-draft";
-import { subscriptionTarget, subscriptionTargetText } from "@/lib/agent-work/subscriptions";
+} from "@/lib/agent-work/subscriptions/draft";
+import { subscriptionTarget, subscriptionTargetText } from "@/lib/agent-work/subscriptions/subscriptions";
 import { useSubscriptionActions } from "@/queries/agent-work/mutations";
 import { subscriptionsOptions } from "@/queries/agent-work/server";
 import { toast } from "sonner";

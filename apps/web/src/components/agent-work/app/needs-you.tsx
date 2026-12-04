@@ -19,7 +19,7 @@ import {
   attentionAgent,
   attentionEntries,
   type AttentionEntry,
-} from "@/lib/agent-work/attention-inbox";
+} from "@/lib/agent-work/attention/inbox";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";

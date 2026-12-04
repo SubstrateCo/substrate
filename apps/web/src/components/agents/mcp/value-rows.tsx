@@ -10,7 +10,7 @@ import {
   newValueRow,
   withRowKey,
   type McpValueRow,
-} from "@/lib/agents/mcp-connection-draft";
+} from "@/lib/agents/mcp/connection-draft";
 
 const replaceAt = <T,>(items: readonly T[], index: number, value: T) =>
   items.map((item, at) => (at === index ? value : item));

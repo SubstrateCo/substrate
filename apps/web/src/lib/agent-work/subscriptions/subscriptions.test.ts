@@ -7,7 +7,7 @@ import {
   subscriptionStatusLabel,
   subscriptionTarget,
 } from "./subscriptions";
-import { subscription } from "./test-support";
+import { subscription } from "../test-support";
 import { describe, expect, test } from "bun:test";
 
 describe("subscription targets", () => {

@@ -26,10 +26,10 @@ import {
   viewAnchor,
   visibleDays,
   type CalendarViewMode,
-} from "@/lib/calendar/days";
+} from "@/lib/calendar/events/days";
 import { groupCalendarsByAccount } from "@/lib/calendar/groups";
 import { calendarHealth } from "@/lib/calendar/health";
-import { collapseSharedMeetings } from "@/lib/calendar/shared-meetings";
+import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { preferences } from "@/lib/device-preferences";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";

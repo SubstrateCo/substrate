@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { outputLabel, outputLink } from "@/lib/agent-work/links";
-import { isOpenRequest } from "@/lib/agent-work/requests";
+import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { turnLabel, turnTone } from "@/lib/agent-work/status";
 import { queueReasons, queueStatus, type WorkEntry } from "@/lib/agent-work/work-console";
 import { agentLink } from "@/lib/navigation/record-links";

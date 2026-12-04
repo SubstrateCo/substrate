@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { TextLink } from "@/components/ui/text-link";
-import { outputSegments } from "@/lib/agents/sign-in-output";
+import { outputSegments } from "@/lib/agents/harness/sign-in-output";
 
 function positionedSegments(output: string) {
   let start = 0;

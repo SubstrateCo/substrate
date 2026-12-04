@@ -22,7 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldSet } from "@/components/ui/field";
-import { catalogSetup, emptyCatalogSetup } from "@/lib/agents/mcp-catalog-setup";
+import { catalogSetup, emptyCatalogSetup } from "@/lib/agents/mcp/catalog-setup";
 import type { McpConnectionSave } from "@/lib/desktop/agents/mcp-connections";
 import { ArrowLeft } from "lucide-react";
 

@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
 import type { WorkTone } from "@/lib/agent-work/status";
-import type { TranscriptBodyState } from "@/lib/agent-work/transcript";
+import type { TranscriptBodyState } from "@/lib/agent-work/transcript/transcript";
 import { cn } from "cn";
 import { Bot, ChevronRight, Laptop, Square, X } from "lucide-react";
 

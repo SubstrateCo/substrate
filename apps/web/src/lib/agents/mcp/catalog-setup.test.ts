@@ -4,7 +4,7 @@ import {
   type McpCatalogEntry,
 } from "@substrate/contracts/harness-runtime";
 
-import { catalogSetup, emptyCatalogSetup } from "./mcp-catalog-setup";
+import { catalogSetup, emptyCatalogSetup } from "./catalog-setup";
 import { describe, expect, test } from "bun:test";
 
 const entry = (id: string): McpCatalogEntry => {

@@ -4,7 +4,7 @@ import { IconAction } from "@/components/feedback/icon-action";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
-import type { HarnessSetupState } from "@/lib/agents/harness-meta";
+import type { HarnessSetupState } from "@/lib/agents/harness/harness-meta";
 import { RefreshCw } from "lucide-react";
 
 export type HarnessAvailabilityState =

@@ -16,7 +16,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { needsApproval, routineEnded } from "@/lib/agent-work/routine-groups";
+import { needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { CalendarClock, Hand, Pencil, Trash2 } from "lucide-react";
 

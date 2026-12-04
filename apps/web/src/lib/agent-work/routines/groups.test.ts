@@ -1,6 +1,6 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-import { groupRoutines } from "./routine-groups";
+import { groupRoutines } from "./groups";
 import { expect, test } from "bun:test";
 
 const now = Date.parse("2026-11-26T08:00:00Z");

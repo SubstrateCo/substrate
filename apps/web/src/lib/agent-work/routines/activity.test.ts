@@ -1,7 +1,7 @@
 import type { AgentActivityView, AgentWorkSessionView } from "@substrate/contracts/agent-work";
 
-import { routineActivity } from "./routine-activity";
-import { item, request, turn } from "./test-support";
+import { routineActivity } from "./activity";
+import { item, request, turn } from "../test-support";
 import { expect, test } from "bun:test";
 
 function activity(fields: Partial<AgentActivityView> = {}): AgentActivityView {

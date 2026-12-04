@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { MeetingList } from "./meeting-list";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
-import { eventDate } from "@/lib/calendar/days";
-import { collapseSharedMeetings } from "@/lib/calendar/shared-meetings";
+import { eventDate } from "@/lib/calendar/events/days";
+import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { calendarLink } from "@/lib/navigation/record-links";
 import { contactMeetingsOptions } from "@/queries/calendar/options";
 

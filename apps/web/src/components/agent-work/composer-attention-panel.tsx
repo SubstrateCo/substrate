@@ -14,7 +14,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { attentionAgent, attentionEntries } from "@/lib/agent-work/attention-inbox";
+import { attentionAgent, attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, X } from "lucide-react";

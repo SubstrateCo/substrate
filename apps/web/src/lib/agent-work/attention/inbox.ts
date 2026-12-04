@@ -7,8 +7,8 @@ import type {
 } from "@substrate/contracts/agent-work";
 import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
 
-import { hiddenConversation } from "./hidden-records";
-import { workSubject } from "./work-console";
+import { hiddenConversation } from "../hidden-records";
+import { workSubject } from "../work-console";
 
 export type AttentionGroup = "Questions" | "Approvals" | "Recovery";
 type EntryBase = { id: string; subject: string; group: AttentionGroup; createdAt: string };

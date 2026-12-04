@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
 import { useNow } from "@/hooks/use-now";
-import { needsApproval, routineEnded } from "@/lib/agent-work/routine-groups";
+import { needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
 import { formatZonedDateTime } from "@/lib/format/date";
 import {
   ArrowLeft,

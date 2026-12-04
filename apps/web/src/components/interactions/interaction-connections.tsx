@@ -7,7 +7,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { eventDate } from "@/lib/calendar/days";
+import { eventDate } from "@/lib/calendar/events/days";
 import { calendarLink, recordLink } from "@/lib/navigation/record-links";
 import { calendarEventOptions } from "@/queries/calendar/options";
 import { ArrowRight, Building2, CalendarDays, Link2, UserRound } from "lucide-react";

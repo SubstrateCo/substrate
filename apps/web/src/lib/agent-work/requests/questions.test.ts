@@ -5,7 +5,7 @@ import {
   toggleQuestionOption,
 } from "./questions";
 import { requestDeadline, requestOutcome } from "./requests";
-import { request } from "./test-support";
+import { request } from "../test-support";
 import { describe, expect, test } from "bun:test";
 
 describe("question answers", () => {

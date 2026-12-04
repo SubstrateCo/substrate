@@ -11,10 +11,10 @@ import { useStopTurn } from "@/components/agent-work/use-stop-turn";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/use-now";
 import { outputLink } from "@/lib/agent-work/links";
-import { isOpenRequest } from "@/lib/agent-work/requests";
+import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels, turnLabel, turnTone } from "@/lib/agent-work/status";
-import { transcriptBody, transcriptEntries } from "@/lib/agent-work/transcript";
-import { usageLabel } from "@/lib/agent-work/usage";
+import { transcriptBody, transcriptEntries } from "@/lib/agent-work/transcript/transcript";
+import { usageLabel } from "@/lib/agent-work/transcript/usage";
 import { messageLink } from "@/lib/navigation/record-links";
 import {
   homedAgentsOptions,

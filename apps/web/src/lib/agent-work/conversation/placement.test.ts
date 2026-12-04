@@ -5,7 +5,7 @@ import {
   turnConversation,
   turnPlacements,
 } from "./placement";
-import { conversationId, hiddenRequest, item, output, request, source, turn } from "./test-support";
+import { conversationId, hiddenRequest, item, output, request, source, turn } from "../test-support";
 import { describe, expect, test } from "bun:test";
 
 const ids = (placements: Map<string, { id: string }[]>) =>

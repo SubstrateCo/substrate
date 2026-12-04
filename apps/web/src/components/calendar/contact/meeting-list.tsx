@@ -18,7 +18,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { eventTitle, eventWhenLabel } from "@/lib/calendar/days";
+import { eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
 import { listPhase } from "@/lib/resource-state";
 
 export function MeetingList({

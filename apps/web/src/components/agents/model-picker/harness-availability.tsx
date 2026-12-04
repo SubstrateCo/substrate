@@ -8,7 +8,7 @@ import {
   type HarnessAvailabilityState,
 } from "./harness-availability-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel, harnessSetupState } from "@/lib/agents/harness-meta";
+import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-meta";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
 

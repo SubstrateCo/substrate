@@ -13,7 +13,7 @@ import {
   secretValueMessage,
   withRowKey,
   type McpConnectionDraft,
-} from "./mcp-connection-draft";
+} from "./connection-draft";
 import { describe, expect, test } from "bun:test";
 
 const stdio = (overrides: Partial<McpConnectionDraft> = {}): McpConnectionDraft => ({

@@ -1,4 +1,4 @@
-import { calendarEvent } from "./test-support";
+import { calendarEvent } from "../test-support";
 import {
   defaultScrollMinutes,
   initialScrollMinutes,

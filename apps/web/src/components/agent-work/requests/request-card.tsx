@@ -7,7 +7,7 @@ import { Fold } from "@/components/motion/fold";
 import { useArrivedLive } from "@/components/motion/use-arrived-live";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { proposalResultLink } from "@/lib/agent-work/links";
-import { isOpenRequest } from "@/lib/agent-work/requests";
+import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { useRequestAction, type RequestAction } from "@/queries/agent-work/mutations";
 import { useProposalTarget } from "@/queries/agent-work/proposal-target";
 

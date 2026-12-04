@@ -13,7 +13,7 @@ import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention-inbox";
+import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { ArrowUpRight, CheckCheck, Hand, ListTodo, MessageCircle, RotateCcw } from "lucide-react";

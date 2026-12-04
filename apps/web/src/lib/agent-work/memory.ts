@@ -6,7 +6,7 @@ import {
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 
-import { subscriptionTarget, subscriptionTargetText } from "./subscriptions";
+import { subscriptionTarget, subscriptionTargetText } from "./subscriptions/subscriptions";
 
 export function groupMemories(
   entries: readonly MemoryEntry[],

@@ -14,7 +14,7 @@ import {
   setQuestionCustom,
   toggleQuestionOption,
   type QuestionDraft,
-} from "@/lib/agent-work/questions";
+} from "@/lib/agent-work/requests/questions";
 
 type Questions = Extract<AgentRequestPayload, { type: "questions" }>;
 type Question = Questions["questions"][number];

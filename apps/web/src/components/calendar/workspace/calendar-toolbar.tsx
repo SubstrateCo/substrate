@@ -3,7 +3,7 @@ import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { CalendarViewMode } from "@/lib/calendar/days";
+import type { CalendarViewMode } from "@/lib/calendar/events/days";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const viewOptions = [

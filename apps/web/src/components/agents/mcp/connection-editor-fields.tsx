@@ -9,7 +9,7 @@ import {
   newArgRow,
   type McpConnectionDraft,
   type McpConnectionDraftErrors,
-} from "@/lib/agents/mcp-connection-draft";
+} from "@/lib/agents/mcp/connection-draft";
 
 type FieldsProps = {
   id: string;
