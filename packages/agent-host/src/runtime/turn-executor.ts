@@ -34,8 +34,8 @@ import {
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import type { Epochs } from "./epochs.ts";
-import { memoryChanges, scopedMemory } from "./memory.ts";
-import { reflectInput } from "./reflection.ts";
+import { memoryChanges, scopedMemory } from "./memory/memory.ts";
+import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { createHash } from "node:crypto";

@@ -6,7 +6,7 @@ import type { SteerReport } from "../ports.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import type { InputReceipts } from "./input-receipts.ts";
-import { scopedMemory } from "./memory.ts";
+import { scopedMemory } from "./memory/memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { errorCode, type TurnExecutor } from "./turn-executor.ts";
 

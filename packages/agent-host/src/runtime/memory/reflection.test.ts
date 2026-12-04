@@ -1,5 +1,5 @@
 import { reflectionCheckMs, reflectionIdleMs, reflectionTranscriptChars } from "./reflection.ts";
-import { agentId, organizationId, runtimeFixture } from "./test-support.ts";
+import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
 type Fixture = Awaited<ReturnType<typeof runtimeFixture>>;

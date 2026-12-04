@@ -2,9 +2,9 @@ import { memoryEvidenceRules } from "@substrate/contracts/agent-tools";
 import type { MemorySource, TurnEventView } from "@substrate/contracts/agent-work";
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 
-import { memorySources } from "../tools/memory-sources.ts";
-import { envelopeKinds, memoryLine, reviewEnvelope } from "../turns/envelope.ts";
-import type { RuntimeContext } from "./context.ts";
+import { memorySources } from "../../tools/memory-sources.ts";
+import { envelopeKinds, memoryLine, reviewEnvelope } from "../../turns/envelope.ts";
+import type { RuntimeContext } from "../context.ts";
 
 export const reflectionIdleMs = 5 * 60_000;
 export const reflectionCheckMs = 60_000;

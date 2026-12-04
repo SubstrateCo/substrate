@@ -1,5 +1,5 @@
 import { reflectionIdleMs } from "./reflection.ts";
-import { agentId, organizationId, runtimeFixture } from "./test-support.ts";
+import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
 async function subscriptionReview(f: Awaited<ReturnType<typeof runtimeFixture>>) {

@@ -2,8 +2,8 @@ import type { NativeSessionRow } from "@substrate/client-storage/agent-work";
 import type { EnvelopeItem } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 
-import { memoryLine, scopedMemoryBlock } from "../turns/envelope.ts";
-import type { RuntimeContext } from "./context.ts";
+import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
+import type { RuntimeContext } from "../context.ts";
 
 export async function memoryChanges(context: RuntimeContext, native: NativeSessionRow) {
   const org = context.organizationId;

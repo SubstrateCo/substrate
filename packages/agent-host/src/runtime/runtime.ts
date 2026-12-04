@@ -10,7 +10,7 @@ import { outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
 import { createEpochs } from "./epochs.ts";
 import { createInputReceipts } from "./input-receipts.ts";
-import { createReflection } from "./reflection.ts";
+import { createReflection } from "./memory/reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
 import { createTurnExecutor } from "./turn-executor.ts";

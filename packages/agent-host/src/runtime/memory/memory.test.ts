@@ -1,7 +1,7 @@
 import type { MemoryScope } from "@substrate/contracts/agent-work";
 
 import { reflectionIdleMs } from "./reflection.ts";
-import { agentId, CodeError, organizationId, runtimeFixture } from "./test-support.ts";
+import { agentId, CodeError, organizationId, runtimeFixture } from "../test-support.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
