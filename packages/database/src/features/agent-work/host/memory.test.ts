@@ -1,6 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { registerDevice } from "../../../core/devices/repository";
 import { ValidationError } from "../../../errors";
 import { member } from "../../../schema";
@@ -9,7 +9,7 @@ import { setupDatabase } from "../../../testing/database";
 import { hostFixture } from "../../../testing/host";
 import { rejection } from "../../../testing/rejection";
 import { createAgentRepository } from "../../agents/repository";
-import { executeAgentTool } from "../../mcp/execution";
+import { executeAgentTool } from "../../mcp/execution/execution";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 

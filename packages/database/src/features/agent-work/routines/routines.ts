@@ -6,7 +6,7 @@ import {
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";

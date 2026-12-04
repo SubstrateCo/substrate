@@ -3,7 +3,7 @@ import { recordHint } from "@substrate/contracts/realtime";
 
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
-import { contactDetailRows } from "../../core/contacts/profile";
+import { contactDetailRows } from "../../core/contacts/details/profile";
 import { contactHeader, contactHeaderOn, contactRecord } from "../../core/contacts/record";
 import { companyHeader, companyHeaderOn, companyRecord } from "../../core/contacts/record";
 import { contactRepository } from "../../core/contacts/repository";

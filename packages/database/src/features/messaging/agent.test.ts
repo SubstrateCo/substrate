@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { user, userAgents, messagingMessages } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work";

@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
 import { actors, entities, entityGrants, member, user, userAgents } from "../../schema";

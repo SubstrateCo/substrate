@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../core/actors/provisioning";
+import { ensureHumanActor } from "../core/actors/provisioning/provisioning";
 import { organizationApps } from "../core/apps/schema";
 import { commit } from "../core/effects";
 import type { DatabaseExecutor } from "../core/executor";

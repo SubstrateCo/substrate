@@ -4,7 +4,7 @@ import { createRepositories } from "../../repositories";
 import { actors, entities, entityGrants, member, userAgents } from "../../schema";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { ensureUserAgentActor } from "./provisioning";
+import { ensureUserAgentActor } from "./provisioning/provisioning";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

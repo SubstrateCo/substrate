@@ -1,6 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureHumanActor, ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureHumanActor, ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import * as schema from "../../schema";
 import {
   actors,

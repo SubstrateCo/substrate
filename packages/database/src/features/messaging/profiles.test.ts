@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { user, userAgents } from "../../schema";
 import { setupDatabase } from "../../testing/database";

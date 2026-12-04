@@ -1,5 +1,5 @@
-import { idColumn } from "../ids";
-import { contacts } from "./schema";
+import { idColumn } from "../../ids";
+import { contacts } from "../schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,

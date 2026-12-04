@@ -1,4 +1,4 @@
-import { createActor, ensureHumanActor } from "../../core/actors/provisioning";
+import { createActor, ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import {
   actors,

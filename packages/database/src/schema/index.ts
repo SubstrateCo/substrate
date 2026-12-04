@@ -8,7 +8,7 @@ export * from "../core/actors/schema";
 export * from "../core/actors/user-agents.schema";
 export * from "../core/devices/schema";
 export * from "../core/contacts/schema";
-export * from "../core/contacts/details.schema";
+export * from "../core/contacts/details/details.schema";
 export * from "../core/contacts/companies.schema";
 export * from "../core/contacts/interactions/interactions.schema";
 export * from "../core/permissions/schema";

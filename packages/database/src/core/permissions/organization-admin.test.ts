@@ -1,7 +1,7 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { ensureUserAgentActor } from "../actors/provisioning";
+import { ensureUserAgentActor } from "../actors/provisioning/provisioning";
 import { userAgents } from "../actors/user-agents.schema";
 import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";

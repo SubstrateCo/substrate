@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../../core/actors/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { actors, entities, member, notifications } from "../../schema";
 import { setupDatabase } from "../../testing/database";

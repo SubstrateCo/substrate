@@ -9,9 +9,9 @@ import {
   pageSize,
   type AuthorizedAccess,
 } from "../repository-context";
-import { contactDetailsRepository } from "./details.repository";
+import { contactDetailsRepository } from "./details/details.repository";
 import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
-import { readContactProfile } from "./profile";
+import { readContactProfile } from "./details/profile";
 import { contactHeader, contactHeaderOn, contactRecord } from "./record";
 import { contacts } from "./schema";
 import { and, asc, eq, gt, or, sql } from "drizzle-orm";

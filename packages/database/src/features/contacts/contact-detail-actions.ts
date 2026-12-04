@@ -1,7 +1,7 @@
 import type { ContactWrite } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { contactDetailRows, readContactProfile } from "../../core/contacts/profile";
+import { contactDetailRows, readContactProfile } from "../../core/contacts/details/profile";
 import { contactRepository } from "../../core/contacts/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { recordActivity } from "../activity/activity";

@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { entities, member, actors, userAgents } from "../../../schema";
 import { contextConversation } from "../../../testing/context";

@@ -2,7 +2,7 @@ import { AccessDeniedError } from "../../errors";
 import { createRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database";
 import { rejection } from "../../testing/rejection";
-import { ensureUserAgentActor } from "../actors/provisioning";
+import { ensureUserAgentActor } from "../actors/provisioning/provisioning";
 import { actors } from "../actors/schema";
 import { userAgents } from "../actors/user-agents.schema";
 import { user } from "../authentication/schema";

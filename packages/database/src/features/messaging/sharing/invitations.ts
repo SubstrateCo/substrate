@@ -4,7 +4,7 @@ import {
 } from "@substrate/contracts/messaging/sharing";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureHumanActor } from "../../../core/actors/provisioning";
+import { ensureHumanActor } from "../../../core/actors/provisioning/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
 import {

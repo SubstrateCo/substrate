@@ -4,7 +4,7 @@ import { actors, entityGrants, member } from "../../schema";
 import { setupDatabase } from "../../testing/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { createActor } from "../actors/provisioning";
+import { createActor } from "../actors/provisioning/provisioning";
 import { describe, expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 

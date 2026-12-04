@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../../core/actors/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { member } from "../../schema";
 import { agentWorkFixture, deviceAgentWork, ownerAgentWork } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";

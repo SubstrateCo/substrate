@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { user, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";

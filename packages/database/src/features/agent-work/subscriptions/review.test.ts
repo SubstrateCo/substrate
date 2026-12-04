@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { agentSubscriptions, agentWorkItems, member, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database";
 import { subscriptionFixture } from "../../../testing/subscriptions";

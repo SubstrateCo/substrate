@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../../core/actors/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
 import { member } from "../../core/organizations/schema";

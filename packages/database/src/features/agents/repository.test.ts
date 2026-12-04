@@ -1,7 +1,7 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";

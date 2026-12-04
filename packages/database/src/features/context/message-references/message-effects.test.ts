@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../../../core/actors/provisioning";
+import { ensureHumanActor } from "../../../core/actors/provisioning/provisioning";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { entities, user, member, notifications, actors } from "../../../schema";

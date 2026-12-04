@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../core/actors/provisioning";
+import { ensureUserAgentActor } from "../core/actors/provisioning/provisioning";
 import { registerDevice } from "../core/devices/repository";
 import { user, userAgents } from "../schema";
 import type { setupDatabase } from "./database";

@@ -1,4 +1,4 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";

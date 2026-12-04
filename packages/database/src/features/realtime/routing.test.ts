@@ -1,6 +1,6 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { messagingConversations, messagingParticipants, user, userAgents } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work";
 import { setupDatabase } from "../../testing/database";

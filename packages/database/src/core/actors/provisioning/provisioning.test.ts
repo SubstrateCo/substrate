@@ -1,9 +1,9 @@
-import { AccessDeniedError } from "../../errors";
-import { createRepositories } from "../../repositories";
-import { actors, entities, entityGrants, member, user, userAgents } from "../../schema";
-import { setupDatabase } from "../../testing/database";
-import { rejection } from "../../testing/rejection";
-import { rootEntityValues } from "../entities/identity";
+import { AccessDeniedError } from "../../../errors";
+import { createRepositories } from "../../../repositories";
+import { actors, entities, entityGrants, member, user, userAgents } from "../../../schema";
+import { setupDatabase } from "../../../testing/database";
+import { rejection } from "../../../testing/rejection";
+import { rootEntityValues } from "../../entities/identity";
 import {
   createActor,
   ensureHumanActor,

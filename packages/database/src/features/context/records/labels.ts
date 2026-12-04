@@ -4,7 +4,7 @@ import { activeActorCondition, visibleActorCondition } from "../../../core/actor
 import { actorDisplayName } from "../../../core/actors/display-name";
 import { actors } from "../../../core/actors/schema";
 import { enabledApps } from "../../../core/apps/access";
-import { contactAddresses, contactUrls } from "../../../core/contacts/details.schema";
+import { contactAddresses, contactUrls } from "../../../core/contacts/details/details.schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";

@@ -1,9 +1,9 @@
-import { AccessDeniedError } from "../../errors";
-import { actors, entities, member, userAgents } from "../../schema";
-import { setupDatabase } from "../../testing/database";
-import { recordQueries } from "../../testing/queries";
-import { rejection } from "../../testing/rejection";
-import { workspaceContext } from "../session/workspace";
+import { AccessDeniedError } from "../../../errors";
+import { actors, entities, member, userAgents } from "../../../schema";
+import { setupDatabase } from "../../../testing/database";
+import { recordQueries } from "../../../testing/queries";
+import { rejection } from "../../../testing/rejection";
+import { workspaceContext } from "../../session/workspace";
 import { ensureOwnedAgentActors, ensureUserAgentActor } from "./provisioning";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

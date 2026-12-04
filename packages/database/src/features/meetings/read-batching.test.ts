@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../../core/actors/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { measureDatabaseWork } from "../../measurement";
 import { member, user } from "../../schema";
 import { setupDatabase } from "../../testing/database";

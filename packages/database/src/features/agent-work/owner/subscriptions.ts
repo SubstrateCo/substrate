@@ -5,7 +5,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning";
+import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";

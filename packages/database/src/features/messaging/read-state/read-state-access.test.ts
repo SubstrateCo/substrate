@@ -1,4 +1,4 @@
-import { ensureHumanActor } from "../../../core/actors/provisioning";
+import { ensureHumanActor } from "../../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../../errors";
 import { member } from "../../../schema";
 import { ownedAgent } from "../../../testing/agents";

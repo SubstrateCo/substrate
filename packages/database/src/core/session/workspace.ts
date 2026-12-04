@@ -1,7 +1,7 @@
 import { AccessDeniedError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
 import { actorDisplayName } from "../actors/display-name";
-import { ensureHumanActor } from "../actors/provisioning";
+import { ensureHumanActor } from "../actors/provisioning/provisioning";
 import { actors } from "../actors/schema";
 import { userAgents } from "../actors/user-agents.schema";
 import { user } from "../authentication/schema";

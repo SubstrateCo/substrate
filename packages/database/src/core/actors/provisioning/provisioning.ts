@@ -1,13 +1,13 @@
 import { newId } from "@substrate/contracts/ids";
 
-import { AccessDeniedError, ValidationError, violatedConstraint } from "../../errors";
-import { rootEntityValues } from "../entities/identity";
-import { entities } from "../entities/schema";
-import type { DatabaseExecutor } from "../executor";
-import { member } from "../organizations/schema";
-import { entityGrants } from "../permissions/schema";
-import { actors } from "./schema";
-import { userAgents } from "./user-agents.schema";
+import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
+import { rootEntityValues } from "../../entities/identity";
+import { entities } from "../../entities/schema";
+import type { DatabaseExecutor } from "../../executor";
+import { member } from "../../organizations/schema";
+import { entityGrants } from "../../permissions/schema";
+import { actors } from "../schema";
+import { userAgents } from "../user-agents.schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 type ActorInput = { organizationId: string } & (

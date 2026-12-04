@@ -1,8 +1,8 @@
-import { AccessDeniedError } from "../../errors";
-import type { RepositoryContext } from "../repository-context";
+import { AccessDeniedError } from "../../../errors";
+import type { RepositoryContext } from "../../repository-context";
 import { contactAddresses, contactUrls } from "./details.schema";
-import { contactHeader, contactHeaderOn, contactRecord } from "./record";
-import { contactIdentifiers, contacts } from "./schema";
+import { contactHeader, contactHeaderOn, contactRecord } from "../record";
+import { contactIdentifiers, contacts } from "../schema";
 import { and, asc, eq } from "drizzle-orm";
 
 export async function readContactProfile(ctx: RepositoryContext, contactId: string) {

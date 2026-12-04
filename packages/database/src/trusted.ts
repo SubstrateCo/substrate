@@ -5,7 +5,7 @@ import { attachmentReferences } from "./features/files/repository";
 export { createDatabase } from "./client";
 export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
 export type { Database, DatabaseExecutor, Transaction } from "./core/executor";
-export * from "./core/actors/provisioning";
+export * from "./core/actors/provisioning/provisioning";
 export { registerDevice, touchDevice } from "./core/devices/repository";
 export { projectIconAccess } from "./features/files/project-icons";
 export {

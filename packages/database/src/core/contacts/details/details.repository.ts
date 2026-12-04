@@ -1,12 +1,12 @@
 import type { ContactIdentifierType } from "@substrate/contracts/contacts/input";
 
-import { AccessDeniedError, ConflictError, violatedConstraint } from "../../errors";
+import { AccessDeniedError, ConflictError, violatedConstraint } from "../../../errors";
 import {
   RepositoryContext,
   entityCursor,
   pageSize,
   type AuthorizedAccess,
-} from "../repository-context";
+} from "../../repository-context";
 import { contactAddresses, contactUrls } from "./details.schema";
 import {
   addressInput,
@@ -16,10 +16,10 @@ import {
   type AddressInput,
   type IdentifierInput,
   type UrlInput,
-} from "./inputs";
+} from "../inputs";
 import { contactDetailRows, readContactProfile } from "./profile";
-import { contactHeader, contactHeaderOn } from "./record";
-import { contactIdentifiers, contacts } from "./schema";
+import { contactHeader, contactHeaderOn } from "../record";
+import { contactIdentifiers, contacts } from "../schema";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 
 function primaryChanged(error: Error): never {
