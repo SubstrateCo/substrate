@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { EmojiPicker } from "@/components/messaging/composer/emoji/emoji-picker";
 import { useQuickReactions } from "@/components/messaging/composer/emoji/quick-reactions";
 import type { Message } from "@/components/messaging/types";

@@ -12,10 +12,13 @@ import { Property, PropertyList } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { RecordActivity } from "@/components/records/detail/record-activity";
-import { RecordDetailLayout, RecordSummary } from "@/components/records/detail/record-detail-layout";
+import {
+  RecordDetailLayout,
+  RecordSummary,
+} from "@/components/records/detail/record-detail-layout";
 import { RelatedPanel } from "@/components/records/related/related-panel";
-import { eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
 import { plainTextDescription } from "@/lib/calendar/description";
+import { eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
 import { formatTimeZone, localTimeZone } from "@/lib/format/date";
 import { ArrowUpRight } from "lucide-react";
 

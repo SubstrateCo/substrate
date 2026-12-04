@@ -24,9 +24,9 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { recordActivity } from "../../activity/activity";
 import { recordSource } from "../../context/source";
 import { resolveAgentAttachments } from "../agent-attachments";
+import { publishFiles } from "../publication";
 import { folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
-import { publishFiles } from "../publication";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 

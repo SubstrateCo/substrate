@@ -35,7 +35,10 @@ import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
 import { createMeetingRepository } from "./features/meetings/repository";
-import { createMeetingRingRepository, hasPendingMeetingRings } from "./features/meetings/rings/rings";
+import {
+  createMeetingRingRepository,
+  hasPendingMeetingRings,
+} from "./features/meetings/rings/rings";
 import { createMessagingRepository } from "./features/messaging/service";
 import {
   readSharingInvitation,

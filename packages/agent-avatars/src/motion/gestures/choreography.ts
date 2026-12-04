@@ -1,6 +1,6 @@
 import type { AmbientLevel, Mood, World } from "../../config/presets.ts";
-import type { Motion } from "./gestures.ts";
 import type { Pose } from "../pose.ts";
+import type { Motion } from "./gestures.ts";
 
 const INTO: Record<Mood, Motion | null> = {
   waiting: "settle",

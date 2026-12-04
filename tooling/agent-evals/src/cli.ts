@@ -1,9 +1,9 @@
 import { coreScenarios } from "./core.ts";
-import { createEvalDatabase } from "./world/database.ts";
 import { grade, markdown, summarize, type GradedRun, type ModelSummary } from "./report.ts";
 import { runDirectory, runScenario, type ModelTarget } from "./runner.ts";
 import { areas } from "./scenario.ts";
 import { scenarios } from "./scenarios.ts";
+import { createEvalDatabase } from "./world/database.ts";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";

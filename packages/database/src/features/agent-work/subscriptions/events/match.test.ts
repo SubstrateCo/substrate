@@ -8,12 +8,12 @@ import {
   userAgents,
 } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
+import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
-import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { recordActivities } from "../../../activity/activity";
-import { groupMatches, matchActivities } from "./match";
 import { updateSubscription } from "../subscriptions";
+import { groupMatches, matchActivities } from "./match";
 import { expect, test } from "bun:test";
 import { and, desc, eq } from "drizzle-orm";
 

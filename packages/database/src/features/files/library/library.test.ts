@@ -15,9 +15,9 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { related } from "../../context/records/related";
+import { attachmentReferences, createAttachmentRepository } from "../repository";
 import { libraryRepository } from "./library";
 import { libraryFiles } from "./library.schema";
-import { attachmentReferences, createAttachmentRepository } from "../repository";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

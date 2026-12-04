@@ -28,8 +28,8 @@ import {
   type SubscriptionBatch,
 } from "../queue/items";
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
-import { agentTurns } from "../turns/turns.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { agentTurns } from "../turns/turns.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";

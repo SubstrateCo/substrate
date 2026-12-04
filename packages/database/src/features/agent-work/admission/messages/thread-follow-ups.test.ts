@@ -1,8 +1,8 @@
 import { agentSessions, agentWorkItems } from "../../../../schema";
 import { agentWorkFixture } from "../../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
-import { setupDatabase } from "../../../../testing/database/database";
 import { threadTurn } from "../../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../../testing/database/database";
 import { createAgentRepository } from "../../../agents/repository";
 import { createMessagingService } from "../../../messaging/service";
 import { expect, test } from "bun:test";

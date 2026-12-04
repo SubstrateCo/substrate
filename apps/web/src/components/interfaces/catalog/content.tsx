@@ -1,7 +1,7 @@
 import { formatValue } from "./format";
 import type { CatalogProps } from "./types";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { DomainLink } from "@/components/links/domain-link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Heading } from "@/components/ui/heading";

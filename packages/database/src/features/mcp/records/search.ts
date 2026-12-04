@@ -11,10 +11,10 @@ import { searchableTypes, searchRecords, type SearchableType } from "../../conte
 import { visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { tasks } from "../../tasks/tasks.schema";
-import { authorSelection } from "../messaging/authors";
 import { excerpt, iso } from "../formatting";
-import { recordsOfMessages } from "./links";
+import { authorSelection } from "../messaging/authors";
 import { newest, newestFirstPagination } from "../pagination";
+import { recordsOfMessages } from "./links";
 import { and, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 type Timestamp = Date | string;

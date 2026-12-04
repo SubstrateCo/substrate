@@ -23,9 +23,12 @@ import {
   createMessageNotifications,
   type NativeAlert,
 } from "../transport/notices/message-notifications.ts";
-import { readAlertPreferences, readNotificationFeed } from "../transport/notices/notification-feed.ts";
-import { createDesktopPresenceActivity } from "../transport/realtime/presence-activity.ts";
+import {
+  readAlertPreferences,
+  readNotificationFeed,
+} from "../transport/notices/notification-feed.ts";
 import { createRealtimeController } from "../transport/realtime/controller.ts";
+import { createDesktopPresenceActivity } from "../transport/realtime/presence-activity.ts";
 import { createLifecycle } from "./lifecycle.ts";
 import { powerMonitor, safeStorage, utilityProcess } from "electron";
 

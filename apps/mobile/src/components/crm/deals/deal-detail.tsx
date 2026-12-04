@@ -7,13 +7,13 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
 import { CrmActivityLog } from "../crm-activity";
-import { DealForm } from "./deal-form";
-import { DealTransitionForm } from "./deal-transition";
 import { FollowUps } from "../follow-ups";
 import { InteractionRollup } from "../interaction-rollup";
 import { RecordOwnerProperty, RecordSharing } from "../records/record-access";
 import { RecordConnections } from "../records/record-connections";
 import { RecordDiscussions } from "../records/record-discussions";
+import { DealForm } from "./deal-form";
+import { DealTransitionForm } from "./deal-transition";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { formatDate, formatMoney, outcomeLabels, outcomeTones } from "@/features/records/format";

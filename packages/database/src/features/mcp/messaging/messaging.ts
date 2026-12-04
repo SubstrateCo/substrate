@@ -10,11 +10,11 @@ import { AccessDeniedError } from "../../../errors";
 import { requireMessage, visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
-import { authorSelection } from "./authors";
 import { messageFiles } from "../files";
 import { excerpt, iso } from "../formatting";
-import { recordsOfMessages } from "../records/links";
 import { newest, newestFirstPagination, olderThan, pagination, position } from "../pagination";
+import { recordsOfMessages } from "../records/links";
+import { authorSelection } from "./authors";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 
 export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIdentity) {

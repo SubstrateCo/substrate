@@ -1,5 +1,7 @@
 import { activityFields, eventGroups } from "../../activity/activity.ts";
 import { routineFields } from "../../agent-work/routines/routines.ts";
+import { turnOutcomes, turnStatuses } from "../../agent-work/sessions/turns.ts";
+import { agentSessionKinds } from "../../agent-work/sessions/wakes.ts";
 import {
   createdSubscriptionScopes,
   subscriptionCreators,
@@ -8,8 +10,6 @@ import {
   subscriptionPauseReasons,
   subscriptionScopes,
 } from "../../agent-work/subscriptions.ts";
-import { turnOutcomes, turnStatuses } from "../../agent-work/sessions/turns.ts";
-import { agentSessionKinds } from "../../agent-work/sessions/wakes.ts";
 import { entityTypes } from "../../records/registry.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";

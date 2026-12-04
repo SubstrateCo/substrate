@@ -3,12 +3,12 @@ import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ItemRow } from "../queue/items";
-import { agentRequests } from "../requests/requests.schema";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
+import { agentWorkItems } from "../queue/work-items.schema";
+import { agentRequests } from "../requests/requests.schema";
 import { subscriptionEventBodies } from "../subscriptions/events/delivery";
 import { agentTurns } from "../turns/turns.schema";
-import { agentWorkItems } from "../queue/work-items.schema";
 import type { TurnRow } from "./held-turn";
 import { and, asc, eq, inArray } from "drizzle-orm";
 

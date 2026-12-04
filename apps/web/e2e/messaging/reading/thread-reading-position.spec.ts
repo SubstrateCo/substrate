@@ -1,4 +1,11 @@
-import { conversation, post, test, visit, type Actor, type Client } from "../../test-support/fixtures";
+import {
+  conversation,
+  post,
+  test,
+  visit,
+  type Actor,
+  type Client,
+} from "../../test-support/fixtures";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 const detail =

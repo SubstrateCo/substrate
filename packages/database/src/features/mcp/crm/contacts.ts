@@ -17,8 +17,8 @@ import { contextContactInteractionRepository } from "../../context/interactions/
 import { presentInteractions } from "../../context/interactions/present";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { crmRepository } from "../../crm/repository";
-import { linkSummary } from "../records/links";
 import { afterEntityCursor, jsonCursor } from "../pagination";
+import { linkSummary } from "../records/links";
 import { z } from "zod";
 
 function requireDialable(value: string, countryCode: string | undefined) {

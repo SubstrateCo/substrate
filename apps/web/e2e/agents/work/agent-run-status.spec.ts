@@ -6,8 +6,8 @@ import {
   createAgent,
   finishTurn,
 } from "../../test-support/agents/agent-work";
-import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { localAgentWork } from "../../test-support/agents/local-agent-work";
+import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 

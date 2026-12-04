@@ -5,9 +5,9 @@ import { staleProposalError } from "@substrate/contracts/agent-work";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentRequests, entities, entityGrants, member } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { dmTurn } from "../../../testing/agent-work/turns";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

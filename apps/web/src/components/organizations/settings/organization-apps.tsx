@@ -16,7 +16,10 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsSection } from "@/components/layout/settings-section";
 import { contactsApp, workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { resourceState, type ResourceState } from "@/lib/resource-state";
-import { organizationAppsOptions, useUpdateOrganizationApps } from "@/queries/organizations/apps/apps";
+import {
+  organizationAppsOptions,
+  useUpdateOrganizationApps,
+} from "@/queries/organizations/apps/apps";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 
 const catalog = [

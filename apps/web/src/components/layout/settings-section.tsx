@@ -1,8 +1,8 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { PendingButton } from "../feedback/actions/pending-button";
-import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { toneBorder } from "@/components/feedback/badges/tag-styles";
+import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";

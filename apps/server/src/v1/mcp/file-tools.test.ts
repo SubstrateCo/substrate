@@ -2,10 +2,10 @@ import { fileTextPage } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../../../packages/database/src/errors";
 import { storedFiles } from "../../../../../packages/database/src/schema";
-import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { detail } from "../../../../../packages/database/src/testing/agent-work/mcp";
-import { rejection } from "../../../../../packages/database/src/testing/rejection";
 import { dmTurn, routineTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { rejection } from "../../../../../packages/database/src/testing/rejection";
 import { agentWorkFixture } from "./test-support";
 import { expect, test } from "bun:test";
 import sharp from "sharp";

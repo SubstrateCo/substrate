@@ -11,9 +11,9 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import type { DataRow, TableActor } from "../types";
 import { cellText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
-import type { DataRow, TableActor } from "../types";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
 import { DomainLink } from "@/components/links/domain-link";

@@ -5,8 +5,8 @@ import type {
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 
-import type { AgentDetection } from "../acp/detect/detect.ts";
 import { stripAnsi } from "../acp/auth/terminal-login.ts";
+import type { AgentDetection } from "../acp/detect/detect.ts";
 import { HarnessError } from "../errors.ts";
 import { launch, stopProcess, type NativeProcess } from "../process/process.ts";
 import { plannedCommand } from "./plan.ts";

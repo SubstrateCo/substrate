@@ -1,7 +1,7 @@
 import { agentWorkItems } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
-import { setupDatabase } from "../../../../testing/database/database";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
+import { setupDatabase } from "../../../../testing/database/database";
 import { updateSubscription } from "../../subscriptions/subscriptions";
 import { expect, test } from "bun:test";
 

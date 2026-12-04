@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { focusConversationSidebar } from "../sidebar/conversation-sidebar-focus";
 import {
   ConversationActionsMenu,
   type ConversationNotificationMenu,
@@ -14,7 +15,6 @@ import {
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { LeaveConversationDialog } from "./leave-conversation-dialog";
 import { OwnerDialog } from "./owner-dialog";
-import { focusConversationSidebar } from "../sidebar/conversation-sidebar-focus";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

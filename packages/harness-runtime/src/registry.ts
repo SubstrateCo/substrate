@@ -1,10 +1,10 @@
 import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { AcpPrefixChannel } from "./acp/api.ts";
-import { requireAgent } from "./acp/detect/detect.ts";
 import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
-import { connectAcpAdapter } from "./acp/index.ts";
+import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
+import { connectAcpAdapter } from "./acp/index.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { safePath, readOptional } from "./paths.ts";
 import { createHash } from "node:crypto";

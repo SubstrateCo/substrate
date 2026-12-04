@@ -30,13 +30,13 @@ import {
   messagingParticipants,
 } from "../../../schema";
 import { idempotentRequests } from "../../../schema";
-import { discardEffects } from "../../../testing/database/connection";
-import { contextConversation } from "../../../testing/context";
-import { setupDatabase } from "../../../testing/database/database";
 import { detail } from "../../../testing/agent-work/mcp";
+import { insertTurn, type TurnSpec } from "../../../testing/agent-work/turns";
+import { contextConversation } from "../../../testing/context";
+import { discardEffects } from "../../../testing/database/connection";
+import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
-import { insertTurn, type TurnSpec } from "../../../testing/agent-work/turns";
 import { crmStages } from "../../crm/schema";
 import { crmSettings } from "../../crm/settings/settings.schema";
 import { createMessagingService } from "../../messaging/service";

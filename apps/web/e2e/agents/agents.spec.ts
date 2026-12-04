@@ -1,4 +1,8 @@
-import { callTool, claimTurn, createAgent as createHomedAgent } from "../test-support/agents/agent-work";
+import {
+  callTool,
+  claimTurn,
+  createAgent as createHomedAgent,
+} from "../test-support/agents/agent-work";
 import { conversation, post, test, visit, type Client } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Page } from "@playwright/test";

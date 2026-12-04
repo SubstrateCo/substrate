@@ -4,10 +4,10 @@ import { useState, type ReactNode } from "react";
 
 import { TaskBlockedCue } from "../list/task-list-item";
 import type { TaskRelation } from "./task-relations";
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { RecordSection } from "@/components/layout/record-section";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { RowAction } from "@/components/layout/actions/row-actions";
+import { RecordSection } from "@/components/layout/record-section";
 import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
 import { Unlink } from "lucide-react";
 

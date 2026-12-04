@@ -7,12 +7,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 
-import { ProjectForm } from "./project-form";
-import { ProjectMembers } from "./project-members";
-import { ProjectPicture } from "./project-picture";
 import { TaskForm } from "../task-form";
 import { TaskMessageContext } from "../task-message-context";
 import { taskTree, TaskRow } from "../task-row";
+import { ProjectForm } from "./project-form";
+import { ProjectMembers } from "./project-members";
+import { ProjectPicture } from "./project-picture";
 import { RecordConnections } from "@/components/crm/records/record-connections";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";

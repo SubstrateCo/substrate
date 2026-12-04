@@ -2,9 +2,9 @@ import { liveTurnStatuses, type AgentRequestView } from "@substrate/contracts/ag
 
 import type { ReactNode } from "react";
 
+import type { WorkListRow } from "../work-list";
 import { RemoveQueuedWork } from "./remove-queued-work";
 import { StopWorkButton } from "./stop-work-button";
-import type { WorkListRow } from "../work-list";
 import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { turnLabel, turnTone } from "@/lib/agent-work/status";
 import { entryTime, queueStatus, type WorkEntry } from "@/lib/agent-work/work-console";

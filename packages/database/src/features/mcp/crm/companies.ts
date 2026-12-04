@@ -6,10 +6,10 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
-import { form } from "./contacts";
 import { supplied } from "../formatting";
-import { linkSummary } from "../records/links";
 import { afterEntityCursor } from "../pagination";
+import { linkSummary } from "../records/links";
+import { form } from "./contacts";
 
 /** Companies and affiliations are core: every workspace has them. */
 export function mcpCompanyTools(context: RepositoryContext, identity: SessionIdentity) {

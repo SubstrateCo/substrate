@@ -60,7 +60,10 @@
     },
     {
       "name": "http",
-      "files": ["apps/server/src/shared/{http,html-page}.ts", "apps/server/src/shared/export/export.ts"]
+      "files": [
+        "apps/server/src/shared/{http,html-page}.ts",
+        "apps/server/src/shared/export/export.ts"
+      ]
     },
     {
       "name": "middleware",

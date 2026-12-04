@@ -10,14 +10,17 @@ import { FileActionsMenu } from "./file-actions-menu";
 import { FileMoveDialog, FileNameDialog } from "./file-dialogs";
 import { fileSize, fileType } from "./file-presentation";
 import { fileDownloadUrl, fileImageUrl, getFileAccess, shareFileRecord } from "@/api/files/library";
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/detail/record-activity";
-import { RecordDetailLayout, RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
-import { RelatedPanel } from "@/components/records/related/related-panel";
+import {
+  RecordDetailLayout,
+  RecordDetailLoading,
+} from "@/components/records/detail/record-detail-layout";
 import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";

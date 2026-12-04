@@ -1,8 +1,8 @@
 import { seededRandom } from "../../config/generate.ts";
 import { EYE_STYLES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { LUMEN_EDGE_GAP } from "./spacing.ts";
 import { LumenMotion, type LumenFragment } from "./lumen.ts";
+import { LUMEN_EDGE_GAP } from "./spacing.ts";
 import { expect, test } from "bun:test";
 
 type Point = LumenFragment["vertices"][number];

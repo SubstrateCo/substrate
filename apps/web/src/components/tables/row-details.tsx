@@ -13,8 +13,8 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { Property } from "@/components/layout/record-section";
+import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { RecordActivity } from "@/components/records/detail/record-activity";
 import {
   RecordDetailLayout,

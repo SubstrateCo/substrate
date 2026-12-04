@@ -4,9 +4,9 @@ import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from "@ta
 
 import { queryKeys } from "../keys";
 import { queryTargetFilter, type QueryTarget } from "../targets";
+import { bridgeChangeTargets } from "./bridge/sync";
 import { agentWorkInvalidations } from "./invalidation";
 import { requestActionMutationOptions, workMutationOptions } from "./mutations";
-import { bridgeChangeTargets } from "./bridge/sync";
 import { describe, expect, test } from "bun:test";
 
 type Requests = NonNullable<Parameters<typeof requestActionMutationOptions>[3]>;

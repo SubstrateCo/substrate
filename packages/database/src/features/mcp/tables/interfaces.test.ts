@@ -1,10 +1,10 @@
 import { organizationApps } from "../../../core/apps/schema";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentRequests } from "../../../schema";
-import { setupDatabase } from "../../../testing/database/database";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { rejection } from "../../../testing/rejection";
 import { dmTurn } from "../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
 import { messageEntityReferences } from "../../context/schema";
 import { messagingMessages } from "../../messaging/schema";
 import { needsLiveTurn } from "../handlers";

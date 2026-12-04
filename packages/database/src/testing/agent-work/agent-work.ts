@@ -8,12 +8,12 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { proposalInput } from "../../features/agent-work/requests/proposals";
 import { proposeToolCall } from "../../features/mcp/execution/proposals";
-import { publishingTools } from "../../features/mcp/messaging/publishing";
 import { requireLiveTurn, type ServerTurn } from "../../features/mcp/execution/turn";
+import { publishingTools } from "../../features/mcp/messaging/publishing";
 import { createMessagingService } from "../../features/messaging/service";
 import { createRepositories } from "../../repositories";
-import { ownedAgent } from "./agents";
 import type { setupDatabase } from "../database/database";
+import { ownedAgent } from "./agents";
 import { callerOf, turnContexts, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;

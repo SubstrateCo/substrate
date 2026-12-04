@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { InteractionChangeDialog, type InteractionChange } from "../editor/interaction-change-dialog";
+import {
+  InteractionChangeDialog,
+  type InteractionChange,
+} from "../editor/interaction-change-dialog";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { InteractionLink } from "@/components/interactions/interaction-link";
 import { InteractionRow } from "@/components/interactions/timeline/interaction-row";
-import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

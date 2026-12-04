@@ -12,7 +12,10 @@ import { Text } from "@/components/ui/text";
 import { conversationLabel } from "@/features/messaging/conversations/conversation-rules";
 import { countLabel } from "@/features/messaging/format";
 import { useConversation } from "@/features/messaging/queries/conversations/use-conversations";
-import { useMessageContexts, useThreadRoot } from "@/features/messaging/queries/messages/use-messages";
+import {
+  useMessageContexts,
+  useThreadRoot,
+} from "@/features/messaging/queries/messages/use-messages";
 import type {
   MessageSource,
   MessagingConversationTarget,

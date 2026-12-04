@@ -6,9 +6,9 @@ import { session } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
 import { accountNotificationRepository } from "../preferences/preferences";
-import { pushSubscriptions } from "./push.schema";
 import { notifications } from "../schema";
 import { createFeedService } from "../service";
+import { pushSubscriptions } from "./push.schema";
 import { and, eq, gt, sql } from "drizzle-orm";
 
 /** A push older than this is no longer news, so it is dropped. */

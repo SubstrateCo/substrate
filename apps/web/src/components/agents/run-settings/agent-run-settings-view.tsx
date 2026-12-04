@@ -6,8 +6,8 @@ import {
 
 import { useId, type ReactNode } from "react";
 
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { GroupTitle, SettingsRow, SettingsToggle } from "@/components/layout/settings-section";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 

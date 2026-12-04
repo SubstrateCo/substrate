@@ -1,6 +1,6 @@
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { InlineNotice } from "@/components/feedback/inline-notice";
 import { Hash } from "lucide-react";
 
 export function LeftChannelNotice({

@@ -1,8 +1,8 @@
 import { publicFailure } from "@substrate/contracts/result";
 
 import { respond } from "../http";
-import { isTrustedOrigin } from "./check";
 import { ServiceError } from "../service-result";
+import { isTrustedOrigin } from "./check";
 import { createMiddleware } from "hono/factory";
 
 export function requireOrigin(headers: Headers, trustedOrigins: readonly string[]) {

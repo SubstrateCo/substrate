@@ -5,13 +5,6 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useId, useRef, useState, type ReactNode } from "react";
 
 import {
-  routineErrors,
-  routineDraftSchema,
-  type RoutineDraft,
-  type RoutineField,
-} from "./routine-draft";
-import { RoutineEndingFields } from "./routine-ending-fields";
-import {
   describeSchedule,
   parseSchedule,
   scheduleCron,
@@ -20,6 +13,13 @@ import {
   type Frequency,
   type Schedule,
 } from "../schedule";
+import {
+  routineErrors,
+  routineDraftSchema,
+  type RoutineDraft,
+  type RoutineField,
+} from "./routine-draft";
+import { RoutineEndingFields } from "./routine-ending-fields";
 import { TimeZonePicker } from "./time-zone-picker";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";

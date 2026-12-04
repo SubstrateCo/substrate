@@ -2,11 +2,11 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { useRef, useState, type ReactNode } from "react";
 
-import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
-import { ConversationOrganizations } from "./conversation-organizations";
 import { conversationPresenceActor } from "../conversation-presence";
+import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
+import { ConversationOrganizations } from "./conversation-organizations";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";

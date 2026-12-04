@@ -2,7 +2,10 @@ import { result } from "../../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../../server/integration/test-support/crm";
 import { selectCrmOption } from "../../test-support/crm";
 import { conversation, post, send, type Client } from "../../test-support/fixtures";
-import { startLayoutShiftAudit, type AuditCoverage } from "../../test-support/measurement/layout-shifts";
+import {
+  startLayoutShiftAudit,
+  type AuditCoverage,
+} from "../../test-support/measurement/layout-shifts";
 import { project, select } from "../../test-support/tasks";
 import { test as base } from "../../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";

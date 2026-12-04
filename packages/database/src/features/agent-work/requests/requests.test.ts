@@ -10,10 +10,14 @@ import {
   messagingMessages,
   tasks,
 } from "../../../schema";
-import { agentWorkFixture, deviceAgentWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import {
+  agentWorkFixture,
+  deviceAgentWork,
+  ownerAgentWork,
+} from "../../../testing/agent-work/agent-work";
+import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { expect, spyOn, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 

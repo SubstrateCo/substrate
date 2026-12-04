@@ -4,9 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { RoutineApprovalView } from "./routine-approval-view";
 import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
+import { RoutineApprovalView } from "./routine-approval-view";
 import { RoutineListView } from "./routine-list-view";
 import type { RoutineRowActions } from "./routine-row";
 import { describeSchedule } from "./schedule";

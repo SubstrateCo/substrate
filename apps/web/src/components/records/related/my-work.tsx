@@ -4,10 +4,10 @@ import { recordTypes, type RecordType } from "@substrate/contracts/records";
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { RelatedRecords } from "./related-records";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";

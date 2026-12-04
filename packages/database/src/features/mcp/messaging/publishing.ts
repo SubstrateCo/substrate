@@ -8,8 +8,8 @@ import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { createAsyncRequest } from "../../agent-work/requests/async-requests";
 import { ensureDiscussion } from "../../messaging/discussions";
-import { messageFiles } from "../files";
 import { replyTarget, type ServerTurn } from "../execution/turn";
+import { messageFiles } from "../files";
 import { agentWrites } from "../projects/writes";
 
 type Agent = Parameters<typeof agentWrites>[2];

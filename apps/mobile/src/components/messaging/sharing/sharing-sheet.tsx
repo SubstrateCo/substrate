@@ -8,7 +8,10 @@ import { SharingDetailsView } from "./sharing-details-view";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { isEmailAddress } from "@/features/messaging/conversations/recipients";
-import { useSharingAction, useSharingDetails } from "@/features/messaging/queries/conversations/use-sharing";
+import {
+  useSharingAction,
+  useSharingDetails,
+} from "@/features/messaging/queries/conversations/use-sharing";
 import { isAccessError } from "@/features/records/format";
 import { SwitchField, TextField } from "@/features/records/ui/fields";
 import { ConfirmSheet } from "@/features/records/ui/sheet";

@@ -1,7 +1,7 @@
 import type { SharingInvitation } from "@/api/messaging/sharing";
 import { AuthLink } from "@/components/auth/auth-link";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

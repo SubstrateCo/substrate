@@ -1,7 +1,7 @@
 import { agentTurns, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
-import { setupDatabase } from "../../../../testing/database/database";
 import { hostFixture } from "../../../../testing/agent-work/host";
+import { setupDatabase } from "../../../../testing/database/database";
 import { maxAutoRecoveries } from "./recovery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

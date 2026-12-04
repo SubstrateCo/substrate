@@ -2,10 +2,10 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { createRepositories } from "../../repositories";
 import { agentRequests, agentWorkItems } from "../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../testing/agent-work/agent-work";
+import { dmTurn } from "../../testing/agent-work/turns";
 import { testDatabase } from "../../testing/database/connection";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { dmTurn } from "../../testing/agent-work/turns";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

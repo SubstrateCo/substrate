@@ -9,7 +9,10 @@ import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Skeleton } from "@/components/ui/skeleton";
 import { outputLabel } from "@/lib/agent-work/links";
-import { groupTranscriptEntries, type TranscriptEntry } from "@/lib/agent-work/transcript/transcript";
+import {
+  groupTranscriptEntries,
+  type TranscriptEntry,
+} from "@/lib/agent-work/transcript/transcript";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { Bot, CornerDownRight, Hand, MessageSquarePlus, RotateCcw, X } from "lucide-react";
 

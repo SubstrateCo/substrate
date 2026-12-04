@@ -2,8 +2,8 @@ import { inboxLaneAgingMs, sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../../../core/devices/repository";
 import { agentTurns, userAgents } from "../../../../schema";
-import { setupDatabase } from "../../../../testing/database/database";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
+import { setupDatabase } from "../../../../testing/database/database";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

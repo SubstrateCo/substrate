@@ -7,17 +7,17 @@ import { useState, type Ref } from "react";
 import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
-import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";

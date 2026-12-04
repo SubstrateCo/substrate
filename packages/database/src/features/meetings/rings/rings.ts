@@ -14,8 +14,8 @@ import type { ResolvedWorkspace } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { meetingMembers, meetingSession } from "../access";
 import { claimCall, meetingHeartbeatLifetimeMs } from "../repository";
-import { meetingRings } from "./rings.schema";
 import { meetingCalls, meetingEndpoints } from "../schema";
+import { meetingRings } from "./rings.schema";
 import { and, eq, gt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 

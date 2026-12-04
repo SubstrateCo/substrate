@@ -1,7 +1,7 @@
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { contactAddresses, contactUrls } from "./details.schema";
 import { contactIdentifiers } from "../schema";
+import { contactAddresses, contactUrls } from "./details.schema";
 import { describe, expect, test } from "bun:test";
 
 const f = setupDatabase();

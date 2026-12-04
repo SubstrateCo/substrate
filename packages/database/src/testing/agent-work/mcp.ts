@@ -3,8 +3,8 @@ import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools
 
 import { executeAgentTool } from "../../features/mcp/execution/execution";
 import type { FileContentReader } from "../../features/mcp/files";
-import { agentWorkFixture } from "./agent-work";
 import type { setupDatabase } from "../database/database";
+import { agentWorkFixture } from "./agent-work";
 import { callerOf, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;

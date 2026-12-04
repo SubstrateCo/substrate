@@ -20,16 +20,16 @@ import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.
 import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
+import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
 import { registerMeetingAlert } from "./notifications/meetings/meeting-alert.ts";
-import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import {
   setupScreenNotifications,
   type ScreenNotifications,
 } from "./notifications/screen-notifications.ts";
 import { createUserSettingsStore } from "./settings/user-settings-store.ts";
-import { configureScreenCapture } from "./shell/screen-capture/media.ts";
 import { applicationURL, bundledApplicationURL, navigationTarget } from "./shell/navigation.ts";
+import { configureScreenCapture } from "./shell/screen-capture/media.ts";
 import { registerWindowBridge } from "./shell/title-bar/title-bar.ts";
 import { trustedSender } from "./shell/trusted-sender.ts";
 import { createShellWindow, configurePermissions } from "./shell/window.ts";

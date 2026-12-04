@@ -1,8 +1,12 @@
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { member } from "../../schema";
-import { agentWorkFixture, deviceAgentWork, ownerAgentWork } from "../../testing/agent-work/agent-work";
-import { setupDatabase } from "../../testing/database/database";
+import {
+  agentWorkFixture,
+  deviceAgentWork,
+  ownerAgentWork,
+} from "../../testing/agent-work/agent-work";
 import { dmTurn } from "../../testing/agent-work/turns";
+import { setupDatabase } from "../../testing/database/database";
 import { messagingParticipants } from "../messaging/schema";
 import { messagingConnections } from "../messaging/sharing.schema";
 import { createFeedService } from "../notifications/service";

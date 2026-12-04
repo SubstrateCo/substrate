@@ -12,16 +12,16 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useRef, useState } from "react";
 
 import { ColumnForm } from "./column-form";
-import type { SaveCell } from "./grid/editable-cell";
 import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
-import { SaveViewDialog } from "./save-view-dialog";
+import type { SaveCell } from "./grid/editable-cell";
 import { TableGrid } from "./grid/table-grid";
+import { SaveViewDialog } from "./save-view-dialog";
 import type { DataRow, TableDetail } from "./types";
 import { mutateTables } from "@/api/tables/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar } from "@/components/layout/page-layout";

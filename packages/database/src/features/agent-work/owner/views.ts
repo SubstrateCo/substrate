@@ -21,14 +21,14 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messagingMessages } from "../../messaging/schema";
 import type { TurnRow } from "../host/held-turn";
 import { openStatuses, type ItemRow } from "../queue/items";
-import { answerableBy, queryConversationRequests } from "../requests/request-views";
-import { agentRequests } from "../requests/requests.schema";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
+import { agentWorkItems } from "../queue/work-items.schema";
+import { answerableBy, queryConversationRequests } from "../requests/request-views";
+import { agentRequests } from "../requests/requests.schema";
 import { visibleAmong } from "../status/status";
 import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
-import { agentWorkItems } from "../queue/work-items.schema";
 import { activitySubjects, queueBlocker } from "./activity-context";
 import { and, asc, desc, eq, exists, gte, inArray, isNull, not, or, sql } from "drizzle-orm";
 

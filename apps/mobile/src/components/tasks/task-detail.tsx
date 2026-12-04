@@ -19,9 +19,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
+import { TaskLinkPicker } from "./links/task-link-picker";
 import { TaskAttachments } from "./task-attachments";
 import { TaskForm } from "./task-form";
-import { TaskLinkPicker } from "./links/task-link-picker";
 import { TaskMessageContext } from "./task-message-context";
 import { TaskMove } from "./task-move";
 import { RecordConnections } from "@/components/crm/records/record-connections";

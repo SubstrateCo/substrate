@@ -1,8 +1,8 @@
 import { sessionKeys, type SubscriptionFigures } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { agentRequests } from "../../requests/requests.schema";
 import { agentSessions } from "../../queue/sessions.schema";
+import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import type { SubscriptionRow } from "../subscriptions";
 import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";

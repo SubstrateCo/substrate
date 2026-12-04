@@ -8,19 +8,22 @@ import type { ReactNode } from "react";
 import { isAccessFailure } from "@/api/access-failure";
 import type { SharedConversation, SharingRequest } from "@/api/messaging/sharing";
 import { ConnectionSettings } from "@/components/connections/connection-settings";
-import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { ListBody } from "@/components/feedback/list-body";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard } from "@/components/layout/settings-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { Button } from "@/components/ui/button";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
-import { sharingConversationOptions, sharingInboxOptions } from "@/queries/messaging/sharing/options";
+import {
+  sharingConversationOptions,
+  sharingInboxOptions,
+} from "@/queries/messaging/sharing/options";
 import { Globe, Inbox } from "lucide-react";
 
 export function SharingSettings({ organizationId }: { organizationId: string }) {

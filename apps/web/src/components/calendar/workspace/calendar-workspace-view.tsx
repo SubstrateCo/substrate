@@ -6,8 +6,8 @@ import { CalendarAgenda } from "./calendar-agenda";
 import { CalendarFilter, CalendarFilterBar } from "./calendar-filter";
 import { CalendarToolbar } from "./calendar-toolbar";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
 import { InlineNotice } from "@/components/feedback/inline-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {

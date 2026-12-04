@@ -5,10 +5,10 @@ import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
+import { OwnInteractionsNotice } from "../own-interactions-notice";
 import { InteractionChart } from "./interaction-chart";
 import { InteractionDay } from "./interaction-day";
 import { interactionDay } from "./interaction-period";
-import { OwnInteractionsNotice } from "../own-interactions-notice";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";

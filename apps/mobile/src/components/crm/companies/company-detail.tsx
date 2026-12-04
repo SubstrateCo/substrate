@@ -5,14 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Linking, RefreshControl, ScrollView, View } from "react-native";
 
-import { AffiliationForm, type Affiliation } from "./affiliation-form";
-import { CompanyForm } from "./company-form";
 import { CrmActivityLog } from "../crm-activity";
 import { DealForm } from "../deals/deal-form";
 import { FollowUps } from "../follow-ups";
 import { InteractionRollup } from "../interaction-rollup";
 import { RecordConnections } from "../records/record-connections";
 import { RecordDiscussions } from "../records/record-discussions";
+import { AffiliationForm, type Affiliation } from "./affiliation-form";
+import { CompanyForm } from "./company-form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useWorkspaceApps } from "@/features/records/apps";

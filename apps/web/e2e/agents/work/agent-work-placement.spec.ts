@@ -1,4 +1,9 @@
-import { addAgent, agentMention, callTool, createAgent } from "../../test-support/agents/agent-work";
+import {
+  addAgent,
+  agentMention,
+  callTool,
+  createAgent,
+} from "../../test-support/agents/agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 import { z } from "zod";

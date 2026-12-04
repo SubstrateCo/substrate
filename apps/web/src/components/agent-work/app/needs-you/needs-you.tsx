@@ -8,10 +8,10 @@ import type { ReactNode } from "react";
 
 import { AttentionEntryBody } from "../../attention/attention-entry-body";
 import { AttentionAgentAvatar } from "../attention-agent-avatar";
-import { NeedsYouDetailView } from "./needs-you-detail-view";
-import { NeedsYouView } from "./needs-you-view";
 import { useAgentsSearch } from "../use-agents-search";
 import type { WorkListGroup } from "../work-list";
+import { NeedsYouDetailView } from "./needs-you-detail-view";
+import { NeedsYouView } from "./needs-you-view";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

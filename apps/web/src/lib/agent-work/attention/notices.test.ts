@@ -1,6 +1,6 @@
+import { request } from "../test-support";
 import { attentionEntries } from "./inbox";
 import { attentionNoticeLabel, attentionNotices } from "./notices";
-import { request } from "../test-support";
 import { expect, test } from "bun:test";
 
 test("visible requests do not create pills, even after their turn completes", () => {

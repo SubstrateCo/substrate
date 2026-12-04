@@ -6,10 +6,10 @@ import {
 } from "@substrate/contracts/organizations/resources";
 import { recordTypes } from "@substrate/contracts/records";
 
+import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { AppTable, createAppColumnHelper } from "@/components/table";
 import type { ResourceState } from "@/lib/resource-state";

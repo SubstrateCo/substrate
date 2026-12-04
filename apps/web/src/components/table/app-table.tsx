@@ -10,6 +10,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ContentNotice } from "../feedback/content-notice";
 import { ErrorState } from "../feedback/states/error-state";
 import { SkeletonText } from "../feedback/states/skeleton-text";
+import { Pager, type PagerProps } from "./pagination/table-pagination";
 import {
   createAppColumnHelper,
   useAppTable,
@@ -17,7 +18,6 @@ import {
   type AppColumnMeta,
   type AppTableInstance,
 } from "./table";
-import { Pager, type PagerProps } from "./pagination/table-pagination";
 import { useFitRows } from "./use-fit-rows";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import {

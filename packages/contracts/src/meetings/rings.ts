@@ -1,5 +1,5 @@
-import { meetingParticipantInput, meetingTargetInput } from "./meetings.ts";
 import { organizationId } from "../workspace.ts";
+import { meetingParticipantInput, meetingTargetInput } from "./meetings.ts";
 import { z } from "zod";
 
 export const meetingRingStates = [

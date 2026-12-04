@@ -3,10 +3,10 @@ import { staleProposalError } from "@substrate/contracts/agent-work";
 import { organizationApps } from "../../../core/apps/schema";
 import { AppDisabledError, ConflictError } from "../../../errors";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { setupDatabase } from "../../../testing/database/database";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
-import { rejection } from "../../../testing/rejection";
 import { dmTurn } from "../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
 import { beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

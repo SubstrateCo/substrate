@@ -10,7 +10,10 @@ import {
   visit,
   type Actor,
 } from "../../test-support/fixtures";
-import { startLayoutShiftAudit, type AuditCoverage } from "../../test-support/measurement/layout-shifts";
+import {
+  startLayoutShiftAudit,
+  type AuditCoverage,
+} from "../../test-support/measurement/layout-shifts";
 import { project } from "../../test-support/tasks";
 import { expect, type APIResponse, type Locator, type Page, type TestInfo } from "@playwright/test";
 

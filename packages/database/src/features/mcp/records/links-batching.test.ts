@@ -3,8 +3,8 @@ import { member, messageEntityReferences, messagingMessages } from "../../../sch
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
-import { linkSummary } from "./links";
 import { mcpMessagingQueries } from "../messaging/messaging";
+import { linkSummary } from "./links";
 import { mcpRecordTools } from "./records";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

@@ -3,8 +3,8 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { agentSessions } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { setupDatabase } from "../../../testing/database/database";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
 import {

@@ -1,7 +1,7 @@
 import { interactionKinds } from "@substrate/contracts/context/interactions";
 
-import type { InteractionFilterId } from "./interaction-filters";
 import { interactionOrigins, interactionTypes } from "../interaction-types";
+import type { InteractionFilterId } from "./interaction-filters";
 import type { OptionFilterField } from "@/components/filters";
 import { CalendarRange, Inbox, MessageSquare, Repeat, Target, UserRound } from "lucide-react";
 

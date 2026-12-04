@@ -1,8 +1,8 @@
-import { setupDatabase } from "../../../../testing/database/database";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
+import { setupDatabase } from "../../../../testing/database/database";
 import { startTurn } from "../lifecycle/lifecycle";
-import { reconcileHost } from "./reconcile";
 import { ownerPreemptGraceMs } from "../steering/steer";
+import { reconcileHost } from "./reconcile";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

@@ -7,7 +7,6 @@ import {
   pageSize,
   type AuthorizedAccess,
 } from "../../repository-context";
-import { contactAddresses, contactUrls } from "./details.schema";
 import {
   addressInput,
   normalizedIdentifier,
@@ -17,9 +16,10 @@ import {
   type IdentifierInput,
   type UrlInput,
 } from "../inputs";
-import { contactDetailRows, readContactProfile } from "./profile";
 import { contactHeader, contactHeaderOn } from "../record";
 import { contactIdentifiers, contacts } from "../schema";
+import { contactAddresses, contactUrls } from "./details.schema";
+import { contactDetailRows, readContactProfile } from "./profile";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 
 function primaryChanged(error: Error): never {

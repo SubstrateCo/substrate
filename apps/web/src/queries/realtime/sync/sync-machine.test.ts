@@ -2,8 +2,8 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { QueryClient } from "@tanstack/react-query";
 
-import { realtimeSyncMachine } from "./sync-machine";
 import { testRealtimeCache } from "../test-support";
+import { realtimeSyncMachine } from "./sync-machine";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());

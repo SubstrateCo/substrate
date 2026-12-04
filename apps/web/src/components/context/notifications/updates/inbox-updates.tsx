@@ -1,10 +1,10 @@
 import { navigateInboxRows } from "../inbox-navigation";
-import { InboxUpdateRow } from "./inbox-update-row";
 import type { Notification } from "../notification-item";
+import { InboxUpdateRow } from "./inbox-update-row";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Button } from "@/components/ui/button";
 import type { ResourceStatus } from "@/lib/resource-state";

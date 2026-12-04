@@ -1,9 +1,9 @@
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
-import { connectAcp, type AcpConnectDeps } from "./connection.ts";
-import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import type { AcpDriverHandlers, AcpTransport, ProtocolDriver } from "../driver.ts";
 import { v1Driver } from "../v1/driver.ts";
+import { connectAcp, type AcpConnectDeps } from "./connection.ts";
+import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";

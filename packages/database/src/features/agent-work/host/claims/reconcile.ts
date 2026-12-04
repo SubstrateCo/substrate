@@ -6,10 +6,10 @@ import type {
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { agentTurns } from "../../turns/turns.schema";
-import { claimTurnIds } from "./claim";
 import { liveStatuses } from "../held-turn";
 import { steeringDeviceTurns, steerTurnWithChanges } from "../steering/steer";
 import { hostTurns } from "../views";
+import { claimTurnIds } from "./claim";
 import { and, eq, inArray } from "drizzle-orm";
 
 export async function syncTurns(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {

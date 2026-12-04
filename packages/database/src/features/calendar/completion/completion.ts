@@ -20,11 +20,11 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { createInteraction } from "../../context/interactions/create-interaction";
 import { recordParticipantActivity } from "../../context/interactions/interaction-activity";
-import { completionGates, endedMeetingsQuery } from "./queries";
-import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
 import { belongsToAnotherMember, eventAttendees } from "../ownership";
 import { eventHeader, eventHeaderOn, eventRecord, type EventRow } from "../record";
 import { calendarEvents, calendars } from "../schema";
+import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
+import { completionGates, endedMeetingsQuery } from "./queries";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 type Meeting = { organizationId: string; eventEntityId: string };

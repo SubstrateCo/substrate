@@ -5,14 +5,14 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { recordActivityText } from "./activity-text";
 import { isAccessFailure } from "@/api/access-failure";
 import { ActivityLog } from "@/components/context/activity/activity-log";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { recordActivityOptions } from "@/queries/records/activity";
 import { Unlink } from "lucide-react";
 

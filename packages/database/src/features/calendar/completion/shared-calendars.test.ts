@@ -4,11 +4,15 @@ import {
 } from "../../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { isUniqueViolation } from "../../../errors";
-import { enableCalendar, insertCalendar, insertMeeting } from "../../../testing/calendar-completion";
+import {
+  enableCalendar,
+  insertCalendar,
+  insertMeeting,
+} from "../../../testing/calendar-completion";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { recordMeetingInteractions } from "./completion";
 import { calendarEvents } from "../schema";
+import { recordMeetingInteractions } from "./completion";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

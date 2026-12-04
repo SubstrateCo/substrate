@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
 import { InboxDetail } from "../inbox-detail";
-import { NotificationGroupEvents } from "./notification-group-events";
 import type { Notification } from "../notification-item";
+import { NotificationGroupEvents } from "./notification-group-events";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRight, Check, Mail } from "lucide-react";

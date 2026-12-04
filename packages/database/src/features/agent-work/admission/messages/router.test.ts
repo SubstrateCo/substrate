@@ -2,8 +2,8 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { agentSessions, agentWorkItems, messagingMessages } from "../../../../schema";
 import { agentWorkFixture } from "../../../../testing/agent-work/agent-work";
-import { setupDatabase } from "../../../../testing/database/database";
 import { threadTurn } from "../../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
 import { routeMessage } from "./router";
 import { expect, test } from "bun:test";

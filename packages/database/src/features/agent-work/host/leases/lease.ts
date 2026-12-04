@@ -5,8 +5,8 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentTurns } from "../../turns/turns.schema";
 import { liveStatuses } from "../held-turn";
-import { leaseGraceMs, leaseUntil } from "./lease-time";
 import { endLostTurn } from "../lifecycle/recovery";
+import { leaseGraceMs, leaseUntil } from "./lease-time";
 import { and, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 
 export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {

@@ -5,8 +5,8 @@ import { useState } from "react";
 
 import { MessageRecordEditor } from "./message-record-editor";
 import { messageRecordSections } from "./message-record-kinds";
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { CrmResourceFallback } from "@/components/records/record-resource-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { directoryLink } from "@/lib/navigation/record-links";

@@ -12,11 +12,11 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
-import { dropPendingSessionItems } from "../queue/items";
 import { requirePlace } from "../place";
-import { agentRoutines } from "./routines.schema";
+import { dropPendingSessionItems } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { limitedNextFire } from "./limits";
+import { agentRoutines } from "./routines.schema";
 import { nextOccurrence, validCron } from "./schedule";
 import { and, desc, eq } from "drizzle-orm";
 

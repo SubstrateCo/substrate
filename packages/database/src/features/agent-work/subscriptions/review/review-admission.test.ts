@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { setupDatabase } from "../../../../testing/database/database";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
+import { setupDatabase } from "../../../../testing/database/database";
 import { admit } from "../../admission/admission";
 import { expect, test } from "bun:test";
 

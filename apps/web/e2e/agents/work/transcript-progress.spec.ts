@@ -1,8 +1,8 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
 
 import { addAgent, createAgent, startTurn } from "../../test-support/agents/agent-work";
-import { conversation, test, visit } from "../../test-support/fixtures";
 import { localAgentWork } from "../../test-support/agents/local-agent-work";
+import { conversation, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
 test("transcript shows high-level action details, distinct statuses and plan progress", async ({

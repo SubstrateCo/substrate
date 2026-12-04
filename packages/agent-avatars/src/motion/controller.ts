@@ -6,6 +6,7 @@ import { radialPath } from "../geometry/path.ts";
 import { Attention } from "./behaviors/attention.ts";
 import { Blinking } from "./behaviors/blinking.ts";
 import { Breathing } from "./behaviors/breathing.ts";
+import { BODY_RADIUS, buildFrame, type Frame } from "./frame/frame.ts";
 import {
   ambientDelay,
   isSubtle,
@@ -13,7 +14,6 @@ import {
   transitionMotion,
   type Kick,
 } from "./gestures/choreography.ts";
-import { BODY_RADIUS, buildFrame, type Frame } from "./frame/frame.ts";
 import { MOTIONS, type Motion, type MotionParams } from "./gestures/gestures.ts";
 import { LumenMotion } from "./lumen/lumen.ts";
 import { MOOD_TARGETS } from "./moods.ts";

@@ -8,8 +8,8 @@ import {
 } from "../../core/session/messaging";
 import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { conversationOperations } from "./conversations/conversations";
-import { linkOperations } from "./messages/links";
 import { messageMutationOperations } from "./messages/editing/message-mutations";
+import { linkOperations } from "./messages/links";
 import { messageOperations } from "./messages/messages";
 import { reactionOperations } from "./messages/reactions";
 import { readOperations } from "./read-state/read-state";

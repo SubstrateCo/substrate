@@ -1,9 +1,9 @@
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
+import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { Tag } from "@/components/feedback/badges/tag";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";

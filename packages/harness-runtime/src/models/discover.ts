@@ -13,8 +13,8 @@ import {
   type AcpPeer,
   type OpenAcpPeer,
 } from "../acp/api.ts";
-import { requireAgent } from "../acp/detect/detect.ts";
 import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
+import { requireAgent } from "../acp/detect/detect.ts";
 import { openAcpPeer } from "../acp/index.ts";
 import { HarnessError } from "../errors.ts";
 

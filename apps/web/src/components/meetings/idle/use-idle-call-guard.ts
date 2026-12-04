@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
+import type { AudioEnergySample, MeetingMediaController } from "../media";
 import {
   hasAudibleAudio,
   idleCallReducer,
   type IdleCallEvent,
   type IdleCallState,
 } from "./idle-call";
-import type { AudioEnergySample, MeetingMediaController } from "../media";
 
 export function useIdleCallGuard(
   controller: MeetingMediaController,

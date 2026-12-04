@@ -7,8 +7,8 @@ import type {
 
 import { idColumn } from "../../../core/ids";
 import { agentWorkColumns, agentWorkForeignKeys } from "../provenance.schema";
-import { agentSessions } from "./sessions.schema";
 import { agentTurns } from "../turns/turns.schema";
+import { agentSessions } from "./sessions.schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,

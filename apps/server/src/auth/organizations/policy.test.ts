@@ -1,10 +1,6 @@
 import { roles } from "@substrate/contracts/auth/permissions";
 
-import {
-  organizationResult,
-  rememberedOrganization,
-  rethrowInvitationLookupError,
-} from "./policy";
+import { organizationResult, rememberedOrganization, rethrowInvitationLookupError } from "./policy";
 import { APIError } from "better-auth/api";
 import { describe, expect, test } from "bun:test";
 

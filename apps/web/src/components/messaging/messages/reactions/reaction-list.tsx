@@ -1,8 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import type { Message } from "@/api/messaging/requests";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import {
   ReactionNotice,
   ReactionPerson,

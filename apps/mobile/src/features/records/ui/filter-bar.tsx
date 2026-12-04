@@ -25,8 +25,8 @@ import {
   type NumberFilterField,
 } from "../filters";
 import { validDate } from "../format";
-import { scrollEdges, type ScrollEdges, type ScrollMetrics } from "./scroll-edges";
 import { DateField, TextField } from "./fields";
+import { scrollEdges, type ScrollEdges, type ScrollMetrics } from "./scroll-edges";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

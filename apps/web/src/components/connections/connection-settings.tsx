@@ -4,12 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import type { Connections } from "@/api/connections";
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { NativeField } from "@/components/forms/native-form";
 import { SettingsCard, SettingsRow, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";

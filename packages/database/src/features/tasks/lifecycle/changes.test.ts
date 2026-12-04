@@ -1,5 +1,5 @@
-import { taskChanges } from "./changes";
 import type { TaskRow } from "../record";
+import { taskChanges } from "./changes";
 import { expect, test } from "bun:test";
 
 const task: TaskRow = {

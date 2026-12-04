@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { queryKeys } from "@/queries/keys";
-import { useInvalidateLatestMessages, useSendingMessage } from "@/queries/messaging/messages/messages";
+import {
+  useInvalidateLatestMessages,
+  useSendingMessage,
+} from "@/queries/messaging/messages/messages";
 import { historyPageSize } from "@/queries/messaging/messages/new-messages";
 import { messagesQueryOptions } from "@/queries/messaging/options";
 

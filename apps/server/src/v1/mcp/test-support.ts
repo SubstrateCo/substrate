@@ -1,5 +1,5 @@
-import type { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { mcpFixture } from "../../../../../packages/database/src/testing/agent-work/mcp";
+import type { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import { createSharpImageCodec } from "../files/images/image";

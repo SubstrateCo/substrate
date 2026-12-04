@@ -6,12 +6,12 @@ import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
-import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import { MeetingWorkspaceSurface } from "@/components/meetings/meeting-workspace-surface";
+import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
-import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { WorkspaceAppButton } from "@/components/workspace/apps/workspace-app-button";
+import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export function WorkspaceShell({

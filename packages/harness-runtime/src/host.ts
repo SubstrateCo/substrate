@@ -15,8 +15,8 @@ import {
   type TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
-import { inspectAgent, requireAgent } from "./acp/detect/detect.ts";
 import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
+import { inspectAgent, requireAgent } from "./acp/detect/detect.ts";
 import { openAcpPeer } from "./acp/index.ts";
 import type { HostTools } from "./adapters/tool-label.ts";
 import type {
@@ -26,6 +26,12 @@ import type {
   ResolvedMcpServer,
 } from "./adapters/types.ts";
 import { materialize, writeAgentFiles } from "./agent-folder/config.ts";
+import {
+  deleteNativeSkill,
+  saveNativeSkill,
+  scanNativeSkills,
+} from "./agent-folder/native-config.ts";
+import * as skillPackages from "./agent-folder/skill-packages.ts";
 import { HarnessError } from "./errors.ts";
 import { inspectHarness } from "./install/inspection.ts";
 import { createInstalls, type InstallOptions, type Installs } from "./install/jobs.ts";
@@ -38,17 +44,15 @@ import {
 } from "./mcp/mcp-proxy.ts";
 import { createStartupMcp, type McpLease } from "./mcp/mcp.ts";
 import { discoverModels } from "./models/discover.ts";
-import { deleteNativeSkill, saveNativeSkill, scanNativeSkills } from "./agent-folder/native-config.ts";
 import { agentDirectory, keeperDirectory, safeId, safePath, workspaceDirectory } from "./paths.ts";
+import { resetSearchPath, searchPath } from "./process/shell-path.ts";
 import { connectHarness, harnessDefinitions, type HarnessDefinition } from "./registry.ts";
 import {
   nativeSessionMachine,
   transitionSession,
   type NativeSessionState,
 } from "./session-machine.ts";
-import { resetSearchPath, searchPath } from "./process/shell-path.ts";
 import { createSignIns, type SignInOptions, type SignIns } from "./sign-in.ts";
-import * as skillPackages from "./agent-folder/skill-packages.ts";
 import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 

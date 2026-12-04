@@ -1,6 +1,9 @@
 import { messagingLimits } from "@substrate/contracts/messaging/input";
 
-import { ensureHumanActors, ensureOwnedAgentActors } from "../../../core/actors/provisioning/provisioning";
+import {
+  ensureHumanActors,
+  ensureOwnedAgentActors,
+} from "../../../core/actors/provisioning/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
 import { normalizeEmail } from "../../../core/contacts/email";

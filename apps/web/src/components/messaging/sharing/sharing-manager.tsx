@@ -8,17 +8,17 @@ import { ConversationSharingForm } from "./conversation-sharing-form";
 import type { SharingDetails } from "@/api/messaging/sharing";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import {
   SharingDetailsLoading,
   SharingDetailsView,
 } from "@/components/messaging/sharing/sharing-details-view";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { resourceState, type ResourceStatus } from "@/lib/resource-state";
-import { sharingOptions } from "@/queries/messaging/sharing/options";
 import { useSharingAction } from "@/queries/messaging/sharing/mutations";
+import { sharingOptions } from "@/queries/messaging/sharing/options";
 import { toast } from "sonner";
 
 const confirmCopy = {

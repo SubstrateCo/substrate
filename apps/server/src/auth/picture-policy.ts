@@ -6,8 +6,8 @@ import {
 import { AccessDeniedError } from "@substrate/database";
 import type { StorageRepository } from "@substrate/database/storage";
 
-import { ServiceError } from "../shared/service-result";
 import { requireVerified, requireWorkspace } from "../shared/scope/workspace";
+import { ServiceError } from "../shared/service-result";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 

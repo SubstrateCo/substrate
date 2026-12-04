@@ -1,8 +1,8 @@
 import { ValidationError } from "../../errors";
-import { setupDatabase } from "../../testing/database/database";
 import { mcpFixture } from "../../testing/agent-work/mcp";
-import { rejection } from "../../testing/rejection";
 import { dmTurn } from "../../testing/agent-work/turns";
+import { setupDatabase } from "../../testing/database/database";
+import { rejection } from "../../testing/rejection";
 import { notifications } from "../notifications/schema";
 import { createFeedService } from "../notifications/service";
 import { expect, test } from "bun:test";

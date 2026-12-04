@@ -2,9 +2,9 @@ import type { TurnSourceMessage } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { messagingMessages } from "../../messaging/schema";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { agentTurnSourceMessages, agentTurns } from "./turns.schema";
-import { agentWorkItems } from "../queue/work-items.schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 type Turn = Pick<typeof agentTurns.$inferSelect, "id" | "organizationId">;

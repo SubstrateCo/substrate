@@ -10,21 +10,21 @@ import { renameChannel } from "../messaging/conversations/channel-names";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { mcpAgentWorkTools } from "./agent-work/agent-work";
 import { mcpCalendarTools } from "./calendar";
+import { mcpContextQueries } from "./context";
 import { mcpCompanyTools } from "./crm/companies";
 import { mcpContactTools } from "./crm/contacts";
-import { mcpContextQueries } from "./context";
 import { mcpCrmTools } from "./crm/crm";
+import type { ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
-import { mcpInterfaceTools } from "./tables/interfaces";
 import { mcpMessagingQueries } from "./messaging/messaging";
-import { mcpNotificationTools } from "./notifications";
 import { publishingTools, replyConversation } from "./messaging/publishing";
+import { mcpNotificationTools } from "./notifications";
+import { mcpTaskQueries } from "./projects/tasks";
+import { agentWrites } from "./projects/writes";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
+import { mcpInterfaceTools } from "./tables/interfaces";
 import { mcpTableTools } from "./tables/tables";
-import { mcpTaskQueries } from "./projects/tasks";
-import type { ServerTurn } from "./execution/turn";
-import { agentWrites } from "./projects/writes";
 
 type Agent = Parameters<typeof agentActions>[2];
 

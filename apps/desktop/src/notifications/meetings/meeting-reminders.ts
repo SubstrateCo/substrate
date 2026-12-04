@@ -3,10 +3,10 @@ import type { MeetingNotification } from "@substrate/contracts/desktop/screen-no
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import type { CalendarFeedEvent } from "../../transport/calendar-feed.ts";
-import { joinableConferenceURL } from "./conference-url.ts";
 import type { ReminderStore } from "../reminder-store.ts";
 import type { ScreenNotificationCenter } from "../screen-notification-center.ts";
 import { systemClock, type CancelTimer, type Clock } from "../timers.ts";
+import { joinableConferenceURL } from "./conference-url.ts";
 
 const minute = 60_000;
 const pastWindow = 15 * minute;

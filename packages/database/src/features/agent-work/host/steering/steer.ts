@@ -9,13 +9,18 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
-import { claimableStatuses, setItemStatus, steerableSources, type ItemRow } from "../../queue/items";
 import { inStates } from "../../machine-sql";
+import {
+  claimableStatuses,
+  setItemStatus,
+  steerableSources,
+  type ItemRow,
+} from "../../queue/items";
 import type { SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
+import { agentWorkItems } from "../../queue/work-items.schema";
 import { stopTurns } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
-import { agentWorkItems } from "../../queue/work-items.schema";
 import { deviceTurnCap } from "../claims/claim";
 import { availableAgentSlots } from "../claims/execution-slots";
 import { liveStatuses, requireDeviceTurn, requireHeldTurn, type TurnRow } from "../held-turn";

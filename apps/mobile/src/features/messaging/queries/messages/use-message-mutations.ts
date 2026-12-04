@@ -11,8 +11,8 @@ import {
 } from "../../api/messages";
 import { messagingKeys } from "../../keys";
 import { useMessagingScope } from "../../scope";
-import { appendNewMessages, latestHistoryKey } from "./new-messages";
 import { useRefreshMessaging } from "../use-refresh-messaging";
+import { appendNewMessages, latestHistoryKey } from "./new-messages";
 import { queryKeys } from "@/queries/keys";
 
 export function useSendMessage(organizationId: string, conversationId: string, threadId?: string) {

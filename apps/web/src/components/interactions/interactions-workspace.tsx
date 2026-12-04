@@ -4,8 +4,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { InteractionDashboard } from "./dashboard/interaction-dashboard";
-import { InteractionDetail } from "./interaction-detail";
+import { interactionWindow } from "./dashboard/interaction-period";
 import { InteractionDirectory } from "./directory/interaction-directory";
+import { InteractionProfile } from "./directory/interaction-profile";
+import { NewInteraction } from "./editor/new-interaction";
 import { loggedByField, periodField } from "./filters/interaction-filter-fields";
 import {
   interactionFiltersFrom,
@@ -15,13 +17,11 @@ import {
   sameSourceCalendars,
   type SourceCalendarFilter,
 } from "./filters/interaction-filters";
-import { ContactProfileLink } from "./interaction-link";
-import { interactionWindow } from "./dashboard/interaction-period";
-import { InteractionProfile } from "./directory/interaction-profile";
-import { InteractionTimeline } from "./timeline/interaction-timeline";
-import type { InteractionSection } from "./interaction-types";
-import { NewInteraction } from "./editor/new-interaction";
 import { useSourceCalendarField } from "./filters/use-source-calendar-field";
+import { InteractionDetail } from "./interaction-detail";
+import { ContactProfileLink } from "./interaction-link";
+import type { InteractionSection } from "./interaction-types";
+import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { MobileSectionNav, type MobileSectionItem } from "@/components/layout/mobile-section-nav";

@@ -9,6 +9,7 @@ import { committedWrite } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { claimTurns, type ClaimOptions } from "./claims/claim";
+import { reconcileHost, syncTurns } from "./claims/reconcile";
 import {
   finishHeldTurn,
   progressTurn,
@@ -17,7 +18,6 @@ import {
   startTurn,
 } from "./lifecycle/lifecycle";
 import { receiveInput } from "./steering/receipts";
-import { reconcileHost, syncTurns } from "./claims/reconcile";
 import { steerTurn, type SteerInput } from "./steering/steer";
 import { submitEpoch, submitReflect } from "./submit";
 

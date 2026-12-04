@@ -2,8 +2,8 @@ import { turnMachine } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { inStates } from "../../machine-sql";
-import { agentTurns } from "../../turns/turns.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
+import { agentTurns } from "../../turns/turns.schema";
 import type { TurnRow } from "../held-turn";
 import { and, eq } from "drizzle-orm";
 

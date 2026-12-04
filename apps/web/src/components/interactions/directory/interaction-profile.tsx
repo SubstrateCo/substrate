@@ -5,14 +5,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { RelationshipMap } from "./interaction-connections";
 import type {
   InteractionDays,
   InteractionScope,
   SourceCalendarFilter,
 } from "../filters/interaction-filters";
-import { InteractionTimeline } from "../timeline/interaction-timeline";
 import { useInteractionSearch } from "../filters/use-interaction-search";
+import { InteractionTimeline } from "../timeline/interaction-timeline";
+import { RelationshipMap } from "./interaction-connections";
 import { ContactLink } from "@/components/contacts/contact-link";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";

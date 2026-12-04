@@ -1,9 +1,9 @@
 import { applicationURL } from "../../src/shell/navigation.ts";
 import { backendURL } from "../../src/transport/protocols/bundled-renderer.ts";
-import { prepareDevelopmentProtocol } from "./dev-protocol.ts";
-import { developmentServices, ensureDevelopmentServices } from "./dev-services.js";
 import { bundleHarnessWorker } from "../harness-worker.ts";
 import { bundlePreload } from "../preload.js";
+import { prepareDevelopmentProtocol } from "./dev-protocol.ts";
+import { developmentServices, ensureDevelopmentServices } from "./dev-services.js";
 import electron from "electron";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";

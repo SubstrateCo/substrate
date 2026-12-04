@@ -10,10 +10,10 @@ import { requireDealRelations } from "../../crm/deals/deal-relations";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { crmRepository } from "../../crm/repository";
 import { requireCrmAdmin } from "../../crm/settings/settings";
-import { form } from "./contacts";
 import { supplied } from "../formatting";
-import { linkSummary } from "../records/links";
 import { afterEntityCursor } from "../pagination";
+import { linkSummary } from "../records/links";
+import { form } from "./contacts";
 
 export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentity) {
   const crm = crmRepository(context);

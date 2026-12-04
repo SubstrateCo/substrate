@@ -14,11 +14,11 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { visibleConversations } from "../../messaging/access";
 import { messagingConversations } from "../../messaging/schema";
 import { claimableStatuses, startingSources } from "../queue/items";
+import { agentSessions } from "../queue/sessions.schema";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
-import { agentSessions } from "../queue/sessions.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { agentWorkItems } from "../queue/work-items.schema";
 import {
   and,
   asc,

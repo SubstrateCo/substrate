@@ -1,14 +1,6 @@
 import { HarnessError } from "../../errors.ts";
 import { launch, stopProcess } from "../../process/process.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
-import {
-  diagnosticError,
-  diagnosticLog,
-  observeConnection,
-  updateDiagnosticModel,
-  type AcpDiagnosticFields,
-  type AcpDiagnosticLog,
-} from "./diagnostics.ts";
 import type {
   AcpDriverConnection,
   AcpDriverHandlers,
@@ -18,6 +10,14 @@ import type {
 } from "../driver.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
+import {
+  diagnosticError,
+  diagnosticLog,
+  observeConnection,
+  updateDiagnosticModel,
+  type AcpDiagnosticFields,
+  type AcpDiagnosticLog,
+} from "./diagnostics.ts";
 import { Readable, Writable } from "node:stream";
 
 export interface AcpProcess {

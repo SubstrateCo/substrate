@@ -9,9 +9,7 @@ import { Composer } from "../composer/composer";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
 import { ThreadPane } from "../threads/thread-pane";
-import { AddMembersDialog } from "./members/add-members-dialog";
 import { ConversationActions } from "./actions/conversation-actions";
-import type { HeaderMember } from "./header/conversation-header";
 import {
   ConversationRecordSheet,
   ConversationSource,
@@ -19,15 +17,20 @@ import {
   DiscussionSubjectLink,
 } from "./conversation-source";
 import { EmptyConversation } from "./empty-conversation";
+import type { HeaderMember } from "./header/conversation-header";
 import { LeftChannelNotice } from "./left-channel-notice";
+import { AddMembersDialog } from "./members/add-members-dialog";
 import { RemoveMemberDialog } from "./members/remove-member-action";
 import type { MessageTarget } from "@/api/context/links";
-import { AgentWorkMessages, AgentWorkNotice } from "@/components/agent-work/conversation/agent-work-slot";
+import {
+  AgentWorkMessages,
+  AgentWorkNotice,
+} from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/conversation-turn-transcript";
-import { ErrorState } from "@/components/feedback/states/error-state";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";

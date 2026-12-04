@@ -2,8 +2,8 @@ import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { fullscreenChannel, windowChannel } from "@substrate/contracts/desktop/window";
 import { methods } from "@substrate/contracts/desktop/window-ipc";
 
-import { googleLinkURL } from "./google-link.ts";
 import { trustedSender } from "../trusted-sender.ts";
+import { googleLinkURL } from "./google-link.ts";
 import {
   ipcMain,
   nativeTheme,

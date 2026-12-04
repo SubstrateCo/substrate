@@ -12,14 +12,17 @@ import { RecordDiscussion } from "@/components/context/discussions/record-discus
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-rollup";
 import { NotSet, Property } from "@/components/layout/record-section";
-import { DateProperty } from "@/components/records/properties/date-property";
-import { FollowUps } from "@/components/records/detail/follow-ups";
-import { RecordActivity } from "@/components/records/detail/record-activity";
 import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
 import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
-import { RecordDetailView, RecordDetailLoading } from "@/components/records/detail/record-detail-view";
-import { dealAmount, outcomeLabel } from "@/components/records/record-kinds";
+import { FollowUps } from "@/components/records/detail/follow-ups";
+import { RecordActivity } from "@/components/records/detail/record-activity";
+import {
+  RecordDetailView,
+  RecordDetailLoading,
+} from "@/components/records/detail/record-detail-view";
 import { crmResource } from "@/components/records/detail/record-resource";
+import { DateProperty } from "@/components/records/properties/date-property";
+import { dealAmount, outcomeLabel } from "@/components/records/record-kinds";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

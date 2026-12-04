@@ -1,7 +1,10 @@
 import { createCrm } from "../../../../server/integration/test-support/crm";
 import { Mailpit } from "../../../../server/integration/test-support/mailpit";
 import { conversation, inviteMember, type Actor } from "../../test-support/fixtures";
-import { startLayoutShiftAudit, type AuditCoverage } from "../../test-support/measurement/layout-shifts";
+import {
+  startLayoutShiftAudit,
+  type AuditCoverage,
+} from "../../test-support/measurement/layout-shifts";
 import { test } from "../../test-support/workspace-fixtures";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { z } from "zod";

@@ -1,6 +1,6 @@
 import { UncertainInput } from "../app/needs-you/uncertain-input";
-import { NeedsAttention } from "./needs-attention";
 import { RequestCard } from "../requests/request-card";
+import { NeedsAttention } from "./needs-attention";
 import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 
 export function AttentionEntryBody({ entry }: { entry: AttentionEntry }) {

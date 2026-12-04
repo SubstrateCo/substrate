@@ -24,8 +24,8 @@ import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";
 import { Input } from "@/components/ui/input";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
 import { Building2, Users, Hash } from "lucide-react";
 

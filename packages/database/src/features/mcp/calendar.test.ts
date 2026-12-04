@@ -1,6 +1,8 @@
 import { organizationApps } from "../../core/apps/schema";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { calendars } from "../../schema";
+import { mcpFixture } from "../../testing/agent-work/mcp";
+import { dmTurn } from "../../testing/agent-work/turns";
 import {
   connectCalendar,
   providerAttendee,
@@ -8,9 +10,7 @@ import {
   syncCalendarEvents,
 } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database/database";
-import { mcpFixture } from "../../testing/agent-work/mcp";
 import { rejection } from "../../testing/rejection";
-import { dmTurn } from "../../testing/agent-work/turns";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

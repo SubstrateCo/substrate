@@ -1,14 +1,14 @@
 import { RepositoryContext } from "../../core/repository-context";
+import { crmExportAccess } from "./access/export-access";
 import { assignOwner } from "./access/ownership";
 import { crmSharing } from "./access/sharing";
 import { timeline } from "./activity/timeline";
 import { crmDealsRepository } from "./deals/deals";
-import { crmExportAccess } from "./access/export-access";
-import { createFollowUp, followUps } from "./follow-ups";
 import { archiveDeal } from "./deals/lifecycle";
+import { createFollowUp, followUps } from "./follow-ups";
+import { report, reportDeals } from "./reporting/reports";
 import { crmManagementRepository } from "./settings/management";
 import { crmPipelineRepository } from "./settings/pipeline";
-import { report, reportDeals } from "./reporting/reports";
 import { settingsRepository } from "./settings/settings";
 
 export function crmRepository(context: RepositoryContext) {

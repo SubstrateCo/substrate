@@ -35,10 +35,10 @@ import { mcpContactTools } from "../crm/contacts";
 import { mcpCrmTools } from "../crm/crm";
 import { recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
-import { mcpInterfaceTools } from "../tables/interfaces";
 import { jsonCursor } from "../pagination";
-import { mcpTableTools } from "../tables/tables";
 import { mcpTaskQueries } from "../projects/tasks";
+import { mcpInterfaceTools } from "../tables/interfaces";
+import { mcpTableTools } from "../tables/tables";
 import { and, eq } from "drizzle-orm";
 
 /** The other end of a link: exactly one of a record and a message. */

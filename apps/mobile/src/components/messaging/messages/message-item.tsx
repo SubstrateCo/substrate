@@ -3,16 +3,16 @@ import { attachedWork } from "@substrate/contracts/messaging/references";
 import { useState } from "react";
 import { Platform, Share } from "react-native";
 
-import { LinkRecordSheet } from "./record-links/link-record-sheet";
-import { LinkedWorkList } from "./record-links/linked-work-list";
 import { MessageActionsSheet, type MessageAction } from "./message-actions-sheet";
 import { MessageAttachments } from "./message-attachments";
 import { MessageBody } from "./message-body";
 import { MessageEditSheet } from "./message-edit-sheet";
-import { MessageReactions } from "./reactions/message-reactions";
 import { MessageRow } from "./message-row";
+import { MessageReactions } from "./reactions/message-reactions";
 import { ReactionPeopleSheet } from "./reactions/reaction-people-sheet";
 import { ReactionPicker } from "./reactions/reaction-picker";
+import { LinkRecordSheet } from "./record-links/link-record-sheet";
+import { LinkedWorkList } from "./record-links/linked-work-list";
 import { useMessageMutations } from "@/features/messaging/queries/messages/use-message-mutations";
 import { useMessagingApps } from "@/features/messaging/queries/use-reference-search";
 import {

@@ -9,28 +9,28 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
+import { ProposalBacklink } from "../requests/proposal-backlink";
+import { RequestCard } from "../requests/request-card";
+import { InboxReceipt } from "../turns/inbox-receipt";
+import { TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
+import { WorkIndicator } from "../work-indicator";
 import type { AgentWorkRenderer } from "./agent-work-context";
 import { AgentWorkProvider } from "./agent-work-slot";
 import { AttentionTarget } from "./attention-target";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
-import { InboxReceipt } from "../turns/inbox-receipt";
-import { ProposalBacklink } from "../requests/proposal-backlink";
-import { RequestCard } from "../requests/request-card";
-import { TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
 import { useVisibleTurnStatuses } from "./use-visible-turn-statuses";
-import { WorkIndicator } from "../work-indicator";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
 import { noticeLines, noticeThread } from "@/lib/agent-work/conversation/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation/conversation-agents";
-import { proposalSourceLink } from "@/lib/agent-work/links";
 import {
   itemPlacements,
   queuedReplyItems,
   requestPlacements,
   turnPlacements,
 } from "@/lib/agent-work/conversation/placement";
+import { proposalSourceLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
   agentStatus,

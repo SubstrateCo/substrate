@@ -4,10 +4,10 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { AgentSidebarAvatar } from "./agent-sidebar-avatar";
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
+import { AgentSidebarAvatar } from "./agent-sidebar-avatar";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";

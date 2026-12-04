@@ -4,12 +4,12 @@ import { useState } from "react";
 
 import { FocusDetail, InboxFocus } from "./inbox-focus";
 import { focusItemId } from "./inbox-model";
-import { InboxUpdateDetail } from "./updates/inbox-update-detail";
-import { InboxUpdateFilters } from "./updates/inbox-update-filters";
-import { InboxUpdates } from "./updates/inbox-updates";
 import { InboxView, type InboxSection } from "./inbox-view";
 import { notificationFilterInput, type NotificationFilters } from "./notification-filters";
 import { notificationPresentation, showsNotification } from "./notification-presentation";
+import { InboxUpdateDetail } from "./updates/inbox-update-detail";
+import { InboxUpdateFilters } from "./updates/inbox-update-filters";
+import { InboxUpdates } from "./updates/inbox-updates";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { MyWork } from "@/components/records/related/my-work";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";

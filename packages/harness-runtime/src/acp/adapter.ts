@@ -13,7 +13,11 @@ import { HarnessError, unsupported } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
 import type { AcpConfigOption, AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
 import { adapterCapabilities } from "./capabilities.ts";
-import { connectAcp, type AcpConnectDeps, type AcpLiveConnection } from "./connection/connection.ts";
+import {
+  connectAcp,
+  type AcpConnectDeps,
+  type AcpLiveConnection,
+} from "./connection/connection.ts";
 import type {
   AcpClientRequest,
   AcpDriverConnection,

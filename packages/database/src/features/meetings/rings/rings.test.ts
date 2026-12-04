@@ -6,10 +6,10 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";
 import { createMeetingRepository } from "../repository";
-import { createMeetingRingRepository, reconcileMeetingRings } from "./rings";
-import { meetingRings } from "./rings.schema";
 import { meetingCalls, meetingEndpoints } from "../schema";
 import { withCompetingMeetingHeartbeat } from "../test-support";
+import { createMeetingRingRepository, reconcileMeetingRings } from "./rings";
+import { meetingRings } from "./rings.schema";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 

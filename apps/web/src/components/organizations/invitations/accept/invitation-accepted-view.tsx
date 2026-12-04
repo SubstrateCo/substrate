@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { AuthNavLink } from "@/components/auth/auth-link";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 
 export function InvitationAcceptedView({
   pending,

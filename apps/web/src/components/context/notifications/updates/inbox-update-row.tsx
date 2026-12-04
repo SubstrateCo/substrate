@@ -1,6 +1,6 @@
 import { updateSubject } from "../inbox-model";
-import { notificationActor } from "./notification-actor";
 import type { Notification } from "../notification-item";
+import { notificationActor } from "./notification-actor";
 import { SwipeUpdate } from "./swipe-update";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ActorAvatar } from "@/components/people/actor-avatar";

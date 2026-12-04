@@ -1,5 +1,5 @@
-import type { HomedAgent } from "./agent-work";
 import type { Actor } from "../fixtures";
+import type { HomedAgent } from "./agent-work";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 

@@ -1,8 +1,8 @@
-import { openBuilt, runsClean } from "./interface-runner.ts";
 import type { RunRecord } from "../runner.ts";
 import { calls, check, type Scenario } from "../scenario.ts";
 import { seedCalendar, seedPipelineInterface, seedVendors, type Vendors } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
+import { openBuilt, runsClean } from "./interface-runner.ts";
 
 const withInterfaces = (world: World, ...more: ("tables" | "interfaces" | "calendar")[]) =>
   world.owner.organizations.updateApps([

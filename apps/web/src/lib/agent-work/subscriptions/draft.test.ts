@@ -1,3 +1,4 @@
+import { subscription } from "../test-support";
 import {
   blankSubscriptionDraft,
   subscriptionChanges,
@@ -5,7 +6,6 @@ import {
   subscriptionDraft,
   subscriptionDraftErrors,
 } from "./draft";
-import { subscription } from "../test-support";
 import { expect, test } from "bun:test";
 
 test("a new subscription must name its target, its events and its instructions", () => {

@@ -2,12 +2,12 @@ import { useRef, type ReactNode } from "react";
 
 import { TechnicalDetails } from "../attention/technical-details";
 import { TurnTimelineLoading } from "./turn-timeline";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { PaneState } from "@/components/feedback/states/pane-state";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { toneText } from "@/components/feedback/badges/tag-styles";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { PaneState } from "@/components/feedback/states/pane-state";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { Timestamp } from "@/components/time/timestamp";

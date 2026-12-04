@@ -14,7 +14,11 @@ export default defineConfig({
   expect: { timeout: expectTimeout },
   retries: 0,
   forbidOnly: !!process.env.CI,
-  reporter: [["list"], ["./e2e/test-support/measurement/timing-reporter.ts"], ["html", { open: "never" }]],
+  reporter: [
+    ["list"],
+    ["./e2e/test-support/measurement/timing-reporter.ts"],
+    ["html", { open: "never" }],
+  ],
   use: {
     baseURL,
     browserName: "chromium",

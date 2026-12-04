@@ -1,6 +1,7 @@
 import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
 import { notifications } from "@substrate/database/schema";
 
+import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
 import { fileScenarios } from "./scenarios/files.ts";
@@ -19,7 +20,6 @@ import {
 } from "./scenarios/helpers.ts";
 import { interfaceScenarios } from "./scenarios/interfaces.ts";
 import { multiAppScenarios } from "./scenarios/multi-app.ts";
-import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
 import { workflowScenarios } from "./scenarios/workflows.ts";
 import { day } from "./world/world.ts";

@@ -2,9 +2,9 @@ import { ensureUserAgentActor } from "../../core/actors/provisioning/provisionin
 import { AccessDeniedError } from "../../errors";
 import { user, userAgents, messagingMessages } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
+import { threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { threadTurn } from "../../testing/agent-work/turns";
 import { createContextService } from "../context/service";
 import { createMessagingService } from "./service";
 import { expect, test } from "bun:test";

@@ -2,7 +2,10 @@ import { useState } from "react";
 
 import { InvitationReviewView, type InvitationOutcome } from "./invitation-review-view";
 import { authClient } from "@/api/auth-client";
-import { useSharingDecision, useSharingInvitation } from "@/features/messaging/queries/conversations/use-sharing";
+import {
+  useSharingDecision,
+  useSharingInvitation,
+} from "@/features/messaging/queries/conversations/use-sharing";
 import { PickerSheet } from "@/features/records/ui/sheet";
 import { ErrorState, LoadingRows } from "@/features/records/ui/states";
 

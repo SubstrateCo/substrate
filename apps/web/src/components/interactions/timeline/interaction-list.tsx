@@ -1,5 +1,4 @@
 import { InteractionRecordLink } from "../interaction-link";
-import { InteractionRow } from "./interaction-row";
 import {
   emptySources,
   interactionOrigins,
@@ -8,6 +7,7 @@ import {
   type InteractionSources,
 } from "../interaction-types";
 import { ParticipantLinks } from "../participant-links";
+import { InteractionRow } from "./interaction-row";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { Tag } from "@/components/feedback/badges/tag";
 

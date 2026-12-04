@@ -7,11 +7,11 @@ import { MessageMarkdown } from "../../markdown/message-markdown";
 import type { Message } from "../../types";
 import { Tag } from "@/components/feedback/badges/tag";
 import { emphasisVariants } from "@/components/layout/emphasis";
-import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {
   MessageReactions,
   MessageToolbar,
 } from "@/components/messaging/messages/item/message-interactions";
+import { messageAuthor } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";

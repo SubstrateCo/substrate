@@ -5,12 +5,12 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { neverStarted, requeueTurn } from "../host/lifecycle/recovery";
-import { claimableStatuses, setItemStatus } from "../queue/items";
 import { inStates } from "../machine-sql";
+import { claimableStatuses, setItemStatus } from "../queue/items";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { deleteAgentSubscriptions } from "../subscriptions/subscriptions";
 import { agentTurns } from "./turns.schema";
-import { agentWorkItems } from "../queue/work-items.schema";
 import { and, eq, inArray, ne, type SQL } from "drizzle-orm";
 
 export async function stopTurns(

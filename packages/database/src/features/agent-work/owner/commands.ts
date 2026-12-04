@@ -22,15 +22,15 @@ import { availableAgentSlots, availableDeviceSlots } from "../host/claims/execut
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/leases/lease-time";
 import { settleUncertainTurn } from "../host/lifecycle/uncertain";
-import { claimableStatuses, setItemStatus } from "../queue/items";
 import { inStates } from "../machine-sql";
+import { claimableStatuses, setItemStatus } from "../queue/items";
 import { setSessionStatus } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
+import { cancelWake } from "../queue/wakes";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { visibleAmong } from "../status/status";
 import { stopTurns } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
-import { cancelWake } from "../queue/wakes";
-import { agentWorkItems } from "../queue/work-items.schema";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 

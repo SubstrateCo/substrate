@@ -3,15 +3,15 @@ import { Link } from "@tanstack/react-router";
 
 import type { MouseEvent } from "react";
 
-import { notificationActor } from "./notification-actor";
 import type { Notification } from "../notification-item";
 import { notificationPresentation, showsNotification } from "../notification-presentation";
+import { notificationActor } from "./notification-actor";
 import { isAccessFailure } from "@/api/access-failure";
-import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { ListBody } from "@/components/feedback/list-body";
-import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";

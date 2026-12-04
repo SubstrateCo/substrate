@@ -13,20 +13,20 @@ import type { SharingInvitation } from "@/api/messaging/sharing";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { AuthNavLink } from "@/components/auth/auth-link";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SharingAcceptanceForm } from "@/components/messaging/sharing/sharing-acceptance-form";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
-import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
 import {
   useAcceptSharingInvitation,
   useActivateSharingOrganization,
   useDeclineSharingInvitation,
 } from "@/queries/messaging/sharing/mutations";
+import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import { RefreshCw } from "lucide-react";
 

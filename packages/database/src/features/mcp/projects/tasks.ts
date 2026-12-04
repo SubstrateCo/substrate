@@ -12,8 +12,8 @@ import { queryTasks, queryTaskDetail } from "../../tasks/queries/queries";
 import { taskRepository } from "../../tasks/repository";
 import { messageFiles, recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
-import { linkSummary } from "../records/links";
 import { newestFirstPagination, pagination } from "../pagination";
+import { linkSummary } from "../records/links";
 
 export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { scope } = ctx;

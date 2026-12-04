@@ -1,7 +1,7 @@
 import { ensureUserAgentActor } from "../../../../core/actors/provisioning/provisioning";
 import { agentSubscriptions, agentWorkItems, member, userAgents } from "../../../../schema";
-import { setupDatabase } from "../../../../testing/database/database";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
+import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
 import { fireDueReviews, isoWeek } from "./review";
 import { expect, test } from "bun:test";

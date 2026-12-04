@@ -3,12 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
-import type { RecordCollectionFilters } from "./record-collection-search";
 import { RecordEditor } from "../changes/record-editor";
-import { CrmExport } from "./record-export";
 import { sectionLabels, singularLabels, type CrmKind } from "../record-kinds";
-import { RecordList, type CrmListRow } from "./record-list";
 import { CrmResourceBoundary } from "../record-resource-state";
+import type { RecordCollectionFilters } from "./record-collection-search";
+import { CrmExport } from "./record-export";
+import { RecordList, type CrmListRow } from "./record-list";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
@@ -30,8 +30,8 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { companiesOptions, contactsOptions } from "@/queries/contacts/options";

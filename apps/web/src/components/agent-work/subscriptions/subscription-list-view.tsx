@@ -2,15 +2,18 @@ import type { SubscriptionView } from "@substrate/contracts/agent-work";
 
 import { WorkRowLoading } from "../work-row-loading";
 import { SubscriptionRow, type SubscriptionRowActions } from "./subscription-row";
-import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { ListBody } from "@/components/feedback/list-body";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection, recordRows } from "@/components/layout/record-section";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
-import { groupSubscriptions, type SubscriptionGroup } from "@/lib/agent-work/subscriptions/subscriptions";
+import {
+  groupSubscriptions,
+  type SubscriptionGroup,
+} from "@/lib/agent-work/subscriptions/subscriptions";
 import { listPhase } from "@/lib/resource-state";
 import { BellRing, Plus } from "lucide-react";
 

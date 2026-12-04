@@ -16,8 +16,8 @@ import { messageEntityReferences } from "../../context/schema";
 import { contextTargetsOf } from "../../context/target-page";
 import { visibleConversationIds, visibleConversations } from "../../messaging/access";
 import { messagingMessages } from "../../messaging/schema";
-import { actorSelection } from "../messaging/authors";
 import { excerpt, iso, messageRef } from "../formatting";
+import { actorSelection } from "../messaging/authors";
 import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 type LinkKind = (typeof linkKinds)[number];

@@ -1,3 +1,6 @@
+import { check, said, writes, type Scenario } from "../scenario.ts";
+import { enable, seedCalendar, seedVendors } from "../world/seeds.ts";
+import type { World } from "../world/world.ts";
 import {
   agentMessages,
   appIsOff,
@@ -7,9 +10,6 @@ import {
   saysTime,
   spokenDay,
 } from "./helpers.ts";
-import { check, said, writes, type Scenario } from "../scenario.ts";
-import { enable, seedCalendar, seedVendors } from "../world/seeds.ts";
-import type { World } from "../world/world.ts";
 
 const withCalendar = async (world: World) => {
   await enable(world, "calendar");

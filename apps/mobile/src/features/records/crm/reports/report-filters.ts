@@ -1,5 +1,5 @@
-import { reportPeriod } from "./report-period";
 import { oneOf, type DateRange, type FilterOption } from "../../filters";
+import { reportPeriod } from "./report-period";
 
 export type ReportFilterValue = {
   close: DateRange;

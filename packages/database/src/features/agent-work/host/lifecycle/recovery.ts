@@ -7,15 +7,15 @@ import {
 import { interruptionNote, type RecoveryDecision } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { setItemStatus } from "../../queue/items";
 import { inStates } from "../../machine-sql";
+import { setItemStatus } from "../../queue/items";
 import { setSessionStatus } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
-import { agentTurns } from "../../turns/turns.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { finishTurn, noLease, type FinishTurnInput } from "./finish";
+import { agentTurns } from "../../turns/turns.schema";
 import type { TurnRow } from "../held-turn";
 import { leaseUntil } from "../leases/lease-time";
+import { finishTurn, noLease, type FinishTurnInput } from "./finish";
 import { and, eq, or } from "drizzle-orm";
 
 /** How often a turn whose host died continues by itself before it needs the owner. */

@@ -6,8 +6,8 @@ import { relationLabel } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
-import { recordRows } from "@/components/layout/record-section";
 import { RowActions } from "@/components/layout/actions/row-actions";
+import { recordRows } from "@/components/layout/record-section";
 import {
   Item,
   ItemActions,

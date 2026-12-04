@@ -8,8 +8,8 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
-import { closeServer, listenOnLoopback } from "./loopback.ts";
 import { offloadOutput } from "../session-files/offload.ts";
+import { closeServer, listenOnLoopback } from "./loopback.ts";
 import { discoverTools, selectedOperation, toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";

@@ -6,9 +6,9 @@ import type {
 import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 
 import { navigationTarget } from "../navigation.ts";
+import { trustedSender } from "../trusted-sender.ts";
 import { createScreenCaptureIntent } from "./intent.ts";
 import { createScreenCaptureSelection } from "./selection.ts";
-import { trustedSender } from "../trusted-sender.ts";
 import {
   desktopCapturer,
   ipcMain,

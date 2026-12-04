@@ -9,9 +9,9 @@ import { ownerDirectMessage } from "../../admission/facts";
 import type { AgentRef } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { scopeLine } from "../events/delivery";
-import { subscriptionFigures } from "./figures";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
+import { subscriptionFigures } from "./figures";
 import { and, asc, eq, gte, isNull, notExists, or, sql } from "drizzle-orm";
 
 /** The period a weekly review covers, and the gap between two reviews of one agent. */

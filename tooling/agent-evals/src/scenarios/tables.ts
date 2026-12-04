@@ -1,6 +1,5 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
-import { noWrites, replied } from "./helpers.ts";
 import { check, said, type Scenario } from "../scenario.ts";
 import {
   enable,
@@ -12,6 +11,7 @@ import {
   type Vendors,
 } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
+import { noWrites, replied } from "./helpers.ts";
 import { z } from "zod";
 
 const seeded = new WeakMap<World, Vendors>();

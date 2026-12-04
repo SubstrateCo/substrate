@@ -3,10 +3,10 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { agentRequests, idempotentRequests, messagingMessages, userAgents } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
-import { setupDatabase } from "../../../testing/database/database";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
-import { rejection } from "../../../testing/rejection";
 import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
 import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

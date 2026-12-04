@@ -2,14 +2,14 @@ import { useRef, type ReactNode, type RefObject } from "react";
 
 import { CopyLink } from "@/components/context/links/copy-link";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Tag } from "@/components/feedback/badges/tag";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
+import { PropertyList } from "@/components/layout/record-section";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
-import { PropertyList } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

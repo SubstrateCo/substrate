@@ -1,5 +1,5 @@
-import { attentionEntries } from "./inbox";
 import { attentionTurn, hiddenRequest, request, status, uncertainItem } from "../test-support";
+import { attentionEntries } from "./inbox";
 import { expect, test } from "bun:test";
 
 test("inbox rows show the actual question or approval instead of a generic card heading", () => {

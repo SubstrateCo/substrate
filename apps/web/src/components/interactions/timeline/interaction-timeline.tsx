@@ -24,10 +24,10 @@ import {
   type SourceCalendarFilter,
   sourceCalendarsOf,
 } from "../filters/interaction-filters";
-import { InteractionList } from "./interaction-list";
-import { OwnInteractionsNotice } from "../own-interactions-notice";
 import { useInteractionSearch } from "../filters/use-interaction-search";
 import { useSourceCalendarField } from "../filters/use-source-calendar-field";
+import { OwnInteractionsNotice } from "../own-interactions-notice";
+import { InteractionList } from "./interaction-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";

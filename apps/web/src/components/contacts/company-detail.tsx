@@ -10,11 +10,14 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-rollup";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
-import { FollowUps } from "@/components/records/detail/follow-ups";
-import { RecordActivity } from "@/components/records/detail/record-activity";
 import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
 import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
-import { RecordDetailView, RecordDetailLoading } from "@/components/records/detail/record-detail-view";
+import { FollowUps } from "@/components/records/detail/follow-ups";
+import { RecordActivity } from "@/components/records/detail/record-activity";
+import {
+  RecordDetailView,
+  RecordDetailLoading,
+} from "@/components/records/detail/record-detail-view";
 import { crmResource } from "@/components/records/detail/record-resource";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

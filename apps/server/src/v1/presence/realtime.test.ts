@@ -12,10 +12,10 @@ import { createSharingService } from "../../../../../packages/database/src/featu
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
 import { environment } from "../../environment";
-import { createRealtimeHub } from "../realtime/hub";
 import { createRefreshPublisher } from "../realtime/fanout/publisher";
-import { dispatchRealtimeChanges } from "../realtime/service";
 import { createRealtimeSubscription } from "../realtime/fanout/subscription";
+import { createRealtimeHub } from "../realtime/hub";
+import { dispatchRealtimeChanges } from "../realtime/service";
 import { createPresenceRealtime } from "./realtime";
 import { createPresenceStore, type PresenceStore } from "./store/store";
 import { createPresenceSubscription, type PresenceInterests } from "./subscription";
