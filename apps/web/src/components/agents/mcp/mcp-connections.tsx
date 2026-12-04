@@ -5,8 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { ConfigurationStatus } from "../device/configuration-status";
-import { AddConnectionDialog } from "./add-connection-dialog";
-import { McpConnectionEditor } from "./connection-editor";
+import { AddConnectionDialog } from "./catalog/add-connection-dialog";
+import { McpConnectionEditor } from "./editor/connection-editor";
 import { mcpErrorMessage, usesOAuth } from "./connection-labels";
 import type { ConnectionRowActions } from "./connection-row";
 import { McpConnectionsSection } from "./connections-section";

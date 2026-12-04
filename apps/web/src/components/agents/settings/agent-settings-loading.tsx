@@ -1,6 +1,6 @@
 import { agentTriggers } from "@substrate/contracts/agents";
 
-import { MemoryLoading } from "./agent-memory-view";
+import { MemoryLoading } from "./memory/agent-memory-view";
 import { WorkRowLoading } from "@/components/agent-work/work-row-loading";
 import { ConfigurationListLoading } from "@/components/agents/device/configuration-sections";
 import { TriggersGroup } from "@/components/agents/run-settings/agent-run-settings-view";

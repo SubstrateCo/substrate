@@ -5,9 +5,9 @@ import {
   type McpCatalogEntry,
 } from "@substrate/contracts/harness-runtime";
 
-import { matchesSearch } from "../device/configuration-section-copy";
-import { ConnectionBadge } from "./connection-badge";
-import { catalogAuthTag } from "./connection-labels";
+import { matchesSearch } from "../../device/configuration-section-copy";
+import { ConnectionBadge } from "../connection-badge";
+import { catalogAuthTag } from "../connection-labels";
 import { Tag } from "@/components/feedback/badges/tag";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Input } from "@/components/ui/input";

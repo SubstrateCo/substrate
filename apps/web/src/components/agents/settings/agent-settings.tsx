@@ -9,7 +9,7 @@ import type { LinkProps } from "@tanstack/react-router";
 import { AgentAppearance } from "./agent-appearance";
 import { AgentApps } from "./agent-apps";
 import { AgentGeneralSettings } from "./agent-general-settings";
-import { AgentMemory } from "./agent-memory";
+import { AgentMemory } from "./memory/agent-memory";
 import { AgentSettingsLayout, type AgentSettingsNavItem } from "./agent-settings-layout";
 import { AgentSettingsLoading } from "./agent-settings-loading";
 import { Routines } from "@/components/agent-work/routines/routines";

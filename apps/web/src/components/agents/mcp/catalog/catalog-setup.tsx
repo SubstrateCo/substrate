@@ -4,8 +4,8 @@ import {
   type McpCatalogEntry,
 } from "@substrate/contracts/harness-runtime";
 
-import { ConnectionBadge } from "./connection-badge";
-import { RedirectUri, TextField } from "./form-fields";
+import { ConnectionBadge } from "../connection-badge";
+import { RedirectUri, TextField } from "../editor/form-fields";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SettingsNote } from "@/components/layout/settings-section";
 import { FieldLegend, FieldSet } from "@/components/ui/field";

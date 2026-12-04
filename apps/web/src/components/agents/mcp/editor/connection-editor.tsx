@@ -9,7 +9,7 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useId } from "react";
 
 import { RemoteFields, StdioFields } from "./connection-editor-fields";
-import { mcpErrorMessage } from "./connection-labels";
+import { mcpErrorMessage } from "../connection-labels";
 import { TextField } from "./form-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
