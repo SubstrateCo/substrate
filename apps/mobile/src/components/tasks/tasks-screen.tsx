@@ -5,8 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
 
-import { ProjectForm } from "./project-form";
-import { ProjectIcon } from "./project-icon";
+import { ProjectForm } from "./projects/project-form";
+import { ProjectIcon } from "./projects/project-icon";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";

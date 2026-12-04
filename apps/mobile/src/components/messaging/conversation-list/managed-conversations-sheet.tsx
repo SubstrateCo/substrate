@@ -8,8 +8,8 @@ import { conversationLabel } from "@/features/messaging/conversations/conversati
 import {
   useConversationManagement,
   useDeleteImpact,
-} from "@/features/messaging/queries/use-conversation-management";
-import { useManagedConversations } from "@/features/messaging/queries/use-managed-conversations";
+} from "@/features/messaging/queries/conversations/use-conversation-management";
+import { useManagedConversations } from "@/features/messaging/queries/conversations/use-managed-conversations";
 import type { ManagedConversation } from "@/features/messaging/types";
 import { ConfirmSheet } from "@/features/records/ui/sheet";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";

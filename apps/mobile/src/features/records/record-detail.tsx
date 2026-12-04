@@ -1,9 +1,9 @@
 import type { OnOpenRecord } from "./types";
 import { ContactDetailView } from "@/components/contacts/contact-detail";
-import { CompanyDetailView } from "@/components/crm/company-detail";
-import { DealDetailView } from "@/components/crm/deal-detail";
+import { CompanyDetailView } from "@/components/crm/companies/company-detail";
+import { DealDetailView } from "@/components/crm/deals/deal-detail";
 import { InteractionDetailView } from "@/components/interactions/interaction-detail";
-import { ProjectDetailView } from "@/components/tasks/project-detail";
+import { ProjectDetailView } from "@/components/tasks/projects/project-detail";
 import { TaskDetailView } from "@/components/tasks/task-detail";
 import type { RecordTarget } from "@/lib/navigation";
 

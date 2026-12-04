@@ -7,11 +7,11 @@ import { RefreshControl, ScrollView, View } from "react-native";
 
 import { ContactForm } from "./contact-form";
 import { ContactMethods } from "./contact-methods";
-import { AffiliationForm, type Affiliation } from "@/components/crm/affiliation-form";
+import { AffiliationForm, type Affiliation } from "@/components/crm/companies/affiliation-form";
 import { CrmActivityLog } from "@/components/crm/crm-activity";
 import { FollowUps } from "@/components/crm/follow-ups";
-import { RecordConnections } from "@/components/crm/record-connections";
-import { RecordDiscussions } from "@/components/crm/record-discussions";
+import { RecordConnections } from "@/components/crm/records/record-connections";
+import { RecordDiscussions } from "@/components/crm/records/record-discussions";
 import { InteractionForm } from "@/components/interactions/interaction-form";
 import { InteractionRow } from "@/components/interactions/interaction-row";
 import { PublishInteractionSheet } from "@/components/interactions/publish-interaction-sheet";
@@ -25,7 +25,7 @@ import {
   useInteractionWrite,
   useRecordScope,
 } from "@/features/records/queries";
-import { recordLinkActions } from "@/features/records/record-tools";
+import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";

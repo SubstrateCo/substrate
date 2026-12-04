@@ -1,7 +1,7 @@
 import { AVATAR_SIZES, type AvatarSize } from "./avatar-size";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Text } from "@/components/ui/text";
-import { useProfilePicture } from "@/features/messaging/queries/use-profile-picture";
+import { useProfilePicture } from "@/features/messaging/queries/files/use-profile-picture";
 import { cn } from "@/lib/utils";
 
 const INITIALS_TEXT: Record<AvatarSize, string> = {

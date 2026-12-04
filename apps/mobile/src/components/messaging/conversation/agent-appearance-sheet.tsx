@@ -15,7 +15,7 @@ import { PanelSheet, SheetSection } from "../shared/panel-sheet";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useSetAgentAvatar } from "@/features/messaging/queries/use-agent-avatar";
-import { useOwnAgents } from "@/features/messaging/queries/use-conversations";
+import { useOwnAgents } from "@/features/messaging/queries/conversations/use-conversations";
 import { ErrorState, LoadingRows, MutationError } from "@/features/records/ui/states";
 import { cn } from "@/lib/utils";
 

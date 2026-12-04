@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 
 import { authClient } from "../api/auth-client";
 import { onUnauthorized } from "../api/client";
-import { createMobileRealtime } from "../api/realtime";
+import { createMobileRealtime } from "../api/realtime/realtime";
 import { getMessageTarget } from "../features/messaging/api/context";
 import { listMessages } from "../features/messaging/api/messages";
 import { clearPrivateQueries, watchAccessFailures } from "../queries/privacy";

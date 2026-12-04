@@ -11,7 +11,7 @@ import {
   useMarkRead,
   useMessageContexts,
   useMessageHistory,
-} from "@/features/messaging/queries/use-messages";
+} from "@/features/messaging/queries/messages/use-messages";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
 import { ArrowDown } from "lucide-react-native";
 

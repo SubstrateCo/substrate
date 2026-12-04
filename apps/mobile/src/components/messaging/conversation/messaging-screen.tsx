@@ -15,9 +15,9 @@ import {
   conversationLabel,
   sidebarSections,
 } from "@/features/messaging/conversations/conversation-rules";
-import { useConversationManagement } from "@/features/messaging/queries/use-conversation-management";
-import { useConversation } from "@/features/messaging/queries/use-conversations";
-import { useMessageTarget } from "@/features/messaging/queries/use-messages";
+import { useConversationManagement } from "@/features/messaging/queries/conversations/use-conversation-management";
+import { useConversation } from "@/features/messaging/queries/conversations/use-conversations";
+import { useMessageTarget } from "@/features/messaging/queries/messages/use-messages";
 import { useMessagingScope } from "@/features/messaging/scope";
 import type {
   MessageSource,

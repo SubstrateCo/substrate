@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { CompanyForm } from "./company-form";
-import { DealForm } from "./deal-form";
+import { CompanyForm } from "./companies/company-form";
+import { DealForm } from "./deals/deal-form";
 import { ContactForm } from "@/components/contacts/contact-form";
 import type { MessageRecordDraft } from "@/features/records/crm/crm-management";
 import { useCrmFromMessage } from "@/features/records/crm/crm-queries";

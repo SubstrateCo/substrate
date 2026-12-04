@@ -12,7 +12,7 @@ import { pickDocuments, pickPhotos } from "@/features/messaging/composer/pick-fi
 import { sendRequestFor } from "@/features/messaging/composer/send-request";
 import { useAttachmentUploads } from "@/features/messaging/composer/use-attachment-uploads";
 import { useStoredDraft } from "@/features/messaging/composer/use-stored-draft";
-import { useSendMessage } from "@/features/messaging/queries/use-message-mutations";
+import { useSendMessage } from "@/features/messaging/queries/messages/use-message-mutations";
 import {
   bodyFromParts,
   partLabels,

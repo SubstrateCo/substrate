@@ -21,10 +21,10 @@ import { RefreshControl, ScrollView, View } from "react-native";
 
 import { TaskAttachments } from "./task-attachments";
 import { TaskForm } from "./task-form";
-import { TaskLinkPicker } from "./task-link-picker";
+import { TaskLinkPicker } from "./links/task-link-picker";
 import { TaskMessageContext } from "./task-message-context";
 import { TaskMove } from "./task-move";
-import { RecordConnections } from "@/components/crm/record-connections";
+import { RecordConnections } from "@/components/crm/records/record-connections";
 import { Text } from "@/components/ui/text";
 import { formatDate, taskPriorityLabels } from "@/features/records/format";
 import { recordQueries, useRecordScope, useTasksWrite } from "@/features/records/queries";

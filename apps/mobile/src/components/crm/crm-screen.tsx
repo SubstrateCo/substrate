@@ -3,20 +3,20 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
-import { NewDeal } from "./company-detail";
-import { CompanyForm } from "./company-form";
+import { NewDeal } from "./companies/company-detail";
+import { CompanyForm } from "./companies/company-form";
 import { CrmReports } from "./crm-reports";
 import { CrmSettingsSheet } from "./crm-settings";
 import { ExportRecords } from "./export-records";
-import { PipelineBoard } from "./pipeline";
+import { PipelineBoard } from "./deals/pipeline";
 import { ContactForm } from "@/components/contacts/contact-form";
 import { InteractionsScreen } from "@/components/interactions/interactions-screen";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useOrganizationAdmin } from "@/features/organizations/use-organization-admin";
 import { useWorkspaceApps } from "@/features/records/apps";
-import { crmSection, type CrmSection } from "@/features/records/crm/crm-navigation";
-import { crmToolbarActions } from "@/features/records/crm/crm-toolbar";
+import { crmSection, type CrmSection } from "@/features/records/crm/navigation/crm-navigation";
+import { crmToolbarActions } from "@/features/records/crm/navigation/crm-toolbar";
 import type { FilterField } from "@/features/records/filters";
 import {
   formatDate,

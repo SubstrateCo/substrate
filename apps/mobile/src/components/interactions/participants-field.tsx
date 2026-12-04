@@ -1,6 +1,6 @@
 import { View } from "react-native";
 
-import { RecordPickerField } from "@/components/crm/record-picker";
+import { RecordPickerField } from "@/components/crm/records/record-picker";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";

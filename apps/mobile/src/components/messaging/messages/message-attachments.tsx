@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { fileSize } from "@/features/messaging/format";
-import { useAttachmentPreview } from "@/features/messaging/queries/use-attachment-preview";
+import { useAttachmentPreview } from "@/features/messaging/queries/files/use-attachment-preview";
 import {
   shareAttachmentLabel,
   useShareAttachment,
-} from "@/features/messaging/queries/use-attachment-share";
+} from "@/features/messaging/queries/files/use-attachment-share";
 import type { MessageAttachment } from "@/features/messaging/types";
 import { errorText } from "@/features/records/format";
 import { Download, FileText, ImageOff, Share, X } from "lucide-react-native";

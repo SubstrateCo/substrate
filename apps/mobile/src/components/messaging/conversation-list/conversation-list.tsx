@@ -14,15 +14,15 @@ import { recipientEmails } from "@/features/messaging/conversations/recipients";
 import {
   useCreateConversation,
   useJoinChannel,
-} from "@/features/messaging/queries/use-conversation-management";
+} from "@/features/messaging/queries/conversations/use-conversation-management";
 import {
   useConversations,
   useOwnAgents,
   useUnreadCounts,
   useWorkspacePeople,
-} from "@/features/messaging/queries/use-conversations";
-import { useConversationAdminAccess } from "@/features/messaging/queries/use-managed-conversations";
-import { useSharingInbox } from "@/features/messaging/queries/use-sharing";
+} from "@/features/messaging/queries/conversations/use-conversations";
+import { useConversationAdminAccess } from "@/features/messaging/queries/conversations/use-managed-conversations";
+import { useSharingInbox } from "@/features/messaging/queries/conversations/use-sharing";
 import { useMessagingScope } from "@/features/messaging/scope";
 import type { ConversationKind } from "@/features/messaging/types";
 

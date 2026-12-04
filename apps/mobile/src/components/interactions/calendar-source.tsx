@@ -5,7 +5,7 @@ import { Linking } from "react-native";
 import { Text } from "@/components/ui/text";
 import { useWorkspaceApps } from "@/features/records/apps";
 import { formatDateTime } from "@/features/records/format";
-import { calendarRecordURL } from "@/features/records/record-url";
+import { calendarRecordURL } from "@/features/records/record-links/record-url";
 import { recordRequests } from "@/features/records/requests";
 import { DetailSection, Row } from "@/features/records/ui/rows";
 import { SectionQuery } from "@/features/records/ui/states";

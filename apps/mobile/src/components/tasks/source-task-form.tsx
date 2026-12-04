@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import { ProjectPickerSheet } from "./project-picker-sheet";
+import { ProjectPickerSheet } from "./projects/project-picker-sheet";
 import { TaskForm, type TaskDraft } from "./task-form";
 import { newRequestId } from "@/features/records/format";
 import { refreshRecords } from "@/features/records/invalidation";

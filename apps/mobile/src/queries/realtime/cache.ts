@@ -9,7 +9,7 @@ import {
   canAppendNewMessages,
   refreshReplyCount,
   replyCountUpdate,
-} from "@/features/messaging/queries/new-messages";
+} from "@/features/messaging/queries/messages/new-messages";
 import type { MessagingConversationTarget } from "@/features/messaging/types";
 
 function targetFilter({ queryKey, predicate }: RealtimeTarget): QueryFilters {

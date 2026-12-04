@@ -7,7 +7,7 @@ import { PanelSheet } from "../shared/panel-sheet";
 import { PersonAvatar } from "../shared/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { useMessagingProfile } from "@/features/messaging/queries/use-conversations";
+import { useMessagingProfile } from "@/features/messaging/queries/conversations/use-conversations";
 import { ErrorState, LoadingRows } from "@/features/records/ui/states";
 
 export function ProfileSheet({

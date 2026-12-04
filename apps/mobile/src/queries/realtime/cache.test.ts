@@ -7,7 +7,7 @@ import type { RealtimeChange } from "./targets";
 import type { getMessageTarget } from "@/features/messaging/api/context";
 import type { listMessages } from "@/features/messaging/api/messages";
 import { messagingKeys } from "@/features/messaging/keys";
-import { latestHistoryKey } from "@/features/messaging/queries/new-messages";
+import { latestHistoryKey } from "@/features/messaging/queries/messages/new-messages";
 import type { Message } from "@/features/messaging/types";
 import { afterEach, expect, test } from "bun:test";
 

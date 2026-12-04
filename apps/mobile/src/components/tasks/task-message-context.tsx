@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { RelatedMessageRow } from "@/components/crm/record-discussions";
+import { RelatedMessageRow } from "@/components/crm/records/record-discussions";
 import { recordRequests } from "@/features/records/requests";
 import { DetailSection } from "@/features/records/ui/rows";
 import { SectionQuery } from "@/features/records/ui/states";

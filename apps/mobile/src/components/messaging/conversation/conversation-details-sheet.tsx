@@ -28,8 +28,8 @@ import { recipientEmails } from "@/features/messaging/conversations/recipients";
 import {
   useConversationManagement,
   useDeleteImpact,
-} from "@/features/messaging/queries/use-conversation-management";
-import { useOwnAgents, useWorkspacePeople } from "@/features/messaging/queries/use-conversations";
+} from "@/features/messaging/queries/conversations/use-conversation-management";
+import { useOwnAgents, useWorkspacePeople } from "@/features/messaging/queries/conversations/use-conversations";
 import type { Conversation, ConversationMember } from "@/features/messaging/types";
 import { ConfirmSheet, PickerSheet } from "@/features/records/ui/sheet";
 import { MutationError } from "@/features/records/ui/states";
