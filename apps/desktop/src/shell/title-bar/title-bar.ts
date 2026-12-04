@@ -3,7 +3,7 @@ import { fullscreenChannel, windowChannel } from "@substrate/contracts/desktop/w
 import { methods } from "@substrate/contracts/desktop/window-ipc";
 
 import { googleLinkURL } from "./google-link.ts";
-import { trustedSender } from "./trusted-sender.ts";
+import { trustedSender } from "../trusted-sender.ts";
 import {
   ipcMain,
   nativeTheme,

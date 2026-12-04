@@ -2,7 +2,7 @@ import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 
 import { trustedSender } from "../shell/trusted-sender.ts";
-import { emitToRenderer } from "../transport/realtime-events.ts";
+import { emitToRenderer } from "../transport/realtime/events.ts";
 import { connectHex, hexInstalled } from "./discovery.ts";
 import { createDictationService } from "./service.ts";
 import { ipcMain, type BrowserWindow } from "electron";

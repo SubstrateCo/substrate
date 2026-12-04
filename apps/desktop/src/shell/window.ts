@@ -1,6 +1,6 @@
 import { allowedMediaPermission } from "./media-policy.ts";
 import { allowsMeetingPopout, bundledApplicationURL, navigationTarget } from "./navigation.ts";
-import { attachTitleBar, titleBarOptions } from "./title-bar.ts";
+import { attachTitleBar, titleBarOptions } from "./title-bar/title-bar.ts";
 import { BrowserWindow, shell, type Session, type WebContents } from "electron";
 
 export function createShellWindow(options: {

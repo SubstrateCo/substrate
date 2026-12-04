@@ -1,4 +1,4 @@
-import { createAttentionSession } from "./attention-session.ts";
+import { createAttentionSession } from "./session.ts";
 import { expect, test } from "bun:test";
 
 function fixture() {

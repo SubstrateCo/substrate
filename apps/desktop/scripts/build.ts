@@ -1,4 +1,4 @@
-import { resolvePublicConfig } from "../src/transport/public-config.ts";
+import { resolvePublicConfig } from "../src/transport/protocols/public-config.ts";
 import { resolveReleaseRepository } from "../src/updates/release-repository.ts";
 import { bundleHarnessWorker, stageHarnessProductionAssets } from "./harness-worker.ts";
 import { bundlePreload } from "./preload.js";

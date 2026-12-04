@@ -1,6 +1,6 @@
 import { badgeLabel } from "@substrate/contracts/attention";
 
-import { createAttentionBadge } from "./attention-badge.ts";
+import { createAttentionBadge } from "./badge.ts";
 import { expect, test } from "bun:test";
 
 test("badge labels clear at zero and cap only the visible count", () => {

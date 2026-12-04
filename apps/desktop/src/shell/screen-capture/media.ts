@@ -5,10 +5,10 @@ import type {
 } from "@substrate/contracts/desktop/media";
 import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 
-import { navigationTarget } from "./navigation.ts";
-import { createScreenCaptureIntent } from "./screen-capture-intent.ts";
-import { createScreenCaptureSelection } from "./screen-capture-selection.ts";
-import { trustedSender } from "./trusted-sender.ts";
+import { navigationTarget } from "../navigation.ts";
+import { createScreenCaptureIntent } from "./intent.ts";
+import { createScreenCaptureSelection } from "./selection.ts";
+import { trustedSender } from "../trusted-sender.ts";
 import {
   desktopCapturer,
   ipcMain,

@@ -1,14 +1,14 @@
 import type { ScreenNotificationEvent } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
-import type { CalendarFeedEvent } from "../transport/calendar-feed.ts";
+import type { CalendarFeedEvent } from "../../transport/calendar-feed.ts";
 import {
   createMeetingReminders,
   localDate,
   type CalendarEventTarget,
 } from "./meeting-reminders.ts";
-import { createReminderStore } from "./reminder-store.ts";
-import { createScreenNotificationCenter } from "./screen-notification-center.ts";
-import { manualClock } from "./test-support.ts";
+import { createReminderStore } from "../reminder-store.ts";
+import { createScreenNotificationCenter } from "../screen-notification-center.ts";
+import { manualClock } from "../test-support.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

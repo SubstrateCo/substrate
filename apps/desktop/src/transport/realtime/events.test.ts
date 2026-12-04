@@ -1,6 +1,6 @@
 import { realtimeEventChannel, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
-import { emitToRenderer } from "./realtime-events.ts";
+import { emitToRenderer } from "./events.ts";
 import { expect, test } from "bun:test";
 
 test("shutdown does not read webContents from an already destroyed BrowserWindow", () => {

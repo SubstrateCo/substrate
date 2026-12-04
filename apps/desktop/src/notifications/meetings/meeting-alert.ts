@@ -2,7 +2,7 @@ import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { channel, methods } from "@substrate/contracts/desktop/meeting-alert-ipc";
 import { meetingRingStates } from "@substrate/contracts/meeting-rings";
 
-import { trustedSender } from "../shell/trusted-sender.ts";
+import { trustedSender } from "../../shell/trusted-sender.ts";
 import { createIncomingCallAlert } from "./incoming-call.ts";
 import { ipcMain, Notification, type BrowserWindow } from "electron";
 import { z } from "zod";

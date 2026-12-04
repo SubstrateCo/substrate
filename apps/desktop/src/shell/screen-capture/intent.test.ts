@@ -1,4 +1,4 @@
-import { createScreenCaptureIntent } from "./screen-capture-intent.ts";
+import { createScreenCaptureIntent } from "./intent.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("screen capture intent", () => {

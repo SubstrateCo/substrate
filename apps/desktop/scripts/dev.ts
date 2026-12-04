@@ -1,5 +1,5 @@
 import { applicationURL } from "../src/shell/navigation.ts";
-import { backendURL } from "../src/transport/bundled-renderer.ts";
+import { backendURL } from "../src/transport/protocols/bundled-renderer.ts";
 import { prepareDevelopmentProtocol } from "./dev-protocol.ts";
 import { developmentServices, ensureDevelopmentServices } from "./dev-services.js";
 import { bundleHarnessWorker } from "./harness-worker.ts";

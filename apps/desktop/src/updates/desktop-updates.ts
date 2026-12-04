@@ -3,7 +3,7 @@ import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 
 import type { DiagnosticLog } from "../app/diagnostic-log.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
-import { emitToRenderer } from "../transport/realtime-events.ts";
+import { emitToRenderer } from "../transport/realtime/events.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
 import { createDesktopUpdater, updateInstallMode } from "./updater.ts";
 import { app, type BrowserWindow, ipcMain, Notification, shell } from "electron";

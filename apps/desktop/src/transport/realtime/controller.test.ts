@@ -1,7 +1,7 @@
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
-import { createRealtimeController } from "./realtime-controller.ts";
+import { createRealtimeController } from "./controller.ts";
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 

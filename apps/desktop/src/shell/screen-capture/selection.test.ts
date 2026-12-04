@@ -1,6 +1,6 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
 
-import { createScreenCaptureSelection } from "./screen-capture-selection.ts";
+import { createScreenCaptureSelection } from "./selection.ts";
 import { describe, expect, test } from "bun:test";
 
 function fixture() {

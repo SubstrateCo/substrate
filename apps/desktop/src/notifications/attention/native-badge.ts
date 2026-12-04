@@ -1,4 +1,4 @@
-import { createAttentionBadge } from "./attention-badge.ts";
+import { createAttentionBadge } from "./badge.ts";
 import { app, nativeImage, type BrowserWindow } from "electron";
 
 export function createNativeAttentionBadge(

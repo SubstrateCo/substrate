@@ -1,4 +1,4 @@
-import { overlayBounds } from "./overlay-bounds.ts";
+import { overlayBounds } from "./bounds.ts";
 import { expect, test } from "bun:test";
 
 test("places a full-height column at the top right of the work area", () => {

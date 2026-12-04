@@ -15,17 +15,17 @@ import { safeStorageCipher } from "../mcp/vault.ts";
 import {
   createMeetingReminders,
   type CalendarEventTarget,
-} from "../notifications/meeting-reminders.ts";
+} from "../notifications/meetings/meeting-reminders.ts";
 import type { ScreenNotifications } from "../notifications/screen-notifications.ts";
 import { DesktopSessionAuthority } from "../session/desktop-session-authority.ts";
 import { readCalendarFeed } from "../transport/calendar-feed.ts";
 import {
   createMessageNotifications,
   type NativeAlert,
-} from "../transport/message-notifications.ts";
-import { readAlertPreferences, readNotificationFeed } from "../transport/notification-feed.ts";
-import { createDesktopPresenceActivity } from "../transport/presence-activity.ts";
-import { createRealtimeController } from "../transport/realtime-controller.ts";
+} from "../transport/notices/message-notifications.ts";
+import { readAlertPreferences, readNotificationFeed } from "../transport/notices/notification-feed.ts";
+import { createDesktopPresenceActivity } from "../transport/realtime/presence-activity.ts";
+import { createRealtimeController } from "../transport/realtime/controller.ts";
 import { createLifecycle } from "./lifecycle.ts";
 import { powerMonitor, safeStorage, utilityProcess } from "electron";
 

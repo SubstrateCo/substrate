@@ -3,8 +3,8 @@ import {
   type ScreenNotificationEvent,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
-import { emitToRenderer } from "../transport/realtime-events.ts";
-import { overlayBounds } from "./overlay-bounds.ts";
+import { emitToRenderer } from "../../transport/realtime/events.ts";
+import { overlayBounds } from "./bounds.ts";
 import {
   BrowserWindow,
   powerMonitor,

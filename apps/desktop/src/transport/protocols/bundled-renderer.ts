@@ -1,4 +1,4 @@
-import { bundledApplicationURL } from "../shell/navigation.ts";
+import { bundledApplicationURL } from "../../shell/navigation.ts";
 import { storageOrigins } from "./storage.ts";
 import { realpath, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";

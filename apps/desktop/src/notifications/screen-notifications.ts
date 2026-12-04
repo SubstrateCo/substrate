@@ -1,7 +1,7 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { channel, methods } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
-import { createOverlayWindow } from "../shell/overlay-window.ts";
+import { createOverlayWindow } from "../shell/overlay/window.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { createReminderStore } from "./reminder-store.ts";
 import { createScreenNotificationCenter } from "./screen-notification-center.ts";
