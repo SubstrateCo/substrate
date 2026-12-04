@@ -3,8 +3,8 @@ import type { AgentRequestPayload, AgentRequestResponse } from "@substrate/contr
 import { useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { QuestionOptions } from "./question-options";
-import { PendingButton } from "@/components/feedback/pending-button";
-import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

@@ -1,4 +1,4 @@
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   LogOut,

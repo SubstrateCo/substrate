@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { CopyButton } from "../../feedback/copy-button";
+import { CopyButton } from "../../feedback/actions/copy-button";
 import { RowAction, RowActions } from "../../layout/actions/row-actions";
 import { DateTimeDisplay } from "../../table/columns/date-time-cell";
 import { AppTable, createAppColumnHelper } from "../../table/index";

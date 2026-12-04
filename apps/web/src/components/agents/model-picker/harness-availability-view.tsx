@@ -1,6 +1,6 @@
 import type { HarnessInstallAction } from "@substrate/contracts/harness-runtime";
 
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";

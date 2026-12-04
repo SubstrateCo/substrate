@@ -4,7 +4,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { CalendarColorDot } from "../calendar-color";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Heading } from "@/components/ui/heading";

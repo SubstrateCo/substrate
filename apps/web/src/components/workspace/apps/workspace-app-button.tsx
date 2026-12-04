@@ -2,7 +2,7 @@ import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";

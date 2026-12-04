@@ -1,6 +1,6 @@
 import { ownOrganizationFirst, type ChannelOrganization } from "./channel-organizations";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { Tag } from "@/components/feedback/tag";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { Tag } from "@/components/feedback/badges/tag";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";

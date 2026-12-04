@@ -6,8 +6,8 @@ import {
   SearchResultLoading,
   type SearchResultItem,
 } from "@/components/context/search/results/search-result";
-import { ErrorState } from "@/components/feedback/error-state";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CommandGroup, CommandList } from "@/components/ui/command";
 
 export function SearchResults({

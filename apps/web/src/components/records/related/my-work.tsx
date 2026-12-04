@@ -5,10 +5,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { RelatedRecords } from "./related-records";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { PendingButton } from "@/components/feedback/pending-button";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

@@ -6,8 +6,8 @@ import { useRef } from "react";
 
 import { AgentMemoryView } from "./agent-memory-view";
 import { MemoryEditor } from "./memory-editor";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { groupMemories } from "@/lib/agent-work/memory";
 import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";

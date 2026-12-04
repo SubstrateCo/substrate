@@ -3,12 +3,12 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
-import { ErrorState } from "../../feedback/error-state";
+import { ErrorState } from "../../feedback/states/error-state";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { ProjectSidebar } from "./project-sidebar";
-import { FormDialog, type FormDialogEditor } from "@/components/feedback/form-dialog";
-import { useFocusReturn } from "@/components/feedback/use-focus-return";
+import { FormDialog, type FormDialogEditor } from "@/components/feedback/dialogs/form-dialog";
+import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";

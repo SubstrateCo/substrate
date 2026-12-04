@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { PaneState } from "../../feedback/pane-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { PaneState } from "../../feedback/states/pane-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import type { ResourceStatus } from "@/lib/resource-state";
 
 export function ThreadPane({

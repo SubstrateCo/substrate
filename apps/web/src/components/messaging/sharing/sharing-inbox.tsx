@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { SidebarNav } from "@/components/layout/page-layout";
 import { connectionOptions } from "@/queries/connections/options";
 import { sharingInboxOptions } from "@/queries/messaging/sharing/options";

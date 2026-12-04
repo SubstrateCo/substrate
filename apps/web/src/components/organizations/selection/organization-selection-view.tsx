@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AuthFrame } from "../../auth/auth-frame";
-import { ErrorState } from "../../feedback/error-state";
-import { SkeletonText } from "../../feedback/skeleton-text";
-import { useFocusAfterRender } from "../../feedback/use-focus-after-render";
+import { ErrorState } from "../../feedback/states/error-state";
+import { SkeletonText } from "../../feedback/states/skeleton-text";
+import { useFocusAfterRender } from "../../feedback/dialogs/use-focus-after-render";
 import { WorkspaceTile } from "../workspace-tile";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";

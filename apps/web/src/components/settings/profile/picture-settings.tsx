@@ -1,10 +1,10 @@
-import { ErrorState } from "../../feedback/error-state";
+import { ErrorState } from "../../feedback/states/error-state";
 import {
   PictureUpload,
   PictureUploadLoading,
   type PictureUploadProps,
 } from "../../upload/picture-upload";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
 import type { ResourceStatus } from "@/lib/resource-state";
 

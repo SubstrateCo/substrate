@@ -2,7 +2,7 @@ import type { Mood } from "@substrate/agent-avatars/config";
 import type { PresenceState } from "@substrate/contracts/presence";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { PersonAvatar, type PersonAvatarSize } from "@/components/people/person-avatar";
 import type { ActorIdentity } from "@/lib/actors/identity";
 

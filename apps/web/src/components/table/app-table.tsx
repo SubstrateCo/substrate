@@ -8,8 +8,8 @@ import {
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ContentNotice } from "../feedback/content-notice";
-import { ErrorState } from "../feedback/error-state";
-import { SkeletonText } from "../feedback/skeleton-text";
+import { ErrorState } from "../feedback/states/error-state";
+import { SkeletonText } from "../feedback/states/skeleton-text";
 import {
   createAppColumnHelper,
   useAppTable,

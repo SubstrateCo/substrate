@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { Button } from "@/components/ui/button";

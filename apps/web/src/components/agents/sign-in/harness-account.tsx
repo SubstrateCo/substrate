@@ -11,7 +11,7 @@ import { useState, type ReactNode } from "react";
 import { HarnessAccountView, type HarnessAccountState } from "./harness-account-view";
 import { SignInDialog } from "./sign-in-dialog";
 import { useHarnessSignIn } from "./use-harness-sign-in";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { harnessBridge } from "@/lib/desktop/bridges";

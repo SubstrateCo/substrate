@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import { ManagedConversations as ManagedConversationsView } from "./managed-conversations-view";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { conversationLabel } from "@/lib/messaging/conversations";

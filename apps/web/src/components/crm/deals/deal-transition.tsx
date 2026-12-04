@@ -5,7 +5,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useState } from "react";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { outcomeOptions } from "@/components/records/record-kinds";

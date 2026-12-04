@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
 import { OrganizationPicture } from "@/components/organizations/settings/organization-picture";

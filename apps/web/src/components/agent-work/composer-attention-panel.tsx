@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { AttentionEntryBody } from "./attention-entry-body";
 import type { ComposerNoticeLine } from "./composer-notice";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";

@@ -4,8 +4,8 @@ import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/pick
 import { useRef, useState, type ReactNode } from "react";
 
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { IconAction } from "@/components/feedback/icon-action";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import {

@@ -1,4 +1,4 @@
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { SettingsDetail } from "@/components/layout/settings-section";
 import { BadgeCheck, TriangleAlert } from "lucide-react";
 

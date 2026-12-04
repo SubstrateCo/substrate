@@ -1,7 +1,7 @@
 import type { SkillPackages, SkillUpdateFrequency } from "@substrate/contracts/harness-runtime";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { OptionSelect } from "@/components/forms/option-select";
 import { GroupTitle, SettingsRow } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";

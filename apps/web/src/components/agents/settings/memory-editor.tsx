@@ -4,7 +4,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId } from "react";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { memoryEditError, memoryTextLimit } from "@/lib/agent-work/memory";
 

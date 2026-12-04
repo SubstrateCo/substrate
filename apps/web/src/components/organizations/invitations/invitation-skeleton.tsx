@@ -1,4 +1,4 @@
-import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function InvitationSkeleton() {

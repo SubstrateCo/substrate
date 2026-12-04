@@ -6,7 +6,7 @@ import {
   type McpConnectionView,
 } from "@substrate/contracts/harness-runtime";
 
-import type { TagTone } from "@/components/feedback/tag";
+import type { TagTone } from "@/components/feedback/badges/tag";
 
 export function connectionDetail(connection: McpConnection) {
   if (connection.transport === "stdio")

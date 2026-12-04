@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import type { WorkTone } from "@/lib/agent-work/status";
 import { cn } from "cn";

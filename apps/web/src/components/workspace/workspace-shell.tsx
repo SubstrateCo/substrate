@@ -2,7 +2,7 @@ import { isOptionalApp } from "@substrate/contracts/apps";
 
 import { useContext, type ReactNode } from "react";
 
-import { ErrorState } from "../feedback/error-state";
+import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";

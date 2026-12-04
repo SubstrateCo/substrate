@@ -1,6 +1,6 @@
 import type { CalendarSyncStatus } from "@substrate/contracts/calendar";
 
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { syncingLabel, syncStatusLabels, type StatusTone } from "@/lib/calendar/labels";
 import {
   Check,

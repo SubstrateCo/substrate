@@ -13,9 +13,9 @@ const SHARED_BLOCKS = [
   "layout/board",
   "layout/record-section",
   "layout/settings-section",
-  "feedback/tag",
+  "feedback/badges/tag",
   "feedback/inline-notice",
-  "feedback/loading-state",
+  "feedback/states/loading-state",
 ];
 const escape = (path: string) => path.replaceAll("/", "\\/");
 // shadcn lint recognizes a component by its import text, so a relative import skips every contract.
@@ -133,7 +133,7 @@ export const designConfig = {
             pattern: "^Tag$",
             allow: ["layout", "tabular-nums"],
             message:
-              '"{{className}}" restyles <Tag>, which owns its border, radius, and type. For a status pass tone ("working", "success", "warning", "destructive") with an icon; inside a one-line row use size="sm". A surface that carries a status reuses toneBorder and toneFill from "@/components/feedback/tag".',
+              '"{{className}}" restyles <Tag>, which owns its border, radius, and type. For a status pass tone ("working", "success", "warning", "destructive") with an icon; inside a one-line row use size="sm". A surface that carries a status reuses toneBorder and toneFill from "@/components/feedback/badges/tag".',
           },
           {
             pattern: "^Board$",

@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 
 export function RecordArchive({
   name,

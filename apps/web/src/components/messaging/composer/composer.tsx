@@ -5,7 +5,7 @@ import { usePrefetchReferences } from "../../context/references/reference-search
 import { AttachFilesButton, ComposerDraftStrip } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { DictationControl } from "@/components/dictation/dictation-control";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { ComposerSendRequests } from "@/components/messaging/composer/composer-draft-context";
 import { Composer as ComposerView } from "@/components/messaging/composer/composer-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

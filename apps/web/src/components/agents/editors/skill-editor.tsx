@@ -6,7 +6,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { openingName, toSkillName } from "./skill-name";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { z } from "zod";
 

@@ -3,8 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { CatalogProps } from "./types";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { TablePane } from "@/components/tables/table-pane";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";

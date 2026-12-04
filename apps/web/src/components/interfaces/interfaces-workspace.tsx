@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { InterfaceList } from "./interface-list";
 import { InterfacePane } from "./interface-pane";
-import { ResourceBoundary } from "@/components/feedback/resource-boundary";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

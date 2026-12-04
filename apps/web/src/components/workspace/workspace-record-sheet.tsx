@@ -11,7 +11,7 @@ import { CompanyDetail } from "@/components/contacts/company-detail";
 import { ContactDetail } from "@/components/contacts/contact-detail";
 import { DealDetail } from "@/components/crm/deals/deal-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { FileDetail } from "@/components/files/file-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
 import { PageSheet, PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";

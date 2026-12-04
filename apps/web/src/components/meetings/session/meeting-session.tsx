@@ -10,7 +10,7 @@ import type { CameraQuality } from "../media/types";
 import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { MeetingMediaController, mediaFromSnapshot } from "@/components/meetings/media";
 import { MeetingCallBar } from "@/components/meetings/session/meeting-call-bar";
 import { MeetingCallingMembers } from "@/components/meetings/ringing/meeting-calling-members";

@@ -1,4 +1,4 @@
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";

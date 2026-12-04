@@ -1,4 +1,4 @@
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SettingsRow } from "@/components/layout/settings-section";
 import { EmojiPopover } from "@/components/messaging/composer/emoji/emoji-picker";
 import {

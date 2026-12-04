@@ -5,11 +5,11 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 
-import { PendingButton } from "../../feedback/pending-button";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { TaskScheduleFields } from "./task-schedule-fields";
-import type { FormDialogEditor } from "@/components/feedback/form-dialog";
-import { FormMessage } from "@/components/feedback/form-message";
+import type { FormDialogEditor } from "@/components/feedback/dialogs/form-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { Button } from "@/components/ui/button";
 

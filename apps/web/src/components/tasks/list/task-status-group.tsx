@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import { TaskGroupHeaderLayout } from "./task-list-layout";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { useDroppable } from "@dnd-kit/core";

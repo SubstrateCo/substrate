@@ -1,8 +1,8 @@
 import { useId } from "react";
 
 import type { useRecordPeople } from "./record-people-directory";
-import { FormMessage } from "@/components/feedback/form-message";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { ActorPicker } from "@/components/records/properties/actor-picker";
 import { Button } from "@/components/ui/button";

@@ -1,8 +1,8 @@
 import type { McpConnectionTest } from "@substrate/contracts/harness-runtime";
 
 import { mcpErrorMessage } from "./connection-labels";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { FormMessage } from "@/components/feedback/form-message";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Spinner } from "@/components/ui/spinner";
 
 function TestResult({ result }: { result: McpConnectionTest }) {

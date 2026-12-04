@@ -1,4 +1,4 @@
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { cva } from "class-variance-authority";

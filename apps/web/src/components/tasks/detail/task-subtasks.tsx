@@ -3,7 +3,7 @@ import { taskStatusLabels } from "@substrate/contracts/tasks";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { Task } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { AuthFrame } from "../auth/auth-frame";
-import { NonWorkspaceLayout } from "../theme/non-workspace-layout";
+import { AuthFrame } from "../../auth/auth-frame";
+import { NonWorkspaceLayout } from "../../theme/non-workspace-layout";
 import { Button } from "@/components/ui/button";
 
 export function NotFound({ homeLink }: { homeLink: ReactNode }) {

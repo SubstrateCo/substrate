@@ -6,7 +6,7 @@ import { ApprovalRequest } from "./approval-request";
 import { ProposalPreview } from "./proposal-preview";
 import { QuestionsRequest } from "./questions-request";
 import { RequestFrame } from "./request-frame";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useNow } from "@/hooks/timing/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import {

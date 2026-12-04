@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
-import { ErrorState } from "../../feedback/error-state";
+import { ErrorState } from "../../feedback/states/error-state";
 import { DiscussionItem, DiscussionItemSkeleton, type Discussion } from "./discussion-item";
 import { ListBody } from "@/components/feedback/list-body";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";

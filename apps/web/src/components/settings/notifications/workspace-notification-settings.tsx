@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { WorkspaceAlertSettings } from "./notification-sections";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { resourceState } from "@/lib/resource-state";
 import {
   useUpdateWorkspaceNotificationPreferences,

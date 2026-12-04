@@ -6,7 +6,7 @@ import { useState } from "react";
 import { FollowUpEditor } from "./follow-up-editor";
 import { CrmResourceBoundary } from "../record-resource-state";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";

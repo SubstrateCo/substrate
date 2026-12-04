@@ -3,7 +3,7 @@ import { Fragment, useState } from "react";
 import { FieldEditor } from "./editors/field-editor";
 import { clauseLabel, fieldOperators, operatorLabel, summarizeClause } from "./filter-value";
 import type { FilterClause, FilterField } from "./types";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
   DropdownMenu,
   DropdownMenuContent,

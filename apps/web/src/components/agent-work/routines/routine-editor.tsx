@@ -21,7 +21,7 @@ import {
   type Schedule,
 } from "./schedule";
 import { TimeZonePicker } from "./time-zone-picker";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
 import {

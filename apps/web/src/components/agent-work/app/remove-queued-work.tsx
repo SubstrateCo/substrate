@@ -2,7 +2,7 @@ import type { AgentWorkItemView } from "@substrate/contracts/agent-work";
 
 import { useState } from "react";
 
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAttentionAction } from "@/queries/agent-work/mutations";

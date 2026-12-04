@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { TaskBlockedCue } from "../list/task-list-item";
 import type { TaskRelation } from "./task-relations";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { RowAction } from "@/components/layout/actions/row-actions";

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { MessageMarkdown } from "../../markdown/message-markdown";
 import type { Message } from "../../types";
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {

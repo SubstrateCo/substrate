@@ -8,8 +8,8 @@ import { SubscriptionEditor } from "./subscription-editor";
 import { SubscriptionListView } from "./subscription-list-view";
 import type { SubscriptionRowActions } from "./subscription-row";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   blankSubscriptionDraft,

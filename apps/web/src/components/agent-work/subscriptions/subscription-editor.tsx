@@ -6,7 +6,7 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { useId } from "react";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordPicker } from "@/components/records/record-picker";

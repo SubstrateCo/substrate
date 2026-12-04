@@ -4,13 +4,13 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { useState, type Ref } from "react";
 
-import { SkeletonText } from "../../feedback/skeleton-text";
+import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageSidebar,

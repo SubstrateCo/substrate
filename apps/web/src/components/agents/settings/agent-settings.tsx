@@ -17,7 +17,7 @@ import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptio
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentRunSettings } from "@/components/agents/run-settings/agent-run-settings";
 import { AgentWorkingFolder } from "@/components/agents/run-settings/agent-working-folder";
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   agentSettingsPageLabels,

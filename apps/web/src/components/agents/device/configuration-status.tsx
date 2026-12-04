@@ -1,7 +1,7 @@
 import type { AgentSection } from "../editors/agent-form";
 import { ConfigurationListLoading } from "./configuration-sections";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { Laptop } from "lucide-react";
 
 export function ConfigurationStatus({

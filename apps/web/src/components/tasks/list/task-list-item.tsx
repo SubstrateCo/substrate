@@ -13,7 +13,7 @@ import {
   taskRowDueDateClassName,
 } from "./task-list-layout";
 import { TaskStatusMenu } from "./task-status-menu";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { rowStateVariants, rowTitleVariants } from "@/components/layout/row-state";
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";

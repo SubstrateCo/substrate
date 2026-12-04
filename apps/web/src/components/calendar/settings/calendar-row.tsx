@@ -4,8 +4,8 @@ import { useId, type ReactNode } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarStatusTag } from "../calendar-status-tag";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { Tag } from "@/components/feedback/tag";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { Tag } from "@/components/feedback/badges/tag";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

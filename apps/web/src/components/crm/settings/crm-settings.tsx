@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { PipelineSettings, PipelineSettingsLoading } from "./pipeline-settings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SelectField, SelectFieldLoading } from "@/components/forms/select-field";
 import { PageBody } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings-page";

@@ -1,5 +1,5 @@
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Button } from "@/components/ui/button";
 import { MessageCircle } from "lucide-react";
 

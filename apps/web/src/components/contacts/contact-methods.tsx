@@ -9,9 +9,9 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useState } from "react";
 
 import type { getContact } from "@/api/contacts/requests";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";

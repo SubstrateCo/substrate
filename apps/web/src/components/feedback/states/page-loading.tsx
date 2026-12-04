@@ -1,4 +1,4 @@
-import { LoadingState } from "@/components/feedback/loading-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function PageLoading() {

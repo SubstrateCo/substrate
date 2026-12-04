@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { FormMessage } from "@/components/feedback/form-message";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { SettingsDetail, SettingsToggle } from "@/components/layout/settings-section";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {

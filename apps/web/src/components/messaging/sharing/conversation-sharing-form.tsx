@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 
 import { SharingInvitationForm } from "./sharing-invitation-form";
-import { ErrorState } from "@/components/feedback/error-state";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";

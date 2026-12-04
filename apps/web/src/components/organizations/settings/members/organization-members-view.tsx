@@ -4,9 +4,9 @@ import { useMemo, useRef, type ReactNode } from "react";
 
 import { MemberMobileRow, MemberMobileSkeleton } from "./member-mobile-row";
 import { memberColumns, type MemberRowData } from "./member-row";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { AppTable } from "@/components/table";

@@ -5,8 +5,8 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { Button } from "@/components/ui/button";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { workspaceApps } from "@/components/workspace/apps/workspace-apps";

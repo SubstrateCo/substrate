@@ -1,7 +1,7 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
 import { z } from "zod";

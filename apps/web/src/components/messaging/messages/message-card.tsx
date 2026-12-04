@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, type ComponentType, type ReactNode } from "react";
 
-import { toneBorder, toneFill } from "@/components/feedback/tag-styles";
+import { toneBorder, toneFill } from "@/components/feedback/badges/tag-styles";
 import { enterMotion } from "@/components/motion/motion";
 import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";

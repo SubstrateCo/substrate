@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 
-import { PendingButton } from "../feedback/pending-button";
+import { PendingButton } from "../feedback/actions/pending-button";
 import { validateFiles } from "./file-validation";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";

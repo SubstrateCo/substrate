@@ -7,8 +7,8 @@ import { useRef, type ReactNode } from "react";
 
 import type { ProjectDetail } from "../../types";
 import { ProjectMemberRow } from "./project-member-row";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
 import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
 import { Button } from "@/components/ui/button";

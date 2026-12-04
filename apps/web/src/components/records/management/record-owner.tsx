@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 
 import { RecordPersonField } from "./record-people";
 import { useRecordPeople } from "./record-people-directory";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

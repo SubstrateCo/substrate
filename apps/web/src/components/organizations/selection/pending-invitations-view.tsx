@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { InvitationStatus } from "../invitations/invitation-status";
 import { WorkspaceTile } from "../workspace-tile";
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";

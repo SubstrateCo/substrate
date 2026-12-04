@@ -10,11 +10,11 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { useContext, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 
-import { ErrorState } from "../../feedback/error-state";
+import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
 import { ReferencePickerLink } from "./reference-picker-context";
 import { ReferencePickerLoadingOption, ReferencePickerOption } from "./reference-picker-option";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

@@ -2,7 +2,7 @@ import type { AttentionSummary } from "@substrate/contracts/attention";
 
 import { Link } from "@tanstack/react-router";
 
-import { ErrorState } from "../../feedback/error-state";
+import { ErrorState } from "../../feedback/states/error-state";
 import {
   OrganizationSwitcherItem,
   OrganizationSwitcherItemSkeleton,

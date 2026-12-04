@@ -3,9 +3,9 @@ import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 import type { ReactNode } from "react";
 
 import { describeSchedule } from "./schedule";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { PendingButton } from "@/components/feedback/pending-button";
-import { Tag } from "@/components/feedback/tag";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import {
   Item,

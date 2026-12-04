@@ -1,4 +1,4 @@
-import { CopyButton } from "@/components/feedback/copy-button";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { useRecordUrl } from "@/hooks/use-record-url";
 import type { RecordLink } from "@/lib/navigation/record-links";
 

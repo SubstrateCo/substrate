@@ -10,14 +10,14 @@ import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { ErrorState } from "@/components/feedback/error-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { Tag } from "@/components/feedback/tag";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { Tag } from "@/components/feedback/badges/tag";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import {
   InteractionChangeDialog,
   type InteractionChange,
-} from "@/components/interactions/interaction-change-dialog";
+} from "@/components/interactions/editor/interaction-change-dialog";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";

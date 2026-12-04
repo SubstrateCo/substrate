@@ -2,7 +2,7 @@ import type { RecognizedUrl } from "@substrate/contracts/urls";
 
 import { LinkIcon } from "./link-icon";
 import { useLinkTitle } from "./use-link-title";
-import { CopyButton } from "@/components/feedback/copy-button";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import {
   Item,
   ItemActions,

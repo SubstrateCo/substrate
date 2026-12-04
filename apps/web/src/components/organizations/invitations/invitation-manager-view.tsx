@@ -2,10 +2,10 @@ import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
 import { useState } from "react";
 
-import { ConfirmDialog } from "../../feedback/confirm-dialog";
+import { ConfirmDialog } from "../../feedback/dialogs/confirm-dialog";
 import { InvitationForm, type InvitationRoleOption } from "./invitation-form";
 import { InvitationTable } from "./invitation-table";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
 import { Heading } from "@/components/ui/heading";
 import { Spinner } from "@/components/ui/spinner";

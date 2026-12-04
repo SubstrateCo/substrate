@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { MediaDeviceSelect } from "./media-device-select";
 import { useMediaTest } from "./use-media-test";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,

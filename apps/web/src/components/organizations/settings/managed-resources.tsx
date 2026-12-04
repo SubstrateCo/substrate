@@ -6,8 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import { ManagedResourcesView } from "./managed-resources-view";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { resourceState } from "@/lib/resource-state";
 import { managedResourcesQueryOptions, useManageResource } from "@/queries/organizations/resources";

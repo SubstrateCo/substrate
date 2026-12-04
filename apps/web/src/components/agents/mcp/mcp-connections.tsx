@@ -12,9 +12,9 @@ import type { ConnectionRowActions } from "./connection-row";
 import { McpConnectionsSection } from "./connections-section";
 import { McpSignInDialog, type SignInState } from "./sign-in-dialog";
 import { McpTestDialog } from "./test-connection-dialog";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { ErrorState } from "@/components/feedback/error-state";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { McpConnectionsController } from "@/lib/desktop/agents/mcp-connections";
 import {

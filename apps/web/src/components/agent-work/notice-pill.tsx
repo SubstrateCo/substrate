@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ComposerNoticeLine } from "./composer-notice";
 import { WorkIndicator } from "./work-indicator";
-import { toneText } from "@/components/feedback/tag-styles";
+import { toneText } from "@/components/feedback/badges/tag-styles";
 import { enterMotion } from "@/components/motion/motion";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";

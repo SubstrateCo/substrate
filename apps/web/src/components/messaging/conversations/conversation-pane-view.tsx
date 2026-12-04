@@ -3,8 +3,8 @@ import { canJoin, canManageOwnAgents } from "@substrate/contracts/messaging/perm
 
 import type { ReactNode } from "react";
 
-import { PaneState } from "../../feedback/pane-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { PaneState } from "../../feedback/states/pane-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import {
   ConversationHeader,

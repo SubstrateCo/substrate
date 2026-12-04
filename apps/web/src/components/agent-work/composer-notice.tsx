@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ComposerAttentionPanel } from "./composer-attention-panel";
 import { ComposerAttentionStack } from "./composer-attention-stack";
 import { NoticePill } from "./notice-pill";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { useListMotion } from "@/components/motion/use-list-motion";
 import { Button } from "@/components/ui/button";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";

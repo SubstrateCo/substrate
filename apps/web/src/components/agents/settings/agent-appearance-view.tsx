@@ -21,7 +21,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ReactNode } from "react";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";

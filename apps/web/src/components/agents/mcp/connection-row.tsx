@@ -8,8 +8,8 @@ import {
   needsSignIn,
   usesOAuth,
 } from "./connection-labels";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { Tag } from "@/components/feedback/tag";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { Tag } from "@/components/feedback/badges/tag";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

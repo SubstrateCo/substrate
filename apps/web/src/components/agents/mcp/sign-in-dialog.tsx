@@ -1,6 +1,6 @@
 import { mcpErrorMessage } from "./connection-labels";
-import { FormMessage } from "@/components/feedback/form-message";
-import { modalDialogProps } from "@/components/feedback/modal-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

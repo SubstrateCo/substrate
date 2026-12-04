@@ -2,8 +2,8 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import type { ReactNode } from "react";
 
-import { SkeletonText } from "@/components/feedback/skeleton-text";
-import { Tag } from "@/components/feedback/tag";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { Tag } from "@/components/feedback/badges/tag";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorIdentity, actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";

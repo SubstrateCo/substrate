@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";

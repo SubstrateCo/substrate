@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { WorkConsoleLayout } from "@/components/agent-work/app/work-console-layout";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";

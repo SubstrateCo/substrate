@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { PlanProgress } from "./plan-progress";
 import { ToolGroup } from "./tool-group";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Skeleton } from "@/components/ui/skeleton";
 import { outputLabel } from "@/lib/agent-work/links";

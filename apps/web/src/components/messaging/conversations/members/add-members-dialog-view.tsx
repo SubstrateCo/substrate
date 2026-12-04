@@ -10,7 +10,7 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { ShareHistoryField } from "./share-history-field";
 import { useUnfinishedRecipient } from "./use-unfinished-recipient";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { PeoplePicker } from "@/components/people/people-picker";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { AddMembersError } from "@/lib/messaging/add-members";

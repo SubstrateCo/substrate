@@ -6,10 +6,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { SharePeopleForm } from "./share-people-form";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { modalDialogProps } from "@/components/feedback/modal-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { AccessList, type AccessPerson } from "@/components/people/access-list";
 import { Button } from "@/components/ui/button";
 import {

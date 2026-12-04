@@ -1,4 +1,4 @@
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-view-types";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { cn } from "cn";

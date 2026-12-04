@@ -1,7 +1,7 @@
-import { PendingButton } from "../../feedback/pending-button";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import { EmailField, NativeField, NativeForm } from "../../forms/native-form";
 import { AuthLink } from "../auth-link";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import type { authLink } from "@/lib/auth/navigation";
 
 export function LoginForm({

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { MemberRole } from "./member-role";
 import type { MemberRowData } from "./member-row";
-import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Skeleton } from "@/components/ui/skeleton";

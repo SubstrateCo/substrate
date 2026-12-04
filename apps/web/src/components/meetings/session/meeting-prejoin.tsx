@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { InlineNotice } from "@/components/feedback/inline-notice";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Mic, MicOff, Settings, TriangleAlert, Video, VideoOff, LockKeyhole } from "lucide-react";

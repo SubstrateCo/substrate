@@ -4,11 +4,11 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { CalendarColorDot } from "../calendar-color";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { ListBody } from "@/components/feedback/list-body";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { Tag } from "@/components/feedback/tag";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { Tag } from "@/components/feedback/badges/tag";
 import { RecordSection, recordRows } from "@/components/layout/record-section";
 import {
   Item,

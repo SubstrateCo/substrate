@@ -2,7 +2,7 @@ import type { AgentConfiguration } from "@substrate/contracts/agents";
 
 import { AgentForm } from "@/components/agents/editors/agent-form";
 import { useAgentFieldRenderers } from "@/components/agents/editors/use-agent-field-renderers";
-import { DangerZoneCard } from "@/components/feedback/danger-zone-card";
+import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import { toast } from "sonner";

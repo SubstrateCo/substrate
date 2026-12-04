@@ -16,7 +16,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
+import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { FieldDescription, FieldError } from "@/components/ui/field";
 import { Pressable } from "@/components/ui/pressable";

@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 
 import { routeTree } from "./routeTree.gen";
-import { PageLoading } from "@/components/feedback/page-loading";
+import { PageLoading } from "@/components/feedback/states/page-loading";
 import { trackPanelHistory } from "@/lib/navigation/panel-history";
 import { createRefreshErrorCache } from "@/queries/refresh-error-cache";
 

@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { cameraQuality } from "./camera-quality";
 import type { CameraQuality } from "../media/types";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { MeetingParticipantTile } from "@/components/meetings/room/meeting-participant-tile";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-view-types";
 import { Grid2X2, Users } from "lucide-react";

@@ -9,7 +9,7 @@ import { useRef, type ReactNode } from "react";
 import { entityKinds } from "../../entity-kinds";
 import { ChannelSearchResultContent } from "./channel-search-result";
 import { searchRowClass, SearchRowFrame } from "./search-row";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { CommandItem } from "@/components/ui/command";

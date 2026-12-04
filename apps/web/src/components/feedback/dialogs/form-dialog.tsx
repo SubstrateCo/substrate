@@ -3,7 +3,7 @@ import type { KeyboardEventHandler, ReactNode } from "react";
 import { FormMessage } from "./form-message";
 import { keepFocusOnPointerDown } from "./keep-focus";
 import { modalDialogProps } from "./modal-dialog";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { NativeValidationScope } from "@/components/forms/native-form";
 import { useNativeValidation } from "@/components/forms/use-native-validation";
 import { Button } from "@/components/ui/button";

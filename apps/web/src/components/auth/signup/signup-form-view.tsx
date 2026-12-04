@@ -1,6 +1,6 @@
-import { PendingButton } from "../../feedback/pending-button";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import { EmailField, NativeField, NativeForm } from "../../forms/native-form";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 
 export function SignupForm({
   pending = false,

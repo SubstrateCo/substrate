@@ -2,7 +2,7 @@ import { useBlocker, type ShouldBlockFn } from "@tanstack/react-router";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { registerUnsavedDraft } from "@/lib/navigation/unsaved-drafts";
 
 // It does not use the unload event: Electron would cancel closing the window without asking.

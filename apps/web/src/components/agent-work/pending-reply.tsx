@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 
 import { WorkIndicator } from "./work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { Tag } from "@/components/feedback/tag";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { Tag } from "@/components/feedback/badges/tag";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";

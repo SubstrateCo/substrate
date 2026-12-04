@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { Message } from "@/api/messaging/requests";
-import { modalDialogProps } from "@/components/feedback/modal-dialog";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ReactionList } from "@/components/messaging/messages/reactions/reaction-list";
 import {
   Dialog,

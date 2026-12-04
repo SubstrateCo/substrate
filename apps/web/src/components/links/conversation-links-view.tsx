@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 
 import type { ConversationLinkSource } from "@/api/messaging/links";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { LinkPreview } from "@/components/links/link-preview";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";

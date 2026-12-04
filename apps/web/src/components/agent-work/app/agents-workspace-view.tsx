@@ -7,12 +7,12 @@ import type { ReactNode, Ref } from "react";
 import { WorkIndicator } from "../work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { IconAction } from "@/components/feedback/icon-action";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ListBody } from "@/components/feedback/list-body";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { toneFill } from "@/components/feedback/tag-styles";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { toneFill } from "@/components/feedback/badges/tag-styles";
 import {
   PageContent,
   PageLayout,

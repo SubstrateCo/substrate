@@ -15,7 +15,7 @@ import { RemoveQueuedWork } from "./remove-queued-work";
 import { ScheduledWake } from "./scheduled-wake";
 import { StopWorkButton } from "./stop-work-button";
 import { WorkSources } from "./work-sources";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { RecordSection } from "@/components/layout/record-section";
 import { Timestamp } from "@/components/time/timestamp";

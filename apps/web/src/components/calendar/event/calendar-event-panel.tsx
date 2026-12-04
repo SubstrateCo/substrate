@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { CalendarEventDetail } from "./calendar-event-detail";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { Button } from "@/components/ui/button";

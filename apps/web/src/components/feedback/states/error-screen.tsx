@@ -1,5 +1,5 @@
-import { AuthFrame } from "../auth/auth-frame";
-import { NonWorkspaceLayout } from "../theme/non-workspace-layout";
+import { AuthFrame } from "../../auth/auth-frame";
+import { NonWorkspaceLayout } from "../../theme/non-workspace-layout";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 

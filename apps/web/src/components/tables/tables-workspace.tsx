@@ -8,7 +8,7 @@ import { RowDetailsContent } from "./row-details";
 import { TableList } from "./table-list";
 import { TablePane } from "./table-pane";
 import { mutateTables } from "@/api/tables/requests";
-import { ResourceBoundary } from "@/components/feedback/resource-boundary";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";

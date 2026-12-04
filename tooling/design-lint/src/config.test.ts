@@ -86,7 +86,7 @@ void test("renderer design configuration protects shared blocks outside componen
     writeFileSync(
       file,
       `
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { SettingsCard } from "@/components/layout/settings-section";
 export const View = () => (
   <SettingsCard className="p-8">
@@ -104,7 +104,7 @@ export const View = () => (
     writeFileSync(
       file,
       `
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 export const View = () => <Tag size="sm" className="ml-auto tabular-nums">3</Tag>;
 `,
     );
@@ -219,7 +219,7 @@ void test("renderer design configuration requires alias imports so contracts app
     writeFileSync(
       file,
       `
-import { Tag } from "../feedback/tag";
+import { Tag } from "../feedback/badges/tag";
 import { Button } from "../ui/button";
 export const View = () => (
   <Button>

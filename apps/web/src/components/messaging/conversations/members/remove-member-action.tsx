@@ -1,5 +1,5 @@
 import { membersButtonSelector, type HeaderMember } from "../header/conversation-header";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useConversationAgents } from "@/queries/messaging/conversations/agents";
 import { useRemoveMember } from "@/queries/messaging/messages/mutations";

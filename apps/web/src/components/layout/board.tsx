@@ -2,7 +2,7 @@ import { useId, type ComponentProps, type ReactNode, type Ref } from "react";
 
 import { ContentNotice } from "../feedback/content-notice";
 import { rowStateVariants } from "./row-state";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";
 import { Plus } from "lucide-react";

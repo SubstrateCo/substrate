@@ -5,7 +5,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { ReactNode } from "react";
 
 import { entityKinds } from "@/components/context/entity-kinds";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Button } from "@/components/ui/button";

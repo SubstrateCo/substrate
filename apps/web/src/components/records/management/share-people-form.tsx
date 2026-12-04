@@ -3,8 +3,8 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { useForm } from "@tanstack/react-form";
 
-import { keepFocusOnPointerDown } from "@/components/feedback/keep-focus";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SelectField } from "@/components/forms/select-field";
 import { useUnfinishedRecipient } from "@/components/messaging/conversations/members/use-unfinished-recipient";
 import type { AccessPerson } from "@/components/people/access-list";

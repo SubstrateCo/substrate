@@ -8,10 +8,10 @@ import { useState, type ReactNode } from "react";
 
 import type { AppAgentSupport } from "./app-agent-support";
 import { AppCard, type AppCardMode } from "./app-card";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsSection } from "@/components/layout/settings-section";
 import { contactsApp, workspaceApps } from "@/components/workspace/apps/workspace-apps";

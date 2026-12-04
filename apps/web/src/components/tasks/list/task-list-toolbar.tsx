@@ -9,7 +9,7 @@ import {
   type TaskSort,
 } from "./task-filters";
 import { TaskFilterLayout } from "./task-list-layout";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
   FilterBar,
   SortControl,

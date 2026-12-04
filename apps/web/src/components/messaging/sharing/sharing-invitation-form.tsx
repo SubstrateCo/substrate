@@ -4,8 +4,8 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import type { ReactNode, RefObject } from "react";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
-import { useFocusAfterRender } from "@/components/feedback/use-focus-after-render";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";

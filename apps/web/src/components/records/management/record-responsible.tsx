@@ -1,7 +1,7 @@
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useRecordPeople } from "./record-people-directory";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Property } from "@/components/layout/record-section";
 import { ActorProperty } from "@/components/records/properties/actor-property";
 

@@ -8,9 +8,9 @@ import { CatalogBrowser, type CatalogCategory } from "./catalog-browser";
 import { CatalogSetup } from "./catalog-setup";
 import { mcpErrorMessage } from "./connection-labels";
 import { SignInBody, SignInFooter, type SignInState } from "./sign-in-dialog";
-import { FormMessage } from "@/components/feedback/form-message";
-import { modalDialogProps } from "@/components/feedback/modal-dialog";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

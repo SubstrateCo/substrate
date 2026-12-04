@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-import { PendingButton } from "../../feedback/pending-button";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import { AuthFrame } from "../auth-frame";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 
 export function BrowserElectronReturn({
   pending,

@@ -8,8 +8,8 @@ import { useId, type ReactNode } from "react";
 
 import { AgentInstructions } from "./agent-instructions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import type { FormDialogEditor } from "@/components/feedback/form-dialog";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import type { FormDialogEditor } from "@/components/feedback/dialogs/form-dialog";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsFooter } from "@/components/layout/settings-section";
 import {

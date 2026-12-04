@@ -11,8 +11,8 @@ import {
 
 import { fitViewerImage } from "./image-viewer-layout";
 import { imageFileActions } from "@/components/attachments/image-file-actions";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { IconAction } from "@/components/feedback/icon-action";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ActionContextMenu } from "@/components/layout/actions/action-context-menu";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";

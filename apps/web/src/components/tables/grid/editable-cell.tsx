@@ -14,7 +14,7 @@ import { useState } from "react";
 import { cellText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
 import type { DataRow, TableActor } from "../types";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
 import { DomainLink } from "@/components/links/domain-link";
 import { Button } from "@/components/ui/button";

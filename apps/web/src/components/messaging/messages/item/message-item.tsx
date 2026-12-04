@@ -20,9 +20,9 @@ import {
   AgentWorkStatus,
 } from "@/components/agent-work/agent-work-slot";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { LinkedMessage } from "@/components/messaging/messages/item/linked-message";

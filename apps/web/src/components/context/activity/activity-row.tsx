@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 
 import { activityTime } from "./activity-time";
 import { discussionConversationName } from "@/components/context/discussions/conversation-name";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";

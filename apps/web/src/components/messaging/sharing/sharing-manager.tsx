@@ -7,10 +7,10 @@ import { useRef } from "react";
 import { ConversationSharingForm } from "./conversation-sharing-form";
 import type { SharingDetails } from "@/api/messaging/sharing";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { ErrorState } from "@/components/feedback/error-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import {
   SharingDetailsLoading,
   SharingDetailsView,

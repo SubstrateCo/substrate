@@ -1,4 +1,4 @@
-import { CopyButton } from "@/components/feedback/copy-button";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { actionRow, RowActions } from "@/components/layout/actions/row-actions";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { Pressable } from "@/components/ui/pressable";

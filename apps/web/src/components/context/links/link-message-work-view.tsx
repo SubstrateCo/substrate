@@ -2,7 +2,7 @@ import type { ContextEntityType } from "@substrate/contracts/context/input";
 
 import type { ReactNode } from "react";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { RecordPicker, type RecordChoice } from "@/components/records/record-picker";
 
 export function LinkMessageWork({

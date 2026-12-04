@@ -1,4 +1,4 @@
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import {
   formatDateTime,
   formatFullTimestamp,

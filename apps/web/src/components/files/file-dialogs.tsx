@@ -3,7 +3,7 @@ import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RecordPicker } from "@/components/records/record-picker";
 

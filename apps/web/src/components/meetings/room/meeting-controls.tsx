@@ -1,4 +1,4 @@
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import type { MeetingControlsProps } from "@/components/meetings/room/meeting-view-types";
 import { Button } from "@/components/ui/button";
 import { LogOut, Mic, MicOff, MonitorUp, Settings, Video, VideoOff } from "lucide-react";

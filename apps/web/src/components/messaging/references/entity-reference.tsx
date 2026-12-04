@@ -4,7 +4,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import { Link } from "@tanstack/react-router";
 
 import { entityKinds } from "@/components/context/entity-kinds";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { PersonCardTarget } from "@/components/messaging/people/person-card-slot";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";

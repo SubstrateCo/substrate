@@ -2,7 +2,7 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { taskStatusOptions } from "../task-cues/task-options";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

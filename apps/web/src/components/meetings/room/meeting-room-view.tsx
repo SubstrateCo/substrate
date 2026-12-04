@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";

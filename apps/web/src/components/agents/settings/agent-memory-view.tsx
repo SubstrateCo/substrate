@@ -1,9 +1,9 @@
 import type { MemoryEntry } from "@substrate/contracts/agent-work";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/error-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { Tag } from "@/components/feedback/tag";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { GroupTitle } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";

@@ -11,7 +11,7 @@ import { useId } from "react";
 import { RemoteFields, StdioFields } from "./connection-editor-fields";
 import { mcpErrorMessage } from "./connection-labels";
 import { TextField } from "./form-fields";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import {

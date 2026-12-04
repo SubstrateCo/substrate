@@ -1,6 +1,6 @@
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
-import { PendingButton } from "@/components/feedback/pending-button";
-import { toneText } from "@/components/feedback/tag-styles";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { toneText } from "@/components/feedback/badges/tag-styles";
 import { Pressable } from "@/components/ui/pressable";
 import type { WorkTone } from "@/lib/agent-work/status";
 import { cn } from "cn";

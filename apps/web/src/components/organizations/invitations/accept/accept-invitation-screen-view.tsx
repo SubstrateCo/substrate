@@ -4,12 +4,12 @@ import type { ReactNode } from "react";
 
 import { AuthFrame } from "../../../auth/auth-frame";
 import { AuthNavLink } from "../../../auth/auth-link";
-import { ErrorState } from "../../../feedback/error-state";
-import { PendingButton } from "../../../feedback/pending-button";
+import { ErrorState } from "../../../feedback/states/error-state";
+import { PendingButton } from "../../../feedback/actions/pending-button";
 import { WorkspaceTile } from "../../workspace-tile";
-import { FormMessage } from "@/components/feedback/form-message";
-import { LoadingState } from "@/components/feedback/loading-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Button } from "@/components/ui/button";
 import type { InvitationScreenState } from "@/lib/organizations/invitations";
 import { roleLabel } from "@/lib/organizations/member-policy";

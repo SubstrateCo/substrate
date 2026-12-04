@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { leaveConsequence } from "./leave-consequence";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { SelectField } from "@/components/forms/select-field";
 
 type OwnerCopyInput = { name: string; leaveLabel: string; publicChannel: boolean };

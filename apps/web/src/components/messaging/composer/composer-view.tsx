@@ -3,7 +3,7 @@ import { referenceQuery, type ReferenceQuery } from "@substrate/contracts/messag
 import { useContext, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { PendingButton } from "../../feedback/pending-button";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor } from "../references/reference-editor";
 import {
@@ -15,7 +15,7 @@ import { composerFormats } from "./composer-formats";
 import { ComposerToolbar } from "./composer-toolbar";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import type { DictationTarget } from "@/components/dictation/dictation-control";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   messageMaxLength,
   useComposerDraft,

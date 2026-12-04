@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 
-import { ErrorState } from "../../feedback/error-state";
+import { ErrorState } from "../../feedback/states/error-state";
 import { orderActivity } from "./activity-order";
 import { ActivityRow, ActivityRowSkeleton, type ActivityEvent } from "./activity-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";

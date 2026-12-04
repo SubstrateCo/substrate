@@ -1,4 +1,4 @@
-import { Tag, type TagTone } from "@/components/feedback/tag";
+import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import type { WorkStatus } from "@/lib/agent-work/status";
 import { Check, CircleAlert, Hand, Minus, Square, type LucideIcon } from "lucide-react";
 

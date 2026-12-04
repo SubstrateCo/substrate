@@ -1,7 +1,7 @@
-import { SkeletonText } from "../../feedback/skeleton-text";
+import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { WorkspaceTile } from "../workspace-tile";
-import { badgeCount } from "@/components/feedback/badge-count";
-import { CountBadge } from "@/components/feedback/count-badge";
+import { badgeCount } from "@/components/feedback/badges/badge-count";
+import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Check } from "lucide-react";
 

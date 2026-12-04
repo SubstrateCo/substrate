@@ -10,9 +10,9 @@ import { FileNameDialog } from "./file-dialogs";
 import { FileList } from "./file-list";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
-import { FormMessage } from "@/components/feedback/form-message";
-import { IconAction } from "@/components/feedback/icon-action";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
 import {
   PageLayout,

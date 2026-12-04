@@ -1,6 +1,6 @@
 import type { UpdateNoticeContent } from "./update-notice-content";
-import { IconAction } from "@/components/feedback/icon-action";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CircleAlert, X } from "lucide-react";
 
 export function UpdateToast({

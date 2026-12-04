@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 
 import { paginationPages } from "./pagination-pages";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import {

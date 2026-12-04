@@ -13,7 +13,7 @@ import type { Task } from "../types";
 import { TaskLinks as TaskLinksView } from "./task-links-view";
 import { blockedTaskIds, taskRelations } from "./task-relations";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordSectionAction } from "@/components/layout/record-section";
 import { RecordPicker } from "@/components/records/record-picker";

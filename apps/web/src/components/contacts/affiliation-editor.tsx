@@ -2,7 +2,7 @@ import { affiliationFormSchema } from "@substrate/contracts/contacts/forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
-import { FormDialog } from "@/components/feedback/form-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RecordPicker } from "@/components/records/record-picker";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

@@ -1,4 +1,4 @@
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Item, ItemContent } from "@/components/ui/item";
 
 export function WorkRowLoading() {

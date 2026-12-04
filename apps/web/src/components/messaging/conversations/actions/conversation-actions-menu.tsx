@@ -3,7 +3,7 @@ import {
   type NotificationLevel,
 } from "@substrate/contracts/notifications/preferences";
 
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

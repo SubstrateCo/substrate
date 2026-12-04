@@ -4,12 +4,12 @@ import type { LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { PaneState } from "../../feedback/pane-state";
+import { PaneState } from "../../feedback/states/pane-state";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
-import { StaleNotice } from "@/components/feedback/stale-notice";
-import { useStateDialog } from "@/components/feedback/use-state-dialog";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";

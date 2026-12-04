@@ -3,7 +3,7 @@ import type {
   DesktopUpdateStatus,
 } from "@substrate/contracts/desktop/updates-ipc";
 
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { useDesktopUpdates } from "@/hooks/desktop-updates/use-desktop-updates";

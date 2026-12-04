@@ -2,7 +2,7 @@ import type { AgentOptionalAppId } from "@substrate/contracts/agents";
 
 import { useId } from "react";
 
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { GroupTitle, SettingsToggle } from "@/components/layout/settings-section";
 
 const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {

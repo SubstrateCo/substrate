@@ -1,7 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import { ErrorState } from "@/components/feedback/error-state";
-import { StaleNotice } from "@/components/feedback/stale-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMediaQuery } from "@/hooks/use-media-query";

@@ -1,7 +1,7 @@
 import type { Project, Task } from "../../types";
-import { ErrorState } from "@/components/feedback/error-state";
-import { FormDialog } from "@/components/feedback/form-dialog";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SelectField } from "@/components/forms/select-field";
 
 function ParentTaskField({

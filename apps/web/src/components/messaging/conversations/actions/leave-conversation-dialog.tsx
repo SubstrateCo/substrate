@@ -1,5 +1,5 @@
 import { leaveConsequence } from "./leave-consequence";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 
 export function LeaveConversationDialog({
   name,

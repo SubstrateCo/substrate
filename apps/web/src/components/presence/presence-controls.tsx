@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { availabilityChange, availabilityChoice, availabilityChoiceSchema } from "./availability";
-import { FormMessage } from "@/components/feedback/form-message";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   Select,
   SelectContent,

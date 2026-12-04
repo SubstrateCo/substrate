@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { WorkIndicator } from "../work-indicator";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { toneText } from "@/components/feedback/tag-styles";
+import { toneText } from "@/components/feedback/badges/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";

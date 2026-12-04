@@ -1,4 +1,4 @@
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ItemFooter } from "@/components/ui/item";
 import { Blocks, Sparkles, type LucideIcon } from "lucide-react";
 

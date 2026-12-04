@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { TechnicalDetails } from "./technical-details";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CircleAlert } from "lucide-react";
 
 export type NeedsAttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";

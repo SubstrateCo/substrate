@@ -4,10 +4,10 @@ import { useId } from "react";
 
 import { ProviderIcon } from "../provider-icon";
 import { CalendarColumnHeader, CalendarRow, type CalendarRowActions } from "./calendar-row";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

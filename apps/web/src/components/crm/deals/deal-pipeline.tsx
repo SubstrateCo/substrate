@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { listDeals, getPipeline } from "@/api/crm/requests";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Board, BoardCard, BoardColumn, boardCardTarget } from "@/components/layout/board";
 import { dealAmount } from "@/components/records/record-kinds";
 import { Button } from "@/components/ui/button";

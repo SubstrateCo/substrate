@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 
 import { useRecordReferences } from "../references/use-record-references";
 import { discussionConversationName } from "./conversation-name";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";

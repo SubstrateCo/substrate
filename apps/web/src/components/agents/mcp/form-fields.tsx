@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { CopyButton } from "@/components/feedback/copy-button";
-import { IconAction } from "@/components/feedback/icon-action";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import {
   Field,

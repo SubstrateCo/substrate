@@ -3,7 +3,7 @@ import { agentDirectMessage } from "@substrate/contracts/messaging/conversations
 import { useQuery } from "@tanstack/react-query";
 
 import { AgentMessagesEmpty } from "./agent-messages-empty";
-import { PaneState } from "@/components/feedback/pane-state";
+import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ConversationPane } from "@/components/messaging/conversations/conversation-pane";

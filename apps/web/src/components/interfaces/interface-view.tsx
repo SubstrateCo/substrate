@@ -1,7 +1,7 @@
 import { interfaceRegistry } from "./catalog/registry";
 import { useInterfaceRuntime } from "./use-interface-runtime";
 import type { InterfaceDetail } from "@/api/interfaces/requests";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { Button } from "@/components/ui/button";
 import {

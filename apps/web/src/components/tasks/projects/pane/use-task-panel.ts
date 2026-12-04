@@ -2,7 +2,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { useRef, useState } from "react";
 
-import { useFocusReturn } from "@/components/feedback/use-focus-return";
+import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 
 export function useTaskPanel({
   selectedTaskId,

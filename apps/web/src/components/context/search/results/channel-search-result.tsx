@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from "react";
 
 import type { SearchResultItem } from "./search-result";
 import { searchRowClass, SearchRowFrame } from "./search-row";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { CommandItem } from "@/components/ui/command";
 import { CornerDownLeft } from "lucide-react";

@@ -13,9 +13,9 @@ import { CalendarSettingsFrame, CalendarSettingsView } from "./calendar-settings
 import { ChooseCalendars } from "./choose-calendars";
 import { calendarErrorCopy } from "./error-copy";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
-import { ErrorState } from "@/components/feedback/error-state";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { calendarAccountName } from "@/lib/calendar/groups";

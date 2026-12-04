@@ -14,7 +14,7 @@ import type { StartInstall } from "../install/harness-installer";
 import type { StartSignIn } from "../sign-in/harness-account";
 import { PickerSignIn } from "../sign-in/harness-account-view";
 import { HarnessIcon } from "./harness-icon";
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { Button } from "@/components/ui/button";
 import {

@@ -4,7 +4,7 @@ import { TaskBlockedCue, type TaskItemProps } from "../list/task-list-item";
 import { TaskStatusMenu } from "../list/task-status-menu";
 import { taskPriorityLabels } from "../task-cues/task-labels";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { BoardCard } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";

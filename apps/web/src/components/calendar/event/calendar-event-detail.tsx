@@ -7,7 +7,7 @@ import { CalendarAttendees } from "./calendar-attendees";
 import { CalendarEventOutcome } from "./calendar-event-outcome";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { Property, PropertyList } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";

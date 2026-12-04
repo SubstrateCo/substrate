@@ -5,9 +5,9 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useId, type ReactNode } from "react";
 
 import type { Project } from "../../types";
-import type { FormDialogEditor } from "@/components/feedback/form-dialog";
-import { FormMessage } from "@/components/feedback/form-message";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved-changes-guard";
+import type { FormDialogEditor } from "@/components/feedback/dialogs/form-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SettingsCard, SettingsFooter } from "@/components/layout/settings-section";
 

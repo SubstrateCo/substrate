@@ -1,5 +1,5 @@
 import type { Reactor } from "@/api/messaging/requests";
-import { LoadingState } from "@/components/feedback/loading-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PersonCardTarget } from "@/components/messaging/people/person-card-slot";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";

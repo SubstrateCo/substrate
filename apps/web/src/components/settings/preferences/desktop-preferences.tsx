@@ -7,7 +7,7 @@ import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/window";
 import { useQuery } from "@tanstack/react-query";
 
 import { DictationPreference } from "@/components/dictation/dictation-preference";
-import { ErrorState } from "@/components/feedback/error-state";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { OptionSelect } from "@/components/forms/option-select";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { Skeleton } from "@/components/ui/skeleton";

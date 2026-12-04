@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";

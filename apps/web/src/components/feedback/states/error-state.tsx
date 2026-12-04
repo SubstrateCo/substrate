@@ -1,4 +1,4 @@
-import { ContentNotice } from "./content-notice";
+import { ContentNotice } from "../content-notice";
 import { RetryLink } from "./retry-link";
 import { Button } from "@/components/ui/button";
 import { CircleAlert, RefreshCw } from "lucide-react";

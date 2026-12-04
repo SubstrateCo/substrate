@@ -69,7 +69,7 @@ export const noDecorativeClass: Rule = {
       gradient: `"{{className}}" paints a hue gradient or gradient text. Surfaces are one flat token (bg-card, bg-surface, bg-inset), and text is a solid colour. A fade from one surface token to transparent is fine. ${see("1 Type and radius")}`,
       glow: `"{{className}}" adds a glow or coloured shadow. Depth comes from the elevation tokens (shadow-surface, shadow-raised, shadow-floating) and borders. ${see("1 Type and radius")}`,
       transitionAll: `"{{className}}" animates every property, including layout. Name the properties: transition-colors, transition-opacity, transition-transform, or transition-[transform,opacity].`,
-      loop: `"{{className}}" loops for attention. Show live work with the Tag tone "working" from "@/components/feedback/tag"; everything else is static.`,
+      loop: `"{{className}}" loops for attention. Show live work with the Tag tone "working" from "@/components/feedback/badges/tag"; everything else is static.`,
       hoverScale: `"{{className}}" grows the element on hover. Hover is a colour or surface step (hover:bg-row-hover); a press may scale down slightly (active:scale-97).`,
     },
     schema: [],

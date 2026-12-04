@@ -1,6 +1,6 @@
 import type { AgentRequestPayload } from "@substrate/contracts/agent-work";
 
-import { PendingButton } from "@/components/feedback/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   DropdownMenu,

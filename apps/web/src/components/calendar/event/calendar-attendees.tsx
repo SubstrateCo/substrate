@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useId } from "react";
 
-import { Tag } from "@/components/feedback/tag";
+import { Tag } from "@/components/feedback/badges/tag";
 import { RecordSection, recordRows } from "@/components/layout/record-section";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import {

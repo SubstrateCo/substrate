@@ -1,4 +1,4 @@
-import { PendingButton } from "../../feedback/pending-button";
+import { PendingButton } from "../../feedback/actions/pending-button";
 import { LogOut } from "lucide-react";
 
 export function SignOutButton({

@@ -6,7 +6,7 @@ import {
 import type { ReactNode } from "react";
 
 import type { SharingDetails } from "@/api/messaging/sharing";
-import { SkeletonText } from "@/components/feedback/skeleton-text";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Timestamp } from "@/components/time/timestamp";

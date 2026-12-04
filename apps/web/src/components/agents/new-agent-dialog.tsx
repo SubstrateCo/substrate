@@ -1,7 +1,7 @@
 import { AgentForm } from "./editors/agent-form";
 import { useAgentFieldRenderers } from "./editors/use-agent-field-renderers";
-import { FormDialog } from "@/components/feedback/form-dialog";
-import { useFocusReturn } from "@/components/feedback/use-focus-return";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import { toast } from "sonner";

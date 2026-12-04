@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ConversationLinksView } from "./conversation-links-view";
-import { IconAction } from "@/components/feedback/icon-action";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { Pager } from "@/components/table/pagination/table-pagination";
 import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";

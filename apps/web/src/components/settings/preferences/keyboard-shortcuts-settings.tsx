@@ -9,7 +9,7 @@ import {
 
 import { useState } from "react";
 
-import { ActionTooltip } from "@/components/feedback/action-tooltip";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { hotkeySteps, useShortcutLabel } from "@/components/shortcuts/use-shortcut";
