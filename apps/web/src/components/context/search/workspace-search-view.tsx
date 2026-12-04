@@ -2,8 +2,8 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import type { SearchResultItem } from "./search-result";
-import { SearchResults } from "@/components/context/search/search-results";
+import type { SearchResultItem } from "./results/search-result";
+import { SearchResults } from "@/components/context/search/results/search-results";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

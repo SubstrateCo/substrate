@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
-import { ChannelSearchResult } from "@/components/context/search/channel-search-result";
+import { ChannelSearchResult } from "@/components/context/search/results/channel-search-result";
 import {
   SearchResult,
   SearchResultLoading,
   type SearchResultItem,
-} from "@/components/context/search/search-result";
+} from "@/components/context/search/results/search-result";
 import { ErrorState } from "@/components/feedback/error-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { CommandGroup, CommandList } from "@/components/ui/command";

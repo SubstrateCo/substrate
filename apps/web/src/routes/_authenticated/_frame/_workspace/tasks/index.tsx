@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { TasksWorkspace } from "@/components/tasks/workspace/tasks-workspace";
-import { AppAvailability } from "@/components/workspace/app-availability";
+import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { projectsQueryOptions } from "@/queries/tasks/options";
 import { z } from "zod";
 

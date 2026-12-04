@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { searchOptions, type SearchInput } from "@/queries/context/search";
 

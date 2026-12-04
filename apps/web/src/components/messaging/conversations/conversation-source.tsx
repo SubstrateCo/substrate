@@ -6,7 +6,7 @@ import { ContactLink } from "@/components/contacts/contact-link";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { CrmRecordSheet } from "@/components/crm/crm-record-sheet";
 import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { recordLink, type MessageSource } from "@/lib/navigation/record-links";

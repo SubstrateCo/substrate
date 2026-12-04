@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useRef, type ReactNode } from "react";
 
-import { entityKinds } from "../entity-kinds";
+import { entityKinds } from "../../entity-kinds";
 import { ChannelSearchResultContent } from "./channel-search-result";
 import { searchRowClass, SearchRowFrame } from "./search-row";
 import { SkeletonText } from "@/components/feedback/skeleton-text";

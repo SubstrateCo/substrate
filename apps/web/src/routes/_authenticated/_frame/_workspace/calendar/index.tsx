@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
-import { AppAvailability } from "@/components/workspace/app-availability";
+import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { preferences } from "@/lib/device-preferences";
 import { z } from "zod";
 

@@ -11,7 +11,7 @@ import { RecordSection, RecordSectionAction, recordRows } from "@/components/lay
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { workLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";

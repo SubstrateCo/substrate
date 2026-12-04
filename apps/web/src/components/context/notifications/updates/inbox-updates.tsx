@@ -1,6 +1,6 @@
-import { navigateInboxRows } from "./inbox-navigation";
+import { navigateInboxRows } from "../inbox-navigation";
 import { InboxUpdateRow } from "./inbox-update-row";
-import type { Notification } from "./notification-item";
+import type { Notification } from "../notification-item";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";

@@ -8,7 +8,7 @@ import { messageCreationKinds, type messageRecordSections } from "./message-reco
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import type { RecordChoice } from "@/components/records/record-picker";
 import { Button } from "@/components/ui/button";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAttachMessageWork } from "@/queries/context/link-mutations";
 import { Plus } from "lucide-react";

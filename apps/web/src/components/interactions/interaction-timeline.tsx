@@ -35,7 +35,7 @@ import { FilterBar } from "@/components/filters";
 import { Pager, useCursorPages } from "@/components/table";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionTimelineOptions } from "@/queries/context/interactions";

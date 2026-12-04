@@ -5,7 +5,7 @@ import {
 } from "@substrate/contracts/agents";
 
 import { AgentAppsView } from "./agent-apps-view";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { useAgentMutations } from "@/queries/agents/mutations";

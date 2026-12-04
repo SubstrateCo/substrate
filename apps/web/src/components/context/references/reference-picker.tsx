@@ -8,7 +8,7 @@ import { mixedKinds, mixedLimit, referenceSearchInput } from "./reference-search
 import { narrowedSuggestions } from "./reference-suggestions";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { ReferencePickerView } from "@/components/messaging/references/reference-picker-view";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { searchOptions } from "@/queries/context/search";

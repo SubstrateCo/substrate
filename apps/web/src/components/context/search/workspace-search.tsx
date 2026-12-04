@@ -3,16 +3,16 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { personSearchMatches, type PersonSearchMatch } from "./person-search-matches";
-import { PersonSearchResults } from "./person-search-result";
-import { searchResultItems } from "./search-result-items";
+import { personSearchMatches, type PersonSearchMatch } from "./results/person-search-matches";
+import { PersonSearchResults } from "./results/person-search-result";
+import { searchResultItems } from "./results/search-result-items";
 import {
   WorkspaceSearch as WorkspaceSearchView,
   type SearchKind,
 } from "@/components/context/search/workspace-search-view";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";

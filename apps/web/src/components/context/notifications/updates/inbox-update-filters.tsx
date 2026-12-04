@@ -1,4 +1,4 @@
-import type { NotificationFilters } from "./notification-filters";
+import type { NotificationFilters } from "../notification-filters";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { OptionSelect } from "@/components/forms/option-select";
 import { CheckCheck } from "lucide-react";

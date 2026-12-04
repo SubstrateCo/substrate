@@ -14,7 +14,7 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsSection } from "@/components/layout/settings-section";
-import { contactsApp, workspaceApps } from "@/components/workspace/workspace-apps";
+import { contactsApp, workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { resourceState, type ResourceState } from "@/lib/resource-state";
 import { organizationAppsOptions, useUpdateOrganizationApps } from "@/queries/organizations/apps";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";

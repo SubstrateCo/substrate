@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { InteractionFilterId } from "./interaction-filters";
 import type { OptionFilterField } from "@/components/filters";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
 import { CalendarRange } from "lucide-react";

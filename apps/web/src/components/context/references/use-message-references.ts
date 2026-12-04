@@ -1,6 +1,6 @@
 import type { MessageContextState } from "./message-context";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
 

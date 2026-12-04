@@ -7,7 +7,7 @@ import {
   notificationsApp,
   workspaceApps,
   type WorkspaceAppId,
-} from "./workspace-apps";
+} from "./apps/workspace-apps";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

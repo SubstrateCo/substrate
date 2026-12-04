@@ -22,7 +22,7 @@ import {
 } from "@/components/messaging/workspace/messaging-workspace-view";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { WorkspaceEmpty } from "@/components/messaging/workspace/workspace-empty";
-import { AppAvailability } from "@/components/workspace/app-availability";
+import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";

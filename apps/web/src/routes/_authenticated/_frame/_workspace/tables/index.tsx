@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { TablesWorkspace } from "@/components/tables/tables-workspace";
-import { AppAvailability } from "@/components/workspace/app-availability";
+import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/tables/")({

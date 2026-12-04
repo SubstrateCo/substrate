@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CrmWorkspace } from "@/components/crm/crm-workspace";
 import { recordCollectionSearch } from "@/components/records/collection/record-collection-search";
-import { AppAvailability } from "@/components/workspace/app-availability";
+import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/crm/")({

@@ -3,15 +3,15 @@ import { isOptionalApp } from "@substrate/contracts/apps";
 import { useContext, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/error-state";
-import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./workspace-apps";
+import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import { MeetingWorkspaceSurface } from "@/components/meetings/meeting-workspace-surface";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { MobileWorkspaceNav } from "@/components/workspace/mobile-workspace-nav";
-import { useOrganizationApps } from "@/components/workspace/organization-apps-context";
-import { WorkspaceAppButton } from "@/components/workspace/workspace-app-button";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+import { WorkspaceAppButton } from "@/components/workspace/apps/workspace-app-button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export function WorkspaceShell({

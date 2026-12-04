@@ -14,7 +14,7 @@ import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspac
 import { OrganizationSwitcher } from "@/components/organizations/switcher/organization-switcher";
 import { PresenceControls } from "@/components/presence/presence-controls";
 import { useActorPresence } from "@/components/presence/use-presence";
-import { useAppShortcuts } from "@/components/workspace/use-app-shortcuts";
+import { useAppShortcuts } from "@/components/workspace/apps/use-app-shortcuts";
 import { useDesktopAttention } from "@/components/workspace/use-desktop-attention";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";

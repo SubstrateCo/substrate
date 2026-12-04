@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { ComposerDraftProvider } from "@/components/messaging/composer/composer-drafts";
-import { OrganizationAppsProvider } from "@/components/workspace/organization-apps";
+import { OrganizationAppsProvider } from "@/components/workspace/apps/organization-apps";
 import { WorkspaceFrame } from "@/components/workspace/workspace-frame";
 import { organizationAppsOptions } from "@/queries/organizations/apps";
 
