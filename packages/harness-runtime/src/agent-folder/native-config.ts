@@ -1,8 +1,8 @@
 import type { HarnessKind, HarnessSkill } from "@substrate/contracts/harness-runtime";
 
-import { HarnessError } from "./errors.ts";
-import { readOptional, safeId, safePath } from "./paths.ts";
-import { harnessDefinitions } from "./registry.ts";
+import { HarnessError } from "../errors.ts";
+import { readOptional, safeId, safePath } from "../paths.ts";
+import { harnessDefinitions } from "../registry.ts";
 import { readdir, unlink, writeFile } from "node:fs/promises";
 import { parseDocument } from "yaml";
 import { z } from "zod";

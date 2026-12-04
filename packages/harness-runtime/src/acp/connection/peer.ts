@@ -1,7 +1,7 @@
-import { HarnessError, unsupported } from "../errors.ts";
-import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "./api.ts";
+import { HarnessError, unsupported } from "../../errors.ts";
+import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
-import type { AcpDriverHandlers } from "./driver.ts";
+import type { AcpDriverHandlers } from "../driver.ts";
 
 const noAsk: AcpDriverHandlers = {
   update: () => {},

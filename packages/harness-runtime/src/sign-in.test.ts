@@ -1,5 +1,5 @@
 import type { AcpAuthMethod, AcpLaunch, AcpPeer, AcpUrlResponse, OpenAcpPeer } from "./acp/api.ts";
-import type { TerminalLogin } from "./acp/terminal-login.ts";
+import type { TerminalLogin } from "./acp/auth/terminal-login.ts";
 import { createSignIns } from "./sign-in.ts";
 import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

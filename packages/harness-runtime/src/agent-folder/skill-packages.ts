@@ -7,9 +7,9 @@ import {
   type SkillUpdateFrequency,
 } from "@substrate/contracts/harness-runtime";
 
-import { HarnessError } from "./errors.ts";
-import { safePath } from "./paths.ts";
-import { harnessDefinitions } from "./registry.ts";
+import { HarnessError } from "../errors.ts";
+import { safePath } from "../paths.ts";
+import { harnessDefinitions } from "../registry.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, lstat, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";

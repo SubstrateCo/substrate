@@ -1,5 +1,5 @@
-import { HarnessError } from "../errors.ts";
-import { acpAuthRequired } from "./api.ts";
+import { HarnessError } from "../../errors.ts";
+import { acpAuthRequired } from "../api.ts";
 import { native } from "./request-errors.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

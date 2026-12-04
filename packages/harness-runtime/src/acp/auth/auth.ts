@@ -1,7 +1,7 @@
 import { harnessAuthAccountSchema } from "@substrate/contracts/harness-runtime";
 
-import { acpAuthState, type AcpAuthStatus } from "./api.ts";
-import type { AcpDriverHandlers } from "./driver.ts";
+import { acpAuthState, type AcpAuthStatus } from "../api.ts";
+import type { AcpDriverHandlers } from "../driver.ts";
 import { z } from "zod";
 
 const statusSchema = z.object({

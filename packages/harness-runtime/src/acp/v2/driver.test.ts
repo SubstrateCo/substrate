@@ -4,7 +4,7 @@ import type { EventScope, NativeAdapter } from "../../adapters/types.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import { createAcpAdapter } from "../adapter.ts";
 import { acpAuthRequired, type AcpLaunch, type AcpProtocolVersion } from "../api.ts";
-import { connectAcp, type AcpConnectDeps } from "../connection.ts";
+import { connectAcp, type AcpConnectDeps } from "../connection/connection.ts";
 import type { AcpDriverHandlers, AcpSteerOutcome, AcpUpdate } from "../driver.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

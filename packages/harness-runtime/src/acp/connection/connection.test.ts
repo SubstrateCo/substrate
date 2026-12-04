@@ -1,9 +1,9 @@
-import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
-import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
+import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
+import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
 import type { AcpDiagnosticFields } from "./diagnostics.ts";
-import type { AcpDriverHandlers, AcpTransport, ProtocolDriver } from "./driver.ts";
-import { v1Driver } from "./v1/driver.ts";
+import type { AcpDriverHandlers, AcpTransport, ProtocolDriver } from "../driver.ts";
+import { v1Driver } from "../v1/driver.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";
@@ -189,7 +189,7 @@ test("a spawned stdio agent initializes, and its exit closes the connection", as
   const stdio: AcpLaunch = {
     harness: "opencode",
     command: process.execPath,
-    args: [join(__dirname, "..", "testing", "fake-agent.ts")],
+    args: [join(__dirname, "..", "..", "testing", "fake-agent.ts")],
     env: { FAKE_ACP_SCRIPT: JSON.stringify({ defaultTurn: [{ text: "hi" }, { exit: 3 }] }) },
     version: "1",
   };

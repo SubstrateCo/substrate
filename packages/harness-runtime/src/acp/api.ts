@@ -5,7 +5,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, NativeAdapter } from "../adapters/types.ts";
-import type { AcpDiagnosticLog } from "./diagnostics.ts";
+import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
 
 export type AcpProtocolVersion = 1 | 2;
 

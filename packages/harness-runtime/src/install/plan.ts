@@ -4,7 +4,7 @@ import type {
   HarnessMissingCode,
 } from "@substrate/contracts/harness-runtime";
 
-import type { AgentDetection } from "../acp/detect.ts";
+import type { AgentDetection } from "../acp/detect/detect.ts";
 import {
   resolveInstall,
   resolveUpdate,

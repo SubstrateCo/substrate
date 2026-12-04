@@ -1,6 +1,6 @@
 import type { JsonObject, ToolCallResult } from "@substrate/contracts/harness-runtime";
 
-import { safeId, safePath } from "./paths.ts";
+import { safeId, safePath } from "../paths.ts";
 import { constants } from "node:fs";
 import { open, writeFile } from "node:fs/promises";
 import { basename } from "node:path";

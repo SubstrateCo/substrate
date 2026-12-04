@@ -2,7 +2,7 @@ import {
   bundleLaunchPackage,
   stageInstalledPackages,
   thirdPartyNotices,
-} from "./package-assets.ts";
+} from "./packaging/package-assets.ts";
 import { cp, lstat, mkdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,7 @@ const harnessRuntimeDirectory = fileURLToPath(
 );
 
 // The adapters' bundled agent CLIs. Substrate always launches an adapter with its cliEnv set to
-// the user's CLI (inspectAgent in packages/harness-runtime/src/acp/detect.ts), and the adapters resolve these
+// the user's CLI (inspectAgent in packages/harness-runtime/src/acp/detect/detect.ts), and the adapters resolve these
 // packages only when that variable is unset, at spawn time rather than at module load:
 // - codex-acp dist/index.js:28495 and :57067 resolve @openai/codex/bin/codex.js only without
 //   CODEX_PATH. Excluding @openai/codex also drops its platform binaries.

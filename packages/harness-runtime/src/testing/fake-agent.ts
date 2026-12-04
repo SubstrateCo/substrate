@@ -1,4 +1,4 @@
-import type { AcpProcess } from "../acp/connection.ts";
+import type { AcpProcess } from "../acp/connection/connection.ts";
 import type { JsonValue } from "../json.ts";
 import { fakeRecorder, promptText } from "./fake-agent-record.ts";
 import {

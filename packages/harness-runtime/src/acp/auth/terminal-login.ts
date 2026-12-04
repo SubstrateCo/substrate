@@ -1,6 +1,6 @@
-import { HarnessError } from "../errors.ts";
-import { launch, stopProcess, type NativeProcess } from "../process.ts";
-import type { AcpAuthMethod, AcpLaunch } from "./api.ts";
+import { HarnessError } from "../../errors.ts";
+import { launch, stopProcess, type NativeProcess } from "../../process/process.ts";
+import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
 
 const loginTimeoutMs = 15 * 60_000;
 

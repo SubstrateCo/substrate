@@ -1,6 +1,6 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import type { AcpPrefixChannel } from "./api.ts";
+import type { AcpPrefixChannel } from "../api.ts";
 
 type AcpLocate =
   | { kind: "native"; cli: string; args: string[] }

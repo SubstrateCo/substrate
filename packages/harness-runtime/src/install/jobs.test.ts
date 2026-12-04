@@ -1,7 +1,7 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import type { AgentDetection } from "../acp/detect.ts";
-import { launch } from "../process.ts";
+import type { AgentDetection } from "../acp/detect/detect.ts";
+import { launch } from "../process/process.ts";
 import { createInstalls } from "./jobs.ts";
 import { detected, missing, powershell, windowsEnvironment } from "./test-support.ts";
 import { expect, test } from "bun:test";

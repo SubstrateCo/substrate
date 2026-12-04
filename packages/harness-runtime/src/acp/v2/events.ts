@@ -2,7 +2,7 @@ import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
 import { progressPlan, progressSummary, toolSummary, toolText } from "../progress.ts";
-import { requestError } from "../request-errors.ts";
+import { requestError } from "../requests/request-errors.ts";
 import {
   AvailableCommand,
   ContentBlock,

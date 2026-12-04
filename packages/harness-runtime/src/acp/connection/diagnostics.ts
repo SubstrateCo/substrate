@@ -1,5 +1,5 @@
-import type { AcpConfigOption } from "./api.ts";
-import type { AcpDriverConnection, AcpSessionOpened } from "./driver.ts";
+import type { AcpConfigOption } from "../api.ts";
+import type { AcpDriverConnection, AcpSessionOpened } from "../driver.ts";
 import { z } from "zod";
 
 const diagnosticCode = z.object({ code: z.union([z.string().max(128), z.number()]) });

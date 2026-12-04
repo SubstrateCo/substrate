@@ -1,9 +1,9 @@
 import type { HarnessKind, HarnessMissingCode } from "@substrate/contracts/harness-runtime";
 
-import { HarnessError } from "../errors.ts";
-import { binaryVersion, findCommands, isWindowsNative } from "../process.ts";
-import { searchPath } from "../shell-path.ts";
-import type { AcpLaunch } from "./api.ts";
+import { HarnessError } from "../../errors.ts";
+import { binaryVersion, findCommands, isWindowsNative } from "../../process/process.ts";
+import { searchPath } from "../../process/shell-path.ts";
+import type { AcpLaunch } from "../api.ts";
 import { acpManifest, type AcpManifestEntry } from "./manifest.ts";
 import { followNpmShim } from "./npm-shim.ts";
 import { readFile, realpath } from "node:fs/promises";

@@ -1,6 +1,6 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import type { AgentDetection } from "../acp/detect.ts";
+import type { AgentDetection } from "../acp/detect/detect.ts";
 
 export const windowsEnvironment = {
   platform: "win32" as const,

@@ -1,4 +1,4 @@
-import { HarnessError } from "../errors.ts";
+import { HarnessError } from "../../errors.ts";
 import { diagnosticLog, logOperation, type AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

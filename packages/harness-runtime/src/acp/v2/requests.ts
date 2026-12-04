@@ -1,6 +1,6 @@
 import type { AcpClientRequest } from "../driver.ts";
-import { elicitationRequest } from "../elicitation-request.ts";
-import { permissionRequest } from "../permission-request.ts";
+import { elicitationRequest } from "../requests/elicitation-request.ts";
+import { permissionRequest } from "../requests/permission-request.ts";
 import type {
   CreateElicitationRequest,
   CreateElicitationResponse,

@@ -1,6 +1,6 @@
 import { HarnessError } from "../../errors.ts";
 import { type AcpAuthMethod } from "../api.ts";
-import { authSnapshot, requestUrl } from "../auth.ts";
+import { authSnapshot, requestUrl } from "../auth/auth.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
 import type {
   AcpDriverConnection,
@@ -11,7 +11,7 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
-import { native, unsupportedVersion } from "../request-errors.ts";
+import { native, unsupportedVersion } from "../requests/request-errors.ts";
 import { commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
 import { elicitationRequestV2, permissionRequestV2 } from "./requests.ts";
 import { SessionTurns } from "./turns.ts";

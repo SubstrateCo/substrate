@@ -1,6 +1,6 @@
 import type { HarnessInspection, HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { compareVersions, type AgentDetection } from "../acp/detect.ts";
+import { compareVersions, type AgentDetection } from "../acp/detect/detect.ts";
 import { installCatalog, type InstallEnvironment } from "./catalog.ts";
 import { plannedCommand } from "./plan.ts";
 

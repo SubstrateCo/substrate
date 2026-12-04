@@ -4,7 +4,7 @@ import {
   type OffloadedOutput,
 } from "@substrate/contracts/harness-runtime";
 
-import { safeId, safePath } from "./paths.ts";
+import { safeId, safePath } from "../paths.ts";
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 

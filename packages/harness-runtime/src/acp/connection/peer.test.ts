@@ -1,10 +1,10 @@
-import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
+import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import {
   acpAuthRequired,
   type AcpConfigOption,
   type AcpLaunch,
   type AcpProtocolVersion,
-} from "./api.ts";
+} from "../api.ts";
 import { openAcpPeerWith } from "./peer.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

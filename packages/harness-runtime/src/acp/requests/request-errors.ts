@@ -1,5 +1,5 @@
-import { HarnessError } from "../errors.ts";
-import { acpAuthRequired } from "./api.ts";
+import { HarnessError } from "../../errors.ts";
+import { acpAuthRequired } from "../api.ts";
 import { z } from "zod";
 
 const errorWithCode = z.object({ code: z.number() });

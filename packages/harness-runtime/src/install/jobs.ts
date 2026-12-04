@@ -5,10 +5,10 @@ import type {
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 
-import type { AgentDetection } from "../acp/detect.ts";
-import { stripAnsi } from "../acp/terminal-login.ts";
+import type { AgentDetection } from "../acp/detect/detect.ts";
+import { stripAnsi } from "../acp/auth/terminal-login.ts";
 import { HarnessError } from "../errors.ts";
-import { launch, stopProcess, type NativeProcess } from "../process.ts";
+import { launch, stopProcess, type NativeProcess } from "../process/process.ts";
 import { plannedCommand } from "./plan.ts";
 import { randomUUID } from "node:crypto";
 

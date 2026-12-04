@@ -1,4 +1,4 @@
-import { HarnessError } from "./errors.ts";
+import { HarnessError } from "../errors.ts";
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EventEmitter } from "node:events";

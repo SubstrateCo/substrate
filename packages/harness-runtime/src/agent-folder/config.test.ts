@@ -10,8 +10,8 @@ import {
 
 import { materialize, writeAgentFiles } from "./config.ts";
 import { scanNativeSkills, saveNativeSkill } from "./native-config.ts";
-import { agentDirectory } from "./paths.ts";
-import { harnessDefinitions, prepareHarnessEnvironment } from "./registry.ts";
+import { agentDirectory } from "../paths.ts";
+import { harnessDefinitions, prepareHarnessEnvironment } from "../registry.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";

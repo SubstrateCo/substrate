@@ -1,8 +1,8 @@
 import type { HarnessConfiguration, ManagedSkill } from "@substrate/contracts/harness-runtime";
 
-import { createHarnessHost } from "./host.ts";
+import { createHarnessHost } from "../host.ts";
 import { saveNativeSkill, scanNativeSkills } from "./native-config.ts";
-import { organizationDirectory, safePath } from "./paths.ts";
+import { organizationDirectory, safePath } from "../paths.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";

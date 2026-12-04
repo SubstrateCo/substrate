@@ -1,5 +1,5 @@
-import { HarnessError } from "../errors.ts";
-import type { AcpClientRequest } from "./driver.ts";
+import { HarnessError } from "../../errors.ts";
+import type { AcpClientRequest } from "../driver.ts";
 
 type PermissionResponse = {
   outcome: { outcome: "cancelled" } | { outcome: "selected"; optionId: string };

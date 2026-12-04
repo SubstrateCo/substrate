@@ -5,8 +5,8 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "./acp/api.ts";
-import { diagnosticError, diagnosticLog, type AcpDiagnosticLog } from "./acp/diagnostics.ts";
-import { startTerminalLogin, type TerminalLogin } from "./acp/terminal-login.ts";
+import { diagnosticError, diagnosticLog, type AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
+import { startTerminalLogin, type TerminalLogin } from "./acp/auth/terminal-login.ts";
 import { HarnessError } from "./errors.ts";
 import { randomUUID } from "node:crypto";
 

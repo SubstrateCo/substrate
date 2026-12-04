@@ -1,4 +1,4 @@
-import type { AcpAuthMethod, AcpLaunch } from "./api.ts";
+import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
 import {
   allowedLoginEnvironmentKey,
   loginEnvironment,

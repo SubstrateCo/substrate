@@ -5,9 +5,9 @@ import {
   type HarnessSkill,
 } from "@substrate/contracts/harness-runtime";
 
-import { HarnessError } from "./errors.ts";
-import { organizationDirectory, readOptional, safeId, safePath } from "./paths.ts";
-import { harnessDefinitions } from "./registry.ts";
+import { HarnessError } from "../errors.ts";
+import { organizationDirectory, readOptional, safeId, safePath } from "../paths.ts";
+import { harnessDefinitions } from "../registry.ts";
 import { readFile, unlink, writeFile, rename } from "node:fs/promises";
 
 function skillFile(skill: HarnessSkill, managed = true) {

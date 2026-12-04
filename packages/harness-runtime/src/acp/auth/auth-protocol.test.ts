@@ -1,8 +1,8 @@
-import { startFakeAgent } from "../testing/fake-agent.ts";
-import type { AcpAuthStatus, AcpProtocolVersion, AcpUrlRequest } from "./api.ts";
-import { connectAcp } from "./connection.ts";
-import { v1Driver } from "./v1/driver.ts";
-import { v2Driver } from "./v2/driver.ts";
+import { startFakeAgent } from "../../testing/fake-agent.ts";
+import type { AcpAuthStatus, AcpProtocolVersion, AcpUrlRequest } from "../api.ts";
+import { connectAcp } from "../connection/connection.ts";
+import { v1Driver } from "../v1/driver.ts";
+import { v2Driver } from "../v2/driver.ts";
 import { expect, test } from "bun:test";
 
 for (const version of [1, 2] as const) {

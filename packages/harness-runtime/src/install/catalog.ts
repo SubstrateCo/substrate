@@ -1,7 +1,7 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { parseVersion } from "../acp/detect.ts";
-import { findCommands } from "../process.ts";
+import { parseVersion } from "../acp/detect/detect.ts";
+import { findCommands } from "../process/process.ts";
 import { access } from "node:fs/promises";
 import { win32 } from "node:path";
 import { z } from "zod";
