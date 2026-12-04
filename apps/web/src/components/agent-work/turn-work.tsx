@@ -13,7 +13,7 @@ import type { TurnVisibilityChange } from "./use-visible-turn-statuses";
 import { MutedWorkLine, WorkStatus } from "./work-status";
 import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
   failedWorkNote,

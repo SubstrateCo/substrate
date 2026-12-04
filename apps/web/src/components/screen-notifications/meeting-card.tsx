@@ -6,7 +6,7 @@ import type {
 import { CalendarColorDot } from "@/components/calendar/calendar-color";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { meetingTiming } from "@/lib/screen-notifications/meeting-labels";
 import { cn } from "cn";
 import { Video, X } from "lucide-react";

@@ -2,7 +2,7 @@ import { SkeletonText } from "@/components/feedback/skeleton-text";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDelayedLoading } from "@/hooks/use-delayed-loading";
+import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { cn } from "cn";
 
 export function MessageLoading({ label }: { label: string }) {

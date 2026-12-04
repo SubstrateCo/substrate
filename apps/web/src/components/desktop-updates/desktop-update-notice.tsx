@@ -5,7 +5,7 @@ import { useState } from "react";
 import { updateNoticeContent, type UpdateNoticeAction } from "./update-notice-content";
 import { UpdateRestartDialog } from "./update-restart-dialog";
 import { UpdateToast } from "./update-toast";
-import { useDesktopUpdates } from "@/hooks/use-desktop-updates";
+import { useDesktopUpdates } from "@/hooks/desktop-updates/use-desktop-updates";
 import { usePersistentToast } from "@/hooks/use-persistent-toast";
 import { updatesBridge } from "@/lib/desktop/bridges";
 import { useDesktopUpdateCommand, type DesktopUpdateCommand } from "@/queries/desktop/mutations";

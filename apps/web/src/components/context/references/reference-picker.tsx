@@ -10,7 +10,7 @@ import type { WorkspaceReference } from "@/components/messaging/references/entit
 import { ReferencePickerView } from "@/components/messaging/references/reference-picker-view";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useSearchDebounce } from "@/hooks/use-search-debounce";
+import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { searchOptions } from "@/queries/context/search";
 
 export function ReferencePicker({

@@ -13,7 +13,7 @@ import { RowAction } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
 import { formatZonedDateTime } from "@/lib/format/date";
 import {

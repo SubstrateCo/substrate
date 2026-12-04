@@ -21,7 +21,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useSearchDebounce } from "@/hooks/use-search-debounce";
+import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { resourceState } from "@/lib/resource-state";
 import { searchOptions } from "@/queries/context/search";
 

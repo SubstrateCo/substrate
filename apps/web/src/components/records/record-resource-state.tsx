@@ -7,7 +7,7 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { StaleNotice } from "@/components/feedback/stale-notice";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
-import { useDelayedLoading } from "@/hooks/use-delayed-loading";
+import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import type { ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
 import { Unlink } from "lucide-react";

@@ -13,7 +13,7 @@ import {
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
-import { useSearchDebounce } from "@/hooks/use-search-debounce";
+import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { searchPagesOptions, useJoinSearchConversation } from "@/queries/context/search";

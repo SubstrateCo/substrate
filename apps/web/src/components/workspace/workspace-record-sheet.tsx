@@ -22,7 +22,7 @@ import { RowDetailsContent } from "@/components/tables/row-details";
 import { TaskRecordContent } from "@/components/tasks/detail/task-record-sheet";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { recordLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { recordLabelsOptions } from "@/queries/context/links";

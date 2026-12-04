@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useDelayedLoading } from "@/hooks/use-delayed-loading";
+import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 

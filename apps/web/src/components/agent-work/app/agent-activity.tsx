@@ -14,7 +14,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";

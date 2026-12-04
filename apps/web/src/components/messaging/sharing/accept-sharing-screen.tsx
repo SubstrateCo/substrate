@@ -19,7 +19,7 @@ import { LoadingState } from "@/components/feedback/loading-state";
 import { PendingButton } from "@/components/feedback/pending-button";
 import { SharingAcceptanceForm } from "@/components/messaging/sharing/sharing-acceptance-form";
 import { Button } from "@/components/ui/button";
-import { useExpiryTime } from "@/hooks/use-expiry-time";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
 import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
 import {

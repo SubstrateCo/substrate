@@ -9,7 +9,7 @@ import { StaleNotice } from "@/components/feedback/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { useDelayedLoading } from "@/hooks/use-delayed-loading";
+import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
 import { cn } from "cn";
 import { ChevronDown, MessagesSquare } from "lucide-react";

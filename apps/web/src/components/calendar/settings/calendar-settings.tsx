@@ -17,7 +17,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { calendarAccountName } from "@/lib/calendar/groups";
 import { canSyncNow } from "@/lib/calendar/labels";
 import { useCalendarAccountLink, useUnlinkCalendarAccount } from "@/queries/calendar/account-link";

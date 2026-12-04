@@ -14,7 +14,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { useRoutineActions } from "@/queries/agent-work/mutations";
 import { routinesOptions } from "@/queries/agent-work/server";
 import { toast } from "sonner";

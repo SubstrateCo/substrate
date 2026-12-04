@@ -14,7 +14,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { MyWork } from "@/components/records/related/my-work";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
 import { needsYouOptions } from "@/queries/agent-work/server";

@@ -7,7 +7,7 @@ import { useAgentsSearch } from "./use-agents-search";
 import { workEntryRow } from "./work-entry-row";
 import type { WorkListGroup } from "./work-list";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { routineActivity } from "@/lib/agent-work/routines/activity";
 import { routineHistorySince, type RoutineDateRange } from "@/lib/agent-work/routines/date-range";

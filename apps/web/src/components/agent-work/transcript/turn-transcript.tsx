@@ -9,7 +9,7 @@ import { TurnTimeline } from "./turn-timeline";
 import { TurnTranscriptView } from "./turn-transcript-view";
 import { useStopTurn } from "@/components/agent-work/use-stop-turn";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import { outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels, turnLabel, turnTone } from "@/lib/agent-work/status";

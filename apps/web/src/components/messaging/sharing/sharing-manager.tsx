@@ -15,7 +15,7 @@ import {
   SharingDetailsLoading,
   SharingDetailsView,
 } from "@/components/messaging/sharing/sharing-details-view";
-import { useExpiryTime } from "@/hooks/use-expiry-time";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { resourceState, type ResourceStatus } from "@/lib/resource-state";
 import { sharingOptions } from "@/queries/messaging/sharing/options";
 import { useSharingAction } from "@/queries/messaging/sharing/mutations";

@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { updateRailLabel } from "./update-rail-label";
 import { ActionTooltip } from "@/components/feedback/action-tooltip";
 import { Button } from "@/components/ui/button";
-import { useDesktopUpdates } from "@/hooks/use-desktop-updates";
+import { useDesktopUpdates } from "@/hooks/desktop-updates/use-desktop-updates";
 import { updatesBridge } from "@/lib/desktop/bridges";
 import { CircleArrowUp } from "lucide-react";
 

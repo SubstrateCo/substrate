@@ -31,7 +31,7 @@ import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useSearchDebounce } from "@/hooks/use-search-debounce";
+import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { companiesOptions, contactsOptions } from "@/queries/contacts/options";

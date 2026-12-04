@@ -6,7 +6,7 @@ import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
 import { OrganizationSelection as OrganizationSelectionView } from "@/components/organizations/selection/organization-selection-view";
-import { useExpiryTime } from "@/hooks/use-expiry-time";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { resourceState } from "@/lib/resource-state";
 import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";

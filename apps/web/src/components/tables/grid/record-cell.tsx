@@ -27,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useSearchDebounce } from "@/hooks/use-search-debounce";
+import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { recordLink } from "@/lib/navigation/record-links";
 import { searchOptions } from "@/queries/context/search";
 import { Lock, X } from "lucide-react";

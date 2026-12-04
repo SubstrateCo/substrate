@@ -6,7 +6,7 @@ import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { AcceptInvitationScreen as AcceptInvitationScreenView } from "@/components/organizations/invitations/accept/accept-invitation-screen-view";
 import { InvitationAcceptedView } from "@/components/organizations/invitations/accept/invitation-accepted-view";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
-import { useExpiryTime } from "@/hooks/use-expiry-time";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
 import { invitationScreenState } from "@/lib/organizations/invitations";
 import { sessionQueryOptions } from "@/queries/auth/session";

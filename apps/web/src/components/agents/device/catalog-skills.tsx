@@ -17,7 +17,7 @@ import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { GroupTitle } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useDebouncedValue } from "@/hooks/timing/use-debounced-value";
 import {
   skillPackageController,
   skillSearchOptions,

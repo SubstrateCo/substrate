@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { UserInvitationsTable } from "./user-invitations-table";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
-import { useExpiryTime } from "@/hooks/use-expiry-time";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { resourceState } from "@/lib/resource-state";
 import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";
 

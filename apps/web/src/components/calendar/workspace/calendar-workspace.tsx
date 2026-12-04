@@ -17,7 +17,7 @@ import {
 import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/hooks/timing/use-now";
 import {
   eventRange,
   groupEventsByDay,

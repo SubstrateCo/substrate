@@ -6,7 +6,7 @@ import type {
 import { PendingButton } from "@/components/feedback/pending-button";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
-import { useDesktopUpdates } from "@/hooks/use-desktop-updates";
+import { useDesktopUpdates } from "@/hooks/desktop-updates/use-desktop-updates";
 import { updatesBridge } from "@/lib/desktop/bridges";
 import { useDesktopUpdateCommand } from "@/queries/desktop/mutations";
 import { ArrowUpRight } from "lucide-react";

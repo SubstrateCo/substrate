@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isInvitationEmailFailure } from "@/api/auth/error";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { InvitationManager as InvitationManagerView } from "@/components/organizations/invitations/invitation-manager-view";
-import { useExpiryTime } from "@/hooks/use-expiry-time";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { invitationRoles } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
