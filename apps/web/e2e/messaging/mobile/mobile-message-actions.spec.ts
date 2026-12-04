@@ -96,7 +96,7 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
     const release = await hold(page, row);
     await expect(sheet).toBeVisible();
     await release();
-    await expect(sheet.getByRole("button", { name: "Copy text", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Copy message", exact: true })).toBeVisible();
     await captureScreenshot(page, "mobile-message-actions-sheet", { fullPage: false });
     await sheet.getByRole("button", { name: "React with thumbs up", exact: true }).tap();
     await expect(sheet).toBeHidden();

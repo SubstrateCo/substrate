@@ -4,7 +4,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useRecordUrl } from "@/hooks/use-record-url";
 import { messageLink } from "@/lib/navigation/record-links";
-import { ClipboardCopy, Copy, Link2, MessageSquare, Pencil, Smile, Trash2 } from "lucide-react";
+import { Copy, Link2, MessageSquare, Pencil, Smile, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 /**
@@ -15,7 +15,7 @@ export type MessageAction = ContextAction & { afterClose?: boolean };
 
 /**
  * The actions for one message, in groups. The touch sheet adds Reply in thread, which the
- * toolbar shows on its own, and Copy text, because a hold replaces text selection.
+ * toolbar shows on its own.
  */
 export function useMessageActions({
   message,
@@ -53,12 +53,11 @@ export function useMessageActions({
         icon: MessageSquare,
         onSelect: () => onThread(message.id),
       },
-    touch &&
-      live && {
-        label: "Copy text",
-        icon: ClipboardCopy,
-        onSelect: () => copy(message.body, "Text copied", "Couldn't copy text"),
-      },
+    live && {
+      label: "Copy message",
+      icon: Copy,
+      onSelect: () => copy(message.body, "Message copied", "Couldn't copy message"),
+    },
     !!message.reactions.length && { label: "View reactions", icon: Smile, onSelect: onReactions },
     canPost && live && { label: "Link records", icon: Link2, onSelect: onLink },
     {
