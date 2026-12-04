@@ -43,8 +43,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useMessageMutations } from "@/queries/messaging/message-mutations";
-import { useToggleReaction } from "@/queries/messaging/reactions";
+import { useMessageMutations } from "@/queries/messaging/messages/mutations";
+import { useToggleReaction } from "@/queries/messaging/messages/reactions";
 import { Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 

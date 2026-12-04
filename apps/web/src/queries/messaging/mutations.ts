@@ -4,7 +4,7 @@ import { partialMatchKey, type Query, type QueryClient } from "@tanstack/react-q
 
 import { queryKeys } from "../keys";
 import { domainTargets, invalidateTargets, searchTargets } from "../targets";
-import { appendNewMessages, type MessageLocation } from "./new-messages";
+import { appendNewMessages, type MessageLocation } from "./messages/new-messages";
 import { messagesQueryOptions } from "./options";
 import type { listMessages } from "@/api/messaging/requests";
 import type { getProject } from "@/api/tasks/requests";

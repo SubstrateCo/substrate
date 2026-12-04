@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { domainTargets, invalidateTargets } from "../targets";
-import { invalidateChangedMessage } from "./message-mutations";
+import { invalidateChangedMessage } from "./messages/mutations";
 import { invalidateRemovedConversation, invalidateSentMessage } from "./mutations";
 import { expect, test } from "bun:test";
 

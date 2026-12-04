@@ -1,5 +1,5 @@
 import type { Message } from "@/api/messaging/requests";
-import type { MessageLocation } from "@/queries/messaging/new-messages";
+import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
 
 export function threadMeetingTarget(root: Pick<Message, "id" | "meeting">) {
   return {

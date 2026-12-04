@@ -28,8 +28,8 @@ import { ConversationTurnTranscript } from "@/components/agent-work/transcript/c
 import { ErrorState } from "@/components/feedback/error-state";
 import { IconAction } from "@/components/feedback/icon-action";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
-import { RowAction, RowActions } from "@/components/layout/row-actions";
-import { usePanelReturn } from "@/components/layout/use-panel-return";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
 import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
@@ -43,8 +43,8 @@ import { conversationTextLabel, type Conversation } from "@/lib/messaging/conver
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { messageTargetOptions } from "@/queries/context/links";
-import { useConversationManagement } from "@/queries/messaging/management";
-import { useConversationRead, useOpeningUnread } from "@/queries/messaging/read-state";
+import { useConversationManagement } from "@/queries/messaging/conversations/management";
+import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import { UserMinus, UserPlus } from "lucide-react";
 
 export function ConversationPane({

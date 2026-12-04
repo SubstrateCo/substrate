@@ -11,7 +11,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { useFirstPageOnLeave } from "@/queries/first-page";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { recordActivityOptions } from "@/queries/records/activity";
 import { Unlink } from "lucide-react";

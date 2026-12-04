@@ -16,18 +16,18 @@ import {
   refreshReplyCount,
   replyCountUpdate,
   type MessageLocation,
-} from "../messaging/new-messages";
-import { createChangeBatch, type BatchedChanges } from "./change-batch";
+} from "../messaging/messages/new-messages";
+import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
 import { changePolicy, type Change, type RealtimeQueryTarget } from "./domain-policy";
-import { createOptimisticHolds } from "./optimistic-holds";
-import { privateQueries, recheckPrivate, resetPrivate } from "./private-access";
-import { createRefresh, everything, keepsHarnessRead } from "./refresh";
+import { createOptimisticHolds } from "./refresh/optimistic-holds";
+import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
+import { createRefresh, everything, keepsHarnessRead } from "./refresh/refresh";
 import {
   realtimeSyncMachine,
   type RealtimeSyncEvent,
   type RealtimeSyncState,
-} from "./sync-machine";
-import { createWorkQueue, type WorkJob } from "./work-queue";
+} from "./sync/sync-machine";
+import { createWorkQueue, type WorkJob } from "./refresh/work-queue";
 import { isAccessFailure } from "@/api/access-failure";
 import { loadMessageTarget } from "@/api/context/message-targets";
 import { listMessages } from "@/api/messaging/requests";

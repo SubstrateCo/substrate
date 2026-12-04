@@ -22,12 +22,12 @@ import {
   notificationGroupsOptions,
   notificationUnreadOptions,
   type NotificationGroup,
-} from "@/queries/context/notification-groups";
+} from "@/queries/context/notifications/groups";
 import {
   useReadNotifications,
   useSetNotificationRead,
-} from "@/queries/context/notification-mutations";
-import { useFirstPageOnLeave } from "@/queries/first-page";
+} from "@/queries/context/notifications/mutations";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { taskAttentionOptions } from "@/queries/tasks/options";
 import { toast } from "sonner";
 

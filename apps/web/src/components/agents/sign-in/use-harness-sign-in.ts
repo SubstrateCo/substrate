@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import type { SignInDialogState } from "./sign-in-dialog";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { harnessSignInQueryOptions, useHarnessSignInMutations } from "@/queries/agents/sign-in";
+import { harnessSignInQueryOptions, useHarnessSignInMutations } from "@/queries/agents/harness/sign-in";
 import { toast } from "sonner";
 
 type ActiveSignIn = { harness: HarnessKind; method: HarnessAuthMethod; loginId?: string };

@@ -33,8 +33,8 @@ import { harnessLabel, harnessOptions, harnessSetupState } from "@/lib/agents/ha
 import { type ModelCatalogState, modelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/harness/pinned-catalogs";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness-status";
-import { harnessModelsQueryOptions } from "@/queries/agents/models";
+import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
+import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { Check, ChevronDown, CircleAlert, Download, Laptop, RefreshCw } from "lucide-react";
 
 type Choice = HarnessModel & { harness: HarnessKind; saved?: boolean };

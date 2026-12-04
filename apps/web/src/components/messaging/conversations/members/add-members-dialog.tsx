@@ -8,7 +8,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { useAddMembers } from "@/queries/messaging/conversations";
+import { useAddMembers } from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 export function AddMembersDialog({

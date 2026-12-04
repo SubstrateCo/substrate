@@ -21,12 +21,12 @@ import { SharingAcceptanceForm } from "@/components/messaging/sharing/sharing-ac
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
-import { sharingInvitationOptions } from "@/queries/messaging/sharing";
+import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
 import {
   useAcceptSharingInvitation,
   useActivateSharingOrganization,
   useDeclineSharingInvitation,
-} from "@/queries/messaging/sharing-mutations";
+} from "@/queries/messaging/sharing/mutations";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import { RefreshCw } from "lucide-react";
 

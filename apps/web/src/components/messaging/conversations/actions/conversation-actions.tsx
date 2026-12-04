@@ -20,7 +20,7 @@ import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { muteState, muteUntil } from "@/lib/notifications/mute";
-import { useConversationManagement } from "@/queries/messaging/management";
+import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { deleteImpactQueryOptions } from "@/queries/messaging/options";
 import {
   conversationNotificationPreferencesOptions,

@@ -17,7 +17,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { messagePageOptions } from "@/queries/context/links";
-import { useConversationRead } from "@/queries/messaging/read-state";
+import { useConversationRead } from "@/queries/messaging/unread/read-state";
 import { MessagesSquare } from "lucide-react";
 
 export function ThreadPane({

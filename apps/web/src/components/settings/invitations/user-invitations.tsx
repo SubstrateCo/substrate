@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import { UserInvitationsTable } from "./user-invitations-table";
 import { SettingsPanel } from "@/components/layout/settings-page";
-import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/use-decline-invitation";
+import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
 import { useExpiryTime } from "@/hooks/use-expiry-time";
 import { resourceState } from "@/lib/resource-state";
-import { userInvitationsQueryOptions } from "@/queries/organizations/invitations";
+import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";
 
 export function UserInvitations() {
   const invitations = useQuery(userInvitationsQueryOptions());

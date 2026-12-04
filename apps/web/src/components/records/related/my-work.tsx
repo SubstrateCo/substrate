@@ -13,7 +13,7 @@ import { RecordSection } from "@/components/layout/record-section";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
-import { useFirstPageOnLeave } from "@/queries/first-page";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { responsibleRecordsOptions } from "@/queries/records/responsible";
 
 const responsibleKinds = contextTargetTypes.filter((kind) => {

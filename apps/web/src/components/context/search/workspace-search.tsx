@@ -17,7 +17,7 @@ import { useSearchDebounce } from "@/hooks/use-search-debounce";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { searchPagesOptions, useJoinSearchConversation } from "@/queries/context/search";
-import { useDirectMessage } from "@/queries/messaging/conversations";
+import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { toast } from "sonner";
 
 export function WorkspaceSearch({

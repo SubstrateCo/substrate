@@ -4,7 +4,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { sendMessageMutationOptions } from "../messaging/messages";
+import { sendMessageMutationOptions } from "../messaging/messages/messages";
 import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 

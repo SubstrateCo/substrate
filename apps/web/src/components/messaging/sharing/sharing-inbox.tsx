@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ErrorState } from "@/components/feedback/error-state";
 import { SidebarNav } from "@/components/layout/page-layout";
 import { connectionOptions } from "@/queries/connections/options";
-import { sharingInboxOptions } from "@/queries/messaging/sharing";
+import { sharingInboxOptions } from "@/queries/messaging/sharing/options";
 import { Globe, Inbox } from "lucide-react";
 
 export function SharingInbox({ organizationId }: { organizationId: string }) {

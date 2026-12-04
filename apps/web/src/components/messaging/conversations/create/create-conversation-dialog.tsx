@@ -9,7 +9,7 @@ import { CreateConversationDialog as CreateConversationDialogView } from "@/comp
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { useCreateConversation } from "@/queries/messaging/conversations";
+import { useCreateConversation } from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 export function CreateConversationDialog({

@@ -3,7 +3,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { ComposerDraftProvider } from "@/components/messaging/composer/composer-drafts";
 import { OrganizationAppsProvider } from "@/components/workspace/apps/organization-apps";
 import { WorkspaceFrame } from "@/components/workspace/workspace-frame";
-import { organizationAppsOptions } from "@/queries/organizations/apps";
+import { organizationAppsOptions } from "@/queries/organizations/apps/apps";
 
 export const Route = createFileRoute("/_authenticated/_frame")({
   loader: async ({ context }) => {

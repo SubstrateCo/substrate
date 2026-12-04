@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { AppsContext } from "./organization-apps-context";
-import { organizationAppsOptions } from "@/queries/organizations/apps";
-import { clearAppData } from "@/queries/organizations/apps-cache";
+import { organizationAppsOptions } from "@/queries/organizations/apps/apps";
+import { clearAppData } from "@/queries/organizations/apps/cache";
 
 export function OrganizationAppsProvider({
   userId,

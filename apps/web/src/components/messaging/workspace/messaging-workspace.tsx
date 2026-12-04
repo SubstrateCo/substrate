@@ -31,9 +31,9 @@ import type { Conversation } from "@/lib/messaging/conversations";
 import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { useDirectMessage } from "@/queries/messaging/conversations";
+import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { unreadCountsOptions } from "@/queries/messaging/read-state";
+import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { Unlink } from "lucide-react";
 import { toast } from "sonner";
 

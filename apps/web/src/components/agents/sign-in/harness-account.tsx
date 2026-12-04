@@ -15,7 +15,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { harnessModelsQueryOptions } from "@/queries/agents/models";
+import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { toast } from "sonner";
 
 export type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => void;

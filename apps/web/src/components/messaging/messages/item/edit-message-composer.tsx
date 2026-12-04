@@ -12,7 +12,7 @@ import { Composer } from "@/components/messaging/composer/composer-view";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMessageMutations } from "@/queries/messaging/message-mutations";
+import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 
 const draftKey = "edit";
 

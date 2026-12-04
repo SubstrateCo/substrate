@@ -8,7 +8,7 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { conversationLabel } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
-import { useConversationManagement } from "@/queries/messaging/management";
+import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import {
   deleteImpactQueryOptions,
   managedConversationsQueryOptions,

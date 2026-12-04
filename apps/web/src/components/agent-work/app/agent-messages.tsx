@@ -9,7 +9,7 @@ import { ConversationLinks } from "@/components/links/conversation-links";
 import { ConversationPane } from "@/components/messaging/conversations/conversation-pane";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useDirectMessage } from "@/queries/messaging/conversations";
+import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 
 export function AgentMessages({

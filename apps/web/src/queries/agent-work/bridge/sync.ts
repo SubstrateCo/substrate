@@ -1,0 +1,70 @@
+import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
+
+import { partialMatchKey, useQueryClient, type QueryKey } from "@tanstack/react-query";
+
+import { useEffect } from "react";
+
+import { queryKeys } from "../../keys";
+import { agentWorkBridge } from "@/lib/desktop/bridges";
+
+export function bridgeChangeTargets(
+  userId: string,
+  organizationId: string,
+  change: AgentWorkChange,
+): QueryKey[] {
+  if (!change.turnId && !change.userAgentId)
+    return [queryKeys.agentWorkLocal(userId, organizationId)];
+  const keys: QueryKey[] = [queryKeys.agentWorkHomed(userId, organizationId)];
+  if (change.userAgentId)
+    keys.push(queryKeys.agentWorkMemory(userId, organizationId, change.userAgentId));
+  if (change.turnId)
+    keys.push(queryKeys.agentWorkTurnEvents(userId, organizationId, change.turnId));
+  return keys;
+}
+
+function startsWith(key: QueryKey, prefix: QueryKey) {
+  return prefix.length < key.length && partialMatchKey(key, prefix);
+}
+
+export function createBridgeChangeBatcher(
+  userId: string,
+  organizationId: string,
+  invalidate: (queryKey: QueryKey) => void,
+) {
+  const pending = new Map<string, QueryKey>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function flush() {
+    timer = undefined;
+    const keys = [...pending.values()];
+    pending.clear();
+    for (const key of keys) if (!keys.some((other) => startsWith(key, other))) invalidate(key);
+  }
+  return {
+    receive(change: AgentWorkChange) {
+      for (const key of bridgeChangeTargets(userId, organizationId, change))
+        pending.set(JSON.stringify(key), key);
+      timer ??= setTimeout(flush, 50);
+    },
+    dispose() {
+      clearTimeout(timer);
+      timer = undefined;
+      pending.clear();
+    },
+  };
+}
+
+export function useAgentWorkBridgeSync(userId: string | undefined, organizationId?: string | null) {
+  const client = useQueryClient();
+  useEffect(() => {
+    const bridge = agentWorkBridge();
+    if (!bridge || !userId || !organizationId) return;
+    const batcher = createBridgeChangeBatcher(userId, organizationId, (queryKey) => {
+      void client.invalidateQueries({ queryKey });
+    });
+    const unsubscribe = bridge.onChange((change) => batcher.receive(change));
+    return () => {
+      unsubscribe();
+      batcher.dispose();
+    };
+  }, [client, userId, organizationId]);
+}

@@ -3,7 +3,7 @@ import { recordTypes } from "@substrate/contracts/records";
 
 import type { Notification } from "./notification-item";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
-import type { NotificationEvent, NotificationGroup } from "@/queries/context/notification-groups";
+import type { NotificationEvent, NotificationGroup } from "@/queries/context/notifications/groups";
 
 export function showsNotification(
   item: Pick<NotificationEvent | NotificationGroup, "entityType">,

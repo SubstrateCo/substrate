@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { useConversationManagement } from "../messaging/management";
+import { useConversationManagement } from "../messaging/conversations/management";
 import { searchContext } from "@/api/context/search";
 
 export type SearchInput = Parameters<typeof searchContext>[0]["data"];

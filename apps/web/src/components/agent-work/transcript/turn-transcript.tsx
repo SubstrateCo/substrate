@@ -21,7 +21,7 @@ import {
   localWorkEnabled,
   turnEventsOptions,
   turnRunsOptions,
-} from "@/queries/agent-work/local";
+} from "@/queries/agent-work/bridge/local";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 
 function useLocalTranscript(userId: string, organizationId: string, turn?: AgentWorkTurnView) {

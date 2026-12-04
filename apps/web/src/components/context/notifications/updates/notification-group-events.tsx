@@ -19,8 +19,8 @@ import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
-import { notificationGroupEventsOptions } from "@/queries/context/notification-groups";
-import { useFirstPageOnLeave } from "@/queries/first-page";
+import { notificationGroupEventsOptions } from "@/queries/context/notifications/groups";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 
 export function NotificationGroupEvents({
   groupKey,

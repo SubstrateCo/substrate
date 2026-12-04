@@ -24,7 +24,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { resourceState } from "@/lib/resource-state";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { crmTimelineOptions } from "@/queries/crm/options";
-import { keepPageWhileTurning } from "@/queries/page-turn";
+import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
 import { Users } from "lucide-react";
 
 const interactionScopeFields: FilterField<InteractionScopeFieldId>[] = [

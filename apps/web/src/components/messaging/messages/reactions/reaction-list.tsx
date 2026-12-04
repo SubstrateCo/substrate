@@ -8,7 +8,7 @@ import {
   ReactionPerson,
 } from "@/components/messaging/messages/reactions/reaction-person";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { messageReactionsOptions } from "@/queries/messaging/reactions";
+import { messageReactionsOptions } from "@/queries/messaging/messages/reactions";
 
 export function ReactionList({ message, emoji }: { message: Message; emoji?: string }) {
   const { organizationId } = useWorkspaceScope();

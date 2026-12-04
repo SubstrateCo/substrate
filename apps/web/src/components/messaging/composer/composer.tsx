@@ -10,7 +10,7 @@ import { ComposerSendRequests } from "@/components/messaging/composer/composer-d
 import { Composer as ComposerView } from "@/components/messaging/composer/composer-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
-import { useSendMessage } from "@/queries/messaging/messages";
+import { useSendMessage } from "@/queries/messaging/messages/messages";
 
 export function Composer(props: { conversationId: string; threadId?: string; label: string }) {
   const { organizationId } = useWorkspaceScope();

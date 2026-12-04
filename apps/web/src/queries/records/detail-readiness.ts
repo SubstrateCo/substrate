@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { relatedRecordsOptions } from "./related";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
-import { useFirstPageOnLeave } from "@/queries/first-page";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 
 export function useRecordSectionsPending(
   organizationId: string,

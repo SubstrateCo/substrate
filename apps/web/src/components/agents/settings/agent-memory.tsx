@@ -10,8 +10,8 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/use-state-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { groupMemories } from "@/lib/agent-work/memory";
-import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/local";
-import { memoryOptions, useMemoryActions } from "@/queries/agent-work/memory";
+import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";
+import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
 import { routinesOptions, subscriptionsOptions } from "@/queries/agent-work/server";
 
 export function AgentMemory({

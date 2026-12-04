@@ -20,7 +20,7 @@ import { ConversationKindIcon } from "@/components/messaging/conversations/conve
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { Button } from "@/components/ui/button";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
-import { sharingConversationOptions, sharingInboxOptions } from "@/queries/messaging/sharing";
+import { sharingConversationOptions, sharingInboxOptions } from "@/queries/messaging/sharing/options";
 import { Globe, Inbox } from "lucide-react";
 
 export function SharingSettings({ organizationId }: { organizationId: string }) {

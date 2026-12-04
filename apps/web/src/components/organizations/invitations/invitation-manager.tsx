@@ -9,9 +9,9 @@ import { useExpiryTime } from "@/hooks/use-expiry-time";
 import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { invitationRoles } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
-import { useInvitationLink } from "@/queries/organizations/invitation-link";
-import { useInvitationMutations } from "@/queries/organizations/invitation-mutations";
-import { invitationsQueryOptions } from "@/queries/organizations/invitations";
+import { useInvitationLink } from "@/queries/organizations/invitations/link";
+import { useInvitationMutations } from "@/queries/organizations/invitations/mutations";
+import { invitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { toast } from "sonner";
 
 const emailFailedMessage = "Copy the invite link to share it.";

@@ -37,7 +37,7 @@ import { resourceState } from "@/lib/resource-state";
 import { companiesOptions, contactsOptions } from "@/queries/contacts/options";
 import { dealsOptions, pipelineDealsOptions, crmSettingsOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
-import { keepPageWhileTurning } from "@/queries/page-turn";
+import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
 import { useRecordMutation } from "@/queries/records/mutations";
 import { Archive, Plus } from "lucide-react";
 

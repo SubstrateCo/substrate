@@ -20,9 +20,9 @@ import { UserMenu } from "@/components/workspace/user-menu";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
 import { desktopPlatform } from "@/lib/desktop/bridges";
 import { needsYouOptions } from "@/queries/agent-work/server";
-import { useAgentWorkBridgeSync } from "@/queries/agent-work/sync";
-import { notificationUnreadOptions } from "@/queries/context/notification-groups";
-import { unreadCountsOptions } from "@/queries/messaging/read-state";
+import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
+import { notificationUnreadOptions } from "@/queries/context/notifications/groups";
+import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 
 export function WorkspaceFrame({

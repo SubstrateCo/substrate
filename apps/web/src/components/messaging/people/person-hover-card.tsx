@@ -9,7 +9,7 @@ import { PersonCard } from "@/components/messaging/people/person-card-view";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useDirectMessage } from "@/queries/messaging/conversations";
+import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { MessageCircle } from "lucide-react";
 import { toast } from "sonner";

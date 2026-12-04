@@ -7,7 +7,7 @@ import {
 } from "@/components/messaging/messages/reactions/reaction-person";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { messageReactionsOptions } from "@/queries/messaging/reactions";
+import { messageReactionsOptions } from "@/queries/messaging/messages/reactions";
 import { ArrowRight } from "lucide-react";
 
 export function ReactionPreview({
