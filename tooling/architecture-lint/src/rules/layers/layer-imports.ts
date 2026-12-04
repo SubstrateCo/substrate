@@ -1,6 +1,6 @@
-import { literalString, type AstNode, type Rule } from "../ast.ts";
-import type { ArchitectureConfig } from "../layers/config.ts";
-import type { ImportTarget, LayerModel } from "../layers/model.ts";
+import { literalString, type AstNode, type Rule } from "../../ast.ts";
+import type { ArchitectureConfig } from "../../layers/config.ts";
+import type { ImportTarget, LayerModel } from "../../layers/model.ts";
 import { layerFinding } from "./layer-finding.ts";
 
 function importTest(entry: string) {

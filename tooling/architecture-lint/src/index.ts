@@ -1,7 +1,7 @@
 import { layerModel } from "./layers/model.ts";
 import { capabilityCitations } from "./rules/capability-citations.ts";
-import { layerImports } from "./rules/layer-imports.ts";
-import { layerSyntax } from "./rules/layer-syntax.ts";
+import { layerImports } from "./rules/layers/layer-imports.ts";
+import { layerSyntax } from "./rules/layers/layer-syntax.ts";
 import { machineTransitions } from "./rules/machine-transitions.ts";
 import { ownedInserts } from "./rules/owned-inserts.ts";
 import { loadArchitecture, repositoryRoot } from "./workspace.ts";

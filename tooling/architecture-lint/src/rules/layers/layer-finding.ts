@@ -1,4 +1,4 @@
-import type { LayerRule } from "../layers/config.ts";
+import type { LayerRule } from "../../layers/config.ts";
 
 const stripPeriod = (text: string) => text.trim().replace(/\.$/, "");
 

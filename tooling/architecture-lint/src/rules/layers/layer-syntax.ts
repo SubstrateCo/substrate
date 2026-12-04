@@ -1,6 +1,6 @@
-import { type AstNode, memberPath, pathPattern, type Rule } from "../ast.ts";
-import type { ArchitectureConfig } from "../layers/config.ts";
-import type { LayerModel } from "../layers/model.ts";
+import { type AstNode, memberPath, pathPattern, type Rule } from "../../ast.ts";
+import type { ArchitectureConfig } from "../../layers/config.ts";
+import type { LayerModel } from "../../layers/model.ts";
 import { layerFinding } from "./layer-finding.ts";
 
 const compile = (patterns: string[] = []) => patterns.map(pathPattern);

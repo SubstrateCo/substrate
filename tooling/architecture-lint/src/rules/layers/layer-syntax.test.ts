@@ -1,5 +1,5 @@
-import type { ArchitectureConfig } from "../layers/config.ts";
-import { at, fixtureConfig, fixtureModel, ruleTester } from "../test-support.ts";
+import type { ArchitectureConfig } from "../../layers/config.ts";
+import { at, fixtureConfig, fixtureModel, ruleTester } from "../../test-support.ts";
 import { layerSyntax } from "./layer-syntax.ts";
 
 const config: ArchitectureConfig = {
