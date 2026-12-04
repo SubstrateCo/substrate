@@ -1,4 +1,4 @@
-import type { InboxSource, InboxSourceRef } from "../turns.ts";
+import type { InboxSource, InboxSourceRef } from "../sessions/turns.ts";
 
 const sourceReasons: Record<InboxSource, string> = {
   owner_message: "Owner message",

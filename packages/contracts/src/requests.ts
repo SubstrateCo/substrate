@@ -1,7 +1,7 @@
 import { contactRequestOperations } from "./contacts/requests.ts";
 import { crmRequestOperations } from "./crm/requests.ts";
 import { interfaceRequestOperations } from "./interfaces/requests.ts";
-import { meetingRingRequestOperations } from "./meeting-rings.ts";
+import { meetingRingRequestOperations } from "./meetings/rings.ts";
 import { tableRequestOperations } from "./tables/requests.ts";
 import { taskRequestOperations } from "./tasks/requests.ts";
 

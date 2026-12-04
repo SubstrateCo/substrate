@@ -1,4 +1,4 @@
-import { agentAsk } from "../../agent-work/requests.ts";
+import { agentAsk } from "../../agent-work/requests/requests.ts";
 import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
 import { conversationInput, storedConversationKind } from "../../messaging/input.ts";
 import { attachmentTypes, discussionTypes } from "../../records/registry.ts";

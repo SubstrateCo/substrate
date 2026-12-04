@@ -1,4 +1,4 @@
-import { agentRequestResponse, type AgentRequestResponse } from "../harness-runtime/requests.ts";
+import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
 import type { ProposalAction, ProposalOutcome } from "./proposals.ts";
 import type {
   AgentRequestKind,
@@ -6,8 +6,8 @@ import type {
   AgentRequestPayload,
   AgentRequestStatus,
 } from "./requests.ts";
-import type { AgentStatusView } from "./status.ts";
-import type { InboxSource, TurnAttentionReason } from "./turns.ts";
+import type { AgentStatusView } from "../status.ts";
+import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
 import { z } from "zod";
 
 /**

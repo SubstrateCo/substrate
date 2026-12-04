@@ -1,7 +1,7 @@
-import { approvalPendingCode } from "../agent-work/proposals.ts";
+import { approvalPendingCode } from "../agent-work/requests/proposals.ts";
 import { MAX_FILE_BYTES } from "../files/input.ts";
-import { substrateMcpServerId } from "../harness-runtime/mcp-connections.ts";
-import type { ToolCallResult, ToolProvider } from "../harness-runtime/tools.ts";
+import { substrateMcpServerId } from "../harness-runtime/mcp/connections.ts";
+import type { ToolCallResult, ToolProvider } from "../harness-runtime/mcp/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
 import {

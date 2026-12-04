@@ -1,5 +1,5 @@
 import { retiredToolHint } from "../agent-tools/tools/retired.ts";
-import type { JsonValue } from "../harness-runtime/tools.ts";
+import type { JsonValue } from "../harness-runtime/mcp/tools.ts";
 import { interfaceTools, isInterfaceTool } from "./calls.ts";
 import { builtInInterfaceActions, interfaceCatalog, isInterfaceComponent } from "./catalog.ts";
 import type { InterfaceDefinition } from "./definition.ts";

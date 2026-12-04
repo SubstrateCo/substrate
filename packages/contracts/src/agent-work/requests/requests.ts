@@ -2,7 +2,7 @@ import {
   approvalRequestPayload,
   questionsRequestPayload,
   type AgentRequestResponse,
-} from "../harness-runtime/requests.ts";
+} from "../../harness-runtime/requests.ts";
 import { z } from "zod";
 
 /** permission and question are native blocking prompts or reply.ask; proposal comes from propose. */

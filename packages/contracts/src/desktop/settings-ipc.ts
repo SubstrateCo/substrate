@@ -1,5 +1,5 @@
 import type { BridgeAPI } from "./ipc.ts";
-import { meetingReminderSettings } from "./screen-notifications-ipc.ts";
+import { meetingReminderSettings } from "./notifications/screen-notifications-ipc.ts";
 import { shortcutSettings } from "./shortcuts.ts";
 import { z } from "zod";
 

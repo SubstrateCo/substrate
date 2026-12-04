@@ -1,4 +1,4 @@
-import { workspaceInput } from "./input";
+import { workspaceInput } from "../input";
 import { z } from "zod";
 
 export const conversationReadInput = workspaceInput.extend({

@@ -1,4 +1,4 @@
-import type { ConversationKind } from "./input";
+import type { ConversationKind } from "../input";
 
 type NamedConversation = {
   name: string | null;

@@ -2,7 +2,7 @@ import { bridgeOutput, type BridgeAPI } from "../desktop/ipc.ts";
 import type { AgentHomedHere, AgentTurnRunView } from "./desktop.ts";
 import type { MemoryEntry } from "./memory.ts";
 import { memoryLimits } from "./memory.ts";
-import type { TurnEventView } from "./turns.ts";
+import type { TurnEventView } from "./sessions/turns.ts";
 import { z } from "zod";
 
 export const channel = "substrate:agent-work";

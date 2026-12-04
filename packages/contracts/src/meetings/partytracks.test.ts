@@ -1,4 +1,4 @@
-import { partytracksSourceHeaders, partytracksTracks } from "./meeting-partytracks";
+import { partytracksSourceHeaders, partytracksTracks } from "./partytracks";
 import { expect, test } from "bun:test";
 
 test("MID source headers reject invalid JSON, unknown sources and oversized mappings", () => {

@@ -5,8 +5,8 @@ import {
   turnAttentionReasons,
   turnInterruptions,
   turnStatuses,
-} from "../turns.ts";
-import { agentSessionKinds } from "../wakes.ts";
+} from "../sessions/turns.ts";
+import { agentSessionKinds } from "../sessions/wakes.ts";
 import { hostItem, ref } from "./items.ts";
 import { z } from "zod";
 

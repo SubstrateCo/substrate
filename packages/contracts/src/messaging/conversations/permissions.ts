@@ -1,4 +1,4 @@
-import { isDirectConversation, type ConversationKind } from "./input";
+import { isDirectConversation, type ConversationKind } from "../input";
 
 type ConversationFacts = {
   kind: ConversationKind;

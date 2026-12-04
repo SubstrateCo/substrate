@@ -1,4 +1,4 @@
-import type { InboxLane, InboxSource } from "../turns.ts";
+import type { InboxLane, InboxSource } from "../sessions/turns.ts";
 
 export interface TriggerDefinition {
   /** server: admission creates it. host: the agent's home host submits it, and admission checks the home. */

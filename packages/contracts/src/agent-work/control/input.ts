@@ -1,6 +1,6 @@
 import { organizationId } from "../../workspace.ts";
 import { agentActivityMaxLength } from "../status.ts";
-import { turnAttentionReasons, turnInterruptions, turnOutcomes } from "../turns.ts";
+import { turnAttentionReasons, turnInterruptions, turnOutcomes } from "../sessions/turns.ts";
 import { turnSourceMessageSchema, turnUsageSchema } from "./turns.ts";
 import { z } from "zod";
 

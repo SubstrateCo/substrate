@@ -1,5 +1,5 @@
-import { knownTimeZone, utcTimestamp } from "../timestamps.ts";
-import { organizationId } from "../workspace.ts";
+import { knownTimeZone, utcTimestamp } from "../../timestamps.ts";
+import { organizationId } from "../../workspace.ts";
 import { z } from "zod";
 
 const id = z.uuid();

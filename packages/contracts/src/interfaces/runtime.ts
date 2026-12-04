@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from "../harness-runtime/tools.ts";
+import type { JsonObject, JsonValue } from "../harness-runtime/mcp/tools.ts";
 import { builtInInterfaceActions, interfaceCatalog } from "./catalog.ts";
 import { z } from "zod";
 

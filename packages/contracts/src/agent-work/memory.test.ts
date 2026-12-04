@@ -2,8 +2,8 @@ import { hostSubmitReflectInput } from "./control/input.ts";
 import { hostItem } from "./control/items.ts";
 import { memoryScopeKey, memoryScopeSchema } from "./memory.ts";
 import { triggerRegistry } from "./triggers/registry.ts";
-import { folderKeys, sessionKeys } from "./wakes.ts";
-import { wakeDedupeKeys } from "./wakes.ts";
+import { folderKeys, sessionKeys } from "./sessions/wakes.ts";
+import { wakeDedupeKeys } from "./sessions/wakes.ts";
 import { expect, test } from "bun:test";
 
 test("memory scope keys keep record kinds distinct and reject an unscoped record", () => {

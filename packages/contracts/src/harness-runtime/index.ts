@@ -83,7 +83,7 @@ export {
   type McpSecretValues,
   type McpSignInState,
   type McpTransport,
-} from "./mcp-connections.ts";
+} from "./mcp/connections.ts";
 export {
   catalogConnection,
   mcpCatalog,
@@ -95,7 +95,7 @@ export {
   type McpCatalogAuth,
   type McpCatalogCategory,
   type McpCatalogEntry,
-} from "./mcp-catalog.ts";
+} from "./mcp/catalog.ts";
 export type {
   AdapterCapabilities,
   HarnessCommand,
@@ -148,7 +148,7 @@ export {
   type ToolOutputPolicy,
   type ToolProvider,
   type ToolServerIdentity,
-} from "./tools.ts";
+} from "./mcp/tools.ts";
 export type {
   AgentQuestion,
   AgentRequestResponse,

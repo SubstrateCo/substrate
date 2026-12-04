@@ -9,7 +9,7 @@ import {
   mcpConnectionTestSchema,
   mcpConnectionViewSchema,
   mcpSecretValuesSchema,
-} from "../harness-runtime/mcp-connections.ts";
+} from "../harness-runtime/mcp/connections.ts";
 import type { HarnessModelCatalog, HarnessSignInState } from "../harness-runtime/models.ts";
 import {
   skillRepositorySchema,

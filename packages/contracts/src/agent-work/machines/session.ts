@@ -1,5 +1,5 @@
 import { defineMachine } from "../../state-machine.ts";
-import { agentSessionStatuses } from "../turns.ts";
+import { agentSessionStatuses } from "../sessions/turns.ts";
 
 export const sessionMachine = defineMachine({
   states: agentSessionStatuses,

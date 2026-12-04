@@ -1,5 +1,5 @@
 import { defineMachine } from "../../state-machine.ts";
-import { turnStatuses } from "../turns.ts";
+import { turnStatuses } from "../sessions/turns.ts";
 
 const live = ["assigned", "running", "waiting", "stopping"] as const;
 

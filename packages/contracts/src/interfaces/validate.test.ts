@@ -1,4 +1,4 @@
-import type { JsonValue } from "../harness-runtime/tools.ts";
+import type { JsonValue } from "../harness-runtime/mcp/tools.ts";
 import { interfaceDefinition, type InterfaceDefinition } from "./definition.ts";
 import { interfaceIssues } from "./validate.ts";
 import { describe, expect, test } from "bun:test";

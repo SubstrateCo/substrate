@@ -1,6 +1,6 @@
 import { subscriptionLimits } from "../subscriptions.ts";
-import { inboxLanes, inboxSources, inboxStatuses } from "../turns.ts";
-import { agentWakeRequestDetail } from "../wakes.ts";
+import { inboxLanes, inboxSources, inboxStatuses } from "../sessions/turns.ts";
+import { agentWakeRequestDetail } from "../sessions/wakes.ts";
 import { z } from "zod";
 
 /** A server ID in a response. The host does not check its format. */

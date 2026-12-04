@@ -1,8 +1,8 @@
-import { attachmentRef } from "../files/attachments.ts";
-import { agentRequestResponse } from "../harness-runtime/requests.ts";
-import { storedConversationKind } from "../messaging/input.ts";
-import { proposalOutcome } from "./proposals.ts";
-import { agentRequestKinds, agentRequestPayload, agentRequestStatuses } from "./requests.ts";
+import { attachmentRef } from "../../files/attachments.ts";
+import { agentRequestResponse } from "../../harness-runtime/requests.ts";
+import { storedConversationKind } from "../../messaging/input.ts";
+import { proposalOutcome } from "../requests/proposals.ts";
+import { agentRequestKinds, agentRequestPayload, agentRequestStatuses } from "../requests/requests.ts";
 import { z } from "zod";
 
 const id = z.uuid();

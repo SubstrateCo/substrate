@@ -1,5 +1,5 @@
-import { organizationId } from "../workspace";
-import { conversationTargetInput, workspaceInput } from "./input";
+import { organizationId } from "../../workspace";
+import { conversationTargetInput, workspaceInput } from "../input";
 import { z } from "zod";
 
 export { sharingInvitationMachine, sharingInvitationStatuses } from "./invitation-machine";

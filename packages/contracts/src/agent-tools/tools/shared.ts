@@ -1,5 +1,5 @@
 import type { AppId } from "../../apps/index.ts";
-import type { JsonObject, ToolOutputPolicy } from "../../harness-runtime/tools.ts";
+import type { JsonObject, ToolOutputPolicy } from "../../harness-runtime/mcp/tools.ts";
 import type { JsonValue } from "../../json.ts";
 import type { EntityType } from "../../records/registry.ts";
 import { utcTimestamp } from "../../timestamps.ts";

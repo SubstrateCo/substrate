@@ -1,4 +1,4 @@
-import type { BridgeAPI } from "./ipc.ts";
+import type { BridgeAPI } from "../ipc.ts";
 import { z } from "zod";
 
 export const channel = "substrate:media";

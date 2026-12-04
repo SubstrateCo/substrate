@@ -1,4 +1,4 @@
-import { defineMachine } from "../state-machine";
+import { defineMachine } from "../../state-machine";
 
 export const sharingInvitationStatuses = ["pending", "accepted", "declined", "revoked"] as const;
 export type SharingInvitationStatus = (typeof sharingInvitationStatuses)[number];

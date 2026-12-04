@@ -1,4 +1,4 @@
-import type { TurnInterruption } from "../turns.ts";
+import type { TurnInterruption } from "../sessions/turns.ts";
 
 const notes: Partial<Record<TurnInterruption, string>> = {
   owner:

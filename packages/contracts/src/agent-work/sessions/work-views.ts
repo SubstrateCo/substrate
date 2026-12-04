@@ -1,6 +1,6 @@
-import type { TurnPlace } from "../agent-tools/turn-context.ts";
-import type { TurnKind, Usage } from "../harness-runtime/runtime.ts";
-import type { AgentRequestView } from "./request-views.ts";
+import type { TurnPlace } from "../../agent-tools/turn-context.ts";
+import type { TurnKind, Usage } from "../../harness-runtime/runtime.ts";
+import type { AgentRequestView } from "../requests/request-views.ts";
 import type {
   AgentSessionResetReason,
   AgentSessionStatus,

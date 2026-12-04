@@ -1,5 +1,5 @@
 import { organizationId } from "../workspace.ts";
-import { agentRequestPayload } from "./requests.ts";
+import { agentRequestPayload } from "./requests/requests.ts";
 import { z } from "zod";
 
 const id = z.uuid();

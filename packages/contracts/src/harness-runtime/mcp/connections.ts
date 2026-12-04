@@ -1,4 +1,4 @@
-import { harnessIdSchema } from "./ids.ts";
+import { harnessIdSchema } from "../ids.ts";
 import { z } from "zod";
 
 /**

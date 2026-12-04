@@ -2,7 +2,7 @@ import type { HarnessConfiguration } from "./configuration.ts";
 import { harnessIdSchema } from "./ids.ts";
 import { harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
-import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp-connections.ts";
+import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
 import type { SkillPackages, SkillSourcePreview, SkillUpdateFrequency } from "./skill-packages.ts";
 import { z } from "zod";

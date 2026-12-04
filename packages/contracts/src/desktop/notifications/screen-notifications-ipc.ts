@@ -1,5 +1,5 @@
-import { utcTimestamp } from "../timestamps.ts";
-import type { BridgeAPI } from "./ipc.ts";
+import { utcTimestamp } from "../../timestamps.ts";
+import type { BridgeAPI } from "../ipc.ts";
 import { z } from "zod";
 
 /** Overlay → main requests. */

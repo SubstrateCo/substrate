@@ -1,5 +1,5 @@
-import type { attachmentRef } from "../files/attachments.ts";
-import type { TurnKind } from "../harness-runtime/runtime.ts";
+import type { attachmentRef } from "../../files/attachments.ts";
+import type { TurnKind } from "../../harness-runtime/runtime.ts";
 import type { InboxSource } from "./turns.ts";
 import type { AgentSessionKind } from "./wakes.ts";
 import type { z } from "zod";

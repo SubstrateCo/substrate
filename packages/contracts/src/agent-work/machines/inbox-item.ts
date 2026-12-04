@@ -1,5 +1,5 @@
 import { defineMachine } from "../../state-machine.ts";
-import { inboxStatuses } from "../turns.ts";
+import { inboxStatuses } from "../sessions/turns.ts";
 
 export const inboxItemMachine = defineMachine({
   states: inboxStatuses,

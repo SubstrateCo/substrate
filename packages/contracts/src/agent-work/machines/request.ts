@@ -1,5 +1,5 @@
 import { defineMachine } from "../../state-machine.ts";
-import { agentRequestStatuses } from "../requests.ts";
+import { agentRequestStatuses } from "../requests/requests.ts";
 
 /** An agent request on the server. Blocking requests are closed by their home desktop. */
 export const requestMachine = defineMachine({

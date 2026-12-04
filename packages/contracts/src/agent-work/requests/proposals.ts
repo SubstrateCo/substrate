@@ -1,7 +1,7 @@
-import { canonicalJson } from "../json.ts";
-import { storedConversationKind } from "../messaging/input.ts";
-import { entityTypes } from "../records/registry.ts";
-import { utcTimestamp } from "../timestamps.ts";
+import { canonicalJson } from "../../json.ts";
+import { storedConversationKind } from "../../messaging/input.ts";
+import { entityTypes } from "../../records/registry.ts";
+import { utcTimestamp } from "../../timestamps.ts";
 import { z } from "zod";
 
 const id = z.uuid();

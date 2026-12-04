@@ -1,8 +1,8 @@
-import type { HarnessPlan, ToolProgress, Usage } from "../harness-runtime/runtime.ts";
-import type { EntityType } from "../records/registry.ts";
-import type { HostItem } from "./control/items.ts";
-import type { turnSourceMessageSchema } from "./control/turns.ts";
-import type { AgentRequestKind } from "./requests.ts";
+import type { HarnessPlan, ToolProgress, Usage } from "../../harness-runtime/runtime.ts";
+import type { EntityType } from "../../records/registry.ts";
+import type { HostItem } from "../control/items.ts";
+import type { turnSourceMessageSchema } from "../control/turns.ts";
+import type { AgentRequestKind } from "../requests/requests.ts";
 import type { z } from "zod";
 
 export const agentSessionStatuses = ["idle", "working", "closed"] as const;

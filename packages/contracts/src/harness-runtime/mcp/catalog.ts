@@ -1,4 +1,4 @@
-import type { McpConnectionInput } from "./mcp-connections.ts";
+import type { McpConnectionInput } from "./connections.ts";
 
 /**
  * Substrate's built-in list of hosted MCP servers for common work tools. Each entry says how a
