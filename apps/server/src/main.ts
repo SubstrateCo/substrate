@@ -10,8 +10,8 @@ import {
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
-import { createGoogleLinkTickets } from "./auth/google-link";
-import { createAuthPublisher } from "./auth/realtime";
+import { createGoogleLinkTickets } from "./auth/google/link";
+import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
 import { createSessionApi } from "./auth/session-api";
 import { environment } from "./environment";
@@ -19,7 +19,7 @@ import { createServerDatabase } from "./infrastructure/database";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
 import { createCommittedPublisher } from "./shared/committed";
-import { createScopes } from "./shared/scope";
+import { createScopes } from "./shared/scope/scope";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
 import { createCalendarProviders } from "./v1/calendar/providers";

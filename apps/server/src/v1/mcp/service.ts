@@ -9,7 +9,7 @@ import {
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";

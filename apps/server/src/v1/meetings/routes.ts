@@ -14,7 +14,7 @@ import {
 } from "@substrate/contracts/meetings";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import { createPartytracksRoutes } from "./partytracks-routes";
 import type { MeetingService } from "./service";
 import { Hono } from "hono";

@@ -3,7 +3,7 @@ import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import { publicFailure } from "@substrate/contracts/result";
 
 import { respond, respondAccepted, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { McpService } from "./service";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

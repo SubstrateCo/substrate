@@ -7,7 +7,7 @@ import {
 } from "@substrate/contracts/meeting-rings";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { MeetingRingService } from "./rings-service";
 import { Hono } from "hono";
 

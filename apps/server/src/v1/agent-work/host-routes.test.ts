@@ -2,7 +2,7 @@ import type { hostFinishInput } from "@substrate/contracts/agent-work/control";
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { ConflictError } from "@substrate/database";
 
-import type { DeviceScope } from "../../shared/scope-types";
+import type { DeviceScope } from "../../shared/scope/types";
 import { createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";

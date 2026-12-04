@@ -20,7 +20,7 @@ import type {
 import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 
 import type { createCommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { contentLinks } from "./link-content";
 import type { z } from "zod";

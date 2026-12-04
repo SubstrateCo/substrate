@@ -1,7 +1,7 @@
 import { audienceRecipients, resolveReceivers } from "@substrate/database/realtime";
 import type { Database } from "@substrate/database/trusted";
 
-import { createRealtimeAuthenticator } from "../../auth/realtime-session";
+import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import type { Auth } from "../../auth/server";
 import { createPresenceRealtime, type PresenceRealtime } from "../presence/realtime";
 import { createPresenceStore } from "../presence/store";

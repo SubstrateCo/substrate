@@ -7,8 +7,8 @@ import {
 import { publicFailure } from "@substrate/contracts/result";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { UserScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { UserScope } from "../../shared/scope/types";
 import type { PictureService } from "./pictures";
 import { privateFileResponse, privateRedirect } from "./private-response";
 import { Hono } from "hono";

@@ -1,7 +1,7 @@
 import { presenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeConnectInput } from "@substrate/contracts/realtime";
 
-import { isTrustedOrigin } from "../../shared/origin-check";
+import { isTrustedOrigin } from "../../shared/origin/check";
 import type { RealtimeHub } from "./hub";
 import { upgradeWebSocket, websocket, type BunWebSocketData } from "@hono/bun";
 import { zValidator } from "@hono/zod-validator";

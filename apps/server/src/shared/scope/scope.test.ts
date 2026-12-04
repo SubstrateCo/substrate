@@ -2,11 +2,11 @@ import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { success } from "@substrate/contracts/result";
 import { AccessDeniedError } from "@substrate/database";
 
-import { sessionFixture } from "../auth/test-support";
-import { createTestScopes, scopeFixture } from "../test-support";
-import { respond, v } from "./http";
+import { sessionFixture } from "../../auth/test-support";
+import { createTestScopes, scopeFixture } from "../../test-support";
+import { respond, v } from "../http";
 import type { ScopeDependencies, ScopeEnv } from "./scope";
-import type { SettingsScope, UserScope } from "./scope-types";
+import type { SettingsScope, UserScope } from "./types";
 import { expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { z } from "zod";

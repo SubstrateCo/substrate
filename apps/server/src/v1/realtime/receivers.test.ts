@@ -1,7 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { ReceiverIdentity } from "@substrate/database/realtime";
 
-import { createRealtimeAuthenticator } from "../../auth/realtime-session";
+import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import { createRealtimeHub } from "./hub";
 import type { Transport } from "./hub";
 import { coalesceReceivers } from "./receivers";

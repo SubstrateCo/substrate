@@ -2,7 +2,7 @@ import { workspaceInput } from "@substrate/contracts/messaging/input";
 import { conversationReadInput } from "@substrate/contracts/messaging/read-state";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { createReadService } from "./read-service";
 import { Hono } from "hono";
 

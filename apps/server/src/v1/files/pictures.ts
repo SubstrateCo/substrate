@@ -7,7 +7,7 @@ import {
 import type { StorageScope } from "@substrate/database/storage";
 
 import { ServiceError, serviceResult } from "../../shared/service-result";
-import { requireWorkspace } from "../../shared/workspace";
+import { requireWorkspace } from "../../shared/scope/workspace";
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
 import type { ImageCodec } from "./image-codec";
 import { normalizePicture } from "./image-policy";

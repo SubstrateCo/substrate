@@ -1,7 +1,7 @@
 import { googleProductScopes } from "@substrate/contracts/integrations/google";
 
 import { calendarSocialProviders } from "./calendar-accounts";
-import { createGoogleLinkTickets, googleLinkTicketTTL } from "./google-link";
+import { createGoogleLinkTickets, googleLinkTicketTTL } from "./link";
 import { betterAuth, getAuthStateVerificationIdentifier } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, expect, setSystemTime, test } from "bun:test";

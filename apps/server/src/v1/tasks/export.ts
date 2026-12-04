@@ -1,7 +1,7 @@
 import type { ProjectExport } from "@substrate/contracts/tasks/export";
 
-import type { ExportRecord } from "../../shared/export-types";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { ExportRecord } from "../../shared/export/types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 export function exportProject(scope: WorkspaceScope, input: ProjectExport) {

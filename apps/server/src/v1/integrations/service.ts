@@ -2,8 +2,8 @@ import type { DesktopScheme } from "@substrate/contracts/desktop/identity";
 import { desktopLink } from "@substrate/contracts/desktop/links";
 import type { GoogleProduct } from "@substrate/contracts/integrations/google";
 
-import type { GoogleLinkTickets } from "../../auth/google-link";
-import type { IdentityScope } from "../../shared/scope-types";
+import type { GoogleLinkTickets } from "../../auth/google/link";
+import type { IdentityScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 export function createIntegrationService(deps: {

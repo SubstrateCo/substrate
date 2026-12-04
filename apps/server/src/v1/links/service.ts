@@ -1,6 +1,6 @@
 import { publicFailure, success } from "@substrate/contracts/result";
 
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { readPublicPageTitle } from "./page-title";
 import { createHash } from "node:crypto";
 

@@ -1,7 +1,7 @@
 import { linkMetadataInput } from "@substrate/contracts/urls/input";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { LinkMetadataService } from "./service";
 import { Hono } from "hono";
 

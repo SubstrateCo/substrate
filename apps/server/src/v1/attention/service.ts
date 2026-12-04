@@ -1,4 +1,4 @@
-import type { UserScope } from "../../shared/scope-types";
+import type { UserScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 export function createAttentionService() {

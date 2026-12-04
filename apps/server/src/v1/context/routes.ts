@@ -23,7 +23,7 @@ import {
 import { contextRecordLink } from "@substrate/contracts/context/record-links";
 
 import { respond, respondCancellable, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { ContextService } from "./service";
 import { Hono } from "hono";
 

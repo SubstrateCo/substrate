@@ -1,6 +1,6 @@
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 
-import type { AuthSession } from "../shared/scope-types";
+import type { AuthSession } from "../../shared/scope/types";
 
 export interface RealtimeSessionAPI {
   getSession(input: {

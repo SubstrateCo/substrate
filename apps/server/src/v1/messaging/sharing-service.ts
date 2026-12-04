@@ -10,7 +10,7 @@ import type {
 } from "@substrate/contracts/messaging/sharing";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { UserScope, WorkspaceScope } from "../../shared/scope-types";
+import type { UserScope, WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 

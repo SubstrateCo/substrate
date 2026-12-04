@@ -23,7 +23,7 @@ import type {
 import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 
 import type { createCommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 

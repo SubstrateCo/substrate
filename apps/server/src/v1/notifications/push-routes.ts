@@ -4,8 +4,8 @@ import {
 } from "@substrate/contracts/notifications/push";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { UserScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { UserScope } from "../../shared/scope/types";
 import type { PushService } from "./push-service";
 import { Hono } from "hono";
 

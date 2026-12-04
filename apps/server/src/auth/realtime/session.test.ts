@@ -1,5 +1,5 @@
-import { testReceiver } from "../v1/realtime/test-support";
-import { createRealtimeAuthenticator } from "./realtime-session";
+import { testReceiver } from "../../v1/realtime/test-support";
+import { createRealtimeAuthenticator } from "./session";
 import { expect, test } from "bun:test";
 
 test("requires a live verified session with exact organization scope without renewing it", async () => {

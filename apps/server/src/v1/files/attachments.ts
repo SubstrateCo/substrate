@@ -7,7 +7,7 @@ import type {
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import type { ImageCodec } from "./image-codec";

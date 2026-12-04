@@ -6,7 +6,7 @@ import {
 } from "@substrate/contracts/connections";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { ConnectionService } from "./service";
 import { Hono } from "hono";
 

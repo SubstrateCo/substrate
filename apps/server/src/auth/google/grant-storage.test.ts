@@ -1,9 +1,9 @@
 import { googleProductScopes } from "@substrate/contracts/integrations/google";
 
-import { setupDatabase } from "../../../../packages/database/src/testing/database";
-import type { CommittedPublisher } from "../shared/committed";
-import { createAuthPublisher } from "./realtime";
-import { createAuth } from "./server";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database";
+import type { CommittedPublisher } from "../../shared/committed";
+import { createAuthPublisher } from "../realtime/publisher";
+import { createAuth } from "../server";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 

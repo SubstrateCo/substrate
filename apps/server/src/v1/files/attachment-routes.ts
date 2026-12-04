@@ -10,7 +10,7 @@ import type { ServiceResult } from "@substrate/contracts/result";
 
 import { fileDisposition } from "../../shared/content-disposition";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { AttachmentService } from "./attachments";
 import { privateFileResponse } from "./private-response";
 import { Hono, type Context } from "hono";

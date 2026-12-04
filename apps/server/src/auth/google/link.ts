@@ -7,7 +7,7 @@ import {
   isGoogleConsentURL,
 } from "@substrate/contracts/integrations/google-link";
 
-import type { AuthSession } from "../shared/scope-types";
+import type { AuthSession } from "../../shared/scope/types";
 import type { AuthContext } from "better-auth";
 import { APIError } from "better-auth/api";
 import { setRequestCookie } from "better-auth/cookies";

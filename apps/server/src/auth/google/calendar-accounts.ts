@@ -5,7 +5,7 @@ import {
   parseGrantedScopes,
 } from "@substrate/contracts/integrations/google";
 
-import type { ServerEnvironment } from "../environment";
+import type { ServerEnvironment } from "../../environment";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 

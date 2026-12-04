@@ -1,4 +1,4 @@
-import type { AuthSession } from "../shared/scope-types";
+import type { AuthSession } from "../shared/scope/types";
 import { ServiceError } from "../shared/service-result";
 import { APIError } from "better-auth/api";
 

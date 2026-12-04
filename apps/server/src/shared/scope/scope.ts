@@ -1,8 +1,8 @@
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import type { createRepositories } from "@substrate/database";
 
-import type { AuthSessionAPI } from "../auth/session-api";
-import { respond } from "./http";
+import type { AuthSessionAPI } from "../../auth/session-api";
+import { respond } from "../http";
 import type {
   AuthSession,
   DeviceScope,
@@ -10,8 +10,8 @@ import type {
   SettingsScope,
   UserScope,
   WorkspaceScope,
-} from "./scope-types";
-import { ServiceError, serviceResult } from "./service-result";
+} from "./types";
+import { ServiceError, serviceResult } from "../service-result";
 import { requireVerified, requireWorkspace } from "./workspace";
 import type { Env, ValidationTargets } from "hono";
 import { createMiddleware } from "hono/factory";

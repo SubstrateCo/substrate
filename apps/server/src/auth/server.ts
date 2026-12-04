@@ -13,27 +13,27 @@ import type { Database } from "@substrate/database/trusted";
 import { environment } from "../environment";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
-import { isTrustedOrigin } from "../shared/origin-check";
+import { isTrustedOrigin } from "../shared/origin/check";
 import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
   googleRedirectLink,
   isCalendarProviderSignIn,
   requestedProvider,
-} from "./calendar-accounts";
-import { createOrganizationLifecycle } from "./organization-lifecycle";
+} from "./google/calendar-accounts";
+import { createOrganizationLifecycle } from "./organizations/lifecycle";
 import {
   organizationBody,
   organizationResult,
   rememberedOrganization,
   rethrowInvitationLookupError,
-} from "./organization-policy";
+} from "./organizations/policy";
 import {
   authorizePictureMutation,
   readPictureMutation,
   protectUserPicture,
 } from "./picture-policy";
-import type { createAuthPublisher } from "./realtime";
+import type { createAuthPublisher } from "./realtime/publisher";
 import { normalizeUserName } from "./user-name";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { electron } from "@better-auth/electron";

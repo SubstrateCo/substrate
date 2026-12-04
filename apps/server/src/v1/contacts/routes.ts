@@ -8,7 +8,7 @@ import {
 } from "@substrate/contracts/contacts/input";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { ContactsService } from "./service";
 import { Hono } from "hono";
 

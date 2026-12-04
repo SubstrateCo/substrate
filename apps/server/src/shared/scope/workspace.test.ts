@@ -1,6 +1,6 @@
-import { environment } from "../environment";
-import { requireOrigin as checkOrigin } from "./origin";
-import { ServiceError } from "./service-result";
+import { environment } from "../../environment";
+import { requireOrigin as checkOrigin } from "../origin/origin";
+import { ServiceError } from "../service-result";
 import { requireWorkspace } from "./workspace";
 import { expect, test } from "bun:test";
 

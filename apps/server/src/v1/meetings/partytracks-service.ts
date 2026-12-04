@@ -10,7 +10,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "@substrate/da
 import { finishMeetingCleanup, type Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { validateMediaDescription, validatePublication } from "./publication";
 import { SfuError, type MeetingSfu } from "./sfu";

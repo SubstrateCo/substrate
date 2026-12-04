@@ -1,4 +1,4 @@
-import type { AuthSession } from "../shared/scope-types";
+import type { AuthSession } from "../shared/scope/types";
 
 export function sessionFixture(
   overrides: {

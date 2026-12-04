@@ -1,7 +1,7 @@
 import { presenceWorkspace, updatePresencePreferences } from "@substrate/contracts/presence";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { PresenceService } from "./service";
 import { Hono } from "hono";
 

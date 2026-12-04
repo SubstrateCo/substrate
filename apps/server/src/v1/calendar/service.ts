@@ -6,7 +6,7 @@ import type {
 } from "@substrate/contracts/calendar/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import {
   CalendarAccessRequired,

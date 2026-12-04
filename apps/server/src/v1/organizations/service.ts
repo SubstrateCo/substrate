@@ -5,7 +5,7 @@ import { desktopHandoffURL } from "@substrate/contracts/desktop/links";
 import type { manageResource } from "@substrate/contracts/organizations/resources";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { SettingsScope, WorkspaceScope } from "../../shared/scope-types";
+import type { SettingsScope, WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 

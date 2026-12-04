@@ -77,7 +77,7 @@ request reaches, and the check must run in the write's transaction. Keep
 middleware to identity and scope.
 
 In this repository:
-- **Middleware:** `apps/server/src/shared/scope.ts`.
+- **Middleware:** `apps/server/src/shared/scope/scope.ts`.
 - **Central access layer:** `RepositoryContext` in `packages/database/src/core/repository-context.ts`, which builds on `core/permissions/`.
 - **Domain rules:** `packages/contracts/src/<domain>/records.ts`, composed by `packages/contracts/src/records/registry.ts`.
 - **Shared helpers:** `packages/contracts/src/access/` for capabilities and `packages/contracts/src/auth/roles.ts` for role policy.

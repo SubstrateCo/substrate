@@ -2,7 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { Database } from "@substrate/database/trusted";
 
 import type { MailService } from "../mail/service";
-import { createAuthPublisher } from "./realtime";
+import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
 import { APIError } from "better-auth/api";
 import { expect, spyOn, test } from "bun:test";

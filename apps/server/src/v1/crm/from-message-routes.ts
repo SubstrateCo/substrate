@@ -1,7 +1,7 @@
 import { crmFromMessage } from "@substrate/contracts/crm/from-message";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { CrmFromMessageService } from "./from-message-service";
 import { Hono } from "hono";
 

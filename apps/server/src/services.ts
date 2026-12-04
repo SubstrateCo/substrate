@@ -5,7 +5,7 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
-import type { GoogleLinkTickets } from "./auth/google-link";
+import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
 import type { CommittedPublisher } from "./shared/committed";
 import type { ObjectStorage } from "./storage/types";

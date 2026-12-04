@@ -4,7 +4,7 @@ import {
   organizationResult,
   rememberedOrganization,
   rethrowInvitationLookupError,
-} from "./organization-policy";
+} from "./policy";
 import { APIError } from "better-auth/api";
 import { describe, expect, test } from "bun:test";
 

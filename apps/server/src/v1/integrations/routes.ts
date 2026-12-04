@@ -5,8 +5,8 @@ import {
 
 import { htmlPage, setHtmlPageHeaders } from "../../shared/html-page";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { IdentityScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { IdentityScope } from "../../shared/scope/types";
 import type { IntegrationService } from "./service";
 import { Hono } from "hono";
 

@@ -1,5 +1,5 @@
 import type { Services } from "./services";
-import type { Scopes } from "./shared/scope";
+import type { Scopes } from "./shared/scope/scope";
 import { createAgentWorkRoutes } from "./v1/agent-work/routes";
 import { createAgentsRoutes } from "./v1/agents/routes";
 import { createAttentionRoutes } from "./v1/attention/routes";

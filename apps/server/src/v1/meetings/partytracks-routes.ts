@@ -10,7 +10,7 @@ import {
 import { serviceErrorCodes, type ServiceResult } from "@substrate/contracts/result";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { MeetingService } from "./service";
 import { Hono, type Context } from "hono";
 import { z } from "zod";

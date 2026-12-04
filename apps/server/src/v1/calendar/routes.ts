@@ -12,7 +12,7 @@ import {
 } from "@substrate/contracts/calendar/input";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { CalendarService } from "./service";
 import { Hono } from "hono";
 

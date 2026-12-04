@@ -18,7 +18,7 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { WorkService } from "./work-service";
 import { Hono } from "hono";
 

@@ -1,6 +1,6 @@
 import { respond } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { UserScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { UserScope } from "../../shared/scope/types";
 import type { AttentionService } from "./service";
 import { Hono } from "hono";
 

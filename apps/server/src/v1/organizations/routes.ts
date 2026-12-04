@@ -3,8 +3,8 @@ import { invitationParams, organizationWorkspace } from "@substrate/contracts/or
 import { manageResource } from "@substrate/contracts/organizations/resources";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { SettingsScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { SettingsScope } from "../../shared/scope/types";
 import type { OrganizationService } from "./service";
 import { Hono } from "hono";
 

@@ -7,8 +7,8 @@ import {
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { UserScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { UserScope } from "../../shared/scope/types";
 import type { AgentService } from "./service";
 import type { SkillCatalogService } from "./skill-catalog-service";
 import { Hono } from "hono";

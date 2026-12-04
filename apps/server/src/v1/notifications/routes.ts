@@ -7,8 +7,8 @@ import {
 } from "@substrate/contracts/notifications/preferences";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { UserScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { UserScope } from "../../shared/scope/types";
 import type { NotificationPreferencesService } from "./service";
 import { Hono } from "hono";
 

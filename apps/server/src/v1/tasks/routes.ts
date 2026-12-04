@@ -7,9 +7,9 @@ import {
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
 
-import { exportResponse } from "../../shared/export";
+import { exportResponse } from "../../shared/export/export";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { TasksService } from "./service";
 import { Hono } from "hono";
 

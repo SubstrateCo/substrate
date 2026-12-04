@@ -1,6 +1,6 @@
 import { ConflictError } from "@substrate/database";
 
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { createTestScopes, createTestServices, scopeFixture } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";

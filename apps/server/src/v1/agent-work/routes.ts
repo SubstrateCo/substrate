@@ -14,8 +14,8 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
-import type { DeviceScope, UserScope } from "../../shared/scope-types";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { DeviceScope, UserScope } from "../../shared/scope/types";
 import type { DeviceService } from "./device-service";
 import { createHostRoutes } from "./host-routes";
 import type { HostService } from "./host-service";

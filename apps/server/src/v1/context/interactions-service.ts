@@ -7,7 +7,7 @@ import type {
 } from "@substrate/contracts/context/interactions";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope-types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 export function createContactInteractionsService(deps: { publish: CommittedPublisher }) {

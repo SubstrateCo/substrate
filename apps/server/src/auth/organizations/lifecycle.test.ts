@@ -1,4 +1,4 @@
-import { createOrganizationLifecycle } from "./organization-lifecycle";
+import { createOrganizationLifecycle } from "./lifecycle";
 import { APIError } from "better-auth/api";
 import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";

@@ -7,7 +7,7 @@ import {
 } from "@substrate/contracts/files/library";
 
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { LibraryService } from "./library-service";
 import { privateFileResponse, privateRedirect } from "./private-response";
 import { Hono } from "hono";

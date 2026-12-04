@@ -1,8 +1,8 @@
 import { crmRecordExport } from "@substrate/contracts/crm/export";
 
-import { exportResponse } from "../../shared/export";
+import { exportResponse } from "../../shared/export/export";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope";
+import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { CrmService } from "./service";
 import { Hono } from "hono";
 
