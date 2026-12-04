@@ -1,8 +1,8 @@
-import { BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
-import { AvatarController, type ControllerInput } from "./controller.ts";
-import type { Frame } from "./frame.ts";
-import { MOOD_TARGETS } from "./moods.ts";
-import { createNoise } from "./noise.ts";
+import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
+import { AvatarController, type ControllerInput } from "../controller.ts";
+import type { Frame } from "../frame/frame.ts";
+import { MOOD_TARGETS } from "../moods.ts";
+import { createNoise } from "../noise.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {

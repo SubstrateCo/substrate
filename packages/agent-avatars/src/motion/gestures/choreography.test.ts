@@ -1,5 +1,5 @@
-import { seededRandom } from "../config/generate.ts";
-import { MOODS, WORLDS } from "../config/presets.ts";
+import { seededRandom } from "../../config/generate.ts";
+import { MOODS, WORLDS } from "../../config/presets.ts";
 import { isSubtle, pickAmbient } from "./choreography.ts";
 import { describe, expect, test } from "bun:test";
 

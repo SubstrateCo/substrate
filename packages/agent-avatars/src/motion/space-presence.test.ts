@@ -3,7 +3,7 @@ import { bodyGeometry } from "../geometry/bodies.ts";
 import { bodyDetails } from "../geometry/details.ts";
 import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { BODY_RADIUS, buildFrame, type Frame, type FrameInput } from "./frame.ts";
+import { BODY_RADIUS, buildFrame, type Frame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE } from "./pose.ts";
 import { expect, test } from "bun:test";
 

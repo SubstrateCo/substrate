@@ -1,5 +1,5 @@
 import type { Palette } from "../config/resolve.ts";
-import { BODY_RADIUS } from "../motion/frame.ts";
+import { BODY_RADIUS } from "../motion/frame/frame.ts";
 import type { ParticleKind } from "../motion/pose.ts";
 
 interface GradientStop {

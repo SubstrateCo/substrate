@@ -1,5 +1,5 @@
-import type { Gesture } from "../config/presets.ts";
-import type { PoseDelta } from "./pose.ts";
+import type { Gesture } from "../../config/presets.ts";
+import type { PoseDelta } from "../pose.ts";
 
 const TAU = Math.PI * 2;
 

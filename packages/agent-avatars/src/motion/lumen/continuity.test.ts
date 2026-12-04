@@ -1,8 +1,8 @@
-import { seededRandom } from "../config/generate.ts";
-import type { AmbientLevel } from "../config/presets.ts";
-import { bodyGeometry } from "../geometry/bodies.ts";
-import { AvatarController, type ControllerInput } from "./controller.ts";
-import { BODY_RADIUS } from "./frame.ts";
+import { seededRandom } from "../../config/generate.ts";
+import type { AmbientLevel } from "../../config/presets.ts";
+import { bodyGeometry } from "../../geometry/bodies.ts";
+import { AvatarController, type ControllerInput } from "../controller.ts";
+import { BODY_RADIUS } from "../frame/frame.ts";
 import { LumenMotion, type LumenFragment } from "./lumen.ts";
 import { expect, test } from "bun:test";
 

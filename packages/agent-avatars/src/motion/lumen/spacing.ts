@@ -1,4 +1,4 @@
-import type { MotionParams } from "./gestures.ts";
+import type { MotionParams } from "../gestures/gestures.ts";
 interface ProjectedTile {
   center: MotionParams;
   vertices: readonly MotionParams[];

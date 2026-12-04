@@ -1,6 +1,6 @@
-import { seededRandom } from "../config/generate.ts";
-import { BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
-import { AvatarController, type ControllerInput } from "./controller.ts";
+import { seededRandom } from "../../config/generate.ts";
+import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
+import { AvatarController, type ControllerInput } from "../controller.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {

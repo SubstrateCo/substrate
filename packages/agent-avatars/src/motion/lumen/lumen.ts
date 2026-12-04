@@ -1,6 +1,6 @@
-import type { AmbientLevel } from "../config/presets.ts";
-import { fmt } from "../geometry/path.ts";
-import { separatedTravel } from "./lumen-spacing.ts";
+import type { AmbientLevel } from "../../config/presets.ts";
+import { fmt } from "../../geometry/path.ts";
+import { separatedTravel } from "./spacing.ts";
 
 interface Point {
   x: number;

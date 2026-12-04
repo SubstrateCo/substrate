@@ -1,9 +1,9 @@
-import { hashSeed, seededRandom } from "../config/generate.ts";
-import { MOODS } from "../config/presets.ts";
+import { hashSeed, seededRandom } from "../../config/generate.ts";
+import { MOODS } from "../../config/presets.ts";
 import { Breathing } from "./breathing.ts";
-import { MOOD_TARGETS } from "./moods.ts";
-import { createNoise } from "./noise.ts";
-import { NEUTRAL_POSE } from "./pose.ts";
+import { MOOD_TARGETS } from "../moods.ts";
+import { createNoise } from "../noise.ts";
+import { NEUTRAL_POSE } from "../pose.ts";
 import { expect, test } from "bun:test";
 
 const breathing = (seed: number, start = 0) =>

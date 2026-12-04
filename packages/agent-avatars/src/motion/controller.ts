@@ -3,19 +3,19 @@ import type { AmbientLevel, AvatarBody, EyeStyle, Mood, World } from "../config/
 import { PROFILE_SAMPLES, bodyGeometry, bodyRadii } from "../geometry/bodies.ts";
 import { bodyDetails } from "../geometry/details.ts";
 import { radialPath } from "../geometry/path.ts";
-import { Attention } from "./attention.ts";
-import { Blinking } from "./blinking.ts";
-import { Breathing } from "./breathing.ts";
+import { Attention } from "./behaviors/attention.ts";
+import { Blinking } from "./behaviors/blinking.ts";
+import { Breathing } from "./behaviors/breathing.ts";
 import {
   ambientDelay,
   isSubtle,
   pickAmbient,
   transitionMotion,
   type Kick,
-} from "./choreography.ts";
-import { BODY_RADIUS, buildFrame, type Frame } from "./frame.ts";
-import { MOTIONS, type Motion, type MotionParams } from "./gestures.ts";
-import { LumenMotion } from "./lumen.ts";
+} from "./gestures/choreography.ts";
+import { BODY_RADIUS, buildFrame, type Frame } from "./frame/frame.ts";
+import { MOTIONS, type Motion, type MotionParams } from "./gestures/gestures.ts";
+import { LumenMotion } from "./lumen/lumen.ts";
 import { MOOD_TARGETS } from "./moods.ts";
 import { createNoise, type Noise } from "./noise.ts";
 import {

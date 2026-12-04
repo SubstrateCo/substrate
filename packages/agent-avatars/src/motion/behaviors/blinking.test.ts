@@ -1,4 +1,4 @@
-import { seededRandom } from "../config/generate.ts";
+import { seededRandom } from "../../config/generate.ts";
 import { Blinking } from "./blinking.ts";
 import { expect, test } from "bun:test";
 

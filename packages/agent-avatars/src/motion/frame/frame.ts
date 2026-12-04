@@ -1,6 +1,6 @@
-import type { EyeStyle, World } from "../config/presets.ts";
-import type { BodyGeometry } from "../geometry/bodies.ts";
-import type { BodyDetail } from "../geometry/details.ts";
+import type { EyeStyle, World } from "../../config/presets.ts";
+import type { BodyGeometry } from "../../geometry/bodies.ts";
+import type { BodyDetail } from "../../geometry/details.ts";
 import {
   arcEyePath,
   chevronEyePath,
@@ -8,11 +8,11 @@ import {
   heartPath,
   openEyePath,
   spiralPath,
-} from "../geometry/eyes.ts";
-import { fmt } from "../geometry/path.ts";
-import type { LumenFragment } from "./lumen.ts";
+} from "../../geometry/eyes.ts";
+import { fmt } from "../../geometry/path.ts";
+import type { LumenFragment } from "../lumen/lumen.ts";
 import { compose, rotation, scaling, translation, transformValue, type Matrix } from "./matrix.ts";
-import type { EyeKind, ParticleKind, Pose } from "./pose.ts";
+import type { EyeKind, ParticleKind, Pose } from "../pose.ts";
 
 export const VIEW_BOX = "-50 -50 100 100";
 export const BODY_RADIUS = 33;

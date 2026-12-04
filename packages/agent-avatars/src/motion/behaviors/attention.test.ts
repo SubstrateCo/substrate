@@ -1,4 +1,4 @@
-import { seededRandom } from "../config/generate.ts";
+import { seededRandom } from "../../config/generate.ts";
 import { Attention } from "./attention.ts";
 import { expect, test } from "bun:test";
 

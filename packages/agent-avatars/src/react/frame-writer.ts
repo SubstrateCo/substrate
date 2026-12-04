@@ -1,5 +1,5 @@
 import type { Palette } from "../config/resolve.ts";
-import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame.ts";
+import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame/frame.ts";
 import { detailPaint, LAYERS, PARTICLES } from "../render/paint.ts";
 
 interface EyeNodes {

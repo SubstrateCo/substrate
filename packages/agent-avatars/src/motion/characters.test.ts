@@ -1,7 +1,7 @@
 import { BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
 import { bodyDetails } from "../geometry/details.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import type { Frame } from "./frame.ts";
+import type { Frame } from "./frame/frame.ts";
 import { describe, expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {

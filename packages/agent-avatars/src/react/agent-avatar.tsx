@@ -12,7 +12,7 @@ import { hashSeed } from "../config/generate.ts";
 import type { AmbientLevel, Mood, World } from "../config/presets.ts";
 import { type AvatarConfig, type Palette } from "../config/resolve.ts";
 import { AvatarController, type ControllerInput, type Environment } from "../motion/controller.ts";
-import { VIEW_BOX } from "../motion/frame.ts";
+import { VIEW_BOX } from "../motion/frame/frame.ts";
 import {
   useAvatarModel,
   useControllerSync,

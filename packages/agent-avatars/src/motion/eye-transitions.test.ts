@@ -1,7 +1,7 @@
 import { BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
 import { bodyGeometry } from "../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { buildFrame, type FrameInput } from "./frame.ts";
+import { buildFrame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE, type EyeKind } from "./pose.ts";
 import { describe, expect, test } from "bun:test";
 

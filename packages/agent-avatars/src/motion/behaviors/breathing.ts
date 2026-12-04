@@ -1,4 +1,4 @@
-import type { Pose } from "./pose.ts";
+import type { Pose } from "../pose.ts";
 
 const TAU = Math.PI * 2;
 

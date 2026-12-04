@@ -1,5 +1,5 @@
 import { AvatarController, type ControllerInput, type Environment } from "./controller.ts";
-import type { Frame } from "./frame.ts";
+import type { Frame } from "./frame/frame.ts";
 import { describe, expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
