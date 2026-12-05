@@ -6,6 +6,7 @@ export type PageReply = { status: number; location?: string; html?: string };
 
 /** Connect to the checked address; keep the original host for HTTP and TLS verification. */
 export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<PageReply> {
+  const limit = 256 * 1024;
   return new Promise((resolve, reject) => {
     const request = target.url.protocol === "https:" ? https.request : http.request;
     const outgoing = request(
@@ -23,6 +24,7 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
           accept: "text/html, application/xhtml+xml",
           "accept-encoding": "identity",
           "user-agent": "Substrate-LinkPreview/1.0",
+          range: `bytes=0-${limit - 1}`,
         },
       },
       (response) => {
@@ -40,7 +42,6 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
         }
         const chunks: Buffer[] = [];
         let length = 0;
-        const limit = 256 * 1024;
         const finish = () =>
           resolve({ status, html: Buffer.concat(chunks, length).toString("utf8") });
         response.on("data", (chunk: Buffer) => {

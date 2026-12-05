@@ -22,7 +22,7 @@ export const queryKeys = {
       ...(callId ? [callId] : []),
     ] as const,
   linkMetadata: (organizationId: string, href: string) =>
-    [...queryKeys.organization(organizationId), "link-metadata", href] as const,
+    [...queryKeys.organization(organizationId), "link-metadata", href.split("#", 1)[0]!] as const,
   presence: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "presence"] as const,
   presencePreferences: (organizationId: string) =>
