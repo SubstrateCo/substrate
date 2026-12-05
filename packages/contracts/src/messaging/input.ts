@@ -69,6 +69,10 @@ export const conversationTargetInput = workspaceInput.extend({ conversationId: i
 export const addAgentInput = conversationTargetInput.extend({ agentId: id });
 export const removeAgentInput = conversationTargetInput.extend({ actorId: id });
 export const removeMemberInput = conversationTargetInput.extend({ actorId: id });
+/** A container, such as a project, whose record discussions its agents join. */
+export const discussionAgentsInput = workspaceInput.extend({ containerEntityId: id });
+export const addDiscussionAgentInput = discussionAgentsInput.extend({ agentId: id });
+export const removeDiscussionAgentInput = discussionAgentsInput.extend({ actorId: id });
 export const messageTargetInput = workspaceInput.extend({ messageId: id });
 export const editMessageInput = messageTargetInput.extend({
   body: z.string().trim().max(messagingLimits.body),

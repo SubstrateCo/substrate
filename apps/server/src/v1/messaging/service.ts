@@ -14,6 +14,9 @@ import type {
   addAgentInput,
   removeAgentInput,
   removeMemberInput,
+  discussionAgentsInput,
+  addDiscussionAgentInput,
+  removeDiscussionAgentInput,
   messageTargetInput,
   editMessageInput,
   settleMessageInput,
@@ -130,6 +133,43 @@ export function createMessagingService({
       return serviceResult(async () =>
         publish(
           await scope.repositories.messaging.removeAgent(input.conversationId, input.actorId),
+        ),
+      );
+    },
+    listDiscussionAgents(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof discussionAgentsInput>,
+    ) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listDiscussionAgents(input.containerEntityId),
+      );
+    },
+    addDiscussionAgent(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof addDiscussionAgentInput>,
+    ) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.addDiscussionAgent(
+            input.containerEntityId,
+            input.agentId,
+          ),
+        ),
+      );
+    },
+    removeDiscussionAgent(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof removeDiscussionAgentInput>,
+    ) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.removeDiscussionAgent(
+            input.containerEntityId,
+            input.actorId,
+          ),
         ),
       );
     },

@@ -14,6 +14,9 @@ import {
   addAgentInput,
   removeAgentInput,
   removeMemberInput,
+  discussionAgentsInput,
+  addDiscussionAgentInput,
+  removeDiscussionAgentInput,
   messageTargetInput,
   editMessageInput,
   settleMessageInput,
@@ -86,6 +89,27 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
       )
       .post("/agents/remove", v("json", removeAgentInput), scopes.workspace("json"), async (c) =>
         respond(c, await services.removeAgent(c.var.scope, c.req.valid("json"))),
+      )
+      .get(
+        "/discussion-agents",
+        v("query", discussionAgentsInput),
+        scopes.workspace("query"),
+        async (c) =>
+          respond(c, await services.listDiscussionAgents(c.var.scope, c.req.valid("query"))),
+      )
+      .post(
+        "/discussion-agents/add",
+        v("json", addDiscussionAgentInput),
+        scopes.workspace("json"),
+        async (c) =>
+          respond(c, await services.addDiscussionAgent(c.var.scope, c.req.valid("json"))),
+      )
+      .post(
+        "/discussion-agents/remove",
+        v("json", removeDiscussionAgentInput),
+        scopes.workspace("json"),
+        async (c) =>
+          respond(c, await services.removeDiscussionAgent(c.var.scope, c.req.valid("json"))),
       )
       .get(
         "/conversations/managed",

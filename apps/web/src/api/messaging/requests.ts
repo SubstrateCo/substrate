@@ -1,7 +1,10 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   addAgentInput,
+  addDiscussionAgentInput,
   conversationInput,
+  discussionAgentsInput,
+  removeDiscussionAgentInput,
   conversationListInput,
   conversationTargetInput,
   leaveInput,
@@ -55,6 +58,22 @@ export const addAgent = ({ data, signal }: ApiInput<z.input<typeof addAgentInput
   readResult(api.messaging.agents.add.$post({ json: data }, { init: { signal } }));
 export const removeAgent = ({ data, signal }: ApiInput<z.input<typeof removeAgentInput>>) =>
   readResult(api.messaging.agents.remove.$post({ json: data }, { init: { signal } }));
+export const listDiscussionAgents = ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof discussionAgentsInput>>) =>
+  readResult(api.messaging["discussion-agents"].$get({ query: data }, { init: { signal } }));
+export type DiscussionAgent = Awaited<ReturnType<typeof listDiscussionAgents>>[number];
+export const addDiscussionAgent = ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof addDiscussionAgentInput>>) =>
+  readResult(api.messaging["discussion-agents"].add.$post({ json: data }, { init: { signal } }));
+export const removeDiscussionAgent = ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof removeDiscussionAgentInput>>) =>
+  readResult(api.messaging["discussion-agents"].remove.$post({ json: data }, { init: { signal } }));
 export const removeMember = ({ data, signal }: ApiInput<z.input<typeof removeMemberInput>>) =>
   readResult(api.messaging.members.remove.$post({ json: data }, { init: { signal } }));
 export const editMessage = ({ data, signal }: ApiInput<z.input<typeof editMessageInput>>) =>

@@ -294,6 +294,8 @@ export const queryKeys = {
     ] as const,
   deleteImpact: (organizationId: string, conversationId: string) =>
     [...queryKeys.conversations(organizationId), "delete-impact", conversationId] as const,
+  discussionAgents: (organizationId: string, containerEntityId: string) =>
+    [...queryKeys.messaging(organizationId), "discussion-agents", containerEntityId] as const,
   messagingProfiles: (organizationId: string) =>
     [...queryKeys.messaging(organizationId), "profiles"] as const,
   messagingProfile: (organizationId: string, conversationId: string, actorId: string) =>

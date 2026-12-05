@@ -20,6 +20,7 @@ export * from "../features/files/schema";
 export * from "../features/files/library/library.schema";
 export * from "../features/messaging/schema";
 export * from "../features/messaging/sharing.schema";
+export * from "../features/messaging/discussion-agents.schema";
 export * from "../features/meetings/schema";
 export * from "../features/meetings/rings/rings.schema";
 export * from "../features/projects/schema";

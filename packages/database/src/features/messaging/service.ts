@@ -8,6 +8,7 @@ import {
 } from "../../core/session/messaging";
 import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { conversationOperations } from "./conversations/conversations";
+import { discussionAgentOperations } from "./discussion-agents/discussion-agents";
 import { messageMutationOperations } from "./messages/editing/message-mutations";
 import { linkOperations } from "./messages/links";
 import { messageOperations } from "./messages/messages";
@@ -27,6 +28,7 @@ function messagingOperations(
   });
   return {
     ...conversationOperations(db, scope, authenticate, read),
+    ...discussionAgentOperations(db, scope, authenticate, read),
     ...messageOperations(db, scope, authenticate, read),
     ...linkOperations(scope, authenticate, read),
     ...messageMutationOperations(db, scope, authenticate),

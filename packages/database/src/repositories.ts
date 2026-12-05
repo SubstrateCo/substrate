@@ -294,6 +294,7 @@ function standalone(
       "listLinkSources",
       "getProfile",
       "listReactions",
+      "listDiscussionAgents",
     ]),
     context: domain("context", [
       "messagePage",

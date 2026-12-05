@@ -6,6 +6,7 @@ import { requireOpenRecord } from "../../core/entities/archive";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { recordChangeHints } from "../realtime/routing";
+import { joinContainerAgents } from "./discussion-agents/discussion-agents";
 import { messagingConversations } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -74,6 +75,7 @@ export function ensureDiscussion(context: RepositoryContext, subjectEntityId: st
       .onConflictDoNothing({ target: messagingConversations.subjectEntityId })
       .returning();
     if (created) {
+      await joinContainerAgents(ctx, created.id, entity);
       for (const hint of recordChangeHints(ctx.scope.organizationId, entity, ["discussion"]))
         ctx.effects.hint(hint);
       return created.id;

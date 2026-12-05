@@ -15,6 +15,7 @@ import { UnavailableTask } from "../detail/task-record-sheet";
 import { TaskCreateForm } from "../editor/task-form";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
+import { ProjectDiscussionAgents } from "./editor/project-discussion-agents";
 import {
   ProjectArchive,
   ProjectDelete,
@@ -224,6 +225,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     </>
                   )}
                   <ProjectSharing projectEntityId={projectEntityId} />
+                  <ProjectDiscussionAgents projectEntityId={projectEntityId} />
                   {capabilities.canArchive &&
                     (detail.project.archivedAt ? (
                       <ProjectDelete project={detail.project} />

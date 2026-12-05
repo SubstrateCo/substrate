@@ -163,6 +163,9 @@ export function recordTypesWith<Flag extends RecordFlag, const Value extends Rec
 export const discussionTypes = recordTypesWith("discuss", true);
 export type DiscussionType = (typeof discussionTypes)[number];
 
+/** Containers whose agents join each discussion of the records inside them. */
+export const discussionAgentContainerTypes = ["project"] as const satisfies readonly EntityType[];
+
 /** Record types that take file attachments. */
 export const attachmentTypes = recordTypesWith("attach", true);
 export type AttachmentType = (typeof attachmentTypes)[number];
