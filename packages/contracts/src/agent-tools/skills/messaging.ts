@@ -56,6 +56,12 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - Your owner must own the channel. Renaming runs immediately and does not change membership, privacy or sharing.
 - Names must be 1 to 80 characters. DMs, groups and record discussions cannot be renamed with this tool.
 
+## Settling threads
+
+- When your owner says a thread is done, resolved or handled, call \`settle_thread\` with \`requestId\` and any message ID in the thread. Set \`settled: false\` to reopen it.
+- A settled thread folds into one row for everyone. Later replies keep it settled. \`read_conversation\` and \`read_thread\` show \`settled\` with who settled it and when.
+- Settling posts nothing: report it in your reply. Settle only threads your owner points to.
+
 ## Replying well
 
 - Your owner sees only what you publish with \`reply\`. Text you write outside tools is not posted.

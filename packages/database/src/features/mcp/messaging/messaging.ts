@@ -9,12 +9,14 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
 import { requireMessage, visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
+import { joinSettler, settlerSelection } from "../../messaging/messages/settler";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { messageFiles } from "../files";
 import { excerpt, iso } from "../formatting";
 import { newest, newestFirstPagination, olderThan, pagination, position } from "../pagination";
 import { recordsOfMessages } from "../records/links";
 import { authorSelection } from "./authors";
+import { settledOf } from "./settled";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 
 export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIdentity) {
@@ -93,21 +95,25 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
           ? sql`greatest(case when ${posted} then ${messagingMessages.createdAt} end, ${replyInWindow}::timestamptz)`
           : sql`greatest(${messagingMessages.createdAt}, ${lastReplyAt}::timestamptz)`,
       );
-      const rows = await db
-        .select({
-          id: messagingMessages.id,
-          author: authorSelection(identity.userId),
-          body: sql<string>`case when ${messagingMessages.deletedAt} is not null then 'Message deleted' else ${messagingMessages.body} end`,
-          createdAt: messagingMessages.createdAt,
-          replyCount,
-          lastReplyAt,
-          posted: sql<boolean>`${posted}`,
-          at: activity,
-        })
-        .from(messagingMessages)
-        .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-        .leftJoin(user, eq(user.id, actors.userId))
-        .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      const rows = await joinSettler(
+        db
+          .select({
+            id: messagingMessages.id,
+            author: authorSelection(identity.userId),
+            body: sql<string>`case when ${messagingMessages.deletedAt} is not null then 'Message deleted' else ${messagingMessages.body} end`,
+            createdAt: messagingMessages.createdAt,
+            replyCount,
+            lastReplyAt,
+            posted: sql<boolean>`${posted}`,
+            at: activity,
+            ...settlerSelection(identity.userId),
+          })
+          .from(messagingMessages)
+          .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+          .leftJoin(user, eq(user.id, actors.userId))
+          .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+          .$dynamic(),
+      )
         .where(
           and(
             eq(messagingMessages.conversationId, input.conversationId),
@@ -125,17 +131,21 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         messageFiles(db, ids),
       ]);
       return {
-        items: page.items.map(
-          ({ body, posted, at: _at, ...row }): McpOutput<"read_conversation">["items"][number] => ({
-            ...row,
+        items: page.items.map((item): McpOutput<"read_conversation">["items"][number] => {
+          const { body, posted, at: _at, id, author, createdAt, replyCount, lastReplyAt } = item;
+          return {
+            id,
+            author,
+            replyCount,
             ...excerpt(body),
-            createdAt: iso(row.createdAt),
-            lastReplyAt: row.lastReplyAt ? iso(row.lastReplyAt) : null,
+            createdAt: iso(createdAt),
+            lastReplyAt: lastReplyAt ? iso(lastReplyAt) : null,
             includedBecause: posted ? "posted" : "thread_activity",
-            records: records.get(row.id) ?? [],
-            attachments: files.get(row.id) ?? [],
-          }),
-        ),
+            settled: settledOf(item),
+            records: records.get(id) ?? [],
+            attachments: files.get(id) ?? [],
+          };
+        }),
         nextCursor: page.nextCursor,
       };
     },
@@ -159,8 +169,18 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
             .$dynamic(),
         );
       const inConversation = eq(messagingMessages.conversationId, message.conversationId);
-      const [root] = await authored().where(and(inConversation, eq(messagingMessages.id, rootId)));
-      if (!root) throw new AccessDeniedError();
+      const [rootRow] = await joinActorAccount(
+        joinSettler(
+          db
+            .select({ ...columns, ...settlerSelection(identity.userId) })
+            .from(messagingMessages)
+            .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+            .$dynamic(),
+        ),
+      ).where(and(inConversation, eq(messagingMessages.id, rootId)));
+      if (!rootRow) throw new AccessDeniedError();
+      const { id, author, body, createdAt } = rootRow;
+      const root = { id, author, body, createdAt };
       const rows = await authored()
         .where(and(inConversation, eq(messagingMessages.threadId, rootId)))
         .orderBy(asc(messagingMessages.createdAt), asc(messagingMessages.id))
@@ -179,7 +199,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
       });
       return {
         conversationId: message.conversationId,
-        root: format(root),
+        root: { ...format(root), settled: settledOf(rootRow) },
         replies: p.page(rows.map(format)),
       };
     },

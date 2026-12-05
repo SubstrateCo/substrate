@@ -20,6 +20,15 @@ const message = z.object({
   records,
   attachments: fileRefsOmittedByOlderServers,
 });
+/**
+ * A settled thread: its discussion is finished, and it folds into one row for everyone. Servers
+ * from before settling omit it, so a missing value reads as open.
+ */
+const settled = z
+  .object({ at: timestamp, by: author })
+  .nullable()
+  .default(null)
+  .describe("Set when the thread is settled. null while it is open.");
 
 /** What reply returns. The place is always the posted message's own conversation and thread. */
 export const replyResult = z.object({
@@ -85,6 +94,7 @@ export const messagingTools = {
         replyCount: z.number().int(),
         lastReplyAt: timestamp.nullable(),
         includedBecause: z.enum(["posted", "thread_activity"]),
+        settled,
         records,
         attachments: fileRefsOmittedByOlderServers,
       }),
@@ -102,7 +112,11 @@ export const messagingTools = {
         limit: pageInput.limit.default(50).describe("Replies per page, 1 to 100."),
       })
       .strict(),
-    output: z.object({ conversationId: id, root: message, replies: page(message) }),
+    output: z.object({
+      conversationId: id,
+      root: message.extend({ settled }),
+      replies: page(message),
+    }),
   },
   move_messages: {
     agentOnly: true,
@@ -140,6 +154,29 @@ export const messagingTools = {
           "The root message ID of the thread the messages are in now; null at the top level.",
         ),
       messageIds: z.array(id),
+    }),
+  },
+  settle_thread: {
+    agentOnly: true,
+    targets: [{ field: "messageId", access: "message" }],
+    title: "Settle thread",
+    description:
+      "Mark a thread as settled when its discussion is finished, or reopen it with settled false. messageId can be the root or any reply; the tool settles the root. A settled thread folds into one row in its conversation for everyone, and later replies keep it settled. Use it when your owner says a thread or question is done, resolved, handled or closed out. Settle only what your owner points to. It posts nothing, so tell your owner with reply. Runs immediately without a separate approval. A deleted message cannot be settled.",
+    readOnly: false,
+    idempotent: true,
+    input: z
+      .object({
+        requestId,
+        messageId: id.describe(
+          "Any message in the thread: the root or a reply, from read_conversation or read_thread.",
+        ),
+        settled: z.boolean().default(true).describe("Set false to reopen a settled thread."),
+      })
+      .strict(),
+    output: z.object({
+      messageId: id.describe("The root message of the thread."),
+      conversationId: id,
+      settled,
     }),
   },
   reply: {

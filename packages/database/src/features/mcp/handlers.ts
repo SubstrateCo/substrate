@@ -18,6 +18,7 @@ import type { ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { mcpMessagingQueries } from "./messaging/messaging";
 import { publishingTools, replyConversation } from "./messaging/publishing";
+import { settleThread } from "./messaging/settled";
 import { mcpNotificationTools } from "./notifications";
 import { mcpTaskQueries } from "./projects/tasks";
 import { agentWrites } from "./projects/writes";
@@ -150,6 +151,7 @@ export function serverToolHandlers(
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
     move_messages: (value) => moveMessages(ctx, identity, value),
+    settle_thread: (value) => settleThread(ctx, identity, agent, value),
     list_files: (value) => files.list(value),
     read_file: (value) => files.read(value),
     download_file: (value) => files.download(value),
