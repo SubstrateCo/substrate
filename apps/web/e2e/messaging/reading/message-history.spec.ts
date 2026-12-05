@@ -2,7 +2,9 @@ import { conversation, post, test } from "../../test-support/fixtures";
 import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
-test("a conversation with exactly one page of messages keeps them after Older messages", async ({
+const conversationStart = "This is the start of the conversation.";
+
+test("a conversation with exactly one page of messages shows its start after scrolling up", async ({
   actors,
   client,
 }) => {
@@ -14,12 +16,67 @@ test("a conversation with exactly one page of messages keeps them after Older me
     conversationId: channel.id,
   });
   await viewer.page.goto(`/messages?${search}`);
-  const older = viewer.page.getByRole("button", { name: "Older messages", exact: true });
-  await older.click();
-  await expect(older).toHaveCount(0);
-  await expect(viewer.page.getByText("History message 0", { exact: true })).toBeVisible();
-  await expect(viewer.page.getByText("History message 49", { exact: true })).toHaveCount(1);
+  const log = viewer.page.getByRole("log", { name: "Messages", exact: true });
+  await expect(log.getByRole("article")).toHaveCount(50);
+  await log.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await expect(log.getByText(conversationStart, { exact: true })).toBeVisible();
+  await expect(log.getByRole("article")).toHaveCount(50);
   await expect(viewer.page.getByText(/No messages yet/)).toHaveCount(0);
+});
+
+test("scrolling up loads older pages on its own and keeps the reader's place", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(60_000);
+  const channel = await conversation(actors.sender);
+  // The trailing period keeps "message 7." from matching "message 70.".
+  await postAll(
+    actors.sender,
+    { conversationId: channel.id },
+    numbered("Paged history", 0, 130, "."),
+  );
+  const viewer = await client(actors.sender);
+  const search = new URLSearchParams({
+    workspaceId: actors.sender.organizationId,
+    conversationId: channel.id,
+  });
+  await viewer.page.goto(`/messages?${search}`);
+  const { page } = viewer;
+  const log = page.getByRole("log", { name: "Messages", exact: true });
+  const articles = log.getByRole("article");
+  const start = log.getByText(conversationStart, { exact: true });
+  await expect(articles.last()).toBeInViewport();
+  // A page may already be loading, so read the shown count and message at the moment of the scroll.
+  const scrollToTop = () =>
+    log.evaluate((node) => {
+      node.scrollTop = 0;
+      const top = node.getBoundingClientRect().top;
+      const shown = [...node.querySelectorAll("article")].filter(
+        (row) => !row.closest("[data-history-placeholder]"),
+      );
+      const reached = shown.find((row) => row.getBoundingClientRect().bottom > top);
+      return {
+        count: shown.length,
+        reached: reached?.textContent.match(/Paged history \d+\./)?.[0],
+      };
+    });
+  for (let scrolls = 0; scrolls < 3 && (await articles.count()) < 130; scrolls++) {
+    const { count, reached } = await scrollToTop();
+    expect(reached).toBeDefined();
+    if (count === 130) break;
+    await expect.poll(() => articles.count()).toBeGreaterThan(count);
+    // Older pages load above the reader: the message they reached stays in view.
+    await expect(articles.filter({ hasText: reached! })).toBeInViewport();
+  }
+  await log.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await expect(start).toBeVisible();
+  await expect(articles).toHaveCount(130);
+  await expect(page.getByRole("button", { name: "Back to latest", exact: true })).toHaveCount(0);
 });
 
 test("scrolling up offers a quiet scroll to latest, and only a newer message offers New messages", async ({
@@ -75,18 +132,27 @@ test("scrolling up offers a quiet scroll to latest, and only a newer message off
   await expect(scrollToLatest).toHaveCount(0);
 });
 
-test("sending from an older page returns to the newest messages", async ({ actors, client }) => {
+test("sending from a linked older message returns to the newest messages", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(60_000);
   const channel = await conversation(actors.sender);
-  await postAll(actors.sender, { conversationId: channel.id }, numbered("Paged message", 0, 55));
+  const linked = await post<{ id: string }>(actors.sender, "messaging/messages", {
+    conversationId: channel.id,
+    body: "Linked older message",
+  });
+  // Many pages after the link, so its window does not reach the newest messages.
+  await postAll(actors.sender, { conversationId: channel.id }, numbered("Paged message", 0, 200));
   const viewer = await client(actors.sender);
   const search = new URLSearchParams({
     workspaceId: actors.sender.organizationId,
     conversationId: channel.id,
+    messageId: linked.id,
   });
   await viewer.page.goto(`/messages?${search}`);
   const { page } = viewer;
   const backToLatest = page.getByRole("button", { name: "Back to latest", exact: true });
-  await page.getByRole("button", { name: "Older messages", exact: true }).click();
   await expect(backToLatest).toBeVisible();
 
   const editor = page.getByRole("textbox", { name: /^Message / });

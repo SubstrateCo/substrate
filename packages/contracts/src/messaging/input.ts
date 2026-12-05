@@ -29,6 +29,8 @@ export const messageListInput = workspaceInput.extend({
   aroundMessageId: id.optional(),
   /** Only messages newer than this one. A full page means more may be missing before it. */
   afterMessageId: id.optional(),
+  /** The next page after this message, oldest first. A short page reaches the newest message. */
+  startAfterMessageId: id.optional(),
 });
 export const conversationInput = workspaceInput.extend({
   kind: conversationKind,

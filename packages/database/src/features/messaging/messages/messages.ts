@@ -38,7 +38,7 @@ import { validateBody, validateEmoji } from "../policy";
 import { messagingProfile } from "../profiles";
 import { readForViewers } from "../read-state/read-state";
 import { messagingConversations, messagingMessages, messagingReactions } from "../schema";
-import { and, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 /** `shared` shows the pictures of people outside the workspace, such as live participants. */
@@ -350,14 +350,23 @@ export function messageOperations(
     async listMessages(
       conversationId: string,
       threadId?: string,
-      options: { beforeMessageId?: string; aroundMessageId?: string; afterMessageId?: string } = {},
+      options: {
+        beforeMessageId?: string;
+        aroundMessageId?: string;
+        afterMessageId?: string;
+        startAfterMessageId?: string;
+      } = {},
     ) {
       const { actor } = await authenticate(db);
       const pageCondition = and(
         eq(messagingMessages.conversationId, conversationId),
         threadId ? eq(messagingMessages.threadId, threadId) : isNull(messagingMessages.threadId),
       );
-      const anchorId = options.beforeMessageId ?? options.aroundMessageId ?? options.afterMessageId;
+      const anchorId =
+        options.beforeMessageId ??
+        options.aroundMessageId ??
+        options.afterMessageId ??
+        options.startAfterMessageId;
       const anchor = db.$with("page_anchor").as(
         db
           .select({ id: messagingMessages.id, at: messagingMessages.createdAt })
@@ -406,7 +415,12 @@ export function messageOperations(
               boundary,
             ),
           )
-          .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
+          // A start-after page takes the oldest newer messages; every other page takes the newest.
+          .orderBy(
+            ...(options.startAfterMessageId
+              ? [asc(messagingMessages.createdAt), asc(messagingMessages.id)]
+              : [desc(messagingMessages.createdAt), desc(messagingMessages.id)]),
+          )
           .limit(50),
       );
       const reply = alias(messagingMessages, "page_reply");

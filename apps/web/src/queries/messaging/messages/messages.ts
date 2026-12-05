@@ -6,7 +6,6 @@ import {
 } from "@tanstack/react-query";
 
 import { invalidateSentMessage, updateSentMessageHistory } from "../mutations";
-import { messagesQueryOptions } from "../options";
 import { sendMessage } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { toast } from "sonner";
@@ -27,20 +26,6 @@ export function useSendingMessage(
       exact: true,
     }) > 0
   );
-}
-
-export function useInvalidateLatestMessages(
-  organizationId: string,
-  conversationId: string,
-  threadId?: string,
-) {
-  const client = useQueryClient();
-  return () =>
-    client.invalidateQueries({
-      queryKey: messagesQueryOptions(organizationId, conversationId, threadId).queryKey,
-      exact: true,
-      refetchType: "none",
-    });
 }
 
 export function useSendMessage(

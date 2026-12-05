@@ -8,6 +8,7 @@ import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useOpenedOnce } from "@/hooks/use-opened-once";
 import { SmilePlus } from "lucide-react";
 
 const columns = 8;
@@ -50,36 +51,41 @@ export function EmojiPopover({
 }) {
   const [open, setOpen] = useState(false);
   const content = useRef<HTMLDivElement>(null);
+  // Each message toolbar has a picker; the tooltip and panel mount when they first open.
+  const [panelOpened] = useOpenedOnce(open);
+  const [tooltipOpened, onTooltipOpenChange] = useOpenedOnce();
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
+      <Tooltip onOpenChange={onTooltipOpenChange}>
         {/* The popover trigger is outermost so its open state wins the trigger's data-state,
             which keeps the message toolbar visible while the panel is open. */}
         <PopoverTrigger asChild>
           <TooltipTrigger asChild>{children}</TooltipTrigger>
         </PopoverTrigger>
-        <TooltipContent>{label}</TooltipContent>
+        {tooltipOpened && <TooltipContent>{label}</TooltipContent>}
       </Tooltip>
-      <PopoverContent
-        variant="reference"
-        className="max-h-(--radix-popover-content-available-height) w-80"
-        align="start"
-        collisionPadding={8}
-        aria-label="Emoji"
-        ref={content}
-        onCloseAutoFocus={(event) => {
-          const active = document.activeElement;
-          if (active && active !== document.body && !content.current?.contains(active))
-            event.preventDefault();
-        }}
-      >
-        <EmojiPanel
-          onPick={(emoji) => {
-            onSelect(emoji);
-            setOpen(false);
+      {panelOpened && (
+        <PopoverContent
+          variant="reference"
+          className="max-h-(--radix-popover-content-available-height) w-80"
+          align="start"
+          collisionPadding={8}
+          aria-label="Emoji"
+          ref={content}
+          onCloseAutoFocus={(event) => {
+            const active = document.activeElement;
+            if (active && active !== document.body && !content.current?.contains(active))
+              event.preventDefault();
           }}
-        />
-      </PopoverContent>
+        >
+          <EmojiPanel
+            onPick={(emoji) => {
+              onSelect(emoji);
+              setOpen(false);
+            }}
+          />
+        </PopoverContent>
+      )}
     </Popover>
   );
 }

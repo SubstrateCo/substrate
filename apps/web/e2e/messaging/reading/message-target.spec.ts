@@ -61,7 +61,8 @@ test("root and reply permalinks retain root reactions outside the timeline and r
     await react(root.id);
     targets.push({ target, root, messageId: target === "root" ? root.id : reply.id });
   }
-  await postAll(actors.sender, { conversationId: channel.id }, numbered("Later message", 0, 51));
+  // Many pages after the targets, so their windows do not reach the newest messages.
+  await postAll(actors.sender, { conversationId: channel.id }, numbered("Later message", 0, 200));
   const viewer = await client(actors.sender);
   let live = false;
   await viewer.page.routeWebSocket("**/api/v1/realtime?*", (socket) => {

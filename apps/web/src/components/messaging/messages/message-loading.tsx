@@ -14,33 +14,37 @@ export function MessageLoading({ label }: { label: string }) {
       className={cn("relative flex min-h-0 flex-1 flex-col", !showLoading && "invisible")}
     >
       <div aria-hidden="true" className="min-h-0 flex-1 overflow-hidden pt-4 pb-3">
-        {[0, 1, 2, 3].map((index) => (
-          <MessageRowLayout
-            key={index}
-            author={{
-              avatar: (
-                <div className="relative mt-0.5 size-9 shrink-0 overflow-hidden rounded-full">
-                  <Skeleton className="size-full" />
-                </div>
-              ),
-              byline: (
-                <>
-                  <span className={cn("text-sm", emphasisVariants({ reason: "author" }))}>
-                    <SkeletonText width="7rem" />
-                  </span>
-                  <span className="text-xs">
-                    <SkeletonText width="3rem" />
-                  </span>
-                </>
-              ),
-            }}
-          >
-            <div className="text-sm">
-              <SkeletonText width={index % 2 ? "14rem" : "22rem"} />
-            </div>
-          </MessageRowLayout>
-        ))}
+        <MessageSkeletons count={4} />
       </div>
     </div>
   );
+}
+
+export function MessageSkeletons({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    <MessageRowLayout
+      key={index}
+      author={{
+        avatar: (
+          <div className="relative mt-0.5 size-9 shrink-0 overflow-hidden rounded-full">
+            <Skeleton className="size-full" />
+          </div>
+        ),
+        byline: (
+          <>
+            <span className={cn("text-sm", emphasisVariants({ reason: "author" }))}>
+              <SkeletonText width="7rem" />
+            </span>
+            <span className="text-xs">
+              <SkeletonText width="3rem" />
+            </span>
+          </>
+        ),
+      }}
+    >
+      <div className="text-sm">
+        <SkeletonText width={index % 2 ? "14rem" : "22rem"} />
+      </div>
+    </MessageRowLayout>
+  ));
 }

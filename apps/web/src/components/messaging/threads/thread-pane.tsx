@@ -22,7 +22,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
 import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
-import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
+import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
@@ -50,11 +50,7 @@ export function ThreadPane({
   canPost?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const {
-    messages: replies,
-    history,
-    loadOlder,
-  } = useMessageHistory({
+  const { messages: replies, history } = useMessageHistory({
     organizationId,
     conversationId,
     threadId,
@@ -99,7 +95,7 @@ export function ThreadPane({
         <PaneState
           label="Thread unavailable"
           error={replies.error}
-          onRetry={resource.status === "unavailable" ? undefined : () => void replies.refetch()}
+          onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
         />
       ) : (
         <>
@@ -128,16 +124,10 @@ export function ThreadPane({
               canPost={canPost}
               previousDate={root?.createdAt}
               onLatestVisibleChange={setLatestVisible}
-              header={
-                <>
-                  {rootMessage}
-                  <OlderMessages
-                    label="Older replies"
-                    {...history}
-                    onOlder={() => loadOlder(rows[0]?.id)}
-                  />
-                </>
-              }
+              header={rootMessage}
+              older={history.older}
+              newer={history.newer}
+              itemsLabel="replies"
               footer={<JumpToLatest label="Latest replies" {...history} />}
             />
           )}

@@ -1,15 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 
 import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { MessageItem } from "../item/message-item";
+import { MessageListRow } from "./message-list-row";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
 import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
 import { timelineRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
+import {
+  HistoryEdgeContent,
+  type HistoryEdge,
+} from "@/components/messaging/messages/message-history";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -32,12 +36,22 @@ export function MessageList({
   positionReady = true,
   openingPosition = "unread",
   onLatestVisibleChange,
+  older,
+  newer,
+  beginning,
+  itemsLabel = "messages",
 }: {
   messages: Message[];
   conversationId: string;
   onThread?: (id: string) => void;
   header?: ReactNode;
   footer?: ReactNode;
+  /** The history edges. Each loads its next page when the reader scrolls near it. */
+  older?: HistoryEdge;
+  newer?: HistoryEdge;
+  /** Shown above the oldest message once no older message is left. */
+  beginning?: ReactNode;
+  itemsLabel?: "messages" | "replies";
   previousDate?: Message["createdAt"];
   olderPage?: boolean;
   sending?: boolean;
@@ -49,13 +63,15 @@ export function MessageList({
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const context = useQuery(
-    messagePageOptions(
+  const context = useQuery({
+    ...messagePageOptions(
       organizationId,
       conversationId,
       messages.map((message) => message.id),
     ),
-  );
+    // A loaded page adds messages; the shown ones keep their context while it loads.
+    placeholderData: keepPreviousData,
+  });
   const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
   const presence = useActorPresence(
     messages
@@ -84,7 +100,14 @@ export function MessageList({
       clientHeight: node.clientHeight,
       clientWidth: node.clientWidth,
     };
-    follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
+    const below = node.scrollHeight - node.scrollTop - node.clientHeight;
+    // The end of an older window is not the latest message, so it is not followed.
+    follow.current = below < 100 && !olderPage;
+    if (positioned.current) {
+      const reach = node.clientHeight * loadReach;
+      if (older?.status === "more" && node.scrollTop < reach) older.onLoad();
+      if (newer?.status === "more" && below < reach) newer.onLoad();
+    }
     const divider = node.querySelector<HTMLElement>("[data-unread-divider]");
     setUnreadAbove(
       !!divider && divider.getBoundingClientRect().bottom < node.getBoundingClientRect().top,
@@ -138,9 +161,14 @@ export function MessageList({
         openingPosition === "unread"
           ? node.querySelector<HTMLElement>("[data-unread-divider]")
           : null;
-      node.scrollTop = divider
-        ? node.scrollTop + divider.getBoundingClientRect().top - node.getBoundingClientRect().top
-        : node.scrollHeight;
+      const lastRow = messageArticles(node).at(-1);
+      if (divider)
+        node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
+      // Placeholders for newer messages sit below an older window: open at its last message.
+      else if (olderPage && lastRow)
+        node.scrollTop +=
+          lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
+      else node.scrollTop = node.scrollHeight;
     } else if (follow.current) node.scrollTop = node.scrollHeight;
     else if (!olderPage && !showedOlderPage.current) setUnseen(true);
     // Setting the same scroll position fires no scroll event, so measure here too.
@@ -151,6 +179,13 @@ export function MessageList({
   useLayoutEffect(() => {
     showedOlderPage.current = olderPage;
   });
+  const checkEdges = useEffectEvent(() => {
+    if (positioned.current) onScroll();
+  });
+  // An edge that can load again, as after a page loads, loads at once if the reader is near it.
+  // A loaded page may have just changed the layout, so this restores the position first.
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Check only when an edge's status changes.
+  useLayoutEffect(() => checkEdges(), [older?.status, newer?.status]);
   const followLatest = useEffectEvent(() => {
     scrollToLatest();
     measure();
@@ -190,12 +225,6 @@ export function MessageList({
       else next.delete(id);
       return next;
     });
-  const contextFor = (message: Message) => ({
-    data: contextById.get(message.id),
-    loading: context.isPending,
-    error: context.error,
-    onRetry: () => void context.refetch(),
-  });
   const runAuthors = (authors: Message[]) =>
     authors.map((author) => ({ key: author.id, actor: messageAuthor(author) }));
   const settlers = (rows: { message: Message }[]) =>
@@ -207,7 +236,7 @@ export function MessageList({
   const unreadIn = (rows: { message: Message }[]) =>
     rows.reduce((total, { message }) => total + (unreadReplies?.get(message.id) ?? 0), 0);
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
-    <MessageItem
+    <MessageListRow
       message={message}
       authorPresence={
         message.authorType === "human"
@@ -218,7 +247,12 @@ export function MessageList({
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}
-      context={contextFor(message)}
+      context={contextById.get(message.id)}
+      contextLoading={
+        context.isPending || (context.isPlaceholderData && !contextById.has(message.id))
+      }
+      contextError={context.error}
+      onContextRetry={context.refetch}
     />
   );
   return (
@@ -232,6 +266,9 @@ export function MessageList({
       >
         <div ref={content}>
           {header}
+          {older && (
+            <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} end={beginning} />
+          )}
           {timelineRows(messages, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
             return (
@@ -304,6 +341,7 @@ export function MessageList({
               </Fragment>
             );
           })}
+          {newer && <HistoryEdgeContent edge={newer} label={`newer ${itemsLabel}`} />}
         </div>
       </div>
       {(footer || (showLatest && unseen)) && (
@@ -336,6 +374,16 @@ export function MessageList({
   );
 }
 
+/** How near an edge, in viewport heights, the next page starts to load. */
+const loadReach = 1.5;
+
+/** The shown messages, without the placeholders that stand in for unloaded ones. */
+function messageArticles(node: HTMLElement) {
+  return [...node.querySelectorAll<HTMLElement>("article")].filter(
+    (row) => !row.closest("[data-history-placeholder]"),
+  );
+}
+
 function readAnchor(node: HTMLElement, previous: { node: HTMLElement; top: number } | null) {
   const viewport = node.getBoundingClientRect();
   if (previous && node.contains(previous.node)) {
@@ -345,9 +393,11 @@ function readAnchor(node: HTMLElement, previous: { node: HTMLElement; top: numbe
       return { node: previous.node, top };
   }
   let clipped: { node: HTMLElement; top: number } | null = null;
-  for (const row of node.querySelectorAll<HTMLElement>("article")) {
+  for (const row of messageArticles(node)) {
     const bounds = row.getBoundingClientRect();
-    if (bounds.top >= viewport.bottom) break;
+    // With only placeholders in view, the first message below still holds the position.
+    if (bounds.top >= viewport.bottom)
+      return clipped ?? { node: row, top: bounds.top - viewport.top };
     if (bounds.top >= viewport.top) return { node: row, top: bounds.top - viewport.top };
     if (bounds.bottom > viewport.top) clipped = { node: row, top: bounds.top - viewport.top };
   }

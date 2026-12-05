@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { NeedsAttention } from "../attention/needs-attention";
-import type { TurnVisibilityChange } from "../conversation/conversation-agent-work";
+import type { TurnVisibilityChange } from "../conversation/turn-visibility";
 import { TechnicalDetails } from "../work-ui";
 import { PendingReply } from "./pending-reply";
 import { useStopTurn } from "./use-stop-turn";

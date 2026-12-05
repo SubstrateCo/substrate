@@ -1,6 +1,7 @@
 import { useContext, type ReactNode } from "react";
 
-import { AgentWorkContext } from "./agent-work-context";
+import { AgentWorkContext, useAgentWorkMood } from "./agent-work-context";
+import type { WorkMood } from "@/lib/agent-work/status";
 
 export function AgentWorkMessages({
   messageIds,
@@ -27,6 +28,20 @@ export function AgentWorkSlot({ messageId, fromAgent }: { messageId: string; fro
 export function AgentWorkStatus({ messageId }: { messageId: string }) {
   const render = useContext(AgentWorkContext);
   return render?.status(messageId);
+}
+
+/**
+ * Renders with the message's work mood. Reading it here, not in the message, keeps agent work
+ * changes from re-rendering whole message rows.
+ */
+export function AgentWorkMood({
+  messageId,
+  children,
+}: {
+  messageId: string;
+  children: (mood: WorkMood | null) => ReactNode;
+}) {
+  return children(useAgentWorkMood(messageId));
 }
 
 export function AgentWorkBadge({ messageId }: { messageId: string }) {

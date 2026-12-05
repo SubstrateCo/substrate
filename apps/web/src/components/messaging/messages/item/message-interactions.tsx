@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useOpenedOnce } from "@/hooks/use-opened-once";
 import { Ellipsis, MessageSquare } from "lucide-react";
 
 export function MessageToolbar({
@@ -51,23 +51,20 @@ export function MessageToolbar({
           );
           const label = reacted ? `Remove ${name} reaction` : `React with ${name}`;
           return (
-            <Tooltip key={emoji}>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-label={label}
-                  disabled={pending}
-                  onClick={() => onReact(emoji)}
-                >
-                  <span aria-hidden="true" className="text-lg leading-none">
-                    {emoji}
-                  </span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{label}</TooltipContent>
-            </Tooltip>
+            <ActionTooltip key={emoji} label={label}>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={label}
+                disabled={pending}
+                onClick={() => onReact(emoji)}
+              >
+                <span aria-hidden="true" className="text-lg leading-none">
+                  {emoji}
+                </span>
+              </Button>
+            </ActionTooltip>
           );
         })}
       {canReact && (
@@ -257,8 +254,10 @@ export function MessageActionsMenu({
   // While the menu is open, its focus trap would pull focus back from the editor.
   const afterClose = useRef<(() => void) | null>(null);
   const groups = actions.filter((group) => group.length);
+  // Every message has this menu; its content mounts when a menu first opens.
+  const [opened, onOpenChange] = useOpenedOnce();
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <ActionTooltip label="More message actions">
         <DropdownMenuTrigger asChild>
           <Button
@@ -272,34 +271,36 @@ export function MessageActionsMenu({
           </Button>
         </DropdownMenuTrigger>
       </ActionTooltip>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          const next = afterClose.current;
-          if (!next) return;
-          afterClose.current = null;
-          event.preventDefault();
-          next();
-        }}
-      >
-        {groups.map((group, index) => (
-          <Fragment key={group[0]!.label}>
-            {index > 0 && <DropdownMenuSeparator />}
-            {group.map(({ label, icon: Icon, onSelect, destructive, afterClose: deferred }) => (
-              <DropdownMenuItem
-                key={label}
-                variant={destructive ? "destructive" : "default"}
-                onSelect={() => {
-                  if (deferred) afterClose.current = onSelect;
-                  else onSelect();
-                }}
-              >
-                <Icon aria-hidden="true" /> {label}
-              </DropdownMenuItem>
-            ))}
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
+      {opened && (
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            const next = afterClose.current;
+            if (!next) return;
+            afterClose.current = null;
+            event.preventDefault();
+            next();
+          }}
+        >
+          {groups.map((group, index) => (
+            <Fragment key={group[0]!.label}>
+              {index > 0 && <DropdownMenuSeparator />}
+              {group.map(({ label, icon: Icon, onSelect, destructive, afterClose: deferred }) => (
+                <DropdownMenuItem
+                  key={label}
+                  variant={destructive ? "destructive" : "default"}
+                  onSelect={() => {
+                    if (deferred) afterClose.current = onSelect;
+                    else onSelect();
+                  }}
+                >
+                  <Icon aria-hidden="true" /> {label}
+                </DropdownMenuItem>
+              ))}
+            </Fragment>
+          ))}
+        </DropdownMenuContent>
+      )}
     </DropdownMenu>
   );
 }

@@ -55,7 +55,11 @@ export const messagesQueryOptions = (
   organizationId: string,
   conversationId: string | null | undefined,
   threadId?: string,
-  options: { beforeMessageId?: string; aroundMessageId?: string } = {},
+  options: {
+    beforeMessageId?: string;
+    aroundMessageId?: string;
+    startAfterMessageId?: string;
+  } = {},
 ) =>
   queryOptions({
     queryKey: [...queryKeys.messages(organizationId, conversationId ?? "", threadId), options],

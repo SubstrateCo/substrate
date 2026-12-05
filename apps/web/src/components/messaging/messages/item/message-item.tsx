@@ -20,9 +20,9 @@ import {
 } from "./message-interactions";
 import { messageAttachmentUrl, messageAttachmentPreviewUrl } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
-import { useAgentWorkMood } from "@/components/agent-work/conversation/agent-work-context";
 import {
   AgentWorkBadge,
+  AgentWorkMood,
   AgentWorkSlot,
   AgentWorkStatus,
 } from "@/components/agent-work/conversation/agent-work-slot";
@@ -116,7 +116,6 @@ export function MessageItem({
     restoreFocus,
   } = useStateDialog<MessageDialog>(actionsTrigger);
   const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
-  const workMood = useAgentWorkMood(message.id);
   const arrivedLive = useArrivedLive(message.createdAt);
   const touch = useMediaQuery("(pointer: coarse)");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -222,12 +221,16 @@ export function MessageItem({
               : {
                   avatar: (
                     <span className="relative mt-0.5 h-fit shrink-0">
-                      <ActorAvatar
-                        actor={author}
-                        size="lg"
-                        mood={workMood ?? undefined}
-                        presence={authorPresence}
-                      />
+                      <AgentWorkMood messageId={message.id}>
+                        {(mood) => (
+                          <ActorAvatar
+                            actor={author}
+                            size="lg"
+                            mood={mood ?? undefined}
+                            presence={authorPresence}
+                          />
+                        )}
+                      </AgentWorkMood>
                       <AgentWorkBadge messageId={message.id} />
                     </span>
                   ),

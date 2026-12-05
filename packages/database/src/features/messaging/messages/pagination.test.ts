@@ -103,6 +103,34 @@ test("an after cursor returns only newer messages of its thread, oldest first", 
   expect(await rejection(after(second.id, first.id))).toBeInstanceOf(AccessDeniedError);
 });
 
+test("a start-after cursor returns the next page of its thread, oldest first", async () => {
+  await f.verifyEmails();
+  const service = f.messaging("alice");
+  const conversation = await service.createConversation({ kind: "channel", name: "Forward" });
+  const anchor = await service.sendMessage(conversation.id, "anchor");
+  const later = await f.db
+    .insert(messagingMessages)
+    .values(
+      Array.from({ length: 55 }, (_, index) => ({
+        conversationId: conversation.id,
+        authorActorEntityId: f.alice,
+        authorOrganizationId: f.orgA,
+        body: `Later ${index}`,
+        createdAt: new Date(Date.now() + 1_000 + index * 1_000),
+      })),
+    )
+    .returning();
+  await service.sendMessage(conversation.id, "reply", anchor.id);
+  const next = (startAfterMessageId: string) =>
+    service.listMessages(conversation.id, undefined, { startAfterMessageId });
+  const first = await next(anchor.id);
+  expect(first.map((row) => row.body)).toEqual(later.slice(0, 50).map((row) => row.body));
+  expect((await next(first.at(-1)!.id)).map((row) => row.body)).toEqual(
+    later.slice(50).map((row) => row.body),
+  );
+  expect(await next(later.at(-1)!.id)).toEqual([]);
+});
+
 test("an after cursor beyond one page returns the newest page, which marks a gap", async () => {
   await f.verifyEmails();
   const service = f.messaging("alice");

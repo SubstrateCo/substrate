@@ -8,13 +8,19 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { RequestCard } from "../requests/request-card";
 import { InboxReceipt, TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
 import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
+import {
+  createTurnVisibility,
+  useVisibleTurns,
+  type TurnVisibility,
+  type TurnVisibilityChange,
+} from "./turn-visibility";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
@@ -48,31 +54,19 @@ import {
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { CornerUpLeft } from "lucide-react";
 
-export type TurnVisibilityChange = (turnId: string, element: Element, visible: boolean) => void;
-
-function useVisibleTurnStatuses() {
-  const [visible, setVisible] = useState<ReadonlyMap<string, ReadonlySet<Element>>>(
-    new Map<string, ReadonlySet<Element>>(),
-  );
-  const onVisibilityChange: TurnVisibilityChange = useCallback((turnId, element, inView) => {
-    setVisible((previous) => {
-      const elements = previous.get(turnId) ?? new Set<Element>();
-      if (previous.has(turnId) && elements.has(element) === inView) return previous;
-      const nextElements = new Set(elements);
-      if (inView) nextElements.add(element);
-      else nextElements.delete(element);
-      const next = new Map(previous);
-      next.set(turnId, nextElements);
-      return next;
-    });
-  }, []);
-  const offscreen = new Set(
-    [...visible].flatMap(([turnId, elements]) => (elements.size === 0 ? [turnId] : [])),
-  );
-  const visibleIds = new Set(
-    [...visible].flatMap(([turnId, elements]) => (elements.size > 0 ? [turnId] : [])),
-  );
-  return { offscreen, visibleIds, onVisibilityChange };
+/** Reads which turns are in view, so scrolling re-renders only the notice. */
+function VisibleTurns({
+  turns,
+  attention,
+  children,
+}: {
+  turns: TurnVisibility;
+  attention: TurnVisibility;
+  children: (offscreen: ReadonlySet<string>, attentionVisible: ReadonlySet<string>) => ReactNode;
+}) {
+  const { offscreen } = useVisibleTurns(turns);
+  const { visibleIds } = useVisibleTurns(attention);
+  return children(offscreen, visibleIds);
 }
 
 const lastControl = (element: Element) =>
@@ -152,8 +146,9 @@ export function ConversationAgentWork({
   children: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const { offscreen, onVisibilityChange } = useVisibleTurnStatuses();
-  const attentionVisibility = useVisibleTurnStatuses();
+  const [turnVisibility] = useState(createTurnVisibility);
+  const [attentionVisibility] = useState(createTurnVisibility);
+  const onVisibilityChange = turnVisibility.change;
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
   const members = conversation.members.flatMap((member) =>
@@ -209,7 +204,16 @@ export function ConversationAgentWork({
     const replyTurn = (messageId: string) =>
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
 
-    const notice = (threadId: string | null) => {
+    const notice = (threadId: string | null) => (
+      <VisibleTurns turns={turnVisibility} attention={attentionVisibility}>
+        {(offscreen, attentionVisible) => noticeFor(threadId, offscreen, attentionVisible)}
+      </VisibleTurns>
+    );
+    const noticeFor = (
+      threadId: string | null,
+      offscreen: ReadonlySet<string>,
+      attentionVisible: ReadonlySet<string>,
+    ) => {
       const attention = attentionNotices(
         attentionEntries(needsYou).filter((entry) => {
           if (threadId === null) return true;
@@ -219,7 +223,7 @@ export function ConversationAgentWork({
             entry.request.place.threadId === threadId
           );
         }),
-        attentionVisibility.visibleIds,
+        attentionVisible,
       ).map(({ agent, entries }): ComposerNoticeLine => {
         return {
           key: agent.id,
@@ -363,7 +367,7 @@ export function ConversationAgentWork({
                 <AttentionTarget
                   key={turn.id}
                   id={`turn:${turn.id}`}
-                  onVisibilityChange={attentionVisibility.onVisibilityChange}
+                  onVisibilityChange={attentionVisibility.change}
                 >
                   {body}
                 </AttentionTarget>
@@ -375,7 +379,7 @@ export function ConversationAgentWork({
               <div key={request.id} className="pr-4 pl-16">
                 <AttentionTarget
                   id={`request:${request.id}`}
-                  onVisibilityChange={attentionVisibility.onVisibilityChange}
+                  onVisibilityChange={attentionVisibility.change}
                 >
                   <RequestCard request={request} />
                 </AttentionTarget>

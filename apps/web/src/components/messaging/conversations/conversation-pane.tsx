@@ -45,7 +45,7 @@ import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
-import { JumpToLatest, OlderMessages } from "@/components/messaging/messages/message-history";
+import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { preferences, usePreference } from "@/lib/device-preferences";
@@ -59,7 +59,7 @@ import { resourceState } from "@/lib/resource-state";
 import { messageTargetOptions } from "@/queries/context/links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
-import { Hash, UserMinus, UserPlus } from "lucide-react";
+import { Hash, MessagesSquare, UserMinus, UserPlus } from "lucide-react";
 
 export function ConversationPane({
   conversation,
@@ -103,7 +103,7 @@ export function ConversationPane({
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
   const addingMembers = dialog.value?.kind === "addMembers";
-  const { messages, history, loadOlder } = useMessageHistory({
+  const { messages, history } = useMessageHistory({
     organizationId,
     conversationId: conversation.id,
     aroundMessageId: target.data?.root.id,
@@ -235,7 +235,18 @@ export function ConversationPane({
         olderPage={history.hasPrevious}
         sending={history.sending}
         canPost={conversation.canPost}
-        header={<OlderMessages {...history} onOlder={() => loadOlder(timeline[0]?.id)} />}
+        older={history.older}
+        newer={history.newer}
+        beginning={
+          <div className="px-4 pb-4">
+            <ContentNotice
+              variant="compact"
+              icon={MessagesSquare}
+              title={emptyTitle}
+              description="This is the start of the conversation."
+            />
+          </div>
+        }
         footer={<JumpToLatest {...history} />}
         onThread={(id) => navigateConversation({ messageId: id })}
       />
@@ -270,7 +281,7 @@ export function ConversationPane({
                   : undefined
               }
               error={messages.error}
-              onRetry={unavailable ? undefined : () => void messages.refetch()}
+              onRetry={unavailable ? undefined : () => messages.refetch()}
             />
           </ConversationPaneLayout>
         ) : (
