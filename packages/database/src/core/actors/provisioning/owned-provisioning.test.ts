@@ -1,24 +1,24 @@
 import { AccessDeniedError } from "../../../errors";
 import { actors, entities, member, userAgents } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { workspaceContext } from "../../session/workspace";
-import { ensureOwnedAgentActors, ensureUserAgentActor } from "./provisioning";
+import { ownedAgentActors, userAgentActor } from "./provisioning";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
 
 const f = setupDatabase();
 const input = { organizationId: "org-a", userId: "alice" };
 
-async function profiles(count: number) {
-  return f.db
+async function profiles(count: number, organizationId = input.organizationId) {
+  const agents = await f.db
     .insert(userAgents)
     .values(
       Array.from({ length: count }, (_, i) => ({
         userId: "alice",
-        organizationId: input.organizationId,
+        organizationId,
         name: `Assistant ${i}`,
         instructions: "Help",
         avatarCode: "100000",
@@ -26,59 +26,26 @@ async function profiles(count: number) {
       })),
     )
     .returning();
+  for (const agent of agents)
+    await insertAgentActor(f.db, { organizationId, userAgentId: agent.id });
+  return agents;
 }
 
-test("owned provisioning has constant read cost for cold and warm batches", async () => {
-  const statements: string[] = [];
-  const db = drizzle(f.db.$client, {
-    logger: { logQuery: (query) => statements.push(query) },
-  });
-  const measurements = [];
-  for (const count of [1, 8]) {
-    await profiles(count === 1 ? 1 : 7);
-    statements.length = 0;
-    const cold = await ensureOwnedAgentActors(db, input);
-    const coldReads = statements.filter((query) => /^select\b/i.test(query)).length;
-    statements.length = 0;
-    const warm = await ensureOwnedAgentActors(db, input);
-    measurements.push({
-      count,
-      coldReads,
-      warmReads: statements.filter((query) => /^select\b/i.test(query)).length,
-    });
-    expect(cold).toHaveLength(count);
-    expect(warm.map((actor) => actor.entityId).sort()).toEqual(
-      cold.map((actor) => actor.entityId).sort(),
-    );
-    expect(statements.filter((query) => /^insert\b/i.test(query))).toHaveLength(0);
-  }
-  console.log("owned provisioning SELECT counts:", JSON.stringify(measurements));
-  expect(measurements).toEqual([
-    { count: 1, coldReads: 4, warmReads: 1 },
-    { count: 8, coldReads: 4, warmReads: 1 },
-  ]);
-});
-
-test("cold owned provisioning writes one or many agent actors in the same statements", async () => {
+test("owned agent actors read in one statement and never write", async () => {
   const counts = [];
-  let total = 0;
-  for (const count of [1, 8]) {
-    const added = await profiles(count);
-    total += count;
+  for (const count of [1, 7]) {
+    await profiles(count);
     const { db, queries } = recordQueries();
-    const owned = await ensureOwnedAgentActors(db, input);
-    expect(owned).toHaveLength(total);
-    expect(added.every((agent) => owned.some((actor) => actor.userAgentId === agent.id))).toBe(
-      true,
-    );
+    expect(await ownedAgentActors(db, input)).toHaveLength(count === 1 ? 1 : 8);
     counts.push(queries.length);
+    expect(queries.filter((query) => !/^select\b/i.test(query))).toEqual([]);
   }
-  expect(counts[1]).toBe(counts[0]);
+  expect(counts).toEqual([1, 1]);
 });
 
-test("owned provisioning filters owner and profile lifecycle without replacing inactive identities", async () => {
+test("owned agent actors follow the owner and agent lifecycle without replacing inactive identities", async () => {
   const [active, disabled, deleted, restored] = await profiles(4);
-  const existing = await ensureUserAgentActor(f.db, { ...input, userAgentId: restored!.id });
+  const existing = await userAgentActor(f.db, { ...input, userAgentId: restored!.id });
   await f.db
     .update(actors)
     .set({ disabledAt: new Date() })
@@ -92,15 +59,19 @@ test("owned provisioning filters owner and profile lifecycle without replacing i
     .update(userAgents)
     .set({ deletedAt: new Date() })
     .where(eq(userAgents.id, deleted!.id));
-  await f.db.insert(userAgents).values({
-    userId: "bob",
-    organizationId: f.orgA,
-    name: "Bob's",
-    instructions: "Help",
-    avatarCode: "100000",
-    harness: "opencode",
-  });
-  const result = await ensureOwnedAgentActors(f.db, input);
+  const [bobs] = await f.db
+    .insert(userAgents)
+    .values({
+      userId: "bob",
+      organizationId: f.orgA,
+      name: "Bob's",
+      instructions: "Help",
+      avatarCode: "100000",
+      harness: "opencode",
+    })
+    .returning();
+  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: bobs!.id });
+  const result = await ownedAgentActors(f.db, input);
   expect(new Set(result.map((actor) => actor.userAgentId))).toEqual(
     new Set([active!.id, restored!.id]),
   );
@@ -110,77 +81,55 @@ test("owned provisioning filters owner and profile lifecycle without replacing i
   });
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, disabled!.id));
   await f.db.update(userAgents).set({ deletedAt: null }).where(eq(userAgents.id, deleted!.id));
-  expect(await ensureOwnedAgentActors(f.db, input)).toHaveLength(4);
+  expect(await ownedAgentActors(f.db, input)).toHaveLength(4);
   expect(await f.db.select().from(actors).where(eq(actors.userAgentId, restored!.id))).toHaveLength(
     1,
   );
 });
 
-test("bulk and single provisioning converge and create actors only in the agents' workspace", async () => {
-  const agents = await profiles(5);
-  const before = await f.db.select().from(entities);
-  const [first, second, single] = await Promise.all([
-    ensureOwnedAgentActors(f.db, input),
-    ensureOwnedAgentActors(f.db, input),
-    ensureUserAgentActor(f.db, { ...input, userAgentId: agents[0]!.id }),
-  ]);
-  expect(first.map((actor) => actor.entityId).sort()).toEqual(
-    second.map((actor) => actor.entityId).sort(),
-  );
-  expect(first.find((actor) => actor.userAgentId === agents[0]!.id)?.entityId).toBe(
-    single.entityId,
-  );
-  expect(await f.db.select().from(entities)).toHaveLength(before.length + 5);
+test("owned agent actors list only the agents of the requested workspace", async () => {
+  const here = await profiles(2);
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
-  const [elsewhere] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgB,
-      name: "Workspace B",
-      instructions: "Help",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const other = await ensureOwnedAgentActors(f.db, { ...input, organizationId: f.orgB });
+  const [elsewhere] = await profiles(1, f.orgB);
+  const other = await ownedAgentActors(f.db, { ...input, organizationId: f.orgB });
   expect(other.map(({ organizationId, userAgentId }) => ({ organizationId, userAgentId }))).toEqual(
     [{ organizationId: f.orgB, userAgentId: elsewhere!.id }],
   );
-  expect((await ensureOwnedAgentActors(f.db, input)).map((actor) => actor.entityId).sort()).toEqual(
-    first.map((actor) => actor.entityId).sort(),
+  expect(new Set((await ownedAgentActors(f.db, input)).map((actor) => actor.userAgentId))).toEqual(
+    new Set(here.map((agent) => agent.id)),
   );
+  expect(
+    await rejection(userAgentActor(f.db, { ...input, userAgentId: elsewhere!.id })),
+  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("existing agent and human actors resolve in one statement that checks membership", async () => {
   await f.verifyEmails();
   const [agent] = await profiles(1);
-  const created = await ensureUserAgentActor(f.db, { ...input, userAgentId: agent!.id });
+  const created = await userAgentActor(f.db, { ...input, userAgentId: agent!.id });
   const { db, queries } = recordQueries();
-  expect(await ensureUserAgentActor(db, { ...input, userAgentId: agent!.id })).toEqual(created);
+  expect(await userAgentActor(db, { ...input, userAgentId: agent!.id })).toEqual(created);
   expect((await workspaceContext(db, input)).actor.entityId).toBe(f.alice);
   expect(queries).toHaveLength(2);
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agent!.id));
   expect(
-    await rejection(ensureUserAgentActor(f.db, { ...input, userAgentId: agent!.id })),
+    await rejection(userAgentActor(f.db, { ...input, userAgentId: agent!.id })),
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, agent!.id));
   await f.db.delete(member).where(eq(member.id, "alice-a"));
   expect(
-    await rejection(ensureUserAgentActor(f.db, { ...input, userAgentId: agent!.id })),
+    await rejection(userAgentActor(f.db, { ...input, userAgentId: agent!.id })),
   ).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(workspaceContext(f.db, input))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("membership loss denies batches including owners with no profiles", async () => {
-  expect(await ensureOwnedAgentActors(f.db, input)).toEqual([]);
-  expect(
-    await rejection(ensureOwnedAgentActors(f.db, { ...input, userId: "outsider" })),
-  ).toBeInstanceOf(AccessDeniedError);
+test("membership loss denies owners with and without agents", async () => {
+  expect(await ownedAgentActors(f.db, input)).toEqual([]);
+  expect(await rejection(ownedAgentActors(f.db, { ...input, userId: "outsider" }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   await profiles(2);
-  await ensureOwnedAgentActors(f.db, input);
+  expect(await ownedAgentActors(f.db, input)).toHaveLength(2);
   await f.db.delete(member).where(eq(member.id, "alice-a"));
-  const before = await f.db.select().from(entities);
-  expect(await rejection(ensureOwnedAgentActors(f.db, input))).toBeInstanceOf(AccessDeniedError);
-  expect(await f.db.select().from(entities)).toEqual(before);
+  expect(await rejection(ownedAgentActors(f.db, input))).toBeInstanceOf(AccessDeniedError);
 });

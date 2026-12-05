@@ -1,9 +1,18 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
+import { createActor } from "../../core/actors/provisioning/provisioning";
 import { registerDevice } from "../../core/devices/repository";
+import type { DatabaseExecutor } from "../../core/executor";
 import { user, userAgents } from "../../schema";
 import type { setupDatabase } from "../database/database";
 
 type Fixture = ReturnType<typeof setupDatabase>;
+
+/** Creates the actor of an agent that a test inserted directly, as `createAgent` does. */
+export function insertAgentActor(
+  db: DatabaseExecutor,
+  input: { organizationId: string; userAgentId: string },
+) {
+  return createActor(db, { ...input, type: "agent" });
+}
 
 export async function ownedAgent(
   f: Fixture,
@@ -30,11 +39,7 @@ export async function ownedAgent(
       homeDeviceId: device.id,
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
-    organizationId,
-    userId,
-    userAgentId: agent!.id,
-  });
+  const actor = await insertAgentActor(f.db, { organizationId, userAgentId: agent!.id });
   return {
     agentId: agent!.id,
     actorId: actor.entityId,

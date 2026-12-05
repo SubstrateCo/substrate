@@ -390,3 +390,64 @@ test("the one-workspace agent migration disables only agent actors outside the a
     ),
   ).toEqual([stale.entityId]);
 });
+
+test("the agent actor backfill gives each agent without one an actor in its own workspace", async () => {
+  const backfill = readFileSync(
+    new URL("../migrations/0032_agent_actors.sql", import.meta.url),
+    "utf8",
+  );
+  const values = (name: string, organizationId: string, enabled = true) => ({
+    userId: "alice",
+    organizationId,
+    name,
+    instructions: "",
+    avatarCode: "100000",
+    harness: "claude" as const,
+    enabled,
+  });
+  const [withActor, missing, disabled, elsewhere] = await f.db
+    .insert(userAgents)
+    .values([
+      values("Has one", f.orgA),
+      values("Missing", f.orgA),
+      values("Disabled", f.orgA, false),
+      values("Elsewhere", f.orgB),
+    ])
+    .returning();
+  const home = await createActor(f.db, {
+    organizationId: f.orgA,
+    type: "agent",
+    userAgentId: withActor!.id,
+  });
+  const stale = await createActor(f.db, {
+    organizationId: f.orgA,
+    type: "agent",
+    userAgentId: elsewhere!.id,
+  });
+  await f.db.execute(sql.raw(backfill));
+  await f.db.execute(sql.raw(backfill));
+  const rows = await f.db
+    .select({
+      entityId: actors.entityId,
+      organizationId: actors.organizationId,
+      userAgentId: actors.userAgentId,
+    })
+    .from(actors)
+    .where(eq(actors.type, "agent"));
+  const byAgent = (id: string) => rows.filter((row) => row.userAgentId === id);
+  expect(byAgent(withActor!.id)).toEqual([
+    { entityId: home.entityId, organizationId: f.orgA, userAgentId: withActor!.id },
+  ]);
+  for (const agent of [missing!, disabled!])
+    expect(byAgent(agent.id)).toEqual([
+      { entityId: expect.any(String), organizationId: f.orgA, userAgentId: agent.id },
+    ]);
+  const moved = byAgent(elsewhere!.id);
+  expect(moved).toEqual(
+    expect.arrayContaining([
+      { entityId: stale.entityId, organizationId: f.orgA, userAgentId: elsewhere!.id },
+      { entityId: expect.any(String), organizationId: f.orgB, userAgentId: elsewhere!.id },
+    ]),
+  );
+  expect(moved).toHaveLength(2);
+});

@@ -1,7 +1,7 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
 import { actors, entities, entityGrants, member, user, userAgents } from "../../schema";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -86,9 +86,8 @@ test("an agent actor is verified in one statement", async () => {
       harness: "opencode",
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
+  const actor = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: agent!.id,
   });
   const scope = { userId: "alice", organizationId: f.orgA, actorEntityId: actor.entityId };

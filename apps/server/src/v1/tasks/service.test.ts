@@ -13,10 +13,9 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("project detail provisions the session owner's agents and returns only the scoped detail", async () => {
+test("project detail hides persistence failures behind the scoped detail read", async () => {
   const scope = scopeFixture();
   const projectEntityId = crypto.randomUUID();
-  const ensureOwnedAgentActors = mock(async () => {});
   const getDetail = mock(async () => {
     throw new Error("private persistence failure");
   });
@@ -25,7 +24,6 @@ test("project detail provisions the session owner's agents and returns only the 
     projects: { ...scope.repositories.projects, getDetail },
   };
   const service = createTasksService({
-    ensureOwnedAgentActors,
     publish: async (committed) => committed.result,
   });
   expect(
@@ -33,10 +31,6 @@ test("project detail provisions the session owner's agents and returns only the 
   ).toEqual({
     success: false,
     error: { code: "INTERNAL_ERROR", message: "The operation is unavailable. Please try again." },
-  });
-  expect(ensureOwnedAgentActors).toHaveBeenCalledWith({
-    userId: scope.userId,
-    organizationId: scope.organizationId,
   });
   expect(getDetail).toHaveBeenCalledWith(projectEntityId);
 });
@@ -55,7 +49,6 @@ test("sharing checks the project type without a project read, publishes hints, a
   };
   const publish = mock(async (_hints: RealtimeHint[]) => {});
   const service = createTasksService({
-    ensureOwnedAgentActors: async () => {},
     publish: createCommittedPublisher({ publish, sharingMail: { trigger: () => {} } }),
   });
   const share = (projectEntityId: string) =>
@@ -96,7 +89,6 @@ test("project export fails inside serviceResult when export startup throws", asy
     },
   };
   const service = createTasksService({
-    ensureOwnedAgentActors: async () => {},
     publish: async (committed) => committed.result,
   });
   expect(
@@ -150,7 +142,6 @@ test("project export consumes startup records and pages from the last task curso
     tasks: { ...scope.repositories.tasks, exportPage },
   };
   const service = createTasksService({
-    ensureOwnedAgentActors: async () => {},
     publish: async (committed) => committed.result,
   });
   const result = await service.export(scope, {
@@ -195,7 +186,6 @@ test("project export starts and consumes a short page with one database query", 
     repositories: await createRepositories(db).forSession(identity),
   };
   const service = createTasksService({
-    ensureOwnedAgentActors: async () => {},
     publish: async (committed) => committed.result,
   });
   queries.length = 0;

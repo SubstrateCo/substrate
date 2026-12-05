@@ -6,7 +6,7 @@ import {
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
+import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -165,7 +165,7 @@ export async function createRoutine(
     maxRuns: input.maxRuns ?? null,
     runsStarted: 0,
   };
-  const actor = await ensureUserAgentActor(db, { ...owner, userAgentId });
+  const actor = await userAgentActor(db, { ...owner, userAgentId });
   const destination = await destinationOf(db, owner, userAgentId, input.destination);
   const [row] = await db
     .insert(agentRoutines)

@@ -1,6 +1,5 @@
 import {
   createStorageRepository,
-  ensureOwnedAgentActors,
   projectIconAccess,
   type Database,
 } from "@substrate/database/trusted";
@@ -98,12 +97,7 @@ export function createServices(deps: {
     meetingRings: createMeetingRingService(deps),
     messagingRead: createReadService(deps.publish),
     sharing: createSharingService(deps),
-    tasks: createTasksService({
-      ...deps,
-      ensureOwnedAgentActors: async (identity) => {
-        await ensureOwnedAgentActors(deps.db, identity);
-      },
-    }),
+    tasks: createTasksService(deps),
     context: createContextService(deps),
     agents: createAgentService(deps),
     skillCatalog: createSkillCatalogService({ origin: deps.skillCatalogURL }),

@@ -1,6 +1,6 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { entities, member, actors, userAgents } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -287,9 +287,8 @@ test("page agents resolve mentions with constant reads under the same rules as c
       harness: "claude",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
+  const agent = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: definition!.id,
   });
   const rows = await insertMessages(
@@ -352,6 +351,7 @@ test("page agents resolve for every member while the agent is a live member, bef
       harness: "claude",
     })
     .returning();
+  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: definition!.id });
   const { actorId } = await chat.addAgent(conversation.id, definition!.id);
   const [mention] = await insertMessages(conversation.id, [`@[agent:${actorId}]`]);
   const agentsFor = async () => (await context("bob").messagePage([mention!.id]))[0]!.agents;

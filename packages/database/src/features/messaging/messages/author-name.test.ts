@@ -1,5 +1,5 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { user, userAgents } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
 import { expect, test } from "bun:test";
@@ -73,9 +73,8 @@ test("agent messages show the agent's current name, not its owner's", async () =
       harness: "opencode",
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
+  const actor = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: agent!.id,
   });
   const human = service("alice");

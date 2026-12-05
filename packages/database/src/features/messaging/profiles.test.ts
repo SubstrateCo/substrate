@@ -1,6 +1,6 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { user, userAgents } from "../../schema";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -98,9 +98,8 @@ test("agent profiles show the owner to members and configuration only to the own
       memoryModel: "haiku",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
+  const agent = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: definition!.id,
   });
   const general = await chat("alice").createConversation({ kind: "channel", name: "general" });
@@ -139,6 +138,7 @@ test("agent profiles resolve for members while the agent is a live member, befor
       harness: "claude",
     })
     .returning();
+  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: definition!.id });
   const general = await chat("alice").createConversation({ kind: "channel", name: "general" });
   const { actorId } = await chat("alice").addAgent(general.id, definition!.id);
   expect(await chat("bob").getProfile(general.id, actorId)).toMatchObject({

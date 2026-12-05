@@ -1,6 +1,8 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { userAgentActor } from "../../core/actors/provisioning/provisioning";
+import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
@@ -37,6 +39,23 @@ test("saving an agent writes only its configuration fields", async () => {
   expect(row).toMatchObject({ name: "Renamed", userId: "alice", deletedAt: null });
 });
 
+test("a new agent gets its actor in its workspace, even when it starts disabled", async () => {
+  for (const enabled of [true, false]) {
+    const saved = await agents().saveAgent({ ...agent, enabled });
+    expect(
+      await f.db
+        .select({ organizationId: actors.organizationId, type: actors.type })
+        .from(actors)
+        .where(eq(actors.userAgentId, saved.id)),
+    ).toEqual([{ organizationId: f.orgA, type: "agent" }]);
+  }
+  const owner = await agents().saveAgent(agent);
+  expect(
+    (await userAgentActor(f.db, { organizationId: f.orgA, userId: "alice", userAgentId: owner.id }))
+      .userAgentId,
+  ).toBe(owner.id);
+});
+
 test("a new agent gets the look generated from its ID", async () => {
   const saved = await agents().saveAgent(agent);
   expect(saved.avatar).toBe(generateAvatarCode(saved.id));
@@ -66,6 +85,7 @@ test("a new agent belongs to the active workspace, which its owner must be a mem
   expect(await rejection(agents("solo").saveAgent(agent))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(agents("alice", null).saveAgent(agent))).toBeInstanceOf(ValidationError);
   expect(await f.db.select().from(userAgents)).toEqual([]);
+  expect(await f.db.select().from(actors).where(eq(actors.type, "agent"))).toEqual([]);
   await f.db.insert(member).values({
     id: "alice-b",
     userId: "alice",

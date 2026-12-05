@@ -1,4 +1,3 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
@@ -6,6 +5,7 @@ import { member } from "../../../core/organizations/schema";
 import { entityGrants } from "../../../core/permissions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -52,8 +52,7 @@ test("agents cannot be assigned by anyone, while existing assignments keep their
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
-    userId: "bob",
+  const agent = await insertAgentActor(f.db, {
     userAgentId: definition!.id,
     organizationId: f.orgA,
   });

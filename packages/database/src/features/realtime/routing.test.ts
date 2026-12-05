@@ -1,8 +1,8 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { messagingConversations, messagingParticipants, user, userAgents } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { dmTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { approveFixtureParticipants } from "../../testing/messaging";
@@ -102,9 +102,8 @@ test("project access hints reset only the granted actor and an agent's owner", a
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(fixture.db, {
+  const agent = await insertAgentActor(fixture.db, {
     organizationId: fixture.orgA,
-    userId: "alice",
     userAgentId: definition!.id,
   });
   expect(await projectAccessRefreshHints(fixture.db, fixture.orgA, agent.entityId)).toEqual([
@@ -126,9 +125,8 @@ test("agent changes refresh the owner's agents and workspace labels without an a
       harness: "opencode",
     })
     .returning();
-  await ensureUserAgentActor(fixture.db, {
+  await insertAgentActor(fixture.db, {
     organizationId: fixture.orgA,
-    userId: "alice",
     userAgentId: definition!.id,
   });
   expect(await agentRefreshHints(fixture.db, "alice")).toEqual([

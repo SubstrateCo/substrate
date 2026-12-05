@@ -1,22 +1,18 @@
 import { AccessDeniedError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
 import { actors, entities, entityGrants, member, user, userAgents } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { rootEntityValues } from "../../entities/identity";
-import {
-  createActor,
-  ensureHumanActor,
-  ensureHumanActors,
-  ensureUserAgentActor,
-} from "./provisioning";
+import { createActor, ensureHumanActor, ensureHumanActors, userAgentActor } from "./provisioning";
 import { describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
 describe("actor provisioning", () => {
-  test("concurrent user agent provisioning reuses identity, stays in the agent's workspace and keeps workspaces isolated", async () => {
+  test("an agent actor resolves only in the agent's workspace and keeps workspaces isolated", async () => {
     const [agent] = await f.db
       .insert(userAgents)
       .values({
@@ -34,18 +30,11 @@ describe("actor provisioning", () => {
       userId: "alice",
     });
     const input = { organizationId: f.orgA, userId: "alice", userAgentId: agent!.id };
-    const entitiesBefore = await f.db.select().from(entities);
-    const [first, second] = await Promise.all([
-      ensureUserAgentActor(f.db, input),
-      ensureUserAgentActor(f.db, input),
-    ]);
-    expect(first.entityId).toBe(second.entityId);
-    expect(await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id))).toHaveLength(
-      1,
-    );
-    expect(await f.db.select().from(entities)).toHaveLength(entitiesBefore.length + 1);
+    const created = await insertAgentActor(f.db, input);
+    const first = await userAgentActor(f.db, input);
+    expect(first).toEqual(created);
     expect(
-      await rejection(ensureUserAgentActor(f.db, { ...input, organizationId: f.orgB })),
+      await rejection(userAgentActor(f.db, { ...input, organizationId: f.orgB })),
     ).toBeInstanceOf(AccessDeniedError);
     expect(await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id))).toEqual([
       expect.objectContaining({ organizationId: f.orgA }),
@@ -61,13 +50,12 @@ describe("actor provisioning", () => {
         harness: "opencode",
       })
       .returning();
-    const other = await ensureUserAgentActor(f.db, {
-      ...input,
+    const other = await insertAgentActor(f.db, {
       organizationId: f.orgB,
       userAgentId: otherAgent!.id,
     });
     expect(
-      await rejection(ensureUserAgentActor(f.db, { ...input, userAgentId: otherAgent!.id })),
+      await rejection(userAgentActor(f.db, { ...input, userAgentId: otherAgent!.id })),
     ).toBeInstanceOf(AccessDeniedError);
     const otherContact = await f
       .forActor(otherOwner.entityId, f.orgB)
@@ -85,11 +73,9 @@ describe("actor provisioning", () => {
     expect(
       await rejection(f.forActor(other.entityId, f.orgB).contacts.get(contact.entityId)),
     ).toBeInstanceOf(AccessDeniedError);
-    const before = await f.db.select().from(entities);
     expect(
-      await rejection(ensureUserAgentActor(f.db, { ...input, userAgentId: crypto.randomUUID() })),
+      await rejection(userAgentActor(f.db, { ...input, userAgentId: crypto.randomUUID() })),
     ).toBeInstanceOf(AccessDeniedError);
-    expect(await f.db.select().from(entities)).toHaveLength(before.length);
   });
 
   test("database enforces user agent references, actor type, and one identity per organization", async () => {
@@ -104,11 +90,7 @@ describe("actor provisioning", () => {
         harness: "opencode",
       })
       .returning();
-    await ensureUserAgentActor(f.db, {
-      organizationId: f.orgA,
-      userId: "alice",
-      userAgentId: agent!.id,
-    });
+    await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
     expect(
       await rejection(
         createActor(f.db, {
@@ -151,7 +133,7 @@ describe("actor provisioning", () => {
       })
       .returning();
     const input = { organizationId: f.orgA, userId: "alice", userAgentId: agent!.id };
-    const assistant = f.forActor((await ensureUserAgentActor(f.db, input)).entityId);
+    const assistant = f.forActor((await insertAgentActor(f.db, input)).entityId);
     const privateProject = await f.forActor(f.alice).projects.create({ name: "Private" });
     const [actor] = await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id));
     const project = await f.forActor(f.alice).projects.create({ name: "Agent work" });
@@ -173,15 +155,12 @@ describe("actor provisioning", () => {
         })
       ).name,
     ).toBe("Changed");
-    await ensureUserAgentActor(f.db, input);
-    expect(await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id))).toHaveLength(
-      1,
-    );
-    expect(await rejection(ensureUserAgentActor(f.db, { ...input, userId: "bob" }))).toBeInstanceOf(
+    expect((await userAgentActor(f.db, input)).entityId).toBe(actor!.entityId);
+    expect(await rejection(userAgentActor(f.db, { ...input, userId: "bob" }))).toBeInstanceOf(
       AccessDeniedError,
     );
     expect(
-      await rejection(ensureUserAgentActor(f.db, { ...input, organizationId: f.orgB })),
+      await rejection(userAgentActor(f.db, { ...input, organizationId: f.orgB })),
     ).toBeInstanceOf(AccessDeniedError);
     await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agent!.id));
     expect((await f.forActor(f.alice).projects.getDetail(project.entityId)).actors).toContainEqual({
@@ -211,7 +190,7 @@ describe("actor provisioning", () => {
         }),
       ),
     ).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(ensureUserAgentActor(f.db, input))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(userAgentActor(f.db, input))).toBeInstanceOf(AccessDeniedError);
     await f.db
       .update(userAgents)
       .set({ enabled: true, deletedAt: new Date() })

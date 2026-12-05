@@ -1,7 +1,7 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { user, userAgents, messagingMessages } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
@@ -53,9 +53,8 @@ test("agent messages retain agent authorship and use their owner's conversation 
       harness: "opencode",
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
+  const actor = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: agent!.id,
   });
   const human = createMessagingService(f.db, { organizationId: f.orgA, userId: "alice" });

@@ -1,8 +1,8 @@
 import { AccessDeniedError } from "../../errors";
 import { createRepositories } from "../../repositories";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { ensureUserAgentActor } from "../actors/provisioning/provisioning";
 import { actors } from "../actors/schema";
 import { userAgents } from "../actors/user-agents.schema";
 import { user } from "../authentication/schema";
@@ -107,9 +107,8 @@ test("agent workspace names remain distinct from the owner's name", async () => 
       harness: "opencode",
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
+  const actor = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: agent!.id,
   });
   expect(

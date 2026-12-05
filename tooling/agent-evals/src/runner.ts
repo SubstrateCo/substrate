@@ -33,7 +33,7 @@ import {
   type FileContentReader,
 } from "@substrate/database/mcp";
 import { agentRoutines, organizationApps } from "@substrate/database/schema";
-import { ensureUserAgentActor, fireRoutines, type Database } from "@substrate/database/trusted";
+import { userAgentActor, fireRoutines, type Database } from "@substrate/database/trusted";
 import { createHarnessHost } from "@substrate/harness-runtime";
 import { acpRequestData } from "@substrate/harness-runtime/requests";
 
@@ -277,7 +277,7 @@ export async function runScenario(
       kind: "agent_dm",
       agentIds: [agent.id],
     });
-    const agentActor = await ensureUserAgentActor(db, {
+    const agentActor = await userAgentActor(db, {
       organizationId,
       userId,
       userAgentId: agent.id,

@@ -1,6 +1,6 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { entities, user, member, userAgents } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
@@ -259,9 +259,8 @@ test("related discussions and message targets retain agent attribution after own
       harness: "opencode",
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
+  const actor = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: agent!.id,
   });
   const conversation = await chat.createConversation({ kind: "channel", name: "Agent discussion" });

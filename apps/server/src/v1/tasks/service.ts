@@ -12,10 +12,7 @@ import { serviceResult } from "../../shared/service-result";
 import { exportProject } from "./export";
 import type { z } from "zod";
 
-export function createTasksService(deps: {
-  publish: ReturnType<typeof createCommittedPublisher>;
-  ensureOwnedAgentActors(identity: { organizationId: string; userId: string }): Promise<void>;
-}) {
+export function createTasksService(deps: { publish: ReturnType<typeof createCommittedPublisher> }) {
   const publishCommitted = deps.publish;
   function getAttention(scope: WorkspaceScope, input: z.output<typeof taskAttentionInput>) {
     return serviceResult(() => scope.repositories.tasks.attention(input.today));
@@ -32,10 +29,6 @@ export function createTasksService(deps: {
 
   function getProject(scope: WorkspaceScope, input: z.output<typeof projectRequest>) {
     return serviceResult(async () => {
-      await deps.ensureOwnedAgentActors({
-        organizationId: scope.organizationId,
-        userId: scope.userId,
-      });
       const { repositories } = scope;
       return repositories.projects.getDetail(input.projectEntityId);
     });

@@ -1,7 +1,7 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { ensureUserAgentActor } from "../actors/provisioning/provisioning";
 import { userAgents } from "../actors/user-agents.schema";
 import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";
@@ -86,9 +86,8 @@ test("an admin's agent follows live grants, independently of role changes", asyn
       harness: "opencode",
     })
     .returning();
-  const actor = await ensureUserAgentActor(f.db, {
+  const actor = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "alice",
     userAgentId: agent!.id,
   });
   const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });

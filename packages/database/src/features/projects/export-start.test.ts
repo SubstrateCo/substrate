@@ -1,10 +1,10 @@
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, AppDisabledError } from "../../errors";
 import { ActorRepositories, createRepositories } from "../../repositories";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { fourAtATime } from "../../testing/concurrent";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
@@ -29,8 +29,7 @@ test("export startup reads one bounded page with the same export fields as expor
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
-    userId: "alice",
+  const agent = await insertAgentActor(f.db, {
     userAgentId: definition!.id,
     organizationId: f.orgA,
   });

@@ -53,32 +53,29 @@ export function createActor(db: DatabaseExecutor, input: ActorInput) {
   });
 }
 
-async function createOrReadActor(db: DatabaseExecutor, input: ActorInput) {
+async function createOrReadHumanActor(
+  db: DatabaseExecutor,
+  input: { organizationId: string; userId: string },
+) {
   try {
-    return await createActor(db, input);
+    return await createActor(db, { ...input, type: "human" });
   } catch (error) {
-    const constraint =
-      input.type === "human"
-        ? "actors_organization_user_unique"
-        : "actors_organization_user_agent_unique";
-    if (!(error instanceof Error) || violatedConstraint(error) !== constraint) throw error;
+    if (
+      !(error instanceof Error) ||
+      violatedConstraint(error) !== "actors_organization_user_unique"
+    )
+      throw error;
     const [existing] = await db
       .select()
       .from(actors)
-      .where(
-        and(
-          eq(actors.organizationId, input.organizationId),
-          input.type === "human"
-            ? eq(actors.userId, input.userId)
-            : eq(actors.userAgentId, input.userAgentId!),
-        ),
-      );
+      .where(and(eq(actors.organizationId, input.organizationId), eq(actors.userId, input.userId)));
     if (!existing) throw error;
     return existing;
   }
 }
 
-export async function ensureUserAgentActor(
+/** The agent's actor, which `createAgent` creates with it. Only its owner, while a member, reads it. */
+export async function userAgentActor(
   db: DatabaseExecutor,
   input: { organizationId: string; userId: string; userAgentId: string },
 ) {
@@ -105,40 +102,8 @@ export async function ensureUserAgentActor(
         eq(actors.userAgentId, input.userAgentId),
       ),
     );
-  if (existing) return existing.actor;
-  return db.transaction(async (tx) => {
-    if (!(await isMember(tx, input))) throw new AccessDeniedError();
-    const [agent] = await tx
-      .select()
-      .from(userAgents)
-      .where(
-        and(
-          eq(userAgents.id, input.userAgentId),
-          eq(userAgents.organizationId, input.organizationId),
-          eq(userAgents.userId, input.userId),
-          eq(userAgents.enabled, true),
-          isNull(userAgents.deletedAt),
-        ),
-      );
-    if (!agent) throw new AccessDeniedError();
-    const [existing] = await tx
-      .select()
-      .from(actors)
-      .where(
-        and(
-          eq(actors.organizationId, input.organizationId),
-          eq(actors.userAgentId, input.userAgentId),
-        ),
-      );
-    return (
-      existing ??
-      createOrReadActor(tx, {
-        organizationId: input.organizationId,
-        type: "agent",
-        userAgentId: agent.id,
-      })
-    );
-  });
+  if (!existing) throw new AccessDeniedError();
+  return existing.actor;
 }
 
 export function ensureHumanActor(
@@ -152,21 +117,20 @@ export function ensureHumanActor(
       .select()
       .from(actors)
       .where(and(eq(actors.organizationId, input.organizationId), eq(actors.userId, input.userId)));
-    return existing ?? createOrReadActor(tx, { ...input, type: "human" });
+    return existing ?? createOrReadHumanActor(tx, input);
   });
 }
 
-async function insertMissingActors(
+async function insertMissingHumanActors(
   tx: DatabaseExecutor,
   organizationId: string,
-  identities: ({ type: "human"; userId: string } | { type: "agent"; userAgentId: string })[],
+  userIds: string[],
 ) {
-  const rows = identities.map((identity) => ({
+  const rows = userIds.map((userId) => ({
     entityId: newId(),
     organizationId,
-    type: identity.type,
-    userId: identity.type === "human" ? identity.userId : null,
-    userAgentId: identity.type === "agent" ? identity.userAgentId : null,
+    type: "human" as const,
+    userId,
   }));
   await tx
     .insert(entities)
@@ -178,10 +142,9 @@ async function insertMissingActors(
     await tx
       .delete(entities)
       .where(and(eq(entities.organizationId, organizationId), inArray(entities.entityId, unused)));
-  const humans = created.filter((actor) => actor.type === "human");
-  if (humans.length)
+  if (created.length)
     await tx.insert(entityGrants).values(
-      humans.map((actor) => ({
+      created.map((actor) => ({
         organizationId,
         entityId: actor.entityId,
         actorEntityId: actor.entityId,
@@ -213,21 +176,18 @@ export function ensureHumanActors(
     const found = new Set(existing.map((actor) => actor.userId));
     const missing = userIds.filter((userId) => !found.has(userId));
     if (!missing.length) return existing;
-    const { created, raced } = await insertMissingActors(
-      tx,
-      input.organizationId,
-      missing.map((userId) => ({ type: "human" as const, userId })),
-    );
+    const { created, raced } = await insertMissingHumanActors(tx, input.organizationId, missing);
     return raced ? tx.select().from(actors).where(identity) : [...existing, ...created];
   });
 }
 
-export async function ensureOwnedAgentActors(
+/** The owner's enabled agents in this organization, by actor. Membership is required. */
+export async function ownedAgentActors(
   db: DatabaseExecutor,
   input: { organizationId: string; userId: string },
 ) {
   const rows = await db
-    .select({ membership: member.id, agentId: userAgents.id, actor: actors })
+    .select({ membership: member.id, actor: actors })
     .from(member)
     .leftJoin(
       userAgents,
@@ -245,50 +205,5 @@ export async function ensureOwnedAgentActors(
     .where(and(eq(member.organizationId, input.organizationId), eq(member.userId, input.userId)))
     .orderBy(userAgents.id);
   if (!rows.length) throw new AccessDeniedError();
-  const existing = rows.flatMap((row) => (row.actor ? [row.actor] : []));
-  if (rows.every((row) => row.agentId === null || row.actor)) return existing;
-  return provisionOwnedAgentActors(db, input);
-}
-
-function provisionOwnedAgentActors(
-  db: DatabaseExecutor,
-  input: { organizationId: string; userId: string },
-) {
-  return db.transaction(async (tx) => {
-    if (!(await isMember(tx, input))) throw new AccessDeniedError();
-    const agents = await tx
-      .select({ id: userAgents.id })
-      .from(userAgents)
-      .where(
-        and(
-          eq(userAgents.userId, input.userId),
-          eq(userAgents.organizationId, input.organizationId),
-          eq(userAgents.enabled, true),
-          isNull(userAgents.deletedAt),
-        ),
-      )
-      .orderBy(userAgents.id);
-    if (!agents.length) return [];
-    const identity = and(
-      eq(actors.organizationId, input.organizationId),
-      inArray(
-        actors.userAgentId,
-        agents.map((agent) => agent.id),
-      ),
-    );
-    let found = await tx.select().from(actors).where(identity);
-    const missing = agents.filter(
-      (agent) => !found.some((actor) => actor.userAgentId === agent.id),
-    );
-    if (missing.length) {
-      const { created, raced } = await insertMissingActors(
-        tx,
-        input.organizationId,
-        missing.map((agent) => ({ type: "agent" as const, userAgentId: agent.id })),
-      );
-      found = raced ? await tx.select().from(actors).where(identity) : [...found, ...created];
-    }
-    const byAgent = new Map(found.map((actor) => [actor.userAgentId, actor]));
-    return agents.flatMap((agent) => byAgent.get(agent.id) ?? []);
-  });
+  return rows.flatMap((row) => (row.actor ? [row.actor] : []));
 }

@@ -1,9 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import {
-  ensureHumanActor,
-  ensureUserAgentActor,
-} from "../../core/actors/provisioning/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
@@ -12,6 +9,7 @@ import { entityGrants } from "../../core/permissions/schema";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -156,8 +154,7 @@ test("project sharing claims the project once and keeps grant rules", async () =
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
-    userId: "bob",
+  const agent = await insertAgentActor(f.db, {
     userAgentId: definition!.id,
     organizationId: f.orgA,
   });

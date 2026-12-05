@@ -1,4 +1,5 @@
 import { user, userAgents } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { activeMembers } from "./members";
@@ -42,6 +43,7 @@ test("joined member metadata keeps partner pictures and other owners' agent IDs 
       harness: "opencode",
     })
     .returning();
+  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
   const chat = f.messaging("alice");
   const conversation = await chat.createConversation({
     kind: "channel",

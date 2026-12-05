@@ -6,7 +6,6 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
 import * as execution from "../../features/mcp/execution/execution";
@@ -14,6 +13,7 @@ import { createMessagingService } from "../../features/messaging/service";
 import { actors, messagingMessages, user, userAgents } from "../../schema";
 import { discardEffects } from "../database/connection";
 import type { setupDatabase } from "../database/database";
+import { insertAgentActor } from "./agents";
 import { insertTurn, type TurnSpec } from "./turns";
 import { eq } from "drizzle-orm";
 
@@ -141,11 +141,7 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
         homeDeviceId: device.id,
       })
       .returning();
-    const actor = await ensureUserAgentActor(f.db, {
-      organizationId: f.orgA,
-      userId,
-      userAgentId: agent!.id,
-    });
+    const actor = await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
     const identity = { organizationId: f.orgA, userId, actorEntityId: actor.entityId };
     return { actor, agentId: agent!.id, identity };
   }

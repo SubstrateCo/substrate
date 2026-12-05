@@ -1,6 +1,6 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { member } from "../../../core/organizations/schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
@@ -94,9 +94,8 @@ test("an agent's interaction belongs to its owner for deletion", async () => {
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
+  const agent = await insertAgentActor(f.db, {
     organizationId: f.orgA,
-    userId: "bob",
     userAgentId: definition!.id,
   });
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));

@@ -1,9 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import {
-  ensureHumanActor,
-  ensureUserAgentActor,
-} from "../../core/actors/provisioning/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import * as schema from "../../schema";
 import {
   actors,
@@ -13,6 +10,7 @@ import {
   messagingParticipants,
   user,
 } from "../../schema";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { approveFixtureParticipants } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
@@ -190,9 +188,8 @@ test("a conversation audience resolves in one statement for every receiver, and 
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(fixture.db, {
+  const agent = await insertAgentActor(fixture.db, {
     organizationId: fixture.orgA,
-    userId: "bob",
     userAgentId: definition!.id,
   });
   await fixture.db.insert(messagingParticipants).values([

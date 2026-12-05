@@ -1,8 +1,8 @@
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -175,8 +175,7 @@ test("access removal also checks assignments to the person’s agents, but ignor
       harness: "opencode",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, {
-    userId: "bob",
+  const agent = await insertAgentActor(f.db, {
     userAgentId: definition!.id,
     organizationId: f.orgA,
   });

@@ -10,6 +10,7 @@ import {
 } from "@substrate/contracts/agents";
 import { newId } from "@substrate/contracts/ids";
 
+import { createActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { deviceOnline, findDevice } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
@@ -84,6 +85,29 @@ export function createAgentRepository(
     await changed();
     return null;
   }
+  /** The agent and its actor are created together, so every agent has its actor. */
+  async function createAgent(
+    values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
+  ) {
+    const organization = await memberOrganization();
+    const homeDeviceId = (await currentDevice())?.id ?? null;
+    const id = newId();
+    return db.transaction(async (tx) => {
+      const rows = await tx
+        .insert(userAgents)
+        .values({
+          ...values,
+          id,
+          userId,
+          organizationId: organization,
+          avatarCode: generateAvatarCode(id),
+          homeDeviceId,
+        })
+        .returning();
+      await createActor(tx, { organizationId: organization, type: "agent", userAgentId: id });
+      return rows;
+    });
+  }
   return {
     async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
       const organization = options.allOrganizations
@@ -138,20 +162,9 @@ export function createAgentRepository(
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,
       };
-      const created = newId();
       const [row] = id
         ? await db.update(userAgents).set(values).where(ownAgent(id)).returning()
-        : await db
-            .insert(userAgents)
-            .values({
-              ...values,
-              id: created,
-              userId,
-              organizationId: await memberOrganization(),
-              avatarCode: generateAvatarCode(created),
-              homeDeviceId: (await currentDevice())?.id ?? null,
-            })
-            .returning();
+        : await createAgent(values);
       if (!row) throw new AccessDeniedError();
       if (!row.enabled) await endAgentTurns(db, row.id);
       await changed();

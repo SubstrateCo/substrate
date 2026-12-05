@@ -1,11 +1,11 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import * as schema from "../../../schema";
 import { member, user } from "../../../schema";
+import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { discardEffects } from "../../../testing/database/connection";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -540,7 +540,7 @@ test("disconnect removes search, profiles, realtime and owner-based agent reads"
       instructions: "",
     })
     .returning();
-  const agent = await ensureUserAgentActor(f.db, { ...identity, userAgentId: definition!.id });
+  const agent = await insertAgentActor(f.db, { ...identity, userAgentId: definition!.id });
   const agentChat = createMessagingService(f.db, { ...identity, actorEntityId: agent.entityId });
   await createMessagingService(f.db, identity).addAgent(c.id, definition!.id);
   expect((await host().listConversations())[0]!.members).toEqual(

@@ -5,7 +5,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
+import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -103,7 +103,7 @@ async function ownedAgentRef(
 ): Promise<AgentRef> {
   await requireOwnedAgent(db, identity, userAgentId);
   const owner = { organizationId: identity.organizationId, userId: identity.userId };
-  const actor = await ensureUserAgentActor(db, { ...owner, userAgentId });
+  const actor = await userAgentActor(db, { ...owner, userAgentId });
   return {
     organizationId: identity.organizationId,
     userAgentId,

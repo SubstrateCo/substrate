@@ -2,7 +2,7 @@ import { messagingLimits } from "@substrate/contracts/messaging/input";
 
 import {
   ensureHumanActors,
-  ensureOwnedAgentActors,
+  ownedAgentActors,
 } from "../../../core/actors/provisioning/provisioning";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
@@ -79,7 +79,7 @@ export async function ownedAgents(
     throw new ValidationError(`At most ${messagingLimits.agents} agents are allowed.`);
   const requested = new Set(agentIds);
   if (!requested.size) return [];
-  const owned = await ensureOwnedAgentActors(db, scope);
+  const owned = await ownedAgentActors(db, scope);
   const selected = owned.filter((actor) => actor.userAgentId && requested.has(actor.userAgentId));
   if (selected.length !== requested.size) throw new AccessDeniedError();
   return selected.map((actor) => ({

@@ -253,7 +253,10 @@ test("owner agent writes return committed effects", async () => {
     disabledApps: [],
     substrateGuide: true,
   });
-  expect(saved.hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agents" }]);
+  expect(saved.hints).toEqual([
+    { audience: realtimeKeys.user("alice"), domain: "agents" },
+    { audience: realtimeKeys.organization(f.orgA), domain: "profile" },
+  ]);
   const deleted = await owner.agents.deleteAgent(saved.result.id);
   expect(deleted.hints).toEqual(saved.hints);
   expect((await owner.agents.list()).agents).toEqual([]);

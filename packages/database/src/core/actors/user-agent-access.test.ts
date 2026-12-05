@@ -2,9 +2,10 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { entityActivity } from "../../features/activity/schema";
 import { createRepositories } from "../../repositories";
 import { actors, entities, entityGrants, member, userAgents } from "../../schema";
+import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { createActor, ensureHumanActor, ensureUserAgentActor } from "./provisioning/provisioning";
+import { createActor, ensureHumanActor } from "./provisioning/provisioning";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -21,8 +22,7 @@ async function assistant() {
       harness: "opencode",
     })
     .returning();
-  const provisioned = await ensureUserAgentActor(f.db, {
-    userId: "alice",
+  const provisioned = await insertAgentActor(f.db, {
     userAgentId: agent!.id,
     organizationId: f.orgA,
   });

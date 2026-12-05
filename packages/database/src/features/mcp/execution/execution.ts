@@ -1,7 +1,7 @@
 import type { TurnContext, WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
+import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -19,7 +19,7 @@ export async function authorizeAgentFileUpload(
   owner: SessionIdentity & { userAgentId: string; installationId?: string },
   turn: TurnContext,
 ) {
-  const actor = await ensureUserAgentActor(db, owner);
+  const actor = await userAgentActor(db, owner);
   const identity = { ...owner, actorEntityId: actor.entityId };
   await db.transaction(async (tx) => {
     await workspaceContext(tx, identity);
@@ -45,7 +45,7 @@ export async function executeAgentTool<K extends ServerToolName>(
   return commit(db, (tx) => executeAgentToolInTransaction(tx, identity, tool, input, turn, reader));
 }
 
-/** Runs a call for the owner's agent, provisioning the agent's actor in this organization. */
+/** Runs a call for the owner's agent, as the agent's actor in this organization. */
 export async function executeUserAgentTool<K extends ServerToolName>(
   db: DatabaseExecutor,
   owner: SessionIdentity & { userAgentId: string; installationId?: string },
@@ -55,7 +55,7 @@ export async function executeUserAgentTool<K extends ServerToolName>(
   reader?: FileContentReader,
 ) {
   const { organizationId, userId, installationId } = owner;
-  const actor = await ensureUserAgentActor(db, owner);
+  const actor = await userAgentActor(db, owner);
   return executeAgentTool(
     db,
     { organizationId, userId, actorEntityId: actor.entityId, installationId },
