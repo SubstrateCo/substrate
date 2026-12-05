@@ -87,15 +87,15 @@ export function RemoveQueuedWork({
           error={remove.error}
           onClose={() => setConfirming(false)}
           onConfirm={() =>
-            remove.mutate(
-              { kind: "discard", ids: items.map((item) => item.id) },
-              {
-                onSuccess: () => {
-                  setConfirming(false);
-                  onRemoved?.();
-                },
-              },
-            )
+            // The refetched activity drops the batch and unmounts these details first, so
+            // mutate's own callbacks would not run.
+            void remove
+              .mutateAsync({ kind: "discard", ids: items.map((item) => item.id) })
+              .then(() => {
+                setConfirming(false);
+                onRemoved?.();
+              })
+              .catch(() => {})
           }
         />
       )}

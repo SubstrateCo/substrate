@@ -71,7 +71,8 @@ const domainPolicy = {
   },
   "notification-preferences": {
     targets: (_, userId) => [{ queryKey: queryKeys.notificationPreferences(userId) }],
-    attention: notActivity,
+    // Attention counts unread items whatever the preferences say.
+    attention: quiet,
     route: false,
     lane: batched,
   },

@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { testRealtimeCache } from "../test-support";
+import { coveredReady, testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -102,7 +102,7 @@ test("reconciliation skips a full read soon after the socket's ready", async () 
   const stop = observer.subscribe(() => {});
   const cache = testRealtimeCache(client);
   try {
-    await cache.receive({ version: 1, type: "ready" });
+    await cache.receive(coveredReady());
     await cache.reconcile();
     expect(reads).toBe(0);
   } finally {

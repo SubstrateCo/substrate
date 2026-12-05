@@ -1,5 +1,5 @@
 /* Generated from apps/web/src/components/styles.css and Tailwind defaults. Do not edit.
-Source SHA-256: e80096ce458b5867270949c9554b98e214c495c0a3a19698483b56df850995b4 */
+Source SHA-256: 9fd2440b7375fd2529463e4c76415b7109660121b296205b914fede8e226b3e3 */
 export const themes = {
   light: {
     accent: "rgba(232, 239, 248, 1)",
@@ -123,7 +123,7 @@ export const metrics = {
     unit: 4,
   },
   typography: {
-    fontFamily: '"Geist Variable", sans-serif',
+    fontFamily: '"Geist Variable", "Geist Fallback", sans-serif',
     roles: {
       "2xl": {
         fontSize: 24,

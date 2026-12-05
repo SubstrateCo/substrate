@@ -1,6 +1,14 @@
+import type { RealtimeEvent, RealtimeReplay } from "@substrate/contracts/realtime";
+
 import type { QueryClient } from "@tanstack/react-query";
 
 import { createRealtimeCache } from "./cache";
+
+/** A page clock that moves forward on every reading, so reads and ready never share an instant. */
+function pageClock() {
+  let time = 0;
+  return () => ++time;
+}
 
 export function testRealtimeCache(
   queryClient: QueryClient,
@@ -11,6 +19,18 @@ export function testRealtimeCache(
     organizationId: "org",
     userId: "user",
     revalidate: async () => {},
+    now: pageClock(),
     ...options,
   });
+}
+
+/** A ready from a server that replayed everything since long before the test's reads. */
+export function coveredReady(
+  replay: Partial<RealtimeReplay> = {},
+): Extract<RealtimeEvent, { type: "ready" }> {
+  return {
+    version: 1,
+    type: "ready",
+    replay: { coveredMs: Number.MAX_SAFE_INTEGER, changes: [], ...replay },
+  };
 }

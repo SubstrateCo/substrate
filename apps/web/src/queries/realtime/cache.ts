@@ -1,8 +1,13 @@
-import { realtimeEvent, type RealtimeEvent } from "@substrate/contracts/realtime";
+import {
+  realtimeEvent,
+  type RealtimeEvent,
+  type RealtimeReplay,
+} from "@substrate/contracts/realtime";
 
 import {
   CancelledError,
   hashKey,
+  matchQuery,
   partialMatchKey,
   type Query,
   type QueryClient,
@@ -17,6 +22,7 @@ import {
   replyCountUpdate,
   type MessageLocation,
 } from "../messaging/messages/new-messages";
+import { queryTargetFilter } from "../targets";
 import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
 import { changePolicy, type Change, type RealtimeQueryTarget } from "./domain-policy";
 import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
@@ -48,12 +54,6 @@ function health(state: RealtimeSyncState): RealtimeHealth | undefined {
 
 export function realtimeQueryTargets(event: Change, userId: string): RealtimeQueryTarget[] {
   return changePolicy(event).targets(event, userId);
-}
-
-const loadWindowMs = 5_000;
-
-function loadedSince(query: Query, at: number) {
-  return query.state.fetchStatus !== "idle" || query.state.dataUpdatedAt >= at - loadWindowMs;
 }
 
 function newMessageLocation(event: Change): MessageLocation | undefined {
@@ -101,6 +101,7 @@ export function createRealtimeCache({
   reconcileEveryMs = 5 * 60_000,
   loadMessages = listMessages,
   loadTarget = loadMessageTarget,
+  now = () => performance.now(),
 }: {
   queryClient: QueryClient;
   organizationId: string | null;
@@ -111,6 +112,11 @@ export function createRealtimeCache({
   reconcileEveryMs?: number;
   loadMessages?: typeof listMessages;
   loadTarget?: typeof loadMessageTarget;
+  /**
+   * Milliseconds since the page started, on a monotonic clock. The query cache holds only what
+   * this page read, so a read the cache did not see started at 0 or later.
+   */
+  now?: () => number;
 }) {
   const seen = new Set<string>();
   const queue = createWorkQueue();
@@ -125,6 +131,8 @@ export function createRealtimeCache({
   const disposed = () => state === "disposed";
   let clock = 0;
   const fetchStarts = new WeakMap<Query, number>();
+  const readStarts = new WeakMap<Query, number>();
+  const readStart = (query: Query) => readStarts.get(query) ?? 0;
   const isPrivate = privateQueries(organizationId, userId);
   const holds = createOptimisticHolds(queryClient);
   const refresh = createRefresh({ queryClient, userId, fetchStarts, holds, tick: () => ++clock });
@@ -142,7 +150,10 @@ export function createRealtimeCache({
 
   const unsubscribeCache = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== "updated") return;
-    if (event.action.type === "fetch") fetchStarts.set(event.query, ++clock);
+    if (event.action.type === "fetch") {
+      fetchStarts.set(event.query, ++clock);
+      readStarts.set(event.query, now());
+    }
     const { query, action } = event;
     const denied = action.type === "error" && isAccessFailure(action.error);
     if (denied && query.state.data !== undefined && isPrivate(query))
@@ -230,12 +241,13 @@ export function createRealtimeCache({
     });
   }
 
-  function ready() {
+  function ready(replay: RealtimeReplay | undefined) {
     const count = ++readyCount;
     const startedAt = Date.now();
+    const readyAt = now();
     transition("ready");
     const work =
-      count === 1 ? queue.enqueue("sync", (job) => initialSync(job, startedAt)) : resync();
+      count === 1 ? queue.enqueue("sync", (job) => initialSync(job, readyAt, replay)) : resync();
     return work.then(
       () => {
         if (count === readyCount) transition("synced", startedAt);
@@ -246,18 +258,74 @@ export function createRealtimeCache({
       },
     );
   }
-  async function initialSync(job: WorkJob, readyAt: number) {
+  /** Whether a read of the page that the predicate selects started before `cutoff`. */
+  function readBefore(cutoff: number, selects: (query: Query) => boolean = () => true) {
+    return queryClient
+      .getQueryCache()
+      .getAll()
+      .some(
+        (query) => readStart(query) < cutoff && !keepsHarnessRead(query, userId) && selects(query),
+      );
+  }
+  /**
+   * What the replayed changes require: a read that started before a change arrived at the server
+   * may not show it. Each mark names the reads a change touches and when they must have started.
+   */
+  function replayed(changes: RealtimeReplay["changes"], readyAt: number) {
+    const marks: { cutoff: number; touches: (query: Query) => boolean }[] = [];
+    let access = false;
+    let route = false;
+    for (const { ageMs, ...event } of changes) {
+      if (seen.has(event.id)) continue;
+      seen.add(event.id);
+      if (seen.size > 1000) seen.delete(seen.values().next().value!);
+      const cutoff = readyAt - ageMs;
+      const policy = changePolicy(event);
+      const lane = policy.lane(event);
+      if (lane.kind === "immediate") {
+        marks.push({ cutoff, touches: (query) => matchQuery(lane.filter, query) });
+        continue;
+      }
+      if (event.organizationId !== organizationId) continue;
+      const targets = [
+        ...policy.targets(event, userId),
+        ...(policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : []),
+      ];
+      marks.push({
+        cutoff,
+        touches: (query) => targets.some((target) => matchQuery(queryTargetFilter(target), query)),
+      });
+      access ||= lane.kind === "access" && readBefore(cutoff, isPrivate);
+      route ||= policy.route && readBefore(cutoff);
+    }
+    return { marks, access, route };
+  }
+  /**
+   * Refreshes what a read sent before ready may have missed. Replay names every change that
+   * arrived at the server within `coveredMs` before ready; older servers send none, so every read
+   * sent before ready is read again.
+   */
+  async function initialSync(job: WorkJob, readyAt: number, replay: RealtimeReplay | undefined) {
+    const covered = readyAt - (replay?.coveredMs ?? 0);
+    const missed = replayed(replay?.changes ?? [], readyAt);
+    if (missed.access) await recheckAccess()(job);
     const epoch = trust;
     const current = () => trusted(epoch) && !job.cancelled();
     const refreshing = refresh([everything], job, {
-      isCurrentRead: (query) => loadedSince(query, readyAt),
+      isCurrentRead: (query) => {
+        const start = readStart(query);
+        return (
+          start >= covered &&
+          missed.marks.every(({ cutoff, touches }) => start >= cutoff || !touches(query))
+        );
+      },
     });
     const session = queryClient.getQueryCache().find({ queryKey: queryKeys.session, exact: true });
     const sessionRead = session
       ? queryClient.query({ ...session.options, queryKey: session.queryKey, staleTime: Infinity })
       : Promise.resolve();
     await Promise.all([refreshing, sessionRead, loaded(current)]);
-    if (current()) await revalidate();
+    if (current()) await revalidate(missed.route);
   }
   async function loaded(current: () => boolean) {
     for (let round = 0; round < 5 && current(); round++) {
@@ -341,7 +409,7 @@ export function createRealtimeCache({
       const parsed = realtimeEvent.safeParse(value);
       if (disposed() || !parsed.success) return;
       const event = parsed.data;
-      if (event.type === "ready") return ready();
+      if (event.type === "ready") return ready(event.replay);
       if (event.type === "presence") return;
       const policy = changePolicy(event);
       const lane = policy.lane(event);

@@ -11,9 +11,43 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Arial sized to Geist Variable until it loads, so swapped text keeps its place. size-adjust is
+   Geist's kerned width of the app's UI copy over Arial's (Geist at 400, 500 and 600; Arial Bold
+   for 600). The overrides are Geist's hhea ascender 1005, descender -295 and line gap 0 per
+   1000 units, divided by size-adjust. */
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 100 499;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 102.58%;
+  ascent-override: 97.98%;
+  descent-override: 28.76%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 500 599;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 105.11%;
+  ascent-override: 95.61%;
+  descent-override: 28.07%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 99.84%;
+  ascent-override: 100.67%;
+  descent-override: 29.55%;
+  line-gap-override: 0%;
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "Geist Variable", sans-serif;
+  --font-sans: "Geist Variable", "Geist Fallback", sans-serif;
   --text-compact: 0.8125rem;
   --text-compact--line-height: 1.25rem;
   --text-micro: 0.6875rem;

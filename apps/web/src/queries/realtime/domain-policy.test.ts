@@ -42,14 +42,13 @@ async function refreshesAttention(event: Change) {
   }
 }
 
-test("every workspace change refreshes attention except presence preferences, records and meetings", async () => {
+test("every workspace change refreshes attention except preferences, records and meetings", async () => {
   const refreshed: string[] = [];
   for (const domain of realtimeDomain.options)
     if (await refreshesAttention(change(domain, "org"))) refreshed.push(domain);
+  const quiet = ["presence-preferences", "notification-preferences", "records", "meetings"];
   expect(refreshed.toSorted()).toEqual(
-    realtimeDomain.options
-      .filter((domain) => !["presence-preferences", "records", "meetings"].includes(domain))
-      .toSorted(),
+    realtimeDomain.options.filter((domain) => !quiet.includes(domain)).toSorted(),
   );
 });
 

@@ -4,7 +4,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { testRealtimeCache } from "../test-support";
+import { coveredReady, testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -93,7 +93,7 @@ test("a later ready reports fresh while a batched refresh waits on a read that d
     onHealth: (value) => health.push(value),
   });
   try {
-    await cache.receive({ version: 1, type: "ready" });
+    await cache.receive(coveredReady());
     agents.start();
     await cache.receive(change("agents"));
     await advanceTimersAsync(25);
@@ -131,7 +131,7 @@ test("revocation also stops the repeat read that a resync left waiting on an ear
   const unsubscribe = observer.subscribe(() => {});
   const cache = testRealtimeCache(client);
   try {
-    await cache.receive({ version: 1, type: "ready" });
+    await cache.receive(coveredReady());
     void observer.refetch();
     await cache.receive({ version: 1, type: "ready" });
     await cache.forbidden();

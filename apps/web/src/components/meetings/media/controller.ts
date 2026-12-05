@@ -75,6 +75,9 @@ interface Connection {
   /** The SDK captured ICE credentials that have since been renewed. */
   staleIce?: boolean;
   detachPeer?: () => void;
+  /** Sending transceivers of withdrawn publications until the SDK negotiates their close. */
+  closing: RTCRtpTransceiver[];
+  closeTimer?: ReturnType<typeof setTimeout>;
 }
 
 /** Own capture and application demand. PartyTracks alone owns SDP and peer recovery. */
@@ -112,6 +115,8 @@ export class MeetingMediaController {
   private demandVersion = 0;
   private demandDirty = true;
   private participantCount = 2;
+  /** A wanted source waits for the SDK to finish an earlier negotiation. */
+  private pushDeferred = false;
   private screenSharing = false;
   private screenPending = false;
   private left = false;
@@ -443,6 +448,10 @@ export class MeetingMediaController {
   private detach(source: MediaSource) {
     const slot = this.publishing.get(source);
     if (!slot) return;
+    this.stopClosing(
+      (transceiver) =>
+        transceiver.sender.track === slot.track.value || transceiver.sender.track === slot.origin,
+    );
     this.publishing.delete(source);
     slot.subscription.unsubscribe();
     slot.track.complete();
@@ -450,6 +459,26 @@ export class MeetingMediaController {
     clearTimeout(slot.stallTimer);
     this.setLocal(source, { published: false });
     this.replaceUnclosed();
+  }
+  /**
+   * The SDK batches closes but stops only the first transceiver of a batch. A closed source that
+   * still sends in the offer makes the server retire the session, so stop each one here and wait
+   * until negotiation removes it. The SDK closes only negotiated tracks, and only while connected.
+   */
+  private stopClosing(matches: (transceiver: RTCRtpTransceiver) => boolean) {
+    const connection = this.connection;
+    if (connection?.pc?.connectionState !== "connected") return;
+    const closing = connection.pc
+      .getTransceivers()
+      .filter(
+        (transceiver) =>
+          transceiver.currentDirection &&
+          transceiver.currentDirection !== "stopped" &&
+          matches(transceiver),
+      );
+    for (const transceiver of closing) transceiver.stop();
+    connection.closing.push(...closing);
+    if (closing.length) this.watchClose(connection);
   }
   /** The SDK sends closes only while connected; replace the session so the server retires what it holds. */
   private replaceUnclosed() {
@@ -481,7 +510,11 @@ export class MeetingMediaController {
   private removeReception(key: string, slot: Reception) {
     this.receiving.delete(key);
     clearTimeout(slot.stallTimer);
-    if (slot.track) slot.track.enabled = false;
+    const track = slot.track;
+    if (track) {
+      this.stopClosing((transceiver) => transceiver.receiver.track === track);
+      track.enabled = false;
+    }
     slot.subscription.unsubscribe();
     slot.quality.complete();
     this.state.remote = this.state.remote.filter(
@@ -496,6 +529,7 @@ export class MeetingMediaController {
       headers,
       sdk: this.transport!.createTracks(this.iceServers, headers),
       subscriptions: new Subscription(),
+      closing: [],
     };
     this.connection = connection;
     // The SDK emits this before it reads request headers, after assigning native MIDs.
@@ -521,6 +555,9 @@ export class MeetingMediaController {
           connection.detachPeer?.();
           connection.pc = pc;
           connection.sessionId = sessionId;
+          connection.closing = [];
+          clearTimeout(connection.closeTimer);
+          connection.closeTimer = undefined;
           for (const [source, slot] of this.publishing) {
             slot.id = undefined;
             this.watchPublication(connection, source, slot);
@@ -531,8 +568,17 @@ export class MeetingMediaController {
           const changed = () => {
             if (this.connection === connection && !this.left) this.updateConnectionState();
           };
+          // Start any source that waited for a close to be negotiated.
+          const negotiated = () => {
+            if (this.connection !== connection || this.left || !connection.closing.length) return;
+            if (!this.closingPending(connection)) this.startDeferredPush();
+          };
           pc.addEventListener("connectionstatechange", changed);
-          connection.detachPeer = () => pc.removeEventListener("connectionstatechange", changed);
+          pc.addEventListener("signalingstatechange", negotiated);
+          connection.detachPeer = () => {
+            pc.removeEventListener("connectionstatechange", changed);
+            pc.removeEventListener("signalingstatechange", negotiated);
+          };
           this.updateConnectionState();
         },
         error: () =>
@@ -579,6 +625,30 @@ export class MeetingMediaController {
     slot.stallTimer = setTimeout(() => {
       // A local publication that never gets an answer means the connection is broken.
       if (this.connection === connection && this.publishing.get(source) === slot)
+        this.recover(connection);
+    }, stallMs);
+  }
+  private startDeferredPush() {
+    if (this.pushDeferred) void this.schedule();
+  }
+  /** Negotiation stops a closed transceiver, and the browser then drops it from the peer. */
+  private closingPending(connection: Connection) {
+    const live = connection.pc?.getTransceivers() ?? [];
+    connection.closing = connection.closing.filter(
+      (transceiver) => transceiver.currentDirection !== "stopped" && live.includes(transceiver),
+    );
+    if (!connection.closing.length) {
+      clearTimeout(connection.closeTimer);
+      connection.closeTimer = undefined;
+    }
+    return connection.closing.length > 0;
+  }
+  private watchClose(connection: Connection) {
+    if (connection.closeTimer) return;
+    connection.closeTimer = setTimeout(() => {
+      connection.closeTimer = undefined;
+      // A close that never gets an answer means the connection is broken.
+      if (this.connection === connection && this.closingPending(connection))
         this.recover(connection);
     }, stallMs);
   }
@@ -675,6 +745,7 @@ export class MeetingMediaController {
     for (const [key, slot] of this.receiving) this.removeReception(key, slot);
     if (!connection) return;
     clearTimeout(connection.idleTimer);
+    clearTimeout(connection.closeTimer);
     connection.detachPeer?.();
     connection.subscriptions.unsubscribe();
     if (connection.sessionId)
@@ -714,9 +785,24 @@ export class MeetingMediaController {
     return scheduled;
   }
   private reconcile() {
+    // The SDK adds a sending transceiver when a push starts but creates the offer later. An
+    // unanswered push or close would offer a newer source without naming it, and the server
+    // would retire the session. A transceiver added while a pull applies the SFU's offer gets
+    // header extension ids that collide with it, and the browser rejects every later offer.
+    // Push sources together, and start a later one only after earlier pushes are answered,
+    // earlier closes are negotiated and new pulls have their tracks. A pull that already
+    // stalled does not hold publishing back.
+    let unanswered =
+      [...this.publishing.values()].some((slot) => !slot.id) ||
+      (!!this.connection && this.closingPending(this.connection)) ||
+      [...this.receiving.values()].some(
+        (slot) => !slot.track && !this.stallStage(slot.publication),
+      );
+    this.pushDeferred = false;
     for (const source of sources) {
       if (!this.wantsSource(source)) {
         this.detach(source);
+        unanswered ||= !!this.connection?.closing.length;
         continue;
       }
       const track = this.state.local[source].track!;
@@ -729,6 +815,10 @@ export class MeetingMediaController {
         continue;
       }
       if (this.recoveryTimer || this.recoveryFailed) continue;
+      if (unanswered) {
+        this.pushDeferred = true;
+        continue;
+      }
       const connection = this.connection ?? this.newConnection();
       const slot: Publication = {
         origin: track,
@@ -748,6 +838,7 @@ export class MeetingMediaController {
             slot.id = metadata.trackName;
             this.setLocal(source, { published: true });
             this.updateConnectionState();
+            this.startDeferredPush();
           },
           error: () => this.report(new Error("Could not publish meeting media.")),
         }),
@@ -791,6 +882,7 @@ export class MeetingMediaController {
                 { publication, track },
               ];
               this.updateConnectionState();
+              this.startDeferredPush();
             },
             error: () => this.report(new Error("Could not receive meeting media.")),
           }),

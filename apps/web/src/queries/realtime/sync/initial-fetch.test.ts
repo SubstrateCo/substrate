@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { testRealtimeCache } from "../test-support";
+import { coveredReady, testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -69,7 +69,7 @@ for (const observed of [false, true]) {
   });
 }
 
-test("ready routes with the session read that this load started, without a second read", async () => {
+test("ready routes with the session read that the replay covers, without a second read", async () => {
   const client = new QueryClient();
   const initial = Promise.withResolvers<string[]>();
   let reads = 0;
@@ -90,7 +90,7 @@ test("ready routes with the session read that this load started, without a secon
     },
   });
   try {
-    const ready = cache.receive({ version: 1, type: "ready" });
+    const ready = cache.receive(coveredReady());
     await advanceTimersAsync(0);
     expect(routed).toEqual([]);
     initial.resolve(["current session"]);
@@ -187,52 +187,50 @@ test("ready resync ignores a canceled page that has been replaced by another vis
   }
 });
 
-test("ready waits for the reads of this load without repeating them, and reads earlier values again", async () => {
+test("ready waits for the reads the replay covers without repeating them, and reads older ones again", async () => {
   const client = new QueryClient();
+  let time = 50;
+  const health: string[] = [];
+  const cache = testRealtimeCache(client, {
+    now: () => time,
+    onHealth: (value) => health.push(value),
+  });
   const loading = Promise.withResolvers<string[]>();
   const reads = { loading: 0, loaded: 0, earlier: 0 };
   const readLoading = () => {
     reads.loading++;
     return loading.promise;
   };
-  const readAgain = async (name: "loaded" | "earlier") => {
+  const read = async (name: "loaded" | "earlier") => {
     reads[name]++;
-    return ["read again"];
+    return [`read ${reads[name]}`];
   };
-  const unsubscribe = [
+  const observe = (name: string, queryFn: () => Promise<string[]>) =>
     new QueryObserver(client, {
-      queryKey: queryKeys.project("org", "loading"),
+      queryKey: queryKeys.project("org", name),
       staleTime: Infinity,
-      queryFn: () => readLoading(),
-    }),
-    new QueryObserver(client, {
-      queryKey: queryKeys.project("org", "loaded"),
-      staleTime: Infinity,
-      initialData: ["loaded"],
-      queryFn: () => readAgain("loaded"),
-    }),
-    new QueryObserver(client, {
-      queryKey: queryKeys.project("org", "earlier"),
-      staleTime: Infinity,
-      initialData: ["earlier"],
-      initialDataUpdatedAt: loadedEarlier(),
-      queryFn: () => readAgain("earlier"),
-    }),
-  ].map((observer) => observer.subscribe(() => {}));
-  const health: string[] = [];
-  const cache = testRealtimeCache(client, {
-    onHealth: (value) => health.push(value),
-  });
+      queryFn,
+    }).subscribe(() => {});
+  const unsubscribe = [observe("earlier", () => read("earlier"))];
   try {
-    const ready = cache.receive({ version: 1, type: "ready" });
+    await advanceTimersAsync(0);
+    time = 150;
+    unsubscribe.push(
+      observe("loaded", () => read("loaded")),
+      observe("loading", readLoading),
+    );
+    await advanceTimersAsync(0);
+    time = 200;
+    // The server covers what arrived from time 100 on: the read at 50 may have missed a change.
+    const ready = cache.receive(coveredReady({ coveredMs: 100 }));
     await advanceTimersAsync(0);
     expect(health).toEqual(["syncing"]);
     loading.resolve(["first read"]);
     await ready;
     expect(health).toEqual(["syncing", "fresh"]);
-    expect(reads).toEqual({ loading: 1, loaded: 0, earlier: 1 });
+    expect(reads).toEqual({ loading: 1, loaded: 1, earlier: 2 });
     expect(client.getQueryData(queryKeys.project("org", "loading"))).toEqual(["first read"]);
-    expect(client.getQueryData(queryKeys.project("org", "earlier"))).toEqual(["read again"]);
+    expect(client.getQueryData(queryKeys.project("org", "earlier"))).toEqual(["read 2"]);
   } finally {
     loading.resolve([]);
     cache.dispose();
@@ -401,7 +399,7 @@ test("disposed generation cancels private work and cannot restart it or revalida
     },
   });
   try {
-    const resync = cache.receive({ version: 1, type: "ready" });
+    const resync = cache.receive(coveredReady());
     cache.dispose();
     initial.resolve(["obsolete project"]);
     await resync;

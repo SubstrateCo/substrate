@@ -49,6 +49,27 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+interface FakeTransceiver {
+  mid: string;
+  currentDirection: string | null;
+  stopped: boolean;
+  stop(): void;
+  readonly sender: { readonly track?: unknown };
+  readonly receiver: { track?: unknown };
+}
+/** Stays in the peer until negotiation marks it stopped, as browsers do. */
+function fakeTransceiver(mid: string, sender: FakeTransceiver["sender"]): FakeTransceiver {
+  return {
+    mid,
+    currentDirection: null,
+    stopped: false,
+    stop() {
+      this.stopped = true;
+    },
+    sender,
+    receiver: {},
+  };
+}
 const controllers: MeetingMediaController[] = [];
 afterEach(async () => {
   await Promise.all(controllers.splice(0).map((controller) => controller.leave()));
@@ -92,17 +113,21 @@ function fixture(joined = true) {
     };
     /** Emits a replacement peer, as the SDK does after an ICE failure. */
     renew?: () => void;
+    /** Completes a negotiation, as the SDK does when its close is answered. */
+    negotiate: () => void;
     pushes: {
       tracks: MediaStreamTrack[];
       encodings: RTCRtpEncodingParameters[][];
       output: Subject<TrackMetadata>;
       closed: boolean;
+      transceiver: FakeTransceiver;
     }[];
     pulls: {
       metadata?: TrackMetadata;
       qualities: string[];
       output: Subject<MediaStreamTrack>;
       closed: boolean;
+      transceiver: FakeTransceiver;
     }[];
   }[] = [];
   /** asyncSessions: emit the session after a microtask, as the SDK does after its HTTP call. */
@@ -128,13 +153,23 @@ function fixture(joined = true) {
         removeEventListener: peerEvents.removeEventListener.bind(peerEvents),
         getSenders: (): RTCRtpSender[] => [],
         getTransceivers: () =>
-          pushes.map((push, index) => ({
-            mid: String(index),
-            sender: { track: push.tracks.at(-1) },
-          })),
+          [...pushes, ...pulls].flatMap(({ transceiver }) =>
+            transceiver.currentDirection === "stopped" ? [] : [transceiver],
+          ),
         getStats: async () => new Map<string, never>(),
       };
-      const instance: (typeof instances)[number] = { ice, headers, pc, pushes, pulls };
+      const instance: (typeof instances)[number] = {
+        ice,
+        headers,
+        pc,
+        pushes,
+        pulls,
+        negotiate: () => {
+          for (const entry of [...pushes, ...pulls])
+            if (entry.closed) entry.transceiver.currentDirection = "stopped";
+          peerEvents.dispatchEvent(new Event("signalingstatechange"));
+        },
+      };
       instances.push(instance);
       const number = instances.length;
       return {
@@ -169,6 +204,11 @@ function fixture(joined = true) {
               encodings: [],
               output: new Subject(),
               closed: false,
+              transceiver: fakeTransceiver(String(instance.pushes.length), {
+                get track() {
+                  return entry.tracks.at(-1);
+                },
+              }),
             };
             instance.pushes.push(entry);
             const tracks = track$.subscribe((track) => {
@@ -178,9 +218,17 @@ function fixture(joined = true) {
             const encodings = options?.sendEncodings$?.subscribe((value) =>
               entry.encodings.push(value),
             );
+            // The answer negotiates the sending transceiver before the SDK reports the publication.
+            const answered = entry.output.subscribe({
+              next: () => {
+                entry.transceiver.currentDirection = "sendonly";
+              },
+              error: () => {},
+            });
             const output = entry.output.subscribe(subscriber);
             return () => {
               entry.closed = true;
+              answered.unsubscribe();
               tracks.unsubscribe();
               encodings?.unsubscribe();
               output.unsubscribe();
@@ -192,6 +240,7 @@ function fixture(joined = true) {
               qualities: [],
               output: new Subject(),
               closed: false,
+              transceiver: fakeTransceiver(`pull-${instance.pulls.length}`, {}),
             };
             instance.pulls.push(entry);
             const metadata = metadata$.subscribe((value) => {
@@ -200,9 +249,18 @@ function fixture(joined = true) {
             const quality = options?.simulcast?.preferredRid$.subscribe((value) => {
               if (value) entry.qualities.push(value);
             });
+            // Applying the SFU's offer negotiates the receiving transceiver before the SDK emits it.
+            const received = entry.output.subscribe({
+              next: (track) => {
+                entry.transceiver.currentDirection = "recvonly";
+                entry.transceiver.receiver.track = track;
+              },
+              error: () => {},
+            });
             const output = entry.output.subscribe(subscriber);
             return () => {
               entry.closed = true;
+              received.unsubscribe();
               metadata.unsubscribe();
               quality?.unsubscribe();
               output.unsubscribe();
@@ -754,6 +812,140 @@ test("removing a reception while disconnected replaces the session that still ho
   f.instances[0]!.pc.connectionState = "disconnected";
   await f.controller.setSubscriptions([], [remoteCamera]);
   expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1");
+});
+
+// The SDK adds a sending transceiver at push time but builds the offer later, so an earlier
+// unanswered push would offer the later source without naming it, and the server rejects that.
+test("a source authorized while another publication is unanswered waits for that answer", async () => {
+  const f = fixture();
+  await f.controller.setIntent("microphone", true);
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand({ ...noDemand, microphone: true });
+  await f.controller.updateDemand({ ...noDemand, microphone: true, camera: true });
+  const pushes = f.instances[0]!.pushes;
+  expect(pushes.map((push) => push.tracks.at(-1)?.kind)).toEqual(["audio"]);
+  pushes[0]!.output.next({ trackName: "microphone" });
+  await f.controller.updateDemand({ ...noDemand, microphone: true, camera: true });
+  expect(pushes.map((push) => push.tracks.at(-1)?.kind)).toEqual(["audio", "video"]);
+  expect(f.signaling.discardSession).not.toHaveBeenCalled();
+});
+
+test("a camera turned back on waits until the close of its previous publication is negotiated", async () => {
+  const f = fixture();
+  await publishCamera(f);
+  await f.controller.setIntent("camera", false);
+  await f.controller.setIntent("camera", true);
+  const instance = f.instances[0]!;
+  expect(instance.pushes).toHaveLength(1);
+  instance.negotiate();
+  await f.controller.updateDemand(videoDemand);
+  expect(instance.pushes).toHaveLength(2);
+  expect(instance.pushes[1]!.tracks).toEqual([f.captures[1]!.asTrack()]);
+  expect(f.signaling.discardSession).not.toHaveBeenCalled();
+});
+
+test("a source started in the update that withdraws another waits for that close", async () => {
+  const f = fixture();
+  await f.controller.setIntent("microphone", true);
+  await f.controller.updateDemand({ ...noDemand, microphone: true });
+  f.instances[0]!.pushes[0]!.output.next({ trackName: "microphone" });
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand({ ...noDemand, camera: true });
+  const instance = f.instances[0]!;
+  expect(instance.pushes.map((push) => push.closed)).toEqual([true]);
+  instance.negotiate();
+  await f.controller.updateDemand({ ...noDemand, camera: true });
+  expect(instance.pushes.map((push) => push.tracks.at(-1)?.kind)).toEqual(["audio", "video"]);
+});
+
+test("a source authorized while a removed reception is closing waits for that close", async () => {
+  const f = fixture();
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  deliver(f, remoteCamera);
+  await f.controller.setSubscriptions([], [remoteCamera]);
+  const instance = f.instances[0]!;
+  expect(instance.pulls[0]!.transceiver.stopped).toBe(true);
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  expect(instance.pushes).toHaveLength(0);
+  instance.negotiate();
+  await f.controller.updateDemand(videoDemand);
+  expect(instance.pushes).toHaveLength(1);
+});
+
+// The SDK batches closes but stops only the first transceiver of a batch, so its offer would
+// keep the others sending, and the server rejects a closed source that still sends.
+test("publications withdrawn together stop every sending transceiver before the SDK closes them", async () => {
+  const f = fixture();
+  const both = { ...noDemand, microphone: true, camera: true };
+  await f.controller.setIntent("microphone", true);
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(both);
+  for (const push of f.instances[0]!.pushes) push.output.next({ trackName: "pub" });
+  await f.controller.updateDemand(noDemand);
+  expect(
+    f.instances[0]!.pushes.map((push) => ({
+      closed: push.closed,
+      stopped: push.transceiver.stopped,
+    })),
+  ).toEqual([
+    { closed: true, stopped: true },
+    { closed: true, stopped: true },
+  ]);
+  expect(f.captures.map((track) => track.stops)).toEqual([0, 0]);
+});
+
+test("a close that is never negotiated replaces the session instead of holding the source back", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await publishCamera(f);
+  await f.controller.setIntent("camera", false);
+  await f.controller.setIntent("camera", true);
+  await elapse(f, 15_000);
+  expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1");
+  await elapse(f, 1_000);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pushes[0]!.tracks).toEqual([f.captures[1]!.asTrack()]);
+});
+
+// A sending transceiver added while the SDK applies an SFU offer for a pull gets header
+// extension ids that collide with that offer, and the browser then rejects every later offer.
+test("a source authorized while a reception awaits its track waits for the track", async () => {
+  const f = fixture();
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  const instance = f.instances[0]!;
+  expect(instance.pushes).toHaveLength(0);
+  deliver(f, remoteCamera);
+  await f.controller.updateDemand(videoDemand);
+  expect(instance.pushes.map((push) => push.tracks)).toEqual([[f.captures[0]!.asTrack()]]);
+});
+
+test("a reception that already stalled does not hold back publishing", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await publishCamera(f);
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
+  await elapse(f, 16_000);
+  expect(openPulls(f, remoteCamera)).toHaveLength(1);
+  await f.controller.setIntent("microphone", true);
+  await f.controller.updateDemand({ ...videoDemand, microphone: true });
+  expect(f.instances[0]!.pushes.map((push) => push.tracks.at(-1)?.kind)).toEqual([
+    "video",
+    "audio",
+  ]);
+});
+
+test("sources authorized together are pushed together", async () => {
+  const f = fixture();
+  await f.controller.setIntent("microphone", true);
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand({ ...noDemand, microphone: true, camera: true });
+  expect(f.instances[0]!.pushes.map((push) => push.tracks.at(-1)?.kind)).toEqual([
+    "audio",
+    "video",
+  ]);
 });
 
 test("withdrawing a publication while connected keeps the session", async () => {
