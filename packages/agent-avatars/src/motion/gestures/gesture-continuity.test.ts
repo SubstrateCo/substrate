@@ -1,6 +1,7 @@
-import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
+import { BODIES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
+import { eyeStyleFrames, eyeStyleRuns, Violations } from "../test-support.ts";
 import { MOTIONS } from "./gestures.ts";
 import { expect, test } from "bun:test";
 
@@ -194,29 +195,53 @@ test("a long frame gap discards stale velocity and converges without a large lau
 });
 
 test("replacement residuals stay finite for all body, eye-style and world combinations", () => {
-  for (const body of BODIES) {
-    for (const eyes of EYE_STYLES) {
+  const violations = new Violations();
+  const rendered = eyeStyleFrames();
+  try {
+    for (const body of BODIES) {
       for (const world of WORLDS) {
-        const avatar = new AvatarController(1, { ...INPUT, body, eyes, world }, 0);
-        avatar.frame(0, ENV);
-        avatar.play("jump", 0);
-        for (let now = 8; now <= 2000; now += 8) {
-          if (now === 320) avatar.play("wink", 317);
-          if (now === 352) avatar.play("peek", 349);
-          if (now === 384) avatar.play("nod", 381);
-          const frame = avatar.frame(now, ENV);
-          if (now % 80 !== 0) continue;
-          expect(frame.matrix.every(Number.isFinite)).toBe(true);
-          expect(frame.transform).not.toMatch(/NaN|Infinity/);
-          expect(frame.body).not.toMatch(/NaN|Infinity/);
-          for (const eye of frame.eyes) {
-            expect(eye.d).not.toMatch(/NaN|Infinity/);
-            expect([eye.opacity, eye.strokeWidth, eye.glint.r].every(Number.isFinite)).toBe(true);
+        for (const run of eyeStyleRuns(body, `residuals:${world}`)) {
+          // A run renders its eye styles; gestures do not depend on them.
+          const named = run.styles.length > 1 ? "every eye style" : run.styles[0];
+          const avatar = new AvatarController(
+            1,
+            { ...INPUT, body, eyes: run.styles[0]!, world },
+            0,
+            run.lumenRandom,
+          );
+          avatar.frame(0, ENV);
+          avatar.play("jump", 0);
+          for (let now = 8; now <= 2000; now += 8) {
+            if (now === 320) avatar.play("wink", 317);
+            if (now === 352) avatar.play("peek", 349);
+            if (now === 384) avatar.play("nod", 381);
+            const frame = avatar.frame(now, ENV);
+            if (now % 80 !== 0) continue;
+            const at = `${body}/${named}/${world}${run.label} at ${now}ms`;
+            violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
+            violations.check(
+              !/NaN|Infinity/.test(frame.transform),
+              () => `${at}: transform ${frame.transform}`,
+            );
+            violations.check(!/NaN|Infinity/.test(frame.body), () => `${at}: body ${frame.body}`);
+            for (const { eyes, frame: styled } of rendered.render(frame, run.styles)) {
+              for (const eye of styled.eyes) {
+                const where = `${body}/${eyes}/${world}${run.label} at ${now}ms`;
+                violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
+                violations.check(
+                  [eye.opacity, eye.strokeWidth, eye.glint.r].every(Number.isFinite),
+                  () => `${where}: eye values`,
+                );
+              }
+            }
           }
         }
       }
     }
+  } finally {
+    rendered.restore();
   }
+  expect(violations.list).toEqual([]);
 });
 
 test("interruptions around piecewise boundaries cannot turn scale discontinuities into large residuals", () => {

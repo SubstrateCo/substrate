@@ -39,6 +39,8 @@ async function open(
   script: FakeAgentScript,
   options: Partial<Omit<AcpConnectOptions, "context">> = {},
   context: Partial<AdapterContext> = {},
+  // The wait ends when the commands arrive. A script that announces none would only time out.
+  commandsWaitMs = script.commands ? 5_000 : 0,
 ): Promise<Fixture> {
   const events: Fixture["events"] = [];
   const waiters: { type: string; resolve(body: HarnessEventBody): void }[] = [];
@@ -62,7 +64,7 @@ async function open(
     {
       spawn: () => (agent = startFakeAgent(script)),
       cache: new Map<string, AcpProtocolVersion>(),
-      commandsWaitMs: 200,
+      commandsWaitMs,
     },
   );
   return {
@@ -476,6 +478,17 @@ test("without the steering extension the adapter cannot steer", async () => {
   const f = await open({});
   expect(f.adapter.capabilities.steer).toBe(false);
   expect("steer" in f.adapter).toBe(false);
+  await f.adapter.disconnect();
+});
+
+test("when no commands arrive, setup waits out the command wait and the session opens", async () => {
+  const started = performance.now();
+  const f = await open({ defaultTurn: [{ text: "hi" }] }, {}, {}, 20);
+  expect(performance.now() - started).toBeGreaterThanOrEqual(15);
+  expect(f.calls("session/new")).toHaveLength(1);
+  expect(f.adapter.capabilities.compact).toBe(false);
+  const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+  expect(result.status).toBe("completed");
   await f.adapter.disconnect();
 });
 

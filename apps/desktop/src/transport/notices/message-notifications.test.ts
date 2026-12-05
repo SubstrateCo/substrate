@@ -35,6 +35,15 @@ const change = {
 } as const;
 const messageOf = (target: NoticeTarget) => (target.kind === "message" ? target.messageId : "");
 
+/** Delivers a hint and runs its one-second batch window on fake timers. */
+async function receiveBatched(
+  notifications: ReturnType<typeof createMessageNotifications>,
+): Promise<void> {
+  const received = notifications.receive(change);
+  jest.advanceTimersByTime(1_000);
+  await received;
+}
+
 function harness(
   initial: MessageNotice[],
   preferences: AlertPreferences = { preview: "hidden", sound: true, flash: "idle" },
@@ -63,16 +72,21 @@ function harness(
 }
 
 test("native alerts skip history, deduplicate hints, and recheck access before opening", async () => {
-  const { state, notifications } = harness([notice("old")]);
-  await notifications.connect("org");
-  expect(state.shown).toHaveLength(0);
-  state.rows = [notice("new"), ...state.rows];
-  await notifications.receive(change);
-  await notifications.receive(change);
-  expect(state.shown).toHaveLength(1);
-  state.rows = [];
-  await state.shown[0]!.click();
-  expect(state.opened).toEqual([]);
+  jest.useFakeTimers();
+  try {
+    const { state, notifications } = harness([notice("old")]);
+    await notifications.connect("org");
+    expect(state.shown).toHaveLength(0);
+    state.rows = [notice("new"), ...state.rows];
+    await receiveBatched(notifications);
+    await receiveBatched(notifications);
+    expect(state.shown).toHaveLength(1);
+    state.rows = [];
+    await state.shown[0]!.click();
+    expect(state.opened).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("incoming hints share one device-side batch and disconnect cancels a pending batch", async () => {
@@ -129,7 +143,12 @@ test("workspace/session changes discard in-flight alerts and old notification cl
   });
   await notifications.connect("org");
   rows = [notice("new")];
-  await notifications.receive(change);
+  jest.useFakeTimers();
+  try {
+    await receiveBatched(notifications);
+  } finally {
+    jest.useRealTimers();
+  }
   cookie = "two";
   await shown[0]!();
   expect(opened).toEqual([]);

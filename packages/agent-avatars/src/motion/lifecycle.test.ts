@@ -1,6 +1,7 @@
 import { seededRandom } from "../config/generate.ts";
 import { BODIES, EYE_STYLES, MOODS, WORLDS } from "../config/presets.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
+import { eyeStyleFrames, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -197,11 +198,16 @@ test("wall inactivity still controls sleep without advancing paused animation ph
   expect(avatar.currentMood).toBe("waiting");
 });
 
-test("all 72 variants freeze their complete frame and resume at the same animation phase", () => {
-  for (const body of BODIES) {
-    for (const eyes of EYE_STYLES) {
+// One test per body keeps each test well inside the timeout.
+test.each(BODIES)(
+  "every %s variant freezes its complete frame and resumes at the same animation phase",
+  (body) => {
+    const violations = new Violations();
+    const rendered = eyeStyleFrames();
+    try {
       for (const world of WORLDS) {
-        const input: ControllerInput = { ...INPUT, body, eyes, world, mood: "love" };
+        // One run renders every eye style; motion and timing do not depend on it.
+        const input: ControllerInput = { ...INPUT, body, eyes: EYE_STYLES[0], world, mood: "love" };
         const avatar = new AvatarController(7, input, 0, seededRandom(7));
         const control = new AvatarController(7, input, 0, seededRandom(7));
         avatar.frame(0, ENV);
@@ -212,14 +218,32 @@ test("all 72 variants freeze their complete frame and resume at the same animati
           avatar.frame(now, ENV);
           control.frame(now, ENV);
         }
+        // A frozen frame is the stored frame object, whatever its eye style.
         const frame = avatar.frame(320, ENV);
-        expect(avatar.still(324, ENV)).toEqual(frame);
-        expect(avatar.still(100000, ENV)).toEqual(frame);
-        expect(avatar.frame(100004, ENV)).toEqual(frame);
+        const where = `${body}/${world}`;
+        violations.check(Bun.deepEquals(avatar.still(324, ENV), frame), () => `${where}: still`);
+        violations.check(
+          Bun.deepEquals(avatar.still(100000, ENV), frame),
+          () => `${where}: still after a long pause`,
+        );
+        violations.check(
+          Bun.deepEquals(avatar.frame(100004, ENV), frame),
+          () => `${where}: first resumed frame`,
+        );
         for (let elapsed = 4; elapsed <= 800; elapsed += 4) {
-          expect(avatar.frame(100004 + elapsed, ENV)).toEqual(control.frame(320 + elapsed, ENV));
+          const resumed = rendered.render(avatar.frame(100004 + elapsed, ENV));
+          const controlled = rendered.render(control.frame(320 + elapsed, ENV));
+          for (const [s, { eyes, frame: expected }] of controlled.entries()) {
+            violations.check(
+              Bun.deepEquals(resumed[s]!.frame, expected),
+              () => `${body}/${eyes}/${world}: resumed frame ${elapsed}ms after the pause`,
+            );
+          }
         }
       }
+    } finally {
+      rendered.restore();
     }
-  }
-});
+    expect(violations.list).toEqual([]);
+  },
+);

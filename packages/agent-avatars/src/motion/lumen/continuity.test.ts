@@ -178,8 +178,9 @@ function overlap(piece: LumenFragment) {
   return inside === 0 ? 0 : covered / inside;
 }
 
-test("entry and normal layer crossings happen only when the projected hull clears the core", () => {
-  for (const seed of [0, 1, 2, 4, 6]) {
+test.each([0, 1, 2, 4, 6])(
+  "entry and normal layer crossings happen only when the projected hull clears the core, seed %p",
+  (seed) => {
     const motion = createMotion(seed);
     let previous = ordered(motion.sample(0, "lively", true, true));
     let releases = 0;
@@ -195,8 +196,8 @@ test("entry and normal layer crossings happen only when the projected hull clear
       previous = next;
     }
     expect(releases).toBeGreaterThan(3);
-  }
-});
+  },
+);
 
 test("downgrading during an autonomous formation finishes continuously, without a catch-up on re-enable", () => {
   for (const to of ["subtle", "off"] as const satisfies readonly AmbientLevel[]) {

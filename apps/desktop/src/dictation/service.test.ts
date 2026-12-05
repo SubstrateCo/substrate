@@ -1,7 +1,7 @@
 import type { DictationStatus } from "@substrate/contracts/desktop/dictation-ipc";
 
 import { createDictationService } from "./service.ts";
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 
 function fixture() {
   let installed = true;
@@ -111,8 +111,11 @@ test("a heartbeat rejected after finish consumes the lease does not discard the 
     return heartbeat.promise;
   };
   f.client.finish = () => transcript.promise;
+  // The lease renews every 3 s; fake timers run the first renewal at once.
+  jest.useFakeTimers();
   try {
     await f.service.start("message");
+    jest.advanceTimersByTime(3_000);
     await renewing.promise;
     const finish = f.service.finish("message");
     heartbeat.reject(new Error("dictation-not-active"));
@@ -123,5 +126,6 @@ test("a heartbeat rejected after finish consumes the lease does not discard the 
     expect(f.cancelled).toEqual([]);
   } finally {
     await f.service.cancel();
+    jest.useRealTimers();
   }
 });

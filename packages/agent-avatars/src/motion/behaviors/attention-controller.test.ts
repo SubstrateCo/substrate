@@ -1,5 +1,6 @@
-import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
+import { BODIES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
+import { eyeStyleFrames, eyeStyleRuns, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -94,51 +95,78 @@ test("acquiring a target blends out an already running automatic turn", () => {
   expect(Math.min(...settled.eyes.map((eye) => eye.opacity))).toBeGreaterThan(0.8);
 });
 
-test("attention stays projected and finite across every body, eye style and world", () => {
-  for (const body of BODIES) {
-    for (const eyes of EYE_STYLES) {
-      for (const world of WORLDS) {
-        const input: ControllerInput = {
-          ...INPUT,
-          body,
-          eyes,
-          world,
-          mood: "waiting",
-          ambient: "lively",
-        };
-        const avatar = new AvatarController(3, input, 0);
-        let previous = avatar.frame(0, env({ x: 0.4, y: 0.2 }));
-        let directedFrames = 0;
-        for (let now = 16; now <= 12000; now += 16) {
-          let look: { x: number; y: number } | null;
-          if (now < 1000) {
-            look = { x: 0.4 + Math.sin(now) * 0.01, y: 0.2 };
-          } else if (now < 2000) {
-            look = { x: 0.4 - (now - 1000) / 1000, y: 0.2 };
-          } else if (now < 2300) {
-            look = null;
-          } else {
-            look = { x: -0.6, y: -0.2 };
-          }
-          const frame = avatar.frame(now, env(look));
-          if (look && now > 400) {
-            directedFrames++;
-            expect(Math.min(...frame.eyes.map((eye) => eye.opacity))).toBeGreaterThan(0.8);
-          }
-          if (now % 160 === 0) {
-            expect(frame.matrix.every(Number.isFinite)).toBe(true);
-            expect(frame.body).not.toMatch(/NaN|Infinity/);
-            expect(frame.transform).not.toMatch(/NaN|Infinity/);
-            for (const [i, eye] of frame.eyes.entries()) {
-              expect(eye.d).not.toMatch(/NaN|Infinity/);
-              expect([eye.glint.x, eye.glint.y, eye.strokeWidth].every(Number.isFinite)).toBe(true);
-              expect(Math.abs(eye.glint.x - previous.eyes[i]!.glint.x)).toBeLessThan(3);
+// One test per body, world and run keeps each test well inside the timeout.
+for (const body of BODIES) {
+  for (const world of WORLDS) {
+    for (const run of eyeStyleRuns(body, `attention:${world}`)) {
+      // A run renders its eye styles; attention does not depend on them.
+      const styles = run.styles.length > 1 ? "every eye style" : run.styles[0];
+      test(`attention stays projected and finite: ${body}/${styles}/${world}${run.label}`, () => {
+        const violations = new Violations();
+        const rendered = eyeStyleFrames();
+        try {
+          const input: ControllerInput = {
+            ...INPUT,
+            body,
+            eyes: run.styles[0]!,
+            world,
+            mood: "waiting",
+            ambient: "lively",
+          };
+          const avatar = new AvatarController(3, input, 0, run.lumenRandom);
+          let previous = rendered.render(avatar.frame(0, env({ x: 0.4, y: 0.2 })), run.styles);
+          let directedFrames = 0;
+          for (let now = 16; now <= 12000; now += 16) {
+            let look: { x: number; y: number } | null;
+            if (now < 1000) {
+              look = { x: 0.4 + Math.sin(now) * 0.01, y: 0.2 };
+            } else if (now < 2000) {
+              look = { x: 0.4 - (now - 1000) / 1000, y: 0.2 };
+            } else if (now < 2300) {
+              look = null;
+            } else {
+              look = { x: -0.6, y: -0.2 };
             }
+            const frame = avatar.frame(now, env(look));
+            const current = rendered.render(frame, run.styles);
+            if (look && now > 400) directedFrames++;
+            if (now % 160 === 0) {
+              const at = `${body}/${styles}/${world}${run.label} at ${now}ms`;
+              violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
+              violations.check(!/NaN|Infinity/.test(frame.body), () => `${at}: body ${frame.body}`);
+              violations.check(
+                !/NaN|Infinity/.test(frame.transform),
+                () => `${at}: transform ${frame.transform}`,
+              );
+            }
+            for (const [s, { eyes, frame: styled }] of current.entries()) {
+              const at = `${body}/${eyes}/${world}${run.label} at ${now}ms`;
+              if (look && now > 400) {
+                const opacity = Math.min(...styled.eyes.map((eye) => eye.opacity));
+                violations.check(opacity > 0.8, () => `${at}: eye opacity ${opacity}`);
+              }
+              if (now % 160 !== 0) continue;
+              for (const [i, eye] of styled.eyes.entries()) {
+                violations.check(!/NaN|Infinity/.test(eye.d), () => `${at}: eye ${eye.d}`);
+                violations.check(
+                  [eye.glint.x, eye.glint.y, eye.strokeWidth].every(Number.isFinite),
+                  () => `${at}: eye values`,
+                );
+                const step = Math.abs(eye.glint.x - previous[s]!.frame.eyes[i]!.glint.x);
+                violations.check(step < 3, () => `${at}: eye ${i} glint step ${step}`);
+              }
+            }
+            previous = current;
           }
-          previous = frame;
+          violations.check(
+            directedFrames > 600,
+            () => `${body}/${styles}/${world}${run.label}: ${directedFrames} directed frames`,
+          );
+        } finally {
+          rendered.restore();
         }
-        expect(directedFrames).toBeGreaterThan(600);
-      }
+        expect(violations.list).toEqual([]);
+      });
     }
   }
-});
+}

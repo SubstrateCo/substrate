@@ -1,8 +1,9 @@
-import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
+import { BODIES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
+import { eyeStyleFrames, eyeStyleRuns, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -140,30 +141,54 @@ test("irregular frame gaps resume the current breathing phase instead of accumul
   }
 });
 
-test("all body, eye-style and world combinations breathe without changing their body paths", () => {
-  for (const body of BODIES) {
-    for (const eyes of EYE_STYLES) {
+// One test per body keeps each test well inside the timeout.
+test.each(BODIES)(
+  "every eye style and world of %s breathes without changing its body path",
+  (body) => {
+    const violations = new Violations();
+    const rendered = eyeStyleFrames();
+    try {
       for (const world of WORLDS) {
-        const input: ControllerInput = { ...INPUT, body, eyes, world };
-        const avatar = new AvatarController(7, input, 0);
-        const values: number[] = [];
-        for (let now = 0; now <= 8000; now += 16) {
-          const frame = avatar.frame(now, ENV);
-          if (now % 160 !== 0) continue;
-          expect(frame.body).toBe(new AvatarController(7, input, 0).still(now, ENV).body);
-          expect(frame.matrix.every(Number.isFinite)).toBe(true);
-          expect(frame.transform).not.toMatch(/NaN|Infinity/);
-          for (const eye of frame.eyes) {
-            expect(eye.d).not.toMatch(/NaN|Infinity/);
-            expect(
-              [eye.glint.x, eye.glint.y, eye.strokeWidth, eye.opacity].every(Number.isFinite),
-            ).toBe(true);
+        for (const run of eyeStyleRuns(body, `breathing:${world}`)) {
+          // A run renders its eye styles; breathing and the body path do not depend on them.
+          const named = run.styles.length > 1 ? "every eye style" : run.styles[0];
+          const input: ControllerInput = { ...INPUT, body, eyes: run.styles[0]!, world };
+          const avatar = new AvatarController(7, input, 0, run.lumenRandom);
+          const values: number[] = [];
+          for (let now = 0; now <= 8000; now += 16) {
+            const frame = avatar.frame(now, ENV);
+            if (now % 160 !== 0) continue;
+            const styles = rendered.render(frame, run.styles);
+            const at = `${body}/${named}/${world}${run.label} at ${now}ms`;
+            const still = new AvatarController(7, input, 0).still(now, ENV).body;
+            violations.check(frame.body === still, () => `${at}: body ${frame.body} != ${still}`);
+            violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
+            violations.check(
+              !/NaN|Infinity/.test(frame.transform),
+              () => `${at}: transform ${frame.transform}`,
+            );
+            for (const { eyes, frame: styled } of styles) {
+              for (const eye of styled.eyes) {
+                const where = `${body}/${eyes}/${world}${run.label} at ${now}ms`;
+                violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
+                violations.check(
+                  [eye.glint.x, eye.glint.y, eye.strokeWidth, eye.opacity].every(Number.isFinite),
+                  () => `${where}: eye values`,
+                );
+              }
+            }
+            if (now > 1000) values.push(stretch(frame));
           }
-          if (now > 1000) values.push(stretch(frame));
+          const range = Math.max(...values) - Math.min(...values);
+          violations.check(
+            range > 0.015 && range < 0.08,
+            () => `${body}/${named}/${world}${run.label}: breathing range ${range}`,
+          );
         }
-        expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(0.015);
-        expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.08);
       }
+    } finally {
+      rendered.restore();
     }
-  }
-});
+    expect(violations.list).toEqual([]);
+  },
+);

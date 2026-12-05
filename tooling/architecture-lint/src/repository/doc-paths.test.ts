@@ -7,9 +7,17 @@ import { test } from "node:test";
 const extensions = /\.(?:ts|tsx|js|mjs|cjs|json|md|sql|css|yml|yaml|toml)$/;
 const topDirectories = /^(?:packages|apps|tooling)\//;
 
-/** Backticked text that names a repository file or directory, without globs or placeholders. */
+/**
+ * Backticked text that names a repository file or directory, without globs or placeholders.
+ * The block that `turbo` writes into `AGENTS.md` is skipped: it names files inside the
+ * installed turbo package. Other marked blocks are checked like any text.
+ */
 function documentedPaths(markdown: string) {
-  return [...markdown.matchAll(/`([^`\n]+)`/g)].flatMap((match) => {
+  const own = markdown.replace(
+    /<!-- BEGIN:turborepo-agent-rules -->[\s\S]*?<!-- END:turborepo-agent-rules -->/g,
+    "",
+  );
+  return [...own.matchAll(/`([^`\n]+)`/g)].flatMap((match) => {
     const text = match[1]!.replace(/:\d+(?:-\d+)?$/, "");
     const path =
       text.includes("/") &&
@@ -58,6 +66,18 @@ void test("finds file and directory paths, not globs, placeholders or specifiers
       "`core/requests/once.ts`, `packages/contracts/src/records`, `src/<feature>/`, `**/*.test.ts`, `@substrate/contracts/records`, `/api/v1/agent-work/host/*`, `features/resources`, `apps/web/src/app.tsx:12`",
     ),
     ["core/requests/once.ts", "packages/contracts/src/records", "apps/web/src/app.tsx"],
+  );
+  assert.deepEqual(
+    documentedPaths(
+      "`apps/web/src/a.ts`\n<!-- BEGIN:turborepo-agent-rules -->\nRead `docs/README.md`.\n<!-- END:turborepo-agent-rules -->\n`apps/web/src/b.ts`",
+    ),
+    ["apps/web/src/a.ts", "apps/web/src/b.ts"],
+    "The Turborepo block is not checked; text after it is.",
+  );
+  assert.deepEqual(
+    documentedPaths("<!-- BEGIN:team-rules -->\nRead `docs/README.md`.\n<!-- END:team-rules -->"),
+    ["docs/README.md"],
+    "Paths in any other marked block are still checked.",
   );
 });
 

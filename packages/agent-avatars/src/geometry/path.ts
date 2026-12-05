@@ -4,6 +4,23 @@ export function fmt(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * The text of `fmt(value)`, built from its whole hundredths: converting a fractional number
+ * to text is slow, and paths convert many. The result is the same string; outside the range
+ * below it falls back to the number's own text.
+ */
+export function fmtText(value: number): string {
+  const hundredths = Math.round(value * 100);
+  if (!(hundredths > -1e7 && hundredths < 1e7)) return `${hundredths / 100}`;
+  const size = Math.abs(hundredths);
+  const whole = Math.trunc(size / 100);
+  const part = size - whole * 100;
+  const sign = hundredths < 0 ? "-" : "";
+  if (part === 0) return `${sign}${whole}`;
+  if (part % 10 === 0) return `${sign}${whole}.${part / 10}`;
+  return `${sign}${whole}.${part < 10 ? "0" : ""}${part}`;
+}
+
 export function radialPath(radii: readonly number[], radius: number): string {
   const count = radii.length;
   const xs = Array.from<number>({ length: count });

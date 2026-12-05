@@ -55,7 +55,6 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"],
       "env": [
         "CI",
-        "E2E_WORKERS",
         "E2E_RECORD_VIDEO",
         "E2E_CAPTURE_SCREENSHOTS",
         "E2E_SCREENSHOTS_DIR",
@@ -65,6 +64,9 @@
       "passThroughEnv": [
         "PLAYWRIGHT_*",
         "E2E_DATABASE_URL",
+        "E2E_DIST_DIR",
+        "E2E_WORKERS",
+        "E2E_INSTANCES",
         "MAILPIT_BASE_URL",
         "SMTP_PORT",
         "VALKEY_URL",
@@ -75,9 +77,11 @@
       "outputs": ["playwright-report/**", "test-results/**"]
     },
     "test:integration": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"],
       "outputLogs": "errors-only",
-      "env": ["PLAYWRIGHT_BASE_URL", "MAILPIT_BASE_URL"],
-      "cache": false,
+      "env": ["PLAYWRIGHT_BASE_URL"],
+      "passThroughEnv": ["INTEGRATION_*", "MAILPIT_BASE_URL"],
       "outputs": []
     }
   }

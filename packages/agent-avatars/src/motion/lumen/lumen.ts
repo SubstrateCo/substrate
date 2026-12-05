@@ -1,5 +1,5 @@
 import type { AmbientLevel } from "../../config/presets.ts";
-import { fmt } from "../../geometry/path.ts";
+import { fmt, fmtText } from "../../geometry/path.ts";
 import { separatedTravel } from "./spacing.ts";
 
 interface Point {
@@ -81,23 +81,20 @@ function turn(p: Point, x: number, y: number, z: number): Point {
 }
 
 function rounded(points: readonly { x: number; y: number }[]): string {
-  const at = (i: number) => points[(i + points.length) % points.length]!;
-  const mix = (a: number, b: number) => ({
-    x: at(a).x * 0.84 + at(b).x * 0.16,
-    y: at(a).y * 0.84 + at(b).y * 0.16,
-  });
-  const first = mix(0, -1);
-  return (
-    `M${fmt(first.x)} ${fmt(first.y)}` +
-    points
-      .map((p, i) => {
-        const a = mix(i, i - 1);
-        const b = mix(i, i + 1);
-        return `L${fmt(a.x)} ${fmt(a.y)}Q${fmt(p.x)} ${fmt(p.y)} ${fmt(b.x)} ${fmt(b.y)}`;
-      })
-      .join("") +
-    "Z"
-  );
+  // Runs for every fragment of every frame: build the string directly, without per-point objects.
+  const count = points.length;
+  const last = points[count - 1]!;
+  let path = `M${fmtText(points[0]!.x * 0.84 + last.x * 0.16)} ${fmtText(points[0]!.y * 0.84 + last.y * 0.16)}`;
+  for (let i = 0; i < count; i++) {
+    const p = points[i]!;
+    const before = points[(i - 1 + count) % count]!;
+    const after = points[(i + 1) % count]!;
+    path +=
+      `L${fmtText(p.x * 0.84 + before.x * 0.16)} ${fmtText(p.y * 0.84 + before.y * 0.16)}` +
+      `Q${fmtText(p.x)} ${fmtText(p.y)} ` +
+      `${fmtText(p.x * 0.84 + after.x * 0.16)} ${fmtText(p.y * 0.84 + after.y * 0.16)}`;
+  }
+  return path + "Z";
 }
 
 function silhouette(points: readonly { x: number; y: number }[]) {

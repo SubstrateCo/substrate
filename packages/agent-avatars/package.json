@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "vite --config playground/vite.config.ts",
     "typecheck": "bun check",
-    "test": "bun test src"
+    "test": "bun test --parallel src"
   },
   "dependencies": {
     "zod": "catalog:"

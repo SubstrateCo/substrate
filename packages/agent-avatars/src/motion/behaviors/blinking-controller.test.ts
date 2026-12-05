@@ -1,6 +1,7 @@
 import { seededRandom } from "../../config/generate.ts";
 import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
+import { eyeStyleFrames, eyeStyleRuns, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -37,8 +38,9 @@ test("rendered blinks close faster than they reopen and briefly hold closed", ()
   expect(closed[closed.length - 1]!.now - closed[0]!.now).toBeGreaterThanOrEqual(16);
 });
 
-test("rendered blink clusters have at most two dips before a refractory interval", () => {
-  for (let seed = 1; seed <= 16; seed++) {
+test.each(Array.from({ length: 16 }, (_, i) => i + 1))(
+  "rendered blink clusters have at most two dips before a refractory interval, seed %p",
+  (seed) => {
     const avatar = new AvatarController(seed, INPUT, 0);
     let closed = false;
     let previous = -Infinity;
@@ -54,8 +56,8 @@ test("rendered blink clusters have at most two dips before a refractory interval
       }
       closed = closing;
     }
-  }
-});
+  },
+);
 
 test("an explicit wink is not obscured by a background blink or its queued second blink", () => {
   const avatar = new AvatarController(3, INPUT, 0);
@@ -75,13 +77,20 @@ test("an explicit wink is not obscured by a background blink or its queued secon
   expect(shut).toBe(true);
 });
 
-test("working and off-mode baseline blinks remain visible and finite for all 72 variants", () => {
-  let seed = 0;
-  for (const body of BODIES) {
-    for (const eyes of EYE_STYLES) {
-      for (const world of WORLDS) {
+// One test per variant keeps each test well inside the timeout.
+for (const body of BODIES)
+  for (const eyes of EYE_STYLES)
+    for (const world of WORLDS)
+      test(`working and off-mode baseline blinks remain visible and finite for ${body}/${eyes}/${world}`, () => {
+        const violations = new Violations();
+        // Each of the 72 variants keeps its own seed, numbered in body, eye style and world order.
+        const seed =
+          (BODIES.indexOf(body) * EYE_STYLES.length + EYE_STYLES.indexOf(eyes)) * WORLDS.length +
+          WORLDS.indexOf(world) +
+          1;
+        const variant = `${body}/${eyes}/${world}`;
         const avatar = new AvatarController(
-          ++seed,
+          seed,
           { ...INPUT, body, eyes, world, mood: "working" },
           0,
         );
@@ -92,40 +101,41 @@ test("working and off-mode baseline blinks remain visible and finite for all 72 
         let open = 0;
         for (let now = 0; now <= 12000; now += 8) {
           const frame = avatar.frame(now, ENV);
+          const at = `${variant} at ${now}ms`;
           const closing = frame.eyes[0].glint.opacity === 0;
           if (closing && !closed) {
             if (now - previousOnset < 1000) count++;
             else {
-              if (Number.isFinite(previousOnset)) expect(now - previousOnset).toBeGreaterThan(2200);
-              else {
-                expect(now).toBeGreaterThanOrEqual(800);
-                expect(now).toBeLessThanOrEqual(3340);
+              if (Number.isFinite(previousOnset)) {
+                const gap = now - previousOnset;
+                violations.check(gap > 2200, () => `${at}: blink gap ${gap}`);
+              } else {
+                violations.check(now >= 800 && now <= 3340, () => `${at}: first blink`);
               }
               count = 1;
               clusters++;
             }
-            expect(count).toBeLessThanOrEqual(2);
+            violations.check(count <= 2, () => `${at}: ${count} blinks in a cluster`);
             previousOnset = now;
           }
           closed = closing;
           if (now > 1000 && !closing) open++;
           if (now % 160 !== 0 && !closing) continue;
-          expect(frame.matrix.every(Number.isFinite)).toBe(true);
-          expect(frame.body).not.toMatch(/NaN|Infinity/);
+          violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
+          violations.check(!/NaN|Infinity/.test(frame.body), () => `${at}: body ${frame.body}`);
           for (const eye of frame.eyes) {
-            expect(eye.d).not.toMatch(/NaN|Infinity/);
-            expect(
+            violations.check(!/NaN|Infinity/.test(eye.d), () => `${at}: eye ${eye.d}`);
+            violations.check(
               [eye.opacity, eye.glint.r, eye.glint.x, eye.glint.y].every(Number.isFinite),
-            ).toBe(true);
-            expect(eye.opacity).toBeGreaterThan(0.8);
+              () => `${at}: eye values`,
+            );
+            violations.check(eye.opacity > 0.8, () => `${at}: eye opacity ${eye.opacity}`);
           }
         }
-        expect(clusters).toBeGreaterThanOrEqual(2);
-        expect(open).toBeGreaterThan(1000);
-      }
-    }
-  }
-});
+        violations.check(clusters >= 2, () => `${variant}: ${clusters} clusters`);
+        violations.check(open > 1000, () => `${variant}: ${open} open frames`);
+        expect(violations.list).toEqual([]);
+      });
 
 test("the reported 2400ms wink/expression handoff preserves the displayed eyes at the same timestamp", () => {
   for (const action of ["wink", "happy"] as const) {
@@ -144,43 +154,71 @@ for (const [phase, offset] of [
   ["held", 52],
   ["reopening", 112],
 ] as const) {
-  test(`${phase} blinks hand off without pops across all 72 variants`, () => {
+  // One test per phase and body keeps each test well inside the timeout.
+  test.each(BODIES)(`${phase} blinks hand off without pops across every %s variant`, (body) => {
     const first = Math.ceil((800 + seededRandom(1)() * 2500) / 4) * 4;
     const pathHeight = (path: string) => {
       const values = path.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
       const ys = values.filter((_, i) => i % 2 === 1);
       return Math.max(...ys) - Math.min(...ys);
     };
-    for (const body of BODIES) {
-      for (const eyes of EYE_STYLES) {
-        for (const world of WORLDS) {
-          for (const action of ["wink", "happy"] as const) {
-            const input: ControllerInput = { ...INPUT, body, eyes, world };
-            const avatar = new AvatarController(1, input, 0);
+    const violations = new Violations();
+    const rendered = eyeStyleFrames();
+    try {
+      for (const world of WORLDS) {
+        for (const action of ["wink", "happy"] as const) {
+          for (const run of eyeStyleRuns(body, `handoff:${phase}:${world}:${action}`)) {
+            // A run renders its eye styles; blink timing does not depend on them.
+            const input: ControllerInput = { ...INPUT, body, eyes: run.styles[0]!, world };
+            const avatar = new AvatarController(1, input, 0, run.lumenRandom);
             const at = first + offset;
             for (let now = 0; now < first - 160; now += 16) avatar.frame(now, ENV);
             for (let now = first - 160; now <= at; now += 4) avatar.frame(now, ENV);
-            let previous = avatar.frame(at, ENV);
+            let previous = rendered.render(avatar.frame(at, ENV), run.styles);
             if (action === "wink") avatar.play("wink", at);
             else avatar.update({ ...input, mood: "happy" }, at);
-            expect(avatar.frame(at, ENV)).toEqual(previous);
-            for (let now = at + 4; now <= at + 360; now += 4) {
-              const frame = avatar.frame(now, ENV);
-              for (const [i, eye] of frame.eyes.entries()) {
-                const prior = previous.eyes[i]!;
-                expect(Math.abs(eye.opacity - prior.opacity)).toBeLessThan(0.1);
-                if (eye.opacity > 0.05 && prior.opacity > 0.05) {
-                  expect(Math.abs(pathHeight(eye.d) - pathHeight(prior.d))).toBeLessThan(1.2);
-                }
-                expect(eye.d).not.toMatch(/NaN|Infinity/);
-              }
-              previous = frame;
+            const handoff = rendered.render(avatar.frame(at, ENV), run.styles);
+            for (const [s, { eyes, frame }] of handoff.entries()) {
+              violations.check(
+                Bun.deepEquals(frame, previous[s]!.frame),
+                () => `${body}/${eyes}/${world}${run.label} ${action}: the handoff frame changed`,
+              );
             }
-            if (action === "wink") expect(previous.eyes[0].glint.opacity).toBeGreaterThan(0.8);
-            else expect(previous.eyes.every((eye) => eye.stroked && eye.opacity === 1)).toBe(true);
+            for (let now = at + 4; now <= at + 360; now += 4) {
+              const current = rendered.render(avatar.frame(now, ENV), run.styles);
+              for (const [s, { eyes, frame }] of current.entries()) {
+                const where = `${body}/${eyes}/${world}${run.label} ${action} at ${now}ms`;
+                for (const [i, eye] of frame.eyes.entries()) {
+                  const prior = previous[s]!.frame.eyes[i]!;
+                  const step = Math.abs(eye.opacity - prior.opacity);
+                  violations.check(step < 0.1, () => `${where}: eye ${i} opacity step ${step}`);
+                  if (eye.opacity > 0.05 && prior.opacity > 0.05) {
+                    const jump = Math.abs(pathHeight(eye.d) - pathHeight(prior.d));
+                    violations.check(jump < 1.2, () => `${where}: eye ${i} height step ${jump}`);
+                  }
+                  violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
+                }
+              }
+              previous = current;
+            }
+            for (const { eyes, frame } of previous) {
+              const where = `${body}/${eyes}/${world}${run.label} ${action}`;
+              if (action === "wink") {
+                const glint = frame.eyes[0].glint.opacity;
+                violations.check(glint > 0.8, () => `${where}: left eye glint ${glint}`);
+              } else {
+                violations.check(
+                  frame.eyes.every((eye) => eye.stroked && eye.opacity === 1),
+                  () => `${where}: the happy eyes are not shown`,
+                );
+              }
+            }
           }
         }
       }
+    } finally {
+      rendered.restore();
     }
+    expect(violations.list).toEqual([]);
   });
 }

@@ -1,8 +1,9 @@
 import { seededRandom } from "../../config/generate.ts";
-import { BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
+import { BODIES, WORLDS } from "../../config/presets.ts";
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
+import { eyeStyleRuns, type EyeStyleRun, Violations } from "../test-support.ts";
 import { LumenMotion } from "./lumen.ts";
 import { expect, test } from "bun:test";
 
@@ -170,28 +171,63 @@ test("off stays deployed and requested tricks change only Lumen fragments", () =
   expect(active.eyes).toEqual(baseline.eyes);
 });
 
-test.each(BODIES)(
+const AMBIENTS = ["off", "subtle", "lively"] as const;
+
+/** Every frame of the run has the body's fragment count, inside the view once transformed. */
+function fragmentViolations(
+  body: (typeof BODIES)[number],
+  world: (typeof WORLDS)[number],
+  ambient: (typeof AMBIENTS)[number],
+  run: EyeStyleRun,
+) {
+  const violations = new Violations();
+  const avatar = new AvatarController(
+    17,
+    { ...INPUT, body, eyes: run.styles[0]!, world, ambient },
+    0,
+    run.lumenRandom,
+  );
+  for (let now = 0; now < (body === "lumen" ? 120000 : 320); now += 160) {
+    if (body === "lumen" && now > 0 && now % 16000 === 0) avatar.play("orbit", now);
+    const frame = avatar.frame(now, ENV);
+    const at = `${world}/${ambient}/${run.styles.join(",")}${run.label} at ${now}ms`;
+    const count = frame.fragments.length;
+    violations.check(count === (body === "lumen" ? 3 : 0), () => `${at}: ${count} fragments`);
+    const [a, b, c, d, e, f] = frame.matrix;
+    let extent = 0;
+    for (const piece of frame.fragments)
+      for (const point of piece.vertices) {
+        extent = Math.max(
+          extent,
+          Math.abs(a * point.x + c * point.y + e),
+          Math.abs(b * point.x + d * point.y + f),
+        );
+      }
+    violations.check(extent < 50, () => `${at}: fragment extent ${extent}`);
+  }
+  return violations.list;
+}
+
+// Fragments and the body transform do not depend on the eye style (test-support.test.ts), so
+// one run covers every eye style of a body without fragments.
+test.each(BODIES.filter((body) => body !== "lumen"))(
   "%s includes bounded full fragment geometry across all eyes, worlds and ambient settings",
   (body) => {
-    for (const eyes of EYE_STYLES)
-      for (const world of WORLDS)
-        for (const ambient of ["off", "subtle", "lively"] as const) {
-          const avatar = new AvatarController(17, { ...INPUT, body, eyes, world, ambient }, 0);
-          for (let now = 0; now < (body === "lumen" ? 120000 : 320); now += 160) {
-            if (body === "lumen" && now > 0 && now % 16000 === 0) avatar.play("orbit", now);
-            const frame = avatar.frame(now, ENV);
-            expect(frame.fragments).toHaveLength(body === "lumen" ? 3 : 0);
-            const [a, b, c, d, e, f] = frame.matrix;
-            for (const piece of frame.fragments)
-              for (const point of piece.vertices) {
-                expect(
-                  Math.max(
-                    Math.abs(a * point.x + c * point.y + e),
-                    Math.abs(b * point.x + d * point.y + f),
-                  ),
-                ).toBeLessThan(50);
-              }
-          }
-        }
+    const violations = WORLDS.flatMap((world) =>
+      AMBIENTS.flatMap((ambient) =>
+        eyeStyleRuns(body, `fragments:${world}:${ambient}`).flatMap((run) =>
+          fragmentViolations(body, world, ambient, run),
+        ),
+      ),
+    );
+    expect(violations).toEqual([]);
   },
 );
+
+// Lumen motion is random, so each eye style follows its own seeded path, in its own test.
+for (const world of WORLDS)
+  for (const ambient of AMBIENTS)
+    for (const run of eyeStyleRuns("lumen", `fragments:${world}:${ambient}`))
+      test(`lumen includes bounded full fragment geometry in ${world}/${ambient} with ${run.styles[0]} eyes${run.label}`, () => {
+        expect(fragmentViolations("lumen", world, ambient, run)).toEqual([]);
+      });

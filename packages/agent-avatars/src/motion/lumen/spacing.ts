@@ -20,10 +20,12 @@ function projectedEdgeGap(a: ProjectedTile, b: ProjectedTile) {
   const distance = Math.max(0.001, Math.hypot(dx, dy));
   const nx = dx / distance;
   const ny = dy / distance;
-  return (
-    Math.min(...b.vertices.map((p) => p.x * nx + p.y * ny)) -
-    Math.max(...a.vertices.map((p) => p.x * nx + p.y * ny))
-  );
+  // Runs for every tile pair of every 16 ms travel step: loops, not spread arrays.
+  let nearest = Infinity;
+  for (const p of b.vertices) nearest = Math.min(nearest, p.x * nx + p.y * ny);
+  let farthest = -Infinity;
+  for (const p of a.vertices) farthest = Math.max(farthest, p.x * nx + p.y * ny);
+  return nearest - farthest;
 }
 
 export function separatedTravel(

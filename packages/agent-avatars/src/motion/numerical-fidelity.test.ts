@@ -5,6 +5,7 @@ import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS, buildFrame, type EyeFrame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE, type EyeKind } from "./pose.ts";
+import { eyeStyleFrames, eyeStyleRuns, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const KINDS: EyeKind[] = ["open", "closed", "happy", "heart", "spiral", "squeeze"];
@@ -39,16 +40,24 @@ const fixture = (body: ControllerInput["body"]): FrameInput => ({
   t: 0,
 });
 
-function assertInsideCore(eye: EyeFrame) {
+/** The parts of an eye that reach outside the Lumen core; empty when the eye fits. */
+function outsideCore(eye: EyeFrame): string[] {
   const radius = bodyGeometry("lumen").radii[0]! * BODY_RADIUS;
   const points = eye.d.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+  const outside: string[] = [];
   // Eye paths use absolute M/L/Q/C coordinates. Their control hull plus stroke
   // bounds the painted path, not just its center or an opacity-masked fragment.
   for (let i = 0; i < points.length; i += 2) {
     const reach = Math.hypot(points[i]!, points[i + 1]!) + eye.strokeWidth / 2;
-    expect(reach).toBeLessThanOrEqual(radius);
+    if (!(reach <= radius)) outside.push(`point ${i / 2} reaches ${reach} > ${radius}`);
   }
-  expect(Math.hypot(eye.glint.x, eye.glint.y) + eye.glint.r).toBeLessThanOrEqual(radius);
+  const glint = Math.hypot(eye.glint.x, eye.glint.y) + eye.glint.r;
+  if (!(glint <= radius)) outside.push(`glint reaches ${glint} > ${radius}`);
+  return outside;
+}
+
+function assertInsideCore(eye: EyeFrame) {
+  expect(outsideCore(eye)).toEqual([]);
 }
 
 test("the reported strong-gaze Lumen eye path, including its edge, stays inside the core", () => {
@@ -168,26 +177,56 @@ test("emitted SVG transforms and the shared matrix agree while preserving the fl
   }
 });
 
-test("all 96 variants keep every eye path finite during held attention, an orbit and return", () => {
-  for (const body of BODIES) {
-    for (const eyes of EYE_STYLES) {
+// One test per body keeps each test well inside the timeout.
+test.each(BODIES)(
+  "every %s variant keeps every eye path finite during held attention, an orbit and return",
+  (body) => {
+    const violations = new Violations();
+    const rendered = eyeStyleFrames();
+    try {
       for (const world of WORLDS) {
-        const avatar = new AvatarController(1, { ...INPUT, body, eyes, world }, 0);
-        const env = { ...ENV, look: { x: 1, y: 1 } };
-        for (let now = 0; now <= 4800; now += 16) {
-          if (now === 1024) avatar.play("orbit", now);
-          const frame = avatar.frame(now, env);
-          if (now % 80 !== 0) continue;
-          expect(frame.matrix.every(Number.isFinite)).toBe(true);
-          for (const eye of frame.eyes) {
-            expect(eye.d).not.toMatch(/NaN|Infinity/);
-            if (body === "lumen") assertInsideCore(eye);
+        for (const run of eyeStyleRuns(body, `fidelity:${world}`)) {
+          // A run renders its eye styles; motion does not depend on them.
+          const named = run.styles.length > 1 ? "every eye style" : run.styles[0];
+          const avatar = new AvatarController(
+            1,
+            { ...INPUT, body, eyes: run.styles[0]!, world },
+            0,
+            run.lumenRandom,
+          );
+          const env = { ...ENV, look: { x: 1, y: 1 } };
+          for (let now = 0; now <= 4800; now += 16) {
+            if (now === 1024) avatar.play("orbit", now);
+            const frame = avatar.frame(now, env);
+            if (now % 80 !== 0) continue;
+            const at = `${body}/${named}/${world}${run.label} at ${now}ms`;
+            violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
+            for (const { eyes, frame: styled } of rendered.render(frame, run.styles)) {
+              for (const [i, eye] of styled.eyes.entries()) {
+                const where = `${body}/${eyes}/${world}${run.label} at ${now}ms, eye ${i}`;
+                violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: ${eye.d}`);
+                if (body === "lumen") {
+                  for (const outside of outsideCore(eye))
+                    violations.list.push(`${where}: ${outside}`);
+                }
+              }
+            }
           }
+          // A held frame is the stored frame object, whatever its eye style.
+          const held = avatar.still(4804, env);
+          violations.check(
+            Bun.deepEquals(avatar.still(60000, env), held),
+            () => `${body}/${named}/${world}${run.label}: still after a long pause`,
+          );
+          violations.check(
+            Bun.deepEquals(avatar.frame(60004, env), held),
+            () => `${body}/${named}/${world}${run.label}: first resumed frame`,
+          );
         }
-        const held = avatar.still(4804, env);
-        expect(avatar.still(60000, env)).toEqual(held);
-        expect(avatar.frame(60004, env)).toEqual(held);
       }
+    } finally {
+      rendered.restore();
     }
-  }
-});
+    expect(violations.list).toEqual([]);
+  },
+);

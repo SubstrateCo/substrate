@@ -1,10 +1,11 @@
-import { BODIES, EYE_STYLES, WORLDS, type AmbientLevel } from "../config/presets.ts";
+import { BODIES, WORLDS, type AmbientLevel } from "../config/presets.ts";
 import { bodyGeometry } from "../geometry/bodies.ts";
 import { bodyDetails } from "../geometry/details.ts";
 import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS, buildFrame, type Frame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE } from "./pose.ts";
+import { eyeStyleFrames, eyeStyleRuns, pathExtent, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -176,49 +177,77 @@ test("space presence is seed-repeatable and freezes its complete travel/rest pha
   }
 });
 
+// One test per ambient level, body, world and run keeps each test well inside the timeout.
 for (const ambient of ["off", "subtle", "lively"] satisfies AmbientLevel[]) {
-  test(`${ambient} autonomous presence stays finite and bounded for every body, eye style and world`, () => {
-    for (const body of BODIES) {
-      for (const eyes of EYE_STYLES) {
-        for (const world of WORLDS) {
-          const avatar = new AvatarController(
-            7,
-            { ...INPUT, mood: "waiting", body, eyes, ambient, world },
-            0,
-          );
-          let maxRadius = 0;
-          let minScale = Infinity;
-          let maxScale = 0;
-          for (let now = 0; now <= 40000; now += 40) {
-            const frame = avatar.frame(now, ENV);
-            const p = position(frame);
-            maxRadius = Math.max(maxRadius, Math.hypot(p.x, p.y - 1));
-            minScale = Math.min(minScale, scaleX(frame));
-            maxScale = Math.max(maxScale, scaleX(frame));
-            if (now % 200 !== 0) continue;
-            expect(frame.matrix.every(Number.isFinite)).toBe(true);
-            expect(frame.transform).not.toMatch(/NaN|Infinity|undefined/);
-            for (const path of [
-              frame.body,
-              ...frame.eyes.map((eye) => eye.d),
-              ...frame.details.map((detail) => detail.d),
-            ]) {
-              expect(path).not.toMatch(/NaN|Infinity|undefined/);
-              const coordinates = path.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
-              expect(Math.max(...coordinates.map(Math.abs))).toBeLessThan(60);
+  for (const body of BODIES) {
+    for (const world of WORLDS) {
+      for (const run of eyeStyleRuns(body, `presence:${ambient}:${world}`)) {
+        // A run renders its eye styles; position and scale do not depend on them.
+        const styles = run.styles.length > 1 ? "every eye style" : run.styles[0];
+        test(`${ambient} autonomous presence stays finite and bounded: ${body}/${styles}/${world}${run.label}`, () => {
+          const violations = new Violations();
+          const rendered = eyeStyleFrames();
+          try {
+            const avatar = new AvatarController(
+              7,
+              { ...INPUT, mood: "waiting", body, eyes: run.styles[0]!, ambient, world },
+              0,
+              run.lumenRandom,
+            );
+            let maxRadius = 0;
+            let minScale = Infinity;
+            let maxScale = 0;
+            for (let now = 0; now <= 40000; now += 40) {
+              const frame = avatar.frame(now, ENV);
+              const p = position(frame);
+              maxRadius = Math.max(maxRadius, Math.hypot(p.x, p.y - 1));
+              minScale = Math.min(minScale, scaleX(frame));
+              maxScale = Math.max(maxScale, scaleX(frame));
+              if (now % 200 !== 0) continue;
+              const checkPath = (path: string, at: string) => {
+                violations.check(!/NaN|Infinity|undefined/.test(path), () => `${at}: path ${path}`);
+                const extent = pathExtent(path);
+                violations.check(extent < 60, () => `${at}: path extent ${extent}`);
+              };
+              // Everything except the eyes is the same for every eye style.
+              const at = `${body}/${styles}/${world}${run.label} at ${now}ms`;
+              violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
+              violations.check(
+                !/NaN|Infinity|undefined/.test(frame.transform),
+                () => `${at}: transform ${frame.transform}`,
+              );
+              for (const path of [frame.body, ...frame.details.map((detail) => detail.d)]) {
+                checkPath(path, at);
+              }
+              violations.check(
+                Bun.deepEquals(frame.details, bodyDetails(body)),
+                () => `${at}: details`,
+              );
+              violations.check(
+                frame.detailOpacity >= 0 && frame.detailOpacity <= 1,
+                () => `${at}: detail opacity ${frame.detailOpacity}`,
+              );
+              violations.check(
+                (frame.shadow.opacity === 0) === (world === "space"),
+                () => `${at}: shadow opacity ${frame.shadow.opacity}`,
+              );
+              for (const { eyes, frame: styled } of rendered.render(frame, run.styles)) {
+                for (const eye of styled.eyes)
+                  checkPath(eye.d, `${body}/${eyes}/${world}${run.label} at ${now}ms`);
+              }
             }
-            expect(frame.details).toEqual(bodyDetails(body));
-            expect(frame.detailOpacity).toBeGreaterThanOrEqual(0);
-            expect(frame.detailOpacity).toBeLessThanOrEqual(1);
-            expect(frame.shadow.opacity === 0).toBe(world === "space");
+            const all = `${body}/${styles}/${world}${run.label}`;
+            violations.check(maxRadius < 14, () => `${all}: radius ${maxRadius}`);
+            violations.check(minScale > 0.65, () => `${all}: minimum scale ${minScale}`);
+            violations.check(maxScale < 1.3, () => `${all}: maximum scale ${maxScale}`);
+          } finally {
+            rendered.restore();
           }
-          expect(maxRadius).toBeLessThan(14);
-          expect(minScale).toBeGreaterThan(0.65);
-          expect(maxScale).toBeLessThan(1.3);
-        }
+          expect(violations.list).toEqual([]);
+        });
       }
     }
-  });
+  }
 }
 
 test("changing ambient levels eases to a quiet baseline and resumes travel without a jump", () => {
