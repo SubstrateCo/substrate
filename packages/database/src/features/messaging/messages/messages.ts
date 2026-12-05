@@ -1,7 +1,6 @@
 import type { FileSource } from "@substrate/contracts/files/attachments";
 
 import { joinedActorAvatar } from "../../../core/actors/avatar";
-import { actorDisplayName } from "../../../core/actors/display-name";
 import {
   joinActorProfile,
   joinedActorName,
@@ -38,6 +37,7 @@ import { validateBody, validateEmoji } from "../policy";
 import { messagingProfile } from "../profiles";
 import { readForViewers } from "../read-state/read-state";
 import { messagingConversations, messagingMessages, messagingReactions } from "../schema";
+import { joinSettler, settledByName } from "./settler";
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -123,28 +123,20 @@ function messageView(message: typeof messagingMessages.$inferSelect, viewerActor
   };
 }
 
-const settler = alias(actors, "settler");
-
-/** The name of the person who settled the row's message, or null while it is open. */
-function settledByName(db: DatabaseExecutor) {
-  return sql<string | null>`(${db
-    .select({ name: actorDisplayName(settler) })
-    .from(settler)
-    .where(eq(settler.entityId, messagingMessages.settledByActorEntityId))})`;
-}
-
 export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
   return joinActorProfile(
-    db
-      .select({
-        message: messagingMessages,
-        ...messageAuthorColumns(),
-        settledByName: settledByName(db),
-        authorOwnerUserId: userAgents.userId,
-      })
-      .from(messagingMessages)
-      .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-      .$dynamic(),
+    joinSettler(
+      db
+        .select({
+          message: messagingMessages,
+          ...messageAuthorColumns(),
+          settledByName: settledByName(),
+          authorOwnerUserId: userAgents.userId,
+        })
+        .from(messagingMessages)
+        .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+        .$dynamic(),
+    ),
     scope.organizationId,
   );
 }
@@ -432,7 +424,7 @@ export function messageOperations(
           validAnchor: conversation.validAnchor,
           message: messagingMessages,
           ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
-          settledByName: settledByName(db),
+          settledByName: settledByName(),
           authorOwnerUserId: userAgents.userId,
           attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
             select json_agg(json_build_object(
@@ -474,7 +466,7 @@ export function messageOperations(
         .leftJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
         .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
         .$dynamic();
-      const rows = await joinActorProfile(query, scope.organizationId).orderBy(
+      const rows = await joinActorProfile(joinSettler(query), scope.organizationId).orderBy(
         desc(messagingMessages.createdAt),
         desc(messagingMessages.id),
       );

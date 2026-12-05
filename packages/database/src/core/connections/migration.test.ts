@@ -118,15 +118,19 @@ test("migration preserves legacy access, deduplicates both directions, and does 
           ${`${channel.partner}@example.com`}, ${channel.kind === "dm" ? "person" : "organization"},
           ${channel.partner}, ${`user-${channel.partner}`}, 'accepted', now() + interval '7 days')
       `;
-      await db.insert(schema.messagingMessages).values({
-        conversationId: channel.id,
-        authorOrganizationId: actor.organizationId,
-        authorActorEntityId: actor.entityId,
-        body: "Keep this history",
-      });
+      // Later migrations add message columns, so write and read the legacy rows by name.
+      await db.$client`
+        INSERT INTO messaging_messages (conversation_id, author_organization_id, author_actor_entity_id, body)
+        VALUES (${channel.id}, ${actor.organizationId}, ${actor.entityId}, 'Keep this history')
+      `;
     }
+    const legacyMessages = () =>
+      db.$client`
+        SELECT id, conversation_id, author_organization_id, author_actor_entity_id, body, created_at
+        FROM messaging_messages ORDER BY id
+      `;
     const participantsBefore = await db.select().from(schema.messagingParticipants);
-    const messagesBefore = await db.select().from(schema.messagingMessages);
+    const messagesBefore = await legacyMessages();
     const pendingChannelId = crypto.randomUUID();
     await db.insert(schema.messagingConversations).values({
       id: pendingChannelId,
@@ -159,7 +163,7 @@ test("migration preserves legacy access, deduplicates both directions, and does 
     ]);
     expect(pairs.every((pair) => pair.createdAt.getTime() === approvedAt.getTime())).toBe(true);
     expect(await db.select().from(schema.messagingParticipants)).toEqual(participantsBefore);
-    expect(await db.select().from(schema.messagingMessages)).toEqual(messagesBefore);
+    expect(await legacyMessages()).toEqual(messagesBefore);
     const shares = await db.select().from(schema.messagingConnections);
     expect(shares).toHaveLength(5);
     expect(
