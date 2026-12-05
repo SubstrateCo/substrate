@@ -379,6 +379,35 @@ test("a sent message joins its loaded page through one read of newer messages", 
   }
 });
 
+test("a message committed before the page's newest row is read with the latest page again", async () => {
+  const client = new QueryClient();
+  const options = messagesQueryOptions("org", "conversation");
+  // SAFETY: history updates only read and append rows by ID.
+  const rows = (...ids: string[]) => ids.map((id) => ({ id }) as Message);
+  const observer = new QueryObserver(client, {
+    ...options,
+    initialData: rows("first", "later"),
+    staleTime: Infinity,
+    queryFn: async () => rows("first", "early", "later"),
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  // "early" sorts before "later", so the read of messages after "later" does not return it.
+  // SAFETY: history updates read only the returned rows' IDs.
+  const load = (async () => []) as typeof listMessages;
+  try {
+    const location = { organizationId: "org", conversationId: "conversation" };
+    await updateSentMessageHistory(client, location, "early", load);
+    expect(observer.getCurrentResult().data?.map((row) => row.id)).toEqual([
+      "first",
+      "early",
+      "later",
+    ]);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
 test("a sent message that cannot join its page reads only that latest page again", async () => {
   const fixture = mount({
     latest: { key: messagesQueryOptions("org", "conversation").queryKey, data: [] },

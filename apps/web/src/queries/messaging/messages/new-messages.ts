@@ -125,7 +125,8 @@ export async function appendNewMessages(
     const added = newer.filter((row) => !known.has(row.id));
     if (added.length)
       client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
-    return true;
+    // A message that committed late can sort before the page's newest row; this read misses it.
+    return !messageId || has();
   })();
   return reads.track(client, query.queryHash, read);
 }
