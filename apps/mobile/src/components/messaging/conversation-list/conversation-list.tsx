@@ -115,14 +115,13 @@ export function ConversationList({
           pending={create.isPending}
           error={create.error}
           onClose={() => setPanel(undefined)}
-          onSubmit={({ name, recipients, isPrivate, shareHistory }) =>
+          onSubmit={({ name, recipients, isPrivate }) =>
             create.mutate(
               {
                 kind: panel.conversation,
                 name: name.trim() || undefined,
                 private: isPrivate,
                 emails: recipientEmails(recipients),
-                shareHistory,
               },
               { onSuccess: ({ id }) => open(id) },
             )

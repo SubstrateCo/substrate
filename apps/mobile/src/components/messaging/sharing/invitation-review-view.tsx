@@ -52,14 +52,12 @@ export function InvitationReviewView({
         <Icon as={Globe} className="mt-0.5 size-4 text-muted-foreground" />
         <View className="flex-1 gap-1">
           <Text className="text-sm">
-            <Text className="text-sm font-medium">{invitation.hostName}</Text> invited you to{" "}
-            <Text className="text-sm font-medium">{invitation.name ?? "a conversation"}</Text>.
+            <Text className="text-sm font-medium">{invitation.hostName}</Text> invited your
+            organization to connect.
           </Text>
           <Text className="text-xs text-muted-foreground">{`Invited email: ${invitation.email}`}</Text>
           <Text className="text-xs text-muted-foreground">
-            {invitation.purpose === "organization"
-              ? "An owner or admin must approve for your workspace. Other members can request approval."
-              : "Only you are invited. Other members of your workspace don't get access."}
+            An owner or admin must approve for your workspace. Other members can request approval.
           </Text>
         </View>
       </View>
@@ -86,9 +84,11 @@ export function InvitationReviewView({
               ? "Invitation accepted."
               : "Invitation accepted in another workspace. Switch to it to open the conversation."}
           </Text>
-          <Button onPress={onOpen} disabled={busy}>
-            <Text>{outcome.here ? "Open conversation" : "Switch workspace"}</Text>
-          </Button>
+          {!outcome.here || outcome.conversationId ? (
+            <Button onPress={onOpen} disabled={busy}>
+              <Text>{outcome.here ? "Open conversation" : "Switch workspace"}</Text>
+            </Button>
+          ) : null}
         </View>
       ) : null}
       {outcome.kind === "pending" && !available ? (
@@ -111,7 +111,7 @@ export function InvitationReviewView({
             </Button>
           </View>
           <SwitchField
-            label="I understand that participants can read the full conversation history. Linked private records are not shared."
+            label="I understand that our organizations will be connected. Channels are shared separately."
             checked={confirmed}
             onChange={(value) => !busy && onConfirmed(value)}
           />

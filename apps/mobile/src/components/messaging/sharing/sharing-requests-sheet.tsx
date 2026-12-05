@@ -53,12 +53,10 @@ export function SharingRequestsSheet({
               className="min-h-14 flex-col items-start justify-center gap-0 rounded-none border-b border-border px-1 py-2 active:bg-accent"
             >
               <Text className="text-[15px]" numberOfLines={1}>
-                {request.name ?? "Conversation"}
+                {request.organizationName}
               </Text>
               <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-                {request.purpose === "organization"
-                  ? `For your workspace · ${request.email}`
-                  : `For ${request.email}`}
+                {`For your workspace · ${request.email}`}
               </Text>
             </Button>
           ))}
@@ -67,7 +65,7 @@ export function SharingRequestsSheet({
       {!selected && !requests.length ? (
         <EmptyState
           title="No pending invitations"
-          description="Invitations from other organizations to share a conversation appear here."
+          description="Invitations to connect with other organizations appear here."
         />
       ) : null}
     </PanelSheet>

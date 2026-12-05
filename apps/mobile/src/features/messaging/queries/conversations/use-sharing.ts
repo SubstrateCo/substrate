@@ -6,18 +6,17 @@ import {
   disconnectSharing,
   getSharingDetails,
   getSharingInvitation,
-  inviteSharing,
+  listConnections,
   listSharingInbox,
   removeSharing,
-  resendSharing,
-  revokeSharing,
+  shareOrganization,
 } from "../../api/sharing";
 import { messagingKeys } from "../../keys";
 import { useMessagingScope } from "../../scope";
 
 export type SharingAction =
-  | { kind: "invite"; email: string }
-  | { kind: "resend" | "revoke" | "disconnect" | "remove"; id: string };
+  | { kind: "share"; partnerOrganizationId: string }
+  | { kind: "disconnect" | "remove"; id: string };
 
 export function useSharingDetails(organizationId: string, conversationId: string) {
   const scope = useMessagingScope(organizationId);
@@ -36,14 +35,11 @@ export function useSharingAction(organizationId: string, conversationId: string)
     mutationFn: async (action: SharingAction): Promise<void> => {
       const target = { organizationId, conversationId };
       switch (action.kind) {
-        case "invite":
-          await inviteSharing({ ...target, email: action.email });
-          return;
-        case "resend":
-          await resendSharing({ organizationId, invitationId: action.id });
-          return;
-        case "revoke":
-          await revokeSharing({ organizationId, invitationId: action.id });
+        case "share":
+          await shareOrganization({
+            ...target,
+            partnerOrganizationId: action.partnerOrganizationId,
+          });
           return;
         case "disconnect":
           await disconnectSharing({ ...target, partnerOrganizationId: action.id });
@@ -53,6 +49,15 @@ export function useSharingAction(organizationId: string, conversationId: string)
       }
     },
     onSuccess: () => client.invalidateQueries({ queryKey: messagingKeys.all(scope) }),
+  });
+}
+
+export function useConnections(organizationId: string) {
+  const scope = useMessagingScope(organizationId);
+  return useQuery({
+    queryKey: [...messagingKeys.all(scope), "connections"],
+    queryFn: ({ signal }) => listConnections({ organizationId: scope.organizationId }, signal),
+    retry: false,
   });
 }
 

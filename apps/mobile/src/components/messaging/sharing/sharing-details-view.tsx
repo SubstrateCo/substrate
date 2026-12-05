@@ -1,7 +1,4 @@
-import {
-  pendingInvitationStatus,
-  sharingEventLabels,
-} from "@substrate/contracts/messaging/sharing";
+import { sharingEventLabels } from "@substrate/contracts/messaging/sharing";
 
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -13,7 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { SharingDetails } from "@/features/messaging/types";
 import { cn } from "@/lib/utils";
-import { Building2, Mail, RotateCcw, UserMinus, X } from "lucide-react-native";
+import { Building2, UserMinus } from "lucide-react-native";
 
 function Row({
   leading,
@@ -49,31 +46,18 @@ function Row({
 
 export function SharingDetailsView({
   details,
-  organizationId,
-  now,
   pending,
   onDisconnect,
   onRemove,
-  onResend,
-  onRevoke,
 }: {
   details: SharingDetails;
-  organizationId: string;
-  now: number;
   pending: boolean;
   onDisconnect: (id: string, name: string) => void;
   onRemove: (id: string, name: string) => void;
-  onResend: (id: string) => void;
-  onRevoke: (id: string, email: string) => void;
 }) {
   const orgName = (id: string) =>
     details.connections.find((connection) => connection.organizationId === id)?.name;
-  const invitations = details.invitations.filter((invite) => invite.status === "pending");
-  if (
-    ![details.connections, details.participants, invitations, details.events].some(
-      (rows) => rows.length,
-    )
-  )
+  if (![details.connections, details.participants, details.events].some((rows) => rows.length))
     return (
       <Text className="text-sm text-muted-foreground">
         No one outside your organization has access yet.
@@ -114,10 +98,7 @@ export function SharingDetailsView({
                 key={person.actorId}
                 leading={<PersonAvatar name={person.name} image={person.image} size="sm" />}
                 title={person.name}
-                status={
-                  person.consentedAt ? from : `${from} · Must accept again to read new messages`
-                }
-                warning={!person.consentedAt}
+                status={from}
                 actions={
                   <Button
                     variant="ghost"
@@ -128,46 +109,6 @@ export function SharingDetailsView({
                   >
                     <Icon as={UserMinus} className="size-4 text-destructive" />
                   </Button>
-                }
-              />
-            );
-          })}
-        </SheetSection>
-      ) : null}
-      {invitations.length ? (
-        <SheetSection title="Invitations">
-          {invitations.map((invite) => {
-            const status = pendingInvitationStatus(invite, now);
-            return (
-              <Row
-                key={invite.id}
-                leading={<Icon as={Mail} className="size-4 text-muted-foreground" />}
-                title={invite.email}
-                status={status.text}
-                warning={status.warning}
-                actions={
-                  <>
-                    {invite.senderOrganizationId === organizationId ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        disabled={pending}
-                        onPress={() => onResend(invite.id)}
-                        accessibilityLabel={`Resend invitation to ${invite.email}`}
-                      >
-                        <Icon as={RotateCcw} className="size-4 text-foreground" />
-                      </Button>
-                    ) : null}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={pending}
-                      onPress={() => onRevoke(invite.id, invite.email)}
-                      accessibilityLabel={`Revoke invitation to ${invite.email}`}
-                    >
-                      <Icon as={X} className="size-4 text-destructive" />
-                    </Button>
-                  </>
                 }
               />
             );

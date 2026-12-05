@@ -5,12 +5,11 @@ import type { PickedRecipient, PickerPerson } from "@substrate/contracts/people/
 import { useState } from "react";
 
 import { RecipientField } from "./recipient-field";
-import { ShareHistoryField } from "./share-history-field";
+import { Text } from "@/components/ui/text";
 import {
   createConversationProblem,
   invitedRecipients,
 } from "@/features/messaging/conversations/recipients";
-import { countLabel } from "@/features/messaging/format";
 import type { ConversationKind } from "@/features/messaging/types";
 import { SwitchField, TextField } from "@/features/records/ui/fields";
 import { FormSheet } from "@/features/records/ui/sheet";
@@ -36,7 +35,6 @@ export function CreateConversationForm({
   const [name, setName] = useState("");
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [isPrivate, setPrivate] = useState(false);
-  const [shareHistory, setShareHistory] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const problem = createConversationProblem(kind, { name, recipients });
   const invited = invitedRecipients(recipients).length;
@@ -51,8 +49,7 @@ export function CreateConversationForm({
       onClose={onClose}
       onSave={() => {
         setSubmitted(true);
-        if (!problem)
-          onSubmit({ name, recipients, isPrivate, shareHistory: invited > 0 && shareHistory });
+        if (!problem) onSubmit({ name, recipients, isPrivate });
       }}
     >
       {kind !== "dm" ? (
@@ -84,12 +81,9 @@ export function CreateConversationForm({
         onChange={setRecipients}
       />
       {invited > 0 ? (
-        <ShareHistoryField
-          summary={`${countLabel(invited, "person isn't", "people aren't")} in this workspace. They get an email invitation and join after they accept${kind === "channel" ? ". Their organization must also approve." : "."}`}
-          checked={shareHistory}
-          disabled={pending}
-          onChange={setShareHistory}
-        />
+        <Text className="text-sm text-muted-foreground">
+          People outside this workspace must belong to a connected organization.
+        </Text>
       ) : null}
     </FormSheet>
   );

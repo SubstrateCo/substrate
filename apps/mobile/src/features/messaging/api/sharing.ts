@@ -8,21 +8,19 @@ const init = (signal?: AbortSignal) => ({ init: { signal } });
 
 export const getSharingDetails = (query: ConversationTarget, signal?: AbortSignal) =>
   readResult(sharing.details.$get({ query }, init(signal)));
-export const listSharingInbox = (query: { organizationId: string }, signal?: AbortSignal) =>
-  readResult(sharing.inbox.$get({ query }, init(signal)));
+export const listConnections = (query: { organizationId: string }, signal?: AbortSignal) =>
+  readResult(api.connections.$get({ query }, init(signal)));
+export const listSharingInbox = async (query: { organizationId: string }, signal?: AbortSignal) =>
+  (await listConnections(query, signal)).invitations.filter((invitation) => invitation.incoming);
 export const getSharingInvitation = (query: { invitationId: string }, signal?: AbortSignal) =>
   readResult(sharing.invitation.$get({ query }, init(signal)));
-export const inviteSharing = (json: ConversationTarget & { email: string }) =>
-  readResult(sharing.invite.$post({ json: { ...json, shareHistory: true } }));
-export const resendSharing = (json: { organizationId: string; invitationId: string }) =>
-  readResult(sharing.resend.$post({ json }));
-export const revokeSharing = (json: { organizationId: string; invitationId: string }) =>
-  readResult(sharing.revoke.$post({ json }));
+export const shareOrganization = (json: ConversationTarget & { partnerOrganizationId: string }) =>
+  readResult(sharing.organization.$post({ json }));
 export const disconnectSharing = (json: ConversationTarget & { partnerOrganizationId: string }) =>
   readResult(sharing.disconnect.$post({ json }));
 export const removeSharing = (json: ConversationTarget & { actorId: string }) =>
   readResult(sharing.remove.$post({ json }));
 export const acceptSharingInvitation = (json: { invitationId: string; organizationId: string }) =>
-  readResult(sharing.accept.$post({ json: { ...json, shareHistory: true } }));
+  readResult(sharing.accept.$post({ json }));
 export const declineSharingInvitation = (json: { invitationId: string }) =>
   readResult(sharing.decline.$post({ json }));
