@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 
 import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { MessageItem } from "../item/message-item";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
-import { messageRows } from "@/components/messaging/messages/list/message-grouping";
+import { DeletedMessageRun } from "@/components/messaging/messages/list/deleted-message-run";
+import { timelineRows } from "@/components/messaging/messages/list/message-grouping";
+import { messageAuthor } from "@/components/messaging/messages/message-author";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -70,6 +73,8 @@ export function MessageList({
   const [unseen, setUnseen] = useState(false);
   const [unreadAbove, setUnreadAbove] = useState(false);
   const showedOlderPage = useRef(olderPage);
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set());
+  const linkedMessageId = useSearch({ strict: false, select: (search) => search.messageId });
   const measure = () => {
     const node = container.current;
     if (!node) return;
@@ -168,6 +173,40 @@ export function MessageList({
   }, []);
   const showLatest = away && !olderPage;
   const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
+  // A deleted message stays out of a collapsed run when it is something to reach: it has
+  // thread replies, a link targets it, or the unread divider sits on it.
+  const pinned = (message: Message) =>
+    message.replyCount > 0 || message.id === linkedMessageId || message.id === firstUnreadMessageId;
+  const previousIds = new Map(
+    messages.map((message, index) => [message.id, messages[index - 1]?.id]),
+  );
+  const toggleRun = (id: string, open: boolean) =>
+    setOpenRuns((current) => {
+      const next = new Set(current);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
+    <MessageItem
+      message={message}
+      authorPresence={
+        message.authorType === "human"
+          ? (presence[message.authorActorEntityId] ?? "unknown")
+          : undefined
+      }
+      grouped={grouped && !pendingAgentReply(previousIds.get(message.id) ?? "")}
+      onThread={onThread}
+      unreadReplies={unreadReplies?.get(message.id)}
+      canPost={canPost}
+      context={{
+        data: contextById.get(message.id),
+        loading: context.isPending,
+        error: context.error,
+        onRetry: () => context.refetch(),
+      }}
+    />
+  );
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -179,56 +218,62 @@ export function MessageList({
       >
         <div ref={content}>
           {header}
-          {messageRows(messages).map(({ message, newDay, grouped }, index) => (
-            <Fragment key={message.id}>
-              {newDay &&
-                !(index === 0 && previousDate && isSameDay(previousDate, message.createdAt)) && (
+          {timelineRows(messages, pinned).map((entry, index) => {
+            const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
+            return (
+              <Fragment key={entry.kind === "message" ? entry.message.id : `run:${entry.id}`}>
+                {entry.newDay &&
+                  !(index === 0 && previousDate && isSameDay(previousDate, first.createdAt)) && (
+                    <div
+                      role="separator"
+                      aria-label={formatDayLabel(first.createdAt)}
+                      className="flex items-center gap-3 px-4 pt-3 pb-1"
+                    >
+                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                      <span
+                        aria-hidden="true"
+                        className="text-xs font-medium text-muted-foreground"
+                      >
+                        {formatDayLabel(first.createdAt)}
+                      </span>
+                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                    </div>
+                  )}
+                {first.id === firstUnreadMessageId && (
                   <div
                     role="separator"
-                    aria-label={formatDayLabel(message.createdAt)}
+                    aria-label="New messages"
+                    data-unread-divider=""
                     className="flex items-center gap-3 px-4 pt-3 pb-1"
                   >
-                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
-                      {formatDayLabel(message.createdAt)}
+                    <span aria-hidden="true" className="h-px flex-1 bg-primary" />
+                    <span aria-hidden="true" className="text-xs font-medium text-primary">
+                      New
                     </span>
-                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                    <span aria-hidden="true" className="h-px flex-1 bg-primary" />
                   </div>
                 )}
-              {message.id === firstUnreadMessageId && (
-                <div
-                  role="separator"
-                  aria-label="New messages"
-                  data-unread-divider=""
-                  className="flex items-center gap-3 px-4 pt-3 pb-1"
-                >
-                  <span aria-hidden="true" className="h-px flex-1 bg-primary" />
-                  <span aria-hidden="true" className="text-xs font-medium text-primary">
-                    New
-                  </span>
-                  <span aria-hidden="true" className="h-px flex-1 bg-primary" />
-                </div>
-              )}
-              <MessageItem
-                message={message}
-                authorPresence={
-                  message.authorType === "human"
-                    ? (presence[message.authorActorEntityId] ?? "unknown")
-                    : undefined
-                }
-                grouped={grouped && !pendingAgentReply(messages[index - 1]?.id ?? "")}
-                onThread={onThread}
-                unreadReplies={unreadReplies?.get(message.id)}
-                canPost={canPost}
-                context={{
-                  data: contextById.get(message.id),
-                  loading: context.isPending,
-                  error: context.error,
-                  onRetry: () => context.refetch(),
-                }}
-              />
-            </Fragment>
-          ))}
+                {entry.kind === "message" ? (
+                  item(entry)
+                ) : (
+                  <DeletedMessageRun
+                    count={entry.rows.length}
+                    createdAt={first.createdAt}
+                    authors={entry.authors.map((author) => ({
+                      key: author.id,
+                      actor: messageAuthor(author),
+                    }))}
+                    open={openRuns.has(entry.id)}
+                    onOpenChange={(open) => toggleRun(entry.id, open)}
+                  >
+                    {entry.rows.map((row) => (
+                      <Fragment key={row.message.id}>{item(row)}</Fragment>
+                    ))}
+                  </DeletedMessageRun>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
       </div>
       {(footer || (showLatest && unseen)) && (
