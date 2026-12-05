@@ -26,24 +26,19 @@ import {
   sourceCalendarsOf,
   useInteractionSearch,
 } from "../filters/interaction-filters";
-import {
-  InteractionRecordLink,
-  OwnInteractionsNotice,
-  ParticipantLinks,
-} from "../interaction-link";
-import { interactionOrigins, interactionTypes } from "../interaction-types";
-import { InteractionRow } from "./interaction-history";
-import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
-import { Tag } from "@/components/feedback/badges/tag";
+import { OwnInteractionsNotice } from "../interaction-link";
+import { InteractionTimelineRow } from "./interaction-timeline-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar } from "@/components/filters";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { Pager, useCursorPages } from "@/components/table";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
+import { formatMonthYear } from "@/lib/format/date";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionTimelineOptions } from "@/queries/context/interactions";
 import { Activity } from "lucide-react";
@@ -85,7 +80,7 @@ export function InteractionTimeline({
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex min-w-0 shrink-0 flex-col gap-2">
+      <PageToolbar>
         <Input
           type="search"
           aria-label="Search interactions"
@@ -116,7 +111,7 @@ export function InteractionTimeline({
             if (next.loggedBy && next.loggedBy !== loggedBy) onLoggedByChange?.(next.loggedBy);
           }}
         />
-      </div>
+      </PageToolbar>
       <TimelinePage
         key={JSON.stringify([period, debounced.query, kind, origin])}
         period={period}
@@ -187,43 +182,18 @@ function TimelinePage({
       <Card size="sm" className="min-h-0 flex-1">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {items.length ? (
-            <ol aria-label="Interactions" className="grid gap-px">
-              {items.map((row) => {
-                const minutes = row.endedAt
-                  ? Math.round((Date.parse(row.endedAt) - Date.parse(row.occurredAt)) / 60000)
-                  : null;
+            <ol aria-label="Interactions">
+              {items.map((row, index) => {
+                const month = formatMonthYear(row.occurredAt);
+                const sameMonth =
+                  index > 0 && formatMonthYear(items[index - 1].occurredAt) === month;
                 return (
-                  <InteractionRow
+                  <InteractionTimelineRow
                     key={row.entityId}
-                    icon
-                    kind={row.kind}
-                    occurredAt={row.occurredAt}
-                    contact={
-                      <ParticipantLinks
-                        participants={row.participants}
-                        className="underline-offset-4 hover:underline"
-                      />
-                    }
-                    summary={
-                      <InteractionRecordLink
-                        entityId={row.entityId}
-                        className="underline-offset-4 hover:underline"
-                        aria-label={`Open interaction: ${row.summary}`}
-                      >
-                        {row.summary}
-                      </InteractionRecordLink>
-                    }
-                    details={[
-                      <span key="kind">{interactionTypes[row.kind].label}</span>,
-                      <span key="actor">Logged by {row.actor.displayName}</span>,
-                      ...(minutes === null
-                        ? []
-                        : [<span key="minutes">{minutes} min recorded</span>]),
-                      <Tag key="origin">{interactionOrigins[row.origin].tag}</Tag>,
-                    ]}
-                    source={
-                      <MeetingSourceLink source={sources[row.entityId]} className="max-w-full" />
-                    }
+                    row={row}
+                    source={sources[row.entityId]}
+                    month={sameMonth ? undefined : month}
+                    first={index === 0}
                   />
                 );
               })}

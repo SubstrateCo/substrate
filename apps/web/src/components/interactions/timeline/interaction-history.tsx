@@ -23,7 +23,7 @@ import { RecordSection, RecordSectionAction, recordRows } from "@/components/lay
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { Pager, useCursorPages } from "@/components/table";
 import { Timestamp } from "@/components/time/timestamp";
-import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Item, ItemContent } from "@/components/ui/item";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
@@ -37,8 +37,6 @@ export function InteractionRow({
   kind,
   occurredAt,
   summary,
-  contact,
-  icon = false,
   details = [],
   actions,
   source,
@@ -46,29 +44,17 @@ export function InteractionRow({
   kind: InteractionKind;
   occurredAt: string;
   summary: ReactNode;
-  contact?: ReactNode;
-  icon?: boolean;
   details?: ReactNode[];
   actions?: ReactNode;
   source?: ReactNode;
 }) {
-  const { icon: Icon, label, textClass } = interactionTypes[kind];
+  const { label } = interactionTypes[kind];
   return (
     <Item asChild size="xs" className="group/row items-start">
       <li>
-        {icon && (
-          <ItemMedia variant="icon">
-            <Icon aria-hidden className={textClass} />
-          </ItemMedia>
-        )}
         <ItemContent className="min-w-0">
           <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            {contact && (
-              <span className="min-w-0 text-sm font-medium wrap-anywhere text-foreground">
-                {contact}
-              </span>
-            )}
-            {!icon && <span>{label}</span>}
+            <span>{label}</span>
             <Timestamp value={occurredAt} format="datetime" />
             {actions && <span className="ml-auto">{actions}</span>}
           </div>
