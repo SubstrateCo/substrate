@@ -3,17 +3,18 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../../core/session/messaging";
-import { AccessDeniedError } from "../../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../../errors";
 import { applyMessageEffects } from "../../../context/message-references/message-effects";
 import { messageAttachmentMetadata } from "../../../files/metadata";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
-import { referenceChangeHints } from "../../../realtime/routing";
+import { messageChangeHints, referenceChangeHints } from "../../../realtime/routing";
 import { loadConversation } from "../../access";
+import { writeMembers } from "../../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
 import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 export function messageMutationOperations(
   db: DatabaseExecutor,
@@ -90,8 +91,70 @@ export function messageMutationOperations(
       return { id: messageId };
     });
   }
+  /** Any person who can post may settle or reopen a live root message. */
+  async function setSettled(messageId: string, settled: boolean) {
+    if (scope.actorEntityId) throw new AccessDeniedError();
+    return db.transaction(async (tx) => {
+      const { actor, context } = await authenticate(tx);
+      const [message] = await tx
+        .select({
+          conversationId: messagingMessages.conversationId,
+          threadId: messagingMessages.threadId,
+          deletedAt: messagingMessages.deletedAt,
+        })
+        .from(messagingMessages)
+        .where(eq(messagingMessages.id, messageId));
+      if (!message) throw new AccessDeniedError();
+      const conversation = await loadConversation(tx, scope, message.conversationId);
+      await requireDiscussionPost(context, conversation);
+      if (message.threadId) throw new ValidationError("Only a root message can be settled.");
+      if (message.deletedAt) throw new AccessDeniedError();
+      const joined =
+        (
+          await writeMembers(
+            tx,
+            conversation.id,
+            [{ ...actor, organizationId: scope.organizationId }],
+            "join",
+          )
+        ).length > 0;
+      const [updated] = await tx
+        .update(messagingMessages)
+        .set(
+          settled
+            ? { settledAt: new Date(), settledByActorEntityId: actor.entityId }
+            : { settledAt: null, settledByActorEntityId: null },
+        )
+        .where(
+          and(
+            eq(messagingMessages.id, messageId),
+            isNull(messagingMessages.deletedAt),
+            settled ? isNull(messagingMessages.settledAt) : isNotNull(messagingMessages.settledAt),
+          ),
+        )
+        .returning({ id: messagingMessages.id });
+      const change = {
+        conversationId: conversation.id,
+        organizationId: scope.organizationId,
+        messageId,
+        threadId: null,
+      };
+      if (joined)
+        for (const hint of messageChangeHints(change, { joined })) context.effects.hint(hint);
+      else if (updated)
+        context.effects.hint({
+          audience: realtimeKeys.conversation(conversation.id),
+          domain: "messaging",
+          messageId,
+          threadId: null,
+        });
+      return { id: messageId, settled };
+    });
+  }
   return {
     editMessage: (messageId: string, body: string) => mutate(messageId, body),
     deleteMessage: (messageId: string) => mutate(messageId),
+    settleMessage: (messageId: string) => setSettled(messageId, true),
+    reopenMessage: (messageId: string) => setSettled(messageId, false),
   };
 }

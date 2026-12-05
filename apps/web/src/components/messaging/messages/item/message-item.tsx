@@ -59,7 +59,7 @@ import type { ActorIdentity } from "@/lib/actors/identity";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 import { useToggleReaction } from "@/queries/messaging/messages/reactions";
 import { cn } from "cn";
-import { Ellipsis } from "lucide-react";
+import { CircleCheck, Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 
 type MessageDialog = { kind: "link" } | { kind: "delete" } | { kind: "reactions"; emoji: string };
@@ -91,7 +91,23 @@ export function MessageItem({
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
   const [editing, setEditing] = useState(false);
-  const { remove } = useMessageMutations(organizationId, message.conversationId, message.id);
+  const { remove, settle } = useMessageMutations(
+    organizationId,
+    message.conversationId,
+    message.id,
+  );
+  const toggleSettled = () =>
+    settle.mutate(!message.settledAt, {
+      onError: (error) =>
+        toast.error(
+          actionErrorMessage(
+            error,
+            message.settledAt
+              ? "The thread couldn’t be reopened. Try again."
+              : "The thread couldn’t be settled. Try again.",
+          ),
+        ),
+    });
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const {
     value: dialog,
@@ -120,6 +136,7 @@ export function MessageItem({
       remove.reset();
       open({ kind: "delete" }, launcher());
     },
+    onSettle: toggleSettled,
   });
   const react = (emoji: string) =>
     reaction.mutate(emoji, {
@@ -175,6 +192,14 @@ export function MessageItem({
           }
         />
         {!!message.editedAt && <span className="text-xs text-muted-foreground">Edited</span>}
+        {message.settledAt && (
+          <SettledNotice
+            settledAt={message.settledAt}
+            settledByName={message.settledByName}
+            onReopen={canPost ? toggleSettled : undefined}
+            pending={settle.isPending}
+          />
+        )}
       </>
     );
   return (
@@ -339,6 +364,31 @@ function MessageByline({
       {message.authorExternal && <Tag>External</Tag>}
       {status && <span className="flex min-w-max flex-1 self-center">{status}</span>}
     </>
+  );
+}
+
+function SettledNotice({
+  settledAt,
+  settledByName,
+  onReopen,
+  pending,
+}: {
+  settledAt: string | Date;
+  settledByName: string | null;
+  onReopen?: () => void;
+  pending: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <CircleCheck aria-hidden="true" className="size-3.5" />
+      <span>{settledByName ? `Settled by ${settledByName}` : "Settled"}</span>
+      <Timestamp value={settledAt} className="text-xs" />
+      {onReopen && (
+        <Button type="button" variant="link" size="xs" disabled={pending} onClick={onReopen}>
+          Reopen
+        </Button>
+      )}
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { deleteMessage, editMessage, removeMember } from "@/api/messaging/requests";
+import { deleteMessage, editMessage, removeMember, settleMessage } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { messageHistoryCache } from "@/queries/messaging/options";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
@@ -52,6 +52,11 @@ export function useMessageMutations(
     }),
     remove: useMutation({
       mutationFn: () => deleteMessage({ data: { organizationId, messageId } }),
+      onSuccess: invalidate,
+    }),
+    settle: useMutation({
+      mutationFn: (settled: boolean) =>
+        settleMessage({ data: { organizationId, messageId, settled } }),
       onSuccess: invalidate,
     }),
   };

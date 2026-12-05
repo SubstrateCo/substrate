@@ -6,8 +6,9 @@ import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type React
 import { MessageItem } from "../item/message-item";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
-import { DeletedMessageRun } from "@/components/messaging/messages/list/deleted-message-run";
+import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
 import { timelineRows } from "@/components/messaging/messages/list/message-grouping";
+import { MessageRun } from "@/components/messaging/messages/list/message-run";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
@@ -177,6 +178,8 @@ export function MessageList({
   // thread replies, a link targets it, or the unread divider sits on it.
   const pinned = (message: Message) =>
     message.replyCount > 0 || message.id === linkedMessageId || message.id === firstUnreadMessageId;
+  // A linked settled message stays open, so the link lands on its text.
+  const settled = (message: Message) => !!message.settledAt && message.id !== linkedMessageId;
   const previousIds = new Map(
     messages.map((message, index) => [message.id, messages[index - 1]?.id]),
   );
@@ -187,6 +190,22 @@ export function MessageList({
       else next.delete(id);
       return next;
     });
+  const contextFor = (message: Message) => ({
+    data: contextById.get(message.id),
+    loading: context.isPending,
+    error: context.error,
+    onRetry: () => void context.refetch(),
+  });
+  const runAuthors = (authors: Message[]) =>
+    authors.map((author) => ({ key: author.id, actor: messageAuthor(author) }));
+  const settlers = (rows: { message: Message }[]) =>
+    listNames([
+      ...new Set(
+        rows.flatMap(({ message }) => (message.settledByName ? [message.settledByName] : [])),
+      ),
+    ]);
+  const unreadIn = (rows: { message: Message }[]) =>
+    rows.reduce((total, { message }) => total + (unreadReplies?.get(message.id) ?? 0), 0);
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageItem
       message={message}
@@ -199,12 +218,7 @@ export function MessageList({
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}
-      context={{
-        data: contextById.get(message.id),
-        loading: context.isPending,
-        error: context.error,
-        onRetry: () => context.refetch(),
-      }}
+      context={contextFor(message)}
     />
   );
   return (
@@ -218,7 +232,7 @@ export function MessageList({
       >
         <div ref={content}>
           {header}
-          {timelineRows(messages, pinned).map((entry, index) => {
+          {timelineRows(messages, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
             return (
               <Fragment key={entry.kind === "message" ? entry.message.id : `run:${entry.id}`}>
@@ -253,23 +267,39 @@ export function MessageList({
                     <span aria-hidden="true" className="h-px flex-1 bg-primary" />
                   </div>
                 )}
-                {entry.kind === "message" ? (
-                  item(entry)
-                ) : (
-                  <DeletedMessageRun
-                    count={entry.rows.length}
+                {entry.kind === "message" && item(entry)}
+                {entry.kind === "settled-run" && (
+                  <MessageRun
+                    title={
+                      entry.rows.length === 1
+                        ? "1 settled thread"
+                        : `${entry.rows.length} settled threads`
+                    }
+                    description={`Settled by ${settlers(entry.rows)}`}
                     createdAt={first.createdAt}
-                    authors={entry.authors.map((author) => ({
-                      key: author.id,
-                      actor: messageAuthor(author),
-                    }))}
+                    authors={runAuthors(entry.authors)}
+                    unread={unreadIn(entry.rows)}
                     open={openRuns.has(entry.id)}
                     onOpenChange={(open) => toggleRun(entry.id, open)}
                   >
                     {entry.rows.map((row) => (
                       <Fragment key={row.message.id}>{item(row)}</Fragment>
                     ))}
-                  </DeletedMessageRun>
+                  </MessageRun>
+                )}
+                {entry.kind === "deleted-run" && (
+                  <MessageRun
+                    title={`${entry.rows.length} deleted messages`}
+                    description={`Deleted by ${actorNames(runAuthors(entry.authors))}`}
+                    createdAt={first.createdAt}
+                    authors={runAuthors(entry.authors)}
+                    open={openRuns.has(entry.id)}
+                    onOpenChange={(open) => toggleRun(entry.id, open)}
+                  >
+                    {entry.rows.map((row) => (
+                      <Fragment key={row.message.id}>{item(row)}</Fragment>
+                    ))}
+                  </MessageRun>
                 )}
               </Fragment>
             );

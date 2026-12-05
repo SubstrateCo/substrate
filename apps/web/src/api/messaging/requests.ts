@@ -16,6 +16,7 @@ import type {
   removeMemberInput,
   messageTargetInput,
   editMessageInput,
+  settleMessageInput,
   workspaceInput,
 } from "@substrate/contracts/messaging/input";
 
@@ -60,6 +61,8 @@ export const editMessage = ({ data, signal }: ApiInput<z.input<typeof editMessag
   readResult(api.messaging.messages.edit.$post({ json: data }, { init: { signal } }));
 export const deleteMessage = ({ data, signal }: ApiInput<z.input<typeof messageTargetInput>>) =>
   readResult(api.messaging.messages.delete.$post({ json: data }, { init: { signal } }));
+export const settleMessage = ({ data, signal }: ApiInput<z.input<typeof settleMessageInput>>) =>
+  readResult(api.messaging.messages.settle.$post({ json: data }, { init: { signal } }));
 export const getProfile = ({ data, signal }: ApiInput<z.input<typeof profileInput>>) =>
   readResult(api.messaging.profiles.$get({ query: data }, { init: { signal } }));
 

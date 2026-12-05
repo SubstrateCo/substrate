@@ -232,6 +232,13 @@
       "when": 1796433686947,
       "tag": "0032_agent_actors",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796440523112,
+      "tag": "0033_mushy_klaw",
+      "breakpoints": true
     }
   ]
 }

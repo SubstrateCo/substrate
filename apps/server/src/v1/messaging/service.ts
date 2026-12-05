@@ -16,6 +16,7 @@ import type {
   removeMemberInput,
   messageTargetInput,
   editMessageInput,
+  settleMessageInput,
 } from "@substrate/contracts/messaging/input";
 import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 
@@ -39,6 +40,16 @@ export function createMessagingService({
     deleteMessage(this: void, scope: WorkspaceScope, input: z.output<typeof messageTargetInput>) {
       return serviceResult(async () =>
         publish(await scope.repositories.messaging.deleteMessage(input.messageId)),
+      );
+    },
+    settleMessage(this: void, scope: WorkspaceScope, input: z.output<typeof settleMessageInput>) {
+      const { messaging } = scope.repositories;
+      return serviceResult(async () =>
+        publish(
+          await (input.settled
+            ? messaging.settleMessage(input.messageId)
+            : messaging.reopenMessage(input.messageId)),
+        ),
       );
     },
     removeMember(this: void, scope: WorkspaceScope, input: z.output<typeof removeMemberInput>) {

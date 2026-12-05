@@ -14,6 +14,7 @@ export type Message = {
   createdAt: string | Date;
   editedAt?: string | Date | null;
   deletedAt?: string | Date | null;
+  settledAt?: string | Date | null;
   threadId: string | null;
   replyCount: number;
   reactions: ApiMessage["reactions"];

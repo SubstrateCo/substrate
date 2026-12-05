@@ -4,7 +4,16 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useRecordUrl } from "@/hooks/use-record-url";
 import { messageLink } from "@/lib/navigation/record-links";
-import { Copy, Link2, MessageSquare, Pencil, Smile, Trash2 } from "lucide-react";
+import {
+  CircleCheck,
+  Copy,
+  Link2,
+  MessageSquare,
+  Pencil,
+  RotateCcw,
+  Smile,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 /**
@@ -26,6 +35,7 @@ export function useMessageActions({
   onLink,
   onEdit,
   onDelete,
+  onSettle,
 }: {
   message: Message;
   canPost: boolean;
@@ -35,6 +45,8 @@ export function useMessageActions({
   onLink: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Settles an open root message, or reopens a settled one. */
+  onSettle: () => void;
 }): MessageAction[][] {
   const { organizationId } = useWorkspaceScope();
   const recordUrl = useRecordUrl();
@@ -60,6 +72,12 @@ export function useMessageActions({
     },
     !!message.reactions.length && { label: "View reactions", icon: Smile, onSelect: onReactions },
     canPost && live && { label: "Link records", icon: Link2, onSelect: onLink },
+    canPost &&
+      live &&
+      !message.threadId &&
+      (message.settledAt
+        ? { label: "Reopen thread", icon: RotateCcw, onSelect: onSettle }
+        : { label: "Settle thread", icon: CircleCheck, onSelect: onSettle }),
     {
       label: "Copy message link",
       icon: Copy,

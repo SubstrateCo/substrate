@@ -73,6 +73,7 @@ export const messageTargetInput = workspaceInput.extend({ messageId: id });
 export const editMessageInput = messageTargetInput.extend({
   body: z.string().trim().max(messagingLimits.body),
 });
+export const settleMessageInput = messageTargetInput.extend({ settled: z.boolean() });
 export const leaveInput = conversationTargetInput.extend({
   newOwnerUserId: z.string().min(1).max(200).optional(),
 });

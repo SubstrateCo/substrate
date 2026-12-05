@@ -1,6 +1,7 @@
 import type { FileSource } from "@substrate/contracts/files/attachments";
 
 import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { actorDisplayName } from "../../../core/actors/display-name";
 import {
   joinActorProfile,
   joinedActorName,
@@ -109,8 +110,20 @@ function messageView(message: typeof messagingMessages.$inferSelect, viewerActor
     originTurnId: message.originTurnId,
     editedAt: message.editedAt,
     deletedAt: message.deletedAt,
+    settledAt: message.settledAt,
+    settledByActorEntityId: message.settledByActorEntityId,
     createdAt: message.createdAt,
   };
+}
+
+const settler = alias(actors, "settler");
+
+/** The name of the person who settled the row's message, or null while it is open. */
+function settledByName(db: DatabaseExecutor) {
+  return sql<string | null>`(${db
+    .select({ name: actorDisplayName(settler) })
+    .from(settler)
+    .where(eq(settler.entityId, messagingMessages.settledByActorEntityId))})`;
 }
 
 export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -119,6 +132,7 @@ export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
       .select({
         message: messagingMessages,
         ...messageAuthorColumns(),
+        settledByName: settledByName(db),
         authorOwnerUserId: userAgents.userId,
       })
       .from(messagingMessages)
@@ -242,6 +256,7 @@ export async function sendMessageAs(
       authorType: actor.type,
       reactions,
       replyCount: 0,
+      settledByName: null,
     };
   };
   if (requestId) {
@@ -314,6 +329,7 @@ export async function sendMessageAs(
     authorType: actor.type,
     replyCount: 0,
     reactions: initialReactions,
+    settledByName: null,
   };
 }
 
@@ -394,6 +410,7 @@ export function messageOperations(
           validAnchor: conversation.validAnchor,
           message: messagingMessages,
           ...messageAuthorColumns(),
+          settledByName: settledByName(db),
           authorOwnerUserId: userAgents.userId,
           attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
             select json_agg(json_build_object(

@@ -112,6 +112,9 @@ export const messagingMessages = pgTable(
     originTurnId: uuid("origin_turn_id"),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** A settled root folds in the timeline. Replies keep it settled until someone reopens it. */
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    settledByActorEntityId: uuid("settled_by_actor_entity_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -137,6 +140,15 @@ export const messagingMessages = pgTable(
       columns: [table.conversationId, table.threadId, table.threadRoot],
       foreignColumns: [table.conversationId, table.id, table.isRoot],
     }),
+    foreignKey({
+      name: "messaging_message_settled_by_fk",
+      columns: [table.conversationId, table.settledByActorEntityId],
+      foreignColumns: [messagingParticipants.conversationId, messagingParticipants.actorEntityId],
+    }),
+    check(
+      "messaging_settled_check",
+      sql`(${table.settledAt} IS NULL) = (${table.settledByActorEntityId} IS NULL) AND (${table.settledAt} IS NULL OR ${table.threadId} IS NULL)`,
+    ),
     check("messaging_thread_root_check", sql`${table.threadRoot}`),
     check("messaging_body_check", sql`length(${table.body}) <= 20000`),
     check("messaging_deleted_body_check", sql`${table.deletedAt} IS NULL OR ${table.body} = ''`),

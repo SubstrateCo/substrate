@@ -1,0 +1,4 @@
+ALTER TABLE "messaging_messages" ADD COLUMN "settled_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "messaging_messages" ADD COLUMN "settled_by_actor_entity_id" uuid;--> statement-breakpoint
+ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_message_settled_by_fk" FOREIGN KEY ("conversation_id","settled_by_actor_entity_id") REFERENCES "public"."messaging_participants"("conversation_id","actor_entity_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_settled_check" CHECK (("messaging_messages"."settled_at" IS NULL) = ("messaging_messages"."settled_by_actor_entity_id" IS NULL) AND ("messaging_messages"."settled_at" IS NULL OR "messaging_messages"."thread_id" IS NULL));

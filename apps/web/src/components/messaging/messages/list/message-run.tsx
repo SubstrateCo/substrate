@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { enterMotion } from "@/components/motion/motion";
 import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
@@ -10,41 +11,38 @@ import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 
-export type DeletedRunAuthor = { key: string; actor: ActorIdentity };
-
-function names(authors: readonly DeletedRunAuthor[]) {
-  const [first, second, ...rest] = authors.map(({ actor }) => actor.name);
-  if (!second) return first;
-  if (rest.length === 0) return `${first} and ${second}`;
-  return `${first}, ${second}, and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
-}
+export type MessageRunAuthor = { key: string; actor: ActorIdentity };
 
 // The avatars leave and return with the rows: the same length and curve as `Collapsible`.
 const withRows = "duration-200 ease-out motion-reduce:transition-none";
 
 /**
- * A row standing in for adjacent deleted messages. Closed, the authors' avatars overflow the
- * avatar column. Opening fades them up while the column narrows, so the title lines up with the
- * placeholder rows that slide open below it.
+ * A row standing in for adjacent folded messages, such as deleted messages or settled threads.
+ * Closed, the authors' avatars overflow the avatar column. Opening fades them up while the
+ * column narrows, so the title lines up with the rows that slide open below it.
  */
-export function DeletedMessageRun({
-  count,
+export function MessageRun({
+  title,
+  description,
   authors,
   createdAt,
+  unread = 0,
   open,
   onOpenChange,
   children,
 }: {
-  count: number;
-  authors: readonly DeletedRunAuthor[];
+  title: string;
+  description: string;
+  authors: readonly MessageRunAuthor[];
   /** When the run's first message was sent. */
   createdAt: string | Date;
+  /** New thread replies inside the run, so folding never hides them. */
+  unread?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The run's placeholder rows, shown while open. */
+  /** The run's rows, shown while open. */
   children: ReactNode;
 }) {
-  const title = `${count} deleted messages`;
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="group/run">
       <article aria-label={title} className="flex w-full gap-3 px-4 pt-2 pb-0.5">
@@ -73,8 +71,13 @@ export function DeletedMessageRun({
           </div>
           <div className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 truncate pr-0.5 text-sm text-muted-foreground italic">
-              Deleted by {names(authors)}
+              {description}
             </span>
+            {unread > 0 && (
+              <CountBadge aria-label={`${unread} new ${unread === 1 ? "reply" : "replies"}`}>
+                {`${unread} new`}
+              </CountBadge>
+            )}
             <CollapsibleTrigger asChild>
               <Button
                 type="button"

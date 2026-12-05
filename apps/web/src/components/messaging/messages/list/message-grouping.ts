@@ -29,10 +29,12 @@ export function messageRows<T extends Message>(messages: T[]): MessageRow<T>[] {
   });
 }
 
+type RunKind = "deleted-run" | "settled-run";
+
 export type TimelineEntry<T> =
   | ({ kind: "message" } & MessageRow<T>)
   | {
-      kind: "deleted-run";
+      kind: RunKind;
       /** The first message's ID, which keeps the run's open state across refetches. */
       id: string;
       newDay: boolean;
@@ -41,26 +43,31 @@ export type TimelineEntry<T> =
       authors: T[];
     };
 
-const minimumRun = 2;
+// One settled message folds on its own; deleted messages fold only in pairs or more.
+const minimumRun: Record<RunKind, number> = { "deleted-run": 2, "settled-run": 1 };
 
 /**
- * Collapses two or more adjacent deleted messages into one run. A pinned deleted message,
- * such as one with thread replies, keeps its own row. A new day starts a new run.
+ * Folds adjacent deleted messages, and adjacent settled messages, into runs. Deleted runs need
+ * two or more messages; a pinned deleted message, such as one with thread replies, keeps its
+ * own row. A settled message folds alone, unless `settled` leaves it open. The two kinds never
+ * share a run, and a new day starts a new run.
  */
 export function timelineRows<T extends Message>(
   messages: T[],
   pinned: (message: T) => boolean = () => false,
+  settled: (message: T) => boolean = (message) => !!message.settledAt,
 ): TimelineEntry<T>[] {
   const entries: TimelineEntry<T>[] = [];
   let run: MessageRow<T>[] = [];
+  let runKind: RunKind = "deleted-run";
   const flush = () => {
-    if (run.length >= minimumRun) {
+    if (run.length > 0 && run.length >= minimumRun[runKind]) {
       const [first] = run;
       const authors: T[] = [];
       for (const { message } of run)
         if (!authors.some((author) => sameAuthor(author, message))) authors.push(message);
       entries.push({
-        kind: "deleted-run",
+        kind: runKind,
         id: first!.message.id,
         newDay: first!.newDay,
         rows: run.map((row, index) => (index === 0 ? { ...row, grouped: false } : row)),
@@ -69,14 +76,19 @@ export function timelineRows<T extends Message>(
     } else entries.push(...run.map((row) => ({ kind: "message" as const, ...row })));
     run = [];
   };
+  const foldOf = (message: T): RunKind | null => {
+    if (message.deletedAt) return pinned(message) ? null : "deleted-run";
+    return settled(message) ? "settled-run" : null;
+  };
   for (const row of messageRows(messages)) {
-    const collapsible = !!row.message.deletedAt && !pinned(row.message);
-    if (run.length > 0 && (!collapsible || row.newDay)) flush();
-    if (collapsible) {
+    const fold = foldOf(row.message);
+    if (run.length > 0 && (fold !== runKind || row.newDay)) flush();
+    if (fold) {
+      runKind = fold;
       run.push(row);
       continue;
     }
-    const afterRun = entries.at(-1)?.kind === "deleted-run";
+    const afterRun = entries.at(-1)?.kind !== "message";
     entries.push({ kind: "message", ...row, grouped: row.grouped && !afterRun });
   }
   flush();

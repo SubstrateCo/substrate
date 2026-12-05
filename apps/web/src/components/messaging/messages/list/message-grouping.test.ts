@@ -153,6 +153,76 @@ test("a new day starts a new run", () => {
   ]);
 });
 
+const settled = { settledAt: at(8, 12, 0) };
+
+const folds = (messages: Message[], open?: (message: Message) => boolean) =>
+  timelineRows(messages, undefined, open && ((row) => !!row.settledAt && !open(row))).map((entry) =>
+    entry.kind === "message"
+      ? [entry.message.id, entry.grouped]
+      : [entry.kind, entry.rows.map(({ message }) => message.id)],
+  );
+
+test("a single settled message folds on its own, and the next message shows its header", () => {
+  expect(
+    folds([
+      message("a", "alice", at(8, 9, 0)),
+      message("b", "alice", at(8, 9, 1), settled),
+      message("c", "alice", at(8, 9, 2)),
+    ]),
+  ).toEqual([
+    ["a", false],
+    ["settled-run", ["b"]],
+    ["c", false],
+  ]);
+});
+
+test("adjacent settled messages fold into one run that a new day splits", () => {
+  expect(
+    folds([
+      message("a", "alice", at(7, 23, 57), settled),
+      message("b", "bob", at(7, 23, 58), settled),
+      message("c", "alice", at(8, 0, 1), settled),
+      message("d", "bob", at(8, 0, 2)),
+    ]),
+  ).toEqual([
+    ["settled-run", ["a", "b"]],
+    ["settled-run", ["c"]],
+    ["d", false],
+  ]);
+});
+
+test("a deleted message between settled messages splits them into separate runs", () => {
+  expect(
+    folds([
+      message("a", "alice", at(8, 9, 0), settled),
+      message("b", "alice", at(8, 9, 1), deleted),
+      message("c", "alice", at(8, 9, 2), deleted),
+      message("d", "alice", at(8, 9, 3), settled),
+    ]),
+  ).toEqual([
+    ["settled-run", ["a"]],
+    ["deleted-run", ["b", "c"]],
+    ["settled-run", ["d"]],
+  ]);
+});
+
+test("a settled message left open keeps its own row and splits the run", () => {
+  expect(
+    folds(
+      [
+        message("a", "alice", at(8, 9, 0), settled),
+        message("b", "bob", at(8, 9, 1), settled),
+        message("c", "alice", at(8, 9, 2), settled),
+      ],
+      (row) => row.id === "b",
+    ),
+  ).toEqual([
+    ["settled-run", ["a"]],
+    ["b", false],
+    ["settled-run", ["c"]],
+  ]);
+});
+
 test("agent messages keep their header so each reply shows its work status", () => {
   const agent = { authorType: "agent" as const };
   expect(
