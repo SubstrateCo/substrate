@@ -5,7 +5,7 @@ export type ScreenCaptureFailure = z.output<typeof screenCaptureFailure>;
 
 export interface ScreenCaptureRequest {
   requestId: string;
-  sources: { id: string; name: string; thumbnail: string }[];
+  sources: { id: string; kind: "screen" | "window"; name: string; thumbnail: string }[];
   systemAudio: false;
 }
 

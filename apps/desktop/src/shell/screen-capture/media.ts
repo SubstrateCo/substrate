@@ -141,7 +141,7 @@ export function configureScreenCapture(
     void desktopCapturer
       .getSources({
         types: ["screen", "window"],
-        thumbnailSize: { width: 320, height: 180 },
+        thumbnailSize: { width: 480, height: 270 },
       })
       .then((sources) => {
         if (settled) return;
@@ -164,6 +164,7 @@ export function configureScreenCapture(
           requestId,
           sources: sources.map((source) => ({
             id: source.id,
+            kind: source.id.startsWith("screen:") ? "screen" : "window",
             name: source.name,
             thumbnail: source.thumbnail.toDataURL(),
           })),

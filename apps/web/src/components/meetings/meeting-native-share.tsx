@@ -2,6 +2,8 @@ import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts
 
 import { useEffect, useState } from "react";
 
+import { cn } from "cn";
+
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +16,51 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Image } from "@/components/ui/image";
+import { Pressable } from "@/components/ui/pressable";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MonitorUp } from "lucide-react";
+
+type CaptureSource = ScreenCaptureRequest["sources"][number];
+type CaptureKind = CaptureSource["kind"];
+
+const kinds = [
+  { kind: "screen", label: "Screens", empty: "No screens to share", columns: "grid-cols-2" },
+  {
+    kind: "window",
+    label: "Windows",
+    empty: "No windows to share",
+    columns: "grid-cols-2 sm:grid-cols-3",
+  },
+] as const;
+
+function SourceTile({
+  source,
+  selected,
+  onSelect,
+  onShare,
+}: {
+  source: CaptureSource;
+  selected: boolean;
+  onSelect: () => void;
+  onShare: () => void;
+}) {
+  return (
+    <Pressable
+      aria-pressed={selected}
+      title={source.name}
+      className="group flex min-w-0 flex-col gap-2 rounded-lg p-1"
+      onClick={onSelect}
+      onDoubleClick={onShare}
+    >
+      <span className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-inset transition-colors group-hover:border-foreground/30 group-aria-pressed:border-primary group-aria-pressed:ring-2 group-aria-pressed:ring-primary/40">
+        <Image src={source.thumbnail} alt="" className="size-full object-contain" />
+      </span>
+      <span className="truncate px-0.5 text-center text-sm text-muted-foreground group-hover:text-foreground group-aria-pressed:text-foreground">
+        {source.name}
+      </span>
+    </Pressable>
+  );
+}
 
 function MeetingSharePicker({
   request,
@@ -24,6 +70,10 @@ function MeetingSharePicker({
   onSelect: (sourceId: string | null) => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<CaptureKind>(
+    request.sources.some((source) => source.kind === "screen") ? "screen" : "window",
+  );
+  const chosen = request.sources.find((source) => source.id === selected);
   return (
     <Dialog
       open
@@ -35,37 +85,50 @@ function MeetingSharePicker({
         <DialogHeader>
           <DialogTitle>Share your screen</DialogTitle>
           <DialogDescription>
-            Choose a screen or window. Everyone in the meeting can see what you share. System audio
-            is not shared.
+            Everyone in the meeting can see what you share. System audio is not shared.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           {request.sources.length ? (
-            <div
-              role="group"
-              aria-label="Screens and windows"
-              className="grid max-h-96 grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2"
+            <Tabs
+              value={tab}
+              onValueChange={(value) => setTab(value === "window" ? "window" : "screen")}
             >
-              {request.sources.map((source) => (
-                <Button
-                  key={source.id}
-                  size="selection"
-                  variant={selected === source.id ? "accent" : "outline"}
-                  aria-pressed={selected === source.id}
-                  className="flex-col items-stretch"
-                  onClick={() => setSelected(source.id)}
-                >
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <Image
-                      src={source.thumbnail}
-                      alt=""
-                      className="aspect-video w-full rounded-md object-contain"
-                    />
-                    <span className="truncate text-left text-sm">{source.name}</span>
-                  </div>
-                </Button>
-              ))}
-            </div>
+              <TabsList className="w-full">
+                {kinds.map(({ kind, label }) => (
+                  <TabsTrigger key={kind} value={kind}>
+                    {label}
+                    <span className="text-muted-foreground tabular-nums">
+                      {request.sources.filter((source) => source.kind === kind).length}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {kinds.map(({ kind, label, empty, columns }) => {
+                const sources = request.sources.filter((source) => source.kind === kind);
+                return (
+                  <TabsContent key={kind} value={kind}>
+                    <div className="-m-1 h-80 overflow-y-auto p-1">
+                      {sources.length ? (
+                        <div role="group" aria-label={label} className={cn("grid gap-2", columns)}>
+                          {sources.map((source) => (
+                            <SourceTile
+                              key={source.id}
+                              source={source}
+                              selected={selected === source.id}
+                              onSelect={() => setSelected(source.id)}
+                              onShare={() => onSelect(source.id)}
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <ContentNotice variant="compact" icon={MonitorUp} title={empty} />
+                      )}
+                    </div>
+                  </TabsContent>
+                );
+              })}
+            </Tabs>
           ) : (
             <ContentNotice
               variant="compact"
@@ -76,6 +139,15 @@ function MeetingSharePicker({
           )}
         </DialogBody>
         <DialogFooter>
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+            {chosen ? (
+              <>
+                Sharing <span className="font-medium text-foreground">{chosen.name}</span>
+              </>
+            ) : (
+              "Choose a screen or window."
+            )}
+          </span>
           <Button variant="outline" onClick={() => onSelect(null)}>
             Cancel
           </Button>
