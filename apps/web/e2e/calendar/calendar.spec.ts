@@ -130,22 +130,48 @@ test("calendar settings show each sync state and include the past year in view",
     .getByRole("button", { name: "Actions for Customer meetings", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Sync now", exact: true }).click();
-  await expect(customer.getByText("Reconnect needed", { exact: true })).toBeVisible();
-  await expect(customer.getByText("Stopped until you reconnect Google.")).toBeVisible();
+  await expect(customer.getByText("Not syncing", { exact: true })).toBeVisible();
+  await expect(customer.getByText("Resumes after you reconnect Google.")).toBeVisible();
+  // The account warns once and offers the one fix; adding calendars waits for access.
+  const accountCard = page.getByRole("region").filter({ has: customer });
+  const accessNotice = accountCard
+    .getByRole("alert")
+    .filter({ hasText: "Google stopped sharing these calendars" });
+  await expect(accessNotice.getByRole("button", { name: "Reconnect Google" })).toBeVisible();
+  await expect(accountCard.getByRole("button", { name: "Add calendars" })).toHaveCount(0);
   await captureScreenshot(page, "calendar-settings-reconnect-needed");
+
+  // A reconnect that Google ended early says so in the account's one notice, not a second warning.
+  await visit(user, undefined, "/calendar", { section: "settings", link: "failed" });
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(
+    accountCard.getByRole("alert").filter({ hasText: "Google didn’t finish connecting" }),
+  ).toBeVisible();
+  await captureScreenshot(page, "calendar-settings-reconnect-failed");
+
+  // A reconnect that returned without restoring access does not claim success.
+  await visit(user, undefined, "/calendar", { section: "settings", link: "connected" });
+  await expect(
+    accountCard
+      .getByRole("alert")
+      .filter({ hasText: "Google still isn’t sharing these calendars" }),
+  ).toBeVisible();
+  await expect(page.getByText(/account connected/)).toHaveCount(0);
+  await captureScreenshot(page, "calendar-settings-reconnect-still-lost");
 
   await page
     .getByRole("navigation", { name: "Calendar sections", exact: true })
     .getByRole("link", { name: "Calendar", exact: true })
     .click();
-  const banner = page.getByRole("alert").filter({ hasText: "needs to be reconnected" });
-  await expect(banner).toBeVisible();
+  // The warning sits in the toolbar, so it never pushes the calendar down.
+  const reconnect = page.getByRole("link", { name: "Reconnect calendar", exact: true });
+  await expect(reconnect).toHaveAccessibleDescription(/needs to be reconnected/);
   // The sidebar keeps the calendar's name and describes its state.
   await expect(
     page.getByRole("checkbox", { name: "Customer meetings", exact: true }),
   ).toHaveAccessibleDescription("Reconnect needed");
   await captureScreenshot(page, "calendar-reconnect-banner");
-  await banner.getByRole("link", { name: "Reconnect calendar", exact: true }).click();
+  await reconnect.click();
   await expect(page).toHaveURL(/section=settings/);
 });
 

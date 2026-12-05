@@ -3,11 +3,13 @@ import type {
   CalendarSyncStatus,
   CalendarView,
 } from "@substrate/contracts/calendar";
+import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
 import { useId, type ReactNode } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { ProviderIcon } from "../provider-icon";
+import { ReconnectBrowserNotice } from "./reconnect-browser-notice";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -33,11 +35,13 @@ import {
   syncSummary,
   type StatusTone,
 } from "@/lib/calendar/labels";
+import { accountAccess, type AccountAccess } from "@/lib/calendar/reconnect";
 import { formatFullTimestamp, formatShortDate } from "@/lib/format/date";
 import { cn } from "cn";
 import {
   Check,
   CircleAlert,
+  CirclePause,
   Clock,
   Ellipsis,
   Pause,
@@ -61,6 +65,7 @@ export interface CalendarAccountActions {
   onAddCalendars: (account: CalendarAccountView) => void;
   onRemoveAccount: (account: CalendarAccountView) => void;
   onReconnectAccess: () => void;
+  onCancelReconnect: () => void;
 }
 
 /**
@@ -85,7 +90,19 @@ const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
   pending: Clock,
   paused: Pause,
   disconnected: Unlink,
+  // The account's notice carries the warning and the fix; each row only says it stopped.
+  reauth_required: CirclePause,
 };
+
+function accessMessage(access: AccountAccess, provider: string, outcome: GoogleLinkOutcome | null) {
+  if (outcome === "failed")
+    return `${provider} didn’t finish connecting, so nothing changed. Reconnect and allow access to your calendars.`;
+  if (access === "missing_scope")
+    return "This account was linked without calendar access. Reconnect to choose calendars.";
+  if (outcome === "connected")
+    return `${provider} still isn’t sharing these calendars. Reconnect with this account and allow access to your calendars.`;
+  return `${provider} stopped sharing these calendars with Substrate, so they aren’t syncing. Reconnect to resume.`;
+}
 
 export function CalendarAccountCard({
   account,
@@ -93,6 +110,7 @@ export function CalendarAccountCard({
   pendingCalendarId,
   syncingAccount,
   reconnecting,
+  reconnect,
   actions,
 }: {
   account: CalendarAccountView;
@@ -100,15 +118,20 @@ export function CalendarAccountCard({
   pendingCalendarId: string | null;
   syncingAccount: boolean;
   reconnecting: boolean;
+  /**
+   * Where the latest reconnect stands: in the browser, or how it returned. The account's own
+   * notice reports it, so lost access never shows two warnings.
+   */
+  reconnect: "browser" | GoogleLinkOutcome | null;
   actions: CalendarAccountActions;
 }) {
   const id = useId();
   const provider = providerLabels[account.provider];
   const name = account.email ?? `${provider} account`;
-  const needsAccess =
-    !account.hasCalendarAccess ||
-    account.calendars.some((calendar) => calendar.syncStatus === "reauth_required");
+  const access = accountAccess(account);
+  const needsAccess = access !== "ok";
   const syncable = account.calendars.filter(canSyncNow);
+  const count = `${account.calendars.length} ${account.calendars.length === 1 ? "calendar" : "calendars"}`;
   return (
     <section
       aria-labelledby={`${id}-title`}
@@ -124,7 +147,9 @@ export function CalendarAccountCard({
               {name}
             </Heading>
             <p className="text-xs text-muted-foreground">
-              {`${provider} Calendar · ${account.calendars.length} ${account.calendars.length === 1 ? "calendar" : "calendars"} connected`}
+              {needsAccess
+                ? `${provider} Calendar · ${count}, not syncing`
+                : `${provider} Calendar · ${count} connected`}
             </p>
           </div>
         </div>
@@ -141,15 +166,12 @@ export function CalendarAccountCard({
               Sync now
             </PendingButton>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!account.hasCalendarAccess}
-            onClick={() => actions.onAddCalendars(account)}
-          >
-            <Plus aria-hidden />
-            Add calendars
-          </Button>
+          {!needsAccess && (
+            <Button variant="outline" size="sm" onClick={() => actions.onAddCalendars(account)}>
+              <Plus aria-hidden />
+              Add calendars
+            </Button>
+          )}
           <DropdownMenu>
             <ActionTooltip label="More actions">
               <DropdownMenuTrigger asChild>
@@ -172,25 +194,27 @@ export function CalendarAccountCard({
       </header>
       {needsAccess && (
         <div className="px-5 pb-4">
-          <InlineNotice
-            icon={TriangleAlert}
-            tone="warning"
-            action={
-              <PendingButton
-                variant="outline"
-                size="sm"
-                pending={reconnecting}
-                onClick={actions.onReconnectAccess}
-              >
-                <RotateCcw aria-hidden />
-                Reconnect with calendar access
-              </PendingButton>
-            }
-          >
-            {account.hasCalendarAccess
-              ? `${provider} stopped sharing calendars with Substrate. Reconnect to resume syncing.`
-              : "This account was linked without calendar access. Reconnect to choose calendars."}
-          </InlineNotice>
+          {reconnect === "browser" ? (
+            <ReconnectBrowserNotice
+              provider={provider}
+              pending={reconnecting}
+              onRetry={actions.onReconnectAccess}
+              onCancel={actions.onCancelReconnect}
+            />
+          ) : (
+            <InlineNotice
+              icon={TriangleAlert}
+              tone="warning"
+              action={
+                <PendingButton size="sm" pending={reconnecting} onClick={actions.onReconnectAccess}>
+                  <RotateCcw aria-hidden />
+                  {`Reconnect ${provider}`}
+                </PendingButton>
+              }
+            >
+              {accessMessage(access, provider, reconnect)}
+            </InlineNotice>
+          )}
         </div>
       )}
       {account.calendars.length > 0 && (

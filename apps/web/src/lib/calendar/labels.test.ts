@@ -50,7 +50,11 @@ test("the sync summary says what the sync is doing and what happens next", () =>
       syncWindowStart: new Date(2025, 10, 22).toISOString(),
     }),
   ).toEqual({ text: "Next sync imports events since Nov 22, 2025", tone: "default" });
-  expect(calendar({ name: "Work", syncStatus: "reauth_required" }).tone).toBe("warning");
+  // The account's notice warns about lost access, so the row stays quiet.
+  expect(calendar({ name: "Work", syncStatus: "reauth_required" })).toEqual({
+    text: "Resumes after you reconnect Google.",
+    tone: "default",
+  });
   // A paused calendar keeps its old schedule fields, but no sync is coming.
   expect(calendar({ name: "Work", syncStatus: "paused", nextSyncAt: minutesFromNow(2) })).toEqual({
     text: "Paused. Events don’t update until you resume.",
@@ -118,7 +122,7 @@ test("sync statuses read as the states the user acts on", () => {
   // "Syncing" is kept for a run that holds the calendar now; pending only waits for one.
   expect(syncStatusLabels.pending.label).toBe("Waiting");
   expect(syncStatusLabels.active.label).toBe("Up to date");
-  expect(syncStatusLabels.reauth_required).toEqual({ label: "Reconnect needed", tone: "warning" });
+  expect(syncStatusLabels.reauth_required).toEqual({ label: "Not syncing", tone: "neutral" });
   expect(syncStatusLabels.error.tone).toBe("destructive");
 });
 

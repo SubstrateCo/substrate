@@ -97,8 +97,14 @@ flowchart LR
 ### States, tables, and tasks
 
 - **`ContentNotice`** shows empty and unavailable states; `ErrorState` is its error tone. Name the situation with `icon` and offer at most one `action`, with no retry for a permanent 4xx. Pick the variant by place: the default for a page or pane with nothing else to show, `compact` in a card or a section with its own heading, `inline` in sheet sections, sidebar lists, and board columns. A failed load shows one error, in the region that would show the data.
-- **`StaleNotice`** is a failed refresh over data that is still shown: one muted status line above the data, with "Try again" when it can retry. It never replaces the data; with nothing to show, use `ErrorState`.
+- **`StaleNotice`** is a failed refresh over data that is still shown: one muted status line above the data, with "Try again" when it can retry. It never replaces the data; with nothing to show, use `ErrorState`. Prefer the query's `meta.refreshError` toast where the line would push content.
 - **`InlineNotice`** is a banner about the content's state, with the one action that changes it (reconnect, restore, join). `tone="warning"` is an alert; `neutral` is a status. It is not an empty state.
+- **Feedback never pushes content.** A message that appears after the content has rendered must not move it:
+  - An action error with no submit button beside it is a toast. `FormMessage` belongs in form footers and dialogs.
+  - A failed refresh over shown data is the query's `meta.refreshError` toast.
+  - Transient progress or success, such as "Checking access…" or "Connected", is a toast that keeps one `id` and updates in place.
+  - A warning that a later query discovers sits in fixed chrome, such as a toolbar link with the details in its tooltip, not a banner above the content.
+  - An `InlineNotice` renders with the data it describes. When the state changes, the notice changes its text in place; a second banner is never added beside it.
 - **`AppTable`** is every table; it owns loading, errors, sorting, the frame, and the pager. Pass `columns` (`createAppColumnHelper<T>().columns([...])`), `data`, `getRowId`, a specific `empty`, and `pagination` (`mode: "server"` for API pages). Give short columns `meta.width`; dates use `dateTimeColumn`; amounts use `meta.align: "end"` with `NumberCell`. The first column links to the record (`tableLink`). Icon row actions go in `rowActions`, labelled buttons in a `meta.controls` column.
 - **Boards** are `Board` > `BoardColumn` > `BoardCard` for the task board and the CRM pipeline. The whole card is the target (`boardCardTarget`); controls in a card sit above it with `relative z-10`. A board with more pages shows `Pager` under it.
 - **Task status and priority** show only through `TaskStatusIcon` and `TaskPriorityIcon`, with colour on the icon only. Selects and menus use `taskStatusOptions` and `taskPriorityOptions`. Edit them in place with `TaskProperties`.

@@ -7,7 +7,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection, recordRows } from "@/components/layout/record-section";
 import {
   Item,
@@ -50,7 +49,8 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
             title="No meetings with this contact in your connected calendars"
           />
         }
-        stale={<StaleNotice title="Couldn’t load meetings" onRetry={onRetry} />}
+        // A failed refresh keeps the list and reports through the query's refresh toast.
+        stale={null}
       >
         {(rows) => (
           <ul className={recordRows}>

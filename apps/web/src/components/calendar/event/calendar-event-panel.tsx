@@ -10,7 +10,6 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import {
   Property,
@@ -156,15 +155,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
           </ActionTooltip>
         ),
       }}
-      notice={
-        state.status === "stale" && (
-          <StaleNotice
-            className="px-4 pt-4"
-            title="Couldn’t load this event"
-            onRetry={() => void query.refetch()}
-          />
-        )
-      }
+      // A failed refresh keeps the event and reports through the query's refresh toast.
       archived={false}
       name={
         cancelled ? (

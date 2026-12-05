@@ -24,7 +24,8 @@ export const syncStatusLabels: Record<CalendarSyncStatus, { label: string; tone:
   pending: { label: "Waiting", tone: "neutral" },
   active: { label: "Up to date", tone: "success" },
   error: { label: "Error", tone: "destructive" },
-  reauth_required: { label: "Reconnect needed", tone: "warning" },
+  // Its account's notice warns once and offers the fix, so each calendar row stays quiet.
+  reauth_required: { label: "Not syncing", tone: "neutral" },
   paused: { label: "Paused", tone: "neutral" },
   disconnected: { label: "Disconnected", tone: "neutral" },
 };
@@ -197,7 +198,7 @@ export function syncSummary(
   if (status === "paused")
     return { text: "Paused. Events don’t update until you resume.", tone: "default" };
   if (status === "reauth_required")
-    return { text: `Stopped until you reconnect ${provider}.`, tone: "warning" };
+    return { text: `Resumes after you reconnect ${provider}.`, tone: "default" };
   if (calendar.syncing) return { text: "Syncing now…", tone: "default" };
   const next = calendar.nextSyncAt;
   if (calendar.syncStatus === "error")

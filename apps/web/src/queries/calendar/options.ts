@@ -15,6 +15,7 @@ export const calendarSettingsOptions = (organizationId: string) =>
     queryKey: queryKeys.calendarSettings(organizationId),
     queryFn: ({ signal }) => getCalendarSettings({ data: { organizationId }, signal }),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh your calendars" },
   });
 
 export const providerCalendarsOptions = (organizationId: string, credentialAccountId: string) =>
@@ -41,6 +42,7 @@ export const calendarEventOptions = (organizationId: string, entityId: string) =
     queryKey: queryKeys.calendarEvent(organizationId, entityId),
     queryFn: ({ signal }) => getCalendarEvent({ data: { organizationId, entityId }, signal }),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh this event" },
   });
 
 const contactMeetingsLimit = 20;
@@ -54,6 +56,7 @@ export const contactMeetingsOptions = (organizationId: string, contactEntityId: 
         signal,
       }),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh meetings" },
   });
 
 export const interactionSourcesOptions = (

@@ -1,13 +1,14 @@
 import {
   backfillPastDays,
-  calendarSyncIntervalMs,
   type CalendarAccountView,
   type CalendarView,
 } from "@substrate/contracts/calendar";
+import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ProviderIcon } from "../provider-icon";
 import {
@@ -16,13 +17,13 @@ import {
   type CalendarAccountActions,
 } from "./calendar-account-card";
 import { ChooseCalendars } from "./choose-calendars-dialog";
+import { useReconnectToast, type ReconnectStatusState } from "./use-reconnect-toast";
 import { authClient } from "@/api/auth/client";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageBody } from "@/components/layout/page-layout";
@@ -32,6 +33,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useNow } from "@/hooks/timing/use-now";
 import { calendarAccountName } from "@/lib/calendar/groups";
 import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
+import { accountAccess, reconnectResult } from "@/lib/calendar/reconnect";
 import { startGoogleLink } from "@/lib/integrations/google-link";
 import {
   invalidateCalendars,
@@ -41,9 +43,8 @@ import {
   useUpdateCalendar,
 } from "@/queries/calendar/mutations";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
-import { CalendarDays, RotateCcw, TriangleAlert } from "lucide-react";
-
-const syncMinutes = calendarSyncIntervalMs / 60_000;
+import { CalendarDays } from "lucide-react";
+import { toast } from "sonner";
 
 type Dialog =
   | { kind: "choose"; account: CalendarAccountView }
@@ -67,30 +68,57 @@ function useUnlinkCalendarAccount(organizationId: string) {
 }
 
 /** Calendar settings inside the Calendar app, for the session user's own calendars. */
-export function CalendarSettings() {
+export function CalendarSettings({ link }: { link?: GoogleLinkOutcome }) {
   const { organizationId } = useWorkspaceScope();
   return (
     // Scrolls the settings column inside the Calendar app's content pane.
     <PageBody width="reading">
-      <SettingsPanel
-        title="Calendar settings"
-        description="Connect your calendars and choose which meetings create contacts and interactions."
-      >
-        <CalendarSettingsContent key={organizationId} organizationId={organizationId} />
+      <SettingsPanel title="Calendar settings">
+        <CalendarSettingsContent
+          key={organizationId}
+          organizationId={organizationId}
+          outcome={link}
+        />
       </SettingsPanel>
     </PageBody>
   );
 }
 
-function CalendarSettingsContent({ organizationId }: { organizationId: string }) {
-  const query = useQuery(calendarSettingsOptions(organizationId));
+function CalendarSettingsContent({
+  organizationId,
+  outcome,
+}: {
+  organizationId: string;
+  /** How a Google link that returned to this page ended. */
+  outcome?: GoogleLinkOutcome;
+}) {
+  const client = useQueryClient();
+  const navigate = useNavigate({ from: "/calendar/" });
+  const link = useCalendarAccountLink();
+  // The desktop app opens Google in the system browser; this page waits for the owner's return.
+  const awaitingBrowser = link.isSuccess && !outcome;
+  const query = useQuery({
+    ...calendarSettingsOptions(organizationId),
+    // Catches a return that skipped the handoff, such as a closed browser tab.
+    refetchOnWindowFocus: awaitingBrowser ? "always" : false,
+  });
   const now = useNow(true, 30_000);
   const update = useUpdateCalendar(organizationId);
   const action = useCalendarAction(organizationId);
   const sync = useSyncCalendars(organizationId);
   const connect = useConnectCalendars(organizationId);
-  const link = useCalendarAccountLink();
   const unlink = useUnlinkCalendarAccount(organizationId);
+  useEffect(() => {
+    // The link changed the account outside this page; show its real state.
+    if (outcome) void invalidateCalendars(client, organizationId);
+  }, [client, organizationId, outcome]);
+  const clearOutcome = () =>
+    void navigate({
+      to: "/calendar",
+      search: (previous) => ({ ...previous, link: undefined }),
+      replace: true,
+      resetScroll: false,
+    });
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const reset = () => {
     for (const mutation of [update, action, sync, connect, link, unlink]) mutation.reset();
@@ -100,9 +128,38 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
     setDialog(next);
   };
   const close = () => setDialog(null);
-  if (query.error)
-    return <ErrorState title="Couldn’t load your calendars" onRetry={() => void query.refetch()} />;
-  if (!query.data) return <LoadingState label="Loading calendars" />;
+  const accounts = query.data?.accounts ?? [];
+  // An account with lost access reports the reconnect in its own notice.
+  const accountShowsAccess = accounts.some((account) => accountAccess(account) !== "ok");
+  // Action errors are toasts: a banner here would push the accounts down.
+  const showError = (error: Error) => {
+    if (!isCalendarAccessRequired(error)) {
+      toast.error(actionErrorMessage(error, "Couldn’t complete this change. Try again."));
+      return;
+    }
+    if (accountShowsAccess) return;
+    toast.error("Substrate lost access to this calendar", {
+      description: "Reconnect to grant calendar access again.",
+      action: { label: "Reconnect", onClick: () => relink() },
+    });
+  };
+  const relink = () => {
+    reset();
+    if (outcome) clearOutcome();
+    link.mutate(undefined, { onError: showError });
+  };
+  useReconnectToast(
+    query.data && !accountShowsAccess ? reconnectStatus(awaitingBrowser, outcome, accounts) : null,
+    providerLabels.google,
+    { onRetry: relink, onCancel: link.reset, onDone: clearOutcome },
+  );
+  if (!query.data) {
+    if (query.error)
+      return (
+        <ErrorState title="Couldn’t load your calendars" onRetry={() => void query.refetch()} />
+      );
+    return <LoadingState label="Loading calendars" />;
+  }
   const settings = query.data;
   const syncingAccountId = sync.isPending ? sync.variables.accountId : null;
   const pendingCalendarId =
@@ -110,11 +167,7 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
     (sync.isPending && !syncingAccountId ? (sync.variables.calendarEntityIds[0] ?? null) : null);
   const syncCalendars = (calendarEntityIds: string[], accountId: string | null) => {
     reset();
-    sync.mutate({ calendarEntityIds, accountId });
-  };
-  const relink = () => {
-    reset();
-    link.mutate();
+    sync.mutate({ calendarEntityIds, accountId }, { onError: showError });
   };
   const actions: CalendarAccountActions = {
     onSync: (calendar) => syncCalendars([calendar.entityId], null),
@@ -125,31 +178,33 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
       ),
     onRecordsInteractions: (calendar, recordsInteractions) => {
       reset();
-      update.mutate({ calendarEntityId: calendar.entityId, recordsInteractions });
+      update.mutate(
+        { calendarEntityId: calendar.entityId, recordsInteractions },
+        { onError: showError },
+      );
     },
     onPause: (calendar, paused) => {
       reset();
-      update.mutate({ calendarEntityId: calendar.entityId, paused });
+      update.mutate({ calendarEntityId: calendar.entityId, paused }, { onError: showError });
     },
     onBackfill: (calendar) => open({ kind: "backfill", calendar }),
     onDisconnect: (calendar) => open({ kind: "disconnect", calendar }),
     onReconnect: (calendar) => {
       if (!calendar.credentialAccountId) return;
       reset();
-      connect.mutate({
-        credentialAccountId: calendar.credentialAccountId,
-        providerCalendarIds: [calendar.providerCalendarId],
-      });
+      connect.mutate(
+        {
+          credentialAccountId: calendar.credentialAccountId,
+          providerCalendarIds: [calendar.providerCalendarId],
+        },
+        { onError: showError },
+      );
     },
     onAddCalendars: (account) => open({ kind: "choose", account }),
     onRemoveAccount: (account) => open({ kind: "remove", account }),
     onReconnectAccess: relink,
+    onCancelReconnect: link.reset,
   };
-  const inlineError = dialog
-    ? null
-    : (update.error ?? action.error ?? sync.error ?? connect.error ?? link.error);
-  const accessRequired = isCalendarAccessRequired(inlineError);
-  const error = accessRequired ? null : inlineError;
   const connectButtons = (variant: "default" | "outline") =>
     settings.providers.map((provider) => (
       <PendingButton
@@ -167,26 +222,8 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
     <>
       <SettingsSection
         title="Connected accounts"
-        description={`Calendars sync every ${syncMinutes} minutes. After a meeting with outside attendees ends, they’re added as contacts with an interaction for the meeting.`}
         actions={settings.accounts.length > 0 ? connectButtons("outline") : undefined}
       >
-        {accessRequired && (
-          <InlineNotice
-            icon={TriangleAlert}
-            tone="warning"
-            action={
-              <PendingButton variant="outline" size="sm" pending={link.isPending} onClick={relink}>
-                <RotateCcw aria-hidden />
-                Reconnect with calendar access
-              </PendingButton>
-            }
-          >
-            Substrate lost access to this calendar. Reconnect to grant calendar access again.
-          </InlineNotice>
-        )}
-        {error && (
-          <FormMessage error={error} errorDescription="Couldn’t complete this change. Try again." />
-        )}
         {settings.accounts.length === 0 ? (
           <ContentNotice
             variant="compact"
@@ -205,6 +242,7 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
                 pendingCalendarId={pendingCalendarId}
                 syncingAccount={syncingAccountId === account.credentialAccountId}
                 reconnecting={link.isPending}
+                reconnect={awaitingBrowser ? "browser" : (outcome ?? null)}
                 actions={actions}
               />
             ))}
@@ -212,10 +250,7 @@ function CalendarSettingsContent({ organizationId }: { organizationId: string })
         )}
       </SettingsSection>
       {settings.detachedCalendars.length > 0 && (
-        <SettingsSection
-          title="Disconnected calendars"
-          description="Their account was removed. Meetings and interactions they recorded are kept."
-        >
+        <SettingsSection title="Disconnected calendars">
           <SettingsList>
             {settings.detachedCalendars.map((calendar) => (
               <CalendarRow key={calendar.entityId} calendar={calendar} now={now} pending={false} />
@@ -327,6 +362,18 @@ function CalendarSettingsDialog({
         />
       );
   }
+}
+
+function reconnectStatus(
+  awaitingBrowser: boolean,
+  outcome: GoogleLinkOutcome | undefined,
+  accounts: readonly CalendarAccountView[],
+): ReconnectStatusState | null {
+  if (awaitingBrowser) return "browser";
+  if (!outcome) return null;
+  const result = reconnectResult(outcome, accounts);
+  // The account itself explains access that is still lost.
+  return result === "still_lost" ? null : result;
 }
 
 function savingCalendar(

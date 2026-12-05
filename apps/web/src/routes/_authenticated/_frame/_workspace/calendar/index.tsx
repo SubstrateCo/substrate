@@ -1,3 +1,5 @@
+import { googleLinkOutcomes } from "@substrate/contracts/integrations/google-link";
+
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
@@ -17,6 +19,8 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
       .catch(undefined),
     eventId: z.uuid().optional().catch(undefined),
     hidden: z.array(z.uuid()).optional().catch(undefined),
+    /** How a Google reconnect that returned here ended. */
+    link: z.enum(googleLinkOutcomes).optional().catch(undefined),
   }),
   beforeLoad: ({ search }) => {
     if (search.section !== "settings" && !search.view)
@@ -30,11 +34,12 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
 });
 
 function CalendarRoute() {
-  const { section, view, date, eventId, hidden } = Route.useSearch();
+  const { section, view, date, eventId, hidden, link } = Route.useSearch();
   return (
     <AppAvailability app="calendar">
       <CalendarWorkspace
         section={section}
+        link={link}
         view={view}
         date={date}
         eventId={eventId}

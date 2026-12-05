@@ -1,9 +1,10 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarEventPanel } from "../event/calendar-event-panel";
@@ -18,9 +19,9 @@ import {
 import { CalendarMonth } from "./calendar-month";
 import { CalendarWeek } from "./calendar-week";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
@@ -52,7 +53,7 @@ import {
 } from "@/lib/calendar/events/days";
 import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
-import { calendarHealth } from "@/lib/calendar/health";
+import { calendarHealth, type CalendarHealth } from "@/lib/calendar/health";
 import { preferences } from "@/lib/device-preferences";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
 import { calendarSettingsLink } from "@/lib/navigation/record-links";
@@ -107,9 +108,11 @@ function calendarFilterFields(
 
 export function CalendarWorkspace({
   section = "calendar",
+  link,
   ...props
 }: {
   section?: CalendarSection;
+  link?: GoogleLinkOutcome;
   view?: CalendarViewMode;
   date?: string;
   eventId?: string;
@@ -118,7 +121,7 @@ export function CalendarWorkspace({
   if (section === "settings")
     return (
       <CalendarFrame section="settings">
-        <CalendarSettings />
+        <CalendarSettings link={link} />
       </CalendarFrame>
     );
   return <CalendarEvents {...props} />;
@@ -130,6 +133,24 @@ function SettingsLink({ children, ...props }: Omit<ComponentProps<typeof Button>
     <Button {...props} asChild>
       <Link {...calendarSettingsLink(organizationId)}>{children}</Link>
     </Button>
+  );
+}
+
+/** A sync problem as a toolbar link to settings; the tooltip and description give the details. */
+function CalendarHealthChip({ health, mobile }: { health: CalendarHealth; mobile: boolean }) {
+  const id = useId();
+  return (
+    <>
+      <span id={id} className="sr-only">
+        {health.message}
+      </span>
+      <ActionTooltip label={health.message}>
+        <SettingsLink variant="outline" size={mobile ? "selection" : "sm"} aria-describedby={id}>
+          <TriangleAlert aria-hidden className="text-warning" />
+          {health.action}
+        </SettingsLink>
+      </ActionTooltip>
+    </>
   );
 }
 
@@ -296,7 +317,8 @@ function CalendarEvents({
   const health = calendarHealth(settings.data, accessRequired);
   const grid = { days, events: visible, now, selectedEventId: eventId, eventLink };
   let body: ReactNode;
-  if (settings.error || (events.error && !accessRequired))
+  // A failed settings refresh keeps the calendar; the query's refresh toast reports it.
+  if ((settings.error && !settings.data) || (events.error && !accessRequired))
     body = (
       <ErrorState
         title="Couldn’t load your calendar"
@@ -382,6 +404,8 @@ function CalendarEvents({
         className="h-auto min-h-12 flex-wrap [&>div:last-child]:max-w-full [&>div:last-child]:shrink"
         actions={
           <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
+            {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
+            {health && <CalendarHealthChip health={health} mobile={mobile} />}
             {/* A phone shows Today only when it can move, so the range and its controls share a row. */}
             {!(mobile && showsToday) && (
               <Button
@@ -433,21 +457,6 @@ function CalendarEvents({
               onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
             />
           </div>
-        </div>
-      )}
-      {health && (
-        <div className="shrink-0 px-4 pt-3">
-          <InlineNotice
-            icon={TriangleAlert}
-            tone="warning"
-            action={
-              <SettingsLink variant="outline" size="sm">
-                {health.action}
-              </SettingsLink>
-            }
-          >
-            {health.message}
-          </InlineNotice>
         </div>
       )}
       {body}
