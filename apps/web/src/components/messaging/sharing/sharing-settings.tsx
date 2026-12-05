@@ -1,42 +1,55 @@
-import type { SharedConversationStatus } from "@substrate/contracts/messaging/sharing";
-
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
-import type { SharedConversation } from "@/api/messaging/sharing";
-import { ConnectionSettings } from "@/components/connections/connection-settings";
-import { Tag } from "@/components/feedback/badges/tag";
-import { ContentNotice } from "@/components/feedback/content-notice";
+import {
+  ConnectionConfirmDialog,
+  ConnectOrganizationDialog,
+  type ConnectionConfirmation,
+} from "@/components/connections/connection-dialogs";
+import { ConnectionTable } from "@/components/connections/connection-table";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsCard } from "@/components/layout/settings-section";
-import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
+import { CollaborationInvitationTable } from "@/components/messaging/sharing/collaboration-invitation-table";
+import { SharedConversationTable } from "@/components/messaging/sharing/shared-conversation-table";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { Button } from "@/components/ui/button";
-import { listPhase } from "@/lib/resource-state";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  collaborationInvitations,
+  isCollaborationTab,
+  sharedConversationName,
+  type CollaborationTab,
+} from "@/lib/messaging/collaboration";
+import { useConnectionAction } from "@/queries/connections/mutations";
+import { connectionOptions } from "@/queries/connections/options";
 import {
   sharingConversationOptions,
   sharingInboxOptions,
 } from "@/queries/messaging/sharing/options";
-import { Globe, Inbox } from "lucide-react";
 
-export function SharingSettings({ organizationId }: { organizationId: string }) {
+export function SharingSettings({
+  organizationId,
+  tab,
+  onTabChange,
+}: {
+  organizationId: string;
+  tab: CollaborationTab;
+  onTabChange: (tab: CollaborationTab) => void;
+}) {
+  const connections = useQuery(connectionOptions(organizationId));
   const conversations = useQuery(sharingConversationOptions(organizationId));
   const inbox = useQuery(sharingInboxOptions(organizationId));
-  const { value: selected, open, close, restoreFocus } = useStateDialog<string>();
-  const blocked = isAccessFailure(conversations.error) || isAccessFailure(inbox.error);
-  if (blocked && selected !== undefined) close();
-  const selectedConversation = conversations.data?.find((row) => row.id === selected);
-  const retry = () => {
-    void conversations.refetch();
-    void inbox.refetch();
-  };
+  const action = useConnectionAction(organizationId);
+  const manage = useStateDialog<string>();
+  const invite = useStateDialog<boolean>();
+  const confirm = useStateDialog<ConnectionConfirmation>();
+  const blocked = [connections, conversations, inbox].some((query) => isAccessFailure(query.error));
+  if (blocked && manage.value !== undefined) manage.close();
+  if (blocked && invite.value) invite.close();
+  if (blocked && confirm.value) confirm.close();
   if (blocked)
     return (
       <CollaborationPanel>
@@ -46,180 +59,133 @@ export function SharingSettings({ organizationId }: { organizationId: string }) 
         />
       </CollaborationPanel>
     );
+  const admin = !!connections.data?.admin;
+  const selected = conversations.data?.find((row) => row.id === manage.value);
+  const invitations = collaborationInvitations(
+    connections.data?.invitations ?? [],
+    inbox.data ?? [],
+  );
+  const invitationsLoading = connections.isPending || inbox.isPending;
   return (
-    <CollaborationPanel>
-      <ConnectionSettings organizationId={organizationId} />
-      <SettingsCard title="Requests">
-        <ListBody
-          phase={listPhase({ items: inbox.data, loading: inbox.isPending, error: inbox.error })}
-          loading={
-            <div role="status" aria-label="Loading requests">
-              <ContentNotice
-                variant="compact"
-                icon={Inbox}
-                title="Loading requests"
-                description="Invitations from other organizations to share a conversation appear here."
-              />
-            </div>
-          }
-          error={<ErrorState variant="compact" title="Couldn’t load requests" onRetry={retry} />}
-          empty={
-            <ContentNotice
-              variant="compact"
-              icon={Inbox}
-              title="No pending requests"
-              description="Invitations from other organizations to share a conversation appear here."
+    <CollaborationPanel
+      actions={admin && <Button onClick={() => invite.open(true)}>Connect organization</Button>}
+    >
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          if (isCollaborationTab(value)) onTabChange(value);
+        }}
+      >
+        <div className="min-w-0 overflow-x-auto border-b pb-1">
+          <TabsList variant="line" aria-label="External collaboration sections">
+            <TabsTrigger value="connections">Connections</TabsTrigger>
+            <TabsTrigger value="conversations">Shared conversations</TabsTrigger>
+            <TabsTrigger value="invitations">
+              Invitations
+              {invitations.length > 0 && (
+                <span className="text-muted-foreground tabular-nums">{invitations.length}</span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="connections">
+          <TabPanel description="Connect organizations once, then share channels with them one at a time. A connection does not grant access to messages or records.">
+            <ConnectionTable
+              connections={connections.data?.connections ?? []}
+              loading={connections.isPending}
+              error={connections.error}
+              onRetry={() => void connections.refetch()}
+              canDisconnect={admin}
+              pending={action.isPending}
+              onDisconnect={(row) =>
+                confirm.open({ kind: "disconnect", id: row.id, name: row.name })
+              }
             />
-          }
-          stale={<StaleNotice title="This information may be out of date." onRetry={retry} />}
-        >
-          {(requests) =>
-            requests.map((invite) => (
-              <div key={invite.id} className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm wrap-anywhere">
-                  {invite.name ?? "Conversation"} · {invite.email}
-                </p>
-                <Button asChild variant="outline">
-                  <Link to="/accept-sharing/$invitationId" params={{ invitationId: invite.id }}>
-                    Review
-                  </Link>
-                </Button>
-              </div>
-            ))
-          }
-        </ListBody>
-      </SettingsCard>
-      <SettingsCard title="Shared conversations">
-        <ListBody
-          phase={listPhase({
-            items: conversations.data,
-            loading: conversations.isPending,
-            error: conversations.error,
-          })}
-          loading={
-            <div role="status" aria-label="Loading shared conversations">
-              <ContentNotice
-                variant="compact"
-                icon={Globe}
-                title="Loading conversations"
-                description="Conversations shared with other organizations appear here."
-              />
-            </div>
-          }
-          error={
-            <ErrorState
-              variant="compact"
-              title="Couldn’t load shared conversations"
-              onRetry={retry}
+          </TabPanel>
+        </TabsContent>
+        <TabsContent value="conversations">
+          <TabPanel description="Conversations you share with partner organizations, or that partners share with you.">
+            <SharedConversationTable
+              conversations={conversations.data ?? []}
+              loading={conversations.isPending}
+              error={conversations.error}
+              onRetry={() => void conversations.refetch()}
+              onManage={(row) => manage.open(row.id)}
             />
-          }
-          empty={
-            <ContentNotice
-              variant="compact"
-              icon={Globe}
-              title="No conversations to manage"
-              description="Conversations shared with other organizations appear here."
+          </TabPanel>
+        </TabsContent>
+        <TabsContent value="invitations">
+          <TabPanel description="Connection requests and conversation invitations that are waiting for an answer.">
+            <CollaborationInvitationTable
+              invitations={invitations}
+              loading={invitationsLoading}
+              error={connections.error ?? inbox.error}
+              onRetry={() => {
+                void connections.refetch();
+                void inbox.refetch();
+              }}
+              pending={action.isPending}
+              onRevoke={(row) => confirm.open({ kind: "revoke", id: row.id, name: row.name })}
             />
-          }
-          stale={<StaleNotice title="This information may be out of date." onRetry={retry} />}
-        >
-          {(rows) => (
-            <ul aria-label="Shared conversations" className="divide-y">
-              {rows.map((conversation) => {
-                const details = sharedConversationDetails(conversation);
-                return (
-                  <li
-                    key={conversation.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2"
-                  >
-                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                      {conversation.kind === "channel" ? (
-                        <Globe
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-muted-foreground"
-                        />
-                      ) : (
-                        <ConversationKindIcon
-                          kind={conversation.kind}
-                          className="size-4 shrink-0 text-muted-foreground"
-                        />
-                      )}
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="wrap-anywhere">
-                            {sharedConversationName(conversation) ?? (
-                              <span className="text-muted-foreground">
-                                A conversation you can’t open
-                              </span>
-                            )}
-                          </span>
-                          {conversation.status && (
-                            <Tag>{sharedStatusLabels[conversation.status]}</Tag>
-                          )}
-                        </span>
-                        {details && (
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {details}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <Button variant="ghost" onClick={() => open(conversation.id)}>
-                      Manage
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </ListBody>
-      </SettingsCard>
-      {selected && (
+          </TabPanel>
+        </TabsContent>
+      </Tabs>
+      {manage.value && (
         <SharingManager
           organizationId={organizationId}
-          conversationId={selected}
-          name={selectedConversation && sharedConversationName(selectedConversation)}
-          onClose={close}
-          onRestoreFocus={restoreFocus}
+          conversationId={manage.value}
+          name={selected && sharedConversationName(selected)}
+          onClose={manage.close}
+          onRestoreFocus={manage.restoreFocus}
+        />
+      )}
+      {invite.value && (
+        <ConnectOrganizationDialog
+          pending={action.isPending}
+          error={action.error}
+          onClose={invite.close}
+          onRestoreFocus={invite.restoreFocus}
+          onInvite={(email) =>
+            action.mutate({ kind: "invite", email }, { onSuccess: invite.close })
+          }
+        />
+      )}
+      {confirm.value && (
+        <ConnectionConfirmDialog
+          confirmation={confirm.value}
+          pending={action.isPending}
+          error={action.error}
+          onClose={confirm.close}
+          onRestoreFocus={confirm.restoreFocus}
+          onConfirm={() =>
+            action.mutate(
+              { kind: confirm.value!.kind, id: confirm.value!.id },
+              { onSuccess: confirm.close },
+            )
+          }
         />
       )}
     </CollaborationPanel>
   );
 }
 
-function CollaborationPanel({ children }: { children: ReactNode }) {
+function CollaborationPanel({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   return (
     <SettingsPanel
       title="External collaboration"
       description="Connect partner organizations, then choose which channels to share."
+      actions={actions}
     >
       {children}
     </SettingsPanel>
   );
 }
 
-const sharedStatusLabels: Record<SharedConversationStatus, string> = {
-  connected: "Connected",
-  "needs-approval": "Needs approval",
-  invited: "Invited",
-};
-
-function sharedConversationName(conversation: SharedConversation) {
-  if (conversation.displayName) return conversation.displayName;
-  if (conversation.accessible)
-    return conversation.kind === "dm" ? "Direct message" : "Group conversation";
-}
-
-function sharedConversationDetails(conversation: SharedConversation) {
-  const { partnerOrganizationName, partnerOrganizationCount, participantCount } = conversation;
-  const parts: string[] = [];
-  if (partnerOrganizationName)
-    parts.push(
-      partnerOrganizationCount > 1
-        ? `${partnerOrganizationName} and ${partnerOrganizationCount - 1} more`
-        : partnerOrganizationName,
-    );
-  if (participantCount !== null)
-    parts.push(`${participantCount} ${participantCount === 1 ? "member" : "members"}`);
-  return parts.join(" · ");
+function TabPanel({ description, children }: { description: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3 pt-4">
+      <p className="text-sm text-muted-foreground">{description}</p>
+      {children}
+    </div>
+  );
 }

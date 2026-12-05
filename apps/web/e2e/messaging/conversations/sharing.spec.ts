@@ -98,8 +98,10 @@ test("a new partner connects once, then accepts a separate in-app channel reques
     })
     .check();
   await sender.page.getByRole("button", { name: "Share channel", exact: true }).click();
-  await page.goto(`/settings/organization/sharing?workspaceId=${organizationId}`);
-  await page.getByRole("link", { name: "Review", exact: true }).click();
+  await page.goto(
+    `/settings/organization/sharing?workspaceId=${organizationId}&collaborationTab=invitations`,
+  );
+  await page.getByRole("link", { name: `Review ${c.name}`, exact: true }).click();
   await accept(page);
   await expect(
     page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
@@ -158,9 +160,11 @@ test("an ordinary recipient requests org approval and an owner approves without 
   await expect(
     recipient.page.getByRole("status").filter({ hasText: "Approval requested" }),
   ).toBeVisible();
-  await visit(approver, undefined, "/settings/organization/sharing");
+  await visit(approver, undefined, "/settings/organization/sharing", {
+    collaborationTab: "invitations",
+  });
   await approver.page
-    .getByRole("link", { name: "Review", exact: true })
+    .getByRole("link", { name: `Review ${c.name}`, exact: true })
     .and(approver.page.locator(`a[href="/accept-sharing/${invitation.id}"]`))
     .click();
   await accept(approver.page);
@@ -258,12 +262,15 @@ test("a global disconnect clears every channel, and members can find their in-ap
   await expect(member.page.getByText(body, { exact: true })).toBeVisible();
   const host = await client(account);
   await visit(host, undefined, "/settings/organization/sharing");
-  await host.page
-    .getByRole("region", { name: "Connections", exact: true })
-    .getByRole("button", { name: "Disconnect", exact: true })
+  const connections = host.page.getByRole("table", {
+    name: "Connected organizations",
+    exact: true,
+  });
+  await connections
+    .getByRole("button", { name: `Disconnect ${actors.sender.organizationName}`, exact: true })
     .click();
   await host.page.getByRole("button", { name: "Disconnect organization", exact: true }).click();
-  await expect(host.page.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(connections.getByText("Disconnected", { exact: true })).toBeVisible();
   await expect(member.page.getByText(body, { exact: true })).toHaveCount(0);
   expect(
     (
