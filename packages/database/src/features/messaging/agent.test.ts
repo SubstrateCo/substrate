@@ -46,6 +46,7 @@ test("agent messages retain agent authorship and use their owner's conversation 
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",

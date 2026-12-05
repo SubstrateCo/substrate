@@ -16,7 +16,7 @@ export function createMcpRoutes(service: McpService, scopes: Scopes) {
       onError: (c) => respond(c, publicFailure("PAYLOAD_TOO_LARGE", "Request body is too large.")),
     }),
     v("json", mcpCall),
-    scopes.workspace("json"),
+    scopes.member("json"),
     async (c) => {
       const result = await service.callAgentTool(c.var.scope, c.req.valid("json"));
       if ("pending" in result) return respondAccepted(c, result.pending);

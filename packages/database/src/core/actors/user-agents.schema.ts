@@ -3,6 +3,7 @@ import type { AgentOptionalAppId } from "@substrate/contracts/agents";
 import { user } from "../authentication/schema";
 import { desktopDevices } from "../devices/schema";
 import { idColumn } from "../ids";
+import { organization } from "../organizations/schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -24,6 +25,10 @@ export const userAgents = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /** The one organization the agent works in. Its actor exists only there. */
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     instructions: text("instructions").notNull(),
     harness: text("harness", { enum: ["opencode", "claude", "codex"] }).notNull(),

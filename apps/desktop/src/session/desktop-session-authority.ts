@@ -62,7 +62,7 @@ export class DesktopSessionAuthority {
   private verifiedAt = 0;
   private invalidated = false;
   private cachedCatalog: Promise<AgentCatalog> | undefined;
-  private cachedApps: Promise<z.output<typeof appSettingsSchema>["data"]> | undefined;
+  private cachedApps = new Map<string, Promise<z.output<typeof appSettingsSchema>["data"]>>();
   private listeners = new Set<() => void>();
   private options: AuthorityOptions;
   constructor(options: AuthorityOptions) {
@@ -83,28 +83,36 @@ export class DesktopSessionAuthority {
     this.invalidated = true;
     this.verified = undefined;
     this.cachedCatalog = undefined;
-    this.cachedApps = undefined;
+    this.cachedApps.clear();
     this.identity = undefined;
     for (const listener of this.listeners) listener();
   }
 
   invalidateCatalog() {
     this.cachedCatalog = undefined;
-    this.cachedApps = undefined;
+    this.cachedApps.clear();
   }
 
-  appSettings() {
-    const pending = (this.cachedApps ??= this.verify().then((auth) => this.readAppSettings(auth)));
+  /** The app settings of an organization the account is a member of, active or not. */
+  appSettings(organizationId: string) {
+    const cached = this.cachedApps.get(organizationId);
+    if (cached) return cached;
+    const generation = this.generation;
+    const pending = this.readAppSettings(organizationId).then((settings) => {
+      if (generation !== this.generation) throw new Error("Session changed.");
+      return settings;
+    });
+    this.cachedApps.set(organizationId, pending);
     pending.catch(() => {
-      if (this.cachedApps === pending) this.cachedApps = undefined;
+      if (this.cachedApps.get(organizationId) === pending) this.cachedApps.delete(organizationId);
     });
     return pending;
   }
 
-  async readAppSettings(auth: Authorization, caller?: AbortSignal) {
+  async readAppSettings(organizationId: string, caller?: AbortSignal) {
     const signal = caller ? AbortSignal.any([this.lifetime.signal, caller]) : this.lifetime.signal;
-    const url = new URL("/api/v1/organizations/apps", this.options.backend);
-    url.searchParams.set("organizationId", auth.organizationId);
+    const url = new URL("/api/v1/organizations/host/apps", this.options.backend);
+    url.searchParams.set("organizationId", organizationId);
     const response = await this.options.fetchAPI(url.href, {
       method: "GET",
       redirect: "error",
@@ -116,7 +124,7 @@ export class DesktopSessionAuthority {
     if (!response.ok) throw new Error("App settings unavailable.");
     const { data } = appSettingsSchema.parse(await response.json());
     signal.throwIfAborted();
-    if (data.organizationId !== auth.organizationId) throw new Error("Session changed.");
+    if (data.organizationId !== organizationId) throw new Error("Invalid app settings.");
     return data;
   }
 
@@ -130,11 +138,8 @@ export class DesktopSessionAuthority {
       signal,
     );
     signal.throwIfAborted();
+    // Agents run in every organization they are homed for, so only an account change matters.
     if (latest.user.id !== auth.userId) throw new HarnessAccessDenied("Account changed.");
-    if (latest.session.activeOrganizationId !== auth.organizationId) {
-      this.invalidate();
-      throw new Error("Session changed.");
-    }
   }
 
   verify(): Promise<Authorization> {
@@ -183,6 +188,15 @@ export class DesktopSessionAuthority {
     return { accountKey, organizationId, userId: data.user.id, identity: accountKey };
   }
 
+  /** One organization's agents and their run settings, from the account-wide catalog. */
+  async catalogFor(organizationId: string): Promise<AgentCatalog> {
+    const catalog = await this.catalog();
+    const agents = catalog.agents.filter((agent) => agent.organizationId === organizationId);
+    const ids = new Set(agents.map((agent) => agent.id));
+    return { agents, runSettings: catalog.runSettings.filter((entry) => ids.has(entry.agentId)) };
+  }
+
+  /** Every agent of the account, in all its organizations. */
   catalog() {
     const generation = this.generation;
     const pending = (this.cachedCatalog ??= this.readCatalog().then((catalog) => {
@@ -200,7 +214,7 @@ export class DesktopSessionAuthority {
     const response = await options.fetchAPI(new URL("/api/v1/agents/list", options.backend).href, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ allOrganizations: true }),
       redirect: "error",
     });
     if (deniedStatuses.has(response.status)) {

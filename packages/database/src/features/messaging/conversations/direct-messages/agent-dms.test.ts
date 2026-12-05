@@ -110,9 +110,11 @@ test("the owner can delete an agent DM without deleting the agent and start a ne
   });
   expect(await alice.deleteConversation(dm.id)).toEqual({ deleted: true });
   expect(await alice.listConversations()).toEqual([]);
-  expect((await createAgentRepository(f.db, "alice").list()).agents.map(({ id }) => id)).toContain(
-    agent.agentId,
-  );
+  expect(
+    (await createAgentRepository(f.db, "alice", undefined, f.orgA).list()).agents.map(
+      ({ id }) => id,
+    ),
+  ).toContain(agent.agentId);
   expect((await alice.createConversation(input)).id).not.toBe(dm.id);
 });
 

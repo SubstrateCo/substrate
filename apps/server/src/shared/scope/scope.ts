@@ -52,19 +52,29 @@ export function createScopes(deps: ScopeDependencies) {
     const owner = await deps.repositories.forOwnerSession({
       userId: scope.userId,
       installationId: scope.installationId,
+      organizationId: scope.organizationId,
     });
     return { ...scope, owner };
+  }
+  /**
+   * The desktop host runs agents of every organization it is home for, not only the active one.
+   * Its calls name their organization; membership, checked when the repositories resolve, is
+   * what authorizes them.
+   */
+  function namedOrganization(input: ScopeInput) {
+    if (!input.organizationId) throw new ServiceError("INVALID_INPUT", "Name an organization.");
+    return input.organizationId;
   }
   async function workspace(
     headers: Headers,
     result: AuthSession | null,
     expected?: string,
+    anyMembership = false,
   ): Promise<WorkspaceScope> {
     const scope = identity(headers, result);
-    const organizationId = requireWorkspace(
-      expected ?? scope.organizationId ?? "",
-      scope.organizationId,
-    );
+    const organizationId = anyMembership
+      ? namedOrganization({ organizationId: expected })
+      : requireWorkspace(expected ?? scope.organizationId ?? "", scope.organizationId);
     const repositories = await deps.repositories.forSession({
       userId: scope.userId,
       organizationId,
@@ -117,13 +127,16 @@ export function createScopes(deps: ScopeDependencies) {
         (headers, input, session) => workspace(headers, session, input.organizationId),
         target,
       ),
+    /** A workspace the request names, active or not, for the desktop host's agent calls. */
+    member: (target: keyof ValidationTargets) =>
+      middleware(
+        (headers, input, session) => workspace(headers, session, input.organizationId, true),
+        target,
+      ),
     device: (target: keyof ValidationTargets) =>
       middleware(async (headers, input, session): Promise<DeviceScope> => {
         const scope = identity(headers, session);
-        const organizationId = requireWorkspace(
-          input.organizationId ?? scope.organizationId ?? "",
-          scope.organizationId,
-        );
+        const organizationId = namedOrganization(input);
         const installationId = requireInstallation(scope, input.installationId);
         const device = await deps.repositories.forDeviceSession({
           userId: scope.userId,

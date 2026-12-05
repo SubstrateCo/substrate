@@ -239,9 +239,11 @@ test("feed read hints reflect changed rows and repeated reads cause no echo", as
   expect((await bob.feed.markAllRead()).hints).toEqual([]);
 });
 
-test("owner agent writes return committed effects without a workspace", async () => {
-  await f.db.delete(member).where(eq(member.userId, "alice"));
-  const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+test("owner agent writes return committed effects", async () => {
+  const owner = await createRepositories(f.db).forOwnerSession({
+    userId: "alice",
+    organizationId: f.orgA,
+  });
   const saved = await owner.agents.saveAgent({
     name: "Helper",
     instructions: "Help",

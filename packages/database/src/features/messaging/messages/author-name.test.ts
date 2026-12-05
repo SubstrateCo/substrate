@@ -66,6 +66,7 @@ test("agent messages show the agent's current name, not its owner's", async () =
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",

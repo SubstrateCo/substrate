@@ -31,9 +31,27 @@ export class AgentNotHomedHere extends Error {
 }
 
 export function requireHomedHere(catalog: AgentCatalog, agentId: string) {
-  if (!catalog.agents.some((agent) => agent.id === agentId)) throw new Error("Agent not found.");
+  const agent = catalog.agents.find((entry) => entry.id === agentId);
+  if (!agent) throw new Error("Agent not found.");
   const settings = catalog.runSettings.find((entry) => entry.agentId === agentId);
   if (!settings?.homeDevice?.current) throw new AgentNotHomedHere();
+  return agent;
+}
+
+/** The agents homed on this desktop, by the organization each one works in. */
+export function homedAgentsByOrganization(catalog: AgentCatalog) {
+  const home = new Set(
+    catalog.runSettings.filter((entry) => entry.homeDevice?.current).map((entry) => entry.agentId),
+  );
+  const organizations = new Map<string, AgentCatalog["agents"]>();
+  for (const agent of catalog.agents) {
+    if (!home.has(agent.id)) continue;
+    organizations.set(agent.organizationId, [
+      ...(organizations.get(agent.organizationId) ?? []),
+      agent,
+    ]);
+  }
+  return organizations;
 }
 
 export function prepareLocalInput(

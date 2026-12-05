@@ -149,6 +149,7 @@ test("project sharing claims the project once and keeps grant rules", async () =
     .insert(userAgents)
     .values({
       userId: "bob",
+      organizationId: f.orgA,
       name: "Helper",
       instructions: "Help",
       avatarCode: "100000",

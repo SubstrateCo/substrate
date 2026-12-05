@@ -24,6 +24,10 @@ export function createOrganizationRoutes(service: OrganizationService, scopes: S
     .get("/apps", v("query", appsWorkspace), scopes.workspace("query"), async (c) =>
       respond(c, await service.apps(c.var.scope)),
     )
+    // The desktop host configures agents of any organization it is home for.
+    .get("/host/apps", v("query", appsWorkspace), scopes.member("query"), async (c) =>
+      respond(c, await service.apps(c.var.scope)),
+    )
     .patch("/apps", v("json", updateApps), scopes.workspace("json"), async (c) =>
       respond(c, await service.updateApps(c.var.scope, c.req.valid("json").enabledApps)),
     )

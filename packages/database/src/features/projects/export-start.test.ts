@@ -22,6 +22,7 @@ test("export startup reads one bounded page with the same export fields as expor
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Helper",
       instructions: "Help",
       avatarCode: "100000",

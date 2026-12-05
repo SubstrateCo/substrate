@@ -2,6 +2,7 @@ import {
   saveAgentTriggersInput,
   saveAgentInput,
   deleteAgentInput,
+  listAgentsInput,
   setAgentAvatarInput,
 } from "@substrate/contracts/agents";
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
@@ -27,7 +28,9 @@ export function createAgentsRoutes(
       }
       return respond(c, reply.result);
     })
-    .post("/list", scopes.user(), async (c) => respond(c, await services.listAgents(c.var.scope)))
+    .post("/list", v("json", listAgentsInput), scopes.user(), async (c) =>
+      respond(c, await services.listAgents(c.var.scope, c.req.valid("json"))),
+    )
     .post("/actors/save", v("json", saveAgentInput), scopes.user(), async (c) =>
       respond(c, await services.saveAgent(c.var.scope, c.req.valid("json"))),
     )

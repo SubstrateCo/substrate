@@ -48,6 +48,7 @@ import { createMcpApiProxy } from "../mcp/mcp-api-proxy.ts";
 import { HarnessWorkerError, type HarnessWorker } from "../worker/protocol.ts";
 import {
   AgentNotHomedHere,
+  homedAgentsByOrganization,
   prepareLocalInput,
   requireHomedHere,
   type LocalMcpServers,
@@ -109,6 +110,8 @@ export function createHarnessController(options: {
   let generation = 0;
   let queue = Promise.resolve();
   let syncing: Promise<HarnessResult<"synchronize">> | undefined;
+  /** Organizations the worker is configured for: each has agents homed here. */
+  const configured = new Set<string>();
   let updateTimer: ReturnType<typeof setInterval> | undefined;
   let updatesRunning = false;
   const localToolHandler = options.localToolHandler;
@@ -124,6 +127,7 @@ export function createHarnessController(options: {
     worker?.dispose();
     worker = undefined;
     identity = undefined;
+    configured.clear();
   }
 
   function capture() {
@@ -156,8 +160,9 @@ export function createHarnessController(options: {
     };
   }
 
+  /** The agent's organization, which may differ from the active one. */
   async function requireAgent(agentId: string) {
-    requireHomedHere(await authority.catalog(), agentId);
+    return requireHomedHere(await authority.catalog(), agentId).organizationId;
   }
 
   async function runLocal(
@@ -166,7 +171,6 @@ export function createHarnessController(options: {
     value: IpcValue,
     auth: Authorization,
   ) {
-    const { organizationId } = auth;
     switch (method) {
       case "scanSkillPackages":
       case "previewSkillSource":
@@ -175,7 +179,7 @@ export function createHarnessController(options: {
       case "updateSkillPackages":
       case "setSkillUpdateFrequency": {
         const input = rendererLocalSchemas[method].parse(value);
-        await requireAgent(input.agentId);
+        const organizationId = await requireAgent(input.agentId);
         const result = await target.request(method, { ...input, organizationId });
         if (method === "scanSkillPackages") return skillPackagesSchema.parse(result);
         if (method === "previewSkillSource") return skillSourcePreviewSchema.parse(result);
@@ -183,7 +187,7 @@ export function createHarnessController(options: {
       }
       case "chooseWorkspace": {
         const { agentId } = rendererLocalSchemas.chooseWorkspace.parse(value);
-        await requireAgent(agentId);
+        const organizationId = await requireAgent(agentId);
         const chosen = await options.pickWorkspace();
         if (chosen === null) return;
         const accountDirectory = join(options.accountsDirectory, auth.accountKey);
@@ -197,13 +201,14 @@ export function createHarnessController(options: {
       }
       case "clearWorkspace": {
         const { agentId } = rendererLocalSchemas.clearWorkspace.parse(value);
-        await requireAgent(agentId);
+        const organizationId = await requireAgent(agentId);
         return options.workspaces.set(organizationId, agentId, null);
       }
 
       case "scanConfiguration": {
+        const parsed = rendererLocalSchemas[method].parse(value);
+        const organizationId = await requireAgent(parsed.agentId);
         const input = prepareLocalInput(method, value, organizationId);
-        await requireAgent(input.agentId);
         const native = harnessNativeConfigurationSchema.parse(await target.request(method, input));
         return harnessLocalConfigurationSchema.parse({
           ...native,
@@ -212,25 +217,29 @@ export function createHarnessController(options: {
         });
       }
       case "listModels": {
-        const input = prepareLocalInput(method, value, organizationId);
+        const { agentId } = rendererLocalSchemas[method].parse(value);
+        const agent = agentId
+          ? (await authority.catalog()).agents.find((entry) => entry.id === agentId)
+          : undefined;
+        const input = prepareLocalInput(
+          method,
+          value,
+          agent?.organizationId ?? auth.organizationId,
+        );
         const catalog = harnessModelCatalogSchema.parse(await target.request(method, input));
         if (catalog.harness !== input.harness) throw new Error("Invalid model catalog.");
         return catalog;
       }
       case "saveSkill": {
-        const input = prepareLocalInput(method, value, organizationId);
-        await requireAgent(input.agentId);
-        return target.request(method, input);
+        const { agentId } = rendererLocalSchemas[method].parse(value);
+        const organizationId = await requireAgent(agentId);
+        return target.request(method, prepareLocalInput(method, value, organizationId));
       }
-      case "deleteSkill": {
-        const input = prepareLocalInput(method, value, organizationId);
-        await requireAgent(input.agentId);
-        return target.request(method, input);
-      }
+      case "deleteSkill":
       case "resetDefaults": {
-        const input = prepareLocalInput(method, value, organizationId);
-        await requireAgent(input.agentId);
-        return target.request(method, input);
+        const { agentId } = rendererLocalSchemas[method].parse(value);
+        const organizationId = await requireAgent(agentId);
+        return target.request(method, prepareLocalInput(method, value, organizationId));
       }
     }
   }
@@ -297,8 +306,22 @@ export function createHarnessController(options: {
       if (identity && identity !== auth.identity) disconnect();
       if (method === "synchronize") {
         const sync = capture();
-        const { agents } = await authority.catalog();
-        const { enabledApps } = await authority.appSettings();
+        // Each organization with agents homed here, and the active one, which the window shows.
+        const homed = homedAgentsByOrganization(await authority.catalog());
+        if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
+        const configurations = await Promise.all(
+          [...homed].map(async ([organizationId, agents]) =>
+            harnessConfiguration({
+              agents,
+              enabledApps: (await authority.appSettings(organizationId)).enabledApps,
+              organizationId,
+            }),
+          ),
+        );
+        // An organization without agents here any more closes its sessions and stops serving.
+        const retired = [...configured].filter((organizationId) => !homed.has(organizationId));
+        for (const organizationId of retired)
+          configurations.push(harnessConfiguration({ agents: [], organizationId }));
         await authority.confirm(auth);
         sync.assertCurrent();
         worker ??= options.createWorker(
@@ -317,11 +340,13 @@ export function createHarnessController(options: {
           },
         );
         identity = auth.identity;
-        await worker.request(
-          "configure",
-          harnessConfiguration({ agents, enabledApps, organizationId: auth.organizationId }),
-        );
-        sync.assertCurrent(auth.identity);
+        for (const configuration of configurations) {
+          await worker.request("configure", configuration);
+          sync.assertCurrent(auth.identity);
+          if (retired.includes(configuration.organizationId))
+            configured.delete(configuration.organizationId);
+          else configured.add(configuration.organizationId);
+        }
         if (!updateTimer) {
           updateTimer = setInterval(() => void scheduledUpdates(), 60_000);
           updateTimer.unref();
@@ -430,9 +455,9 @@ export function createHarnessController(options: {
         "Harness unavailable. Verify your session and synchronize again.",
       );
     }
-    if (organizationId !== undefined && organizationId !== auth.organizationId)
-      throw new HarnessCommandError("organization-unavailable");
     if (!worker || identity !== auth.identity) throw new HarnessCommandError("not-connected");
+    if (organizationId !== undefined && !configured.has(organizationId))
+      throw new HarnessCommandError("organization-unavailable");
     return { auth, worker, current: generation };
   }
 
@@ -451,8 +476,9 @@ export function createHarnessController(options: {
     disconnect,
     async closeSessions() {
       if (!worker) return;
-      const auth = await authority.verify();
-      await worker.request("closeOrganization", auth.organizationId);
+      await authority.verify();
+      for (const organizationId of configured)
+        await worker.request("closeOrganization", organizationId);
     },
     run<M extends HarnessMethod>(method: M, value?: IpcValue): Promise<HarnessResult<M>> {
       const parsed = methodSchema.safeParse(method);

@@ -19,6 +19,7 @@ const agent: AgentConfiguration = {
   substrateGuide: true,
   maxConcurrentTurns: 3,
   avatar: "100000",
+  organizationId: "org-1",
 };
 
 describe("desktop harness local configuration", () => {

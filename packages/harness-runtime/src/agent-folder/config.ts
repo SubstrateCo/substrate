@@ -101,8 +101,8 @@ export async function materialize(
     if (ids.has(agent.id))
       throw new HarnessError("duplicate-id", `Duplicate agent ID: ${agent.id}`);
     ids.add(agent.id);
-    const agentRoot = await safePath(directory, safeId(agent.id), true);
-    if (agent.enabled) await writeAgentFiles(agentRoot, agent);
+    if (agent.enabled)
+      await writeAgentFiles(await safePath(directory, safeId(agent.id), true), agent);
   }
   return directory;
 }

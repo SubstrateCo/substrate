@@ -73,6 +73,8 @@ export interface HostApi {
 
 export interface CatalogAgent {
   id: string;
+  /** The one organization the agent works in. */
+  organizationId: string;
   name: string;
   harness: (typeof harnessKinds)[number];
   enabled: boolean;

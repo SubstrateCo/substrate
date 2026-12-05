@@ -20,56 +20,9 @@ const open = {
   mcpServers: [],
 };
 
+const otherOrganizationAgent = { ...catalogAgent, id: "agent-2", organizationId: "org-2" };
+
 describe("desktop harness authority", () => {
-  test("rejects a same-account organization switch during catalog loading before worker creation", async () => {
-    const catalogStarted = Promise.withResolvers<void>();
-    const catalogGate = Promise.withResolvers<void>();
-    let organizationId = "org-1";
-    let created = 0;
-    const calls: string[] = [];
-    const connection = {
-      backend: "https://api.example.com",
-      fetchAPI: async (url: string) => {
-        if (url.endsWith("/session"))
-          return Response.json({
-            success: true,
-            data: {
-              user: { id: "user-1", emailVerified: true },
-              session: { activeOrganizationId: organizationId },
-            },
-          });
-        if (url.includes("get-active-member-role")) return Response.json({ role: "member" });
-        catalogStarted.resolve();
-        await catalogGate.promise;
-        return Response.json({ success: true, data: { agents: [], runSettings: [] } });
-      },
-    };
-    const controller = createHarnessController({
-      ...connection,
-      authority: new DesktopSessionAuthority(connection),
-      accountsDirectory: "accounts",
-      mcpServers: noMcpServers,
-      workspaces: noWorkspaces,
-      pickWorkspace: async () => null,
-      createWorker: () => {
-        created++;
-        return {
-          request: async (method, ..._args) => {
-            calls.push(method);
-          },
-          dispose: () => {},
-        };
-      },
-    });
-    const pending = controller.run("synchronize");
-    await catalogStarted.promise;
-    organizationId = "org-2";
-    catalogGate.resolve();
-    await rejects(pending, /Harness unavailable/);
-    await pending.catch(() => undefined);
-    expect(created).toBe(0);
-    expect(calls).toEqual([]);
-  });
   test("workspace switches keep the account's local MCP worker alive", async () => {
     const f = fixture();
     await f.controller.run("synchronize");
@@ -83,9 +36,59 @@ describe("desktop harness authority", () => {
     });
     expect(f.disposed()).toBe(0);
     expect(f.directories).toHaveLength(1);
+    expect(f.calls.slice(-2)).toEqual([
+      { method: "configure", value: { organizationId: "org-2", agents: [] } },
+      // The previous workspace has no agents here, so it stops serving.
+      { method: "configure", value: { organizationId: "org-1", agents: [] } },
+    ]);
+  });
+  test("configures each agent in its own organization, whichever one is active", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+    await f.controller.run("synchronize");
+    const configured = f.calls.map((call) => harnessConfigurationSchema.parse(call.value));
+    expect(
+      configured.map(({ organizationId, agents }) => [organizationId, agents.map((a) => a.id)]),
+    ).toEqual([
+      ["org-1", ["agent-1"]],
+      ["org-2", ["agent-2"]],
+    ]);
+    expect(
+      await f.controller.execute({ ...open, organizationId: "org-2", agentId: "agent-2" }),
+    ).toMatchObject({ id: "session-1" });
+  });
+  test("leaves out agents homed on another desktop", async () => {
+    const f = fixture(undefined, [], {
+      agents: [catalogAgent, otherOrganizationAgent],
+      homedElsewhere: ["agent-2"],
+    });
+    await f.controller.run("synchronize");
+    expect(
+      f.calls.map((call) => harnessConfigurationSchema.parse(call.value).organizationId),
+    ).toEqual(["org-1"]);
+    await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
+      code: "organization-unavailable",
+    });
+  });
+  test("an organization whose agents moved away closes its sessions and stops serving", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+    await f.controller.run("synchronize");
+    f.setAgents([catalogAgent]);
+    await f.controller.run("synchronize");
     expect(f.calls.at(-1)).toEqual({
       method: "configure",
       value: { organizationId: "org-2", agents: [] },
+    });
+    await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
+      code: "organization-unavailable",
+    });
+  });
+  test("local configuration uses the agent's organization, not the active one", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+    await f.controller.run("synchronize");
+    await f.controller.run("deleteSkill", { harness: "codex", agentId: "agent-2", id: "notes" });
+    expect(f.calls.at(-1)).toEqual({
+      method: "deleteSkill",
+      value: { harness: "codex", agentId: "agent-2", id: "notes", organizationId: "org-2" },
     });
   });
   test("model discovery uses verified organization scope and returns only catalog metadata", async () => {
@@ -264,16 +267,15 @@ describe("desktop harness authority", () => {
     });
     expect(f.calls.map((call) => call.method)).toEqual(["configure"]);
   });
-  test("closes a previous organization's sessions after the session moved to another one", async () => {
-    const f = fixture();
+  test("an agent's organization keeps serving after the session moved to another one", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent] });
     await f.controller.run("synchronize");
     f.setSession({
       user: { id: "user-1", emailVerified: true },
       session: { activeOrganizationId: "org-2" },
     });
-    f.controller.refreshAuthority();
-    await rejects(f.controller.execute(open), { code: "organization-unavailable" });
-    await f.controller.execute(open).catch(() => undefined);
+    await f.controller.run("synchronize");
+    expect(await f.controller.execute(open)).toMatchObject({ id: "session-1" });
     await f.controller.closeOrganization("org-1");
     expect(f.calls.at(-1)).toEqual({ method: "closeOrganization", value: "org-1" });
     expect(f.disposed()).toBe(0);

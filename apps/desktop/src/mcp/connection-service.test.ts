@@ -42,6 +42,7 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
   substrateGuide: true,
   maxConcurrentTurns: 3,
   avatar: "100000",
+  organizationId: "org-1",
 });
 const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][number] => ({
   agentId,

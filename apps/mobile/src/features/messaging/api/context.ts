@@ -25,6 +25,6 @@ export const detachWork = (json: { organizationId: string; messageId: string; en
 export const getOrganizationPeople = (query: { organizationId: string }, signal?: AbortSignal) =>
   readResult(api.organizations.people.$get({ query }, init(signal)));
 export const listAgents = (signal?: AbortSignal) =>
-  readResult(api.agents.list.$post({}, init(signal)));
+  readResult(api.agents.list.$post({ json: {} }, init(signal)));
 export const setAgentAvatar = (json: SetAgentAvatarInput) =>
   readResult(api.agents.actors.avatar.$post({ json }));

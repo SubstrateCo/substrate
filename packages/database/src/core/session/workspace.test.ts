@@ -100,6 +100,7 @@ test("agent workspace names remain distinct from the owner's name", async () => 
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Writer",
       instructions: "",
       avatarCode: "100000",
@@ -131,7 +132,9 @@ test("owner-device configuration checks verified identity without borrowing a wo
   await f.verifyEmails();
   await f.db.delete(member).where(eq(member.id, "alice-a"));
   expect(
-    await (await repositories.forOwnerSession({ userId: "alice" })).agents.list(),
+    await (
+      await repositories.forOwnerSession({ userId: "alice" })
+    ).agents.list({ allOrganizations: true }),
   ).toMatchObject({ agents: [] });
   expect(
     await rejection(repositories.forSession({ userId: "alice", organizationId: f.orgA })),

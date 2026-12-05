@@ -117,6 +117,7 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
     SELECT ${actors.organizationId}, 'agent:' || ${userAgents.id}::text
     FROM ${userAgents}
     INNER JOIN ${actors} ON ${actors.userAgentId} = ${userAgents.id}
+      AND ${actors.organizationId} = ${userAgents.organizationId}
       AND ${actors.organizationId} = ANY(${organizations})
     WHERE ${userAgents.userId} = ${ownerUserId} AND ${userAgents.deletedAt} IS NULL
       AND (EXISTS (SELECT 1 FROM requests WHERE requests.organization_id = ${actors.organizationId}

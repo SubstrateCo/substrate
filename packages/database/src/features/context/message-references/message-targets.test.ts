@@ -252,6 +252,7 @@ test("related discussions and message targets retain agent attribution after own
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",

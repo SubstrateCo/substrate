@@ -89,6 +89,7 @@ export async function ensureUserAgentActor(
       userAgents,
       and(
         eq(userAgents.id, actors.userAgentId),
+        eq(userAgents.organizationId, actors.organizationId),
         eq(userAgents.userId, input.userId),
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
@@ -113,6 +114,7 @@ export async function ensureUserAgentActor(
       .where(
         and(
           eq(userAgents.id, input.userAgentId),
+          eq(userAgents.organizationId, input.organizationId),
           eq(userAgents.userId, input.userId),
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
@@ -231,6 +233,7 @@ export async function ensureOwnedAgentActors(
       userAgents,
       and(
         eq(userAgents.userId, member.userId),
+        eq(userAgents.organizationId, member.organizationId),
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
       ),
@@ -259,6 +262,7 @@ function provisionOwnedAgentActors(
       .where(
         and(
           eq(userAgents.userId, input.userId),
+          eq(userAgents.organizationId, input.organizationId),
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
         ),

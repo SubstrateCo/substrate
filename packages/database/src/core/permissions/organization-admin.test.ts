@@ -79,6 +79,7 @@ test("an admin's agent follows live grants, independently of role changes", asyn
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Assistant",
       instructions: "",
       avatarCode: "100000",

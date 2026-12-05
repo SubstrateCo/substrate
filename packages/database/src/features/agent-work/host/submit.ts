@@ -22,7 +22,13 @@ export async function submitReflect(
       ownerUserId: userAgents.userId,
     })
     .from(userAgents)
-    .innerJoin(actors, eq(actors.userAgentId, userAgents.id))
+    .innerJoin(
+      actors,
+      and(
+        eq(actors.userAgentId, userAgents.id),
+        eq(actors.organizationId, userAgents.organizationId),
+      ),
+    )
     .where(
       and(
         eq(userAgents.id, input.userAgentId),

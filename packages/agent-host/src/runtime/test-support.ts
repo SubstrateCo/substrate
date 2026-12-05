@@ -632,7 +632,15 @@ export async function runtimeFixture(
   const timers: { at: number; callback: () => void; cleared: boolean }[] = [];
   const intervals = new Map<number, () => void>();
   const catalog: CatalogAgent[] = options.agents ?? [
-    { id: agentId, name: "Scout", harness: "claude", enabled: true, disabledApps: [], home: true },
+    {
+      id: agentId,
+      organizationId,
+      name: "Scout",
+      harness: "claude",
+      enabled: true,
+      disabledApps: [],
+      home: true,
+    },
   ];
   const outage = { sources: false, openRequest: false, catalogLookup: false };
   const hooks: FixtureHooks = {};

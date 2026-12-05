@@ -142,7 +142,13 @@ export async function statusViews(
     )
     .leftJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
     .leftJoin(requests, eq(requests.userAgentId, userAgents.id))
-    .where(and(eq(userAgents.userId, identity.userId), isNull(userAgents.deletedAt)))
+    .where(
+      and(
+        eq(userAgents.userId, identity.userId),
+        eq(userAgents.organizationId, identity.organizationId),
+        isNull(userAgents.deletedAt),
+      ),
+    )
     .orderBy(asc(userAgents.name), asc(userAgents.id));
   if (!agents.length) return [];
   const ids = agents.map((agent) => agent.userAgentId);

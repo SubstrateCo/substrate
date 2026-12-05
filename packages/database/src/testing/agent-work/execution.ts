@@ -133,6 +133,7 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
       .insert(userAgents)
       .values({
         userId,
+        organizationId: f.orgA,
         name,
         instructions: "",
         avatarCode: "100000",

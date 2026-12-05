@@ -87,12 +87,12 @@ test("app settings come from the server and refresh after a workspace hint", asy
       return Response.json({ success: true, data: { organizationId: "org", enabledApps } });
     },
   });
-  expect((await authority.appSettings()).enabledApps).toContain("tasks");
+  expect((await authority.appSettings("org")).enabledApps).toContain("tasks");
   enabledApps = ["messages", "agents"];
   authority.invalidate();
-  expect((await authority.appSettings()).enabledApps).not.toContain("tasks");
+  expect((await authority.appSettings("org")).enabledApps).not.toContain("tasks");
   // A newer server can add apps; this build keeps the ones it knows.
   enabledApps = ["messages", "agents", "future-app", "tasks"];
   authority.invalidate();
-  expect((await authority.appSettings()).enabledApps).toEqual(["messages", "agents", "tasks"]);
+  expect((await authority.appSettings("org")).enabledApps).toEqual(["messages", "agents", "tasks"]);
 });

@@ -16,11 +16,12 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 describe("actor provisioning", () => {
-  test("concurrent user agent provisioning reuses identity and keeps workspaces isolated", async () => {
+  test("concurrent user agent provisioning reuses identity, stays in the agent's workspace and keeps workspaces isolated", async () => {
     const [agent] = await f.db
       .insert(userAgents)
       .values({
         userId: "alice",
+        organizationId: f.orgA,
         name: "Assistant",
         instructions: "Help",
         avatarCode: "100000",
@@ -43,8 +44,31 @@ describe("actor provisioning", () => {
       1,
     );
     expect(await f.db.select().from(entities)).toHaveLength(entitiesBefore.length + 1);
-    const other = await ensureUserAgentActor(f.db, { ...input, organizationId: f.orgB });
-    expect(other.entityId).not.toBe(first.entityId);
+    expect(
+      await rejection(ensureUserAgentActor(f.db, { ...input, organizationId: f.orgB })),
+    ).toBeInstanceOf(AccessDeniedError);
+    expect(await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id))).toEqual([
+      expect.objectContaining({ organizationId: f.orgA }),
+    ]);
+    const [otherAgent] = await f.db
+      .insert(userAgents)
+      .values({
+        userId: "alice",
+        organizationId: f.orgB,
+        name: "Other assistant",
+        instructions: "Help",
+        avatarCode: "100000",
+        harness: "opencode",
+      })
+      .returning();
+    const other = await ensureUserAgentActor(f.db, {
+      ...input,
+      organizationId: f.orgB,
+      userAgentId: otherAgent!.id,
+    });
+    expect(
+      await rejection(ensureUserAgentActor(f.db, { ...input, userAgentId: otherAgent!.id })),
+    ).toBeInstanceOf(AccessDeniedError);
     const otherContact = await f
       .forActor(otherOwner.entityId, f.orgB)
       .contacts.create({ displayName: "Other workspace" });
@@ -73,6 +97,7 @@ describe("actor provisioning", () => {
       .insert(userAgents)
       .values({
         userId: "alice",
+        organizationId: f.orgA,
         name: "Assistant",
         instructions: "Help",
         avatarCode: "100000",
@@ -118,6 +143,7 @@ describe("actor provisioning", () => {
       .insert(userAgents)
       .values({
         userId: "alice",
+        organizationId: f.orgA,
         name: "Assistant",
         instructions: "Help",
         avatarCode: "100000",

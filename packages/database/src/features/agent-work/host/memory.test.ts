@@ -1,8 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { registerDevice } from "../../../core/devices/repository";
-import { ValidationError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import { member } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
@@ -179,7 +178,7 @@ for (const command of ["disable", "delete"] as const) {
     await host.submitReflect({ userAgentId: x.agent.agentId, through: "1" });
     const [claimed] = await x.claim();
     await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
-    const agents = createAgentRepository(f.db, "alice");
+    const agents = createAgentRepository(f.db, "alice", undefined, f.orgA);
     const definition = (await agents.list()).agents.find((agent) => agent.id === x.agent.agentId)!;
     if (command === "disable") await agents.saveAgent({ ...definition, enabled: false });
     else await agents.deleteAgent(definition.id);
@@ -191,63 +190,16 @@ for (const command of ["disable", "delete"] as const) {
   });
 }
 
-test("the same agent's memory sessions stay in the workspace that admitted them", async () => {
+test("a memory review is admitted only in the agent's own workspace", async () => {
   const x = await hostFixture(f);
   await f.db
     .insert(member)
     .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
-  await ensureUserAgentActor(f.db, {
-    userId: "alice",
-    organizationId: f.orgB,
-    userAgentId: x.agent.agentId,
-  });
-  const home = await hostWork(f.db, x.agent.identity);
-  await home.submitReflect({ userAgentId: x.agent.agentId, through: "1" });
-  const [first] = await x.claim();
-  await home.start(first!.turn.id, { attempt: 1, droppedItemIds: [] });
-  await home.finish(first!.turn.id, finished);
-  const identity = { ...x.identity, organizationId: f.orgB };
-  const other = await hostWork(f.db, { ...x.agent.identity, organizationId: f.orgB });
-  expect(
-    (await other.submitReflect({ userAgentId: x.agent.agentId, through: "1" })).result.created,
-  ).toBe(true);
-  expect(await x.claim()).toEqual([]);
-  const [second] = await x.claim({}, new Date(), identity);
-  expect(second!.session.id).not.toBe(first!.session.id);
-  expect(second!.session.key).toBe(first!.session.key);
-  expect((await x.turnRow(second!.turn.id)).organizationId).toBe(f.orgB);
-  await other.start(second!.turn.id, { attempt: 1, droppedItemIds: [] });
-  await other.finish(second!.turn.id, { ...finished, status: "failed" });
-  expect(
-    (await other.submitReflect({ userAgentId: x.agent.agentId, through: "1" })).result.created,
-  ).toBe(true);
-  const retry = (await x.items()).at(-1)!;
-  expect(retry.dedupeKey).toBe(
-    `reflect:${createHash("sha256").update(f.orgB).digest("hex")}:1:retry:1`,
-  );
-  expect(
-    (await home.submitReflect({ userAgentId: x.agent.agentId, through: "1" })).result.created,
-  ).toBe(false);
-});
-
-test("one agent can have a pending review of the same cursor in each workspace", async () => {
-  const x = await hostFixture(f);
-  await f.db
-    .insert(member)
-    .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
-  await ensureUserAgentActor(f.db, {
-    userId: "alice",
-    organizationId: f.orgB,
-    userAgentId: x.agent.agentId,
-  });
-  const home = await hostWork(f.db, x.agent.identity);
-  const other = await hostWork(f.db, { ...x.agent.identity, organizationId: f.orgB });
   const input = { userAgentId: x.agent.agentId, through: "1" };
-  const submitted = await Promise.all([home.submitReflect(input), other.submitReflect(input)]);
-  expect(submitted.map(({ result }) => result.created)).toEqual([true, true]);
-  expect((await home.submitReflect(input)).result.created).toBe(false);
-  expect((await other.submitReflect(input)).result.created).toBe(false);
-  const pending = await x.items();
-  expect(pending.map((item) => item.organizationId).sort()).toEqual([f.orgA, f.orgB]);
-  expect(new Set(pending.map((item) => item.dedupeKey)).size).toBe(2);
+  const other = await hostWork(f.db, { ...x.agent.identity, organizationId: f.orgB });
+  expect(await rejection(other.submitReflect(input))).toBeInstanceOf(AccessDeniedError);
+  expect(await x.items()).toEqual([]);
+  const home = await hostWork(f.db, x.agent.identity);
+  expect((await home.submitReflect(input)).result.created).toBe(true);
+  expect((await x.items()).map((item) => item.organizationId)).toEqual([f.orgA]);
 });

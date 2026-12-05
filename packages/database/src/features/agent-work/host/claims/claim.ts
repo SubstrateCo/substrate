@@ -80,6 +80,7 @@ async function adoptHomeless(db: DatabaseExecutor, identity: ResolvedDeviceIdent
     .where(
       and(
         eq(userAgents.userId, identity.userId),
+        eq(userAgents.organizationId, identity.organizationId),
         isNull(userAgents.homeDeviceId),
         isNull(userAgents.deletedAt),
         exists(

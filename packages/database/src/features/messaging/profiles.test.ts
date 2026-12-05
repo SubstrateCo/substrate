@@ -89,6 +89,7 @@ test("agent profiles show the owner to members and configuration only to the own
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",
@@ -131,6 +132,7 @@ test("agent profiles resolve for members while the agent is a live member, befor
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",

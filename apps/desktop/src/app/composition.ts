@@ -64,7 +64,10 @@ export function composeDesktop(options: {
   const mcp = createMcpConnectionService({
     organization: async () => {
       const auth = await authority.verify();
-      return { organizationId: auth.organizationId, catalog: () => authority.catalog() };
+      return {
+        organizationId: auth.organizationId,
+        catalog: () => authority.catalogFor(auth.organizationId),
+      };
     },
     store: (organizationId) => agentWork.mcpConnections(organizationId),
     cipher: safeStorageCipher(safeStorage),

@@ -5,7 +5,12 @@ import type { setupDatabase } from "../database/database";
 
 type Fixture = ReturnType<typeof setupDatabase>;
 
-export async function ownedAgent(f: Fixture, userId = "alice", name = "Research") {
+export async function ownedAgent(
+  f: Fixture,
+  userId = "alice",
+  name = "Research",
+  organizationId = f.orgA,
+) {
   await f.db.update(user).set({ emailVerified: true });
   const installationId = crypto.randomUUID();
   const device = await registerDevice(f.db, userId, {
@@ -17,6 +22,7 @@ export async function ownedAgent(f: Fixture, userId = "alice", name = "Research"
     .insert(userAgents)
     .values({
       userId,
+      organizationId,
       name,
       instructions: "",
       avatarCode: "100000",
@@ -25,7 +31,7 @@ export async function ownedAgent(f: Fixture, userId = "alice", name = "Research"
     })
     .returning();
   const actor = await ensureUserAgentActor(f.db, {
-    organizationId: f.orgA,
+    organizationId,
     userId,
     userAgentId: agent!.id,
   });
@@ -33,6 +39,6 @@ export async function ownedAgent(f: Fixture, userId = "alice", name = "Research"
     agentId: agent!.id,
     actorId: actor.entityId,
     device,
-    identity: { userId, organizationId: f.orgA, installationId },
+    identity: { userId, organizationId, installationId },
   };
 }

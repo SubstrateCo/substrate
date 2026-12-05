@@ -45,6 +45,7 @@ test("agents cannot be assigned by anyone, while existing assignments keep their
     .insert(userAgents)
     .values({
       userId: "bob",
+      organizationId: f.orgA,
       name: "Helper",
       instructions: "Help",
       avatarCode: "100000",

@@ -3,6 +3,7 @@ import type {
   saveAgentInput,
   deleteAgentInput,
   setAgentAvatarInput,
+  ListAgentsInput,
 } from "@substrate/contracts/agents";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -12,8 +13,8 @@ import type { z } from "zod";
 
 export function createAgentService({ publish }: { publish: CommittedPublisher }) {
   return {
-    listAgents(this: void, scope: UserScope) {
-      return serviceResult(() => scope.owner.agents.list());
+    listAgents(this: void, scope: UserScope, input: ListAgentsInput = {}) {
+      return serviceResult(() => scope.owner.agents.list(input));
     },
     saveAgent(this: void, scope: UserScope, input: z.output<typeof saveAgentInput>) {
       return serviceResult(async () => publish(await scope.owner.agents.saveAgent(input)));

@@ -282,6 +282,7 @@ export async function requireOwnedAgent(
       and(
         eq(userAgents.id, userAgentId),
         eq(userAgents.userId, identity.userId),
+        eq(userAgents.organizationId, identity.organizationId),
         isNull(userAgents.deletedAt),
       ),
     );

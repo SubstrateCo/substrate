@@ -211,6 +211,20 @@
       "when": 1796401008123,
       "tag": "0029_superb_banshee",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796431266022,
+      "tag": "0030_curly_wrecker",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796431774923,
+      "tag": "0031_furry_lester",
+      "breakpoints": true
     }
   ]
 }

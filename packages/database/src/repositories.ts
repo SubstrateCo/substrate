@@ -381,7 +381,8 @@ export function createRepositories(
         ),
         push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
         agents: domain(
-          (db: DatabaseExecutor) => createAgentRepository(db, owner.userId, owner.installationId),
+          (db: DatabaseExecutor) =>
+            createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),
           ["list"],
         ),
         devices: domain(devices, []),

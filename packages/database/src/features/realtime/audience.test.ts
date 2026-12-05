@@ -183,6 +183,7 @@ test("a conversation audience resolves in one statement for every receiver, and 
     .insert(schema.userAgents)
     .values({
       userId: "bob",
+      organizationId: fixture.orgA,
       name: "Helper",
       instructions: "",
       avatarCode: "100000",

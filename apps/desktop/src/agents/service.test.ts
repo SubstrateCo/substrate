@@ -2,6 +2,7 @@ import { createAgentWorkRuntime } from "@substrate/agent-host";
 import { agentId, organizationId, runtimeFixture } from "@substrate/agent-host/testing";
 import { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import type { LocalToolRequest } from "@substrate/contracts/agent-tools/mcp";
+import type { AgentCatalog } from "@substrate/contracts/agents";
 import type { RealtimeDomain, RealtimeUpdate } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -104,6 +105,7 @@ async function serviceFixture(
   const registeredOrganizations: string[] = [];
   const syncedOrganizations: string[] = [];
   const claims: z.core.util.JSONType[] = [];
+  let catalog: AgentCatalog = { agents: [], runSettings: [] };
   const ok = (data: z.core.util.JSONType) => Response.json({ success: true, data });
   const serviceOptions = {
     backend,
@@ -145,9 +147,12 @@ async function serviceFixture(
       }
       if (path === "/api/auth/organization/get-active-member-role")
         return Response.json({ role: "owner" });
-      if (path === "/api/v1/agents/list") return ok({ agents: [], runSettings: [] });
-      if (path === "/api/v1/organizations/apps")
-        return ok({ organizationId, enabledApps: ["messages", "agents"] });
+      if (path === "/api/v1/agents/list") return ok(catalog);
+      if (path === "/api/v1/organizations/host/apps")
+        return ok({
+          organizationId: new URL(url).searchParams.get("organizationId"),
+          enabledApps: ["messages", "agents"],
+        });
       if (path.endsWith("/device/register")) {
         registeredOrganizations.push(organizationId);
         await registrationGate?.wait();
@@ -191,6 +196,28 @@ async function serviceFixture(
     },
     organization(id: string) {
       organizationId = id;
+    },
+    /** Homes one agent per organization on this desktop. */
+    homeAgentsIn(...organizations: string[]) {
+      catalog = {
+        agents: organizations.map((organization) => ({
+          id: `agent-${organization}`,
+          organizationId: organization,
+          name: organization,
+          instructions: "",
+          harness: "claude",
+          enabled: true,
+          disabledApps: [],
+          substrateGuide: true,
+          maxConcurrentTurns: 3,
+          avatar: "100000",
+        })),
+        runSettings: organizations.map((organization) => ({
+          agentId: `agent-${organization}`,
+          homeDevice: { id: "device-1", name: "Laptop", online: true, current: true },
+          triggers: [],
+        })),
+      };
     },
     account(id: string) {
       userId = id;
@@ -579,4 +606,47 @@ test("a claimed turn of an agent the cached catalog does not list reads the cata
   await catalogRead;
   expect(f.claims).toHaveLength(0);
   expect(f.catalogReads()).toBe(before + 1);
+});
+
+test("runs agents in every organization they are homed for, not only the active one", async () => {
+  const f = await serviceFixture();
+  f.homeAgentsIn("org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  expect([...new Set(f.syncedOrganizations)].sort()).toEqual(["org-1", "org-2"]);
+  // Switching the window to another workspace keeps the homed organization's agents running.
+  f.organization("org-3");
+  f.service.onRealtime(change("session"));
+  await f.service.call("homedAgents");
+  expect(f.closedOrganizations).toEqual(["org-1"]);
+  expect(f.syncedOrganizations).toContain("org-3");
+});
+
+test("an organization stops running when its last agent moves away", async () => {
+  const f = await serviceFixture();
+  f.homeAgentsIn("org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  f.homeAgentsIn();
+  f.service.onRealtime(change("agents"));
+  await flush();
+  await f.service.call("homedAgents");
+  expect(f.closedOrganizations).toEqual(["org-2"]);
+});
+
+test("local tools reach the runtime of the call's organization", async () => {
+  const f = await serviceFixture();
+  f.homeAgentsIn("org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  const code = async (organization: string) => {
+    const result = await f.service.handleLocalTool({
+      ...unscopedLocalCall,
+      organizationId: organization,
+    });
+    return result.success ? null : result.error.code;
+  };
+  // org-2's runtime answers for its unknown turn; org-4 runs nothing here.
+  expect(await code("org-2")).not.toBe("UNAVAILABLE");
+  expect(await code("org-4")).toBe("UNAVAILABLE");
 });

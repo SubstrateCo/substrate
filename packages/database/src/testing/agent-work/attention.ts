@@ -1,9 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import {
-  ensureHumanActor,
-  ensureUserAgentActor,
-} from "../../core/actors/provisioning/provisioning";
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import {
   actors,
   agentRequests,
@@ -210,17 +207,8 @@ export async function attentionScenario(f: Fixture) {
     assigneeActorEntityId: aliceActor,
   });
 
-  // Workspace B: the same agent waits there too; a task arrives in a disabled app.
-  const agentInB = await ensureUserAgentActor(f.db, {
-    organizationId: f.orgB,
-    userId: "alice",
-    userAgentId: agent.agentId,
-  });
-  const agentB = {
-    ...agent,
-    actorId: agentInB.entityId,
-    identity: { ...agent.identity, organizationId: f.orgB },
-  };
+  // Workspace B: Alice's agent there waits too; a task arrives in a disabled app.
+  const agentB = await ownedAgent(f, "alice", "Helper in B", f.orgB);
   await needsAttentionTurns(f, agentB, 1, new Date(), null);
   const outsiderB = f.messaging("outsider", f.orgB);
   const channelB = await outsiderB.createConversation({ kind: "channel", name: "B" });

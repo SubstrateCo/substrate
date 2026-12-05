@@ -95,6 +95,7 @@ test("project access hints reset only the granted actor and an agent's owner", a
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: fixture.orgA,
       name: "Helper",
       instructions: "",
       avatarCode: "100000",
@@ -118,6 +119,7 @@ test("agent changes refresh the owner's agents and workspace labels without an a
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: fixture.orgA,
       name: "Helper",
       instructions: "",
       avatarCode: "100000",

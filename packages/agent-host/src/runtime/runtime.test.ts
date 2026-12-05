@@ -352,6 +352,7 @@ test("a slow steer in one agent does not hold up another agent's owner message",
     capabilities: { steer: true },
     agents: [agentId, otherId].map((id) => ({
       id,
+      organizationId,
       name: id,
       harness: "claude",
       enabled: true,

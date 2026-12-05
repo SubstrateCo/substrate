@@ -79,6 +79,7 @@ test("an agent actor is verified in one statement", async () => {
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",

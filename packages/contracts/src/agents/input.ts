@@ -42,8 +42,12 @@ export type SaveAgentInput = z.input<typeof saveAgentInput>;
 /** Validated agent fields, as the route passes them to the repository. */
 export type SaveAgentValues = z.output<typeof saveAgentInput>;
 export type SaveSkillInput = z.input<typeof saveSkillInput>;
+/** The active organization's agents, or with `allOrganizations` every agent of the owner. */
+export const listAgentsInput = z.strictObject({ allOrganizations: z.boolean().optional() });
+export type ListAgentsInput = z.output<typeof listAgentsInput>;
 const agentConfiguration = z.object({
   id: z.string(),
+  organizationId: z.string(),
   name: z.string(),
   instructions: z.string(),
   harness: z.enum(harnessKinds),

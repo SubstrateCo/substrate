@@ -18,6 +18,7 @@ async function profiles(count: number) {
     .values(
       Array.from({ length: count }, (_, i) => ({
         userId: "alice",
+        organizationId: input.organizationId,
         name: `Assistant ${i}`,
         instructions: "Help",
         avatarCode: "100000",
@@ -93,6 +94,7 @@ test("owned provisioning filters owner and profile lifecycle without replacing i
     .where(eq(userAgents.id, deleted!.id));
   await f.db.insert(userAgents).values({
     userId: "bob",
+    organizationId: f.orgA,
     name: "Bob's",
     instructions: "Help",
     avatarCode: "100000",
@@ -114,7 +116,7 @@ test("owned provisioning filters owner and profile lifecycle without replacing i
   );
 });
 
-test("bulk and single provisioning converge and keep organization identities separate", async () => {
+test("bulk and single provisioning converge and create actors only in the agents' workspace", async () => {
   const agents = await profiles(5);
   const before = await f.db.select().from(entities);
   const [first, second, single] = await Promise.all([
@@ -130,14 +132,24 @@ test("bulk and single provisioning converge and keep organization identities sep
   );
   expect(await f.db.select().from(entities)).toHaveLength(before.length + 5);
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
+  const [elsewhere] = await f.db
+    .insert(userAgents)
+    .values({
+      userId: "alice",
+      organizationId: f.orgB,
+      name: "Workspace B",
+      instructions: "Help",
+      avatarCode: "100000",
+      harness: "opencode",
+    })
+    .returning();
   const other = await ensureOwnedAgentActors(f.db, { ...input, organizationId: f.orgB });
-  expect(other).toHaveLength(5);
-  expect(
-    other.every(
-      (actor) =>
-        actor.organizationId === f.orgB && !first.some((a) => a.entityId === actor.entityId),
-    ),
-  ).toBe(true);
+  expect(other.map(({ organizationId, userAgentId }) => ({ organizationId, userAgentId }))).toEqual(
+    [{ organizationId: f.orgB, userAgentId: elsewhere!.id }],
+  );
+  expect((await ensureOwnedAgentActors(f.db, input)).map((actor) => actor.entityId).sort()).toEqual(
+    first.map((actor) => actor.entityId).sort(),
+  );
 });
 
 test("existing agent and human actors resolve in one statement that checks membership", async () => {

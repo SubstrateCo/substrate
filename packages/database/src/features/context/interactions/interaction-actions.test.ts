@@ -87,6 +87,7 @@ test("an agent's interaction belongs to its owner for deletion", async () => {
     .insert(userAgents)
     .values({
       userId: "bob",
+      organizationId: f.orgA,
       name: "Assistant",
       instructions: "",
       avatarCode: "100000",

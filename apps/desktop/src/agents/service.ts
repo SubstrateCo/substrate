@@ -22,6 +22,7 @@ import type {
   LocalMcpServers,
   LocalWorkspaces,
 } from "../harness/controller/local-configuration.ts";
+import { homedAgentsByOrganization } from "../harness/controller/local-configuration.ts";
 import {
   DesktopSessionAuthority,
   HarnessAccessDenied,
@@ -31,12 +32,17 @@ import { agentWorkServiceMachine, type AgentWorkServiceState } from "./service-m
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
+/**
+ * One account's agent work: its local store, and a runtime for each organization that has
+ * agents homed on this desktop. Agents run whichever organization the window shows.
+ */
 interface Active {
   identity: string;
   generation: number;
+  /** The session's active organization, which the window shows. */
   organizationId: string;
   store: AgentWorkStore;
-  runtime: AgentWorkRuntime;
+  runtimes: Map<string, AgentWorkRuntime>;
 }
 
 async function storePath(accountDirectory: string) {
@@ -52,11 +58,14 @@ async function storePath(accountDirectory: string) {
   return path;
 }
 
+/** The agents of one organization, as that organization's runtime sees them. */
 function agentDirectory(
   server: ReturnType<typeof createAgentWorkServer>,
   authority: DesktopSessionAuthority,
+  organizationId: string,
 ): AgentDirectory {
-  const all = () => server.catalog();
+  const all = async () =>
+    (await server.catalog()).filter((agent) => agent.organizationId === organizationId);
   return {
     all,
     get: async (id) => (await all()).find((agent) => agent.id === id),
@@ -97,7 +106,6 @@ export function createAgentWorkService(options: {
     catalog: () => authority.catalog(),
   });
   const host = createHostApi({ call, installationId: options.installationId });
-  const agents = agentDirectory(server, authority);
   let active: Active | undefined;
   let ensuring: Promise<Active | undefined> | undefined;
   let stopping: Promise<void> | undefined;
@@ -117,40 +125,29 @@ export function createAgentWorkService(options: {
       ? current
       : undefined;
 
+  async function stopRuntime(runtime: AgentWorkRuntime) {
+    await runtime.shutdown().catch(() => log("Agent work could not stop cleanly."));
+  }
+
   async function retire(current: Active) {
     transition("retire");
-    await current.runtime.shutdown().catch(() => log("Agent work could not stop cleanly."));
+    await Promise.all([...current.runtimes.values()].map(stopRuntime));
+    current.runtimes.clear();
     if (active === current) active = undefined;
     current.store.close();
     transition("retired");
   }
 
-  async function open(generation: number): Promise<Active | undefined> {
-    const auth = await authority.verify();
-    if (!accepting() || generation !== authority.generation) return undefined;
-    const identity = `${auth.accountKey}:${auth.organizationId}`;
-    if (active?.identity === identity) {
-      active.generation = generation;
-      return active;
-    }
-    if (active) await retire(active);
-    if (!accepting() || generation !== authority.generation) return undefined;
-    const accountDirectory = join(options.accountsDirectory, auth.accountKey);
-    const store = await openStore(await storePath(accountDirectory), options.migrationsDirectory);
-    if (!accepting() || generation !== authority.generation) {
-      store.close();
-      return undefined;
-    }
-    agents.invalidate();
-    const runtime = createRuntime(
+  function createOrganizationRuntime(store: AgentWorkStore, organizationId: string) {
+    return createRuntime(
       {
-        organizationId: auth.organizationId,
+        organizationId,
         store,
         server,
         host,
         harness: options.harness,
-        agents,
-        enabledApps: async () => (await authority.appSettings()).enabledApps,
+        agents: agentDirectory(server, authority, organizationId),
+        enabledApps: async () => (await authority.appSettings(organizationId)).enabledApps,
         now: () => Date.now(),
         log,
       },
@@ -167,10 +164,68 @@ export function createAgentWorkService(options: {
         },
       },
     );
-    active = { identity, generation, organizationId: auth.organizationId, store, runtime };
-    await runtime.start().catch(() => log("Agent work could not start."));
+  }
+
+  /**
+   * Runs a runtime for each organization with agents homed here and for the active one, whose
+   * claims also adopt agents without a home. Stops the runtimes of other organizations; their
+   * work resumes when an agent is homed here again.
+   */
+  async function reconcileRuntimes(current: Active, generation: number) {
+    const homed = homedAgentsByOrganization(await authority.catalog());
+    const superseded = () =>
+      active !== current || !accepting() || generation !== authority.generation;
+    if (superseded()) return;
+    if (!homed.has(current.organizationId)) homed.set(current.organizationId, []);
+    const stopped = [...current.runtimes].filter(([organizationId]) => !homed.has(organizationId));
+    for (const [organizationId] of stopped) current.runtimes.delete(organizationId);
+    await Promise.all(stopped.map(([, runtime]) => stopRuntime(runtime)));
+    // A newer session may already name other organizations: the next check starts those.
+    if (superseded()) return;
+    const started = [...homed.keys()].flatMap((organizationId) => {
+      if (current.runtimes.has(organizationId)) return [];
+      const runtime = createOrganizationRuntime(current.store, organizationId);
+      current.runtimes.set(organizationId, runtime);
+      return [runtime];
+    });
+    await Promise.all(
+      started.map((runtime) => runtime.start().catch(() => log("Agent work could not start."))),
+    );
+  }
+
+  async function open(generation: number): Promise<Active | undefined> {
+    const auth = await authority.verify();
+    if (!accepting() || generation !== authority.generation) return undefined;
+    const identity = auth.accountKey;
+    if (active?.identity === identity) {
+      active.generation = generation;
+      active.organizationId = auth.organizationId;
+      await reconcileRuntimes(active, generation);
+      return active;
+    }
+    if (active) await retire(active);
+    if (!accepting() || generation !== authority.generation) return undefined;
+    const accountDirectory = join(options.accountsDirectory, auth.accountKey);
+    const store = await openStore(await storePath(accountDirectory), options.migrationsDirectory);
+    if (!accepting() || generation !== authority.generation) {
+      store.close();
+      return undefined;
+    }
+    authority.invalidateCatalog();
+    active = {
+      identity,
+      generation,
+      organizationId: auth.organizationId,
+      store,
+      runtimes: new Map<string, AgentWorkRuntime>(),
+    };
+    await reconcileRuntimes(active, generation);
     return active;
   }
+
+  /** Each organization's runtime, for work that is not tied to one organization. */
+  const runtimesOf = (current: Active | undefined) => [...(current?.runtimes.values() ?? [])];
+  const runtimeFor = (organizationId: string) => available(active)?.runtimes.get(organizationId);
 
   function ensure() {
     if (!accepting()) return Promise.resolve(undefined);
@@ -204,15 +259,46 @@ export function createAgentWorkService(options: {
     return ensuring;
   }
 
+  /**
+   * The renderer's bridge names agents and turns, not organizations: each call goes to the
+   * runtime of the organization that has the agent or ran the turn.
+   */
   async function required() {
     const current = available(await ensure());
     if (!current) throw new Error("Agent work is unavailable. Sign in and try again.");
-    return current.runtime;
+    const runtimes = runtimesOf(current);
+    async function first<T>(run: (runtime: AgentWorkRuntime) => Promise<T>) {
+      let failure = new Error("No agents run on this desktop.");
+      for (const runtime of runtimes) {
+        try {
+          return await run(runtime);
+        } catch (error) {
+          if (error instanceof Error) failure = error;
+        }
+      }
+      throw failure;
+    }
+    const all = async <T>(run: (runtime: AgentWorkRuntime) => Promise<T[]>) =>
+      (await Promise.all(runtimes.map(run))).flat();
+    return {
+      memoryList: (agentId: string) => first((runtime) => runtime.memoryList(agentId)),
+      memoryUpdate: (id: string, text: string) =>
+        first((runtime) => runtime.memoryUpdate(id, text)),
+      memoryRemove: (id: string) => first((runtime) => runtime.memoryRemove(id)),
+      turnEvents: (turnId: string, after?: number) =>
+        first((runtime) => runtime.turnEvents(turnId, after)),
+      turnRuns: (turnId: string) => all((runtime) => runtime.turnRuns(turnId)),
+      homedAgents: () => all((runtime) => runtime.homedAgents()),
+    };
   }
 
+  /** The account's store, for an organization with agents here or the active one. */
   async function organizationStore(organizationId: string) {
     const current = available(await ensure());
-    if (current?.organizationId !== organizationId)
+    if (
+      !current ||
+      (current.organizationId !== organizationId && !current.runtimes.has(organizationId))
+    )
       throw new Error("Agent work is unavailable. Sign in and try again.");
     return current.store;
   }
@@ -232,7 +318,7 @@ export function createAgentWorkService(options: {
       await (
         await organizationStore(organizationId)
       ).workspaces.set(organizationId, agentId, path, Date.now());
-      available(active)?.runtime.agentsChanged();
+      runtimeFor(organizationId)?.agentsChanged();
     },
   };
 
@@ -264,62 +350,69 @@ export function createAgentWorkService(options: {
         sessionChanged();
         void ensure();
       }
+      // Hints carry no organization, so every organization's runtime takes them.
+      const each = (run: (runtime: AgentWorkRuntime) => void) => (current?: Active) => {
+        if (available(current)) for (const runtime of runtimesOf(current)) run(runtime);
+      };
+      const resync = async (current?: Active) => {
+        if (!available(current)) return;
+        await Promise.all(
+          runtimesOf(current).map((runtime) => {
+            runtime.agentsChanged();
+            return runtime.sync();
+          }),
+        );
+      };
       if (event.type === "ready") {
         sessionChanged();
-        agents.invalidate();
-        void ensure().then((current) => {
-          if (!available(current)) return;
-          current?.runtime.agentsChanged();
-          return current?.runtime.sync();
-        });
+        authority.invalidateCatalog();
+        void ensure().then(resync);
       }
       if (event.type !== "change") return;
       const appsChanged = event.domain === "organization";
       if (event.domain === "session" || event.domain === "access" || appsChanged) sessionChanged();
       if (event.domain === "access") void ensure();
       if (event.domain === "agents") {
-        agents.invalidate();
+        authority.invalidateCatalog();
         void ensure()
-          .then((current) => {
-            if (!available(current)) return;
-            current?.runtime.agentsChanged();
-            current?.runtime.hint();
-          })
+          .then(
+            each((runtime) => {
+              runtime.agentsChanged();
+              runtime.hint();
+            }),
+          )
           .catch(() => log("Could not check where agents run."));
       }
       if (event.domain === "agent-work" && event.scope !== "activity")
-        void ensure().then((current) => available(current)?.runtime.hint());
-      if (event.domain === "session" || appsChanged)
-        void ensure().then((current) => {
-          if (!available(current)) return;
-          current?.runtime.agentsChanged();
-          return current?.runtime.sync();
-        });
+        void ensure().then(each((runtime) => runtime.hint()));
+      if (event.domain === "session" || appsChanged) void ensure().then(resync);
     },
     onHarnessEvent(event: HarnessEvent) {
-      active?.runtime.onHarnessEvent(event);
+      active?.runtimes.get(event.organizationId)?.onHarnessEvent(event);
     },
     observeToolCall(
       request: WorkspaceApiRequest,
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      return active?.runtime.observeToolCall(request, result, decided);
+      return active?.runtimes
+        .get(request.organizationId)
+        ?.observeToolCall(request, result, decided);
     },
     requestStatus(organizationId: string, requestId: string) {
       return server.requestStatus(organizationId, requestId);
     },
     awaitApproval(request: WorkspaceApiRequest, requestId: string) {
-      return available(active)?.runtime.awaitApproval(request, requestId) ?? null;
+      return runtimeFor(request.organizationId)?.awaitApproval(request, requestId) ?? null;
     },
     async handleLocalTool(request: LocalToolRequest): Promise<WorkspaceApiResult> {
-      const current = available(active);
-      if (!current)
+      const runtime = runtimeFor(request.organizationId);
+      if (!runtime)
         return {
           success: false,
           error: { code: "UNAVAILABLE", message: "Agent work is not running." },
         };
-      return current.runtime.handleLocalTool(request);
+      return runtime.handleLocalTool(request);
     },
     async call(method: string, value?: IpcValue) {
       return dispatchAgentWork(await required(), method, value);

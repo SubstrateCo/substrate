@@ -168,6 +168,7 @@ test("access removal also checks assignments to the person’s agents, but ignor
     .insert(userAgents)
     .values({
       userId: "bob",
+      organizationId: f.orgA,
       name: "Helper",
       instructions: "Help",
       avatarCode: "100000",

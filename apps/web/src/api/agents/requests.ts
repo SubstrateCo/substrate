@@ -5,7 +5,7 @@ import { readResult } from "@substrate/contracts/http-result";
 import { api } from "../client";
 
 export const listAgents = (signal?: AbortSignal) =>
-  readResult(api.agents.list.$post({}, { init: { signal } }));
+  readResult(api.agents.list.$post({ json: {} }, { init: { signal } }));
 export const saveAgent = (json: SaveAgentInput) =>
   readResult(api.agents.actors.save.$post({ json }));
 export const deleteAgent = (id: string) =>

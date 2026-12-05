@@ -1,7 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { ensureUserAgentActor } from "../../../core/actors/provisioning/provisioning";
-import { agentTurns, member, messagingMessages, messagingParticipants } from "../../../schema";
+import { agentTurns, messagingMessages, messagingParticipants } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { insertTurn } from "../../../testing/agent-work/turns";
@@ -59,27 +58,6 @@ test("list_my_work pages only this agent's finished work, with current owner vis
     .update(agentTurns)
     .set({ status: "completed", finishedAt: new Date() })
     .where(eq(agentTurns.id, siblingTurn.id));
-  await f.db
-    .insert(member)
-    .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
-  const otherActor = await ensureUserAgentActor(f.db, {
-    userId: "alice",
-    organizationId: f.orgB,
-    userAgentId: x.agent.agentId,
-  });
-  const otherTurn = await insertTurn(
-    f.db,
-    {
-      ...x.agent,
-      actorId: otherActor.entityId,
-      identity: { ...x.agent.identity, organizationId: f.orgB },
-    },
-    { key: sessionKeys.memory(x.agent.agentId), kind: "unattended", origin: null },
-  );
-  await f.db
-    .update(agentTurns)
-    .set({ status: "completed", finishedAt: new Date() })
-    .where(eq(agentTurns.id, otherTurn.id));
   await x.alice.sendMessage(x.dm.id, "Reply here");
   const [main] = await x.claim();
   await host.start(main!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -164,6 +142,5 @@ test("list_my_work pages only this agent's finished work, with current owner vis
   ).toEqual([main!.turn.id]);
   const history = JSON.stringify(await list());
   expect(history).not.toContain(siblingTurn.id);
-  expect(history).not.toContain(otherTurn.id);
   expect(history).not.toContain(hidden.id);
 });

@@ -18,6 +18,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
       success: true,
       data: {
         id: input.id,
+        organizationId: scope.organizationId!,
         avatar: input.avatar,
         name: "Helper",
         instructions: "",

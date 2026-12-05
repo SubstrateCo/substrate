@@ -1,5 +1,5 @@
-import { ensureUserAgentActor } from "../../../../core/actors/provisioning/provisioning";
 import { agentSubscriptions, agentWorkItems, member, userAgents } from "../../../../schema";
+import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
@@ -83,26 +83,22 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
   expect(await x.reviews()).toEqual([]);
 });
 
-test("one agent's weekly reviews keep workspace subscriptions and timing separate", async () => {
+test("an owner's agents in different workspaces keep weekly review subscriptions and timing separate", async () => {
   const x = await reviewed();
   await f.db
     .insert(member)
     .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
-  const actor = await ensureUserAgentActor(f.db, {
-    userId: "alice",
-    organizationId: f.orgB,
-    userAgentId: x.agent.agentId,
-  });
+  const agentB = await ownedAgent(f, "alice", "Helper in B", f.orgB);
   const dm = await createMessagingService(f.db, {
     organizationId: f.orgB,
     userId: "alice",
-  }).createConversation({ kind: "agent_dm", agentIds: [x.agent.agentId] });
+  }).createConversation({ kind: "agent_dm", agentIds: [agentB.agentId] });
   const [other] = await f.db
     .insert(agentSubscriptions)
     .values({
       organizationId: f.orgB,
-      userAgentId: x.agent.agentId,
-      agentActorEntityId: actor.entityId,
+      userAgentId: agentB.agentId,
+      agentActorEntityId: agentB.actorId,
       ownerUserId: "alice",
       scope: "type",
       entityTypes: ["task"],

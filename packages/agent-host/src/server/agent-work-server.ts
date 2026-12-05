@@ -132,6 +132,7 @@ export function createAgentWorkServer(options: {
       );
       return catalog.agents.map((agent) => ({
         id: agent.id,
+        organizationId: agent.organizationId,
         name: agent.name,
         harness: agent.harness,
         enabled: agent.enabled,
@@ -148,7 +149,7 @@ export function createAgentWorkServer(options: {
       const query = new URLSearchParams({ organizationId, conversationId, threadId });
       if (beforeMessageId) query.set("beforeMessageId", beforeMessageId);
       return call(
-        `/messaging/messages?${query.toString()}`,
+        `/messaging/host/messages?${query.toString()}`,
         undefined,
         z.array(threadMessageSchema),
         "GET",

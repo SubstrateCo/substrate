@@ -93,7 +93,11 @@ test("owner scope works without an active workspace and parses only the installa
     headers: { [desktopInstallationHeader]: installationId },
   });
   expect(await response.json()).toEqual({ userId: session.user.id });
-  expect(forOwnerSession).toHaveBeenCalledWith({ userId: session.user.id, installationId });
+  expect(forOwnerSession).toHaveBeenCalledWith({
+    userId: session.user.id,
+    installationId,
+    organizationId: null,
+  });
 });
 
 test("device scope binds the validated installation to a registered device of the session user", async () => {
@@ -126,6 +130,89 @@ test("device scope binds the validated installation to a registered device of th
     installationId,
   });
   expect(service).not.toHaveBeenCalled();
+});
+
+test("member scope serves a named organization that is not the active one", async () => {
+  const forSession = mock(async () => scopeFixture().repositories);
+  const scopes = createTestScopes({
+    api: {
+      getSession: async () => sessionFixture({ organizationId: "active" }),
+      getActiveMemberRole: async () => ({ role: "owner" }),
+    },
+    repositories: { forSession, forOwnerSession: async () => scopeFixture().owner },
+  });
+  const app = new Hono<ScopeEnv>().get(
+    "/",
+    v("query", z.object({ organizationId: z.string().optional() })),
+    scopes.member("query"),
+    (c) => c.json({ organizationId: c.var.scope.organizationId }),
+  );
+  expect(await (await app.request("/?organizationId=other")).json()).toEqual({
+    organizationId: "other",
+  });
+  expect(forSession).toHaveBeenCalledWith({ userId: "user-1", organizationId: "other" });
+  // Without a named organization nothing resolves, not even the active one.
+  expect(await (await app.request("/")).json()).toMatchObject({
+    success: false,
+    error: { code: "INVALID_INPUT" },
+  });
+  expect(forSession).toHaveBeenCalledTimes(1);
+});
+
+test("member scope refuses an organization the user is not a member of", async () => {
+  const scopes = createTestScopes({
+    repositories: {
+      forOwnerSession: async () => scopeFixture().owner,
+      forSession: async () => {
+        throw new AccessDeniedError();
+      },
+    },
+  });
+  const service = mock(() => success(null));
+  const app = new Hono<ScopeEnv>().get(
+    "/",
+    v("query", z.object({ organizationId: z.string() })),
+    scopes.member("query"),
+    (c) => respond(c, service()),
+  );
+  const response = await app.request("/?organizationId=other");
+  expect(await response.json()).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
+  expect(service).not.toHaveBeenCalled();
+});
+
+test("device scope serves the agent host in an organization that is not the active one", async () => {
+  const installationId = crypto.randomUUID();
+  const forDeviceSession = mock(
+    async () =>
+      // SAFETY: This boundary-only test never calls the native repository methods.
+      ({ agentWork: {} }) as Awaited<
+        ReturnType<ScopeDependencies["repositories"]["forDeviceSession"]>
+      >,
+  );
+  const scopes = createTestScopes({
+    api: {
+      getSession: async () => sessionFixture({ organizationId: "active" }),
+      getActiveMemberRole: async () => ({ role: "owner" }),
+    },
+    repositories: { forDeviceSession },
+  });
+  const app = new Hono().post(
+    "/",
+    v("json", z.object({ organizationId: z.string(), installationId: z.uuid() })),
+    scopes.device("json"),
+    (c) => c.json({ organizationId: c.var.scope.organizationId }),
+  );
+  const response = await app.request("/", {
+    method: "POST",
+    headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+    body: JSON.stringify({ organizationId: "other", installationId }),
+  });
+  expect(await response.json()).toEqual({ organizationId: "other" });
+  expect(forDeviceSession).toHaveBeenCalledWith({
+    userId: "user-1",
+    organizationId: "other",
+    installationId,
+  });
 });
 
 test("settings membership is checked only for verified sessions with an active workspace", async () => {

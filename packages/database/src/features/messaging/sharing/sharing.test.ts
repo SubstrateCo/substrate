@@ -533,6 +533,7 @@ test("disconnect removes search, profiles, realtime and owner-based agent reads"
     .insert(userAgents)
     .values({
       userId: "outsider",
+      organizationId: f.orgB,
       name: "Partner helper",
       avatarCode: "100000",
       harness: "opencode",

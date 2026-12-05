@@ -1,11 +1,10 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { ensureUserAgentActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ValidationError } from "../../errors";
 import { createRepositories } from "../../repositories";
 import { messagingConversations, messagingMessages, member } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
@@ -25,9 +24,11 @@ const agent = {
   substrateGuide: true,
   maxConcurrentTurns: 3,
 };
+const agents = (userId = "alice", organizationId: string | null = f.orgA) =>
+  createAgentRepository(f.db, userId, undefined, organizationId);
 
 test("saving an agent writes only its configuration fields", async () => {
-  const owner = createAgentRepository(f.db, "alice");
+  const owner = agents();
   const saved = await owner.saveAgent(agent);
   const extra = { userId: "bob", deletedAt: new Date(), homeDeviceId: null };
   // SAFETY: the extra fields skip route parsing on purpose, to test the repository whitelist.
@@ -37,20 +38,20 @@ test("saving an agent writes only its configuration fields", async () => {
 });
 
 test("a new agent gets the look generated from its ID", async () => {
-  const saved = await createAgentRepository(f.db, "alice").saveAgent(agent);
+  const saved = await agents().saveAgent(agent);
   expect(saved.avatar).toBe(generateAvatarCode(saved.id));
 });
 
 test("only the owner changes a live agent's avatar code", async () => {
-  const owner = createAgentRepository(f.db, "alice");
+  const owner = agents();
   const saved = await owner.saveAgent(agent);
   const chosen = saved.avatar === "131005" ? "141005" : "131005";
   expect((await owner.setAvatar(saved.id, chosen)).avatar).toBe(chosen);
   expect((await owner.list()).agents[0]?.avatar).toBe(chosen);
   expect((await owner.saveAgent({ ...agent, id: saved.id })).avatar).toBe(chosen);
-  expect(
-    await rejection(createAgentRepository(f.db, "bob").setAvatar(saved.id, saved.avatar)),
-  ).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(agents("bob").setAvatar(saved.id, saved.avatar))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   expect((await owner.list()).agents[0]?.avatar).toBe(chosen);
   await owner.deleteAgent(saved.id);
   expect(await rejection(owner.setAvatar(saved.id, saved.avatar))).toBeInstanceOf(
@@ -60,10 +61,55 @@ test("only the owner changes a live agent's avatar code", async () => {
   expect(row?.avatarCode).toBe(chosen);
 });
 
-test("user definitions do not require organization membership and cannot cross owners", async () => {
+test("a new agent belongs to the active workspace, which its owner must be a member of", async () => {
   await f.db.insert(user).values({ id: "solo", name: "Solo", email: "solo@example.com" });
-  const owner = createAgentRepository(f.db, "solo");
-  const other = createAgentRepository(f.db, "bob");
+  expect(await rejection(agents("solo").saveAgent(agent))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(agents("alice", null).saveAgent(agent))).toBeInstanceOf(ValidationError);
+  expect(await f.db.select().from(userAgents)).toEqual([]);
+  await f.db.insert(member).values({
+    id: "alice-b",
+    userId: "alice",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  const saved = await agents("alice", f.orgB).saveAgent(agent);
+  expect(saved.organizationId).toBe(f.orgB);
+  const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
+  expect(row?.organizationId).toBe(f.orgB);
+  const moved = await agents("alice", f.orgA).saveAgent({ ...agent, id: saved.id });
+  expect(moved.organizationId).toBe(f.orgB);
+});
+
+test("agent lists show the active workspace's agents unless all workspaces are asked for", async () => {
+  await f.db.insert(member).values({
+    id: "alice-b",
+    userId: "alice",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  const inA = await agents("alice", f.orgA).saveAgent({ ...agent, name: "A" });
+  const inB = await agents("alice", f.orgB).saveAgent({ ...agent, name: "B" });
+  const ids = (catalog: Awaited<ReturnType<ReturnType<typeof agents>["list"]>>) =>
+    catalog.agents.map(({ id, organizationId }) => ({ id, organizationId }));
+  expect(ids(await agents("alice", f.orgA).list())).toEqual([
+    { id: inA.id, organizationId: f.orgA },
+  ]);
+  const everywhere = await agents("alice", null).list({ allOrganizations: true });
+  expect(ids(everywhere)).toEqual(
+    expect.arrayContaining([
+      { id: inA.id, organizationId: f.orgA },
+      { id: inB.id, organizationId: f.orgB },
+    ]),
+  );
+  expect(everywhere.runSettings.map(({ agentId }) => agentId).sort()).toEqual(
+    [inA.id, inB.id].sort(),
+  );
+  expect(await rejection(agents("alice", null).list())).toBeInstanceOf(ValidationError);
+});
+
+test("owners cannot read or change each other's agents", async () => {
+  const owner = agents();
+  const other = agents("bob");
   const saved = await owner.saveAgent(agent);
   expect(saved).toMatchObject({ disabledApps: [], substrateGuide: true });
   expect((await other.list()).agents).toEqual([]);
@@ -99,7 +145,7 @@ test("user definitions do not require organization membership and cannot cross o
 });
 
 test("deletion retains identity and updates cannot restore it", async () => {
-  const owner = createAgentRepository(f.db, "alice");
+  const owner = agents();
   const saved = await owner.saveAgent({
     ...agent,
     model: "old-model",
@@ -116,25 +162,12 @@ test("deletion retains identity and updates cannot restore it", async () => {
   await rejection(owner.saveAgent({ ...agent, id: saved.id }));
 });
 
-test("deleting an agent removes its DMs across workspaces but keeps shared conversations", async () => {
+test("deleting an agent removes its DMs but keeps shared conversations", async () => {
   const agent = await ownedAgent(f);
   const sibling = await ownedAgent(f, "alice", "Sibling");
   const other = await ownedAgent(f, "bob", "Other");
-  await f.db.insert(member).values({
-    id: "alice-b",
-    userId: "alice",
-    organizationId: f.orgB,
-    role: "member",
-  });
-  await ensureUserAgentActor(f.db, {
-    organizationId: f.orgB,
-    userId: "alice",
-    userAgentId: agent.agentId,
-  });
   const alice = f.messaging("alice");
-  const input = { kind: "agent_dm" as const, agentIds: [agent.agentId] };
-  const dm = await alice.createConversation(input);
-  const second = await f.messaging("alice", f.orgB).createConversation(input);
+  const dm = await alice.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
   const siblingDm = await alice.createConversation({
     kind: "agent_dm",
     agentIds: [sibling.agentId],
@@ -161,7 +194,6 @@ test("deleting an agent removes its DMs across workspaces but keeps shared conve
   const remaining = await f.db.select().from(messagingConversations);
   const remainingIds = remaining.map(({ id }) => id);
   expect(remainingIds).not.toContain(dm.id);
-  expect(remainingIds).not.toContain(second.id);
   expect(
     await f.db.select().from(messagingMessages).where(eq(messagingMessages.conversationId, dm.id)),
   ).toEqual([]);
@@ -172,7 +204,6 @@ test("deleting an agent removes its DMs across workspaces but keeps shared conve
     expect.arrayContaining([
       { audience: realtimeKeys.user("alice"), domain: "messaging" },
       { audience: realtimeKeys.organization(f.orgA), domain: "messaging" },
-      { audience: realtimeKeys.organization(f.orgB), domain: "messaging" },
     ]),
   );
 });
@@ -191,8 +222,6 @@ test("agent deletion and DM cleanup roll back together", async () => {
       }),
     ),
   ).toBe(failure);
-  expect((await createAgentRepository(f.db, "alice").list()).agents.map(({ id }) => id)).toContain(
-    agent.agentId,
-  );
+  expect((await agents().list()).agents.map(({ id }) => id)).toContain(agent.agentId);
   expect((await alice.listMessages(dm.id)).map(({ body }) => body)).toEqual(["Keep this"]);
 });

@@ -19,15 +19,20 @@ test("agent reads and avatar changes use the resolved owner repository without a
   const scope = { ...scopeFixture(), organizationId: null };
   const id = crypto.randomUUID();
   const avatar = "131005";
-  const configuration = { ...input, id, avatar };
+  const configuration = { ...input, id, organizationId: "org-a", avatar };
   const setAvatar = mock(async () => ({ result: configuration, hints: [] }));
   const catalog = { agents: [], runSettings: [] };
+  const list = mock(async () => catalog);
   scope.owner = {
     ...scope.owner,
-    agents: { ...scope.owner.agents, list: async () => catalog, setAvatar },
+    agents: { ...scope.owner.agents, list, setAvatar },
   };
   const service = createAgentService({ publish: async (committed) => committed.result });
-  expect(await service.listAgents(scope)).toEqual({ success: true, data: catalog });
+  expect(await service.listAgents(scope, { allOrganizations: true })).toEqual({
+    success: true,
+    data: catalog,
+  });
+  expect(list).toHaveBeenCalledWith({ allOrganizations: true });
   expect(await service.setAgentAvatar(scope, { id, avatar })).toEqual({
     success: true,
     data: configuration,
@@ -37,7 +42,12 @@ test("agent reads and avatar changes use the resolved owner repository without a
 
 test("committed writes publish their hints and failed writes never publish", async () => {
   const scope = scopeFixture();
-  const saved = { ...input, id: crypto.randomUUID(), avatar: "100000" };
+  const saved = {
+    ...input,
+    id: crypto.randomUUID(),
+    organizationId: scope.organizationId!,
+    avatar: "100000",
+  };
   const committed: Committed<typeof saved> = {
     result: saved,
     hints: [{ audience: ["user", scope.userId], domain: "agents" }],

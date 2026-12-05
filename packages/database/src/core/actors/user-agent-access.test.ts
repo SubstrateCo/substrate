@@ -4,7 +4,7 @@ import { createRepositories } from "../../repositories";
 import { actors, entities, entityGrants, member, userAgents } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { ensureUserAgentActor } from "./provisioning/provisioning";
+import { createActor, ensureHumanActor, ensureUserAgentActor } from "./provisioning/provisioning";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -14,6 +14,7 @@ async function assistant() {
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Assistant",
       instructions: "Help",
       avatarCode: "100000",
@@ -218,4 +219,27 @@ test("agents cannot cross workspaces or outlive the owner's active identity", as
   await f.db.update(entities).set({ deletedAt: null }).where(eq(entities.entityId, f.alice));
   await f.db.delete(member).where(eq(member.id, "alice-a"));
   expect(await rejection(session())).toBeInstanceOf(AccessDeniedError);
+});
+
+test("an agent actor outside the agent's workspace is not active", async () => {
+  await f.verifyEmails();
+  const { agent } = await assistant();
+  await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
+  await ensureHumanActor(f.db, { organizationId: f.orgB, userId: "alice" });
+  // An actor from before agents belonged to one workspace.
+  const stale = await createActor(f.db, {
+    organizationId: f.orgB,
+    type: "agent",
+    userAgentId: agent.id,
+  });
+  const session = () =>
+    createRepositories(f.db).forSession({
+      userId: "alice",
+      organizationId: f.orgB,
+      actorEntityId: stale.entityId,
+    });
+  expect(await rejection(session())).toBeInstanceOf(AccessDeniedError);
+  await f.db.update(userAgents).set({ organizationId: f.orgB }).where(eq(userAgents.id, agent.id));
+  const contact = await (await session()).contacts.create({ displayName: "Allowed" });
+  expect(contact.result.displayName).toBe("Allowed");
 });

@@ -57,7 +57,13 @@ test("0010 databases upgrade to the record platform without losing data or store
       pages.push(id);
     }
 
-    await upgrade();
+    // 0031 requires each agent's organization, which deployments fill in by hand after 0030.
+    await upgrade({
+      after: "0030_curly_wrecker",
+      run: async () => {
+        await sql`UPDATE user_agents SET organization_id = ${s.org}`;
+      },
+    });
 
     expect([
       ...(await sql`SELECT contact_entity_id, value, normalized_value, is_primary

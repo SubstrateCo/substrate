@@ -14,4 +14,6 @@ export interface WorkspaceScope {
 export interface OwnerSessionIdentity {
   userId: string;
   installationId?: string;
+  /** The session's active organization, when it has one. */
+  organizationId?: string | null;
 }

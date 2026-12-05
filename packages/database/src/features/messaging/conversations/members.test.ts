@@ -35,6 +35,7 @@ test("joined member metadata keeps partner pictures and other owners' agent IDs 
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Scout",
       instructions: "",
       avatarCode: "100000",

@@ -4,7 +4,9 @@ export {
   saveSkillInput,
   agentCatalogSchema,
   agentOptionalAppIds,
+  listAgentsInput,
   type AgentOptionalAppId,
+  type ListAgentsInput,
 } from "./input.ts";
 export {
   agentTriggerKinds,

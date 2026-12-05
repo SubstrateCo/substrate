@@ -14,7 +14,16 @@ import { materialize, writeAgentFiles } from "./config.ts";
 import { scanNativeSkills, saveNativeSkill } from "./native-config.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -110,6 +119,11 @@ test("disabling or removing an agent leaves its files in place", async () => {
   await materialize(root, configuration(agent("claude", { enabled: false })));
   await materialize(root, configuration());
   expect(await read(directory, "CLAUDE.md")).toBe(before);
+});
+
+test("a disabled agent gets no folder", async () => {
+  await materialize(root, configuration(agent("claude", { enabled: false })));
+  expect(await readdir(join(root, "orgs", "org-a"))).toEqual([]);
 });
 
 test("without installed skills, only the instructions are seeded", async () => {

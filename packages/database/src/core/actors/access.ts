@@ -23,7 +23,8 @@ export function activeActorCondition(
           JOIN ${member} m ON m.user_id = a.user_id AND m.organization_id = ${actor.organizationId}
           JOIN ${actors} h ON h.user_id = a.user_id AND h.organization_id = m.organization_id AND h.type = 'human'
           JOIN ${entities} e ON e.entity_id = h.entity_id AND e.organization_id = h.organization_id
-          WHERE a.id = ${actor.userAgentId} AND a.enabled = true AND a.deleted_at IS NULL
+          WHERE a.id = ${actor.userAgentId} AND a.organization_id = ${actor.organizationId}
+            AND a.enabled = true AND a.deleted_at IS NULL
             AND h.disabled_at IS NULL AND e.deleted_at IS NULL
         )
       )

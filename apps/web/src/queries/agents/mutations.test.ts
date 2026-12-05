@@ -9,6 +9,7 @@ import { expect, test } from "bun:test";
 
 const agent = (id: string, avatar: string): AgentConfiguration => ({
   id,
+  organizationId: "org-1",
   name: id,
   instructions: "",
   harness: "opencode",

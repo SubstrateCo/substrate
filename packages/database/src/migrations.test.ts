@@ -2,7 +2,9 @@ import { decodeAvatarCode, withAvatarChoices } from "@substrate/agent-avatars/co
 import { proposalActionHash } from "@substrate/contracts/agent-work";
 import { createInterface } from "@substrate/contracts/interfaces/definition";
 
+import { createActor } from "./core/actors/provisioning/provisioning";
 import {
+  actors,
   agentRequests,
   interfaces,
   interfaceVersions,
@@ -13,7 +15,7 @@ import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work/agent-wor
 import { dmTurn } from "./testing/agent-work/turns";
 import { setupDatabase } from "./testing/database/database";
 import { expect, test } from "bun:test";
-import { eq, sql, TransactionRollbackError } from "drizzle-orm";
+import { eq, isNotNull, sql, TransactionRollbackError } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 
 const f = setupDatabase();
@@ -271,6 +273,7 @@ test("Inbox removal preserves agents and their remaining app preferences", async
   await f.db.insert(userAgents).values(
     preferences.map((disabledApps, index) => ({
       userId: "alice",
+      organizationId: f.orgA,
       name: `Agent ${index}`,
       instructions: "Keep these instructions.",
       avatarCode: "100000",
@@ -317,6 +320,7 @@ test("the avatar migration gives existing agents valid looks with readable eyes"
   await f.db.insert(userAgents).values(
     Array.from({ length: 500 }, (_, index) => ({
       userId: "alice",
+      organizationId: f.orgA,
       name: `Agent ${index}`,
       instructions: "",
       avatarCode: "100000",
@@ -335,4 +339,54 @@ test("the avatar migration gives existing agents valid looks with readable eyes"
   }
   // The look depends on the agent ID, so existing agents do not all look alike.
   expect(new Set(codes).size).toBeGreaterThan(20);
+});
+
+test("the one-workspace agent migration disables only agent actors outside the agent's workspace", async () => {
+  const migration = readFileSync(
+    new URL("../migrations/0031_furry_lester.sql", import.meta.url),
+    "utf8",
+  );
+  const disable = migration
+    .split("--> statement-breakpoint")
+    .map((statement) => statement.trim())
+    .find((statement) => statement.startsWith('UPDATE "actors"'));
+  expect(disable).toBeDefined();
+  const [agent] = await f.db
+    .insert(userAgents)
+    .values({
+      userId: "alice",
+      organizationId: f.orgA,
+      name: "Helper",
+      instructions: "",
+      avatarCode: "100000",
+      harness: "claude",
+    })
+    .returning();
+  const home = await createActor(f.db, {
+    organizationId: f.orgA,
+    type: "agent",
+    userAgentId: agent!.id,
+  });
+  const stale = await createActor(f.db, {
+    organizationId: f.orgB,
+    type: "agent",
+    userAgentId: agent!.id,
+  });
+  await f.db.execute(sql.raw(disable!));
+  const rows = await f.db
+    .select({ entityId: actors.entityId, disabledAt: actors.disabledAt })
+    .from(actors)
+    .where(eq(actors.userAgentId, agent!.id));
+  expect(rows).toEqual(
+    expect.arrayContaining([
+      { entityId: home.entityId, disabledAt: null },
+      { entityId: stale.entityId, disabledAt: expect.any(Date) },
+    ]),
+  );
+  expect(rows).toHaveLength(2);
+  expect(
+    (await f.db.select().from(actors).where(isNotNull(actors.disabledAt))).map(
+      (actor) => actor.entityId,
+    ),
+  ).toEqual([stale.entityId]);
 });

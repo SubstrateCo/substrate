@@ -41,6 +41,7 @@ export const catalogAgent: AgentConfiguration = {
   substrateGuide: true,
   maxConcurrentTurns: 3,
   avatar: "100000",
+  organizationId: "org-1",
 };
 
 export const signInId = "6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d";
@@ -67,6 +68,7 @@ export function fixture(
     session: { activeOrganizationId: "org-1" },
   };
   let catalogRequests = 0;
+  let agents = options.agents ?? [];
   const requests: string[] = [];
   const calls: { method: string; value?: unknown }[] = [];
   const directories: string[] = [];
@@ -90,11 +92,11 @@ export function fixture(
         requests.push("membership");
         return membership ? Response.json({ role: "member" }) : new Response(null, { status: 403 });
       }
-      if (new URL(url).pathname === "/api/v1/organizations/apps")
+      if (new URL(url).pathname === "/api/v1/organizations/host/apps")
         return Response.json({
           success: true,
           data: {
-            organizationId: session.session.activeOrganizationId,
+            organizationId: new URL(url).searchParams.get("organizationId"),
             enabledApps: ["messages", "agents"],
           },
         });
@@ -104,8 +106,8 @@ export function fixture(
       return Response.json({
         success: true,
         data: {
-          agents: options.agents ?? [],
-          runSettings: (options.agents ?? []).map((agent) => ({
+          agents,
+          runSettings: agents.map((agent) => ({
             agentId: agent.id,
             homeDevice: {
               id: "device-1",
@@ -225,6 +227,10 @@ export function fixture(
     setSession: (value: typeof session) => {
       session = value;
       authority.invalidate();
+    },
+    setAgents: (value: AgentConfiguration[]) => {
+      agents = value;
+      authority.invalidateCatalog();
     },
     catalogRequests: () => catalogRequests,
     requests: () => [...requests],

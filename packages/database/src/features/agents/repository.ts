@@ -6,6 +6,7 @@ import {
   type AgentConfiguration,
   type SaveAgentValues,
   type AgentAvatarCode,
+  type ListAgentsInput,
 } from "@substrate/contracts/agents";
 import { newId } from "@substrate/contracts/ids";
 
@@ -14,6 +15,7 @@ import { deviceOnline, findDevice } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
+import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { endMovedLeases } from "../agent-work/host/leases/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
@@ -25,6 +27,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
     id: row.id,
+    organizationId: row.organizationId,
     avatar: row.avatarCode,
     name: row.name,
     instructions: row.instructions,
@@ -39,12 +42,30 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
   return result;
 }
 
-/** `installationId` names the calling desktop, when the request came from one. */
+/**
+ * `installationId` names the calling desktop, when the request came from one.
+ * `organizationId` is the session's active organization: lists default to it, and new agents
+ * belong to it.
+ */
 export function createAgentRepository(
   db: DatabaseExecutor,
   userId: string,
   installationId?: string,
+  organizationId?: string | null,
 ) {
+  function activeOrganization() {
+    if (!organizationId) throw new ValidationError("Choose a workspace first.");
+    return organizationId;
+  }
+  async function memberOrganization() {
+    const id = activeOrganization();
+    const [membership] = await db
+      .select({ id: member.id })
+      .from(member)
+      .where(and(eq(member.organizationId, id), eq(member.userId, userId)));
+    if (!membership) throw new AccessDeniedError();
+    return id;
+  }
   async function changed(tx = db) {
     for (const hint of await agentRefreshHints(tx, userId)) effectsFor(tx).hint(hint);
   }
@@ -64,7 +85,10 @@ export function createAgentRepository(
     return null;
   }
   return {
-    async list(): Promise<AgentCatalog> {
+    async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
+      const organization = options.allOrganizations
+        ? undefined
+        : eq(userAgents.organizationId, activeOrganization());
       const rows = await db
         .select({
           agent: userAgents,
@@ -78,7 +102,7 @@ export function createAgentRepository(
             eq(desktopDevices.userId, userAgents.userId),
           ),
         )
-        .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)));
+        .where(and(eq(userAgents.userId, userId), organization, isNull(userAgents.deletedAt)));
       const ids = rows.map((row) => row.agent.id);
       const overrides = ids.length
         ? await db
@@ -123,6 +147,7 @@ export function createAgentRepository(
               ...values,
               id: created,
               userId,
+              organizationId: await memberOrganization(),
               avatarCode: generateAvatarCode(created),
               homeDeviceId: (await currentDevice())?.id ?? null,
             })

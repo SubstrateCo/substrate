@@ -280,6 +280,7 @@ test("page agents resolve mentions with constant reads under the same rules as c
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",
@@ -344,6 +345,7 @@ test("page agents resolve for every member while the agent is a live member, bef
     .insert(userAgents)
     .values({
       userId: "alice",
+      organizationId: f.orgA,
       name: "Research",
       instructions: "",
       avatarCode: "100000",

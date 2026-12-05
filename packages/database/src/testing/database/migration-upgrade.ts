@@ -7,17 +7,41 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 
+/** A manual step between two migrations, as a deployment that pauses to backfill data. */
+export interface UpgradePause {
+  after: string;
+  run: () => Promise<void>;
+}
+
 export async function withMigrationUpgrade(
-  check: (sql: postgres.Sql, upgrade: () => Promise<void>) => Promise<void>,
+  check: (sql: postgres.Sql, upgrade: (pause?: UpgradePause) => Promise<void>) => Promise<void>,
 ) {
   const base = testDatabaseURL();
   const admin = postgres(base.href, { max: 1 });
   const name = `substrate_upgrade_${crypto.randomUUID().replaceAll("-", "")}_test`;
-  const folder = await mkdtemp(join(tmpdir(), "substrate-migrations-"));
+  const folders: string[] = [];
   const migrationsFolder = fileURLToPath(new URL("../../../migrations", import.meta.url));
   let connection: postgres.Sql | undefined;
   let migrationConnection: postgres.Sql | undefined;
   let created = false;
+  // SAFETY: The repository's Drizzle journal has entries with a tag for each SQL file.
+  const journal = JSON.parse(
+    await readFile(join(migrationsFolder, "meta/_journal.json"), "utf8"),
+  ) as { entries: { tag: string }[] };
+  /** A migrations folder with the journal's first `count` migrations. */
+  async function firstMigrations(count: number) {
+    const folder = await mkdtemp(join(tmpdir(), "substrate-migrations-"));
+    folders.push(folder);
+    const entries = journal.entries.slice(0, count);
+    await mkdir(join(folder, "meta"));
+    await writeFile(join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+    await Promise.all(
+      entries.map(({ tag }) =>
+        copyFile(join(migrationsFolder, `${tag}.sql`), join(folder, `${tag}.sql`)),
+      ),
+    );
+    return folder;
+  }
   try {
     await admin`CREATE DATABASE ${admin(name)}`;
     created = true;
@@ -27,20 +51,16 @@ export async function withMigrationUpgrade(
     // Drizzle changes postgres-js JSON and date codecs. Keep plain SQL fixture I/O separate.
     migrationConnection = postgres(url.href, { max: 1, onnotice: () => {} });
     const db = drizzle(migrationConnection);
-    // SAFETY: The repository's Drizzle journal has entries with a tag for each SQL file.
-    const journal = JSON.parse(
-      await readFile(join(migrationsFolder, "meta/_journal.json"), "utf8"),
-    ) as { entries: { tag: string }[] };
-    journal.entries = journal.entries.slice(0, 11);
-    await mkdir(join(folder, "meta"));
-    await writeFile(join(folder, "meta/_journal.json"), JSON.stringify(journal));
-    await Promise.all(
-      journal.entries.map(({ tag }) =>
-        copyFile(join(migrationsFolder, `${tag}.sql`), join(folder, `${tag}.sql`)),
-      ),
-    );
-    await migrate(db, { migrationsFolder: folder });
-    await check(connection, () => migrate(db, { migrationsFolder }));
+    await migrate(db, { migrationsFolder: await firstMigrations(11) });
+    await check(connection, async (pause) => {
+      if (pause) {
+        const index = journal.entries.findIndex(({ tag }) => tag === pause.after);
+        if (index < 0) throw new Error(`Unknown migration ${pause.after}.`);
+        await migrate(db, { migrationsFolder: await firstMigrations(index + 1) });
+        await pause.run();
+      }
+      await migrate(db, { migrationsFolder });
+    });
   } finally {
     try {
       await connection?.end();
@@ -48,7 +68,7 @@ export async function withMigrationUpgrade(
       if (created) await admin`DROP DATABASE ${admin(name)} WITH (FORCE)`;
     } finally {
       await admin.end();
-      await rm(folder, { recursive: true, force: true });
+      await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })));
     }
   }
 }
