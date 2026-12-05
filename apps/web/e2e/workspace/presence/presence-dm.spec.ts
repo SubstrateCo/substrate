@@ -179,9 +179,7 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
       },
     );
 
-    const { url: image } = await result<{ url: string }>(
-      await uploadPicture(member, "avatar"),
-    );
+    const { url: image } = await result<{ url: string }>(await uploadPicture(member, "avatar"));
     const updated = await member.request.post("/api/auth/update-user", {
       data: { image },
     });

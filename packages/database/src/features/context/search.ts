@@ -3,11 +3,7 @@ import type { ContextSearchBatchKind, ContextSearchKind } from "@substrate/contr
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import {
-  joinActorAccount,
-  joinedActorName,
-  memberPicture,
-} from "../../core/actors/joined-profile";
+import { joinActorAccount, joinedActorName, memberPicture } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";

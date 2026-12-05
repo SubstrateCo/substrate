@@ -16,7 +16,9 @@ export function containerGrants(db: DatabaseExecutor, organizationId: string, en
   return db
     .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
     .from(entityGrants)
-    .where(and(eq(entityGrants.organizationId, organizationId), eq(entityGrants.entityId, entityId)));
+    .where(
+      and(eq(entityGrants.organizationId, organizationId), eq(entityGrants.entityId, entityId)),
+    );
 }
 
 function requirePermissionLevel(level: PermissionLevel) {

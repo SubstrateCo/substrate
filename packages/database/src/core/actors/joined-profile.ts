@@ -45,7 +45,7 @@ export function joinedActorPicture(actor: ActorColumns = actors) {
 
 /** A person's picture, shown only when the joined `member` row makes them a workspace member. */
 export function memberPicture() {
-  return sql<
-    string | null
-  >`case when ${member.id} is not null then ${user.image} end`.mapWith(managedPictureOf);
+  return sql<string | null>`case when ${member.id} is not null then ${user.image} end`.mapWith(
+    managedPictureOf,
+  );
 }

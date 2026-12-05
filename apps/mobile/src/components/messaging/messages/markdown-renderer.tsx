@@ -1,5 +1,5 @@
-import { recognizeUrl } from "@substrate/contracts/urls";
 import type { ReferenceKind } from "@substrate/contracts/messaging/references";
+import { recognizeUrl } from "@substrate/contracts/urls";
 
 import { createContext, useContext, type ReactNode } from "react";
 import { Linking, Platform, ScrollView, View, type TextStyle, type ViewStyle } from "react-native";

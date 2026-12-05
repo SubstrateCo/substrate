@@ -2,8 +2,6 @@ import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts
 
 import { useEffect, useState } from "react";
 
-import { cn } from "cn";
-
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +16,7 @@ import {
 import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "cn";
 import { MonitorUp } from "lucide-react";
 
 type CaptureSource = ScreenCaptureRequest["sources"][number];
