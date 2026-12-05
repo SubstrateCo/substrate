@@ -37,28 +37,17 @@ const previews = [
     url: `${origins.webURL}/accept-invitation/${invitation.id}`,
   },
   {
-    name: "conversation-invitation",
-    message: await sharingInvitationMessage(
-      { ...invitation, conversationName: "Website launch" },
-      origins,
-    ),
+    name: "connection-invitation",
+    message: await sharingInvitationMessage(invitation, origins),
     action: "Review invitation",
     url: `${origins.apiURL}/desktop/open?path=%2Faccept-sharing%2F${invitation.id}`,
   },
   {
-    name: "conversation-unnamed",
-    message: await sharingInvitationMessage({ ...invitation, conversationName: null }, origins),
-    action: "Review invitation",
-    url: `${origins.apiURL}/desktop/open?path=%2Faccept-sharing%2F${invitation.id}`,
-  },
-  {
-    name: "conversation-long-names",
+    name: "connection-long-name",
     message: await sharingInvitationMessage(
       {
         ...invitation,
         organizationName: "Acme Research & Development <Partner Operations>",
-        conversationName:
-          "International launch planning / product, design & engineering — November",
       },
       origins,
     ),

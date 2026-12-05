@@ -55,11 +55,7 @@ test("global connections enforce admin, origin, membership, and channel-sharing 
   const invitation: { data: { id: string } } = await sent.json();
   const accepted = await partner.request.post("/api/v1/messaging/sharing/accept", {
     headers: { origin: appOrigin },
-    data: {
-      invitationId: invitation.data.id,
-      organizationId: partner.organizationId,
-      shareHistory: true,
-    },
+    data: { invitationId: invitation.data.id, organizationId: partner.organizationId },
   });
   expect(accepted.ok(), await accepted.text()).toBe(true);
   const channelResponse = await host.request.post("/api/v1/messaging/conversations", {
@@ -80,23 +76,18 @@ test("global connections enforce admin, origin, membership, and channel-sharing 
       organizationId: host.organizationId,
       conversationId: channel.data.id,
       partnerOrganizationId: partner.organizationId,
-      shareHistory: true,
     },
   });
   expect(share.ok(), await share.text()).toBe(true);
-  const shared: { data: { id: string } } = await share.json();
-  expect(
-    (
-      await partner.request.post("/api/v1/messaging/sharing/accept", {
-        headers: { origin: appOrigin },
-        data: {
-          invitationId: shared.data.id,
-          organizationId: partner.organizationId,
-          shareHistory: true,
-        },
-      })
-    ).ok(),
-  ).toBe(true);
+  const added = await host.request.post("/api/v1/messaging/members", {
+    headers: { origin: appOrigin },
+    data: {
+      organizationId: host.organizationId,
+      conversationId: channel.data.id,
+      emails: [partner.email],
+    },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
   expect((await partner.request.get("/api/v1/messaging/messages", { params })).ok()).toBe(true);
   const list = await host.request.get("/api/v1/connections", {
     params: { organizationId: host.organizationId },

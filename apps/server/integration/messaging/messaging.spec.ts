@@ -238,42 +238,21 @@ test("conversation management checks origin, ownership, and the owning organizat
   expect((await listed.json()).data.map((item: { id: string }) => item.id)).toEqual([own.id]);
 });
 
-for (const kind of ["channel", "dm", "group"] as const) {
+for (const kind of ["channel", "dm"] as const) {
   test(`nonparticipants cannot read or mutate a private ${kind}`, async ({
-    actors: { owner: workspaceOwner, member: workspaceMember, outsider, recipient },
+    actors: { owner: workspaceOwner, member: workspaceMember, outsider },
     workspace,
   }) => {
     const [owner, member]: [Actor, Actor] =
       kind === "dm"
         ? await workspace(workspaceOwner, workspaceMember)
         : [workspaceOwner, workspaceMember];
-    const emails = kind === "channel" ? [] : [member.email];
-    if (kind === "group") emails.push(recipient.email);
     const conversation = await post<{ id: string }>(owner, "conversations", {
       kind,
       name: "private-api-boundary",
       private: true,
-      emails,
-      shareHistory: true,
+      emails: kind === "channel" ? [] : [member.email],
     });
-    if (kind === "group") {
-      const inbox = await recipient.request.get("/api/v1/messaging/sharing/inbox", {
-        params: { organizationId: recipient.organizationId },
-      });
-      const invitation = (await inbox.json()).data.find(
-        (item: { conversationId: string }) => item.conversationId === conversation.id,
-      );
-      expect(invitation).toBeDefined();
-      const accepted = await recipient.request.post("/api/v1/messaging/sharing/accept", {
-        headers: { origin },
-        data: {
-          organizationId: recipient.organizationId,
-          invitationId: invitation.id,
-          shareHistory: true,
-        },
-      });
-      expect(accepted.ok()).toBe(true);
-    }
     const root = await post<{ id: string }>(owner, "messages", {
       conversationId: conversation.id,
       body: "Private root",

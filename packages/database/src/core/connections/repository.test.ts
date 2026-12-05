@@ -1,16 +1,10 @@
 import { AccessDeniedError, ValidationError, postgresErrorCode } from "../../errors";
 import { createMessagingService } from "../../features/messaging/service";
+import { claimSharingMail } from "../../features/messaging/sharing/committed";
 import { readSharingInvitation } from "../../features/messaging/sharing/invitations";
-import { claimSharingMail } from "../../features/messaging/sharing/mail";
 import { createSharingService } from "../../features/messaging/sharing/service";
 import { createRepositories } from "../../repositories";
-import {
-  member,
-  messagingConnections,
-  messagingInvitations,
-  organization,
-  user,
-} from "../../schema";
+import { member, messagingConnections, organization, user } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { connectedOrganizations, organizationPair } from "./access";
@@ -80,66 +74,49 @@ test("email recipients can request approval but cannot approve their organizatio
   expect((await connections().list()).connections).toMatchObject([{ approval: "active" }]);
 });
 
-test("a channel needs a connected partner and separate history consent; requests do not send email", async () => {
+test("a channel is shared only with a connected partner, takes effect at once, and sends no email", async () => {
   await f.verifyEmails();
   const channel = await messages().createConversation({
     kind: "channel",
     name: "Shared",
-    private: true,
+    private: false,
   });
-  expect(await rejection(sharing().shareWithOrganization(channel.id, f.orgB, true))).toBeInstanceOf(
+  expect(await rejection(sharing().shareWithOrganization(channel.id, f.orgB))).toBeInstanceOf(
     AccessDeniedError,
   );
   await connect();
-  expect(
-    await rejection(sharing().shareWithOrganization(channel.id, f.orgB, false)),
-  ).toBeInstanceOf(ValidationError);
-  const request = await sharing().shareWithOrganization(channel.id, f.orgB, true);
-  expect(await rejection(messages("outsider", f.orgB).listMessages(channel.id))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-  expect((await sharing("outsider", f.orgB).inbox()).map((row) => row.id)).toContain(request.id);
-  expect(await claimSharingMail(f.db)).toBeNull();
-  await sharing("outsider", f.orgB).accept(request.id, true);
-  await messages().sendMessage(channel.id, "Shared explicitly");
+  const shared = await createRepositories(f.db)
+    .forSession(scope())
+    .then((repositories) => repositories.sharing.shareWithOrganization(channel.id, f.orgB));
+  expect(shared.mail).toBeUndefined();
+  expect(await claimSharingMail(f.db)).toEqual({ result: null, hints: [] });
+  await messages().sendMessage(channel.id, "Shared at once");
   expect(await messages("outsider", f.orgB).listMessages(channel.id)).toMatchObject([
-    { body: "Shared explicitly" },
+    { body: "Shared at once" },
   ]);
-  await f.db.insert(member).values({ id: "bob-b", userId: "bob", organizationId: f.orgB });
-  expect(await rejection(messages("bob", f.orgB).listMessages(channel.id))).toBeInstanceOf(
-    AccessDeniedError,
-  );
 });
 
-test("removing a channel share keeps the connection; a global disconnect removes all shares and pending requests", async () => {
+/** Shares a private channel with organization B and adds the outsider. */
+async function shareWithOutsider(name: string) {
+  const channel = await messages().createConversation({ kind: "channel", name, private: true });
+  await sharing().shareWithOrganization(channel.id, f.orgB);
+  await messages().addMembers(channel.id, ["outside@example.com"]);
+  return channel;
+}
+
+test("removing a channel share keeps the connection; a global disconnect removes all shares", async () => {
   const connection = await connect();
-  const first = await messages().createConversation({
-    kind: "channel",
-    name: "First",
-    private: true,
-  });
-  const second = await messages().createConversation({
-    kind: "channel",
-    name: "Second",
-    private: true,
-  });
-  for (const channel of [first, second]) {
-    const request = await sharing().shareWithOrganization(channel.id, f.orgB, true);
-    await sharing("outsider", f.orgB).accept(request.id, true);
-  }
+  const first = await shareWithOutsider("First");
+  const second = await shareWithOutsider("Second");
   await sharing().disconnect(first.id, f.orgB);
   expect((await connections().list()).connections[0]!.disconnectedAt).toBeNull();
-  const pending = await sharing().shareWithOrganization(first.id, f.orgB, true);
   const repositories = await createRepositories(f.db).forSession(scope());
   await repositories.connections.disconnect(connection.id);
   for (const channel of [first, second])
     expect(await rejection(messages("outsider", f.orgB).listMessages(channel.id))).toBeInstanceOf(
       AccessDeniedError,
     );
-  expect(await rejection(sharing("outsider", f.orgB).accept(pending.id, true))).toBeInstanceOf(
-    ValidationError,
-  );
-  expect(await rejection(sharing().shareWithOrganization(first.id, f.orgB, true))).toBeInstanceOf(
+  expect(await rejection(sharing().shareWithOrganization(first.id, f.orgB))).toBeInstanceOf(
     AccessDeniedError,
   );
   await connect();
@@ -168,31 +145,23 @@ test("an unrelated member cannot read or accept connection invitations; stale in
   ).toBe("revoked");
 });
 
-test("legacy personal consent preserves that conversation without approving new channel shares", async () => {
+test("a legacy limited connection is not listed, cannot be disconnected, and approves no channel shares", async () => {
   await f.verifyEmails();
-  const dm = await messages().createConversation({
-    kind: "dm",
-    emails: ["outside@example.com"],
-    shareHistory: true,
-  });
-  const [invite] = await f.db.select().from(messagingInvitations);
-  await sharing("outsider", f.orgB).accept(invite!.id, true);
+  const [limited] = await f.db
+    .insert(organizationConnections)
+    .values({ ...organizationPair(f.orgA, f.orgB), approval: "limited" })
+    .returning();
   expect((await connections().list()).connections).toEqual([]);
-  expect(await f.db.select().from(organizationConnections)).toMatchObject([
-    { approval: "limited" },
-  ]);
-  const [limited] = await f.db.select().from(organizationConnections);
   const repositories = await createRepositories(f.db).forSession(scope());
   expect(await rejection(repositories.connections.disconnect(limited!.id))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await messages("outsider", f.orgB).listConversations()).toMatchObject([{ id: dm.id }]);
   const channel = await messages().createConversation({
     kind: "channel",
     name: "Not shared",
     private: true,
   });
-  expect(await rejection(sharing().shareWithOrganization(channel.id, f.orgB, true))).toBeInstanceOf(
+  expect(await rejection(sharing().shareWithOrganization(channel.id, f.orgB))).toBeInstanceOf(
     AccessDeniedError,
   );
 });
@@ -253,15 +222,9 @@ test("the sharing boundary rejects self-connections, duplicate pairs, mismatched
   expect(postgresErrorCode(unrelated)).toBe("23503");
 });
 
-test("disconnecting from either side is atomic with message access and pending requests", async () => {
+test("disconnecting from either side is atomic with message access", async () => {
   const connection = await connect();
-  const channel = await messages().createConversation({
-    kind: "channel",
-    name: "Atomic",
-    private: true,
-  });
-  const request = await sharing().shareWithOrganization(channel.id, f.orgB, true);
-  await sharing("outsider", f.orgB).accept(request.id, true);
+  const channel = await shareWithOutsider("Atomic");
   const repositories = await createRepositories(f.db).forSession(scope("outsider", f.orgB));
   const failure = new Error("Abort disconnect");
   expect(
@@ -331,7 +294,7 @@ test("mixed-case organization IDs use the same canonical pair in queries and cha
   });
 });
 
-test("disconnecting one pair keeps requests bound to a different organization, even when the recipient belongs to both", async () => {
+test("disconnecting one pair keeps invitations and shares with a different organization, even when a person belongs to both", async () => {
   const connection = await connect();
   const third = "org-c";
   await f.db.insert(organization).values({ id: third, name: "C", slug: "c" });
@@ -349,7 +312,7 @@ test("disconnecting one pair keeps requests bound to a different organization, e
     name: "C only",
     private: true,
   });
-  const request = await sharing().shareWithOrganization(channel.id, third, true);
+  await sharing().shareWithOrganization(channel.id, third);
   const repositories = await createRepositories(f.db).forSession(scope());
   await repositories.connections.disconnect(connection.id);
   expect(
@@ -360,12 +323,6 @@ test("disconnecting one pair keeps requests bound to a different organization, e
         .where(eq(connectionInvitations.id, pending.id))
     )[0]!.status,
   ).toBe("pending");
-  expect(
-    (
-      await f.db.select().from(messagingInvitations).where(eq(messagingInvitations.id, request.id))
-    )[0]!.status,
-  ).toBe("pending");
-  expect(await sharing("outsider", third).accept(request.id, true)).toMatchObject({
-    status: "accepted",
-  });
+  await messages().addMembers(channel.id, ["outside@example.com"]);
+  expect(await messages("outsider", third).listMessages(channel.id)).toEqual([]);
 });

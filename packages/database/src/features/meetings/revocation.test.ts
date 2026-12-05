@@ -16,16 +16,16 @@ type Repositories = Awaited<ReturnType<typeof fixture.forSession>>;
 
 async function connectOrganizations(host: Repositories, partner: Repositories) {
   const invitation = await host.connections.invite("outside@example.com");
-  await partner.sharing.accept(invitation.result.id, true);
+  await partner.sharing.accept(invitation.result.id);
   const { connections } = await host.connections.list();
   const connection = connections.find((row) => row.partnerOrganizationId === fixture.orgB);
   if (!connection) throw new Error("Missing approved organization connection.");
   return connection.id;
 }
 
-async function shareChannel(host: Repositories, partner: Repositories, conversationId: string) {
-  const invitation = await host.sharing.shareWithOrganization(conversationId, fixture.orgB, true);
-  await partner.sharing.accept(invitation.result.id, true);
+async function shareChannel(host: Repositories, conversationId: string) {
+  await host.sharing.shareWithOrganization(conversationId, fixture.orgB);
+  await host.messaging.addMembers(conversationId, ["outside@example.com"]);
 }
 
 async function joinedPublisher(
@@ -112,12 +112,12 @@ test("fresh global approval and channel consent cannot revive an endpoint revoke
   });
   const conversationId = channel.result.id;
   await host.meetings.enable(conversationId);
-  await shareChannel(host, partner, conversationId);
+  await shareChannel(host, conversationId);
   const old = await joinedPublisher(host, partner, conversationId, fixture.orgB);
 
   await host.connections.disconnect(connectionId);
   await connectOrganizations(host, partner);
-  await shareChannel(host, partner, conversationId);
+  await shareChannel(host, conversationId);
   // No sweep or meeting request observes the gap before fresh consent is committed.
   await expectRevokedEndpoint(partner, old);
 });

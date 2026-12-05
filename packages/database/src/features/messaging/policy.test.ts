@@ -6,14 +6,12 @@ import {
   canManage,
   canRenameChannel,
   canShare,
-  invitationTarget,
   leaveBlocked,
   leavePlan,
   partnerTargetAllowed,
   validateBody,
   validateCreate,
   validateEmoji,
-  validateExternalInvitations,
   type Viewer,
 } from "./policy";
 import { describe, expect, test } from "bun:test";
@@ -31,7 +29,7 @@ const viewer = (overrides: Partial<Viewer> = {}): Viewer => ({
   admin: false,
   ...overrides,
 });
-const connected = { connected: true, visible: true };
+const connected = true;
 
 test("DM deletion belongs to the host owner, not other participants, admins, partners or agents", () => {
   for (const kind of ["dm", "agent_dm"] as const) {
@@ -45,45 +43,31 @@ test("DM deletion belongs to the host owner, not other participants, admins, par
 });
 
 describe("canShare", () => {
-  test("only host resource owners share; channels also require admin authority", () => {
-    const cases = (["channel", "group", "dm"] as const).map((kind) => ({
-      kind,
-      owner: canShare(conversation(kind), viewer(), connected),
-      admin: canShare(conversation(kind), viewer({ userId: "other", admin: true }), connected),
-      member: canShare(conversation(kind), viewer({ userId: "other" }), connected),
-    }));
-    expect(cases).toEqual([
-      { kind: "channel", owner: false, admin: false, member: false },
-      { kind: "group", owner: true, admin: false, member: false },
-      { kind: "dm", owner: true, admin: false, member: false },
-    ]);
-  });
-
-  test("partners need a connection, and then an admin or a visible DM", () => {
-    const partner = viewer({ userId: "partner", organizationId: "partner" });
-    const admin = { ...partner, admin: true };
-    expect(canShare(conversation("group"), admin, connected)).toBe(true);
-    expect(canShare(conversation("group"), partner, connected)).toBe(false);
-    expect(canShare(conversation("dm"), partner, connected)).toBe(true);
-    expect(canShare(conversation("dm"), admin, { connected: true, visible: false })).toBe(false);
-    expect(canShare(conversation("channel"), admin, { connected: false, visible: true })).toBe(
+  test("the channel owner shares without admin approval; other host members and admins do not", () => {
+    expect(canShare(conversation("channel"), viewer(), false)).toBe(true);
+    expect(canShare(conversation("channel"), viewer({ userId: "other", admin: true }), false)).toBe(
       false,
     );
+    expect(canShare(conversation("channel"), viewer({ userId: "other" }), false)).toBe(false);
+  });
+
+  test("only channels are shared, so DMs, groups, agent DMs and discussions never are", () => {
+    for (const kind of ["group", "dm", "agent_dm", "discussion"] as const)
+      for (const actor of [viewer(), viewer({ organizationId: "partner", admin: true })])
+        expect(canShare(conversation(kind), actor, connected)).toBe(false);
+  });
+
+  test("a partner admin manages only a channel shared with their organization", () => {
+    const partner = viewer({ userId: "partner", organizationId: "partner" });
+    expect(canShare(conversation("channel"), { ...partner, admin: true }, connected)).toBe(true);
+    expect(canShare(conversation("channel"), { ...partner, admin: true }, false)).toBe(false);
+    expect(canShare(conversation("channel"), partner, connected)).toBe(false);
   });
 
   test("agents never share, even for an admin owner", () => {
-    expect(canShare(conversation("group"), viewer({ agent: true, admin: true }), connected)).toBe(
+    expect(canShare(conversation("channel"), viewer({ agent: true, admin: true }), connected)).toBe(
       false,
     );
-  });
-
-  test("agent DMs cannot be shared by owners, admins, or partners", () => {
-    for (const actor of [
-      viewer(),
-      viewer({ admin: true }),
-      viewer({ organizationId: "partner", admin: true }),
-    ])
-      expect(canShare(conversation("agent_dm"), actor, connected)).toBe(false);
   });
 });
 
@@ -117,21 +101,6 @@ test("channel rename authority follows the owner for people and agents, without 
   );
 });
 
-test("host channel invitations ask the partner organization; others ask the person", () => {
-  expect(invitationTarget(conversation("channel"), viewer())).toEqual({
-    purpose: "organization",
-    targetOrganizationId: null,
-  });
-  expect(invitationTarget(conversation("group"), viewer())).toEqual({
-    purpose: "person",
-    targetOrganizationId: null,
-  });
-  expect(invitationTarget(conversation("channel"), viewer({ organizationId: "partner" }))).toEqual({
-    purpose: "person",
-    targetOrganizationId: "partner",
-  });
-});
-
 test("the host targets any partner, a partner only itself, and nobody the host", () => {
   const partner = viewer({ organizationId: "partner" });
   expect(partnerTargetAllowed(conversation("channel"), viewer(), "partner")).toBe(true);
@@ -139,19 +108,6 @@ test("the host targets any partner, a partner only itself, and nobody the host",
   expect(partnerTargetAllowed(conversation("channel"), partner, "partner")).toBe(true);
   expect(partnerTargetAllowed(conversation("channel"), partner, "another")).toBe(false);
   expect(partnerTargetAllowed(conversation("channel"), partner, host)).toBe(false);
-});
-
-test("external invitations need history consent, and an admin for channels", () => {
-  const invite = (kind: ConversationKind, admin: boolean, shareHistory: boolean) => () =>
-    validateExternalInvitations({ kind }, viewer({ admin }), { count: 1, shareHistory });
-  expect(invite("channel", false, true)).toThrow(ValidationError);
-  expect(invite("group", false, false)).toThrow(ValidationError);
-  expect(invite("agent_dm", true, true)).toThrow(AccessDeniedError);
-  expect(invite("channel", true, true)).not.toThrow();
-  expect(invite("group", false, true)).not.toThrow();
-  expect(() =>
-    validateExternalInvitations({ kind: "channel" }, viewer(), { count: 0, shareHistory: false }),
-  ).not.toThrow();
 });
 
 test("new conversations need the right recipient count and a channel name", () => {

@@ -17,8 +17,6 @@ export function createSharingMail(deps: {
       mail.sharingInvitation(invitation.email, {
         id: invitation.id,
         organizationName: invitation.organizationName,
-        conversationName: invitation.name,
-        connection: invitation.connection,
       }),
     finish: async (invitation, sent) => {
       await publishCommitted(await finishSharingMail(db, invitation.id, invitation.attempt, sent));

@@ -3,24 +3,21 @@ import type { SharedConversationStatus } from "@substrate/contracts/messaging/sh
 import type { SharedConversation } from "@/api/messaging/sharing";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { AppTable, createAppColumnHelper } from "@/components/table";
 import { sharedConversationName } from "@/lib/messaging/collaboration";
 import { Globe, Settings } from "lucide-react";
 
-const hiddenName = "A conversation you can’t open";
+const hiddenName = "A channel you can’t open";
 
 const statusLabels: Record<SharedConversationStatus, string> = {
-  connected: "Connected",
-  "needs-approval": "Needs approval",
-  invited: "Invited",
+  connected: "Shared",
 };
 
 const column = createAppColumnHelper<SharedConversation>();
 const columns = column.columns([
   column.accessor((row) => sharedConversationName(row) ?? hiddenName, {
     id: "conversation",
-    header: "Conversation",
+    header: "Channel",
     cell: ({ row }) => <ConversationName conversation={row.original} />,
   }),
   column.accessor((row) => partnerLabel(row) ?? "", {
@@ -60,7 +57,7 @@ export function SharedConversationTable({
 }) {
   const actions = (row: SharedConversation) => (
     <RowAction
-      label={`Manage sharing for ${sharedConversationName(row) ?? "a conversation you can’t open"}`}
+      label={`Manage sharing for ${sharedConversationName(row) ?? "a channel you can’t open"}`}
       onClick={() => onManage(row)}
     >
       <Settings aria-hidden="true" />
@@ -68,21 +65,20 @@ export function SharedConversationTable({
   );
   return (
     <AppTable
-      name="Shared conversations"
+      name="Shared channels"
       columns={columns}
       data={conversations}
       getRowId={(row) => row.id}
       loading={loading}
-      loadingMessage="Loading shared conversations"
+      loadingMessage="Loading shared channels"
       error={error}
-      errorTitle="Couldn’t load shared conversations"
+      errorTitle="Couldn’t load shared channels"
       onRetry={onRetry}
       empty={{
         variant: "compact",
         icon: Globe,
-        title: "No shared conversations",
-        description:
-          "Share a channel from its conversation menu. Conversations shared with partner organizations appear here.",
+        title: "No shared channels",
+        description: "Share a channel from its menu. Channels shared with partners appear here.",
       }}
       onRowClick={onManage}
       rowActions={{
@@ -118,11 +114,7 @@ function ConversationName({
   const iconClass = "size-4 shrink-0 text-muted-foreground";
   return (
     <span className="flex min-w-0 items-center gap-2">
-      {conversation.kind === "channel" ? (
-        <Globe aria-hidden="true" className={iconClass} />
-      ) : (
-        <ConversationKindIcon kind={conversation.kind} className={iconClass} />
-      )}
+      <Globe aria-hidden="true" className={iconClass} />
       <span
         className={wrap ? "min-w-0 font-medium wrap-anywhere" : "truncate font-medium"}
         title={wrap ? undefined : (name ?? hiddenName)}

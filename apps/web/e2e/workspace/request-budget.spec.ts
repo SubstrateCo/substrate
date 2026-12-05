@@ -63,7 +63,6 @@ test("messaging stays within its request budget and reuses loaded data", async (
         "GET /api/v1/meetings/snapshot",
         "GET /api/v1/messaging/conversations",
         "GET /api/v1/messaging/messages",
-        "GET /api/v1/messaging/sharing/inbox",
         "GET /api/v1/organizations/people",
         "POST /api/v1/agents/list",
         "POST /api/v1/context/message-page",

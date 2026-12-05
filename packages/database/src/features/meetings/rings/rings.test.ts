@@ -200,6 +200,7 @@ test("non-recipients cannot read, respond to, or cancel another person's ring", 
 
 test("external rings require active global approval and live channel consent on create and accept", async () => {
   const input = { ...(await started(["outside@example.com"])), targetActorId: f.outsider };
+  await f.db.update(organizationConnections).set({ approval: "limited" });
   expect(await rejection(rings().create(input))).toBeInstanceOf(AccessDeniedError);
   await f.db.update(organizationConnections).set({ approval: "active" });
   const ring = await rings().create(input);

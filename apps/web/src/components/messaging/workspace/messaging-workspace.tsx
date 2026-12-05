@@ -40,9 +40,8 @@ import { resourceState } from "@/lib/resource-state";
 import { connectionOptions } from "@/queries/connections/options";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { sharingInboxOptions } from "@/queries/messaging/sharing/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
-import { Globe, Inbox, MessageCircle, Unlink } from "lucide-react";
+import { Globe, MessageCircle, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 type DirectMessageTarget =
@@ -314,35 +313,23 @@ function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKi
 }
 
 function SharingInbox({ organizationId }: { organizationId: string }) {
-  const sharing = useQuery(sharingInboxOptions(organizationId));
   const connections = useQuery(connectionOptions(organizationId));
-  if (sharing.error || connections.error)
+  if (connections.error)
     return (
       <ErrorState
         variant="inline"
         title="Couldn’t load invitations"
-        onRetry={() => {
-          void sharing.refetch();
-          void connections.refetch();
-        }}
+        onRetry={() => void connections.refetch()}
       />
     );
-  const items = [
-    ...(connections.data?.invitations ?? [])
-      .filter((invite) => invite.incoming)
-      .map((invite) => ({
-        key: invite.id,
-        label: `Connect ${invite.organizationName}`,
-        icon: Globe,
-        link: { to: "/accept-sharing/$invitationId" as const, params: { invitationId: invite.id } },
-      })),
-    ...(sharing.data ?? []).map((invite) => ({
+  const items = (connections.data?.invitations ?? [])
+    .filter((invite) => invite.incoming)
+    .map((invite) => ({
       key: invite.id,
-      label: `Join ${invite.name ?? "a conversation"}`,
-      icon: Inbox,
+      label: `Connect ${invite.organizationName}`,
+      icon: Globe,
       link: { to: "/accept-sharing/$invitationId" as const, params: { invitationId: invite.id } },
-    })),
-  ];
+    }));
   if (!items.length) return null;
   return (
     <SidebarNav

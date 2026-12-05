@@ -301,7 +301,6 @@ test("revoked conversation drafts do not return when access is granted again", a
       organizationId: actors.sender.organizationId,
       conversationId: channel.id,
       emails: [actors.member.email],
-      shareHistory: true,
     },
   });
   expect(added.ok()).toBe(true);

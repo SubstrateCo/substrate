@@ -22,19 +22,28 @@ function recipientEmail(email: string) {
 }
 
 /**
- * Splits emails into verified people of this organization and external addresses, which become
- * invitations. People join through their human actor here. One statement reads the people and
- * their actors; only a person's first workspace use provisions an actor.
+ * Resolves emails to verified people of this organization, or of the partner organizations a
+ * channel is shared with. Each person joins through their human actor in their own organization.
+ * One statement reads the people and their actors; only a person's first workspace use
+ * provisions an actor. An email that matches no one is rejected: people outside these
+ * organizations are never invited.
  */
-export async function recipients(db: DatabaseExecutor, scope: SessionIdentity, emails: string[]) {
+export async function recipients(
+  db: DatabaseExecutor,
+  scope: SessionIdentity,
+  emails: string[],
+  partnerOrganizationIds: string[] = [],
+) {
   if (emails.length > messagingLimits.recipients)
     throw new ValidationError(`At most ${messagingLimits.recipients} recipients are allowed.`);
   const normalized = [...new Set(emails.map(recipientEmail))];
-  if (!normalized.length) return { people: [], external: [] };
+  if (!normalized.length) return [];
+  const organizationIds = [scope.organizationId, ...partnerOrganizationIds];
   const matches = await db
     .select({
       userId: user.id,
       email: user.email,
+      organizationId: member.organizationId,
       actorId: actors.entityId,
     })
     .from(user)
@@ -47,26 +56,40 @@ export async function recipients(db: DatabaseExecutor, scope: SessionIdentity, e
       and(
         inArray(user.email, normalized),
         eq(user.emailVerified, true),
-        eq(member.organizationId, scope.organizationId),
+        inArray(member.organizationId, organizationIds),
       ),
     );
-  const matched = new Set(matches.map((match) => match.email));
-  const others = matches.filter((match) => match.userId !== scope.userId);
-  const provisioned = new Map(
-    (
-      await ensureHumanActors(db, {
-        organizationId: scope.organizationId,
-        userIds: others.flatMap((match) => (match.actorId ? [] : [match.userId])),
-      })
-    ).map((actor) => [actor.userId, actor.entityId]),
-  );
-  const people: (MemberActor & { userId: string })[] = others.map(({ userId, actorId }) => ({
-    entityId: actorId ?? provisioned.get(userId)!,
+  // A person in several of these organizations joins through this one first.
+  const chosen = new Map<string, (typeof matches)[number]>();
+  for (const organizationId of organizationIds)
+    for (const match of matches)
+      if (match.organizationId === organizationId && !chosen.has(match.email))
+        chosen.set(match.email, match);
+  if (normalized.some((email) => !chosen.has(email)))
+    throw new ValidationError(
+      partnerOrganizationIds.length
+        ? "Add people from your workspace or from an organization this channel is shared with."
+        : "Add people from your workspace. To work with a partner, share a channel with their organization.",
+    );
+  const others = [...chosen.values()].filter((match) => match.userId !== scope.userId);
+  const provisioned = new Map<string, string>();
+  for (const organizationId of organizationIds) {
+    const missing = others.filter(
+      (match) => match.organizationId === organizationId && !match.actorId,
+    );
+    if (!missing.length) continue;
+    for (const actor of await ensureHumanActors(db, {
+      organizationId,
+      userIds: missing.map((match) => match.userId),
+    }))
+      provisioned.set(`${organizationId}:${actor.userId}`, actor.entityId);
+  }
+  return others.map(({ userId, actorId, organizationId }): MemberActor & { userId: string } => ({
+    entityId: actorId ?? provisioned.get(`${organizationId}:${userId}`)!,
     type: "human",
     userId,
-    organizationId: scope.organizationId,
+    organizationId,
   }));
-  return { people, external: normalized.filter((email) => !matched.has(email)) };
 }
 
 /** Only the owner adds their agent, and only an enabled agent, with its actor here. */

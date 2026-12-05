@@ -64,32 +64,14 @@ export const canDelete = (conversation: ConversationFacts, viewer: Viewer) =>
   canCleanUp(conversation, viewer);
 
 /**
- * Host side: the resource owner shares; channel sharing also needs organization approval.
- * Partner side, with an active connection: an admin for channels and groups, or a DM the
- * viewer can see.
+ * Only channels are shared, and only with connected organizations. The organization connection
+ * is the trust decision, so the channel owner shares without further approval. A partner admin
+ * manages only their own organization's access to a channel shared with it.
  */
-export function canShare(
-  conversation: ConversationFacts,
-  viewer: Viewer,
-  partner: { connected: boolean; visible: boolean },
-) {
-  if (viewer.agent || conversation.kind === "discussion" || conversation.kind === "agent_dm")
-    return false;
-  if (hosts(conversation, viewer)) {
-    return owns(conversation, viewer) && (conversation.kind !== "channel" || viewer.admin);
-  }
-  if (!partner.connected) return false;
-  return conversation.kind === "dm" ? partner.visible : viewer.admin;
-}
-
-/** Host channel invitations need a partner admin's approval. Others are individual consent. */
-export function invitationTarget(conversation: ConversationFacts, viewer: Viewer) {
-  const host = hosts(conversation, viewer);
-  return {
-    purpose:
-      conversation.kind === "channel" && host ? ("organization" as const) : ("person" as const),
-    targetOrganizationId: host ? null : viewer.organizationId,
-  };
+export function canShare(conversation: ConversationFacts, viewer: Viewer, connected: boolean) {
+  if (viewer.agent || conversation.kind !== "channel") return false;
+  if (hosts(conversation, viewer)) return owns(conversation, viewer);
+  return connected && viewer.admin;
 }
 
 /** The host manages every partner. A partner manages only itself. */
@@ -100,23 +82,6 @@ export const partnerTargetAllowed = (
 ) =>
   targetOrganizationId !== conversation.organizationId &&
   (hosts(conversation, viewer) || targetOrganizationId === viewer.organizationId);
-
-export function validateExternalInvitations(
-  conversation: Pick<ConversationFacts, "kind">,
-  viewer: Viewer,
-  invitations: { count: number; shareHistory: boolean },
-) {
-  if (!invitations.count) return;
-  if (conversation.kind === "agent_dm") throw new AccessDeniedError();
-  if (conversation.kind === "channel" && !viewer.admin)
-    throw new ValidationError(
-      "Only organization owners and admins can invite partner organizations to channels.",
-    );
-  if (!invitations.shareHistory)
-    throw new ValidationError(
-      "Confirm that invited people can read the full conversation history.",
-    );
-}
 
 /** Returns the stored name and private flag of a new conversation. */
 export function validateCreate(

@@ -1,10 +1,11 @@
 import {
-  acceptCollaboration,
   conversation,
   conversationButton,
+  inviteMember,
   post,
   test,
   visit,
+  type Actor,
 } from "../../test-support/fixtures";
 import { numbered, postAll } from "../seed-messages";
 import { expect, type Locator } from "@playwright/test";
@@ -16,14 +17,30 @@ test("ordinary DMs alert outside messaging and opening them persists the read po
   actors,
   client,
 }) => {
-  await post(account, "messaging/conversations", { kind: "channel", name: "general" });
-  const dm = await post<{ id: string }>(account, "messaging/conversations", {
+  const invitation = await inviteMember(actors.sender, account.email);
+  const joined = await account.request.post("/api/auth/organization/accept-invitation", {
+    data: { invitationId: invitation.id },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+  const activated = await account.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: actors.sender.organizationId },
+  });
+  expect(activated.ok(), await activated.text()).toBe(true);
+  const teammate: Actor = {
+    ...account,
+    organizationId: actors.sender.organizationId,
+    organizationName: actors.sender.organizationName,
+    state: await account.request.storageState(),
+  };
+  await post(teammate, "messaging/conversations", {
+    kind: "channel",
+    name: `general-${crypto.randomUUID()}`,
+  });
+  const dm = await post<{ id: string }>(teammate, "messaging/conversations", {
     kind: "dm",
     emails: [actors.sender.email],
-    shareHistory: true,
   });
-  await acceptCollaboration(actors.sender, dm.id);
-  const recipient = await client(account);
+  const recipient = await client(teammate);
   const { page } = recipient;
   await visit(recipient, undefined, "/tasks");
   const body = `An ordinary direct message ${dm.id}`;
@@ -47,11 +64,6 @@ test("ordinary DMs alert outside messaging and opening them persists the read po
   await apps.getByRole("link", { name: "Messages, unread messages", exact: true }).click();
   const row = conversationButton(page, actors.sender.name);
   await expect(row.getByLabel("1 unread message", { exact: true })).toBeVisible();
-  const external = row.getByRole("img", {
-    name: "Includes people from another organization",
-    exact: true,
-  });
-  await expect(external).toBeVisible();
   await row.click();
   await expect(page.getByRole("article").filter({ hasText: body })).toBeVisible();
   await expect(row.getByLabel("1 unread message", { exact: true })).toHaveCount(0);

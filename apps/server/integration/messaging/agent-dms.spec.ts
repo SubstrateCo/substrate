@@ -10,9 +10,8 @@ type MessagingInput = {
   conversationId?: string;
   body?: string;
   emails?: readonly string[];
-  email?: string;
   agentId?: string;
-  shareHistory?: boolean;
+  partnerOrganizationId?: string;
 };
 
 test("agent DMs stay private to the agent owner and cannot be shared or expanded", async ({
@@ -35,7 +34,7 @@ test("agent DMs stay private to the agent owner and cannot be shared or expanded
     });
   const input = { kind: "agent_dm", agentIds: [agentId] };
   await concurrently(
-    ...[{ ...input, emails: [actors.outsider.email], shareHistory: true }].map(
+    ...[{ ...input, emails: [actors.outsider.email] }].map(
       (invalid) => async () => expect((await post("conversations", invalid)).status()).toBe(400),
     ),
   );
@@ -57,7 +56,7 @@ test("agent DMs stay private to the agent owner and cannot be shared or expanded
         ["agents/add", { agentId }],
         ["conversations/join", {}],
         ["conversations/leave", {}],
-        ["sharing/invite", { email: actors.outsider.email, shareHistory: true }],
+        ["sharing/organization", { partnerOrganizationId: actors.outsider.organizationId }],
       ] as const
     ).map(
       ([endpoint, fields]) =>

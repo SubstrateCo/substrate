@@ -6,7 +6,6 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
-import { ShareHistoryField } from "./share-history-field";
 import { useUnfinishedRecipient } from "./use-unfinished-recipient";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -15,29 +14,33 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
-import { invitedRecipients, recipientKey } from "@/lib/people/people-picker";
+import { recipientKey } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAddMembers } from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 const addCopy: Record<
-  "invite" | "agents" | "members",
+  "members" | "agents" | "channel" | "shared",
   { description: string; placeholder: string; unfinished?: string }
 > = {
-  invite: {
-    description:
-      "Workspace members and your agents join right away. Anyone else gets an invitation.",
-    placeholder: "Search people, agents, or type an email",
+  members: {
+    description: "Workspace members and your agents join right away.",
+    placeholder: "Search workspace members and your agents",
   },
   agents: {
     description: "Add your agents here. They read with your access and run on your desktop.",
     placeholder: "Search your agents",
     unfinished: "Choose an agent from the list, or clear your search.",
   },
-  members: {
+  channel: {
     description:
-      "Add workspace members and your agents. Share with partner organizations through External collaboration.",
+      "Add workspace members and your agents. To work with a partner, share this channel with their organization from the channel menu.",
     placeholder: "Search workspace members and your agents",
+  },
+  shared: {
+    description:
+      "Add workspace members and your agents. To add someone from a partner organization this channel is shared with, type their email.",
+    placeholder: "Search people, agents, or type a partner’s email",
   },
 };
 
@@ -81,13 +84,12 @@ export function AddMembersDialog({
   const unfinishedRecipient = useUnfinishedRecipient("add-member-people");
   const noRecipients: PickedRecipient[] = [];
   const form = useForm({
-    defaultValues: { recipients: noRecipients, shareHistory: false },
+    defaultValues: { recipients: noRecipients },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: addMembersFormSchema },
     onSubmit: ({ value }) => {
-      const invited = invitedRecipients(value.recipients).length > 0;
       add.mutate(
-        { recipients: value.recipients, shareHistory: invited && value.shareHistory },
+        { recipients: value.recipients },
         {
           onSuccess: () => onClose(),
           onError: (error) => {
@@ -103,11 +105,14 @@ export function AddMembersDialog({
     onSubmitInvalid: () => document.getElementById("add-member-people")?.focus(),
   });
   const recipients = useSelector(form.store, (state) => state.values.recipients);
+  // Partner people are typed by email; the server adds them only from organizations the channel
+  // is shared with.
+  const partnerEmails = allowEmail && channel && conversation.partner;
   let copy = addCopy.agents;
-  if (allowEmail) copy = channel ? addCopy.members : addCopy.invite;
+  if (partnerEmails) copy = addCopy.shared;
+  else if (allowEmail) copy = channel ? addCopy.channel : addCopy.members;
   const unfinished =
     unfinishedRecipient.message && (copy.unfinished ?? unfinishedRecipient.message);
-  const invited = invitedRecipients(recipients).length;
   const target = allowEmail ? "people and agents" : "agents";
   const title = name ? `Add ${target} to ${name}` : `Add ${target}`;
   const peopleLabel = recipients.length > 1 ? `Add ${recipients.length} people` : "Add people";
@@ -147,7 +152,7 @@ export function AddMembersDialog({
                 id="add-member-people"
                 people={people}
                 agents={agents}
-                allowEmail={allowEmail && !channel}
+                allowEmail={partnerEmails}
                 value={field.state.value}
                 placeholder={copy.placeholder}
                 disabled={pending}
@@ -168,20 +173,6 @@ export function AddMembersDialog({
           );
         }}
       </form.Field>
-      {invited > 0 && (
-        <form.Field name="shareHistory">
-          {(field) => (
-            <ShareHistoryField
-              id="add-sharing-history"
-              invited={invited}
-              channel={channel}
-              checked={field.state.value}
-              onCheckedChange={field.handleChange}
-              disabled={pending}
-            />
-          )}
-        </form.Field>
-      )}
     </FormDialog>
   );
 }

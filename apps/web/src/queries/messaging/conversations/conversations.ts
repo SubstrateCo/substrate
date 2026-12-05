@@ -62,18 +62,10 @@ export function useCreateConversation(organizationId: string, kind: StartableCon
 export function useAddMembers(organizationId: string, conversationId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      recipients,
-      shareHistory,
-    }: {
-      recipients: PickedRecipient[];
-      shareHistory: boolean;
-    }) =>
+    mutationFn: ({ recipients }: { recipients: PickedRecipient[] }) =>
       addConversationRecipients(recipients, {
         people: async (emails) => {
-          await addMembers({
-            data: { organizationId, conversationId, emails, shareHistory },
-          });
+          await addMembers({ data: { organizationId, conversationId, emails } });
         },
         agent: async (agentId) => {
           await addAgent({ data: { organizationId, conversationId, agentId } });

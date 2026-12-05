@@ -1,9 +1,7 @@
 import { conversationTargetInput, workspaceInput } from "@substrate/contracts/messaging/input";
 import {
   sharingAcceptInput,
-  sharingActionInput,
   sharingDisconnectInput,
-  sharingInviteInput,
   sharingInvitationInput,
   sharingRemoveInput,
   sharingOrganizationInput,
@@ -33,15 +31,6 @@ export function createSharingRoutes(service: SharingService, scopes: Scopes) {
       scopes.workspace("json"),
       async (c) => respond(c, await service.shareOrganization(c.var.scope, c.req.valid("json"))),
     )
-    .post("/invite", v("json", sharingInviteInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.invite(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/revoke", v("json", sharingActionInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.revoke(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/resend", v("json", sharingActionInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.resend(c.var.scope, c.req.valid("json"))),
-    )
     .post("/disconnect", v("json", sharingDisconnectInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.disconnect(c.var.scope, c.req.valid("json"))),
     )
@@ -53,9 +42,6 @@ export function createSharingRoutes(service: SharingService, scopes: Scopes) {
     )
     .get("/conversations", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.conversations(c.var.scope, c.req.valid("query"))),
-    )
-    .get("/inbox", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.inbox(c.var.scope, c.req.valid("query"))),
     );
   return new Hono().route("/", user).route("/", workspace);
 }

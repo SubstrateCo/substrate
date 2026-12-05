@@ -1,5 +1,7 @@
 import { ensureHumanActor } from "../core/actors/provisioning/provisioning";
 import { organizationApps } from "../core/apps/schema";
+import { organizationPair } from "../core/connections/access";
+import { organizationConnections } from "../core/connections/schema";
 import { commit } from "../core/effects";
 import type { DatabaseExecutor } from "../core/executor";
 import { linkRepository } from "../core/links/repository";
@@ -7,7 +9,6 @@ import { permissionRepository } from "../core/permissions/repository";
 import { RepositoryContext } from "../core/repository-context";
 import { createContextService } from "../features/context/service";
 import { createMessagingService } from "../features/messaging/service";
-import { messagingInvitations } from "../features/messaging/sharing.schema";
 import { createSharingService } from "../features/messaging/sharing/service";
 import { projectRepository } from "../features/projects/repository";
 import { taskRepository } from "../features/tasks/repository";
@@ -20,7 +21,6 @@ import {
   developmentWork,
   type DevelopmentMessage,
 } from "./data";
-import { eq } from "drizzle-orm";
 
 export { developmentTeams } from "./data";
 
@@ -230,35 +230,21 @@ export async function seedDevelopmentDatabase(db: DatabaseExecutor, passwordHash
       { userId: partner.people[2].id, organizationId: partner.id },
     ];
     const messaging = (index: number) => createMessagingService(tx, identities[index]!);
+    await tx.insert(organizationConnections).values({
+      ...organizationPair(host.id, partner.id),
+      approval: "active",
+      approvedBy: partner.people[0].id,
+    });
     const shared = await messaging(0).createConversation({
       ...developmentPartner.channel,
-      emails: [...host.people.slice(1), ...partner.people].map((person) => person.email),
+      emails: host.people.slice(1).map((person) => person.email),
     });
-    const sharedInvites = await tx
-      .select()
-      .from(messagingInvitations)
-      .where(eq(messagingInvitations.conversationId, shared.id));
-    for (const invite of sharedInvites) {
-      const person = partner.people.find((person) => person.email === invite.email);
-      if (!person) throw new Error("Missing seed invitation recipient.");
-      const accepted = await createSharingService(tx, {
-        userId: person.id,
-        organizationId: partner.id,
-      }).accept(invite.id, true);
-      if (accepted.status === "approval-required")
-        await createSharingService(tx, identities[1]!).accept(invite.id, true);
-    }
+    await createSharingService(tx, identities[0]!).shareWithOrganization(shared.id, partner.id);
+    await messaging(0).addMembers(
+      shared.id,
+      partner.people.map((person) => person.email),
+    );
     await seedMessages(messaging, shared.id, developmentPartner.messages);
-    const partnerDm = await messaging(0).createConversation({
-      ...developmentPartner.dm,
-      emails: [partner.people[0].email],
-    });
-    const [dmInvite] = await tx
-      .select()
-      .from(messagingInvitations)
-      .where(eq(messagingInvitations.conversationId, partnerDm.id));
-    await createSharingService(tx, identities[1]!).accept(dmInvite!.id, true);
-    await seedMessages(messaging, partnerDm.id, developmentPartner.directMessages);
     return true;
   });
   return result;

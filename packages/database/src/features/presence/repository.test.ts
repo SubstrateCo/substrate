@@ -12,6 +12,7 @@ import {
   user,
 } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { connectOrganizations } from "../../testing/messaging";
 import { rejection } from "../../testing/rejection";
 import { createMessagingService } from "../messaging/service";
 import { createSharingService } from "../messaging/sharing/service";
@@ -40,11 +41,9 @@ async function sharedChannel(privateChannel = false) {
     name: "Presence",
     private: privateChannel,
   });
-  const invite = await sharing.invite(channel.id, {
-    email: "outside@example.com",
-    shareHistory: true,
-  });
-  await createSharingService(f.db, outsider()).accept(invite.id, true);
+  await connectOrganizations(f.db, f.orgA, f.orgB);
+  await sharing.shareWithOrganization(channel.id, f.orgB);
+  await host.addMembers(channel.id, ["outside@example.com"]);
   return { channel, host, sharing };
 }
 

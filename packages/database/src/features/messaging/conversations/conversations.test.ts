@@ -5,7 +5,6 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";
-import { messagingInvitations } from "../sharing.schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -13,56 +12,21 @@ const fixture = setupDatabase();
 const service = fixture.messaging;
 const verified = fixture.verifyEmails;
 
-test("concurrent normalized external DM starts queue only one invitation", async () => {
+test("new DMs, groups and channels never include people outside the workspace", async () => {
   await verified();
   const chat = createMessagingService(fixture.db, {
     userId: "alice",
     organizationId: fixture.orgA,
   });
-  const [first, second] = await Promise.all([
-    chat.createConversation({ kind: "dm", emails: [" OUTSIDE@example.com "], shareHistory: true }),
-    chat.createConversation({ kind: "dm", emails: ["outside@example.com"], shareHistory: true }),
-  ]);
-  expect(first.id).toBe(second.id);
-  expect(await fixture.db.select().from(messagingConversations)).toHaveLength(1);
-  expect(await fixture.db.select().from(messagingParticipants)).toHaveLength(1);
-  expect(await fixture.db.select().from(messagingInvitations)).toMatchObject([
-    { conversationId: first.id, email: "outside@example.com", status: "pending" },
-  ]);
-});
-
-test("expired and revoked external invitations release their DM key for concurrent re-invites", async () => {
-  await verified();
-  const chat = createMessagingService(fixture.db, {
-    userId: "alice",
-    organizationId: fixture.orgA,
-  });
-  for (const status of ["expired", "revoked"] as const) {
-    const input = { kind: "dm" as const, emails: [`${status}@example.com`], shareHistory: true };
-    const old = await chat.createConversation(input);
-    await fixture.db
-      .update(messagingInvitations)
-      .set(status === "expired" ? { expiresAt: new Date(0) } : { status: "revoked" })
-      .where(eq(messagingInvitations.conversationId, old.id));
-    const [first, second] = await Promise.all([
-      chat.createConversation(input),
-      chat.createConversation(input),
-    ]);
-    expect(first.id).toBe(second.id);
-    expect(first.id).not.toBe(old.id);
-    expect(
-      await fixture.db
-        .select({ key: messagingConversations.dmKey })
-        .from(messagingConversations)
-        .where(eq(messagingConversations.id, old.id)),
-    ).toEqual([{ key: null }]);
-    expect(
-      await fixture.db
-        .select()
-        .from(messagingInvitations)
-        .where(eq(messagingInvitations.conversationId, first.id)),
-    ).toHaveLength(1);
-  }
+  for (const input of [
+    { kind: "dm" as const, emails: ["outside@example.com"] },
+    { kind: "group" as const, emails: ["bob@example.com", "outside@example.com"] },
+    { kind: "channel" as const, name: "Launch", emails: ["outside@example.com"] },
+    { kind: "dm" as const, emails: ["unknown@example.com"] },
+  ])
+    expect(await rejection(chat.createConversation(input))).toBeInstanceOf(ValidationError);
+  expect(await fixture.db.select().from(messagingConversations)).toEqual([]);
+  expect(await fixture.db.select().from(messagingParticipants)).toEqual([]);
 });
 
 test("conversation views do not disclose the DM key", async () => {
@@ -71,11 +35,9 @@ test("conversation views do not disclose the DM key", async () => {
   const views = [
     await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] }),
     await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] }),
-    await chat.createConversation({ kind: "dm", emails: ["outside@example.com"] }),
-    await chat.createConversation({ kind: "dm", emails: ["outside@example.com"] }),
     ...(await chat.listConversations()),
   ];
-  expect(views).toHaveLength(6);
+  expect(views).toHaveLength(3);
   for (const view of views) expect(view).not.toHaveProperty("dmKey");
 });
 
@@ -131,7 +93,7 @@ test("public channels are org-scoped, private channels need membership, only cre
   ).toEqual([privateChannel.id]);
 });
 
-test("unapproved external recipients require a history confirmation and invalid recipients roll back", async () => {
+test("external and invalid recipients are rejected and roll back", async () => {
   await verified();
   await fixture.db.update(user).set({ emailVerified: false }).where(eq(user.id, "bob"));
   expect(
@@ -171,9 +133,9 @@ test("group DMs support multiple recipients and caller transactions roll back al
           userId: "alice",
           organizationId: fixture.orgA,
         }).createConversation({
-          kind: "group",
-          emails: ["bob@example.com", "outside@example.com"],
-          shareHistory: true,
+          kind: "channel",
+          name: "rollback",
+          emails: ["bob@example.com"],
         });
         await createMessagingService(tx, {
           userId: "alice",

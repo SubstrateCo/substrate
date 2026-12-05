@@ -306,7 +306,7 @@ function standalone(
       "search",
       "recordLabels",
     ]),
-    sharing: domain("sharing", ["list", "listConversations", "inbox"]),
+    sharing: domain("sharing", ["list", "listConversations"]),
     feed: domain("feed", ["list", "groups", "groupEvents", "hasUnread"]),
     activity: domain("activity", ["list"]),
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
@@ -367,11 +367,8 @@ export function createRepositories(
       const sharing = (db: DatabaseExecutor) => ({
         invitation: (id: string) => readSharingInvitation(db, owner.userId, id),
         decline: (id: string) => declineSharingInvitation(db, owner.userId, id),
-        accept: (id: string, organizationId: string, shareHistory: boolean) =>
-          createSharingService(db, { userId: owner.userId, organizationId }).accept(
-            id,
-            shareHistory,
-          ),
+        accept: (id: string, organizationId: string) =>
+          createSharingService(db, { userId: owner.userId, organizationId }).accept(id),
       });
       return {
         attention: () => accountAttention(db, owner.userId),

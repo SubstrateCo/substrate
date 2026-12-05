@@ -11,7 +11,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useRef } from "react";
 
-import { ShareHistoryField } from "../members/share-history-field";
 import { useUnfinishedRecipient } from "../members/use-unfinished-recipient";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
@@ -25,7 +24,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { invitedRecipients, recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
+import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useCreateConversation } from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
@@ -47,13 +46,13 @@ const copy = {
     title: "New agent DM",
     description: "A private conversation between you and one of your agents.",
     submit: "Start conversation",
-    placeholder: "Search people, or type an email to invite",
+    placeholder: "Search your agents",
   },
   group: {
     title: "New group message",
     description: "A private conversation with several people.",
     submit: "Start conversation",
-    placeholder: "Search people, or type an email to invite",
+    placeholder: "Search by name or email",
   },
 };
 
@@ -90,14 +89,13 @@ export function CreateConversationDialog({
   const create = useCreateConversation(organizationId, kind);
   const created = useRef<string | null>(null);
   const submit = useMutation({
-    mutationFn: async ({ name, recipients, isPrivate, shareHistory }: ConversationDraft) => {
+    mutationFn: async ({ name, recipients, isPrivate }: ConversationDraft) => {
       if (!created.current) {
         const conversation = await create.mutateAsync({
           name: name.trim() || undefined,
           private: isPrivate,
           emails: recipientEmails(recipients),
           agentIds: recipientAgentIds(recipients),
-          shareHistory,
         });
         created.current = conversation.id;
       }
@@ -112,17 +110,12 @@ export function CreateConversationDialog({
   const unfinishedRecipient = useUnfinishedRecipient("conversation-recipients", limit);
   const recipients: PickedRecipient[] = [];
   const form = useForm({
-    defaultValues: { name: "", recipients, isPrivate: false, shareHistory: false },
+    defaultValues: { name: "", recipients, isPrivate: false },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: createConversationFormSchema(kind) },
     onSubmit: ({ value }) => {
       if (pending) return;
-      const invited = invitedRecipients(value.recipients).length > 0;
-      const draft: ConversationDraft = {
-        ...value,
-        shareHistory: invited && value.shareHistory,
-      };
-      submit.mutate(draft);
+      submit.mutate(value);
     },
   });
   const text = copy[kind];
@@ -167,55 +160,35 @@ export function CreateConversationDialog({
         {(field) => {
           const unfinished = unfinishedRecipient.message;
           const invalid = !field.state.meta.isValid || !!unfinished;
-          const invited = invitedRecipients(field.state.value).length;
           return (
-            <>
-              <Field data-invalid={invalid}>
-                <FieldLabel htmlFor="conversation-recipients">
-                  {kind === "channel" ? "Members" : "To"}
-                </FieldLabel>
-                <PeoplePicker
-                  id="conversation-recipients"
-                  people={kind === "agent_dm" ? [] : people}
-                  agents={(catalog.data?.agents ?? []).filter((agent) => agent.enabled)}
-                  allowEmail={kind !== "channel"}
-                  value={field.state.value}
-                  max={isDirectConversation(kind) ? 1 : undefined}
-                  limitText={limit}
-                  placeholder={text.placeholder}
-                  disabled={pending}
-                  invalid={invalid}
-                  describedBy={invalid ? "conversation-recipients-error" : undefined}
-                  onValueChange={field.handleChange}
-                  onPendingTextChange={unfinishedRecipient.onPendingTextChange}
-                  onBlur={field.handleBlur}
-                />
-                {unfinished ? (
-                  <FieldError id="conversation-recipients-error">{unfinished}</FieldError>
-                ) : (
-                  invalid && (
-                    <FieldError
-                      id="conversation-recipients-error"
-                      errors={field.state.meta.errors}
-                    />
-                  )
-                )}
-              </Field>
-              {invited > 0 && (
-                <form.Field name="shareHistory">
-                  {(shareHistory) => (
-                    <ShareHistoryField
-                      id="create-sharing-history"
-                      invited={invited}
-                      channel={kind === "channel"}
-                      checked={shareHistory.state.value}
-                      onCheckedChange={shareHistory.handleChange}
-                      disabled={pending}
-                    />
-                  )}
-                </form.Field>
+            <Field data-invalid={invalid}>
+              <FieldLabel htmlFor="conversation-recipients">
+                {kind === "channel" ? "Members" : "To"}
+              </FieldLabel>
+              <PeoplePicker
+                id="conversation-recipients"
+                people={kind === "agent_dm" ? [] : people}
+                agents={(catalog.data?.agents ?? []).filter((agent) => agent.enabled)}
+                allowEmail={false}
+                value={field.state.value}
+                max={isDirectConversation(kind) ? 1 : undefined}
+                limitText={limit}
+                placeholder={text.placeholder}
+                disabled={pending}
+                invalid={invalid}
+                describedBy={invalid ? "conversation-recipients-error" : undefined}
+                onValueChange={field.handleChange}
+                onPendingTextChange={unfinishedRecipient.onPendingTextChange}
+                onBlur={field.handleBlur}
+              />
+              {unfinished ? (
+                <FieldError id="conversation-recipients-error">{unfinished}</FieldError>
+              ) : (
+                invalid && (
+                  <FieldError id="conversation-recipients-error" errors={field.state.meta.errors} />
+                )
               )}
-            </>
+            </Field>
           );
         }}
       </form.Field>

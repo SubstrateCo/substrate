@@ -4,6 +4,7 @@ import { resolveReceiver } from "@substrate/database/realtime";
 import { createMessagingService } from "../../../../../packages/database/src/features/messaging/service";
 import { createSharingService } from "../../../../../packages/database/src/features/messaging/sharing/service";
 import type { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { connectOrganizations } from "../../../../../packages/database/src/testing/messaging";
 import { createPresenceRealtime } from "./realtime";
 import type { PresenceStore } from "./store/store";
 import type { PresenceInterests } from "./subscription";
@@ -21,11 +22,9 @@ export async function presenceFixture(f: Fixture, interests?: PresenceInterests)
     name: "Presence",
     private: false,
   });
-  const invite = await sharing.invite(channel.id, {
-    email: "outside@example.com",
-    shareHistory: true,
-  });
-  await createSharingService(f.db, outsider).accept(invite.id, true);
+  await connectOrganizations(f.db, f.orgA, f.orgB);
+  await sharing.shareWithOrganization(channel.id, f.orgB);
+  await host.addMembers(channel.id, ["outside@example.com"]);
   let state: "active" | "away" | "offline" = "active";
   let mutations = 0;
   const store: PresenceStore = {

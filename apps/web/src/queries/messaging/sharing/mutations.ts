@@ -11,18 +11,14 @@ import {
   acceptSharingInvitation,
   declineSharingInvitation,
   disconnectSharing,
-  inviteSharing,
   removeSharing,
-  resendSharing,
-  revokeSharing,
   shareOrganization,
 } from "@/api/messaging/sharing";
 import { organizationActivationOptions } from "@/queries/organizations/selection-mutations";
 
 type SharingAction =
-  | { kind: "invite"; email: string }
   | { kind: "share"; partnerOrganizationId: string }
-  | { kind: "resend" | "revoke" | "disconnect" | "remove"; id: string };
+  | { kind: "disconnect" | "remove"; id: string };
 
 export function useSharingAction(organizationId: string, conversationId: string) {
   const client = useQueryClient();
@@ -32,18 +28,8 @@ export function useSharingAction(organizationId: string, conversationId: string)
       switch (input.kind) {
         case "share":
           return shareOrganization({
-            data: {
-              ...base,
-              partnerOrganizationId: input.partnerOrganizationId,
-              shareHistory: true,
-            },
+            data: { ...base, partnerOrganizationId: input.partnerOrganizationId },
           });
-        case "invite":
-          return inviteSharing({ data: { ...base, email: input.email, shareHistory: true } });
-        case "resend":
-          return resendSharing({ data: { organizationId, invitationId: input.id } });
-        case "revoke":
-          return revokeSharing({ data: { organizationId, invitationId: input.id } });
         case "disconnect":
           return disconnectSharing({ data: { ...base, partnerOrganizationId: input.id } });
         case "remove":
@@ -72,7 +58,7 @@ function sharingDecisionOptions<TResult>(invitationId: string, mutationFn: () =>
 export function useAcceptSharingInvitation(invitationId: string, organizationId: string) {
   return useMutation(
     sharingDecisionOptions(invitationId, () =>
-      acceptSharingInvitation({ data: { invitationId, organizationId, shareHistory: true } }),
+      acceptSharingInvitation({ data: { invitationId, organizationId } }),
     ),
   );
 }

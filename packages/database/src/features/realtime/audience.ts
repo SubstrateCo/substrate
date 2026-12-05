@@ -131,7 +131,7 @@ export async function audienceRecipients(
       );
       return (receiver) =>
         workspace(receiver) &&
-        (receiver.organizationId === publicIn ||
+        (publicIn.includes(receiver.organizationId!) ||
           members.has(JSON.stringify([receiver.userId, receiver.organizationId])));
     }
     case "entity": {

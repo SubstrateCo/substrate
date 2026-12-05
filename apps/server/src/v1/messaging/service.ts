@@ -145,13 +145,7 @@ export function createMessagingService({
     },
     addMembers(this: void, scope: WorkspaceScope, input: z.output<typeof membersInput>) {
       return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.addMembers(
-            input.conversationId,
-            input.emails,
-            input.shareHistory,
-          ),
-        ),
+        publish(await scope.repositories.messaging.addMembers(input.conversationId, input.emails)),
       );
     },
     listManagedConversations(

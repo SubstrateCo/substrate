@@ -75,41 +75,27 @@ export async function organizationInvitationMessage(
 }
 
 export async function sharingInvitationMessage(
-  invitation: {
-    id: string;
-    organizationName: string;
-    conversationName: string | null;
-    connection?: boolean;
-  },
+  invitation: { id: string; organizationName: string },
   origins: MailOrigins,
 ): Promise<MailMessage> {
   const link = desktopHandoffURL(`/accept-sharing/${invitation.id}`, origins.apiURL);
   return {
     subject: `Collaborate with ${invitation.organizationName} on Substrate`,
     ...(await renderTransactionalEmail({
-      preview: invitation.connection
-        ? "Connect your organizations on Substrate."
-        : "Review an invitation to a shared conversation on Substrate.",
-      category: invitation.connection ? "Organization connection" : "Conversation invitation",
+      preview: "Connect your organizations on Substrate.",
+      category: "Organization connection",
       title: "Bring your teams together.",
-      description: invitation.connection
-        ? `${invitation.organizationName} has invited your organization to connect on Substrate.`
-        : `${invitation.organizationName} has invited you to collaborate in a shared conversation on Substrate.`,
+      description: `${invitation.organizationName} has invited your organization to connect on Substrate.`,
       context: {
-        label: invitation.connection ? "Partner organization" : "Shared conversation",
-        name: invitation.connection
-          ? invitation.organizationName
-          : (invitation.conversationName ?? "A conversation"),
-        detail: invitation.connection
-          ? "Connecting does not share channels, messages, or private records."
-          : "Accepting shares the full conversation history.",
+        label: "Partner organization",
+        name: invitation.organizationName,
+        detail: "Once connected, either organization can share channels with the other.",
       },
       action: "Review invitation",
       url: link,
       next: "You can accept or decline the invitation. New to Substrate? You can create an account and organization before installing the app.",
-      notice: invitation.connection
-        ? "Only the organization connection is approved. Every channel needs a separate sharing request. If you weren’t expecting this invitation, you can ignore this email."
-        : "Nothing is shared until you accept. If you weren’t expecting this invitation, you can ignore this email.",
+      notice:
+        "If you weren’t expecting this invitation, you can ignore this email. Nothing is connected unless an admin accepts.",
     })),
   };
 }

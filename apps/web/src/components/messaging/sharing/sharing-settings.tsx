@@ -25,10 +25,7 @@ import {
 } from "@/lib/messaging/collaboration";
 import { useConnectionAction } from "@/queries/connections/mutations";
 import { connectionOptions } from "@/queries/connections/options";
-import {
-  sharingConversationOptions,
-  sharingInboxOptions,
-} from "@/queries/messaging/sharing/options";
+import { sharingConversationOptions } from "@/queries/messaging/sharing/options";
 
 export function SharingSettings({
   organizationId,
@@ -41,12 +38,11 @@ export function SharingSettings({
 }) {
   const connections = useQuery(connectionOptions(organizationId));
   const conversations = useQuery(sharingConversationOptions(organizationId));
-  const inbox = useQuery(sharingInboxOptions(organizationId));
   const action = useConnectionAction(organizationId);
   const manage = useStateDialog<string>();
   const invite = useStateDialog<boolean>();
   const confirm = useStateDialog<ConnectionConfirmation>();
-  const blocked = [connections, conversations, inbox].some((query) => isAccessFailure(query.error));
+  const blocked = [connections, conversations].some((query) => isAccessFailure(query.error));
   if (blocked && manage.value !== undefined) manage.close();
   if (blocked && invite.value) invite.close();
   if (blocked && confirm.value) confirm.close();
@@ -61,11 +57,7 @@ export function SharingSettings({
     );
   const admin = !!connections.data?.admin;
   const selected = conversations.data?.find((row) => row.id === manage.value);
-  const invitations = collaborationInvitations(
-    connections.data?.invitations ?? [],
-    inbox.data ?? [],
-  );
-  const invitationsLoading = connections.isPending || inbox.isPending;
+  const invitations = collaborationInvitations(connections.data?.invitations ?? []);
   return (
     <CollaborationPanel
       actions={admin && <Button onClick={() => invite.open(true)}>Connect organization</Button>}
@@ -79,7 +71,7 @@ export function SharingSettings({
         <div className="min-w-0 overflow-x-auto border-b pb-1">
           <TabsList variant="line" aria-label="External collaboration sections">
             <TabsTrigger value="connections">Connections</TabsTrigger>
-            <TabsTrigger value="conversations">Shared conversations</TabsTrigger>
+            <TabsTrigger value="conversations">Shared channels</TabsTrigger>
             <TabsTrigger value="invitations">
               Invitations
               {invitations.length > 0 && (
@@ -89,7 +81,7 @@ export function SharingSettings({
           </TabsList>
         </div>
         <TabsContent value="connections">
-          <TabPanel description="Connect organizations once, then share channels with them one at a time. A connection does not grant access to messages or records.">
+          <TabPanel description="To share a channel with a connected organization, open the channel’s menu.">
             <ConnectionTable
               connections={connections.data?.connections ?? []}
               loading={connections.isPending}
@@ -104,7 +96,7 @@ export function SharingSettings({
           </TabPanel>
         </TabsContent>
         <TabsContent value="conversations">
-          <TabPanel description="Conversations you share with partner organizations, or that partners share with you.">
+          <TabPanel description="Channels you share with partner organizations, or that partners share with you.">
             <SharedConversationTable
               conversations={conversations.data ?? []}
               loading={conversations.isPending}
@@ -115,15 +107,12 @@ export function SharingSettings({
           </TabPanel>
         </TabsContent>
         <TabsContent value="invitations">
-          <TabPanel description="Connection requests and conversation invitations that are waiting for an answer.">
+          <TabPanel description="Connection requests that are waiting for an answer.">
             <CollaborationInvitationTable
               invitations={invitations}
-              loading={invitationsLoading}
-              error={connections.error ?? inbox.error}
-              onRetry={() => {
-                void connections.refetch();
-                void inbox.refetch();
-              }}
+              loading={connections.isPending}
+              error={connections.error}
+              onRetry={() => void connections.refetch()}
               pending={action.isPending}
               onRevoke={(row) => confirm.open({ kind: "revoke", id: row.id, name: row.name })}
             />
@@ -173,7 +162,7 @@ function CollaborationPanel({ actions, children }: { actions?: ReactNode; childr
   return (
     <SettingsPanel
       title="External collaboration"
-      description="Connect partner organizations, then choose which channels to share."
+      description="Connect a partner organization once. Then share any channel with it."
       actions={actions}
     >
       {children}

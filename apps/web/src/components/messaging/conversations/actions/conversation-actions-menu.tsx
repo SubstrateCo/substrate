@@ -79,7 +79,7 @@ export function ConversationActionsMenu({
         {onSharing && (
           <DropdownMenuItem onSelect={onSharing}>
             <Globe />
-            External collaboration
+            Share with organization
           </DropdownMenuItem>
         )}
         {onLeave && (

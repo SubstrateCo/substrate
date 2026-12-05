@@ -220,10 +220,10 @@ test("task readers may be mentioned without joining; discussions send mentions o
   expect(await f.db.select().from(agentWorkItems)).toEqual([]);
   expect(
     await rejection(
-      createSharingService(f.db, { userId: "alice", organizationId: f.orgA }).invite(id, {
-        email: "outside@example.com",
-        shareHistory: true,
-      }),
+      createSharingService(f.db, {
+        userId: "alice",
+        organizationId: f.orgA,
+      }).shareWithOrganization(id, f.orgB),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.userId, "bob"));

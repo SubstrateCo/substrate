@@ -20,7 +20,6 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
-import { messagingInvitations } from "../messaging/sharing.schema";
 import { notifications } from "../notifications/schema";
 import { and, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -235,46 +234,6 @@ export async function invitationRefreshHints(
       domain: "organization" as const,
     })),
   ];
-}
-
-export async function sharingInvitationHints(
-  db: DatabaseExecutor,
-  invite: typeof messagingInvitations.$inferSelect,
-): Promise<RealtimeHint[]> {
-  return sharingInvitationsHints(db, [invite]);
-}
-
-export async function sharingInvitationsHints(
-  db: DatabaseExecutor,
-  invites: (typeof messagingInvitations.$inferSelect)[],
-): Promise<RealtimeHint[]> {
-  if (!invites.length) return [];
-  const recipients = await db
-    .select({ id: user.id, email: user.email })
-    .from(user)
-    .where(
-      and(
-        inArray(user.email, [...new Set(invites.map((invite) => invite.email))]),
-        eq(user.emailVerified, true),
-      ),
-    );
-  const byEmail = new Map(recipients.map((person) => [person.email, person.id]));
-  return invites.flatMap((invite) => {
-    const recipientId = byEmail.get(invite.email);
-    return [
-      ...[
-        ...new Set([
-          invite.hostOrganizationId,
-          invite.senderOrganizationId,
-          ...(invite.targetOrganizationId ? [invite.targetOrganizationId] : []),
-        ]),
-      ].map((id) => ({ audience: realtimeKeys.organization(id), domain: "access" as const })),
-      ...[...new Set([invite.inviterId, ...(recipientId ? [recipientId] : [])])].map((id) => ({
-        audience: realtimeKeys.user(id),
-        domain: "access" as const,
-      })),
-    ];
-  });
 }
 
 export async function withRemovalHints<T>(

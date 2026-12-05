@@ -76,7 +76,3 @@ export function recipientActor(recipient: PickedRecipient): ActorIdentity | null
     return { kind: "person", name: recipient.person.name, image: recipient.person.image ?? null };
   return null;
 }
-
-export function invitedRecipients(value: readonly PickedRecipient[]) {
-  return value.filter((recipient) => !recipient.person && !recipient.agent);
-}

@@ -49,9 +49,9 @@ test("an answer wins over the invitation's state and over a failed reload", () =
       ...base,
       invitation: pending,
       error,
-      result: { status: "accepted", organizationId: "org-b", conversationId: "c1" },
+      result: { status: "accepted", organizationId: "org-b", conversationId: null },
     }),
-  ).toEqual({ kind: "accepted", workspace: { organizationId: "org-b", conversationId: "c1" } });
+  ).toEqual({ kind: "accepted", workspace: { organizationId: "org-b", conversationId: null } });
   expect(
     invitationOutcome({
       ...base,
@@ -69,8 +69,7 @@ test("an invitation accepted earlier reopens its workspace", () => {
         ...pending,
         status: "accepted",
         targetOrganizationId: "org-b",
-        conversationId: "c1",
       },
     }),
-  ).toEqual({ kind: "accepted", workspace: { organizationId: "org-b", conversationId: "c1" } });
+  ).toEqual({ kind: "accepted", workspace: { organizationId: "org-b", conversationId: null } });
 });

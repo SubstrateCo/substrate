@@ -1,257 +1,242 @@
-import { sharingInvitationFormSchema } from "@substrate/contracts/messaging/forms";
-
-import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
-import type { ComponentProps, ReactNode, RefObject } from "react";
+import { useState, type ReactNode } from "react";
 
+import { ConnectOrganizationDialog } from "@/components/connections/connection-dialogs";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { FormTextField } from "@/components/forms/form-text-field";
 import { OptionSelect } from "@/components/forms/option-select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
+import { useConnectionAction } from "@/queries/connections/mutations";
 import { connectionOptions } from "@/queries/connections/options";
-import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
+import { toast } from "sonner";
 
-export function ConversationSharingForm({
-  organizationId,
-  channel,
-  host,
-  onShare,
-  ...props
-}: ComponentProps<typeof SharingInvitationForm> & {
-  organizationId: string;
-  channel: boolean;
-  host: boolean;
-  onShare: (partnerOrganizationId: string, onSuccess: () => void) => void;
-}) {
-  if (!channel) return <SharingInvitationForm {...props} />;
-  return (
-    <ChannelSharingForm {...props} organizationId={organizationId} host={host} onShare={onShare} />
-  );
-}
-
-function ChannelSharingForm({
-  organizationId,
-  host,
-  onShare,
-  onInvite,
-  title,
-  available,
-  pending,
-  error,
-  onClose,
-  onRestoreFocus,
-  children,
-}: ComponentProps<typeof SharingInvitationForm> & {
-  organizationId: string;
-  host: boolean;
-  onShare: (partnerOrganizationId: string, onSuccess: () => void) => void;
-}) {
-  const connections = useQuery({ ...connectionOptions(organizationId), enabled: host });
-  const people = useQuery({ ...workspacePeopleQueryOptions(organizationId), enabled: !host });
-  const form = useForm({
-    defaultValues: { selected: "", confirmed: false },
-    onSubmit: ({ value, formApi }) => {
-      const clear = () => formApi.setFieldValue("selected", "");
-      if (host) onShare(value.selected, clear);
-      else onInvite(value.selected, clear);
-    },
-  });
-  const ready = useSelector(
-    form.store,
-    (state) => !!state.values.selected && state.values.confirmed,
-  );
-  const partners =
-    connections.data?.connections.filter(
-      (connection) => connection.approval === "active" && !connection.disconnectedAt,
-    ) ?? [];
-  const query = host ? connections : people;
-  const options = host
-    ? partners.map((partner) => ({ value: partner.partnerOrganizationId, label: partner.name }))
-    : (people.data ?? []).map((person) => ({ value: person.email, label: person.name }));
-  return (
-    <FormDialog
-      title={title}
-      description={
-        host
-          ? "Share this channel with a connected organization. Its admin reviews the request in the app. Other channels and private records stay private."
-          : "Choose someone from your organization. They accept an in-app invitation before they get access to this channel."
-      }
-      saveLabel={host ? "Share channel" : "Invite member"}
-      pending={pending}
-      disabled={!available || !ready || query.isPending || !!query.error}
-      error={error}
-      errorDescription="We couldn’t share this channel. Try again."
-      onClose={onClose}
-      onRestoreFocus={onRestoreFocus}
-      onSubmit={() => form.handleSubmit()}
-    >
-      {available && (
-        <>
-          <form.Field name="selected">
-            {(field) => (
-              <Field>
-                <FieldLabel htmlFor="sharing-partner">
-                  {host ? "Connected organization" : "Organization member"}
-                </FieldLabel>
-                <OptionSelect
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  options={options}
-                  trigger={{ id: "sharing-partner", className: "w-full" }}
-                  placeholder={query.isPending ? "Loading organizations" : "Choose an organization"}
-                  disabled={pending || query.isPending || !!query.error}
-                />
-              </Field>
-            )}
-          </form.Field>
-          {query.error ? (
-            <ErrorState
-              variant="compact"
-              title="Couldn’t load connections"
-              onRetry={() => void query.refetch()}
-            />
-          ) : (
-            host &&
-            !query.isPending &&
-            !partners.length && (
-              <p className="text-sm text-muted-foreground">
-                Connect a partner first in Workspace settings → External collaboration.
-              </p>
-            )
-          )}
-          <form.Field name="confirmed">
-            {(field) => (
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="sharing-history"
-                  checked={field.state.value}
-                  onCheckedChange={(value) => field.handleChange(value === true)}
-                  onBlur={field.handleBlur}
-                  disabled={pending}
-                />
-                <FieldLabel htmlFor="sharing-history">
-                  I understand participants can read all earlier channel messages
-                </FieldLabel>
-              </Field>
-            )}
-          </form.Field>
-          <Separator />
-        </>
-      )}
-      {children}
-    </FormDialog>
-  );
-}
-
-function SharingInvitationForm({
-  title,
-  available,
-  hint,
-  pending,
-  error,
-  inputRef,
-  onInvite,
-  onClose,
-  onRestoreFocus,
-  children,
-}: {
+type SharingDialogProps = {
   title: string;
-  available: boolean;
-  hint?: string;
   pending: boolean;
   error?: Error | null;
-  inputRef: RefObject<HTMLElement | null>;
-  onInvite: (email: string, onSuccess: () => void) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
   children: ReactNode;
+};
+
+/**
+ * The host shares a channel with a connected organization in one step. A partner admin only
+ * reviews and ends their own organization's access, so their dialog has no form.
+ */
+export function ConversationSharingForm({
+  organizationId,
+  host,
+  available,
+  sharedWith,
+  onShare,
+  ...dialog
+}: SharingDialogProps & {
+  organizationId: string;
+  host: boolean;
+  available: boolean;
+  /** Organizations the channel is already shared with. */
+  sharedWith: string[];
+  onShare: (partnerOrganizationId: string, onSuccess: () => void) => void;
 }) {
-  const focusAfterRender = useFocusAfterRender();
-  const form = useForm({
-    defaultValues: { email: "", confirmed: false },
-    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: sharingInvitationFormSchema },
-    onSubmit: ({ value }) => {
-      if (!available || pending) return;
-      const invitation = sharingInvitationFormSchema.parse(value);
-      onInvite(invitation.email, () => {
-        form.reset({ email: "", confirmed: true });
-        focusAfterRender(() => inputRef.current);
-      });
-    },
-    onSubmitInvalid: ({ formApi }) => {
-      if (!formApi.getFieldMeta("email")?.isValid) inputRef.current?.focus();
-      else document.getElementById("sharing-history")?.focus();
-    },
-  });
-  const confirmed = useSelector(form.store, (state) => state.values.confirmed);
+  if (!host) return <SharingDetailsDialog {...dialog} />;
   return (
-    <FormDialog
-      title={title}
-      description="Work with people from other organizations. They see this conversation only, never your workspace or its private records."
-      saveLabel="Send invitation"
-      pending={pending}
-      disabled={!available || !confirmed}
-      onClose={onClose}
-      onRestoreFocus={onRestoreFocus}
-      onSubmit={() => form.handleSubmit()}
-      error={error}
-      errorDescription="We couldn’t send this invitation. Try again."
-    >
-      {available && (
-        <>
-          <form.Field name="email">
-            {(field) => (
-              <FormTextField
-                ref={(element: HTMLInputElement | HTMLTextAreaElement | null) => {
-                  inputRef.current = element;
-                }}
-                field={field}
-                id="sharing-email"
-                type="email"
-                label="Invite by email"
-                required
-                placeholder="name@partner.com"
-                autoComplete="off"
-                disabled={pending}
-                description={hint}
+    <ShareChannelDialog
+      {...dialog}
+      organizationId={organizationId}
+      available={available}
+      sharedWith={sharedWith}
+      onShare={onShare}
+    />
+  );
+}
+
+function ShareChannelDialog({
+  organizationId,
+  available,
+  sharedWith,
+  onShare,
+  title,
+  pending,
+  error,
+  onClose,
+  onRestoreFocus,
+  children,
+}: SharingDialogProps & {
+  organizationId: string;
+  available: boolean;
+  sharedWith: string[];
+  onShare: (partnerOrganizationId: string, onSuccess: () => void) => void;
+}) {
+  const connections = useQuery(connectionOptions(organizationId));
+  const [selected, setSelected] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  const partners = (connections.data?.connections ?? []).filter(
+    (connection) =>
+      connection.approval === "active" &&
+      !connection.disconnectedAt &&
+      !sharedWith.includes(connection.partnerOrganizationId),
+  );
+  const data = connections.error ? undefined : connections.data;
+  const noPartners = !!data && !partners.length;
+  return (
+    <>
+      <FormDialog
+        title={title}
+        description="Share this channel with a connected organization. Its members can use it right away."
+        saveLabel="Share"
+        pending={pending}
+        disabled={!available || !selected}
+        error={error}
+        errorDescription="We couldn’t share this channel. Try again."
+        onClose={onClose}
+        onRestoreFocus={onRestoreFocus}
+        onSubmit={() => onShare(selected, () => setSelected(""))}
+      >
+        {available && (
+          <>
+            {connections.error && (
+              <ErrorState
+                variant="compact"
+                title="Couldn’t load connections"
+                onRetry={() => void connections.refetch()}
               />
             )}
-          </form.Field>
-          <form.Field name="confirmed">
-            {(field) => (
-              <Field data-invalid={!field.state.meta.isValid}>
-                <div className="flex items-start gap-3">
-                  <Checkbox
-                    id="sharing-history"
-                    checked={field.state.value}
-                    onCheckedChange={(value) => field.handleChange(value === true)}
-                    onBlur={field.handleBlur}
-                    disabled={pending}
-                    aria-invalid={!field.state.meta.isValid}
-                    aria-describedby={
-                      !field.state.meta.isValid ? "sharing-history-error" : undefined
-                    }
-                  />
-                  <FieldLabel htmlFor="sharing-history">
-                    I understand invited people can read all earlier messages
-                  </FieldLabel>
-                </div>
-                {!field.state.meta.isValid && (
-                  <FieldError id="sharing-history-error" errors={field.state.meta.errors} />
-                )}
+            {data && noPartners && (
+              <NoPartners
+                admin={data.admin}
+                connected={data.connections.length > 0}
+                onConnect={() => setConnecting(true)}
+              />
+            )}
+            {!connections.error && !noPartners && (
+              <Field>
+                <FieldLabel htmlFor="sharing-partner">Organization</FieldLabel>
+                <OptionSelect
+                  value={selected}
+                  onChange={setSelected}
+                  options={partners.map((partner) => ({
+                    value: partner.partnerOrganizationId,
+                    label: partner.name,
+                  }))}
+                  trigger={{ id: "sharing-partner", className: "w-full" }}
+                  placeholder={
+                    connections.isPending ? "Loading organizations" : "Choose an organization"
+                  }
+                  disabled={pending || connections.isPending}
+                />
               </Field>
             )}
-          </form.Field>
-          <Separator />
-        </>
+            <Separator />
+          </>
+        )}
+        {children}
+      </FormDialog>
+      {connecting && (
+        <ConnectFromSharing organizationId={organizationId} onClose={() => setConnecting(false)} />
       )}
-      {children}
-    </FormDialog>
+    </>
+  );
+}
+
+function NoPartners({
+  admin,
+  connected,
+  onConnect,
+}: {
+  admin: boolean;
+  connected: boolean;
+  onConnect: () => void;
+}) {
+  const message = connected
+    ? "This channel is shared with every connected organization."
+    : "Your workspace isn’t connected to another organization yet.";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-muted-foreground">
+        {message}
+        {!admin && " An owner or admin can connect one in Settings."}
+      </p>
+      {admin && (
+        <Button type="button" variant="outline" onClick={onConnect}>
+          Connect an organization
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ConnectFromSharing({
+  organizationId,
+  onClose,
+}: {
+  organizationId: string;
+  onClose: () => void;
+}) {
+  const action = useConnectionAction(organizationId);
+  return (
+    <ConnectOrganizationDialog
+      pending={action.isPending}
+      error={action.error}
+      onClose={onClose}
+      onRestoreFocus={() => {}}
+      onInvite={(email) =>
+        action.mutate(
+          { kind: "invite", email },
+          {
+            onSuccess: () => {
+              toast.success("Invitation sent. Share the channel after they accept.");
+              onClose();
+            },
+          },
+        )
+      }
+    />
+  );
+}
+
+function SharingDetailsDialog({
+  title,
+  pending,
+  error,
+  onClose,
+  onRestoreFocus,
+  children,
+}: SharingDialogProps) {
+  const modal = modalDialogProps({ pending, onClose, onRestoreFocus });
+  return (
+    <Dialog {...modal.root}>
+      <DialogContent {...modal.content}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            This channel is shared with your organization. You can remove your people or stop
+            sharing it with your organization.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {children}
+          <FormMessage error={error} />
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" disabled={pending} onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

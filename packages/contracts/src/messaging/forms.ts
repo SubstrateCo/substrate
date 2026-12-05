@@ -25,7 +25,6 @@ export function createConversationFormSchema(kind: StartableConversationKind) {
       if (message) context.addIssue({ code: "custom", message });
     }),
     isPrivate: z.boolean(),
-    shareHistory: z.boolean(),
   });
 }
 
@@ -33,16 +32,4 @@ export const addMembersFormSchema = z.object({
   recipients: z
     .custom<PickedRecipient[]>()
     .refine((recipients) => recipients.length > 0, "Choose at least one person."),
-  shareHistory: z.boolean(),
-});
-
-export const sharingInvitationFormSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, "Enter an email address.")
-    .pipe(z.email("Enter a complete email address.")),
-  confirmed: z
-    .boolean()
-    .refine((confirmed) => confirmed, "Confirm that invited people can read all earlier messages."),
 });

@@ -33,7 +33,6 @@ export async function meetingChannel(actor: Actor, members: Actor[] = [], name =
     name,
     private: true,
     emails: members.map((member) => member.email),
-    shareHistory: true,
   });
 }
 

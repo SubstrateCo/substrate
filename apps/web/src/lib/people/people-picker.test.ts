@@ -6,7 +6,6 @@ import {
   recipientAgentIds,
   recipientEmails,
   recipientKey,
-  invitedRecipients,
   unfinishedRecipientMessage,
 } from "./people-picker";
 import { expect, test } from "bun:test";
@@ -21,7 +20,6 @@ test("agents stay distinct from people and email invitations", () => {
   const selected = [agent, person, invitation];
   expect(recipientEmails(selected)).toEqual([ada.email, invitation.email]);
   expect(recipientAgentIds(selected)).toEqual(["u1"]);
-  expect(invitedRecipients(selected)).toEqual([invitation]);
   expect(recipientKey(agent)).not.toBe(recipientKey(person));
   expect(addTypedRecipients([agent], ada.email, [ada], { max: 1 }).overflow).toBe(true);
 });

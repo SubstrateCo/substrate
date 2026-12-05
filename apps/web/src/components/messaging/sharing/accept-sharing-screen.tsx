@@ -19,7 +19,6 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
@@ -55,7 +54,6 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
   const invite = useQuery(sharingInvitationOptions(invitationId));
   const organizations = useQuery(organizationsQueryOptions());
   const [selected, setSelected] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   const now = useExpiryTime(invite.data ? [invite.data.expiresAt] : undefined);
   const organizationId = invite.data?.targetOrganizationId ?? selected;
   const { activate, activateShared } = useSharingActivation();
@@ -105,21 +103,13 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
             </span>
             <div className="min-w-0 space-y-1 text-sm">
               <p>
-                <span className="font-medium">{invitation.hostName}</span>{" "}
-                {invitation.kind === "connection" ? (
-                  "invited your organization to connect."
-                ) : (
-                  <>
-                    invited you to{" "}
-                    <span className="font-medium">{invitation.name ?? "a conversation"}</span>.
-                  </>
-                )}
+                <span className="font-medium">{invitation.hostName}</span> invited your organization
+                to connect.
               </p>
               <p className="text-muted-foreground">Invited email: {invitation.email}</p>
               <p className="text-muted-foreground">
-                {invitation.purpose === "organization"
-                  ? "An owner or admin must approve for your workspace. Other members can request approval."
-                  : "Only you are invited. Other members of your workspace don’t get access."}
+                Once connected, either organization can share channels with the other. An owner or
+                admin of your workspace accepts. Other members can request their approval.
               </p>
             </div>
           </div>
@@ -147,27 +137,13 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
               placeholder="Choose your workspace"
             />
           </Field>
-          <Field orientation="horizontal" className="items-start">
-            <Checkbox
-              id="accept-sharing-history"
-              className="mt-0.5"
-              checked={confirmed}
-              onCheckedChange={(value) => setConfirmed(value === true)}
-              disabled={busy}
-            />
-            <FieldLabel htmlFor="accept-sharing-history">
-              {invitation.kind === "connection"
-                ? "I approve connecting these organizations. Channels and records are not shared automatically."
-                : "I understand that participants can read the full conversation history. Linked private records are not shared."}
-            </FieldLabel>
-          </Field>
           <FormMessage error={mutationError} />
           <div className="flex flex-col gap-2">
             <PendingButton
               className="w-full"
               size="lg"
               pending={busy}
-              disabled={!organizationId || !confirmed}
+              disabled={!organizationId}
               onClick={() =>
                 accept.mutate(undefined, {
                   onSuccess: (result) => {
@@ -176,7 +152,7 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
                 })
               }
             >
-              Accept invitation
+              Connect organizations
             </PendingButton>
             <Button
               variant="outline"
@@ -203,8 +179,9 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
 }
 
 const invitationCopy = {
-  title: "External collaboration invitation",
-  description: "Join from your own workspace. You won’t become a member of the inviting workspace.",
+  title: "Connection invitation",
+  description:
+    "Connect from your own workspace. You won’t become a member of the inviting workspace.",
 };
 
 const unavailableCopy = {

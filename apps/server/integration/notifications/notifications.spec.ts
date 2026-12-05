@@ -1,6 +1,7 @@
 import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
+import { connectOrganizations, sharePartnerChannel } from "../test-support/sharing";
 import { expect } from "@playwright/test";
 
 const origin = appOrigin;
@@ -30,20 +31,9 @@ test("grouped notifications enforce recipient, workspace, current access, authen
     kind: "channel",
     name: "Private launch",
     private: true,
-    emails: [recipient.email],
-    shareHistory: true,
   });
-  const inbox = await recipient.request.get("/api/v1/messaging/sharing/inbox", {
-    params: { organizationId: recipient.organizationId },
-  });
-  expect(inbox.ok()).toBe(true);
-  const invitation = (await inbox.json()).data.find(
-    (item: { conversationId: string }) => item.conversationId === channel.id,
-  );
-  await post(recipient, "messaging/sharing/accept", {
-    invitationId: invitation.id,
-    shareHistory: true,
-  });
+  await connectOrganizations(owner, recipient);
+  await sharePartnerChannel(owner, recipient, channel.id);
   const root = await post(recipient, "messaging/messages", {
     conversationId: channel.id,
     body: "Root",

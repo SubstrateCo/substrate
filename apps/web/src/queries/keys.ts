@@ -292,8 +292,6 @@ export const queryKeys = {
       "sharing",
       ...(conversationId ? [conversationId] : []),
     ] as const,
-  sharingInbox: (organizationId: string) =>
-    [...queryKeys.messaging(organizationId), "sharing-inbox"] as const,
   deleteImpact: (organizationId: string, conversationId: string) =>
     [...queryKeys.conversations(organizationId), "delete-impact", conversationId] as const,
   messagingProfiles: (organizationId: string) =>

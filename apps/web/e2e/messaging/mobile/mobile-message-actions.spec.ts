@@ -30,7 +30,6 @@ async function phoneChannel(
     name,
     private: true,
     emails: [],
-    shareHistory: true,
   });
   await postAll(actor, { conversationId: channel.id }, filler);
   for (const body of bodies)

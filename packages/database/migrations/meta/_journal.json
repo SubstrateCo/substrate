@@ -239,6 +239,13 @@
       "when": 1796440523112,
       "tag": "0033_mushy_klaw",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796453030236,
+      "tag": "0034_solid_earthquake",
+      "breakpoints": true
     }
   ]
 }

@@ -297,8 +297,7 @@ export function developmentConversations(
 }
 
 export const developmentPartner = {
-  channel: { kind: "channel", name: "Partner launch", shareHistory: true, private: true },
-  dm: { kind: "dm", shareHistory: true },
+  channel: { kind: "channel", name: "Partner launch", private: true },
   messages: [
     {
       key: "welcome",
@@ -348,18 +347,6 @@ export const developmentPartner = {
       author: 3,
       body: "Campaign creative is approved. I’ll share the final messaging checklist after the review.",
       replyTo: "launch-plan",
-    },
-  ] satisfies DevelopmentMessage[],
-  directMessages: [
-    {
-      key: "review-request",
-      author: 0,
-      body: "Are we still on for the partner launch review on Friday?",
-    },
-    {
-      key: "review-confirmed",
-      author: 1,
-      body: "Confirmed. I will bring the latest campaign plan.",
     },
   ] satisfies DevelopmentMessage[],
 } as const;

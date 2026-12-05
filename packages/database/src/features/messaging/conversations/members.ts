@@ -14,7 +14,7 @@ import { ValidationError } from "../../../errors";
 import { revokeMeetingParticipation } from "../../meetings/repository";
 import { approvedParticipant, denyDeletedConversation, type Conversation } from "../access";
 import { messagingConversations, messagingParticipants } from "../schema";
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 
 export interface MemberActor {
   entityId: string;
@@ -24,12 +24,15 @@ export interface MemberActor {
 }
 
 /**
- * - join: adds or restores members, and returns only the rows that changed.
+ * - join: adds or restores members, and returns only the rows that changed. A person from another
+ *   organization reaches a conversation only through a channel shared with their organization, so
+ *   joining records that organization's approval as their consent.
  * - leave: records a departure. A public channel member may never have posted, so the row may
  *   not exist yet.
  * - author: an agent's post records authorship, which the message foreign key requires, but
  *   never changes membership. Only its owner adds or removes it.
- * - consent: a partner accepted an invitation and joins with fresh consent.
+ * - consent: a person from a partner organization joins a channel shared with it, approved by
+ *   that organization's connection. Returns only the rows that changed.
  */
 export async function writeMembers(
   db: DatabaseExecutor,
@@ -57,6 +60,16 @@ async function upsertMembers(
   change: "join" | "leave" | "author" | "consent",
 ) {
   const now = new Date();
+  const partnerConsent = (actor: MemberActor) =>
+    sql<Date | null>`case when ${actor.organizationId}::text = (
+      select ${messagingConversations.organizationId} from ${messagingConversations}
+      where ${messagingConversations.id} = ${conversationId}
+    ) then null else now() end`;
+  const consentFor = (actor: MemberActor) => {
+    if (change === "consent") return now;
+    if (change === "join" && actor.type === "human") return partnerConsent(actor);
+    return null;
+  };
   const insert = db.insert(messagingParticipants).values(
     members.map((actor) => ({
       conversationId,
@@ -64,24 +77,35 @@ async function upsertMembers(
       actorEntityId: actor.entityId,
       actorType: actor.type,
       leftAt: change === "leave" || change === "author" ? now : null,
-      consentedAt: change === "consent" ? now : null,
+      consentedAt: consentFor(actor),
     })),
   );
   const target = [messagingParticipants.conversationId, messagingParticipants.actorEntityId];
+  const excludedConsent = sql`excluded.consented_at`;
   switch (change) {
     case "join":
       return insert
         .onConflictDoUpdate({
           target,
-          set: { leftAt: null },
-          setWhere: isNotNull(messagingParticipants.leftAt),
+          set: { leftAt: null, consentedAt: excludedConsent },
+          setWhere: or(
+            isNotNull(messagingParticipants.leftAt),
+            and(isNull(messagingParticipants.consentedAt), sql`${excludedConsent} is not null`),
+          ),
         })
         .returning();
     case "leave":
       return insert.onConflictDoUpdate({ target, set: { leftAt: now } }).returning();
     case "consent":
       return insert
-        .onConflictDoUpdate({ target, set: { leftAt: null, consentedAt: now } })
+        .onConflictDoUpdate({
+          target,
+          set: { leftAt: null, consentedAt: now },
+          setWhere: or(
+            isNotNull(messagingParticipants.leftAt),
+            isNull(messagingParticipants.consentedAt),
+          ),
+        })
         .returning();
     case "author":
       return insert.onConflictDoNothing().returning();

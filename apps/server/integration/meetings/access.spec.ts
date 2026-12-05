@@ -59,23 +59,16 @@ test("meeting access requires channel consent as well as a global connection", a
     const invitation = await post<{ id: string }>(host, "connections/invite", {
       email: partner.email,
     });
-    await post(partner, "messaging/sharing/accept", {
-      invitationId: invitation.id,
-      shareHistory: true,
-    });
+    await post(partner, "messaging/sharing/accept", { invitationId: invitation.id });
   };
   await connect();
   expect((await snapshot(partner)).status()).toBe(404);
-  const invitation = await post<{ id: string }>(host, "messaging/sharing/organization", {
+  await post(host, "messaging/sharing/organization", {
     conversationId: channel.id,
     partnerOrganizationId: partner.organizationId,
-    shareHistory: true,
   });
-  expect((await snapshot(partner)).status()).toBe(404);
-  await post(partner, "messaging/sharing/accept", {
-    invitationId: invitation.id,
-    shareHistory: true,
-  });
+  expect((await snapshot(partner)).status(), "A private channel needs the partner added").toBe(404);
+  await post(host, "messaging/members", { conversationId: channel.id, emails: [partner.email] });
   const allowed = await snapshot(partner);
   expect(allowed.ok(), await allowed.text()).toBe(true);
   const body: { data: { conversationId: string; call: unknown } } = await allowed.json();

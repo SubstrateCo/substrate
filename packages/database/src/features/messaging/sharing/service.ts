@@ -27,7 +27,6 @@ export function createSharingService(db: DatabaseExecutor, scope: SessionIdentit
   return {
     list: (...args: Parameters<Queries["list"]>) => run((queries) => queries.list(...args)),
     listConversations: () => run((queries) => queries.listConversations()),
-    inbox: () => run((queries) => queries.inbox()),
     ...invitationOperations(db, scope),
     ...connectionOperations(db, scope),
     ...organizationSharingOperations(db, scope),

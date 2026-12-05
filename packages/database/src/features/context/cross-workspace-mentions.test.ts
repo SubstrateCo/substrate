@@ -2,6 +2,7 @@ import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
 import { actors, entities, member, notifications } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { connectOrganizations } from "../../testing/messaging";
 import { rejection } from "../../testing/rejection";
 import { messagingParticipants } from "../messaging/schema";
 import { createMessagingService } from "../messaging/service";
@@ -24,15 +25,13 @@ async function setup(privateChannel: boolean) {
     name: "Shared mentions",
     private: privateChannel,
   });
-  const invite = await sharing.invite(channel.id, {
-    email: "outside@example.com",
-    shareHistory: true,
-  });
+  await connectOrganizations(f.db, f.orgA, f.orgB);
+  await sharing.shareWithOrganization(channel.id, f.orgB);
   const hostContext = createContextService(f.db, hostScope);
   const partnerContext = createContextService(f.db, partnerScope);
   const search = (context = hostContext) =>
     context.search({ kind: "person", query: "", conversationId: channel.id });
-  const accept = () => createSharingService(f.db, partnerScope).accept(invite.id, true);
+  const accept = () => host.addMembers(channel.id, ["outside@example.com"]);
   return { host, partner, sharing, channel, hostContext, partnerContext, search, accept };
 }
 

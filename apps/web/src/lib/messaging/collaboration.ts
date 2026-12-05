@@ -1,5 +1,5 @@
 import type { Connections } from "@/api/connections";
-import type { listSharingInbox, SharedConversation } from "@/api/messaging/sharing";
+import type { SharedConversation } from "@/api/messaging/sharing";
 
 export const collaborationTabs = ["connections", "conversations", "invitations"] as const;
 export type CollaborationTab = (typeof collaborationTabs)[number];
@@ -9,11 +9,8 @@ export const isCollaborationTab = (value: string): value is CollaborationTab =>
 
 export function sharedConversationName(conversation: SharedConversation) {
   if (conversation.displayName) return conversation.displayName;
-  if (conversation.accessible)
-    return conversation.kind === "dm" ? "Direct message" : "Group conversation";
+  if (conversation.accessible) return "Channel";
 }
-
-type SharingRequest = Awaited<ReturnType<typeof listSharingInbox>>[number];
 
 export type CollaborationInvitation = {
   id: string;
@@ -26,31 +23,19 @@ export type CollaborationInvitation = {
   incoming: boolean;
 };
 
-/** One list of everything waiting on either side: connections first, then sharing requests. */
+/** Connection invitations waiting on either side. */
 export function collaborationInvitations(
   connectionInvitations: Connections["invitations"],
-  requests: SharingRequest[],
 ): CollaborationInvitation[] {
-  return [
-    ...connectionInvitations.map((invitation) => ({
-      id: invitation.id,
-      name: invitation.incoming ? invitation.organizationName : invitation.email,
-      detail: null,
-      type: invitation.incoming ? "Connection request" : "Connection invitation",
-      status: connectionInvitationStatus(invitation),
-      expiresAt: invitation.expiresAt,
-      incoming: invitation.incoming,
-    })),
-    ...requests.map((request) => ({
-      id: request.id,
-      name: request.name ?? "Conversation",
-      detail: request.email,
-      type: request.purpose === "organization" ? "Channel request" : "Conversation invitation",
-      status: "Needs review",
-      expiresAt: request.expiresAt,
-      incoming: true,
-    })),
-  ];
+  return connectionInvitations.map((invitation) => ({
+    id: invitation.id,
+    name: invitation.incoming ? invitation.organizationName : invitation.email,
+    detail: null,
+    type: invitation.incoming ? "Connection request" : "Connection invitation",
+    status: connectionInvitationStatus(invitation),
+    expiresAt: invitation.expiresAt,
+    incoming: invitation.incoming,
+  }));
 }
 
 function connectionInvitationStatus(invitation: Connections["invitations"][number]) {

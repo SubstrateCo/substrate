@@ -18,6 +18,7 @@ import { withRemovalHints } from "../../realtime/routing";
 import {
   claimConversationChange,
   loadConversation,
+  sharedOrganizationIds,
   visibleConversations,
   type Conversation,
 } from "../access";
@@ -33,12 +34,7 @@ import {
 } from "../policy";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { messagingConnections } from "../sharing.schema";
-import { queueSharingInvitations } from "../sharing/invitations";
-import {
-  directMessageKey,
-  externalDirectMessageKey,
-  findExternalDirectMessage,
-} from "./direct-messages/direct-messages";
+import { directMessageKey } from "./direct-messages/direct-messages";
 import { activeMembers, endParticipation, hasOtherPerson, setOwner, writeMembers } from "./members";
 import { ownedAgents, recipients } from "./recipients";
 import { and, asc, countDistinct, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
@@ -49,7 +45,6 @@ interface CreateConversationInput {
   name?: string;
   private?: boolean;
   emails?: string[];
-  shareHistory?: boolean;
   agentIds?: string[];
 }
 
@@ -253,7 +248,7 @@ export function conversationOperations(
               }),
             ),
             joined: members.some((participant) => participant.userId === scope.userId),
-            canShare: canShare(row, viewer, { connected: true, visible: true }),
+            canShare: canShare(row, viewer, connectedIds.has(scope.organizationId)),
             canManage: canManage(row, viewer),
             canDelete: canDelete(row, viewer),
           };
@@ -264,7 +259,7 @@ export function conversationOperations(
     async createConversation(input: CreateConversationInput) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
-        const { actor, viewer } = await authenticate(tx);
+        const { actor } = await authenticate(tx);
         if (
           input.kind === "agent_dm" &&
           ((input.emails?.length ?? 0) !== 0 || input.agentIds?.length !== 1)
@@ -272,20 +267,16 @@ export function conversationOperations(
           throw new ValidationError("An agent DM requires exactly one owned agent and no people.");
         if (input.kind === "dm" && input.agentIds?.length)
           throw new ValidationError("Use an agent DM to message your agent.");
-        const { people, external } = await recipients(tx, scope, input.emails ?? []);
+        const people = await recipients(tx, scope, input.emails ?? []);
         const selected = [...people, ...(await ownedAgents(tx, scope, input.agentIds ?? []))];
-        const values = validateCreate(input, selected.length + external.length);
-        let dmKey: string | null = null;
-        if (input.kind === "dm" && external.length) {
-          const existing = await findExternalDirectMessage(tx, scope, external[0]!);
-          if (existing) return conversationView(existing);
-          dmKey = externalDirectMessageKey(scope, external[0]!);
-        } else if (isDirectConversation(input.kind))
-          dmKey = directMessageKey(
-            scope.organizationId,
-            [actor.entityId, selected[0]!.entityId],
-            input.kind,
-          );
+        const values = validateCreate(input, selected.length);
+        const dmKey = isDirectConversation(input.kind)
+          ? directMessageKey(
+              scope.organizationId,
+              [actor.entityId, selected[0]!.entityId],
+              input.kind,
+            )
+          : null;
         let conversation: typeof messagingConversations.$inferSelect | undefined;
         while (!conversation) {
           [conversation] = await tx
@@ -304,55 +295,43 @@ export function conversationOperations(
             .select()
             .from(messagingConversations)
             .where(eq(messagingConversations.dmKey, dmKey!));
-          if (!existing) continue;
-          if (!external.length) return conversationView(existing);
-          const valid = await findExternalDirectMessage(tx, scope, external[0]!);
-          if (valid) return conversationView(valid);
-          await tx
-            .update(messagingConversations)
-            .set({ dmKey: null, version: sql`${messagingConversations.version} + 1` })
-            .where(
-              and(
-                eq(messagingConversations.id, existing.id),
-                eq(messagingConversations.dmKey, dmKey!),
-                eq(messagingConversations.version, existing.version),
-              ),
-            );
+          if (existing) return conversationView(existing);
         }
         await writeMembers(
           tx,
-          conversation!.id,
+          conversation.id,
           [{ ...actor, organizationId: scope.organizationId }, ...selected],
           "join",
         );
-        await queueSharingInvitations(
-          tx,
-          scope,
-          conversation!,
-          { emails: external, shareHistory: input.shareHistory === true },
-          viewer,
-        );
-        changed(tx, conversation!.id);
-        return conversationView(conversation!);
+        changed(tx, conversation.id);
+        return conversationView(conversation);
       });
     },
 
-    async addMembers(conversationId: string, emails: string[], shareHistory = false) {
+    /**
+     * Adds people from this workspace, or from a partner organization the channel is shared
+     * with. Partner people join at once: their organization's connection is the consent.
+     */
+    async addMembers(conversationId: string, emails: string[]) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
         const { viewer } = await authenticate(tx);
-        const conversation = await requireManaged(tx, viewer, conversationId);
-        const { people: selected, external } = await recipients(tx, scope, emails);
-        await queueSharingInvitations(
+        await requireManaged(tx, viewer, conversationId);
+        const selected = await recipients(
           tx,
           scope,
-          conversation,
-          { emails: external, shareHistory },
-          viewer,
+          emails,
+          await sharedOrganizationIds(tx, conversationId),
         );
-        const added = await writeMembers(tx, conversationId, selected, "join");
-        if (added.length || external.length) changed(tx, conversationId, true);
-        if (external.length) return { added: added.length, invited: external.length };
+        const own = selected.filter((person) => person.organizationId === scope.organizationId);
+        const partners = selected.filter(
+          (person) => person.organizationId !== scope.organizationId,
+        );
+        const added = [
+          ...(await writeMembers(tx, conversationId, own, "join")),
+          ...(await writeMembers(tx, conversationId, partners, "consent")),
+        ];
+        if (added.length) changed(tx, conversationId, true);
         return { added: added.length };
       });
     },

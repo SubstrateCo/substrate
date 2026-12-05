@@ -1,9 +1,7 @@
 import type { conversationTargetInput, workspaceInput } from "@substrate/contracts/messaging/input";
 import type {
   sharingAcceptInput,
-  sharingActionInput,
   sharingDisconnectInput,
-  sharingInviteInput,
   sharingInvitationInput,
   sharingRemoveInput,
   sharingOrganizationInput,
@@ -26,7 +24,6 @@ export function createSharingService({ publish }: { publish: CommittedPublisher 
           await scope.repositories.sharing.shareWithOrganization(
             input.conversationId,
             input.partnerOrganizationId,
-            input.shareHistory,
           ),
         ),
       );
@@ -36,13 +33,7 @@ export function createSharingService({ publish }: { publish: CommittedPublisher 
     },
     acceptInvitation(this: void, scope: UserScope, input: z.output<typeof sharingAcceptInput>) {
       return serviceResult(async () =>
-        publish(
-          await scope.owner.sharing.accept(
-            input.invitationId,
-            input.organizationId,
-            input.shareHistory,
-          ),
-        ),
+        publish(await scope.owner.sharing.accept(input.invitationId, input.organizationId)),
       );
     },
     declineInvitation(
@@ -53,22 +44,6 @@ export function createSharingService({ publish }: { publish: CommittedPublisher 
       return serviceResult(async () =>
         publish(await scope.owner.sharing.decline(input.invitationId)),
       );
-    },
-    invite(this: void, scope: WorkspaceScope, input: z.output<typeof sharingInviteInput>) {
-      return serviceResult(async () => ({
-        id: (await publish(await scope.repositories.sharing.invite(input.conversationId, input)))
-          .id,
-      }));
-    },
-    revoke(this: void, scope: WorkspaceScope, input: z.output<typeof sharingActionInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.sharing.revoke(input.invitationId)),
-      );
-    },
-    resend(this: void, scope: WorkspaceScope, input: z.output<typeof sharingActionInput>) {
-      return serviceResult(async () => ({
-        id: (await publish(await scope.repositories.sharing.resend(input.invitationId))).id,
-      }));
     },
     disconnect(this: void, scope: WorkspaceScope, input: z.output<typeof sharingDisconnectInput>) {
       return serviceResult(async () =>
@@ -90,9 +65,6 @@ export function createSharingService({ publish }: { publish: CommittedPublisher 
     },
     conversations(this: void, scope: WorkspaceScope, _input: z.output<typeof workspaceInput>) {
       return serviceResult(() => scope.repositories.sharing.listConversations());
-    },
-    inbox(this: void, scope: WorkspaceScope, _input: z.output<typeof workspaceInput>) {
-      return serviceResult(() => scope.repositories.sharing.inbox());
     },
   };
 }

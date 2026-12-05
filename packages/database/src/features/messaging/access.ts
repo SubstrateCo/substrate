@@ -127,6 +127,62 @@ export function publicChannel(
   return sql<boolean>`(${eq(conversation.kind, "channel")} and ${eq(conversation.private, false)})`;
 }
 
+/** The conversation is shared with the organization, and the two organizations are connected. */
+export function sharedWithOrganization(
+  db: DatabaseExecutor,
+  organizationId: string | SQLWrapper,
+  conversation: typeof messagingConversations = messagingConversations,
+) {
+  return exists(
+    db
+      .select({ id: messagingConnections.conversationId })
+      .from(messagingConnections)
+      .innerJoin(
+        organizationConnections,
+        connectedOrganizations(conversation.organizationId, messagingConnections.organizationId),
+      )
+      .where(
+        and(
+          eq(messagingConnections.conversationId, conversation.id),
+          eq(messagingConnections.organizationId, organizationId),
+          isNull(messagingConnections.disconnectedAt),
+        ),
+      ),
+  );
+}
+
+/** The connected organizations a conversation is shared with. */
+export async function sharedOrganizationIds(db: DatabaseExecutor, conversationId: string) {
+  const rows = await db
+    .select({ organizationId: messagingConnections.organizationId })
+    .from(messagingConnections)
+    .innerJoin(
+      organizationConnections,
+      connectedOrganizations(
+        messagingConnections.hostOrganizationId,
+        messagingConnections.organizationId,
+      ),
+    )
+    .where(
+      and(
+        eq(messagingConnections.conversationId, conversationId),
+        isNull(messagingConnections.disconnectedAt),
+      ),
+    );
+  return rows.map((row) => row.organizationId);
+}
+
+/** A public channel is open to its own workspace and to each connected workspace it is shared with. */
+function openPublicChannel(db: DatabaseExecutor, organizationId: string | SQLWrapper) {
+  return and(
+    publicChannel(),
+    or(
+      eq(messagingConversations.organizationId, organizationId),
+      sharedWithOrganization(db, organizationId),
+    ),
+  );
+}
+
 /**
  * The participant row is live and approved, so the conversation is visible in the participant's
  * workspace. `conversation` is the participant's conversation row, or its alias.
@@ -221,7 +277,7 @@ export function visibleConversations(
       and(
         isNull(messagingConversations.subjectEntityId),
         or(
-          and(publicChannel(), eq(messagingConversations.organizationId, scope.organizationId)),
+          openPublicChannel(db, scope.organizationId),
           inArray(
             messagingConversations.id,
             db
@@ -292,7 +348,7 @@ function discussionAccess(
 }
 
 /**
- * The set form of visibleConversations for one conversation: the workspace that sees it as a
+ * The set form of visibleConversations for one conversation: the workspaces that see it as a
  * public channel, and the people who see it, as user and organization pairs. A record discussion's
  * readers are the people who can view the record, computed once with entityReaders, not once per
  * person. Agent rows never grant access. A missing conversation has no readers.
@@ -300,7 +356,7 @@ function discussionAccess(
 export async function conversationReaders(
   db: DatabaseExecutor,
   conversationId: string,
-): Promise<{ publicIn: string | null; readers: { userId: string; organizationId: string }[] }> {
+): Promise<{ publicIn: string[]; readers: { userId: string; organizationId: string }[] }> {
   const rows = await db
     .select({
       organizationId: messagingConversations.organizationId,
@@ -328,10 +384,12 @@ export async function conversationReaders(
     )
     .where(eq(messagingConversations.id, conversationId));
   const [conversation] = rows;
-  if (!conversation) return { publicIn: null, readers: [] };
+  if (!conversation) return { publicIn: [], readers: [] };
   if (!conversation.subjectEntityId)
     return {
-      publicIn: conversation.publicChannel ? conversation.organizationId : null,
+      publicIn: conversation.publicChannel
+        ? [conversation.organizationId, ...(await sharedOrganizationIds(db, conversationId))]
+        : [],
       readers: rows.flatMap(({ userId, participantOrganizationId: organizationId }) =>
         userId && organizationId ? [{ userId, organizationId }] : [],
       ),
@@ -354,7 +412,7 @@ export async function conversationReaders(
       ),
     );
   return {
-    publicIn: null,
+    publicIn: [],
     readers: readers.flatMap(({ userId, organizationId }) =>
       userId ? [{ userId, organizationId }] : [],
     ),

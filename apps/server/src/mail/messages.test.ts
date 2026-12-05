@@ -42,28 +42,15 @@ test("an organization invitation names the organization and links to its accepta
   );
 });
 
-test("a sharing invitation sends the recipient through the desktop handoff on the API", async () => {
+test("a connection invitation sends the recipient through the desktop handoff on the API", async () => {
   const id = crypto.randomUUID();
-  const message = await sharingInvitationMessage(
-    { id, organizationName: "Acme", conversationName: "launch" },
-    origins,
-  );
+  const message = await sharingInvitationMessage({ id, organizationName: "Acme" }, origins);
   expect(message.subject).toBe("Collaborate with Acme on Substrate");
-  expect(message.text).toContain("launch");
-  expect(message.text).toContain("Accepting shares the full conversation history.");
   expect(message.text).toContain("accept or decline");
   const link = linkIn(message.text);
   expect(link.origin).toBe(origins.apiURL);
   expect(link.pathname).toBe("/desktop/open");
   expect(link.searchParams.get("path")).toBe(`/accept-sharing/${id}`);
-  expect(
-    (
-      await sharingInvitationMessage(
-        { id, organizationName: "Acme", conversationName: null },
-        origins,
-      )
-    ).text,
-  ).toContain("A conversation");
 });
 
 test("desktop workspace invitations keep the public handoff in the rendered message", async () => {
@@ -76,19 +63,4 @@ test("desktop workspace invitations keep the public handoff in the rendered mess
   expect(link.origin).toBe(origins.apiURL);
   expect(link.pathname).toBe("/desktop/open");
   expect(link.searchParams.get("path")).toBe("/accept-invitation/invite-1");
-});
-
-test("a connection invitation does not promise channel or message access", async () => {
-  const id = crypto.randomUUID();
-  const message = await sharingInvitationMessage(
-    { id, organizationName: "Acme", conversationName: null, connection: true },
-    origins,
-  );
-  expect(message.text).toContain("Acme");
-  expect(message.text).toContain(
-    "Connecting does not share channels, messages, or private records.",
-  );
-  expect(message.text).toContain("Every channel needs a separate sharing request.");
-  expect(message.text).not.toContain("Accepting shares the full conversation history.");
-  expect(linkIn(message.text).searchParams.get("path")).toBe(`/accept-sharing/${id}`);
 });

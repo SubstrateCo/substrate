@@ -340,6 +340,7 @@ test("joined public channels and explicit human participants admit meetings", as
 
 test("external channel consent does not authorize meetings through a limited global connection", async () => {
   const conversationId = await channel(["outside@example.com"]);
+  await fixture.db.update(organizationConnections).set({ approval: "limited" });
   expect(await rejection(meetings("outsider", fixture.orgB).join(conversationId))).toBeInstanceOf(
     AccessDeniedError,
   );

@@ -1,19 +1,12 @@
-import { requireVerifiedUser } from "../../../core/authentication/verified-user";
 import { connectedOrganizations } from "../../../core/connections/access";
 import { organizationConnections } from "../../../core/connections/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { isOrganizationAdmin } from "../../../core/organizations/roles";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
-import { visibleConversations, type Conversation } from "../access";
+import type { Conversation } from "../access";
 import { canShare, hosts, viewerOf, type Viewer } from "../policy";
-import { messagingConversations } from "../schema";
-import {
-  messagingConnections,
-  messagingInvitations,
-  messagingSharingEvents,
-} from "../sharing.schema";
+import { messagingConnections, messagingSharingEvents } from "../sharing.schema";
 import { and, eq, isNull } from "drizzle-orm";
 
 export async function hasSharingConnection(
@@ -59,20 +52,10 @@ export async function checkSharingManager(
   viewer: Viewer,
 ) {
   if (viewer.agent) throw new AccessDeniedError();
-  const partner = { connected: false, visible: false };
-  if (!hosts(conversation, viewer)) {
-    partner.connected = await hasSharingConnection(db, conversation.id, scope.organizationId);
-    if (partner.connected && conversation.kind === "dm") {
-      const [visible] = await db
-        .select({ id: messagingConversations.id })
-        .from(messagingConversations)
-        .where(
-          and(eq(messagingConversations.id, conversation.id), visibleConversations(db, scope)),
-        );
-      partner.visible = !!visible;
-    }
-  }
-  if (!canShare(conversation, viewer, partner)) throw new AccessDeniedError();
+  const connected =
+    !hosts(conversation, viewer) &&
+    (await hasSharingConnection(db, conversation.id, scope.organizationId));
+  if (!canShare(conversation, viewer, connected)) throw new AccessDeniedError();
   return viewer;
 }
 
@@ -81,7 +64,7 @@ export async function recordSharingEvents(
   scope: SessionIdentity,
   conversationId: string,
   action: typeof messagingSharingEvents.$inferInsert.action,
-  inputs: { invitationId?: string; targetOrganizationId?: string }[],
+  inputs: { targetOrganizationId?: string }[],
 ) {
   if (!inputs.length) return;
   await db.insert(messagingSharingEvents).values(
@@ -93,26 +76,4 @@ export async function recordSharingEvents(
       ...input,
     })),
   );
-}
-
-export async function requireSharingRecipient(
-  db: DatabaseExecutor,
-  userId: string,
-  invitation: typeof messagingInvitations.$inferSelect,
-) {
-  const person = await requireVerifiedUser(db, userId);
-  if (
-    invitation.purpose === "organization" &&
-    invitation.targetOrganizationId &&
-    (await isOrganizationAdmin(db, userId, invitation.targetOrganizationId))
-  )
-    return person;
-  if (invitation.recipientUserId) {
-    if (person.id === invitation.recipientUserId) return person;
-    const organizationApproval =
-      invitation.purpose === "organization" && invitation.targetOrganizationId;
-    if (organizationApproval && (await isOrganizationAdmin(db, userId, organizationApproval)))
-      return person;
-  } else if (person.email === invitation.email) return person;
-  throw new AccessDeniedError();
 }

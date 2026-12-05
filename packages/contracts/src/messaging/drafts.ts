@@ -4,5 +4,4 @@ export type ConversationDraft = {
   name: string;
   recipients: PickedRecipient[];
   isPrivate: boolean;
-  shareHistory: boolean;
 };

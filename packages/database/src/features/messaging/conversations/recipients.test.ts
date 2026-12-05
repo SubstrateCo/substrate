@@ -3,6 +3,7 @@ import { messagingLimits } from "@substrate/contracts/messaging/input";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { actors, entityGrants, member, organization, user } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
+import { connectOrganizations } from "../../../testing/messaging";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations, messagingParticipants } from "../schema";
@@ -129,7 +130,7 @@ test("first-use recipients get actors in the same statements for few or many peo
   expect(counts[1]).toBe(counts[0]);
 });
 
-test("recipient normalization deduplicates emails and users without choosing an external organization", async () => {
+test("recipient normalization deduplicates emails and users, and a partner joins through the organization the channel is shared with", async () => {
   // Better Auth stores emails in lowercase, so only the input needs normalization.
   await fixture.db.update(user).set({ emailVerified: true });
   await fixture.db.insert(organization).values({ id: "org-0", name: "First", slug: "first" });
@@ -138,46 +139,48 @@ test("recipient normalization deduplicates emails and users without choosing an 
     { id: "outsider-0", userId: "outsider", organizationId: "org-0" },
   ]);
   const { chat, lookups, parameters, queries } = recordedService();
-  const group = await chat.createConversation({
-    kind: "group",
-    shareHistory: true,
-    emails: [" BOB@example.com ", "bob@example.com", " ALICE@example.com ", "outside@example.com"],
+  const channel = await chat.createConversation({
+    kind: "channel",
+    name: "Shared",
+    private: true,
+    emails: [" BOB@example.com ", "bob@example.com", " ALICE@example.com "],
   });
-  expect(
-    await fixture.db
+  const participants = () =>
+    fixture.db
       .select({
         userId: actors.userId,
         organizationId: messagingParticipants.organizationId,
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-      .where(eq(messagingParticipants.conversationId, group.id))
-      .orderBy(actors.userId),
-  ).toEqual([
+      .where(eq(messagingParticipants.conversationId, channel.id))
+      .orderBy(actors.userId);
+  expect(await participants()).toEqual([
     { userId: "alice", organizationId: fixture.orgA },
     { userId: "bob", organizationId: fixture.orgA },
   ]);
   expect(lookups()).toHaveLength(1);
   const lookupParameters = parameters[queries.indexOf(lookups()[0]!)];
   expect(lookupParameters?.filter((value) => value === "bob@example.com")).toHaveLength(1);
-  expect(await chat.addMembers(group.id, ["bob@example.com", " BOB@example.com "])).toEqual({
+  expect(await chat.addMembers(channel.id, ["bob@example.com", " BOB@example.com "])).toEqual({
     added: 0,
   });
-  const sharing = createSharingService(fixture.db, {
+  await connectOrganizations(fixture.db, fixture.orgA, fixture.orgB);
+  await createSharingService(fixture.db, {
     userId: "alice",
     organizationId: fixture.orgA,
-  });
-  const pending = (await sharing.list(group.id)).invitations[0]!;
-  await createSharingService(fixture.db, {
+  }).shareWithOrganization(channel.id, fixture.orgB);
+  expect(await chat.addMembers(channel.id, [" OUTSIDE@example.com "])).toEqual({ added: 1 });
+  expect((await participants()).at(-1)).toEqual({
     userId: "outsider",
     organizationId: fixture.orgB,
-  }).accept(pending.id, true);
+  });
   expect(
     await rejection(
       createMessagingService(fixture.db, {
         userId: "outsider",
         organizationId: "org-0",
-      }).listMessages(group.id),
+      }).listMessages(channel.id),
     ),
   ).toBeInstanceOf(AccessDeniedError);
 });

@@ -6,6 +6,7 @@ import {
   actors,
   entities,
   member,
+  messagingConnections,
   messagingConversations,
   messagingParticipants,
   user,
@@ -28,7 +29,7 @@ const alice = { userId: "alice", organizationId: "org-a" };
 const bob = { userId: "bob", organizationId: "org-a" };
 const external = { userId: "outsider", organizationId: "org-b" };
 
-test("private and public external channels require a participant in the viewer workspace", async () => {
+test("a private shared channel needs a participant in the viewer workspace; a public one reaches the whole shared workspace", async () => {
   for (const privateChannel of [true, false]) {
     const [conversation] = await fixture.db
       .insert(messagingConversations)
@@ -67,6 +68,11 @@ test("private and public external channels require a participant in the viewer w
       .update(messagingParticipants)
       .set({ leftAt: new Date() })
       .where(eq(messagingParticipants.actorEntityId, fixture.outsider));
+    expect(await receivesChange(fixture.db, external, audience)).toBe(!privateChannel);
+    await fixture.db
+      .update(messagingConnections)
+      .set({ disconnectedAt: new Date() })
+      .where(eq(messagingConnections.conversationId, conversation.id));
     expect(await receivesChange(fixture.db, external, audience)).toBe(false);
   }
 });

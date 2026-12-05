@@ -1,10 +1,7 @@
 import type { connectionInviteInput } from "@substrate/contracts/connections";
 import type { contextEntity, contextSourceTask } from "@substrate/contracts/context/input";
 import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
-import type {
-  sharingInviteInput,
-  sharingOrganizationInput,
-} from "@substrate/contracts/messaging/sharing";
+import type { sharingOrganizationInput } from "@substrate/contracts/messaging/sharing";
 import { realtimeEvent, type RealtimeEvent } from "@substrate/contracts/realtime";
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
@@ -361,14 +358,12 @@ export async function post<T>(
     | "context/discussion"
     | "context/source-tasks"
     | "connections/invite"
-    | "messaging/sharing/organization"
-    | "messaging/sharing/invite",
+    | "messaging/sharing/organization",
   data:
     | MessagingInput
     | TasksWrite
     | Omit<z.input<typeof connectionInviteInput>, "organizationId">
     | Omit<z.input<typeof sharingOrganizationInput>, "organizationId">
-    | Omit<z.input<typeof sharingInviteInput>, "organizationId">
     | z.input<typeof contextSourceTask>
     | z.input<typeof contextEntity>,
 ) {
@@ -381,33 +376,46 @@ export async function post<T>(
   return result.data;
 }
 
-export async function conversation(actor: Actor, emails: string[] = [], invitees: Actor[] = []) {
+/**
+ * A private channel with the given workspace members. Each partner joins through their own
+ * organization, which the fixture connects and shares the channel with, as admins do in the app.
+ */
+export async function conversation(actor: Actor, emails: string[] = [], partners: Actor[] = []) {
+  const partnerEmails = new Set(partners.map((partner) => partner.email));
   const created = await post<{ id: string; name: string }>(actor, "messaging/conversations", {
     kind: "channel",
     name: `e2e-${randomUUID()}`,
     private: true,
-    emails,
-    shareHistory: true,
+    emails: emails.filter((email) => !partnerEmails.has(email)),
   });
-  for (const invitee of invitees) await acceptCollaboration(invitee, created.id);
+  for (const partner of partners) await sharePartnerChannel(actor, partner, created.id);
   return created;
 }
 
-export async function acceptCollaboration(actor: Actor, conversationId: string) {
-  const response = await actor.request.get("/api/v1/messaging/sharing/inbox", {
-    params: { organizationId: actor.organizationId },
+/** Connects the two organizations, then shares the channel and adds the partner. */
+export async function sharePartnerChannel(host: Actor, partner: Actor, conversationId: string) {
+  const invitation = await post<{ id: string }>(host, "connections/invite", {
+    email: partner.email,
   });
-  expect(response.ok()).toBe(true);
-  const { data } = await response.json();
-  const invitation = data.find(
-    (item: { conversationId: string }) => item.conversationId === conversationId,
-  );
-  if (!invitation) return;
-  const accepted = await actor.request.post("/api/v1/messaging/sharing/accept", {
-    data: { invitationId: invitation.id, organizationId: actor.organizationId, shareHistory: true },
+  const accepted = await partner.request.post("/api/v1/messaging/sharing/accept", {
+    data: { invitationId: invitation.id, organizationId: partner.organizationId },
   });
-  expect(accepted.ok()).toBe(true);
-  expect((await accepted.json()).data.status).toBe("accepted");
+  expect(accepted.ok(), "connection fixture succeeds").toBe(true);
+  const shared = await host.request.post("/api/v1/messaging/sharing/organization", {
+    data: {
+      organizationId: host.organizationId,
+      conversationId,
+      partnerOrganizationId: partner.organizationId,
+    },
+  });
+  expect(
+    shared.ok() || shared.status() === 400,
+    "the channel is shared, or was already shared",
+  ).toBe(true);
+  const added = await host.request.post("/api/v1/messaging/members", {
+    data: { organizationId: host.organizationId, conversationId, emails: [partner.email] },
+  });
+  expect(added.ok(), "partner member fixture succeeds").toBe(true);
 }
 
 export async function send(page: Page, body: string, label: string | RegExp = /^Message /) {

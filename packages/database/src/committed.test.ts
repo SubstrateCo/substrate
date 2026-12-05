@@ -7,7 +7,7 @@ import { claimTurns } from "./features/agent-work/host/claims/claim";
 import { proposeToolCall } from "./features/mcp/execution/proposals";
 import { requireLiveTurn } from "./features/mcp/execution/turn";
 import { createRepositories } from "./repositories";
-import { notifications, messagingInvitations, member, user } from "./schema";
+import { connectionInvitations, member, notifications, organization, user } from "./schema";
 import { agentWorkFixture, hostWork, ownerAgentWork } from "./testing/agent-work/agent-work";
 import { dmTurn } from "./testing/agent-work/turns";
 import { setupDatabase } from "./testing/database/database";
@@ -32,7 +32,6 @@ test("workspace reads reuse the scope already resolved by forSession", async () 
   expect(await repositories.messaging.listMessages(channel.id)).toEqual([]);
   expect(await repositories.context.messagePage([])).toEqual([]);
   expect(await repositories.feed.hasUnread()).toBe(false);
-  expect(await repositories.sharing.inbox()).toEqual([]);
   expect(await repositories.sharing.listConversations()).toEqual([]);
   expect(await repositories.agentWork.listStatus()).toEqual([]);
   expect(await repositories.agentWork.listConversationRequests(channel.id)).toEqual([]);
@@ -145,21 +144,14 @@ test("messaging collects send, reaction, membership and removal effects", async 
   expect(await repositories.messaging.listConversations()).toEqual([]);
 });
 
-test("sharing mail is collected only for queued invitations and survives no failed savepoint", async () => {
+test("connection mail is collected only for queued invitations and survives no failed savepoint", async () => {
   const repositories = await f.forSession("alice");
-  const { result: channel } = await repositories.messaging.createConversation({
-    kind: "channel",
-    name: "Shared",
-  });
   const failure = new Error("rollback sharing");
   const rolledBack = await repositories.transaction(async (tx) => {
     expect(
       await rejection(
         tx.transaction(async (nested) => {
-          await nested.sharing.invite(channel.id, {
-            email: "outside@example.com",
-            shareHistory: true,
-          });
+          await nested.connections.invite("outside@example.com");
           throw failure;
         }),
       ),
@@ -167,47 +159,34 @@ test("sharing mail is collected only for queued invitations and survives no fail
     return null;
   });
   expect(rolledBack).toEqual({ result: null, hints: [] });
-  expect(await f.db.select().from(messagingInvitations)).toEqual([]);
-  const invited = await repositories.sharing.invite(channel.id, {
-    email: "outside@example.com",
-    shareHistory: true,
-  });
+  expect(await f.db.select().from(connectionInvitations)).toEqual([]);
+  const invited = await repositories.connections.invite("outside@example.com");
   expect(invited.mail).toEqual(["sharing"]);
-  expect(invited.hints).toContainEqual({
-    audience: realtimeKeys.user("outsider"),
-    domain: "access",
-  });
-  const resent = await repositories.sharing.resend(invited.result.id);
-  expect(resent.mail).toEqual(["sharing"]);
-  const revoked = await repositories.sharing.revoke(resent.result.id);
+  const revoked = await repositories.connections.revoke(invited.result.id);
   expect(revoked.mail).toBeUndefined();
 });
 
 test("owner-session invitation acceptance checks the chosen workspace and decline needs no membership", async () => {
   const repositories = await f.forSession("alice");
-  const { result: channel } = await repositories.messaging.createConversation({
-    kind: "channel",
-    name: "Partner",
-  });
-  const invited = await repositories.sharing.invite(channel.id, {
-    email: "outside@example.com",
-    shareHistory: true,
-  });
+  const invited = await repositories.connections.invite("outside@example.com");
   const owner = await createRepositories(f.db).forOwnerSession({ userId: "outsider" });
-  expect(await rejection(owner.sharing.accept(invited.result.id, f.orgA, true))).toBeInstanceOf(
+  expect(await rejection(owner.sharing.accept(invited.result.id, f.orgA))).toBeInstanceOf(
     AccessDeniedError,
   );
-  const accepted = await owner.sharing.accept(invited.result.id, f.orgB, true);
+  const accepted = await owner.sharing.accept(invited.result.id, f.orgB);
   expect(accepted.result.status).toBe("accepted");
   expect(accepted.hints).toContainEqual({
     audience: realtimeKeys.organization(f.orgB),
     domain: "access",
   });
   expect(accepted.mail).toBeUndefined();
-  const another = await repositories.sharing.invite(channel.id, {
-    email: "outside@example.com",
-    shareHistory: true,
-  });
+  await f.db.insert(organization).values({ id: "org-c", name: "C", slug: "c" });
+  await f.db
+    .insert(member)
+    .values({ id: "carol-c", userId: "alice", organizationId: "org-c", role: "owner" });
+  const another = await (
+    await f.forSession("alice", "org-c")
+  ).connections.invite("outside@example.com");
   await f.db.delete(member).where(eq(member.userId, "outsider"));
   const declined = await owner.sharing.decline(another.result.id);
   expect(declined.result.declined).toBe(true);

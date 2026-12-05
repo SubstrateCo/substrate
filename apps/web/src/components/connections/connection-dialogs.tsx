@@ -20,7 +20,7 @@ export function ConnectOrganizationDialog({
   return (
     <FormDialog
       title="Connect organization"
-      description="Email a partner to connect your workspaces. An owner or admin on each side must approve. Nothing is shared automatically."
+      description="Email a partner to connect your workspaces. After an owner or admin accepts, either organization can share channels with the other."
       saveLabel="Send connection invitation"
       nativeValidation
       {...state}
@@ -55,7 +55,7 @@ export function ConnectionConfirmDialog({
       }
       description={
         disconnect
-          ? "Partner access to shared conversations stops for both organizations. Pending sharing requests are revoked. Earlier messages stay. Reconnecting does not restore conversation access."
+          ? "Partner access to shared channels stops for both organizations. Earlier messages stay. Reconnecting does not restore channel access."
           : "This connection invitation will stop working."
       }
       confirmLabel={disconnect ? "Disconnect organization" : "Revoke invitation"}

@@ -37,7 +37,7 @@ test("agent DM creation rejects humans, missing or extra agents, and unowned age
     { agentIds: [agent.agentId, second.agentId] },
     { agentIds: [agent.agentId], emails: ["bob@example.com"] },
     { agentIds: [agent.agentId], emails: ["alice@example.com"] },
-    { agentIds: [agent.agentId], emails: ["outside@example.com"], shareHistory: true },
+    { agentIds: [agent.agentId], emails: ["outside@example.com"] },
   ]) {
     expect(
       await rejection(alice.createConversation({ kind: "agent_dm", ...input })),

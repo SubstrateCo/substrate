@@ -1,4 +1,3 @@
-import { sharingInvitationMachine } from "@substrate/contracts/messaging/sharing";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../core/actors/schema";
@@ -12,9 +11,9 @@ import { claimConversation } from "../access";
 import { endParticipation } from "../conversations/members";
 import { partnerTargetAllowed } from "../policy";
 import { messagingConversations, messagingParticipants } from "../schema";
-import { messagingConnections, messagingInvitations } from "../sharing.schema";
+import { messagingConnections } from "../sharing.schema";
 import { requireSharingManager, recordSharingEvents } from "./access";
-import { and, eq, inArray, ne, or, asc } from "drizzle-orm";
+import { and, eq, inArray, ne, asc } from "drizzle-orm";
 
 export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentity) {
   return {
@@ -47,19 +46,6 @@ export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentit
           },
           { domain: "access" },
         );
-        await tx
-          .update(messagingInvitations)
-          .set({ status: sharingInvitationMachine.events.revoke.to })
-          .where(
-            and(
-              eq(messagingInvitations.conversationId, conversationId),
-              inArray(messagingInvitations.status, sharingInvitationMachine.from("revoke")),
-              or(
-                eq(messagingInvitations.senderOrganizationId, partnerOrganizationId),
-                eq(messagingInvitations.targetOrganizationId, partnerOrganizationId),
-              ),
-            ),
-          );
         await recordSharingEvents(tx, scope, conversationId, "disconnected", [
           { targetOrganizationId: partnerOrganizationId },
         ]);
@@ -167,23 +153,5 @@ export async function clearMembershipSharingInTransaction(
     },
     { domain: "access" },
   );
-  await tx
-    .update(messagingInvitations)
-    .set({ status: sharingInvitationMachine.events.revoke.to })
-    .where(
-      and(
-        inArray(messagingInvitations.status, sharingInvitationMachine.from("revoke")),
-        or(
-          and(
-            eq(messagingInvitations.senderOrganizationId, organizationId),
-            eq(messagingInvitations.inviterId, userId),
-          ),
-          and(
-            eq(messagingInvitations.targetOrganizationId, organizationId),
-            eq(messagingInvitations.recipientUserId, userId),
-          ),
-        ),
-      ),
-    );
   return null;
 }

@@ -4,7 +4,6 @@ import {
   getSharingInvitation,
   listSharing,
   listSharingConversations,
-  listSharingInbox,
 } from "@/api/messaging/sharing";
 import { queryKeys } from "@/queries/keys";
 
@@ -23,9 +22,4 @@ export const sharingConversationOptions = (organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.conversationSharing(organizationId),
     queryFn: ({ signal }) => listSharingConversations({ data: { organizationId }, signal }),
-  });
-export const sharingInboxOptions = (organizationId: string) =>
-  queryOptions({
-    queryKey: queryKeys.sharingInbox(organizationId),
-    queryFn: ({ signal }) => listSharingInbox({ data: { organizationId }, signal }),
   });

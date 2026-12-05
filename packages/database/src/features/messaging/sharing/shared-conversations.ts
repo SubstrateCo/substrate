@@ -6,9 +6,9 @@ import { organization } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { visibleConversations } from "../access";
 import { activeMembers } from "../conversations/members";
-import { messagingConversations, messagingParticipants } from "../schema";
-import { messagingConnections, messagingInvitations } from "../sharing.schema";
-import { and, asc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { messagingConversations } from "../schema";
+import { messagingConnections } from "../sharing.schema";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 type ListedConversation = {
   id: string;
@@ -78,62 +78,20 @@ export async function describeSharedConversations(
       : []
     ).map((org) => [org.id, org.name]),
   );
-  const invitations = await db
-    .select({
-      conversationId: messagingInvitations.conversationId,
-      senderOrganizationId: messagingInvitations.senderOrganizationId,
-      targetOrganizationId: messagingInvitations.targetOrganizationId,
-    })
-    .from(messagingInvitations)
-    .where(
-      and(
-        inArray(messagingInvitations.conversationId, ids),
-        eq(messagingInvitations.status, "pending"),
-        gt(messagingInvitations.expiresAt, new Date()),
-      ),
-    );
-  const unconsented = await db
-    .select({
-      conversationId: messagingParticipants.conversationId,
-      organizationId: messagingParticipants.organizationId,
-    })
-    .from(messagingParticipants)
-    .innerJoin(
-      messagingConversations,
-      eq(messagingConversations.id, messagingParticipants.conversationId),
-    )
-    .where(
-      and(
-        inArray(messagingParticipants.conversationId, ids),
-        isNull(messagingParticipants.leftAt),
-        isNull(messagingParticipants.consentedAt),
-        ne(messagingParticipants.organizationId, messagingConversations.organizationId),
-      ),
-    );
   return rows.map((row) => {
     const host = row.hostOrganizationId === scope.organizationId;
-    const own = (organizationId: string | null) => host || organizationId === scope.organizationId;
     const partners = host
       ? connections.filter((connection) => connection.conversationId === row.id)
       : [];
     const partnerNames = host
       ? partners.map((connection) => connection.name)
       : [hosts.get(row.hostOrganizationId)!];
-    const pending = invitations.filter((invite) => invite.conversationId === row.id);
-    // Needs approval means the viewer's organization must act. A host waiting on a partner
-    // admin or person sees the row as invited or connected instead.
-    const status = sharedConversationStatus({
-      needsApproval:
-        pending.some((invite) => invite.targetOrganizationId === scope.organizationId) ||
-        unconsented.some(
-          (person) =>
-            person.conversationId === row.id && person.organizationId === scope.organizationId,
-        ),
-      connected: connections.some(
-        (connection) => connection.conversationId === row.id && own(connection.organizationId),
-      ),
-      invited: pending.some((invite) => own(invite.senderOrganizationId)),
-    });
+    const connected = connections.some(
+      (connection) =>
+        connection.conversationId === row.id &&
+        (host || connection.organizationId === scope.organizationId),
+    );
+    const status: SharedConversationStatus | null = connected ? "connected" : null;
     const people = accessible(row) ? (members.get(row.id) ?? []) : undefined;
     return {
       ...row,
@@ -151,15 +109,4 @@ export async function describeSharedConversations(
       status,
     };
   });
-}
-
-function sharedConversationStatus(state: {
-  needsApproval: boolean;
-  connected: boolean;
-  invited: boolean;
-}): SharedConversationStatus | null {
-  if (state.needsApproval) return "needs-approval";
-  if (state.connected) return "connected";
-  if (state.invited) return "invited";
-  return null;
 }

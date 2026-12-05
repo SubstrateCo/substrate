@@ -22,15 +22,8 @@ function createMailService(send: SendMail, origins: MailOrigins) {
       invitation: { id: string; organizationName: string },
       request?: Request,
     ) => send(to, await organizationInvitationMessage(invitation, origins, request)),
-    sharingInvitation: async (
-      to: string,
-      invitation: {
-        id: string;
-        organizationName: string;
-        conversationName: string | null;
-        connection?: boolean;
-      },
-    ) => send(to, await sharingInvitationMessage(invitation, origins)),
+    sharingInvitation: async (to: string, invitation: { id: string; organizationName: string }) =>
+      send(to, await sharingInvitationMessage(invitation, origins)),
   };
 }
 

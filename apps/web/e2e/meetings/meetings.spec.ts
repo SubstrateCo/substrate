@@ -541,7 +541,6 @@ for (const theme of reviewThemes("dark")) {
         name: "Team updates",
         private: false,
         emails: [],
-        shareHistory: true,
       });
       await visit(host, channel.id);
       await expect(

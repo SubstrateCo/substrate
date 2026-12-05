@@ -1,12 +1,7 @@
 import { actors } from "../../../../core/actors/schema";
-import { user } from "../../../../core/authentication/schema";
-import { normalizeEmail } from "../../../../core/contacts/email";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import type { SessionIdentity } from "../../../../core/session/identity";
-import { approvedParticipant } from "../../access";
 import { messagingConversations, messagingParticipants } from "../../schema";
-import { messagingInvitations } from "../../sharing.schema";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export function directMessageKey(
@@ -15,56 +10,6 @@ export function directMessageKey(
   kind: "dm" | "agent_dm" = "dm",
 ) {
   return JSON.stringify([kind, organizationId, ...[...actorIds].sort()]);
-}
-
-export function externalDirectMessageKey(scope: SessionIdentity, email: string) {
-  return JSON.stringify(["dm-email", scope.organizationId, scope.userId, normalizeEmail(email)]);
-}
-
-/**
- * A creator has one DM per external email: with the approved person who accepted, or with a
- * pending invitation to that email.
- */
-export async function findExternalDirectMessage(
-  db: DatabaseExecutor,
-  scope: SessionIdentity,
-  email: string,
-) {
-  const [existing] = await db
-    .select({ conversation: messagingConversations })
-    .from(messagingConversations)
-    .leftJoin(
-      messagingParticipants,
-      eq(messagingParticipants.conversationId, messagingConversations.id),
-    )
-    .leftJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .leftJoin(user, eq(user.id, actors.userId))
-    .where(
-      and(
-        eq(messagingConversations.kind, "dm"),
-        eq(messagingConversations.organizationId, scope.organizationId),
-        eq(messagingConversations.createdBy, scope.userId),
-        or(
-          and(eq(user.email, email), isNull(messagingParticipants.leftAt), approvedParticipant(db)),
-          inArray(
-            messagingConversations.id,
-            db
-              .select({ id: messagingInvitations.conversationId })
-              .from(messagingInvitations)
-              .where(
-                and(
-                  eq(messagingInvitations.email, email),
-                  eq(messagingInvitations.status, "pending"),
-                  sql`${messagingInvitations.expiresAt} > now()`,
-                ),
-              ),
-          ),
-        ),
-      ),
-    )
-    .orderBy(desc(messagingConversations.createdAt))
-    .limit(1);
-  return existing?.conversation;
 }
 
 /** The viewer's DM with a person, for the profile shortcut. A read, so it takes no lock. */

@@ -169,10 +169,6 @@ test("migration preserves legacy access, deduplicates both directions, and does 
     expect(
       shares.find((share) => share.conversationId === channels[1]!.id)!.disconnectedAt,
     ).toEqual(disconnectedAt);
-    const pending = await db.select().from(schema.messagingInvitations);
-    expect(pending.filter((invite) => invite.status === "pending")).toMatchObject([
-      { conversationId: pendingChannelId, delivery: "email" },
-    ]);
     expect(
       shares.every(
         (share) =>
