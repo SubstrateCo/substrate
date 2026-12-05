@@ -115,8 +115,8 @@ export function LinkPreview({ link }: { link: RecognizedUrl }) {
         <LinkIcon link={link} />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle>
-          <TextLink href={link.href} title={link.href} className="truncate">
+        <ItemTitle className="max-w-full">
+          <TextLink href={link.href} title={link.href} className="min-w-0 truncate">
             {title ?? link.title}
           </TextLink>
         </ItemTitle>
