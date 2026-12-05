@@ -17,6 +17,21 @@ const origins = Array.from(
   (_, index) => `${first.protocol}//${first.hostname}:${Number(first.port) + index}`,
 );
 
+// The compose service creates only the E2E database, and its storage does not survive a restart.
+const name = new URL(connectionString).pathname.slice(1);
+const maintenanceURL = new URL(connectionString);
+maintenanceURL.pathname = "/postgres";
+const maintenance = createDatabase({ connectionString: maintenanceURL.href, maxConnections: 1 });
+try {
+  const existing = await maintenance.db.execute(
+    sql`SELECT 1 FROM pg_database WHERE datname = ${name}`,
+  );
+  if (existing.length === 0)
+    await maintenance.db.execute(sql`CREATE DATABASE ${sql.identifier(name)}`);
+} finally {
+  await maintenance.close();
+}
+
 const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
 try {
   await migrateDatabase(db);
