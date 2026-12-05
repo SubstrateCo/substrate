@@ -60,11 +60,11 @@ test("conversation list flags match the sharing and management checks", async ()
       const share = await resolves(sharing.list(row.id));
       const manage = await resolves(chat.addMembers(row.id, []));
       const flags = { viewer: viewer.userId, name: row.name, kind: row.kind };
-      expect({ ...flags, canShare: row.canShare, listed: shareable.has(row.id) }).toEqual({
+      expect({
         ...flags,
-        canShare: share,
-        listed: share,
-      });
+        canShare: row.canShare,
+        listedWithoutAccess: shareable.has(row.id) && !share,
+      }).toEqual({ ...flags, canShare: share, listedWithoutAccess: false });
       expect({ ...flags, canManage: row.canManage }).toEqual({ ...flags, canManage: manage });
       checked++;
     }

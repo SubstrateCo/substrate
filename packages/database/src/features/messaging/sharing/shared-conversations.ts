@@ -120,13 +120,14 @@ export async function describeSharedConversations(
       ? partners.map((connection) => connection.name)
       : [hosts.get(row.hostOrganizationId)!];
     const pending = invitations.filter((invite) => invite.conversationId === row.id);
+    // Needs approval means the viewer's organization must act. A host waiting on a partner
+    // admin or person sees the row as invited or connected instead.
     const status = sharedConversationStatus({
       needsApproval:
-        pending.some(
-          (invite) => invite.targetOrganizationId !== null && own(invite.targetOrganizationId),
-        ) ||
+        pending.some((invite) => invite.targetOrganizationId === scope.organizationId) ||
         unconsented.some(
-          (person) => person.conversationId === row.id && own(person.organizationId),
+          (person) =>
+            person.conversationId === row.id && person.organizationId === scope.organizationId,
         ),
       connected: connections.some(
         (connection) => connection.conversationId === row.id && own(connection.organizationId),

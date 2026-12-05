@@ -842,11 +842,11 @@ test("the sharing list names each conversation and tags its partner and status f
     partnerOrganizationCount: 0,
     status: "invited",
   });
-  expect(rows.get(requested.id)).toMatchObject({
+  expect(rows.get(requested.id), "The host waits for the partner admin").toMatchObject({
     partnerOrganizationName: null,
-    status: "needs-approval",
+    status: "invited",
   });
-  expect(rows.get(unshared.id)).toMatchObject({ status: null, partnerOrganizationName: null });
+  expect(rows.has(unshared.id), "Unshared conversations stay off the sharing list").toBe(false);
   expect(await sharing("outsider", f.orgB).listConversations()).toMatchObject([
     {
       id: connected.id,
@@ -858,7 +858,7 @@ test("the sharing list names each conversation and tags its partner and status f
   ]);
 });
 
-test("a partner person who must accept again marks the row as needing approval", async () => {
+test("a partner person who must accept again marks only the partner's row as needing approval", async () => {
   const c = await channel();
   await sharing("outsider", f.orgB).accept(
     (await sharing().invite(c.id, { email: "outside@example.com", shareHistory: true })).id,
@@ -868,7 +868,7 @@ test("a partner person who must accept again marks the row as needing approval",
     .update(messagingParticipants)
     .set({ consentedAt: null })
     .where(eq(messagingParticipants.actorEntityId, f.outsider));
-  expect((await sharing().listConversations())[0]).toMatchObject({ status: "needs-approval" });
+  expect((await sharing().listConversations())[0]).toMatchObject({ status: "connected" });
   expect((await sharing("outsider", f.orgB).listConversations())[0]).toMatchObject({
     status: "needs-approval",
   });

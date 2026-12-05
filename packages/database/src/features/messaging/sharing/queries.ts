@@ -16,7 +16,52 @@ import {
 } from "../sharing.schema";
 import { checkSharingManager } from "./access";
 import { describeSharedConversations } from "./shared-conversations";
-import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+
+/**
+ * A hosted conversation is shared while a partner is connected, an invitation is pending, or a
+ * partner person must still accept. These are the facts that give a listed row its status.
+ */
+function sharedOutside(db: DatabaseExecutor) {
+  return or(
+    exists(
+      db
+        .select({ id: messagingConnections.conversationId })
+        .from(messagingConnections)
+        .where(
+          and(
+            eq(messagingConnections.conversationId, messagingConversations.id),
+            isNull(messagingConnections.disconnectedAt),
+          ),
+        ),
+    ),
+    exists(
+      db
+        .select({ id: messagingInvitations.id })
+        .from(messagingInvitations)
+        .where(
+          and(
+            eq(messagingInvitations.conversationId, messagingConversations.id),
+            eq(messagingInvitations.status, "pending"),
+            gt(messagingInvitations.expiresAt, new Date()),
+          ),
+        ),
+    ),
+    exists(
+      db
+        .select({ id: messagingParticipants.conversationId })
+        .from(messagingParticipants)
+        .where(
+          and(
+            eq(messagingParticipants.conversationId, messagingConversations.id),
+            ne(messagingParticipants.organizationId, messagingConversations.organizationId),
+            isNull(messagingParticipants.leftAt),
+            isNull(messagingParticipants.consentedAt),
+          ),
+        ),
+    ),
+  );
+}
 
 export function sharingQueries(
   db: DatabaseExecutor,
@@ -126,6 +171,7 @@ export function sharingQueries(
                 eq(messagingConversations.organizationId, scope.organizationId),
                 eq(messagingConversations.createdBy, scope.userId),
                 admin ? undefined : ne(messagingConversations.kind, "channel"),
+                sharedOutside(db),
               ),
               admin
                 ? and(

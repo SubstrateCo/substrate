@@ -33,7 +33,7 @@ test("workspace reads reuse the scope already resolved by forSession", async () 
   expect(await repositories.context.messagePage([])).toEqual([]);
   expect(await repositories.feed.hasUnread()).toBe(false);
   expect(await repositories.sharing.inbox()).toEqual([]);
-  expect(await repositories.sharing.listConversations()).toMatchObject([{ id: channel.id }]);
+  expect(await repositories.sharing.listConversations()).toEqual([]);
   expect(await repositories.agentWork.listStatus()).toEqual([]);
   expect(await repositories.agentWork.listConversationRequests(channel.id)).toEqual([]);
   expect(
