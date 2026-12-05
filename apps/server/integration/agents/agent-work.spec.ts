@@ -49,7 +49,7 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
       ),
     async () =>
       expect((await host(other, workspace.id, installationId)("host/reconcile")).status()).toBe(
-        403,
+        404,
       ),
     async () =>
       expect(

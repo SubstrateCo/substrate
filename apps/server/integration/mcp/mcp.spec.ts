@@ -82,7 +82,7 @@ test("MCP calls require a verified owner, active workspace, trusted origin and s
             data: { ...data, organizationId: otherWorkspace.id },
           })
         ).status(),
-      ).toBe(403),
+      ).toBe(404),
     async () =>
       expect(
         (
