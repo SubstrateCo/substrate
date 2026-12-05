@@ -1,5 +1,6 @@
 import { post, test, type Actor } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
+import { numbered, postAll } from "../seed-messages";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 async function hold(page: Page, row: Locator) {
@@ -16,7 +17,14 @@ async function hold(page: Page, row: Locator) {
   };
 }
 
-async function phoneChannel(browser: Browser, actor: Actor, name: string, bodies: string[]) {
+/** Posts the filler in any order, then each body in order. */
+async function phoneChannel(
+  browser: Browser,
+  actor: Actor,
+  name: string,
+  bodies: string[],
+  filler: string[] = [],
+) {
   const channel = await post<{ id: string }>(actor, "messaging/conversations", {
     kind: "channel",
     name,
@@ -24,6 +32,7 @@ async function phoneChannel(browser: Browser, actor: Actor, name: string, bodies
     emails: [],
     shareHistory: true,
   });
+  await postAll(actor, { conversationId: channel.id }, filler);
   for (const body of bodies)
     await post(actor, "messaging/messages", { conversationId: channel.id, body });
   const context = await browser.newContext({
@@ -77,6 +86,7 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
 
     await row.tap();
     await expect(sheet).toBeHidden();
+    await page.clock.install();
     await row.dispatchEvent("pointerdown", {
       pointerType: "touch",
       isPrimary: true,
@@ -89,8 +99,8 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
       clientY: 260,
     });
     await row.dispatchEvent("pointerup", { pointerType: "touch" });
-    // Stay past the hold threshold: a scroll gesture must not open the actions later.
-    await page.waitForTimeout(600);
+    // Move the page clock past the hold threshold: a scroll gesture must not open the actions later.
+    await page.clock.fastForward(600);
     await expect(sheet).toBeHidden();
 
     const release = await hold(page, row);
@@ -125,12 +135,13 @@ test("in a long chat, a hold opens the actions and one tap on Delete asks to con
   actors,
   browser,
 }) => {
-  const earlier = Array.from({ length: 25 }, (_, index) => `Earlier update ${index + 1}`);
-  const { context, page } = await phoneChannel(browser, actors.sender, "Cleanup", [
-    ...earlier,
-    "This message will be edited.",
-    "This message will be deleted.",
-  ]);
+  const { context, page } = await phoneChannel(
+    browser,
+    actors.sender,
+    "Cleanup",
+    ["This message will be edited.", "This message will be deleted."],
+    numbered("Earlier update", 1, 26),
+  );
   try {
     const sheet = actionSheet(page);
     const doomed = page.getByRole("article").filter({ hasText: "This message will be deleted." });

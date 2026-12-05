@@ -5,6 +5,7 @@ import { createCrm, readCrm } from "../../../../server/integration/test-support/
 import { post, type Client } from "../../test-support/fixtures";
 import { project } from "../../test-support/tasks";
 import { test } from "../../test-support/workspace-fixtures";
+import { atEachViewport, phoneAndDesktop } from "../viewports";
 import { expect, type APIResponse, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 const phase = process.env.LAYOUT_SHIFT_AUDIT_PHASE ?? "after";
@@ -144,192 +145,204 @@ async function painted(page: Page) {
   });
 }
 
+// A 700 ms window: assertions after it would catch a timeout fallback or a late move that
+// two frames could miss.
 async function observe(page: Page) {
-  // Readiness is checked separately. Keep the completed frame readable in the audit video.
   await page.waitForTimeout(700);
   await painted(page);
 }
 
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 1440, height: 900 },
-]) {
-  test.describe(`record section layout at ${viewport.width}px`, () => {
-    test.use({ viewport });
-    test.beforeEach(async ({ account }) => {
-      test.setTimeout(90_000);
-      const enabled = await account.request.patch("/api/v1/organizations/apps", {
-        data: {
-          organizationId: account.organizationId,
-          enabledApps: [...coreAppIds, "tasks", "crm"],
-        },
-      });
-      expect(enabled.ok(), "The isolated workspace enables the record apps").toBe(true);
-    });
+test.beforeEach(async ({ account }) => {
+  const enabled = await account.request.patch("/api/v1/organizations/apps", {
+    data: {
+      organizationId: account.organizationId,
+      enabledApps: [...coreAppIds, "tasks", "crm"],
+    },
+  });
+  expect(enabled.ok(), "The isolated workspace enables the record apps").toBe(true);
+});
 
-    test("task body waits for linked records and paints its discussion in the final position", async ({
-      account,
-      client,
-    }, testInfo) => {
-      const created = await project(account);
-      const name = "Task with no linked records";
-      const task = await post<{ id: string }>(account, "tasks/mutations", {
-        action: "createTask",
-        organizationId: account.organizationId,
-        projectEntityId: created.entityId,
-        title: name,
+test("task body waits for linked records and paints its discussion in the final position", async ({
+  account,
+  client,
+}, testInfo) => {
+  // Seed every viewport's records before any page opens, so none arrive live.
+  const seeds = new Map<
+    number,
+    { created: { entityId: string }; name: string; task: { id: string } }
+  >();
+  for (const viewport of phoneAndDesktop) {
+    const created = await project(account);
+    const name = `Task with no linked records at ${viewport.width}px`;
+    const task = await post<{ id: string }>(account, "tasks/mutations", {
+      action: "createTask",
+      organizationId: account.organizationId,
+      projectEntityId: created.entityId,
+      title: name,
+    });
+    seeds.set(viewport.width, { created, name, task });
+  }
+  await atEachViewport("record section layout", async (viewport) => {
+    const { created, name, task } = seeds.get(viewport.width)!;
+    const viewer = await client(account);
+    const { page } = viewer;
+    await page.setViewportSize(viewport);
+    const links = await holdSection(page, task.id, "/api/v1/context/related", "links");
+    try {
+      await navigate(viewer, "/tasks", { projectId: created.entityId, taskId: task.id });
+      const response = await result<{ links: { items: unknown[] } }>(await links.received());
+      expect(response.links.items, "The task really has no contextual links").toEqual([]);
+      const root = page.locator("body");
+      await expectPendingRecord(root, name);
+      await observe(page);
+      await expectPendingRecord(root, name);
+      links.release();
+      await links.delivered();
+      const detail = page.getByRole("region", { name: "Task details", exact: true });
+      await expect(detail.getByRole("heading", { name, exact: true })).toBeVisible({
+        timeout: 30_000,
       });
+      await expect(detail.getByText("No linked tasks", { exact: true })).toBeVisible();
+      await expect(
+        detail.getByText("No linked records you can access", { exact: true }),
+      ).toBeVisible();
+      await expect(detail.getByRole("heading", { name: "Discussion", exact: true })).toBeAttached();
+      await painted(page);
+      const before = await anchors(detail, ["Discussion"]);
+      await observe(page);
+      await compare(testInfo, "task-complete-frame", before, await anchors(detail, ["Discussion"]));
+    } finally {
+      await drain(page, testInfo, [links]);
+    }
+  });
+});
+
+for (const populated of [false, true]) {
+  test(`${populated ? "deal-linked" : "empty direct"} company waits for both related pages before its full frame`, async ({
+    account,
+    client,
+  }, testInfo) => {
+    // Seed every viewport's records before any page opens, so none arrive live.
+    const seeds = new Map<
+      number,
+      {
+        name: string;
+        company: { entityId: string };
+        deal: { entityId: string } | undefined;
+        dealTitle: string;
+      }
+    >();
+    for (const viewport of phoneAndDesktop) {
+      const name = `${populated ? "Company with a linked deal" : "Company with empty record sections"} at ${viewport.width}px`;
+      const company = await createCrm(account, { action: "createCompany", name });
+      let deal: { entityId: string } | undefined;
+      const dealTitle = `Open the linked company at ${viewport.width}px`;
+      if (populated) {
+        const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
+        expect(stages.length, "The workspace has a real deal pipeline").toBeGreaterThan(0);
+        deal = await createCrm(account, {
+          action: "createDeal",
+          title: dealTitle,
+          companyEntityId: company.entityId,
+          stageId: stages[0]!.id,
+        });
+      }
+      seeds.set(viewport.width, { name, company, deal, dealTitle });
+    }
+    await atEachViewport("record section layout", async (viewport) => {
+      const { name, company, deal, dealTitle } = seeds.get(viewport.width)!;
       const viewer = await client(account);
       const { page } = viewer;
-      const links = await holdSection(page, task.id, "/api/v1/context/related", "links");
+      await page.setViewportSize(viewport);
+      const structure = await holdSection(
+        page,
+        company.entityId,
+        "/api/v1/context/related",
+        "structure",
+      );
+      const links = await holdSection(page, company.entityId, "/api/v1/context/related", "links");
+      const followUps = await holdSection(page, company.entityId, "/api/v1/crm/follow-ups");
       try {
-        await navigate(viewer, "/tasks", { projectId: created.entityId, taskId: task.id });
-        const response = await result<{ links: { items: unknown[] } }>(await links.received());
-        expect(response.links.items, "The task really has no contextual links").toEqual([]);
-        const root = page.locator("body");
-        await expectPendingRecord(root, name);
+        if (deal) {
+          await navigate(viewer, "/crm", { section: "deals", recordId: deal.entityId });
+          await page.getByRole("link", { name, exact: true }).click({ timeout: 30_000 });
+        } else {
+          await navigate(viewer, "/contacts", {
+            section: "companies",
+            recordId: company.entityId,
+          });
+        }
+        const sheet = page.getByRole("dialog", { name: "Company", exact: true });
+        const [structural, contextual] = await Promise.all([
+          structure
+            .received()
+            .then(result<{ structure: { items: { entityId: string; title: string }[] } }>),
+          links.received().then(result<{ links: { items: unknown[] } }>),
+        ]);
+        if (deal)
+          expect(
+            structural.structure.items,
+            "The deal is a real structural neighbor",
+          ).toMatchObject([{ entityId: deal.entityId, title: dealTitle }]);
+        else
+          expect(structural.structure.items, "The independent company has no neighbors").toEqual(
+            [],
+          );
+        expect(contextual.links.items, "There are no contextual links").toEqual([]);
+        await expectPendingRecord(sheet, name);
         await observe(page);
-        await expectPendingRecord(root, name);
+        structure.release();
+        await structure.delivered();
+        // One completed first page must not expose a partial body while the other is pending.
+        await expectPendingRecord(sheet, name);
+        await observe(page);
         links.release();
         await links.delivered();
-        const detail = page.getByRole("region", { name: "Task details", exact: true });
-        await expect(detail.getByRole("heading", { name, exact: true })).toBeVisible({
+        await expect(sheet.getByRole("heading", { name, exact: true })).toBeVisible({
           timeout: 30_000,
         });
-        await expect(detail.getByText("No linked tasks", { exact: true })).toBeVisible();
         await expect(
-          detail.getByText("No linked records you can access", { exact: true }),
+          sheet.getByText("No linked records you can access", { exact: true }),
+        ).toBeVisible();
+        if (deal) {
+          const section = sheet.getByRole("region", { name: "Structure", exact: true });
+          await expect(section.getByRole("link", { name: dealTitle, exact: true })).toBeVisible();
+        } else {
+          await expect(sheet.getByRole("heading", { name: "Structure", exact: true })).toHaveCount(
+            0,
+          );
+        }
+        const followUpData = await result<{ tasks: unknown[]; nextAction: unknown }>(
+          await followUps.received(),
+        );
+        expect(followUpData.tasks, "The company has no follow-up tasks").toEqual([]);
+        expect(followUpData.nextAction, "There is no scheduled next action").toBeNull();
+        await expect(
+          sheet.getByRole("status", { name: "Loading follow-ups", exact: true }),
         ).toBeVisible();
         await expect(
-          detail.getByRole("heading", { name: "Discussion", exact: true }),
+          sheet.getByRole("heading", { name: "Customer interactions", exact: true }),
         ).toBeAttached();
         await painted(page);
-        const before = await anchors(detail, ["Discussion"]);
+        const titles = ["Follow-ups", "Customer interactions"];
+        const before = await anchors(sheet, titles);
         await observe(page);
-        await compare(
-          testInfo,
-          "task-complete-frame",
-          before,
-          await anchors(detail, ["Discussion"]),
-        );
+        followUps.release();
+        await followUps.delivered();
+        await expect(
+          sheet.getByText("No scheduled next action you can read", { exact: true }),
+        ).toBeVisible();
+        await observe(page);
+        await compare(testInfo, "company-complete-frame", before, await anchors(sheet, titles));
+        if (deal)
+          await expect(
+            sheet
+              .getByRole("region", { name: "Structure", exact: true })
+              .getByRole("link", { name: dealTitle, exact: true }),
+          ).toHaveCount(1);
       } finally {
-        await drain(page, testInfo, [links]);
+        await drain(page, testInfo, [structure, links, followUps]);
       }
     });
-
-    for (const populated of [false, true]) {
-      test(`${populated ? "deal-linked" : "empty direct"} company waits for both related pages before its full frame`, async ({
-        account,
-        client,
-      }, testInfo) => {
-        const name = populated
-          ? "Company with a linked deal"
-          : "Company with empty record sections";
-        const company = await createCrm(account, { action: "createCompany", name });
-        let deal: { entityId: string } | undefined;
-        const dealTitle = "Open the linked company";
-        if (populated) {
-          const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
-          expect(stages.length, "The workspace has a real deal pipeline").toBeGreaterThan(0);
-          deal = await createCrm(account, {
-            action: "createDeal",
-            title: dealTitle,
-            companyEntityId: company.entityId,
-            stageId: stages[0]!.id,
-          });
-        }
-        const viewer = await client(account);
-        const { page } = viewer;
-        const structure = await holdSection(
-          page,
-          company.entityId,
-          "/api/v1/context/related",
-          "structure",
-        );
-        const links = await holdSection(page, company.entityId, "/api/v1/context/related", "links");
-        const followUps = await holdSection(page, company.entityId, "/api/v1/crm/follow-ups");
-        try {
-          if (deal) {
-            await navigate(viewer, "/crm", { section: "deals", recordId: deal.entityId });
-            await page.getByRole("link", { name, exact: true }).click({ timeout: 30_000 });
-          } else {
-            await navigate(viewer, "/contacts", {
-              section: "companies",
-              recordId: company.entityId,
-            });
-          }
-          const sheet = page.getByRole("dialog", { name: "Company", exact: true });
-          const [structural, contextual] = await Promise.all([
-            structure
-              .received()
-              .then(result<{ structure: { items: { entityId: string; title: string }[] } }>),
-            links.received().then(result<{ links: { items: unknown[] } }>),
-          ]);
-          if (deal)
-            expect(
-              structural.structure.items,
-              "The deal is a real structural neighbor",
-            ).toMatchObject([{ entityId: deal.entityId, title: dealTitle }]);
-          else
-            expect(structural.structure.items, "The independent company has no neighbors").toEqual(
-              [],
-            );
-          expect(contextual.links.items, "There are no contextual links").toEqual([]);
-          await expectPendingRecord(sheet, name);
-          await observe(page);
-          structure.release();
-          await structure.delivered();
-          // One completed first page must not expose a partial body while the other is pending.
-          await expectPendingRecord(sheet, name);
-          await observe(page);
-          links.release();
-          await links.delivered();
-          await expect(sheet.getByRole("heading", { name, exact: true })).toBeVisible({
-            timeout: 30_000,
-          });
-          await expect(
-            sheet.getByText("No linked records you can access", { exact: true }),
-          ).toBeVisible();
-          if (deal) {
-            const section = sheet.getByRole("region", { name: "Structure", exact: true });
-            await expect(section.getByRole("link", { name: dealTitle, exact: true })).toBeVisible();
-          } else {
-            await expect(
-              sheet.getByRole("heading", { name: "Structure", exact: true }),
-            ).toHaveCount(0);
-          }
-          const followUpData = await result<{ tasks: unknown[]; nextAction: unknown }>(
-            await followUps.received(),
-          );
-          expect(followUpData.tasks, "The company has no follow-up tasks").toEqual([]);
-          expect(followUpData.nextAction, "There is no scheduled next action").toBeNull();
-          await expect(
-            sheet.getByRole("status", { name: "Loading follow-ups", exact: true }),
-          ).toBeVisible();
-          await expect(
-            sheet.getByRole("heading", { name: "Customer interactions", exact: true }),
-          ).toBeAttached();
-          await painted(page);
-          const titles = ["Follow-ups", "Customer interactions"];
-          const before = await anchors(sheet, titles);
-          await observe(page);
-          followUps.release();
-          await followUps.delivered();
-          await expect(
-            sheet.getByText("No scheduled next action you can read", { exact: true }),
-          ).toBeVisible();
-          await observe(page);
-          await compare(testInfo, "company-complete-frame", before, await anchors(sheet, titles));
-          if (deal)
-            await expect(
-              sheet
-                .getByRole("region", { name: "Structure", exact: true })
-                .getByRole("link", { name: dealTitle, exact: true }),
-            ).toHaveCount(1);
-        } finally {
-          await drain(page, testInfo, [structure, links, followUps]);
-        }
-      });
-    }
   });
 }

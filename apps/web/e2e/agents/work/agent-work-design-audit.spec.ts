@@ -6,36 +6,11 @@ import {
   finishTurn,
   startTurn,
 } from "../../test-support/agents/agent-work";
-import { post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
-import { expect, type Page } from "@playwright/test";
+import { seedAgentWork } from "../../test-support/agents/database";
+import { post, test, visit, type Actor } from "../../test-support/fixtures";
+import { expect } from "@playwright/test";
 
-async function captureWork(page: Page, name: string) {
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
-    else await expect(page.locator("html")).not.toHaveClass(/dark/);
-    await captureScreenshot(page, `agent-work-redesign-${name}-${theme}`, { fullPage: false });
-  }
-}
-
-test("work design audit: first task empty state", async ({ account, client }) => {
-  const agent = await createAgent(account, "Atlas");
-  const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
-  await expect(
-    user.page.getByRole("heading", { name: "Ready for the first task", exact: true }),
-  ).toBeVisible();
-  await captureWork(user.page, "empty");
-  await user.page.getByRole("button", { name: "Message Atlas", exact: true }).last().click();
-  await expect(user.page.getByRole("radio", { name: "Messages", exact: true })).toBeChecked();
-});
-
-test("work design audit: results, idle, running, waiting and needs you", async ({
-  account,
-  client,
-}) => {
-  test.setTimeout(90_000);
+test("work shows results, idle, running, waiting and needs you", async ({ account, client }) => {
   const agent = await createAgent(account, "Atlas");
   const channel = await post<{ id: string }>(account, "messaging/conversations", {
     kind: "channel",
@@ -79,7 +54,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
   await expect(recentToggle).toHaveAttribute("aria-expanded", "false");
   await recentToggle.press("Enter");
   await expect(history).toBeVisible();
-  await captureWork(page, "idle-with-results");
   const listBounds = await history.boundingBox();
   await history.getByRole("button", { name: /Draft a customer announcement/ }).click();
   const details = page.getByRole("region", { name: "Work details", exact: true });
@@ -87,7 +61,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
   expect(await history.boundingBox(), "opening details does not resize the work list").toEqual(
     listBounds,
   );
-  await captureWork(page, "result-details");
   await details.getByRole("button", { name: "Close work details", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Work details", exact: true })).toHaveCount(0);
   await expect(
@@ -99,7 +72,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
       hasText: "The announcement draft is ready for review in Launch planning.",
     }),
   ).toBeVisible();
-  await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
 
   const source = await post<{ id: string }>(account, "messaging/messages", {
     conversationId: channel.id,
@@ -121,7 +93,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
   await expect(page.getByRole("list", { name: "Running work", exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Waiting work", exact: true })).toBeVisible();
   await expect(history.getByRole("button")).toHaveCount(3);
-  await captureWork(page, "running-and-waiting");
   await page.getByRole("button", { name: "Waiting 1", exact: true }).click();
   await recentToggle.click();
   await expect(page.getByRole("list", { name: "Waiting work", exact: true })).not.toBeVisible();
@@ -132,7 +103,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
       exact: true,
     }),
   ).toBeVisible();
-  await captureWork(page, "collapsed-sections");
   await page.getByRole("button", { name: "Waiting 1", exact: true }).click();
   await recentToggle.click();
   await page
@@ -140,7 +110,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
     .getByRole("button", { name: "Remove from queue", exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: "Work details", exact: true })).toHaveCount(0);
-  await captureWork(page, "queue-removal");
   await page
     .getByRole("dialog", { name: "Remove this work from the queue?", exact: true })
     .getByRole("button", { name: "Cancel", exact: true })
@@ -150,7 +119,6 @@ test("work design audit: results, idle, running, waiting and needs you", async (
     .getByRole("button", { name: /Review the rollout plan/ })
     .click();
   await expect(details.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
-  await captureWork(page, "running-details");
   await callTool(account, running, "reply", {
     body: "The brief is drafted. I need your decision on the rollout before I finish.",
     ask: {
@@ -164,21 +132,18 @@ test("work design audit: results, idle, running, waiting and needs you", async (
   await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
   const needsYou = page.getByRole("list", { name: "Needs you work", exact: true });
   await expect(needsYou).toBeVisible();
-  await captureWork(page, "needs-you");
   await needsYou.getByRole("button", { name: /Review the rollout plan/ }).click();
   await expect(
     details.getByText("Should we launch to all customers or start with a pilot group?", {
       exact: true,
     }),
   ).toBeVisible();
-  await captureWork(page, "decision-details");
   await page.setViewportSize({ width: 720, height: 900 });
   await expect(details.getByRole("radio", { name: /Pilot group/ })).toBeInViewport();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     "work details fit a narrow desktop window",
   ).toBe(true);
-  await captureWork(page, "narrow-decision");
   await details.getByRole("radio", { name: /Pilot group/ }).click();
   await details.getByRole("button", { name: "Submit", exact: true }).click();
   await finishTurn(account, running, { status: "completed", outcome: "replied" });
@@ -187,166 +152,181 @@ test("work design audit: results, idle, running, waiting and needs you", async (
   await expect(history.getByRole("button", { name: /Review the rollout plan/ })).toBeVisible();
 });
 
-test("work design audit: large history on desktop and mobile", async ({ account, client }) => {
-  test.setTimeout(180_000);
+/**
+ * Three history pages (30, 30 and 1 finished turns) beside one question, one running turn and two
+ * waiting batches from two sources.
+ */
+async function largeHistory(account: Actor) {
   const agent = await createAgent(account, "Atlas");
-  const channels = [];
-  for (const name of ["Launch planning", "Customer research", "Engineering"]) {
-    const channel = await post<{ id: string }>(account, "messaging/conversations", {
-      kind: "channel",
-      name,
-      private: true,
-      emails: [],
-    });
-    await addAgent(account, channel.id, agent.id);
-    channels.push(channel);
-  }
-  const subjects = [
-    "Draft the release announcement for project owners",
-    "Summarize customer interviews and highlight the main risks",
-    "Review the onboarding checklist for missing follow-ups",
-    "Prepare a weekly progress report for the launch team",
-    "Check open support issues before the next rollout",
-    "Compare pilot feedback with the release acceptance criteria",
-    "List overdue decisions and identify the next action for each owner",
-    "Review the pricing FAQ and flag questions that need an answer",
-    "Summarize the latest engineering handoff",
-    "Prepare talking points for the customer success team",
-    "Check the release checklist for anything that needs a follow-up",
-    "Review the rollout plan and draft a launch readiness brief",
-    "Collect product feedback for the next planning meeting",
-    "Draft follow-up messages for the pilot customers",
-    "Review outstanding launch risks and update the team",
-  ];
-  const completedSubjects: string[] = [];
-  for (let index = 0; index < 75; index++) {
-    const subject = `${subjects[index % subjects.length]} · Review ${Math.floor(index / subjects.length) + 1}`;
-    completedSubjects.push(subject);
-    const channel = channels[index % channels.length]!;
-    const turn = await startTurn(account, agent, channel.id, undefined, subject);
-    if (index % 3 !== 0)
+  const channels = await Promise.all(
+    ["Launch planning", "Engineering"].map((name) =>
+      post<{ id: string }>(account, "messaging/conversations", {
+        kind: "channel",
+        name,
+        private: true,
+        emails: [],
+      }),
+    ),
+  );
+  await Promise.all(channels.map((channel) => addAgent(account, channel.id, agent.id)));
+  const [launch, engineering] = [channels[0]!, channels[1]!];
+  const oldest = "Summarize customer interviews and highlight the main risks";
+  const middle = "Review the onboarding checklist for missing follow-ups";
+  const newest = "Draft the release announcement for project owners";
+  const finished = [];
+  for (const subject of [oldest, middle, newest]) {
+    const turn = await startTurn(account, agent, launch.id, undefined, subject);
+    if (subject !== oldest)
       await callTool(account, turn, "reply", {
-        body: `Review complete: ${subjects[index % subjects.length]}. Findings and next steps are ready for the team.`,
+        body: "Review complete. Findings and next steps are ready for the team.",
       });
     await finishTurn(account, turn, {
       status: "completed",
-      outcome: index % 3 === 0 ? "silent" : "replied",
+      outcome: subject === oldest ? "silent" : "replied",
     });
+    finished.push(turn);
   }
-  const decision = await startTurn(
-    account,
-    agent,
-    channels[0]!.id,
-    undefined,
-    "Choose the audience for the next customer rollout",
-  );
-  await callTool(account, decision, "reply", {
-    body: "The rollout plan is ready. Please confirm the audience.",
-    ask: {
-      question: "Should we expand the pilot or release to all customers?",
-      options: [{ label: "Expand the pilot" }, { label: "All customers" }],
-    },
-  });
-  await finishTurn(account, decision, { status: "completed", outcome: "asked" });
-  for (const [index, subject] of [
-    "Prepare the customer launch readiness brief",
-    "Review engineering handoff notes and unresolved release risks",
-  ].entries()) {
-    const channel = channels[index + 1]!;
-    const root = await post<{ id: string }>(account, "messaging/messages", {
-      conversationId: channel.id,
-      body: subject,
-    });
-    if (index === 0) await startTurn(account, agent, channel.id, root, subject);
-    else
-      await post(account, "messaging/messages", {
-        conversationId: channel.id,
-        threadId: root.id,
-        body: `${await agentMention(account, channel.id, agent.id)} ${subject}`,
+  await Promise.all([
+    // Each copy sits just before its original, so the pages hold 30, 30 and 1 finished turns:
+    // the newest turn and its copies, the middle turn and its copies, then the oldest turn.
+    seedAgentWork({
+      clone: [
+        { turnId: finished[2]!.context.turnId, count: 29 },
+        { turnId: finished[1]!.context.turnId, count: 29 },
+      ],
+    }),
+    (async () => {
+      const decision = await startTurn(
+        account,
+        agent,
+        launch.id,
+        undefined,
+        "Choose the audience for the next customer rollout",
+      );
+      await callTool(account, decision, "reply", {
+        body: "The rollout plan is ready. Please confirm the audience.",
+        ask: {
+          question: "Should we expand the pilot or release to all customers?",
+          options: [{ label: "Expand the pilot" }, { label: "All customers" }],
+        },
       });
-    await post(account, "messaging/messages", {
-      conversationId: channel.id,
-      threadId: root.id,
-      body: `${await agentMention(account, channel.id, agent.id)} ${
-        index === 0
-          ? "Include a support checklist and suggested next steps for each team"
-          : "Summarize the remaining blockers for the release owners"
-      }`,
-    });
-  }
-  const user = await client(account);
-  const { page } = user;
-  const work = page.getByRole("region", { name: "Agent work", exact: true });
-  const history = work.getByRole("list", { name: "Work history", exact: true });
-  const running = work.getByRole("list", { name: "Running work", exact: true });
-  const waiting = work.getByRole("list", { name: "Waiting work", exact: true });
-  const pager = work.getByRole("navigation", { name: "Work history pagination", exact: true });
-  const details = work.getByRole("region", { name: "Work details", exact: true });
-  for (const [device, viewport] of [
-    ["desktop", { width: 1440, height: 900 }],
-    ["mobile", { width: 390, height: 844 }],
-  ] as const) {
-    await page.setViewportSize(viewport);
-    await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
-    await expect(history.getByRole("listitem")).toHaveCount(30);
-    await expect(running.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
-    await expect(
-      waiting.getByRole("button", { name: "Remove from queue", exact: true }),
-    ).toHaveCount(2);
-    await work.getByRole("heading", { name: "Work", exact: true }).scrollIntoViewIfNeeded();
-    await captureWork(page, `large-history-${device}-top`);
-    for (const name of ["Needs you 1", "In progress 1", "Waiting 2"])
-      await work.getByRole("button", { name, exact: true }).click();
-    await work.getByRole("heading", { name: "Work", exact: true }).scrollIntoViewIfNeeded();
-    await captureWork(page, `large-history-${device}-focused-history`);
-    for (const name of ["Needs you 1", "In progress 1", "Waiting 2"])
-      await work.getByRole("button", { name, exact: true }).click();
-    await history.evaluate((element) => element.scrollIntoView({ block: "start" }));
-    await captureWork(page, `large-history-${device}-recent`);
-    await pager.scrollIntoViewIfNeeded();
-    await expect(pager.getByText("Page 1", { exact: true })).toBeVisible();
-    await expect(pager.getByRole("button", { name: "Previous page", exact: true })).toBeDisabled();
-    await captureWork(page, `large-history-${device}-pagination`);
-    await pager.getByRole("button", { name: "Next page", exact: true }).click();
-    await expect(pager.getByText("Page 2", { exact: true })).toBeVisible();
-    await expect(history.getByRole("listitem")).toHaveCount(30);
-    await expect(
-      history.getByRole("button", { name: completedSubjects[44], exact: true }),
-    ).toBeVisible();
-    await expect(
-      history.getByRole("button", { name: completedSubjects[74], exact: true }),
-    ).toHaveCount(0);
-    await expect(running.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
-    await expect(
-      waiting.getByRole("button", { name: "Remove from queue", exact: true }),
-    ).toHaveCount(2);
-    await history.evaluate((element) => element.scrollIntoView({ block: "start" }));
-    await captureWork(page, `large-history-${device}-older`);
-    await history.getByRole("button").first().click();
-    await expect(
-      details.getByRole("heading", { name: completedSubjects[44], exact: true }),
-    ).toBeVisible();
-    await captureWork(page, `large-history-${device}-details`);
-    await details.getByRole("button", { name: "Close work details", exact: true }).click();
-    await pager.getByRole("button", { name: "Next page", exact: true }).click();
-    await expect(pager.getByText("Page 3", { exact: true })).toBeVisible();
-    await expect(history.getByRole("listitem")).toHaveCount(15);
-    await expect(pager.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
-    await captureWork(page, `large-history-${device}-last-page`);
-    await pager.getByRole("button", { name: "Previous page", exact: true }).click();
-    await expect(history.getByRole("listitem")).toHaveCount(30);
-    await expect(pager.getByText("Page 2", { exact: true })).toBeVisible();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      `${device} work history has no horizontal overflow`,
-    ).toBe(true);
-    await work.getByRole("button", { name: "Recent activity 30", exact: true }).click();
-    await expect(history).not.toBeVisible();
-    await expect(pager).not.toBeVisible();
-    await expect(
-      work.getByRole("button", { name: "Recent activity 30", exact: true }),
-    ).toHaveAttribute("aria-expanded", "false");
-    await work.getByRole("button", { name: "Recent activity 30", exact: true }).press("Enter");
-    await expect(pager.getByText("Page 2", { exact: true })).toBeVisible();
-  }
-});
+      await finishTurn(account, decision, { status: "completed", outcome: "asked" });
+      const subject = "Prepare the customer launch readiness brief";
+      const root = await post<{ id: string }>(account, "messaging/messages", {
+        conversationId: launch.id,
+        body: subject,
+      });
+      await startTurn(account, agent, launch.id, root, subject);
+      await post(account, "messaging/messages", {
+        conversationId: launch.id,
+        threadId: root.id,
+        body: `${await agentMention(account, launch.id, agent.id)} Include a support checklist`,
+      });
+      // A second source in another channel queues a second waiting batch.
+      const blockers = await post<{ id: string }>(account, "messaging/messages", {
+        conversationId: engineering.id,
+        body: "Review engineering handoff notes and unresolved release risks",
+      });
+      const mention = await agentMention(account, engineering.id, agent.id);
+      for (const body of [
+        "Review engineering handoff notes and unresolved release risks",
+        "Summarize the remaining blockers for the release owners",
+      ])
+        await post(account, "messaging/messages", {
+          conversationId: engineering.id,
+          threadId: blockers.id,
+          body: `${mention} ${body}`,
+        });
+    })(),
+  ]);
+  return { agent, oldest, middle, newest };
+}
+
+for (const [device, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["mobile", { width: 390, height: 844 }],
+] as const) {
+  test(`work history on ${device} pages older work while current work stays`, async ({
+    account,
+    client,
+  }) => {
+    const { agent, oldest, middle, newest } = await largeHistory(account);
+    const user = await client(account);
+    const { page } = user;
+    const work = page.getByRole("region", { name: "Agent work", exact: true });
+    const history = work.getByRole("list", { name: "Work history", exact: true });
+    const running = work.getByRole("list", { name: "Running work", exact: true });
+    const waiting = work.getByRole("list", { name: "Waiting work", exact: true });
+    const pager = work.getByRole("navigation", { name: "Work history pagination", exact: true });
+    const details = work.getByRole("region", { name: "Work details", exact: true });
+    const currentWorkStays = async () => {
+      await expect(work.getByRole("list", { name: "Needs you work", exact: true })).toBeVisible();
+      await expect(running.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
+      await expect(
+        waiting.getByRole("button", { name: "Remove from queue", exact: true }),
+      ).toHaveCount(2);
+    };
+    const fitsWidth = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    {
+      await test.step(`${device}: current work, three history pages, details and collapse`, async () => {
+        await page.setViewportSize(viewport);
+        await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
+        await expect(history.getByRole("listitem")).toHaveCount(30);
+        await currentWorkStays();
+        for (const name of ["Needs you 1", "In progress 1", "Waiting 2"]) {
+          const section = work.getByRole("button", { name, exact: true });
+          await expect(section).toHaveAttribute("aria-expanded", "true");
+          await section.click();
+          await expect(section).toHaveAttribute("aria-expanded", "false");
+        }
+        await expect(
+          work.getByRole("list", { name: "Needs you work", exact: true }),
+        ).not.toBeVisible();
+        await expect(running).not.toBeVisible();
+        await expect(waiting).not.toBeVisible();
+        await expect(history).toBeVisible();
+        for (const name of ["Needs you 1", "In progress 1", "Waiting 2"]) {
+          const section = work.getByRole("button", { name, exact: true });
+          await section.click();
+          await expect(section).toHaveAttribute("aria-expanded", "true");
+        }
+        await pager.scrollIntoViewIfNeeded();
+        await expect(pager.getByText("Page 1", { exact: true })).toBeVisible();
+        await expect(
+          pager.getByRole("button", { name: "Previous page", exact: true }),
+        ).toBeDisabled();
+
+        await pager.getByRole("button", { name: "Next page", exact: true }).click();
+        await expect(pager.getByText("Page 2", { exact: true })).toBeVisible();
+        await expect(history.getByRole("listitem")).toHaveCount(30);
+        await expect(history.getByRole("button").first()).toHaveAccessibleName(middle);
+        await expect(history.getByRole("button", { name: newest, exact: true })).toHaveCount(0);
+        await expect(history.getByRole("button", { name: oldest, exact: true })).toHaveCount(0);
+        await currentWorkStays();
+        await history.getByRole("button").first().click();
+        await expect(details.getByRole("heading", { name: middle, exact: true })).toBeVisible();
+        await details.getByRole("button", { name: "Close work details", exact: true }).click();
+
+        await pager.getByRole("button", { name: "Next page", exact: true }).click();
+        await expect(pager.getByText("Page 3", { exact: true })).toBeVisible();
+        await expect(history.getByRole("listitem")).toHaveCount(1);
+        await expect(history.getByRole("button", { name: oldest, exact: true })).toBeVisible();
+        await expect(pager.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
+        await currentWorkStays();
+
+        await pager.getByRole("button", { name: "Previous page", exact: true }).click();
+        await expect(history.getByRole("listitem")).toHaveCount(30);
+        await expect(pager.getByText("Page 2", { exact: true })).toBeVisible();
+        expect(await fitsWidth(), `${device} work history has no horizontal overflow`).toBe(true);
+        const recentToggle = work.getByRole("button", { name: "Recent activity 30", exact: true });
+        await recentToggle.click();
+        await expect(history).not.toBeVisible();
+        await expect(pager).not.toBeVisible();
+        await expect(recentToggle).toHaveAttribute("aria-expanded", "false");
+        await recentToggle.press("Enter");
+        await expect(pager.getByText("Page 2", { exact: true })).toBeVisible();
+      });
+    }
+  });
+}

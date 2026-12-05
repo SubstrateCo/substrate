@@ -20,7 +20,6 @@ test("routine ending controls save durations, dates and run limits without exten
   account,
   client,
 }) => {
-  test.setTimeout(60_000);
   const agent = await createAgent(account);
   const user = await client(account);
   const page = user.page;

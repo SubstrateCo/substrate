@@ -1,5 +1,6 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
+import { numbered, postAll } from "../seed-messages";
 import { expect, type Locator } from "@playwright/test";
 
 async function expectBottom(log: Locator, last: Locator) {
@@ -31,11 +32,7 @@ for (const location of ["channel", "thread"] as const) {
       conversationId: channel.id,
       ...(location === "thread" && { threadId: root.id }),
     };
-    for (let index = 0; index < 35; index++)
-      await post(actors.sender, "messaging/messages", {
-        ...target,
-        body: `Earlier update ${index}`,
-      });
+    await postAll(actors.sender, target, numbered("Earlier update", 0, 35));
     const viewer = await client(actors.sender);
     await visit(viewer, channel.id);
     const { page } = viewer;

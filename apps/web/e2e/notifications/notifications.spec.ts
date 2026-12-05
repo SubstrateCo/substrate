@@ -126,8 +126,16 @@ test("mark all clears unread groups beyond the loaded page", async ({
   await expect(list.getByRole("listitem")).toHaveCount(20);
   await page.getByRole("button", { name: "Show older", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(21);
+  // The inbox shows "caught up" from its optimistic update before the server handles the
+  // request, so the server state is read only after the read-all response.
+  const readAll = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/v1/context/notifications/read-all" &&
+      response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Mark all as read", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
+  expect((await readAll).ok(), "The server accepts mark all as read").toBe(true);
   const unread = await account.request.get("/api/v1/context/notifications/unread", {
     params: { organizationId: account.organizationId },
   });

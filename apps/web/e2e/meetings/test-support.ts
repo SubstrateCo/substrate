@@ -6,6 +6,17 @@ export const meetingThemes = ["light", "dark"] as const;
 export type MeetingTheme = (typeof meetingThemes)[number];
 
 /**
+ * Media and layout do not depend on the theme, so a normal run uses one theme per spec. Specs
+ * alternate between light and dark, so `captureMeetingScreen` asserts both theme classes. Review
+ * captures need every state in both themes, so a capture run repeats each spec per theme.
+ */
+export function reviewThemes(theme: MeetingTheme): readonly MeetingTheme[] {
+  return process.env.E2E_CAPTURE_SCREENSHOTS || process.env.E2E_SCREENSHOTS_DIR
+    ? meetingThemes
+    : [theme];
+}
+
+/**
  * Chromium arguments for specs that send real media through the local SFU. The SFU advertises
  * only `127.0.0.1`, and Chromium gathers no loopback candidates by default. Windows rejects a send
  * from a LAN-bound socket to loopback, so ICE fails there without the loopback switch.

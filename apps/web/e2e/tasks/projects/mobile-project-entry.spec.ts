@@ -1,7 +1,8 @@
 import { coreAppIds } from "@substrate/contracts/apps";
 
-import { post, test, visit } from "../../test-support/fixtures";
+import { post, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
+import { test } from "../../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -31,19 +32,14 @@ test("phone Tasks entry lists projects instead of reopening the last project", a
     page.getByRole("button", { name: "Projects: Product launch", exact: true }),
   ).toBeVisible();
   await visit(user, undefined, "/tasks");
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    const directory = page.getByRole("region", { name: "Choose a project", exact: true });
-    await expect(directory).toBeVisible();
-    await expect(
-      directory.getByRole("link", { name: "Product launch", exact: true }),
-    ).toBeVisible();
-    await expect(
-      directory.getByRole("link", { name: "Customer research", exact: true }),
-    ).toBeVisible();
-    expect(new URL(page.url()).searchParams.has("projectId")).toBe(false);
-    await captureScreenshot(page, `mobile-tasks-project-directory-${theme}`, { fullPage: false });
-  }
+  const directory = page.getByRole("region", { name: "Choose a project", exact: true });
+  await expect(directory).toBeVisible();
+  await expect(directory.getByRole("link", { name: "Product launch", exact: true })).toBeVisible();
+  await expect(
+    directory.getByRole("link", { name: "Customer research", exact: true }),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("projectId")).toBe(false);
+  await captureScreenshot(page, "mobile-tasks-project-directory", { fullPage: false });
   await page
     .getByRole("region", { name: "Choose a project" })
     .getByRole("link", { name: "Customer research", exact: true })

@@ -3,12 +3,17 @@ import { expect, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
+/** True only when a run asks for review screenshots. Gate screenshot-only work on it. */
+export const capturingScreenshots = Boolean(
+  process.env.E2E_CAPTURE_SCREENSHOTS || process.env.E2E_SCREENSHOTS_DIR,
+);
+
 export async function captureScreenshot(
   page: Page,
   name: string,
   options: { fullPage?: boolean } = {},
 ) {
-  if (!process.env.E2E_CAPTURE_SCREENSHOTS && !process.env.E2E_SCREENSHOTS_DIR) return;
+  if (!capturingScreenshots) return;
   await expect(
     page.getByText(/Reconnecting to live updates|Live updates disconnected/),
   ).toHaveCount(0);

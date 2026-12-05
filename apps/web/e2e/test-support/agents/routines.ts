@@ -35,7 +35,8 @@ export async function scheduledTurn(owner: Actor, agent: HomedAgent) {
           )?.turn;
         return !!claimed;
       },
-      { timeout: 95_000, intervals: [1000] },
+      // Fire the routine first with `seedAgentWork`; the server's own timer can take 90 seconds.
+      { intervals: [100, 250] },
     )
     .toBe(true);
   const { id: turnId, attempt } = claimed!;

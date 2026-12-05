@@ -29,7 +29,7 @@ async function holdSearch(page: Page, query: string) {
   };
 }
 
-test("workspace search aborts obsolete work before the next debounce and ignores its late response", async ({
+test("workspace search and reference search abort obsolete work, and workspace search ignores its late response", async ({
   account,
   client,
 }) => {
@@ -67,6 +67,29 @@ test("workspace search aborts obsolete work before the next debounce and ignores
   );
   await page.clock.runFor(200);
   expect((await replacement).ok()).toBe(true);
+
+  await test.step("reference search aborts the previous audience request while typing", async () => {
+    await page.unroute("**/api/v1/context/search");
+    await page.keyboard.press("Escape");
+    const held = await holdSearch(page, "Obsolete");
+    const editor = page.getByRole("textbox", { name: /^Message / });
+    await editor.fill("@user:Obsolete");
+    await expect(page.getByRole("tab", { name: "People", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.clock.runFor(250);
+    const request = await held.ready;
+    try {
+      const aborted = page.waitForEvent("requestfailed", {
+        predicate: (failed) => failed === request,
+      });
+      await editor.fill("@user:Replacement");
+      expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
+    } finally {
+      await held.close();
+    }
+  });
 });
 
 test("closing the task-link picker aborts even an empty browse query", async ({
@@ -167,71 +190,45 @@ test("CRM search waits for typing to settle and aborts the old request immediate
   expect((await settled).ok()).toBe(true);
 });
 
-test("reference search aborts the previous audience request while typing", async ({
+test("leaving organization members or invitations aborts its Better Auth read", async ({
   account,
   client,
 }) => {
-  const channel = await conversation(account);
   const user = await client(account);
   const { page } = user;
-  await visit(user, channel.id);
-  await pauseClock(page);
-  const held = await holdSearch(page, "Obsolete");
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  await editor.fill("@user:Obsolete");
-  await expect(page.getByRole("tab", { name: "People", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await page.clock.runFor(250);
-  const request = await held.ready;
-  try {
-    const aborted = page.waitForEvent("requestfailed", {
-      predicate: (failed) => failed === request,
+  for (const [section, endpoint] of [
+    ["members", "get-full-organization"],
+    ["invitations", "list-invitations"],
+  ]) {
+    await test.step(`leaving organization ${section} aborts its Better Auth read`, async () => {
+      const ready = Promise.withResolvers<Request>();
+      const release = Promise.withResolvers<void>();
+      const delivered = Promise.withResolvers<void>();
+      await page.route(`**/api/auth/organization/${endpoint}?**`, async (route) => {
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        ready.resolve(route.request());
+        await release.promise;
+        try {
+          await route.fulfill({ response });
+        } finally {
+          delivered.resolve();
+        }
+      });
+      await page.goto(`/settings/organization/${section}?workspaceId=${account.organizationId}`);
+      const request = await ready.promise;
+      try {
+        const aborted = page.waitForEvent("requestfailed", {
+          predicate: (failed) => failed === request,
+        });
+        await page.getByRole("link", { name: "CRM", exact: true }).click();
+        expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
+      } finally {
+        release.resolve();
+        await delivered.promise;
+      }
+      await expect(page).toHaveURL(/\/crm/);
+      await page.unroute(`**/api/auth/organization/${endpoint}?**`);
     });
-    await editor.fill("@user:Replacement");
-    expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
-  } finally {
-    await held.close();
   }
 });
-
-for (const [section, endpoint] of [
-  ["members", "get-full-organization"],
-  ["invitations", "list-invitations"],
-]) {
-  test(`leaving organization ${section} aborts its Better Auth read`, async ({
-    account,
-    client,
-  }) => {
-    const user = await client(account);
-    const { page } = user;
-    const ready = Promise.withResolvers<Request>();
-    const release = Promise.withResolvers<void>();
-    const delivered = Promise.withResolvers<void>();
-    await page.route(`**/api/auth/organization/${endpoint}?**`, async (route) => {
-      const response = await route.fetch();
-      expect(response.ok()).toBe(true);
-      ready.resolve(route.request());
-      await release.promise;
-      try {
-        await route.fulfill({ response });
-      } finally {
-        delivered.resolve();
-      }
-    });
-    await page.goto(`/settings/organization/${section}?workspaceId=${account.organizationId}`);
-    const request = await ready.promise;
-    try {
-      const aborted = page.waitForEvent("requestfailed", {
-        predicate: (failed) => failed === request,
-      });
-      await page.getByRole("link", { name: "CRM", exact: true }).click();
-      expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
-    } finally {
-      release.resolve();
-      await delivered.promise;
-    }
-    await expect(page).toHaveURL(/\/crm/);
-  });
-}

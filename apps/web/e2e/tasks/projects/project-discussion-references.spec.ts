@@ -1,5 +1,6 @@
-import { conversation, post, test, visit } from "../../test-support/fixtures";
+import { conversation, post, visit } from "../../test-support/fixtures";
 import { project } from "../../test-support/tasks";
+import { test } from "../../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";
 
 test("project discussions show message references by name and open them", async ({

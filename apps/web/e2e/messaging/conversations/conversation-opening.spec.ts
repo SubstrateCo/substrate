@@ -1,4 +1,5 @@
 import { conversation, conversationButton, post, test, visit } from "../../test-support/fixtures";
+import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
 test("conversation opening follows the device preference and keeps unread navigation available", async ({
@@ -11,14 +12,19 @@ test("conversation opening follows the device preference and keeps unread naviga
   const quiet = await conversation(sender, [member.email]);
   const say = (conversationId: string, body: string) =>
     post<{ id: string }>(sender, "messaging/messages", { conversationId, body });
-  let read = "";
-  for (let index = 1; index <= 10; index += 1)
-    read = (await say(channel.id, `Earlier message ${index}`)).id;
+  // The first and last unread messages keep their places; the ones between land in any order.
+  const unread = async (conversationId: string, prefix: string) => {
+    await say(conversationId, `${prefix} 1`);
+    await postAll(sender, { conversationId }, numbered(prefix, 2, 32));
+    await say(conversationId, `${prefix} 32`);
+  };
+  await postAll(sender, { conversationId: channel.id }, numbered("Earlier message", 1, 10));
+  const read = (await say(channel.id, "Earlier message 10")).id;
   const marked = await member.request.post("/api/v1/messaging/read", {
     data: { organizationId: member.organizationId, conversationId: channel.id, messageId: read },
   });
   expect(marked.ok()).toBe(true);
-  for (let index = 1; index <= 32; index += 1) await say(channel.id, `Unread message ${index}`);
+  await unread(channel.id, "Unread message");
 
   const reader = await client(member);
   const { page } = reader;
@@ -79,8 +85,7 @@ test("conversation opening follows the device preference and keeps unread naviga
   await expect(latest).toBeChecked();
   await firstUnread.click();
   await expect(firstUnread).toBeChecked();
-  for (let index = 1; index <= 32; index += 1)
-    await say(quiet.id, `Another unread message ${index}`);
+  await unread(quiet.id, "Another unread message");
   await visit(reader, channel.id);
   const quietRow = conversationButton(page, quiet.name);
   await expect(quietRow.getByLabel("32 unread messages", { exact: true })).toBeVisible();

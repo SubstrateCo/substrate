@@ -1,5 +1,5 @@
 import { createAgent } from "../../test-support/agents/agent-work";
-import { post, test, visit } from "../../test-support/fixtures";
+import { conversationButton, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
@@ -41,8 +41,10 @@ test("phone Messages keeps the five latest visits across channels, people, and a
   const recent = sidebar.getByRole("region", { name: "Recent conversations", exact: true });
   const recentLinks = recent.getByRole("link");
 
+  await visit(user, visits[0]!.id);
   for (const conversation of visits) {
-    await visit(user, conversation.id);
+    // Not yet a recent visit, so the conversation list holds exactly one link to it.
+    if (conversation !== visits[0]) await conversationButton(page, conversation.name).tap();
     await expect(
       page.getByRole("textbox", { name: `Message ${conversation.name}`, exact: true }),
     ).toBeVisible();
@@ -74,24 +76,8 @@ test("phone Messages keeps the five latest visits across channels, people, and a
   await expect(recent.getByRole("link", { name: channels[0].name, exact: true })).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
 
-  for (const theme of ["light", "dark"] as const) {
-    await page.evaluate((chosen) => localStorage.setItem("substrate-theme", chosen), theme);
-    await page.reload();
-    await expect(page.locator("html")).toHaveClass(new RegExp(theme));
-    for (const [index, conversation] of expected.entries()) {
-      await expect(
-        recentLinks.nth(index).getByText(conversation.name, { exact: true }),
-      ).toBeVisible();
-      await expect(recentLinks.nth(index)).toHaveAttribute(
-        "href",
-        new RegExp(`conversationId=${conversation.id}`),
-      );
-    }
-    await expect(recent).toBeInViewport();
-    await captureScreenshot(page, `mobile-messages-recent-conversations-${theme}`, {
-      fullPage: false,
-    });
-  }
+  await expect(recent).toBeInViewport();
+  await captureScreenshot(page, "mobile-messages-recent-conversations", { fullPage: false });
 
   // Both DM kinds remain real, keyboard-accessible links to the selected conversation.
   for (const conversation of [visits[3], visits[1]]) {

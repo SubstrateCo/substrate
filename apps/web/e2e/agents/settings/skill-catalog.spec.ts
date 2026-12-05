@@ -4,14 +4,12 @@ import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import { createAgent } from "../../test-support/agents/agent-work";
 import { test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
-test("skills catalog searches through the backend and supports direct repository import", async ({
+test("skills catalog searches through the backend, supports direct repository import, and does not retry a rate-limited search", async ({
   account,
   client,
 }) => {
-  test.setTimeout(60_000);
   const agent = await createAgent(account, "Design partner");
   const user = await client(account);
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "skills" });
@@ -24,14 +22,17 @@ test("skills catalog searches through the backend and supports direct repository
   await sheet.getByRole("searchbox", { name: "Search skill catalog" }).fill("web-design");
   const searched = await response;
   expect(searched.ok(), await searched.text()).toBe(true);
+  // The E2E server searches the local catalog stub (apps/server/scripts/skills-catalog-stub.ts).
   const results = sheet.getByRole("list", { name: "Skill search results" });
-  await expect(results.getByRole("listitem").first()).toBeVisible();
-  await captureScreenshot(user.page, "skills-catalog-search-desktop");
+  const stubResults = [
+    /^stub-web-design-reviewsubstrate-e2e\/catalog-fixtures980 installs/,
+    /^stub-layout-auditsubstrate-e2e\/catalog-fixtures34 installs/,
+  ];
+  await expect(results.getByRole("listitem")).toHaveText(stubResults);
   await user.page.setViewportSize({ width: 390, height: 900 });
   await sheet.getByRole("tab", { name: "Browse skills", exact: true }).click();
   await sheet.getByRole("searchbox", { name: "Search skill catalog" }).fill("web-design");
-  await expect(results.getByRole("listitem").first()).toBeVisible();
-  await captureScreenshot(user.page, "skills-catalog-search-narrow");
+  await expect(results.getByRole("listitem")).toHaveText(stubResults);
   const input = sheet.getByRole("searchbox", { name: "Search skill catalog" });
   const bounds = await input.boundingBox();
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
@@ -43,14 +44,14 @@ test("skills catalog searches through the backend and supports direct repository
     sheet.getByText("Open this agent on its home desktop to preview and add skills."),
   ).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Add skill", exact: true })).toHaveCount(0);
-});
 
-test("catalog search does not retry a rate-limited request", async ({ account, client }) => {
-  const agent = await createAgent(account, "Writing partner");
-  const user = await client(account);
+  // Catalog search does not retry a rate-limited request. As at HEAD, this starts from its own
+  // agent and a new page that has made no search yet.
+  const writer = await createAgent(account, "Writing partner");
+  const limited = await client(account);
   let calls = 0;
   // A transport failure fixture, not a substitute catalog/backend workflow.
-  await user.page.route("**/api/v1/agents/skills/search", async (route) => {
+  await limited.page.route("**/api/v1/agents/skills/search", async (route) => {
     calls++;
     await route.fulfill({
       status: 429,
@@ -58,15 +59,15 @@ test("catalog search does not retry a rate-limited request", async ({ account, c
       json: { success: false, error: { code: "RATE_LIMITED", message: "Slow down" } },
     });
   });
-  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "skills" });
-  await user.page.getByRole("tab", { name: "Browse skills", exact: true }).click();
-  await user.page.getByRole("searchbox", { name: "Search skill catalog" }).fill("writing");
+  await visit(limited, undefined, "/agents", { agentId: writer.id, settings: "skills" });
+  await limited.page.getByRole("tab", { name: "Browse skills", exact: true }).click();
+  await limited.page.getByRole("searchbox", { name: "Search skill catalog" }).fill("writing");
   await expect(
-    user.page.getByText("Search is paused to respect rate limits. Try again shortly."),
+    limited.page.getByText("Search is paused to respect rate limits. Try again shortly."),
   ).toBeVisible();
-  await user.page.getByRole("searchbox", { name: "Search skill catalog" }).fill("testing");
+  await limited.page.getByRole("searchbox", { name: "Search skill catalog" }).fill("testing");
   await expect(
-    user.page.getByText("Search is paused to respect rate limits. Try again shortly."),
+    limited.page.getByText("Search is paused to respect rate limits. Try again shortly."),
   ).toBeVisible();
   expect(calls).toBe(1);
 });
@@ -162,12 +163,9 @@ test("catalog settings show native package state and save an update frequency", 
   await sheet
     .getByRole("button", { name: `Hide ${startupSkills.length} skills`, exact: true })
     .click();
-  await captureScreenshot(user.page, "skills-catalog-installed-desktop");
   await user.page.emulateMedia({ colorScheme: "dark" });
-  await captureScreenshot(user.page, "skills-catalog-installed-dark");
   await user.page.setViewportSize({ width: 390, height: 900 });
   await expect(sheet.getByRole("list", { name: "Installed catalog skills" })).toBeVisible();
-  await captureScreenshot(user.page, "skills-catalog-installed-narrow");
   await sheet.getByRole("button", { name: "Add skill", exact: true }).click();
   await expect(sheet.getByRole("searchbox", { name: "Search skill catalog" })).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Custom skills", exact: true })).toHaveCount(0);
@@ -179,12 +177,10 @@ test("catalog settings show native package state and save an update frequency", 
   await frequency.click();
   await user.page.getByRole("option", { name: "Weekly", exact: true }).click();
   await expect(frequency).toHaveText("Weekly");
-  await captureScreenshot(user.page, "skills-catalog-updates-narrow");
   await user.page.setViewportSize({ width: 1440, height: 900 });
   await user.page.emulateMedia({ colorScheme: "light" });
   await sheet.getByRole("tab", { name: "Updates", exact: true }).click();
   await expect(frequency).toHaveText("Weekly");
-  await captureScreenshot(user.page, "skills-catalog-updates-desktop");
   await sheet.getByRole("button", { name: "Update now", exact: true }).click();
   await expect(sheet.getByText("No updates run yet.", { exact: true })).toHaveCount(0);
   await expect(sheet.locator("time")).toHaveCount(1);

@@ -19,129 +19,127 @@ async function failCatalog(route: Route, status = 503) {
   });
 }
 
-test("a delayed catalog keeps Needs you usable and opens selected settings when loaded", async ({
+test("the agent catalog stays usable while it loads, fails, recovers or is forbidden", async ({
   account,
   client,
 }) => {
-  const agent = await createAgent(account);
-  const user = await client(account);
-  const release = Promise.withResolvers<void>();
-  await user.page.route(catalogPath, async (route) => {
-    await release.promise;
-    await route.continue();
-  });
-  try {
-    await user.page.goto(`/agents?workspaceId=${account.organizationId}`);
-    await expect(agents(user.page).getByRole("status", { name: "Loading agents" })).toBeVisible();
-    await expect(agents(user.page).getByText("No agents yet")).toHaveCount(0);
-    await expect(user.page.getByRole("heading", { name: "Needs you", exact: true })).toBeVisible();
-    await expect(user.page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
-    await expect(sidebar(user.page).getByRole("link", { name: "Needs you" })).toBeEnabled();
-    const search = new URLSearchParams({
-      workspaceId: account.organizationId,
-      agentId: agent.id,
-      settings: "overview",
-    });
-    await user.page.goto(`/agents?${search}`);
+  // Each step opens its own page, so it starts with an empty query cache, cleared storage and no
+  // route handlers from an earlier step.
+  let user = await client(account);
+  let page = user.page;
+  const freshPage = async () => {
+    user = await client(account);
+    page = user.page;
+  };
+
+  await test.step("a missing selected agent is unavailable after a successful catalog load", async () => {
+    await visit(user, undefined, "/agents", { agentId: crypto.randomUUID() });
     await expect(
-      user.page.getByRole("status", { name: "Loading agent", exact: true }),
+      page.getByRole("heading", { name: "Agent unavailable", exact: true }),
     ).toBeVisible();
-    await expect(
-      user.page.getByRole("region", { name: "Agent settings", exact: true }),
-    ).toHaveCount(0);
-  } finally {
-    release.resolve();
-    await user.page.unrouteAll({ behavior: "wait" });
-  }
-  await expect(agents(user.page).getByRole("link", { name: agent.name })).toBeVisible();
-  await expect(agents(user.page).getByRole("status", { name: "Loading agents" })).toHaveCount(0);
-  await expect(
-    user.page.getByRole("region", { name: "Agent settings", exact: true }),
-  ).toBeVisible();
-  await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
-});
-
-test("an initial catalog failure can be retried without blocking Needs you", async ({
-  account,
-  client,
-}) => {
-  const agent = await createAgent(account);
-  const user = await client(account);
-  let failing = true;
-  await user.page.route(catalogPath, (route) => (failing ? failCatalog(route) : route.continue()));
-  await user.page.goto(`/agents?workspaceId=${account.organizationId}`);
-  await expect(agents(user.page).getByRole("alert")).toContainText("Couldn’t load agents");
-  await expect(user.page.getByRole("heading", { name: "Needs you", exact: true })).toBeVisible();
-  await expect(user.page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
-  await expect(agents(user.page).getByText("No agents yet")).toHaveCount(0);
-  await expect(user.page.getByText("Private diagnostic that must not be shown")).toHaveCount(0);
-  failing = false;
-  await agents(user.page).getByRole("button", { name: "Try again" }).click();
-  await expect(agents(user.page).getByRole("link", { name: agent.name })).toBeVisible();
-  await expect(agents(user.page).getByRole("alert")).toHaveCount(0);
-});
-
-test("a missing selected agent is unavailable after a successful catalog load", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: crypto.randomUUID() });
-  await expect(
-    user.page.getByRole("heading", { name: "Agent unavailable", exact: true }),
-  ).toBeVisible();
-  await expect(user.page.getByRole("status", { name: /Loading agent/ })).toHaveCount(0);
-  await expect(user.page.getByRole("button", { name: "Try again" })).toHaveCount(0);
-  await sidebar(user.page).getByRole("link", { name: "Needs you" }).click();
-  await expect(user.page.getByRole("heading", { name: "Create your first agent" })).toBeVisible();
-});
-
-for (const status of [503, 403]) {
-  test(`cached catalog refetch ${status} ${status === 403 ? "redacts metadata" : "keeps agents usable and recovers"}`, async ({
-    account,
-    client,
-  }) => {
-    const agent = await createAgent(account);
-    const user = await client(account);
-    await visit(user, undefined, "/agents", { agentId: agent.id });
-    await expect(agents(user.page).getByRole("link", { name: agent.name })).toBeVisible();
-    await expect(user.page.getByRole("button", { name: "Start conversation" })).toBeVisible();
-    let failing = true;
-    await user.page.route(catalogPath, (route) =>
-      failing ? failCatalog(route, status) : route.continue(),
-    );
-    const changed = await account.request.post("/api/v1/agents/actors/save", {
-      data: {
-        id: agent.id,
-        name: agent.name,
-        instructions: "Updated for catalog refresh",
-        harness: "opencode",
-        enabled: true,
-      },
-    });
-    expect(changed.ok()).toBe(true);
-    const feedback = agents(user.page)
-      .getByRole(status === 403 ? "alert" : "status")
-      .filter({ hasText: status === 403 ? "Agents unavailable" : "Couldn’t load agents" });
-    await expect(feedback).toBeVisible();
-    await expect(user.page.getByText("Private diagnostic that must not be shown")).toHaveCount(0);
-    if (status === 403) {
-      await expect(user.page.getByText(agent.name, { exact: true })).toHaveCount(0);
-      await expect(
-        user.page.getByRole("heading", { name: "Agent unavailable", exact: true }),
-      ).toBeVisible();
-      await expect(agents(user.page).getByRole("button", { name: "Try again" })).toHaveCount(0);
-      await expect(user.page.getByRole("button", { name: "Start conversation" })).toHaveCount(0);
-    } else {
-      await expect(agents(user.page).getByRole("link", { name: agent.name })).toBeVisible();
-      await expect(user.page.getByRole("button", { name: "Start conversation" })).toBeVisible();
-      failing = false;
-      await agents(user.page).getByRole("button", { name: "Try again" }).click();
-      await expect(feedback).toHaveCount(0);
-      await expect(agents(user.page).getByRole("link", { name: agent.name })).toBeVisible();
-    }
-    await sidebar(user.page).getByRole("link", { name: "Needs you" }).click();
-    await expect(user.page.getByRole("heading", { name: "Needs you", exact: true })).toBeVisible();
-    await expect(user.page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
+    await expect(page.getByRole("status", { name: /Loading agent/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await sidebar(page).getByRole("link", { name: "Needs you" }).click();
+    await expect(page.getByRole("heading", { name: "Create your first agent" })).toBeVisible();
   });
-}
+
+  const agent = await createAgent(account);
+
+  await test.step("a delayed catalog keeps Needs you usable and opens selected settings when loaded", async () => {
+    await freshPage();
+    const release = Promise.withResolvers<void>();
+    await page.route(catalogPath, async (route) => {
+      await release.promise;
+      await route.continue();
+    });
+    try {
+      await page.goto(`/agents?workspaceId=${account.organizationId}`);
+      await expect(agents(page).getByRole("status", { name: "Loading agents" })).toBeVisible();
+      await expect(agents(page).getByText("No agents yet")).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
+      await expect(sidebar(page).getByRole("link", { name: "Needs you" })).toBeEnabled();
+      const search = new URLSearchParams({
+        workspaceId: account.organizationId,
+        agentId: agent.id,
+        settings: "overview",
+      });
+      await page.goto(`/agents?${search}`);
+      await expect(page.getByRole("status", { name: "Loading agent", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Agent settings", exact: true })).toHaveCount(
+        0,
+      );
+    } finally {
+      release.resolve();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
+    await expect(agents(page).getByRole("status", { name: "Loading agents" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Agent settings", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
+  });
+
+  await test.step("an initial catalog failure can be retried without blocking Needs you", async () => {
+    await freshPage();
+    let failing = true;
+    await page.route(catalogPath, (route) => (failing ? failCatalog(route) : route.continue()));
+    await page.goto(`/agents?workspaceId=${account.organizationId}`);
+    await expect(agents(page).getByRole("alert")).toContainText("Couldn’t load agents");
+    await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
+    await expect(agents(page).getByText("No agents yet")).toHaveCount(0);
+    await expect(page.getByText("Private diagnostic that must not be shown")).toHaveCount(0);
+    failing = false;
+    await agents(page).getByRole("button", { name: "Try again" }).click();
+    await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
+    await expect(agents(page).getByRole("alert")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  for (const status of [503, 403]) {
+    await test.step(`cached catalog refetch ${status} ${status === 403 ? "redacts metadata" : "keeps agents usable and recovers"}`, async () => {
+      await freshPage();
+      await visit(user, undefined, "/agents", { agentId: agent.id });
+      await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Start conversation" })).toBeVisible();
+      let failing = true;
+      await page.route(catalogPath, (route) =>
+        failing ? failCatalog(route, status) : route.continue(),
+      );
+      const changed = await account.request.post("/api/v1/agents/actors/save", {
+        data: {
+          id: agent.id,
+          name: agent.name,
+          instructions: `Updated for catalog refresh ${status}`,
+          harness: "opencode",
+          enabled: true,
+        },
+      });
+      expect(changed.ok()).toBe(true);
+      const feedback = agents(page)
+        .getByRole(status === 403 ? "alert" : "status")
+        .filter({ hasText: status === 403 ? "Agents unavailable" : "Couldn’t load agents" });
+      await expect(feedback).toBeVisible();
+      await expect(page.getByText("Private diagnostic that must not be shown")).toHaveCount(0);
+      if (status === 403) {
+        await expect(page.getByText(agent.name, { exact: true })).toHaveCount(0);
+        await expect(
+          page.getByRole("heading", { name: "Agent unavailable", exact: true }),
+        ).toBeVisible();
+        await expect(agents(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Start conversation" })).toHaveCount(0);
+      } else {
+        await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Start conversation" })).toBeVisible();
+        failing = false;
+        await agents(page).getByRole("button", { name: "Try again" }).click();
+        await expect(feedback).toHaveCount(0);
+        await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
+      }
+      await sidebar(page).getByRole("link", { name: "Needs you" }).click();
+      await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  }
+});

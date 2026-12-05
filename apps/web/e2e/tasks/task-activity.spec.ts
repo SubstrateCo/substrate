@@ -1,5 +1,5 @@
 import { conversation, post, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
+import { captureScreenshot, capturingScreenshots } from "../test-support/screenshots";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
@@ -54,6 +54,8 @@ test("task activity keeps newest-first order and accessible dates", async ({ act
     if (index > 0)
       expect(Date.parse(dates[index - 1]!.iso)).toBeGreaterThanOrEqual(Date.parse(date.iso));
   }
-  await activity.scrollIntoViewIfNeeded();
-  await captureScreenshot(user.page, "task-activity-chronology");
+  if (capturingScreenshots) {
+    await activity.scrollIntoViewIfNeeded();
+    await captureScreenshot(user.page, "task-activity-chronology");
+  }
 });

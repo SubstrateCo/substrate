@@ -4,7 +4,7 @@ import {
   captureMeetingScreen,
   enablePreview,
   meetingChannel,
-  meetingThemes,
+  reviewThemes,
   realMediaBrowserArgs,
   setMeetingTheme,
 } from "./test-support";
@@ -23,7 +23,7 @@ test.afterEach(async ({ actors }) => {
     await actor.request.post("/api/auth/update-user", { data: { name: actor.name } });
 });
 
-for (const theme of meetingThemes) {
+for (const theme of reviewThemes("light")) {
   test(`call survives app navigation and a pop-out, and Leave acts immediately (${theme})`, async ({
     actors,
     client,

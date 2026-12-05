@@ -92,7 +92,10 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await expect(page.getByText(preserved.name, { exact: true }).first()).toBeVisible();
 });
 
-test("member can read but not change workspace apps", async ({ actors, client }) => {
+test("member can read but not change workspace apps, and the retired Inbox route is not available", async ({
+  actors,
+  client,
+}) => {
   const user = await client(actors.member);
   await visit(user, undefined, "/settings/organization/apps");
   await expect(user.page.getByRole("heading", { name: "Apps", exact: true })).toBeVisible();
@@ -105,10 +108,7 @@ test("member can read but not change workspace apps", async ({ actors, client })
   const settings = user.page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settings.getByRole("link", { name: "Apps", exact: true })).toBeVisible();
   await expect(settings.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
-});
 
-test("the retired Inbox route is not available", async ({ account, client }) => {
-  const user = await client(account);
   await user.page.goto("/inbox");
   await expect(
     user.page.getByRole("heading", { name: "Page not found", exact: true }),

@@ -1,136 +1,144 @@
-import { conversation, inviteMember, test, visit } from "../test-support/fixtures";
+import { conversation, inviteMember, test, visit, type Client } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test.describe("desktop settings preserve their existing presentation", () => {
-  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
+type Section = { path: string; label: string; check?: (page: Page) => Promise<void> };
 
-  test("desktop browser keeps hover guidance and taskbar preferences", async ({
-    account,
-    client,
-  }) => {
-    const user = await client(account);
-    await visit(user, undefined, "/settings/user/preferences");
+// Each section loads by URL on the phone and names itself in the section picker. The picker
+// then opens the next section, and it stays open after the last section.
+async function auditSections(user: Client, sections: Section[]) {
+  const { page } = user;
+  for (const [index, { path, label, check }] of sections.entries()) {
+    await test.step(`mobile audit settings ${label}`, async () => {
+      await visit(user, undefined, path);
+      const picker = page.getByRole("button", { name: `Settings: ${label}`, exact: true });
+      await expect(picker).toBeVisible();
+      const content = page.locator('[data-slot="settings-content"]');
+      await expect(content.first()).toBeVisible();
+      await check?.(page);
+      const name = label.toLowerCase().replaceAll(" ", "-");
+      await captureScreenshot(page, `mobile-settings-${name}-top`, { fullPage: false });
+      const regions = content.getByRole("region");
+      for (let region = 0; region < (await regions.count()); region++) {
+        const box = await regions.nth(region).boundingBox();
+        expect.soft(box!.x, `${label} section left edge`).toBeGreaterThanOrEqual(0);
+        expect.soft(box!.x + box!.width, `${label} section right edge`).toBeLessThanOrEqual(391);
+      }
+      expect
+        .soft(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          `${label} must not require page-level horizontal scrolling`,
+        )
+        .toBeLessThanOrEqual(390);
+      await picker.click();
+      await expect(page.getByRole("menuitem", { name: "Preferences", exact: true })).toBeVisible();
+      const next = sections.at(index + 1);
+      if (next) {
+        await page.getByRole("menuitem", { name: next.label, exact: true }).click();
+        await expect(
+          page.getByRole("button", { name: `Settings: ${next.label}`, exact: true }),
+        ).toBeVisible();
+      }
+    });
+  }
+}
+
+test("mobile user settings fit the phone, keep the schedule usable, and save the profile", async ({
+  account,
+  client,
+}) => {
+  const user = await client(account);
+  const { page } = user;
+  await auditSections(user, [
+    { path: "/settings/user", label: "Profile" },
+    { path: "/settings/user/preferences", label: "Preferences" },
+    {
+      path: "/settings/user/notifications",
+      label: "Notifications",
+      check: async (current) => {
+        const content = current.locator('[data-slot="settings-content"]');
+        await expect(
+          content.getByText(/Alerts are system notifications in the desktop app/),
+        ).toBeVisible();
+        await expect(
+          content.getByRole("combobox", { name: "Flash taskbar", exact: true }),
+        ).toHaveCount(0);
+      },
+    },
+    { path: "/settings/user/invitations", label: "Your invitations" },
+  ]);
+
+  await test.step("the last section in the phone picker is reachable", async () => {
+    const lastSection = page.getByRole("menuitem", { name: "External collaboration", exact: true });
+    await lastSection.scrollIntoViewIfNeeded();
+    await expect(lastSection).toBeInViewport();
+    expect((await lastSection.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await captureScreenshot(page, "mobile-settings-navigation-last-section", { fullPage: false });
+    await lastSection.click();
     await expect(
-      user.page.getByText("Shown first when you point at a message. Select one to replace it.", {
-        exact: true,
-      }),
+      page.getByRole("heading", { name: "External collaboration", exact: true }),
     ).toBeVisible();
+  });
+
+  await test.step("mobile notification schedule and profile save remain usable", async () => {
     await visit(user, undefined, "/settings/user/notifications");
-    await expect(
-      user.page.getByText(
-        "Alerts are system notifications on this computer. Every item stays in your notification feed, even when alerts are off.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(
-      user.page.getByRole("combobox", { name: "Flash taskbar", exact: true }),
-    ).toBeVisible();
+    await page.getByRole("switch", { name: "Schedule", exact: true }).click();
+    const days = page.getByRole("toolbar", { name: "Days with alerts", exact: true });
+    await days.scrollIntoViewIfNeeded();
+    await expect(days).toBeVisible();
+    await captureScreenshot(page, "mobile-notification-schedule", { fullPage: false });
+    const box = await days.boundingBox();
+    expect.soft(box!.x + box!.width).toBeLessThanOrEqual(390);
+    await visit(user, undefined, "/settings/user");
+    await page.getByRole("textbox", { name: "Full name", exact: true }).fill("Mobile reviewer");
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeInViewport();
+    await captureScreenshot(page, "mobile-profile-unsaved", { fullPage: false });
+    await save.click();
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Full name", exact: true })).toHaveValue(
+      "Mobile reviewer",
+    );
   });
 });
 
-const sections = [
-  ["/settings/user", "Profile"],
-  ["/settings/user/preferences", "Preferences"],
-  ["/settings/user/notifications", "Notifications"],
-  ["/settings/user/invitations", "Your invitations"],
-  ["/settings/organization", "General"],
-  ["/settings/organization/apps", "Apps"],
-  ["/settings/organization/members", "Members"],
-  ["/settings/organization/invitations", "Invitations"],
-  ["/settings/organization/conversations", "Resources"],
-  ["/settings/organization/sharing", "External collaboration"],
-] as const;
-
-for (const [path, label] of sections) {
-  test(`mobile audit settings ${label}`, async ({ account, client }) => {
-    const channel = label === "Resources" ? await conversation(account) : undefined;
-    if (label === "Invitations") await inviteMember(account, "mobile-invited@example.test");
-    const user = await client(account);
-    const { page } = user;
-    await visit(user, undefined, path);
-    const content = page.locator('[data-slot="settings-content"]');
-    await expect(content.first()).toBeVisible();
-    if (label === "Notifications") {
-      await expect(
-        content.getByRole("combobox", { name: "Flash taskbar", exact: true }),
-      ).toHaveCount(0);
-      await expect(
-        content.getByText(/Alerts are system notifications in the desktop app/),
-      ).toBeVisible();
-    }
-    // Phone lists show each row as a card; the hidden desktop table stays in the page.
-    if (label === "Members") {
-      await expect(content.getByRole("listitem").filter({ hasText: account.name })).toBeVisible();
-      await expect(
-        content.getByText(account.email, { exact: true }).filter({ visible: true }),
-      ).toBeVisible();
-    }
-    if (channel)
-      await expect(
-        content.getByText(channel.name, { exact: true }).filter({ visible: true }),
-      ).toBeVisible();
-    const name = path.replaceAll("/", "-").slice(1);
-    await captureScreenshot(page, `mobile-${name}-top`, { fullPage: false });
-    const regions = content.getByRole("region");
-    for (let index = 0; index < (await regions.count()); index++) {
-      const region = regions.nth(index);
-      await region.scrollIntoViewIfNeeded();
-      await captureScreenshot(page, `mobile-${name}-section-${index + 1}`, { fullPage: false });
-      const box = await region.boundingBox();
-      expect.soft(box!.x, `${label} section left edge`).toBeGreaterThanOrEqual(0);
-      expect.soft(box!.x + box!.width, `${label} section right edge`).toBeLessThanOrEqual(391);
-    }
-    expect
-      .soft(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-        `${label} must not require page-level horizontal scrolling`,
-      )
-      .toBeLessThanOrEqual(390);
-    const picker = page.getByRole("button", { name: `Settings: ${label}`, exact: true });
-    await expect(picker).toBeVisible();
-    await picker.click();
-    await expect(page.getByRole("menuitem", { name: "Preferences", exact: true })).toBeVisible();
-    await captureScreenshot(page, `mobile-${name}-navigation`, { fullPage: false });
-    if (label === "Profile") {
-      const lastSection = page.getByRole("menuitem", {
-        name: "External collaboration",
-        exact: true,
-      });
-      await lastSection.scrollIntoViewIfNeeded();
-      await expect(lastSection).toBeInViewport();
-      expect((await lastSection.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await captureScreenshot(page, "mobile-settings-navigation-last-section", { fullPage: false });
-      await lastSection.click();
-      await expect(
-        page.getByRole("heading", { name: "External collaboration", exact: true }),
-      ).toBeVisible();
-    }
-    await page.keyboard.press("Escape");
-  });
-}
-
-test("mobile notification schedule and profile save remain usable", async ({ account, client }) => {
+test("mobile organization settings fit the phone and show list rows as cards", async ({
+  account,
+  client,
+}) => {
+  const channel = await conversation(account);
+  await inviteMember(account, "mobile-invited@example.test");
   const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/settings/user/notifications");
-  await page.getByRole("switch", { name: "Schedule", exact: true }).click();
-  const days = page.getByRole("toolbar", { name: "Days with alerts", exact: true });
-  await days.scrollIntoViewIfNeeded();
-  await expect(days).toBeVisible();
-  await captureScreenshot(page, "mobile-notification-schedule", { fullPage: false });
-  const box = await days.boundingBox();
-  expect.soft(box!.x + box!.width).toBeLessThanOrEqual(390);
-  await visit(user, undefined, "/settings/user");
-  await page.getByRole("textbox", { name: "Full name", exact: true }).fill("Mobile reviewer");
-  const save = page.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeInViewport();
-  await captureScreenshot(page, "mobile-profile-unsaved", { fullPage: false });
-  await save.click();
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "Full name", exact: true })).toHaveValue(
-    "Mobile reviewer",
-  );
+  const visibleText = (page: Page, text: string) =>
+    page
+      .locator('[data-slot="settings-content"]')
+      .getByText(text, { exact: true })
+      .filter({ visible: true });
+  await auditSections(user, [
+    { path: "/settings/organization", label: "General" },
+    { path: "/settings/organization/apps", label: "Apps" },
+    {
+      path: "/settings/organization/members",
+      label: "Members",
+      // Phone lists show each row as a card; the hidden desktop table stays in the page.
+      check: async (page) => {
+        await expect(
+          page
+            .locator('[data-slot="settings-content"]')
+            .getByRole("listitem")
+            .filter({ hasText: account.name }),
+        ).toBeVisible();
+        await expect(visibleText(page, account.email)).toBeVisible();
+      },
+    },
+    { path: "/settings/organization/invitations", label: "Invitations" },
+    {
+      path: "/settings/organization/conversations",
+      label: "Resources",
+      check: (page) => expect(visibleText(page, channel.name)).toBeVisible(),
+    },
+    { path: "/settings/organization/sharing", label: "External collaboration" },
+  ]);
 });

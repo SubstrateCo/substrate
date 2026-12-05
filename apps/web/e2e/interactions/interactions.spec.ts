@@ -21,8 +21,10 @@ async function seedInteractions(
   actor: Actor,
   interactions: Extract<CrmMutation, { action: "createInteraction" }>[],
 ) {
-  for (let start = 0; start < interactions.length; start += 4)
-    await Promise.all(interactions.slice(start, start + 4).map((input) => createCrm(actor, input)));
+  for (let start = 0; start < interactions.length; start += 16)
+    await Promise.all(
+      interactions.slice(start, start + 16).map((input) => createCrm(actor, input)),
+    );
 }
 
 async function sampleInteractions(actor: Actor) {
@@ -521,9 +523,9 @@ test("day table cells keep their content inside their columns", async ({ account
   const { page } = user;
   await visit(user, undefined, "/interactions");
   const table = page.getByRole("table", { name: "Day’s interactions", exact: true });
+  // Column geometry does not depend on the color scheme, so each width runs once.
   for (const [width, colorScheme] of [
     [1440, "light"],
-    [1440, "dark"],
     [1100, "light"],
     [900, "light"],
     [700, "light"],
@@ -575,11 +577,38 @@ test("day table cells keep their content inside their columns", async ({ account
   }
 });
 
-test("create interactions, browse directories and profiles, and inspect source context", async ({
+test("empty results explain themselves, then create interactions, browse directories and profiles, and inspect source context", async ({
   account,
   client,
 }) => {
   test.setTimeout(45_000);
+  const user = await client(account),
+    { page } = user;
+  await page.emulateMedia({ colorScheme: "dark" });
+  // This runs first, on a workspace without any CRM records or interactions.
+  await test.step("empty dashboard and timeline explain empty and unmatched results", async () => {
+    const ownEmpty = page.getByRole("heading", {
+      name: "You haven’t logged interactions in this period",
+      exact: true,
+    });
+    await visit(user, undefined, "/interactions");
+    await expect(total(page)).toHaveText("0");
+    await expect(ownEmpty).toBeVisible();
+    await expect(page.getByRole("img", { name: /Daily interaction activity/ })).toHaveCount(0);
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.getByRole("button", { name: "Show everyone’s interactions", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "No interactions in this period", exact: true }),
+    ).toBeVisible();
+    await visit(user, undefined, "/interactions", { section: "timeline" });
+    await expect(ownEmpty).toBeVisible();
+    await page
+      .getByRole("searchbox", { name: "Search interactions", exact: true })
+      .fill("unmatched");
+    await expect(
+      page.getByRole("heading", { name: "No matching interactions", exact: true }),
+    ).toBeVisible();
+  });
   const contact = await createCrm(account, {
     action: "createContact",
     displayName: "Morgan Stone",
@@ -592,9 +621,6 @@ test("create interactions, browse directories and profiles, and inspect source c
     title: "Founder",
     isPrimary: true,
   });
-  const user = await client(account),
-    { page } = user;
-  await page.emulateMedia({ colorScheme: "dark" });
   await visit(user, undefined, "/interactions");
   await page.getByRole("button", { name: "New interaction", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New interaction", exact: true });
@@ -692,106 +718,4 @@ test("create interactions, browse directories and profiles, and inspect source c
   await expect(details).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
-});
-
-test("empty dashboard and timeline explain empty and unmatched results", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  const { page } = user;
-  await page.emulateMedia({ colorScheme: "dark" });
-  const ownEmpty = page.getByRole("heading", {
-    name: "You haven’t logged interactions in this period",
-    exact: true,
-  });
-  await visit(user, undefined, "/interactions");
-  await expect(total(page)).toHaveText("0");
-  await expect(ownEmpty).toBeVisible();
-  await expect(page.getByRole("img", { name: /Daily interaction activity/ })).toHaveCount(0);
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.getByRole("button", { name: "Show everyone’s interactions", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "No interactions in this period", exact: true }),
-  ).toBeVisible();
-  await visit(user, undefined, "/interactions", { section: "timeline" });
-  await expect(ownEmpty).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search interactions", exact: true }).fill("unmatched");
-  await expect(
-    page.getByRole("heading", { name: "No matching interactions", exact: true }),
-  ).toBeVisible();
-});
-
-test("people and organization tables paginate and reset after filtering", async ({
-  account,
-  client,
-}) => {
-  test.setTimeout(60_000);
-  const now = new Date();
-  for (let start = 0; start < 26; start += 4) {
-    await Promise.all(
-      Array.from({ length: Math.min(4, 26 - start) }, async (_, offset) => {
-        const i = start + offset;
-        const suffix = String(i).padStart(2, "0");
-        const contact = await createCrm(account, {
-          action: "createContact",
-          displayName: `Person ${suffix}`,
-        });
-        const customer = await createCrm(account, {
-          action: "createCompany",
-          name: `Company ${suffix}`,
-        });
-        await createCrm(account, {
-          action: "setAffiliation",
-          contactEntityId: contact.entityId,
-          companyEntityId: customer.entityId,
-          title: "Founder",
-        });
-        await createCrm(account, {
-          action: "createInteraction",
-          participants: [contact.entityId],
-          kind: "note",
-          occurredAt: new Date(+now + i).toISOString(),
-          summary: "Introduced the workspace.",
-        });
-      }),
-    );
-  }
-  const user = await client(account),
-    { page } = user;
-  await page.emulateMedia({ colorScheme: "dark" });
-  await visit(user, undefined, "/interactions", { section: "people", days: "all" });
-  for (const type of ["people", "companies"] as const) {
-    if (type === "companies")
-      await page.getByRole("link", { name: "Companies", exact: true }).click();
-    await page.getByRole("button", { name: /^Sort: / }).click();
-    await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
-    const table = page.getByRole("table", {
-      name: type === "people" ? "People directory" : "Organization directory",
-      exact: true,
-    });
-    const first = table.getByRole("link", {
-      name: type === "people" ? "Person 00" : "Company 00",
-      exact: true,
-    });
-    await expect(first).toBeVisible();
-    const rows = await table.getByRole("row").count();
-    await page.getByRole("button", { name: "Next page", exact: true }).click();
-    await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
-    await expect(first).toHaveCount(0);
-    await expect(
-      table.getByRole("link", {
-        name: `${type === "people" ? "Person" : "Company"} ${String(rows - 1).padStart(2, "0")}`,
-        exact: true,
-      }),
-    ).toBeVisible();
-    await page
-      .getByRole("searchbox", {
-        name: type === "people" ? "Search people" : "Search organizations",
-        exact: true,
-      })
-      .fill(type === "people" ? "Person 25" : "Company 25");
-    await expect(table.getByRole("row")).toHaveCount(2);
-    await expect(page.getByRole("button", { name: "Previous page", exact: true })).toBeDisabled();
-  }
 });

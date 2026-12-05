@@ -1,5 +1,5 @@
 import { inviteMember, post, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
+import { captureScreenshot, capturingScreenshots } from "../test-support/screenshots";
 import { inboxDecision, inboxTasks } from "./inbox-fixtures";
 import { expect } from "@playwright/test";
 
@@ -46,9 +46,12 @@ for (const layout of [
         organizationId: owner.organizationId,
         name: "Maya Chen",
       };
-      const actorId = await inboxTasks(owner, colleague);
-      for (const kind of ["question", "approval", "recovery"] as const)
-        await inboxDecision(owner, kind);
+      const [actorId] = await Promise.all([
+        inboxTasks(owner, colleague),
+        ...(["question", "approval", "recovery"] as const).map((kind) =>
+          inboxDecision(owner, kind),
+        ),
+      ]);
       const channel = await post<{ id: string }>(owner, "messaging/conversations", {
         kind: "channel",
         name: "Design review",
@@ -96,7 +99,16 @@ for (const layout of [
       await expect(
         page.getByRole("list", { name: "Tasks needing attention" }).getByRole("listitem"),
       ).toHaveCount(2);
-      for (const colorScheme of ["light", "dark"] as const) {
+      // The Inbox follows both color schemes. Only the theme class depends on the scheme, so a
+      // normal run checks it for both and walks through once; review captures need both themes.
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /dark/ : /light/);
+      }
+      const colorSchemes = capturingScreenshots
+        ? (["light", "dark"] as const)
+        : (["light"] as const);
+      for (const colorScheme of colorSchemes) {
         await page.emulateMedia({ colorScheme });
         await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /dark/ : /light/);
         await captureScreenshot(page, `inbox-${layout.name}-focus-${colorScheme}`, {
@@ -183,6 +195,7 @@ for (const layout of [
       ).toBeVisible();
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
+        await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /dark/ : /light/);
         await captureScreenshot(page, `inbox-${layout.name}-caught-up-${colorScheme}`, {
           fullPage: false,
         });

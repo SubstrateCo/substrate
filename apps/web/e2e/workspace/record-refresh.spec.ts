@@ -1,6 +1,6 @@
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm, writeCrm } from "../../../server/integration/test-support/crm";
-import type { Actor } from "../test-support/fixtures";
+import type { Actor, Client } from "../test-support/fixtures";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
@@ -13,9 +13,9 @@ const detailPaths = {
 } as const;
 const listPaths = { companies: "/api/v1/contacts/companies", deals: "/api/v1/crm/deals" } as const;
 
-async function record(actor: Actor, kind: Kind) {
-  const name = `Private ${kind} refresh`;
-  const summary = `Private ${kind} context`;
+async function record(actor: Actor, kind: Kind, view: "detail" | "collection") {
+  const name = `Private ${kind} ${view} refresh`;
+  const summary = `Private ${kind} ${view} context`;
   // Unchanged writes publish no realtime hint, so each refresh changes a field the checks ignore.
   let refreshes = 0;
   if (kind === "contacts") {
@@ -112,55 +112,114 @@ async function failReads(page: Page, pathname: string) {
   };
 }
 
+async function checkDetail(account: Actor, client: (actor: Actor) => Promise<Client>, kind: Kind) {
+  const saved = await record(account, kind, "detail");
+  const user = await client(account);
+  const { page } = user;
+  const setStatus = await failReads(user.page, detailPaths[kind]);
+  const search = new URLSearchParams({
+    workspaceId: account.organizationId,
+    recordId: saved.entityId,
+  });
+  search.set("section", kind === "contacts" ? "people" : kind);
+  const since = user.events.length;
+  await user.page.goto(`${kind === "deals" ? "/crm" : "/contacts"}?${search}`);
+  const detail = user.page.getByRole("dialog", {
+    name: { contacts: "Contact", companies: "Company", deals: "Deal" }[kind],
+    exact: true,
+  });
+  const failure = `Couldn’t load ${{ contacts: "contact", companies: "company", deals: "records" }[kind]}`;
+  await expect(detail.getByText(failure, { exact: true })).toBeVisible();
+  await expect(detail.getByText(saved.name, { exact: true })).toHaveCount(0);
+  setStatus(200);
+  await detail.getByRole("button", { name: "Try again", exact: true }).click();
+  const heading = detail.getByRole("heading", { name: saved.name, exact: true });
+  await expect(heading).toBeVisible();
+  await expect(detail.getByText(saved.summary, { exact: true })).toBeVisible();
+  await user.waitForEvent(since, (event) => event.type === "ready", "Live updates are connected");
+  setStatus(500);
+  await saved.refresh();
+  const stale = detail.getByRole("status").filter({ hasText: "This record may be out of date." });
+  await expect(stale).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(detail.getByText(saved.summary, { exact: true })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await expect(detail.getByText(failure, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Unreviewed private server message")).toHaveCount(0);
+  setStatus(200);
+  await stale.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(heading).toBeVisible();
+  setStatus(403);
+  await saved.refresh();
+  await expect(detail.getByText("Record unavailable", { exact: true })).toBeVisible();
+  await expect(heading).toHaveCount(0);
+  await expect(detail.getByText(saved.summary, { exact: true })).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+}
+
+async function checkCollection(
+  account: Actor,
+  client: (actor: Actor) => Promise<Client>,
+  kind: "companies" | "deals",
+) {
+  const saved = await record(account, kind, "collection");
+  const user = await client(account);
+  const { page } = user;
+  const setStatus = await failReads(page, listPaths[kind]);
+  const search = new URLSearchParams({
+    workspaceId: account.organizationId,
+    section: kind,
+  });
+  const since = user.events.length;
+  await page.goto(`${kind === "deals" ? "/crm" : "/contacts"}?${search}`);
+  await expect(page.getByText(`Couldn’t load ${kind}`, { exact: true })).toBeVisible();
+  // The phone card list stays in the page beside the table, so count only what is shown.
+  const name = page.getByText(saved.name, { exact: true }).filter({ visible: true });
+  await expect(name).toHaveCount(0);
+  setStatus(200);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(name).toBeVisible();
+  await user.waitForEvent(since, (event) => event.type === "ready", "Live updates are connected");
+  if (kind === "deals") {
+    await page.getByRole("radio", { name: "List", exact: true }).click();
+    await expect(name).toBeVisible();
+    await page.getByRole("radio", { name: "Pipeline", exact: true }).click();
+    await expect(name).toBeVisible();
+  }
+  setStatus(500);
+  await saved.refresh();
+  const stale = page.getByRole("status").filter({ hasText: `These ${kind} may be out of date.` });
+  await expect(stale).toBeVisible();
+  await expect(name).toBeVisible();
+  if (kind === "deals") {
+    await page.getByRole("radio", { name: "List", exact: true }).click();
+    await expect(name).toBeVisible();
+  }
+  setStatus(200);
+  await stale.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(name).toBeVisible();
+  setStatus(403);
+  await saved.refresh();
+  await expect(
+    page.getByText(`${kind.charAt(0).toUpperCase()}${kind.slice(1)} unavailable`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await expect(page.getByText(/Page 1 ·/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+}
+
+// Each scenario has its own workspace, so only its own record's change hint can refresh it.
 for (const kind of ["companies", "deals", "contacts"] as const) {
   test(`${kind} detail retries initial and cached failures, then clears data on access loss`, async ({
     account,
     client,
   }) => {
-    const saved = await record(account, kind);
-    const user = await client(account);
-    const { page } = user;
-    const setStatus = await failReads(user.page, detailPaths[kind]);
-    const search = new URLSearchParams({
-      workspaceId: account.organizationId,
-      recordId: saved.entityId,
-    });
-    search.set("section", kind === "contacts" ? "people" : kind);
-    const since = user.events.length;
-    await user.page.goto(`${kind === "deals" ? "/crm" : "/contacts"}?${search}`);
-    const detail = user.page.getByRole("dialog", {
-      name: { contacts: "Contact", companies: "Company", deals: "Deal" }[kind],
-      exact: true,
-    });
-    const failure = `Couldn’t load ${{ contacts: "contact", companies: "company", deals: "records" }[kind]}`;
-    await expect(detail.getByText(failure, { exact: true })).toBeVisible();
-    await expect(detail.getByText(saved.name, { exact: true })).toHaveCount(0);
-    setStatus(200);
-    await detail.getByRole("button", { name: "Try again", exact: true }).click();
-    const heading = detail.getByRole("heading", { name: saved.name, exact: true });
-    await expect(heading).toBeVisible();
-    await expect(detail.getByText(saved.summary, { exact: true })).toBeVisible();
-    await user.waitForEvent(since, (event) => event.type === "ready", "Live updates are connected");
-    setStatus(500);
-    await saved.refresh();
-    const stale = detail.getByRole("status").filter({ hasText: "This record may be out of date." });
-    await expect(stale).toBeVisible();
-    await expect(heading).toBeVisible();
-    await expect(detail.getByText(saved.summary, { exact: true })).toBeVisible();
-    await expect(detail.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
-    await expect(detail.getByText(failure, { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Unreviewed private server message")).toHaveCount(0);
-    setStatus(200);
-    await stale.getByRole("button", { name: "Try again", exact: true }).click();
-    await expect(stale).toHaveCount(0);
-    await expect(heading).toBeVisible();
-    setStatus(403);
-    await saved.refresh();
-    await expect(detail.getByText("Record unavailable", { exact: true })).toBeVisible();
-    await expect(heading).toHaveCount(0);
-    await expect(detail.getByText(saved.summary, { exact: true })).toHaveCount(0);
-    await expect(detail.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
-    await expect(detail.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+    await checkDetail(account, client, kind);
   });
 }
 
@@ -169,52 +228,6 @@ for (const kind of ["companies", "deals"] as const) {
     account,
     client,
   }) => {
-    const saved = await record(account, kind);
-    const user = await client(account);
-    const { page } = user;
-    const setStatus = await failReads(page, listPaths[kind]);
-    const search = new URLSearchParams({
-      workspaceId: account.organizationId,
-      section: kind,
-    });
-    const since = user.events.length;
-    await page.goto(`${kind === "deals" ? "/crm" : "/contacts"}?${search}`);
-    await expect(page.getByText(`Couldn’t load ${kind}`, { exact: true })).toBeVisible();
-    // The phone card list stays in the page beside the table, so count only what is shown.
-    const name = page.getByText(saved.name, { exact: true }).filter({ visible: true });
-    await expect(name).toHaveCount(0);
-    setStatus(200);
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
-    await expect(name).toBeVisible();
-    await user.waitForEvent(since, (event) => event.type === "ready", "Live updates are connected");
-    if (kind === "deals") {
-      await page.getByRole("radio", { name: "List", exact: true }).click();
-      await expect(name).toBeVisible();
-      await page.getByRole("radio", { name: "Pipeline", exact: true }).click();
-      await expect(name).toBeVisible();
-    }
-    setStatus(500);
-    await saved.refresh();
-    const stale = page.getByRole("status").filter({ hasText: `These ${kind} may be out of date.` });
-    await expect(stale).toBeVisible();
-    await expect(name).toBeVisible();
-    if (kind === "deals") {
-      await page.getByRole("radio", { name: "List", exact: true }).click();
-      await expect(name).toBeVisible();
-    }
-    setStatus(200);
-    await stale.getByRole("button", { name: "Try again", exact: true }).click();
-    await expect(stale).toHaveCount(0);
-    await expect(name).toBeVisible();
-    setStatus(403);
-    await saved.refresh();
-    await expect(
-      page.getByText(`${kind.charAt(0).toUpperCase()}${kind.slice(1)} unavailable`, {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(name).toHaveCount(0);
-    await expect(page.getByText(/Page 1 ·/)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+    await checkCollection(account, client, kind);
   });
 }

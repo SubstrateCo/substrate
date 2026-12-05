@@ -14,7 +14,6 @@ test("bot avatar activity appears in both Bots and Messages, but not while idle 
   account,
   client,
 }) => {
-  test.setTimeout(30_000);
   const agent = await createAgent(account, "Release helper");
   const channel = await conversation(account);
   await addAgent(account, channel.id, agent.id);

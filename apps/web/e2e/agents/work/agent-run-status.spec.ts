@@ -8,14 +8,12 @@ import {
 } from "../../test-support/agents/agent-work";
 import { localAgentWork } from "../../test-support/agents/local-agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test("one owner-only run status follows its source visibility and keeps run controls", async ({
   actors,
   client,
 }) => {
-  test.setTimeout(30_000);
   const owner = actors.sender;
   const agent = await createAgent(owner, "Jarvis");
   const channel = await conversation(owner, [actors.member.email]);
@@ -70,18 +68,18 @@ test("one owner-only run status follows its source visibility and keeps run cont
   await user.page.mouse.move(0, 0);
   await user.page.keyboard.press("Escape");
   await expect(user.page.getByRole("tooltip")).toHaveCount(0);
-  await captureScreenshot(user.page, "agent-run-status-inline");
 
-  for (let index = 0; index < 40; index++) {
-    await post(owner, "messaging/messages", {
-      conversationId: channel.id,
-      body: `Launch review update ${index + 1}: the team is checking milestones, dependencies, and owner sign-off.`,
-    });
-  }
-  await user.page
-    .getByRole("article")
-    .filter({ hasText: "Launch review update 40:" })
-    .scrollIntoViewIfNeeded();
+  await Promise.all(
+    Array.from({ length: 40 }, (_, index) =>
+      post(owner, "messaging/messages", {
+        conversationId: channel.id,
+        body: `Launch review update ${index + 1}: the team is checking milestones, dependencies, and owner sign-off.`,
+      }),
+    ),
+  );
+  const updates = user.page.getByRole("article").filter({ hasText: /Launch review update \d+:/ });
+  await expect(updates).toHaveCount(40);
+  await updates.last().scrollIntoViewIfNeeded();
   await expect(inline).not.toBeInViewport();
   const before = { timeline: await timeline.boundingBox(), composer: await composer.boundingBox() };
   await expect(floating.getByRole("button", { name: /Working ·/ })).toBeVisible();
@@ -92,7 +90,6 @@ test("one owner-only run status follows its source visibility and keeps run cont
   );
   expect(await timeline.boundingBox()).toEqual(before.timeline);
   expect(await composer.boundingBox()).toEqual(before.composer);
-  await captureScreenshot(user.page, "agent-run-status-offscreen");
   await floating.getByRole("button", { name: "Show Jarvis’s work", exact: true }).click();
   await expect(inline).toBeInViewport();
   await expect(floating).toHaveText("");
@@ -128,92 +125,97 @@ test("one owner-only run status follows its source visibility and keeps run cont
   );
 });
 
-test("a queued status expanding the last message stays fully visible at the bottom", async ({
+test("queued and quiet work statuses keep their place in the conversation", async ({
   actors,
   client,
 }) => {
-  test.setTimeout(30_000);
   const owner = actors.sender;
-  const agent = await createAgent(owner, "Jarvis");
-  const channel = await conversation(owner);
-  await addAgent(owner, channel.id, agent.id);
-  for (let index = 0; index < 40; index++) {
-    await post(owner, "messaging/messages", {
-      conversationId: channel.id,
-      body: `Launch planning note ${index + 1}: confirm the rollout checklist with each team.`,
-    });
-  }
-  const mention = await agentMention(owner, channel.id, agent.id);
-  const user = await client(owner);
-  await visit(user, channel.id);
-  const timeline = user.page.getByRole("log", { name: "Messages", exact: true });
-  const body = "Please review the release checklist next.";
-  await post(owner, "messaging/messages", {
-    conversationId: channel.id,
-    body: `${mention} ${body}`,
-  });
-  const pending = user.page.getByRole("region", { name: "Jarvis reply", exact: true });
-  await expect(pending.getByText("Queued", { exact: true })).toBeVisible();
-  await expect(pending.getByRole("img")).toHaveCount(0);
-  expect(await timeline.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
-    true,
-  );
-  await expect(pending.getByText("Queued", { exact: true })).toBeInViewport({ ratio: 1 });
-  await expect
-    .poll(() =>
-      timeline.evaluate(
-        (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
-      ),
-    )
-    .toBeLessThanOrEqual(1);
-  await captureScreenshot(user.page, "agent-queued-status-last-message");
-});
+  const channelWithAgent = async (emails: string[] = []) => {
+    const agent = await createAgent(owner, "Jarvis");
+    const channel = await conversation(owner, emails);
+    await addAgent(owner, channel.id, agent.id);
+    return { agent, channel, mention: await agentMention(owner, channel.id, agent.id) };
+  };
+  const [queued, quiet] = await Promise.all([
+    channelWithAgent(),
+    channelWithAgent([actors.member.email]),
+  ]);
+  // Each step opens its own page, as each was its own test at HEAD.
+  const open = async () => {
+    const user = await client(owner);
+    return { user, pending: user.page.getByRole("region", { name: "Jarvis reply", exact: true }) };
+  };
 
-test("quiet agent work stays in its own message row between human messages", async ({
-  actors,
-  client,
-}) => {
-  const owner = actors.sender;
-  const agent = await createAgent(owner, "Jarvis");
-  const channel = await conversation(owner, [actors.member.email]);
-  await addAgent(owner, channel.id, agent.id);
-  const mention = await agentMention(owner, channel.id, agent.id);
-  const root = await post<{ id: string }>(owner, "messaging/messages", {
-    conversationId: channel.id,
-    body: `${mention} Check the release notes.`,
+  await test.step("a queued status expanding the last message stays fully visible at the bottom", async () => {
+    await Promise.all(
+      Array.from({ length: 40 }, (_, index) =>
+        post(owner, "messaging/messages", {
+          conversationId: queued.channel.id,
+          body: `Launch planning note ${index + 1}: confirm the rollout checklist with each team.`,
+        }),
+      ),
+    );
+    const { user, pending } = await open();
+    await visit(user, queued.channel.id);
+    const timeline = user.page.getByRole("log", { name: "Messages", exact: true });
+    await post(owner, "messaging/messages", {
+      conversationId: queued.channel.id,
+      body: `${queued.mention} Please review the release checklist next.`,
+    });
+    await expect(pending.getByText("Queued", { exact: true })).toBeVisible();
+    await expect(pending.getByRole("img")).toHaveCount(0);
+    expect(await timeline.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+    await expect(pending.getByText("Queued", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        timeline.evaluate(
+          (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
   });
-  const turn = await claimTurn(owner, agent, {
-    id: root.id,
-    conversationId: channel.id,
-    threadId: null,
+
+  await test.step("quiet agent work stays in its own message row between human messages", async () => {
+    const root = await post<{ id: string }>(owner, "messaging/messages", {
+      conversationId: quiet.channel.id,
+      body: `${quiet.mention} Check the release notes.`,
+    });
+    const turn = await claimTurn(owner, quiet.agent, {
+      id: root.id,
+      conversationId: quiet.channel.id,
+      threadId: null,
+    });
+    const { user, pending } = await open();
+    await visit(user, quiet.channel.id);
+    await expect(pending.getByRole("button", { name: /Working ·/ })).toBeVisible();
+    await post(actors.member, "messaging/messages", {
+      conversationId: quiet.channel.id,
+      body: "We still need the desktop app.",
+    });
+    await post(owner, "messaging/messages", {
+      conversationId: quiet.channel.id,
+      body: "Yes, let the agent decide.",
+    });
+    await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
+    await expect(pending.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
+    await expect(pending.getByRole("img")).toHaveCount(0);
+    await expect(user.page.getByRole("article").filter({ has: pending })).toHaveCount(0);
+    await expect(pending.getByRole("article")).toHaveCount(1);
+    await expect(pending.getByText("We still need the desktop app.")).toHaveCount(0);
+    await expect(pending.getByText("Yes, let the agent decide.")).toHaveCount(0);
+    const followUp = user.page
+      .getByRole("article")
+      .filter({ hasText: "Yes, let the agent decide." });
+    await expect(followUp.getByText(owner.name, { exact: true })).toBeVisible();
+    const agentBox = await pending.boundingBox();
+    const memberBox = await user.page
+      .getByRole("article")
+      .filter({ hasText: "We still need the desktop app." })
+      .boundingBox();
+    expect(agentBox!.y + agentBox!.height).toBeLessThanOrEqual(memberBox!.y);
   });
-  const user = await client(owner);
-  await visit(user, channel.id);
-  const pending = user.page.getByRole("region", { name: "Jarvis reply", exact: true });
-  await expect(pending.getByRole("button", { name: /Working ·/ })).toBeVisible();
-  await post(actors.member, "messaging/messages", {
-    conversationId: channel.id,
-    body: "We still need the desktop app.",
-  });
-  await post(owner, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Yes, let the agent decide.",
-  });
-  await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
-  await expect(pending.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
-  await expect(pending.getByRole("img")).toHaveCount(0);
-  await expect(user.page.getByRole("article").filter({ has: pending })).toHaveCount(0);
-  await expect(pending.getByRole("article")).toHaveCount(1);
-  await expect(pending.getByText("We still need the desktop app.")).toHaveCount(0);
-  await expect(pending.getByText("Yes, let the agent decide.")).toHaveCount(0);
-  const followUp = user.page.getByRole("article").filter({ hasText: "Yes, let the agent decide." });
-  await expect(followUp.getByText(owner.name, { exact: true })).toBeVisible();
-  const agentBox = await pending.boundingBox();
-  const memberBox = await user.page
-    .getByRole("article")
-    .filter({ hasText: "We still need the desktop app." })
-    .boundingBox();
-  expect(agentBox!.y + agentBox!.height).toBeLessThanOrEqual(memberBox!.y);
 });
 
 test("finished work moves to the published result and keeps its existing transcript link", async ({

@@ -69,10 +69,15 @@ test("expanded images fit the desktop, rotate, zoom, fade controls, and keep key
   await expect(viewer.getByRole("button", { name: "Reset zoom", exact: true })).toHaveText("150%");
   await viewer.getByRole("button", { name: "Zoom out", exact: true }).click();
   await expect(viewer.getByRole("button", { name: "Reset zoom", exact: true })).toHaveText("100%");
+  // The controls fade after the viewer's idle delay. Move the page clock past it, not real time.
+  await page.clock.install();
+  const idle = () => page.clock.fastForward(3000);
   await image.click();
   await image.hover();
   const header = viewer.locator("header");
-  await expect(header).toHaveCSS("opacity", "0", { timeout: 6000 });
+  await expect(header).toHaveCSS("opacity", "1");
+  await idle();
+  await expect(header).toHaveCSS("opacity", "0");
   await page.keyboard.press("Tab");
   await expect(header).toHaveCSS("opacity", "1");
   await expect(
@@ -80,7 +85,8 @@ test("expanded images fit the desktop, rotate, zoom, fade controls, and keep key
   ).toBeFocused();
   await image.click();
   await image.hover();
-  await expect(header).toHaveCSS("opacity", "0", { timeout: 6000 });
+  await idle();
+  await expect(header).toHaveCSS("opacity", "0");
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 30);
   await expect(header).toHaveCSS("opacity", "1");
   const download = page.waitForEvent("download");

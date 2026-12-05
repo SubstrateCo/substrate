@@ -1,7 +1,8 @@
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm } from "../../../server/integration/test-support/crm";
-import { conversation, post, test, visit } from "../test-support/fixtures";
+import { conversation, post, visit } from "../test-support/fixtures";
 import { project } from "../test-support/tasks";
+import { test } from "../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";
 
 test("a task links to a company, opens its backlink, and unlinks only after confirmation", async ({
@@ -74,6 +75,8 @@ test("message record picking keeps only failed selections after a partial multi-
   account,
   client,
 }) => {
+  const user = await client(account);
+  const { page } = user;
   const work = await project(account);
   const task = await post<{ id: string }>(account, "tasks/mutations", {
     action: "createTask",
@@ -91,8 +94,6 @@ test("message record picking keeps only failed selections after a partial multi-
     conversationId: channel.id,
     body: "Keep these records connected to the launch.",
   });
-  const user = await client(account);
-  const { page } = user;
   await visit(user, channel.id);
   await page
     .getByRole("article")
@@ -158,6 +159,8 @@ test("record picking clears private selections when a search reports lost access
   account,
   client,
 }) => {
+  const user = await client(account);
+  const { page } = user;
   const work = await project(account);
   await post(account, "tasks/mutations", {
     action: "createTask",
@@ -170,8 +173,6 @@ test("record picking clears private selections when a search reports lost access
     conversationId: channel.id,
     body: "Check record picker access.",
   });
-  const user = await client(account);
-  const { page } = user;
   await visit(user, channel.id);
   await page
     .getByRole("article")

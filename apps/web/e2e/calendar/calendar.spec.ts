@@ -1,7 +1,7 @@
 import { seedCalendar } from "../test-support/calendar";
 import { test, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 
 async function setApps(actor: Actor, calendar: boolean) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
@@ -22,14 +22,45 @@ async function setApps(actor: Actor, calendar: boolean) {
   expect(response.ok(), "The fixture sets the organization's apps").toBe(true);
 }
 
-test("a new user connects a calendar from the Calendar app's own settings", async ({
+test("a disabled Calendar explains how to enable it, the owner enables it in apps, and a new user connects a calendar from the Calendar app's own settings", async ({
   account,
   client,
 }) => {
-  await setApps(account, true);
+  await setApps(account, false);
   const user = await client(account);
   const { page } = user;
 
+  await test.step("a disabled Calendar explains how to enable it and the owner enables it in apps", async () => {
+    await visit(user, undefined, "/calendar");
+    await expect(
+      page.getByRole("heading", { name: "Calendar is disabled", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("navigation", { name: "Apps", exact: true })
+        .getByRole("link", { name: /^Calendar/ }),
+    ).toHaveCount(0);
+
+    await visit(user, undefined, "/calendar", { section: "settings" });
+    await expect(
+      page.getByRole("heading", { name: "Calendar is disabled", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "View apps", exact: true })).toBeVisible();
+    await visit(user, undefined, "/settings/organization/apps");
+    const calendar = page
+      .getByRole("region", { name: "Workspace apps", exact: true })
+      .getByRole("switch", { name: "Calendar", exact: true });
+    await expect(calendar).not.toBeChecked();
+    await calendar.click();
+    await expect(calendar).toBeChecked();
+    await expect(
+      page
+        .getByRole("navigation", { name: "Apps", exact: true })
+        .getByRole("link", { name: /^Calendar/ }),
+    ).toBeVisible();
+  });
+
+  // A new user who just enabled Calendar has no calendars connected yet.
   await visit(user, undefined, "/settings/user");
   const settingsSections = page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settingsSections.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
@@ -118,44 +149,16 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(page).toHaveURL(/section=settings/);
 });
 
-test("a disabled Calendar explains how to enable it and the owner enables it in apps", async ({
-  account,
-  client,
-}) => {
-  await setApps(account, false);
-  const user = await client(account);
-  const { page } = user;
+async function columnEdges(columns: Locator) {
+  return columns.locator(":scope > *").evaluateAll((elements) =>
+    elements.map((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    }),
+  );
+}
 
-  await visit(user, undefined, "/calendar");
-  await expect(
-    page.getByRole("heading", { name: "Calendar is disabled", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page
-      .getByRole("navigation", { name: "Apps", exact: true })
-      .getByRole("link", { name: /^Calendar/ }),
-  ).toHaveCount(0);
-
-  await visit(user, undefined, "/calendar", { section: "settings" });
-  await expect(
-    page.getByRole("heading", { name: "Calendar is disabled", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "View apps", exact: true })).toBeVisible();
-  await visit(user, undefined, "/settings/organization/apps");
-  const calendar = page
-    .getByRole("region", { name: "Workspace apps", exact: true })
-    .getByRole("switch", { name: "Calendar", exact: true });
-  await expect(calendar).not.toBeChecked();
-  await calendar.click();
-  await expect(calendar).toBeChecked();
-  await expect(
-    page
-      .getByRole("navigation", { name: "Apps", exact: true })
-      .getByRole("link", { name: /^Calendar/ }),
-  ).toBeVisible();
-});
-
-test("month view persists and shares event selection, filtering, navigation and Today", async ({
+test("calendar history restores its view, month view persists and shares event selection, filtering, navigation and Today, and week columns stay aligned", async ({
   account,
   client,
 }) => {
@@ -165,6 +168,38 @@ test("month view persists and shares event selection, filtering, navigation and 
   const { page } = user;
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
   const picker = page.getByRole("combobox", { name: "Calendar view", exact: true });
+
+  await test.step("calendar history restores its original view and event dismissal preserves Forward", async () => {
+    await expect(picker).toHaveText("Agenda");
+    await expect(page).toHaveURL(/view=agenda/);
+    await picker.click();
+    await page.getByRole("option", { name: "Month", exact: true }).click();
+    await expect(picker).toHaveText("Month");
+    await page.goBack();
+    await expect(picker).toHaveText("Agenda");
+    await page.goForward();
+    await expect(picker).toHaveText("Month");
+    await page
+      .getByRole("region", { name: "Month", exact: true })
+      .getByRole("link", { name: /Pricing review/ })
+      .click();
+    const panel = page.getByRole("dialog", { name: "Event", exact: true });
+    await expect(panel).toBeVisible();
+    const length = await page.evaluate(() => history.length);
+    await panel.getByRole("button", { name: "Close event", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    expect(await page.evaluate(() => history.length)).toBe(length);
+    await page.goForward();
+    await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
+  });
+
+  // The history step left Month as the remembered view. Return to Agenda, the fresh default,
+  // so the month flow below proves its own Agenda -> Month change persists.
+  await visit(user, undefined, "/calendar", { date: "2020-01-15" });
+  await picker.click();
+  await page.getByRole("option", { name: "Agenda", exact: true }).click();
+  await visit(user, undefined, "/calendar", { date: "2020-01-15" });
+  await expect(picker).toHaveText("Agenda");
   await picker.click();
   await expect(page.getByRole("option", { name: "Agenda", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Week", exact: true })).toBeVisible();
@@ -231,9 +266,53 @@ test("month view persists and shares event selection, filtering, navigation and 
   await expect(page).toHaveURL(/date=2020-01-22/);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page).not.toHaveURL(/date=/);
+
+  await test.step("week columns stay aligned with the headings while scrolling and resizing", async () => {
+    await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "week" });
+    // A non-overlay scrollbar makes a missing header gutter observable on every platform.
+    await page.addStyleTag({
+      content: "::-webkit-scrollbar { width: 16px; height: 16px; }",
+    });
+    const headings = page.getByTestId("week-day-headings");
+    const allDay = page.getByTestId("week-all-day-columns");
+    const timed = page.getByTestId("week-time-columns");
+    const scroller = page.getByTestId("week-time-scroller");
+    await expect(headings.locator(":scope > *")).toHaveCount(7);
+    await expect(allDay.getByRole("link", { name: "Planning day", exact: true })).toBeVisible();
+    const assertAligned = async () => {
+      const expected = await columnEdges(headings);
+      for (const band of [allDay, timed]) {
+        const actual = await columnEdges(band);
+        expect(actual).toHaveLength(7);
+        actual.forEach((column, index) => {
+          expect(Math.abs(column.left - expected[index]!.left)).toBeLessThan(1);
+          expect(Math.abs(column.right - expected[index]!.right)).toBeLessThan(1);
+        });
+      }
+    };
+
+    expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+    await expect(assertAligned).toPass();
+    await captureScreenshot(page, "calendar-week-aligned-columns");
+    const initialEdges = await columnEdges(timed);
+    const initialScrollTop = await scroller.evaluate((element) => element.scrollTop);
+    await scroller.evaluate((element) => {
+      element.scrollTop = element.scrollTop > 0 ? 0 : element.scrollHeight;
+    });
+    await expect
+      .poll(() => scroller.evaluate((element) => element.scrollTop))
+      .not.toBe(initialScrollTop);
+    await expect(assertAligned).toPass();
+    expect(await columnEdges(timed)).toEqual(initialEdges);
+
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await expect(assertAligned).toPass();
+  });
 });
 
-test("an event opens beside the calendar from its link and shows what it recorded", async ({
+test("an event opens beside the calendar from its link and shows what it recorded, and the contact links back to its meeting", async ({
   account,
   client,
 }) => {
@@ -287,16 +366,8 @@ test("an event opens beside the calendar from its link and shows what it recorde
   await expect(panel.getByRole("list", { name: "Recorded interactions", exact: true })).toHaveCount(
     0,
   );
-});
 
-test("a calendar interaction links back to its meeting from the contact", async ({
-  account,
-  client,
-}) => {
-  await setApps(account, true);
-  const saved = await seedCalendar(account);
-  const user = await client(account);
-  const { page } = user;
+  // A calendar interaction links back to its meeting from the contact.
   await visit(user, undefined, "/contacts", { recordId: saved.contactEntityId });
   const contact = page.getByRole("dialog", { name: "Contact", exact: true });
   await expect(contact.getByRole("heading", { name: "Jordan Lee", exact: true })).toBeVisible();
@@ -311,7 +382,6 @@ test("a calendar interaction links back to its meeting from the contact", async 
   await expect(meetings.getByRole("link", { name: /Private review/ })).toHaveCount(0);
   await source.click();
   await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
-  const panel = page.getByRole("dialog", { name: "Event", exact: true });
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
   await expect(panel.getByText("Recorded", { exact: true })).toBeVisible();
   await page.goBack();

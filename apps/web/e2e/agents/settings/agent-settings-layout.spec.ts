@@ -2,7 +2,6 @@ import { decodeAvatarCode } from "@substrate/agent-avatars/config";
 
 import { createAgent } from "../../test-support/agents/agent-work";
 import { test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect, type Locator } from "@playwright/test";
 import { z } from "zod";
 
@@ -10,11 +9,11 @@ const savedCatalog = z.object({
   data: z.object({ agents: z.array(z.object({ id: z.string(), avatar: z.string() })) }),
 });
 
-test("agent settings fill the agent pane beside their sections at desktop and narrow widths", async ({
+test("agent settings fill the agent pane at desktop and narrow widths, save the agent's look, and reopen a weekly routine", async ({
   account,
   client,
 }) => {
-  const agent = await createAgent(account, "Release helper");
+  let agent = await createAgent(account, "Release helper");
   const routine = await account.request.post("/api/v1/agent-work/routines", {
     data: {
       organizationId: account.organizationId,
@@ -28,7 +27,7 @@ test("agent settings fill the agent pane beside their sections at desktop and na
     },
   });
   expect(routine.ok()).toBe(true);
-  const user = await client(account);
+  let user = await client(account);
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
   const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
   const sections = settings.getByRole("navigation", { name: "Settings sections", exact: true });
@@ -104,16 +103,13 @@ test("agent settings fill the agent pane beside their sections at desktop and na
     const add = await box(settings.getByRole("button", { name: "New routine", exact: true }));
     expect(Math.abs(search.y + search.height / 2 - add.y - add.height / 2)).toBeLessThanOrEqual(2);
   }
-});
 
-test("an agent's shape, colour and eyes save at once and stay after reload", async ({
-  account,
-  client,
-}) => {
-  const agent = await createAgent(account, "Release helper");
-  const user = await client(account);
+  // An agent's shape, colour and eyes save at once and stay after reload. As at HEAD, this
+  // starts from a new agent without routines on a new page.
+  agent = await createAgent(account, "Release helper");
+  user = await client(account);
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "appearance" });
-  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
+  let sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   const bodies = sheet.getByRole("group", { name: "Shape", exact: true });
   const colours = sheet.getByRole("group", { name: "Colour", exact: true });
   await expect(bodies.getByRole("radio", { checked: true })).toHaveCount(1);
@@ -138,10 +134,6 @@ test("an agent's shape, colour and eyes save at once and stay after reload", asy
   const eyesName = await eyes.getAttribute("aria-label");
   expect(eyesName).toBeTruthy();
   await saved(eyes.click());
-  await colours.scrollIntoViewIfNeeded();
-  await captureScreenshot(user.page, "agent-appearance-light");
-  await user.page.emulateMedia({ colorScheme: "dark" });
-  await captureScreenshot(user.page, "agent-appearance-dark");
   await user.page.reload();
   await expect(bodies.getByRole("radio", { name: bodyName!, exact: true })).toBeChecked();
   await expect(colours.getByRole("radio", { name: colourName!, exact: true })).toBeChecked();
@@ -161,14 +153,12 @@ test("an agent's shape, colour and eyes save at once and stay after reload", asy
   const { avatar } = z.object({ avatar: z.string() }).parse(randomized.request().postDataJSON());
   expect(decodeAvatarCode(avatar)).not.toBeNull();
   expect(avatar).not.toBe(before);
-});
 
-test("a weekly routine saves its schedule and reopens with the same fields", async ({
-  account,
-  client,
-}) => {
-  const agent = await createAgent(account, "Release helper");
-  const user = await client(account);
+  // A weekly routine saves its schedule and reopens with the same fields. As at HEAD, this
+  // starts from a new agent without routines on a new page.
+  agent = await createAgent(account, "Release helper");
+  user = await client(account);
+  sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "routines" });
   await user.page.getByRole("button", { name: "New routine", exact: true }).click();
   const editor = user.page.getByRole("dialog", { name: "New routine", exact: true });
@@ -189,16 +179,15 @@ test("a weekly routine saves its schedule and reopens with the same fields", asy
   await editor.getByRole("button", { name: "Create routine", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await user.page.reload();
-  const sheet = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await sheet
     .getByRole("searchbox", { name: "Search routines", exact: true })
     .fill("Design digest");
   await expect(sheet.getByText("Every Wednesday at 10:30 AM", { exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Edit Design digest", exact: true }).click();
-  const saved = user.page.getByRole("dialog", { name: "Edit Design digest", exact: true });
-  await expect(saved.getByRole("textbox", { name: "What should it do?", exact: true })).toHaveValue(
+  const edit = user.page.getByRole("dialog", { name: "Edit Design digest", exact: true });
+  await expect(edit.getByRole("textbox", { name: "What should it do?", exact: true })).toHaveValue(
     "Summarize design reviews.",
   );
-  await expect(saved.getByRole("combobox", { name: "On", exact: true })).toHaveText("Wednesday");
-  await expect(saved.getByRole("combobox", { name: "At", exact: true })).toHaveText("10:30 AM");
+  await expect(edit.getByRole("combobox", { name: "On", exact: true })).toHaveText("Wednesday");
+  await expect(edit.getByRole("combobox", { name: "At", exact: true })).toHaveText("10:30 AM");
 });

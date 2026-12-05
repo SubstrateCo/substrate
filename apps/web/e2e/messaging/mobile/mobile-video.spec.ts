@@ -49,22 +49,19 @@ test("phone videos open in a closable player without leaving the conversation", 
   const originalUrl = page.url();
   const composer = zone.getByRole("textbox");
   await composer.fill("Keep my draft while watching");
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await launcher.click();
-    const player = page.getByRole("dialog", { name: "Launch review.webm", exact: true });
-    await expect(player).toBeVisible();
-    await expect(player.locator("video")).toHaveAttribute("playsinline", "");
-    await expect
-      .poll(() => player.locator("video").evaluate((video: HTMLVideoElement) => video.readyState))
-      .toBeGreaterThan(0);
-    const close = player.getByRole("button", { name: "Close", exact: true });
-    await expect(close).toBeInViewport();
-    await captureScreenshot(page, `mobile-video-player-${theme}`, { fullPage: false });
-    await close.click();
-    await expect(player).toHaveCount(0);
-    await expect(page).toHaveURL(originalUrl);
-    await expect(composer).toHaveText("Keep my draft while watching");
-    await expect(launcher).toBeFocused();
-  }
+  await launcher.click();
+  const player = page.getByRole("dialog", { name: "Launch review.webm", exact: true });
+  await expect(player).toBeVisible();
+  await expect(player.locator("video")).toHaveAttribute("playsinline", "");
+  await expect
+    .poll(() => player.locator("video").evaluate((video: HTMLVideoElement) => video.readyState))
+    .toBeGreaterThan(0);
+  const close = player.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeInViewport();
+  await captureScreenshot(page, "mobile-video-player", { fullPage: false });
+  await close.click();
+  await expect(player).toHaveCount(0);
+  await expect(page).toHaveURL(originalUrl);
+  await expect(composer).toHaveText("Keep my draft while watching");
+  await expect(launcher).toBeFocused();
 });

@@ -2,96 +2,14 @@ import { signIn } from "../test-support/auth";
 import { conversation, conversationButton, post, test, visit } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("text drafts survive app and settings navigation", async ({ actors, client }) => {
-  const channel = await conversation(actors.sender);
-  const sender = await client(actors.sender);
-  const { page } = sender;
-  await visit(sender, channel.id);
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  await editor.fill("Keep this draft across apps");
-  for (const app of ["Tasks", "Inbox"]) {
-    await page
-      .getByRole("navigation", { name: "Apps", exact: true })
-      .getByRole("link", { name: new RegExp(`^${app}(?:,|$)`) })
-      .click();
-    await expect(editor).toHaveCount(0);
-    await page
-      .getByRole("navigation", { name: "Apps", exact: true })
-      .getByRole("link", { name: /^Messages(?:,|$)/ })
-      .click();
-    await conversationButton(page, channel.name).click();
-    await expect(editor).toHaveText("Keep this draft across apps");
-  }
-  for (const settings of ["User settings", "Organization settings"]) {
-    await page
-      .getByRole("button", { name: `Signed in as ${actors.sender.name}`, exact: true })
-      .click();
-    await page.getByRole("link", { name: settings, exact: true }).click();
-    await expect(editor).toHaveCount(0);
-    await page
-      .getByRole("navigation", { name: "Apps", exact: true })
-      .getByRole("link", { name: /^Messages(?:,|$)/ })
-      .click();
-    await conversationButton(page, channel.name).click();
-    await expect(editor).toHaveText("Keep this draft across apps");
-  }
-});
-
-test("retry after a committed send loses its response keeps its request ID across navigation", async ({
+test("drafts survive navigation, stay isolated per destination, and outlive a completed send", async ({
   actors,
   client,
 }) => {
-  const [first, second] = await Promise.all([
+  const [navigation, first, second, pending, other] = await Promise.all([
     conversation(actors.sender),
     conversation(actors.sender),
-  ]);
-  const sender = await client(actors.sender);
-  const { page } = sender;
-  await visit(sender, first.id);
-  const requestIds: string[] = [];
-  await page.route("**/api/v1/messaging/messages", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    requestIds.push(route.request().postDataJSON().requestId);
-    const response = await route.fetch();
-    expect(response.ok()).toBe(true);
-    if (requestIds.length === 1) return route.abort("failed");
-    return route.fulfill({ response });
-  });
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  const body = `Lost success ${first.id}`;
-  await editor.fill(body);
-  await editor.press("Enter");
-  await expect(editor.locator("xpath=ancestor::form").getByRole("alert")).toBeVisible();
-  await conversationButton(page, second.name).click();
-  await expect(editor).toBeEmpty();
-  await page
-    .getByRole("navigation", { name: "Apps", exact: true })
-    .getByRole("link", { name: "Tasks", exact: true })
-    .click();
-  await page
-    .getByRole("navigation", { name: "Apps", exact: true })
-    .getByRole("link", { name: /^Messages(?:,|$)/ })
-    .click();
-  await conversationButton(page, first.name).click();
-  await expect(editor).toHaveText(body);
-  await editor.press("Enter");
-  await expect(editor).toBeEmpty();
-  expect(requestIds).toHaveLength(2);
-  expect(requestIds[0]).toBeTruthy();
-  expect(requestIds[1]).toBe(requestIds[0]);
-  const response = await actors.sender.request.get("/api/v1/messaging/messages", {
-    params: { organizationId: actors.sender.organizationId, conversationId: first.id },
-  });
-  expect(response.ok()).toBe(true);
-  const { data } = await response.json();
-  expect(data.filter((message: { body: string }) => message.body === body)).toHaveLength(1);
-});
-
-test("channel and thread drafts stay isolated and restore reference labels", async ({
-  actors,
-  client,
-}) => {
-  const [first, second] = await Promise.all([
+    conversation(actors.sender),
     conversation(actors.sender),
     conversation(actors.sender),
   ]);
@@ -99,70 +17,257 @@ test("channel and thread drafts stay isolated and restore reference labels", asy
   await post(actors.sender, "messaging/messages", { conversationId: first.id, body: source });
   const sender = await client(actors.sender);
   const { page } = sender;
-  await visit(sender, first.id);
+  await visit(sender, navigation.id);
   const editor = page.getByRole("textbox", { name: /^Message / });
-  await editor.fill("@");
-  await page.getByRole("tab", { name: "People", exact: true }).click();
-  await editor.fill(`@${actors.sender.name.split(" ")[0]}`);
-  await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
-  await expect(editor).toContainText(actors.sender.name);
-  await expect(editor).toBeFocused();
-  await editor.pressSequentially(" channel draft");
-  await page
-    .getByRole("article")
-    .filter({ hasText: source })
-    .getByRole("button", { name: "Reply in thread", exact: true })
-    .click();
-  const reply = page.getByRole("textbox", { name: "Reply in thread", exact: true });
-  await expect(reply).toBeEmpty();
-  await reply.fill("thread draft");
-  await expect(editor).toContainText("channel draft");
-  await conversationButton(page, second.name).click();
-  await expect(editor).toBeEmpty();
-  await editor.fill("other destination");
-  await conversationButton(page, first.name).click();
-  await expect(editor).toContainText(actors.sender.name);
-  await expect(editor).toContainText("channel draft");
-  await page
-    .getByRole("article")
-    .filter({ hasText: source })
-    .getByRole("button", { name: "Reply in thread", exact: true })
-    .click();
-  await expect(reply).toHaveText("thread draft");
+
+  await test.step("text drafts survive app and settings navigation", async () => {
+    await editor.fill("Keep this draft across apps");
+    for (const app of ["Tasks", "Inbox"]) {
+      await page
+        .getByRole("navigation", { name: "Apps", exact: true })
+        .getByRole("link", { name: new RegExp(`^${app}(?:,|$)`) })
+        .click();
+      await expect(editor).toHaveCount(0);
+      await page
+        .getByRole("navigation", { name: "Apps", exact: true })
+        .getByRole("link", { name: /^Messages(?:,|$)/ })
+        .click();
+      await conversationButton(page, navigation.name).click();
+      await expect(editor).toHaveText("Keep this draft across apps");
+    }
+    for (const settings of ["User settings", "Organization settings"]) {
+      await page
+        .getByRole("button", { name: `Signed in as ${actors.sender.name}`, exact: true })
+        .click();
+      await page.getByRole("link", { name: settings, exact: true }).click();
+      await expect(editor).toHaveCount(0);
+      await page
+        .getByRole("navigation", { name: "Apps", exact: true })
+        .getByRole("link", { name: /^Messages(?:,|$)/ })
+        .click();
+      await conversationButton(page, navigation.name).click();
+      await expect(editor).toHaveText("Keep this draft across apps");
+    }
+  });
+
+  await test.step("channel and thread drafts stay isolated and restore reference labels", async () => {
+    await conversationButton(page, first.name).click();
+    await expect(editor).toBeEmpty();
+    await editor.fill("@");
+    await page.getByRole("tab", { name: "People", exact: true }).click();
+    await editor.fill(`@${actors.sender.name.split(" ")[0]}`);
+    await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
+    await expect(editor).toContainText(actors.sender.name);
+    await expect(editor).toBeFocused();
+    await editor.pressSequentially(" channel draft");
+    await page
+      .getByRole("article")
+      .filter({ hasText: source })
+      .getByRole("button", { name: "Reply in thread", exact: true })
+      .click();
+    const reply = page.getByRole("textbox", { name: "Reply in thread", exact: true });
+    await expect(reply).toBeEmpty();
+    await reply.fill("thread draft");
+    await expect(editor).toContainText("channel draft");
+    await conversationButton(page, second.name).click();
+    await expect(editor).toBeEmpty();
+    await editor.fill("other destination");
+    await conversationButton(page, first.name).click();
+    await expect(editor).toContainText(actors.sender.name);
+    await expect(editor).toContainText("channel draft");
+    await page
+      .getByRole("article")
+      .filter({ hasText: source })
+      .getByRole("button", { name: "Reply in thread", exact: true })
+      .click();
+    await expect(reply).toHaveText("thread draft");
+  });
+
+  await test.step("a completed send preserves a newer draft after leaving and returning", async () => {
+    // A channel no earlier step touched, so its composer starts without a draft.
+    await conversationButton(page, pending.name).click();
+    await expect(editor).toBeEmpty();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let requested!: () => void;
+    const started = new Promise<void>((resolve) => {
+      requested = resolve;
+    });
+    await page.route("**/api/v1/messaging/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      requested();
+      await held;
+      await route.fulfill({ response });
+    });
+    const sent = `Pending message ${pending.id}`;
+    try {
+      await editor.fill(sent);
+      await editor.press("Enter");
+      await started;
+      await expect(editor).toHaveAttribute("contenteditable", "false");
+      await conversationButton(page, other.name).click();
+      await expect(editor).toBeEmpty();
+      await editor.fill("other destination");
+      await conversationButton(page, pending.name).click();
+      await expect(editor).toHaveText(sent);
+      await editor.fill("newer draft");
+      const completed = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/messaging/messages") &&
+          response.request().method() === "POST",
+      );
+      release();
+      await completed;
+      await expect(page.getByRole("article").filter({ hasText: sent })).toBeVisible();
+      await expect(editor).toHaveAttribute("contenteditable", "true");
+      await expect(editor).toHaveText("newer draft");
+      await conversationButton(page, other.name).click();
+      await expect(editor).toHaveText("other destination");
+    } finally {
+      release();
+    }
+  });
 });
 
-test("pasted text joins the line at the caret and keeps its own line breaks", async ({
+test("IME composition waits to send, and pasted text joins the line at the caret", async ({
   actors,
   client,
 }) => {
-  const channel = await conversation(actors.sender);
+  const [composition, pasted] = await Promise.all([
+    conversation(actors.sender),
+    conversation(actors.sender),
+  ]);
   const sender = await client(actors.sender);
   const { page } = sender;
-  await visit(sender, channel.id);
+  await visit(sender, composition.id);
   const editor = page.getByRole("textbox", { name: /^Message / });
-  await editor.fill("@");
-  await page.getByRole("tab", { name: "People", exact: true }).click();
-  await editor.fill(`@${actors.sender.name.split(" ")[0]}`);
-  await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
-  await editor.pressSequentially("before ");
-  await editor.evaluate((element) => {
-    const clipboard = new DataTransfer();
-    clipboard.setData("text/plain", "pasted first\npasted second");
-    element.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }),
-    );
+
+  await test.step("IME composition does not send until composition ends", async () => {
+    await editor.fill("IME draft");
+    await editor.dispatchEvent("compositionstart");
+    await editor.press("Enter");
+    await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toHaveCount(0);
+    await expect(editor).toContainText("IME draft");
+    await editor.dispatchEvent("compositionend");
+    await editor.press("Enter");
+    await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toBeVisible();
+    await expect(editor).toBeEmpty();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveAttribute("contenteditable", "true");
   });
-  await editor.pressSequentially(" after");
-  await editor.press("Enter");
-  await expect(editor).toBeEmpty();
-  const response = await actors.sender.request.get("/api/v1/messaging/messages", {
-    params: { organizationId: actors.sender.organizationId, conversationId: channel.id },
+
+  await test.step("pasted text joins the line at the caret and keeps its own line breaks", async () => {
+    await conversationButton(page, pasted.name).click();
+    await expect(editor).toBeEmpty();
+    await editor.fill("@");
+    await page.getByRole("tab", { name: "People", exact: true }).click();
+    await editor.fill(`@${actors.sender.name.split(" ")[0]}`);
+    await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
+    await editor.pressSequentially("before ");
+    await editor.evaluate((element) => {
+      const clipboard = new DataTransfer();
+      clipboard.setData("text/plain", "pasted first\npasted second");
+      element.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }),
+      );
+    });
+    await editor.pressSequentially(" after");
+    await editor.press("Enter");
+    await expect(editor).toBeEmpty();
+    const response = await actors.sender.request.get("/api/v1/messaging/messages", {
+      params: { organizationId: actors.sender.organizationId, conversationId: pasted.id },
+    });
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    expect(data.map((message: { body: string }) => message.body)).toEqual([
+      expect.stringMatching(/^@\[person:[^\]]+\] before pasted first\npasted second after$/),
+    ]);
   });
-  expect(response.ok()).toBe(true);
-  const { data } = await response.json();
-  expect(data.map((message: { body: string }) => message.body)).toEqual([
-    expect.stringMatching(/^@\[person:[^\]]+\] before pasted first\npasted second after$/),
+});
+
+test("failed sends keep the draft for a retry, and a retry after a lost response keeps its request ID", async ({
+  actors,
+  client,
+}) => {
+  const [failed, first, second] = await Promise.all([
+    conversation(actors.sender),
+    conversation(actors.sender),
+    conversation(actors.sender),
   ]);
+  const sender = await client(actors.sender);
+  const { page } = sender;
+  await visit(sender, failed.id);
+  const editor = page.getByRole("textbox", { name: /^Message / });
+  const form = editor.locator("xpath=ancestor::form");
+
+  await test.step("a failed send retains the draft and can be retried without retyping", async () => {
+    const body = `Retry message ${failed.id}`;
+    const message = page.getByRole("article").filter({ hasText: body });
+    await page.route("**/api/v1/messaging/messages", (route) =>
+      route.request().method() === "POST" ? route.abort("failed") : route.continue(),
+    );
+    await editor.fill(body);
+    await editor.press("Enter");
+    await expect(form.getByRole("alert")).toContainText(
+      "Couldn’t reach the server. Check your connection and try again.",
+    );
+    await expect(editor).toHaveText(body);
+    await expect(editor).toHaveAttribute("contenteditable", "true");
+    await expect(form.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    await expect(message).toHaveCount(0);
+
+    await page.unroute("**/api/v1/messaging/messages");
+    await form.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(message).toHaveCount(1);
+    await expect(editor).toBeEmpty();
+    await expect(form.getByRole("alert")).toHaveCount(0);
+    await expect(editor).toBeFocused();
+    await page.reload();
+    await expect(message).toHaveCount(1);
+  });
+
+  await test.step("retry after a committed send loses its response keeps its request ID across navigation", async () => {
+    await conversationButton(page, first.name).click();
+    const requestIds: string[] = [];
+    await page.route("**/api/v1/messaging/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      requestIds.push(route.request().postDataJSON().requestId);
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      if (requestIds.length === 1) return route.abort("failed");
+      return route.fulfill({ response });
+    });
+    const body = `Lost success ${first.id}`;
+    await editor.fill(body);
+    await editor.press("Enter");
+    await expect(form.getByRole("alert")).toBeVisible();
+    await conversationButton(page, second.name).click();
+    await expect(editor).toBeEmpty();
+    await page
+      .getByRole("navigation", { name: "Apps", exact: true })
+      .getByRole("link", { name: "Tasks", exact: true })
+      .click();
+    await page
+      .getByRole("navigation", { name: "Apps", exact: true })
+      .getByRole("link", { name: /^Messages(?:,|$)/ })
+      .click();
+    await conversationButton(page, first.name).click();
+    await expect(editor).toHaveText(body);
+    await editor.press("Enter");
+    await expect(editor).toBeEmpty();
+    expect(requestIds).toHaveLength(2);
+    expect(requestIds[0]).toBeTruthy();
+    expect(requestIds[1]).toBe(requestIds[0]);
+    const response = await actors.sender.request.get("/api/v1/messaging/messages", {
+      params: { organizationId: actors.sender.organizationId, conversationId: first.id },
+    });
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    expect(data.filter((message: { body: string }) => message.body === body)).toHaveLength(1);
+  });
 });
 
 test("revoked conversation drafts do not return when access is granted again", async ({
@@ -240,114 +345,4 @@ test("sign-out clears drafts before another user opens the same conversation", a
     .click();
   await conversationButton(page, channel.name).click();
   await expect(editor).toBeEmpty();
-});
-
-test("a completed send preserves a newer draft after leaving and returning", async ({
-  actors,
-  client,
-}) => {
-  const [first, second] = await Promise.all([
-    conversation(actors.sender),
-    conversation(actors.sender),
-  ]);
-  const sender = await client(actors.sender);
-  const { page } = sender;
-  await visit(sender, first.id);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let requested!: () => void;
-  const started = new Promise<void>((resolve) => {
-    requested = resolve;
-  });
-  await page.route("**/api/v1/messaging/messages", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const response = await route.fetch();
-    requested();
-    await held;
-    await route.fulfill({ response });
-  });
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  const sent = `Pending message ${first.id}`;
-  try {
-    await editor.fill(sent);
-    await editor.press("Enter");
-    await started;
-    await expect(editor).toHaveAttribute("contenteditable", "false");
-    await conversationButton(page, second.name).click();
-    await expect(editor).toBeEmpty();
-    await editor.fill("other destination");
-    await conversationButton(page, first.name).click();
-    await expect(editor).toHaveText(sent);
-    await editor.fill("newer draft");
-    const completed = page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/v1/messaging/messages") &&
-        response.request().method() === "POST",
-    );
-    release();
-    await completed;
-    await expect(page.getByRole("article").filter({ hasText: sent })).toBeVisible();
-    await expect(editor).toHaveAttribute("contenteditable", "true");
-    await expect(editor).toHaveText("newer draft");
-    await conversationButton(page, second.name).click();
-    await expect(editor).toHaveText("other destination");
-  } finally {
-    release();
-  }
-});
-
-test("a failed send retains the draft and can be retried without retyping", async ({
-  actors,
-  client,
-}) => {
-  const channel = await conversation(actors.sender);
-  const sender = await client(actors.sender);
-  const { page } = sender;
-  await visit(sender, channel.id);
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  const form = editor.locator("xpath=ancestor::form");
-  const body = `Retry message ${channel.id}`;
-  const message = page.getByRole("article").filter({ hasText: body });
-  await page.route("**/api/v1/messaging/messages", (route) =>
-    route.request().method() === "POST" ? route.abort("failed") : route.continue(),
-  );
-  await editor.fill(body);
-  await editor.press("Enter");
-  await expect(form.getByRole("alert")).toContainText(
-    "Couldn’t reach the server. Check your connection and try again.",
-  );
-  await expect(editor).toHaveText(body);
-  await expect(editor).toHaveAttribute("contenteditable", "true");
-  await expect(form.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
-  await expect(message).toHaveCount(0);
-
-  await page.unroute("**/api/v1/messaging/messages");
-  await form.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(message).toHaveCount(1);
-  await expect(editor).toBeEmpty();
-  await expect(form.getByRole("alert")).toHaveCount(0);
-  await expect(editor).toBeFocused();
-  await page.reload();
-  await expect(message).toHaveCount(1);
-});
-
-test("IME composition does not send until composition ends", async ({ actors, client }) => {
-  const channel = await conversation(actors.sender);
-  const sender = await client(actors.sender);
-  const { page } = sender;
-  await visit(sender, channel.id);
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  await editor.fill("IME draft");
-  await editor.dispatchEvent("compositionstart");
-  await editor.press("Enter");
-  await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toHaveCount(0);
-  await expect(editor).toContainText("IME draft");
-  await editor.dispatchEvent("compositionend");
-  await editor.press("Enter");
-  await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toBeVisible();
-  await expect(editor).toBeEmpty();
-  await expect(editor).toBeFocused();
-  await expect(editor).toHaveAttribute("contenteditable", "true");
 });

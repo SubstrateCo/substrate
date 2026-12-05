@@ -5,10 +5,39 @@ import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 1100, height: 700 } });
 
-test("long contact methods remain readable and editable in a narrow desktop window", async ({
+test("Contacts reopens the last section, and long contact methods remain readable and editable in a narrow desktop window", async ({
   account,
   client,
 }) => {
+  const user = await client(account);
+  const { page } = user;
+  const navigation = page
+    .getByRole("complementary", { name: "Contacts", exact: true })
+    .getByRole("navigation", { name: "Contacts", exact: true });
+
+  // This runs first: the fresh account has never stored a Contacts section.
+  await test.step("Contacts reopens the last section, and back still returns to each visit", async () => {
+    await visit(user, undefined, "/contacts");
+    await expect(page).toHaveURL(/section=people/);
+    await navigation.getByRole("link", { name: "Companies", exact: true }).click();
+    await expect(page).toHaveURL(/section=companies/);
+
+    const apps = page.getByRole("navigation", { name: "Apps", exact: true });
+    await apps.getByRole("link", { name: /^Messages/ }).click();
+    await expect(page).toHaveURL(/\/messages/);
+    await page.goto(`/contacts?workspaceId=${account.organizationId}`);
+    await expect(page).toHaveURL(/section=companies/);
+    await expect(page.getByRole("heading", { name: "Companies", exact: true })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/messages/);
+    await page.goBack();
+    await expect(page).toHaveURL(/section=companies/);
+    // Return to the default section, so the record below opens as on a fresh account.
+    await navigation.getByRole("link", { name: "People", exact: true }).click();
+    await expect(page).toHaveURL(/section=people/);
+  });
+
   const contact = await createCrm(account, { action: "createContact", displayName: "Jordan Lee" });
   const value =
     "jordan.launch.customer.operations.and.release.review@customer-success.example.test";
@@ -20,8 +49,6 @@ test("long contact methods remain readable and editable in a narrow desktop wind
     label: "Work",
   });
   expect(saved.ok()).toBe(true);
-  const user = await client(account);
-  const { page } = user;
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });
   const methods = page.getByRole("region", { name: "Contact methods", exact: true });
   const email = methods.getByText(value, { exact: true });

@@ -1,5 +1,6 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
+import { numbered, postAll } from "../seed-messages";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 async function historyLayout(page: Page, log: Locator) {
@@ -36,12 +37,13 @@ for (const destination of ["channel", "thread"] as const) {
         conversationId: channel.id,
         body: "Attachment layout thread",
       });
-      for (let index = 0; index < 24; index++)
-        await post(actors.sender, "messaging/messages", {
-          conversationId: channel.id,
-          threadId: destination === "thread" ? root.id : undefined,
-          body: `Stable history ${index}: message text must not move when files are selected.`,
-        });
+      const history = {
+        conversationId: channel.id,
+        threadId: destination === "thread" ? root.id : undefined,
+      };
+      const suffix = ": message text must not move when files are selected.";
+      await postAll(actors.sender, history, numbered("Stable history", 0, 23, suffix));
+      await postAll(actors.sender, history, numbered("Stable history", 23, 24, suffix));
       const sender = await client(actors.sender);
       const { page } = sender;
       await page.setViewportSize({ width, height: 900 });

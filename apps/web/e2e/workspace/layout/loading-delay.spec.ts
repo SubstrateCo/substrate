@@ -2,6 +2,7 @@ import { result } from "../../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../../server/integration/test-support/crm";
 import { conversation, isolateContext, post, visit } from "../../test-support/fixtures";
 import { test } from "../../test-support/workspace-fixtures";
+import { parallelSteps } from "../viewports";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 async function pauseClock(page: Page) {
@@ -104,58 +105,66 @@ test("reply placeholders skip fast responses and appear for slow responses", asy
   }
 });
 
-for (const view of ["pipeline", "detail"] as const) {
-  for (const speed of ["fast", "slow"] as const) {
-    test(`CRM ${view} handles ${speed} responses without loading flashes`, async ({
-      account,
-      client,
-    }) => {
-      const customer = await createCrm(account, {
-        action: "createCompany",
-        name: "Loading customer",
-      });
-      const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
-      const title = `${speed} deal`;
-      await createCrm(account, {
-        action: "createDeal",
-        companyEntityId: customer.entityId,
-        stageId: stages[0]!.id,
-        title,
-      });
-      const user = await client(account);
-      await visit(user, undefined, "/crm", {
-        section: view === "detail" ? "deals" : "settings",
-      });
-      if (view === "detail")
-        await expect(user.page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
-      else
-        await expect(
-          user.page.getByRole("heading", { name: "CRM settings", exact: true }),
-        ).toBeVisible();
-      await pauseClock(user.page);
-      const held = await holdResponse(
-        user.page,
-        view === "detail" ? "**/api/v1/crm/deal?**" : "**/api/v1/crm/deals?**",
-      );
-      if (view === "detail") await user.page.getByRole("link", { name: new RegExp(title) }).click();
-      else
-        await user.page
-          .getByRole("navigation", { name: "CRM", exact: true })
-          .getByRole("link", { name: "Deals", exact: true })
-          .click();
-      await flushUntil(user.page, held.ready);
-      const loading = user.page.locator('[role="status"][aria-label="Loading deals"]');
-      try {
-        await expectDelayedPlaceholder(user.page, loading, speed === "slow");
-      } finally {
-        await held.release();
-      }
-      await flushUntil(user.page, () =>
-        view === "detail"
-          ? user.page.getByRole("heading", { name: title, exact: true }).isVisible()
-          : user.page.getByText(title, { exact: true }).isVisible(),
-      );
-      await expect(loading).toHaveCount(0);
+// Each step has its own page and paused clock, so the steps run side by side over the same deals.
+test("CRM pipeline and detail handle fast and slow responses without loading flashes", async ({
+  account,
+  client,
+}) => {
+  const customer = await createCrm(account, {
+    action: "createCompany",
+    name: "Loading customer",
+  });
+  const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
+  for (const speed of ["fast", "slow"])
+    await createCrm(account, {
+      action: "createDeal",
+      companyEntityId: customer.entityId,
+      stageId: stages[0]!.id,
+      title: `${speed} deal`,
     });
-  }
-}
+  await parallelSteps(
+    (["pipeline", "detail"] as const).flatMap((view) =>
+      (["fast", "slow"] as const).map((speed): [string, () => Promise<void>] => [
+        `CRM ${view} handles ${speed} responses without loading flashes`,
+        async () => {
+          const title = `${speed} deal`;
+          const user = await client(account);
+          await visit(user, undefined, "/crm", {
+            section: view === "detail" ? "deals" : "settings",
+          });
+          if (view === "detail")
+            await expect(user.page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+          else
+            await expect(
+              user.page.getByRole("heading", { name: "CRM settings", exact: true }),
+            ).toBeVisible();
+          await pauseClock(user.page);
+          const held = await holdResponse(
+            user.page,
+            view === "detail" ? "**/api/v1/crm/deal?**" : "**/api/v1/crm/deals?**",
+          );
+          if (view === "detail")
+            await user.page.getByRole("link", { name: new RegExp(title) }).click();
+          else
+            await user.page
+              .getByRole("navigation", { name: "CRM", exact: true })
+              .getByRole("link", { name: "Deals", exact: true })
+              .click();
+          await flushUntil(user.page, held.ready);
+          const loading = user.page.locator('[role="status"][aria-label="Loading deals"]');
+          try {
+            await expectDelayedPlaceholder(user.page, loading, speed === "slow");
+          } finally {
+            await held.release();
+          }
+          await flushUntil(user.page, () =>
+            view === "detail"
+              ? user.page.getByRole("heading", { name: title, exact: true }).isVisible()
+              : user.page.getByText(title, { exact: true }).isVisible(),
+          );
+          await expect(loading).toHaveCount(0);
+        },
+      ]),
+    ),
+  );
+});

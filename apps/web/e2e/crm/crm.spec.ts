@@ -37,7 +37,6 @@ test("create customer records, record a call, and advance a linked deal", async 
   account,
   client,
 }) => {
-  test.setTimeout(45_000);
   const user = await client(account);
   const { page } = user;
   await page.emulateMedia({ colorScheme: "dark" });
@@ -158,11 +157,81 @@ test("create customer records, record a call, and advance a linked deal", async 
       .getByRole("region", { name: "Discovery", exact: true })
       .getByRole("link", { name: /Northstar workspace rollout/ }),
   ).toBeVisible();
+});
 
-  await page
-    .getByRole("region", { name: "Discovery", exact: true })
-    .getByRole("link", { name: /Northstar workspace rollout/ })
-    .click();
+test("CRM default currency prefills new deal drafts and preserves an existing USD deal", async ({
+  account,
+  client,
+}) => {
+  const customer = await createCrm(account, { action: "createCompany", name: "Existing customer" });
+  const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
+  const existing = await createCrm(account, {
+    action: "createDeal",
+    title: "Existing USD deal",
+    companyEntityId: customer.entityId,
+    stageId: stages[0]!.id,
+    amount: "12500",
+    currency: "USD",
+  });
+  const user = await client(account);
+  const { page } = user;
+  await visit(user, undefined, "/crm", { section: "settings" });
+  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
+    "Not set",
+  );
+  await selectCrmOption(page, "Default currency", "EUR");
+  await submitCrm(
+    page,
+    "updateSettings",
+    page
+      .getByRole("region", { name: "CRM defaults", exact: true })
+      .getByRole("button", { name: "Save", exact: true }),
+  );
+  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
+    "EUR",
+  );
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
+    "EUR",
+  );
+  await visit(user, undefined, "/crm", { section: "deals" });
+  await page.getByRole("button", { name: "New deal", exact: true }).click();
+  const draft = page.getByRole("dialog", { name: "New deal", exact: true });
+  await expect(draft.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
+  await draft.getByRole("button", { name: "Cancel", exact: true }).click();
+  await visit(user, undefined, "/crm", { section: "deals", recordId: existing.entityId });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Edit deal", exact: true })
+      .getByLabel("Currency", { exact: true }),
+  ).toHaveValue("USD");
+});
+
+test("a deal creates a follow-up task and opens a message linked to it", async ({
+  account,
+  client,
+}) => {
+  const user = await client(account);
+  const { page } = user;
+  const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
+  // The deal is built through the API; the first test covers creating it in the UI.
+  const customer = await createCrm(account, { action: "createCompany", name: "Northstar Labs" });
+  const contact = await createCrm(account, {
+    action: "createContact",
+    displayName: "Jordan Lee",
+  });
+  const deal = await createCrm(account, {
+    action: "createDeal",
+    title: "Northstar workspace rollout",
+    companyEntityId: customer.entityId,
+    contactEntityIds: [contact.entityId],
+    primaryContactEntityId: contact.entityId,
+    stageId: stages[1]!.id,
+    amount: "48000",
+    currency: "USD",
+  });
+  await visit(user, undefined, "/crm", { section: "deals", recordId: deal.entityId });
   const project = await post<{ id: string }>(account, "tasks/mutations", {
     action: "createProject",
     organizationId: account.organizationId,
@@ -218,53 +287,4 @@ test("create customer records, record a call, and advance a linked deal", async 
       .getByRole("complementary", { name: "Thread", exact: true })
       .getByText("Review the Northstar rollout before kickoff.", { exact: true }),
   ).toBeVisible();
-});
-
-test("CRM default currency prefills new deal drafts and preserves an existing USD deal", async ({
-  account,
-  client,
-}) => {
-  const customer = await createCrm(account, { action: "createCompany", name: "Existing customer" });
-  const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
-  const existing = await createCrm(account, {
-    action: "createDeal",
-    title: "Existing USD deal",
-    companyEntityId: customer.entityId,
-    stageId: stages[0]!.id,
-    amount: "12500",
-    currency: "USD",
-  });
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/crm", { section: "settings" });
-  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
-    "Not set",
-  );
-  await selectCrmOption(page, "Default currency", "EUR");
-  await submitCrm(
-    page,
-    "updateSettings",
-    page
-      .getByRole("region", { name: "CRM defaults", exact: true })
-      .getByRole("button", { name: "Save", exact: true }),
-  );
-  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
-    "EUR",
-  );
-  await page.reload();
-  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
-    "EUR",
-  );
-  await visit(user, undefined, "/crm", { section: "deals" });
-  await page.getByRole("button", { name: "New deal", exact: true }).click();
-  const draft = page.getByRole("dialog", { name: "New deal", exact: true });
-  await expect(draft.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
-  await draft.getByRole("button", { name: "Cancel", exact: true }).click();
-  await visit(user, undefined, "/crm", { section: "deals", recordId: existing.entityId });
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(
-    page
-      .getByRole("dialog", { name: "Edit deal", exact: true })
-      .getByLabel("Currency", { exact: true }),
-  ).toHaveValue("USD");
 });

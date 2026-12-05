@@ -13,15 +13,21 @@ test("reaction lists show reactors, filter by emoji, and reflect a removed react
   account,
   client,
 }) => {
-  for (const [actor, name] of [
-    [actors.sender, "Maya Chen"],
-    [actors.member, "Alex Rivera"],
-    [actors.partner, "Sam Patel"],
-    [account, "Jordan Lee — Customer experience and launch operations"],
-  ] as const) {
-    expect((await actor.request.post("/api/auth/update-user", { data: { name } })).ok()).toBe(true);
-    actor.name = name;
-  }
+  await Promise.all(
+    (
+      [
+        [actors.sender, "Maya Chen"],
+        [actors.member, "Alex Rivera"],
+        [actors.partner, "Sam Patel"],
+        [account, "Jordan Lee — Customer experience and launch operations"],
+      ] as const
+    ).map(async ([actor, name]) => {
+      expect((await actor.request.post("/api/auth/update-user", { data: { name } })).ok()).toBe(
+        true,
+      );
+      actor.name = name;
+    }),
+  );
   const channel = await post<{ id: string }>(actors.sender, "messaging/conversations", {
     kind: "channel",
     name: "Launch team",
@@ -30,21 +36,26 @@ test("reaction lists show reactors, filter by emoji, and reflect a removed react
     emails: [actors.member.email, actors.partner.email, account.email],
   });
   for (const actor of [actors.partner, account]) await acceptCollaboration(actor, channel.id);
-  await post(actors.sender, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Final review is in. We’re looking good for launch.",
-  });
-  await post(actors.member, "messaging/messages", {
-    conversationId: channel.id,
-    body: "All checks passed on my side. Ready when you are.",
-  });
-  const message = await post<{ id: string }>(actors.sender, "messaging/messages", {
-    conversationId: channel.id,
-    body: "The launch checklist is ready. Thanks for the thoughtful review, everyone!",
-  });
-  for (const actor of [actors.sender, actors.member, actors.partner, account])
-    await react(actor, message.id, "👍");
-  for (const actor of [actors.sender, account]) await react(actor, message.id, "❤️");
+  const [, , message] = await Promise.all([
+    post(actors.sender, "messaging/messages", {
+      conversationId: channel.id,
+      body: "Final review is in. We’re looking good for launch.",
+    }),
+    post(actors.member, "messaging/messages", {
+      conversationId: channel.id,
+      body: "All checks passed on my side. Ready when you are.",
+    }),
+    post<{ id: string }>(actors.sender, "messaging/messages", {
+      conversationId: channel.id,
+      body: "The launch checklist is ready. Thanks for the thoughtful review, everyone!",
+    }),
+  ]);
+  await Promise.all([
+    ...[actors.sender, actors.member, actors.partner, account].map((actor) =>
+      react(actor, message.id, "👍"),
+    ),
+    ...[actors.sender, account].map((actor) => react(actor, message.id, "❤️")),
+  ]);
   const viewer = await client(actors.sender);
   await visit(viewer, channel.id);
   const row = viewer.page

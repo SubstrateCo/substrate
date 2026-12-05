@@ -2,9 +2,17 @@ import type { TableColumn } from "@substrate/contracts/tables/input";
 
 import { createCrm, writeCrm } from "../../../../server/integration/test-support/crm";
 import { seedCalendar } from "../../test-support/calendar";
-import { conversation, post, test, visit } from "../../test-support/fixtures";
+import {
+  conversation,
+  post,
+  test,
+  visit,
+  type Actor,
+  type Client,
+} from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
 import { project } from "../../test-support/tasks";
+import { parallelSteps } from "../viewports";
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 
@@ -19,6 +27,8 @@ async function capture(page: Page, name: string) {
     )
     .toBe(true);
 }
+
+type Open = (actor: Actor) => Promise<Client>;
 
 test("mobile audit: contacts collection, detail and method forms", async ({ account, client }) => {
   const user = await client(account);
@@ -48,58 +58,85 @@ test("mobile audit: contacts collection, detail and method forms", async ({ acco
   await visit(user, undefined, "/contacts");
   await expect(page.getByRole("link", { name: /Jordan Customer Success/ })).toBeVisible();
   await capture(page, "contacts-list");
-  await visit(user, undefined, "/contacts", { recordId: contact.entityId });
-  const methods = page.getByRole("region", { name: "Contact methods", exact: true });
-  await expect(methods.getByText(value, { exact: true })).toBeVisible();
-  await expect(methods.getByRole("link", { name: value, exact: true })).toHaveAttribute(
-    "href",
-    `mailto:${value}`,
-  );
-  await capture(page, "contacts-detail");
-  await methods.getByRole("button", { name: "Edit contact method", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Edit contact method", exact: true });
-  await expect(editor.getByLabel("Email address", { exact: true })).toHaveValue(value);
-  await capture(page, "contacts-method-edit");
-  await page.setViewportSize({ width: 320, height: 480 });
-  await editor.getByLabel("Label", { exact: true }).fill("Launch");
-  await capture(page, "contacts-method-short");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor).toHaveCount(0);
-  await expect(methods.getByText("Launch", { exact: true })).toBeVisible();
-  await methods.getByRole("button", { name: "Remove contact method", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Remove contact method?", exact: true }),
-  ).toBeVisible();
-  await capture(page, "contacts-method-remove");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  const phone = await writeCrm(account, {
-    action: "addIdentifier",
-    contactEntityId: contact.entityId,
-    type: "phone",
-    value: "+14155550123",
-    extension: "321",
-    label: "Mobile",
+  // The method forms and the phone layout use their own contacts and pages, so they run side by side.
+  const phoneValue = "riley.customer.success.and.release.operations@customer-success.example.test";
+  const phoneContact = await createCrm(account, {
+    action: "createContact",
+    displayName: "Riley Launch Operations",
   });
-  expect(phone.ok()).toBe(true);
-  await page.reload();
-  await expect(
-    methods.getByRole("link", { name: "+14155550123 ext. 321", exact: true }),
-  ).toHaveAttribute("href", "tel:+14155550123;ext=321");
-  await capture(page, "contacts-phone");
-  for (const width of [767, 768, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    if (width < 768) {
-      await expect(methods.getByRole("link", { name: value, exact: true })).toBeVisible();
-    } else {
-      await expect(methods.getByRole("link")).toHaveCount(0);
-      await expect(methods.locator("p").filter({ hasText: value })).toBeVisible();
-      await expect(methods.locator("p").filter({ hasText: "+14155550123 ext. 321" })).toBeVisible();
-    }
+  for (const identifier of [
+    { type: "email", value: phoneValue, label: "Work" },
+    { type: "phone", value: "+14155550123", extension: "321", label: "Mobile" },
+  ] as const) {
+    const added = await writeCrm(account, {
+      action: "addIdentifier",
+      contactEntityId: phoneContact.entityId,
+      ...identifier,
+    });
+    expect(added.ok()).toBe(true);
   }
-  await capture(page, "desktop-regression-contact-methods");
+  await parallelSteps([
+    [
+      "contact detail and method forms",
+      async () => {
+        await visit(user, undefined, "/contacts", { recordId: contact.entityId });
+        const methods = page.getByRole("region", { name: "Contact methods", exact: true });
+        await expect(methods.getByText(value, { exact: true })).toBeVisible();
+        await expect(methods.getByRole("link", { name: value, exact: true })).toHaveAttribute(
+          "href",
+          `mailto:${value}`,
+        );
+        await capture(page, "contacts-detail");
+        await methods.getByRole("button", { name: "Edit contact method", exact: true }).click();
+        const editor = page.getByRole("dialog", { name: "Edit contact method", exact: true });
+        await expect(editor.getByLabel("Email address", { exact: true })).toHaveValue(value);
+        await capture(page, "contacts-method-edit");
+        await page.setViewportSize({ width: 320, height: 480 });
+        await editor.getByLabel("Label", { exact: true }).fill("Launch");
+        await capture(page, "contacts-method-short");
+        await editor.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(editor).toHaveCount(0);
+        await expect(methods.getByText("Launch", { exact: true })).toBeVisible();
+        await methods.getByRole("button", { name: "Remove contact method", exact: true }).click();
+        await expect(
+          page.getByRole("dialog", { name: "Remove contact method?", exact: true }),
+        ).toBeVisible();
+        await capture(page, "contacts-method-remove");
+        await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      },
+    ],
+    [
+      "phone method links and desktop contact methods",
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await page.setViewportSize({ width: 320, height: 480 });
+        await visit(user, undefined, "/contacts", { recordId: phoneContact.entityId });
+        const methods = page.getByRole("region", { name: "Contact methods", exact: true });
+        const value = phoneValue;
+        await expect(
+          methods.getByRole("link", { name: "+14155550123 ext. 321", exact: true }),
+        ).toHaveAttribute("href", "tel:+14155550123;ext=321");
+        await capture(page, "contacts-phone");
+        for (const width of [767, 768, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          if (width < 768) {
+            await expect(methods.getByRole("link", { name: value, exact: true })).toBeVisible();
+          } else {
+            await expect(methods.getByRole("link")).toHaveCount(0);
+            await expect(methods.locator("p").filter({ hasText: value })).toBeVisible();
+            await expect(
+              methods.locator("p").filter({ hasText: "+14155550123 ext. 321" }),
+            ).toBeVisible();
+          }
+        }
+        await capture(page, "desktop-regression-contact-methods");
+      },
+    ],
+  ]);
 });
 
-test("mobile audit: calendar empty, agenda, week, month and event", async ({ account, client }) => {
+async function calendarAudit(account: Actor, client: Open) {
   const apps = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
@@ -124,38 +161,54 @@ test("mobile audit: calendar empty, agenda, week, month and event", async ({ acc
   ).toBeVisible();
   await capture(page, "calendar-empty");
   const saved = await seedCalendar(account);
-  for (const [view, label] of [
-    ["agenda", "Agenda"],
-    ["week", "Week"],
-    ["month", "Month"],
-  ] as const) {
-    await visit(user, undefined, "/calendar", { date: "2020-01-15", view });
-    await expect(page.getByRole("combobox", { name: "Calendar view", exact: true })).toHaveText(
-      label,
-    );
-    await expect(page.getByRole("link", { name: /Pricing review/ }).first()).toBeVisible();
-    await capture(page, `calendar-${view}`);
-    await page.setViewportSize({ width: 320, height: 568 });
-    await capture(page, `calendar-${view}-320`);
-    await page.setViewportSize({ width: 390, height: 844 });
-  }
-  await visit(user, undefined, "/calendar", {
-    date: "2020-01-15",
-    view: "agenda",
-    eventId: saved.eventId,
-  });
-  const event = page.getByRole("dialog", { name: "Event", exact: true });
-  await expect(event.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await capture(page, "calendar-event");
-  await event.getByRole("button", { name: "Close event", exact: true }).click();
-  await page.getByRole("button", { name: "Calendars", exact: true }).click();
-  await expect(
-    page.getByRole("checkbox", { name: "Customer meetings", exact: true }),
-  ).toBeVisible();
-  await capture(page, "calendar-filter");
-});
+  // Each view has its own page, so the views run side by side.
+  await parallelSteps([
+    ...(
+      [
+        ["agenda", "Agenda"],
+        ["week", "Week"],
+        ["month", "Month"],
+      ] as const
+    ).map(([view, label]): [string, () => Promise<void>] => [
+      `calendar ${view}`,
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await visit(user, undefined, "/calendar", { date: "2020-01-15", view });
+        await expect(page.getByRole("combobox", { name: "Calendar view", exact: true })).toHaveText(
+          label,
+        );
+        await expect(page.getByRole("link", { name: /Pricing review/ }).first()).toBeVisible();
+        await capture(page, `calendar-${view}`);
+        await page.setViewportSize({ width: 320, height: 568 });
+        await capture(page, `calendar-${view}-320`);
+      },
+    ]),
+    [
+      "calendar event and filter",
+      async () => {
+        await visit(user, undefined, "/calendar", {
+          date: "2020-01-15",
+          view: "agenda",
+          eventId: saved.eventId,
+        });
+        const event = page.getByRole("dialog", { name: "Event", exact: true });
+        await expect(
+          event.getByRole("heading", { name: "Pricing review", exact: true }),
+        ).toBeVisible();
+        await capture(page, "calendar-event");
+        await event.getByRole("button", { name: "Close event", exact: true }).click();
+        await page.getByRole("button", { name: "Calendars", exact: true }).click();
+        await expect(
+          page.getByRole("checkbox", { name: "Customer meetings", exact: true }),
+        ).toBeVisible();
+        await capture(page, "calendar-filter");
+      },
+    ],
+  ]);
+}
 
-test("mobile audit: task detail and editor", async ({ account, client }) => {
+async function taskAudit(account: Actor, client: Open) {
   const created = await project(account);
   const task = await post<{ id: string }>(account, "tasks/mutations", {
     action: "createTask",
@@ -177,12 +230,9 @@ test("mobile audit: task detail and editor", async ({ account, client }) => {
   await page.setViewportSize({ width: 320, height: 480 });
   await page.getByLabel("Task description", { exact: true }).focus();
   await capture(page, "task-editor-short");
-});
+}
 
-test("mobile audit: workspace search results, tabs, empty results and close", async ({
-  account,
-  client,
-}) => {
+async function searchAudit(account: Actor, client: Open) {
   const name = "Mobile search customer";
   await createCrm(account, { action: "createContact", displayName: name });
   const user = await client(account);
@@ -231,13 +281,9 @@ test("mobile audit: workspace search results, tabs, empty results and close", as
   await expect(panel).toBeHidden();
   await expect(input).toBeHidden();
   await expect(openSearch).toBeFocused();
-});
+}
 
-test("mobile audit: notifications empty, grouped, expanded and unread filter", async ({
-  account,
-  actors,
-  client,
-}) => {
+async function notificationsAudit(account: Actor, actors: { sender: Actor }, client: Open) {
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/notifications");
@@ -286,7 +332,7 @@ test("mobile audit: notifications empty, grouped, expanded and unread filter", a
   ).toBeVisible();
   await expect(list).toHaveCount(0);
   await capture(page, "notifications-unread-empty");
-});
+}
 
 test("mobile audit: tables empty, create, grid, column, cell, row, view and share", async ({
   account,
@@ -428,89 +474,140 @@ test("mobile audit: every table cell editor and column configuration", async ({
     },
   });
   expect(row.ok()).toBe(true);
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/tables", { tableId: table.entityId });
-  for (const column of columns) {
-    if (column.type === "checkbox") {
-      // Boolean cells are direct checkboxes with no editor dialog (8dc9a3fb).
-      await expect(page.getByRole("checkbox", { name: column.name, exact: true })).toBeVisible();
-      continue;
-    }
-    await page.getByRole("button", { name: new RegExp(`^Edit ${column.name}:`) }).click();
-    const dialog = page.getByRole("dialog", { name: `Edit ${column.name}`, exact: true });
-    await expect(dialog).toBeVisible();
-    if (column.type === "datetime") {
-      const scheduled = dialog.getByLabel(column.name, { exact: true });
-      await expect(scheduled).toHaveAttribute("type", "datetime-local");
-      await scheduled.fill("2027-02-10T09:30");
-      await dialog.getByRole("button", { name: "Save value", exact: true }).click();
-      await page.reload();
-      await page.getByRole("button", { name: /^Edit Scheduled:/ }).click();
-      await expect(scheduled).toHaveValue("2027-02-10T09:30");
-      const instant = await page.evaluate(() => new Date("2027-02-10T09:30").toISOString());
-      for (const width of [767, 768, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        if (width < 768) {
-          await expect(scheduled).toHaveAttribute("type", "datetime-local");
-          await expect(scheduled).toHaveValue("2027-02-10T09:30");
-        } else {
-          await expect(scheduled).toHaveAttribute("type", "text");
-          await expect(scheduled).toHaveAttribute("placeholder", "2026-12-02T09:00:00+02:00");
-          await expect(scheduled).toHaveValue(instant);
-          await expect(
-            dialog.getByText("Use an ISO date and time with a time-zone offset.", { exact: true }),
-          ).toBeVisible();
+  // The cell editors and the table navigation have their own pages, so they run side by side.
+  await parallelSteps([
+    [
+      "every table cell editor",
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await visit(user, undefined, "/tables", { tableId: table.entityId });
+        for (const column of columns) {
+          if (column.type === "checkbox") {
+            // Boolean cells are direct checkboxes with no editor dialog (8dc9a3fb).
+            await expect(
+              page.getByRole("checkbox", { name: column.name, exact: true }),
+            ).toBeVisible();
+            continue;
+          }
+          await page.getByRole("button", { name: new RegExp(`^Edit ${column.name}:`) }).click();
+          const dialog = page.getByRole("dialog", { name: `Edit ${column.name}`, exact: true });
+          await expect(dialog).toBeVisible();
+          if (column.type === "datetime") {
+            const scheduled = dialog.getByLabel(column.name, { exact: true });
+            await expect(scheduled).toHaveAttribute("type", "datetime-local");
+            await scheduled.fill("2027-02-10T09:30");
+            // Reload only after the save reaches the server.
+            const saved = page.waitForResponse(
+              (response) =>
+                new URL(response.url()).pathname === "/api/v1/tables/mutations" &&
+                response.request().method() === "POST",
+            );
+            await dialog.getByRole("button", { name: "Save value", exact: true }).click();
+            expect((await saved).ok(), "The datetime value is saved").toBe(true);
+            await page.reload();
+            await page.getByRole("button", { name: /^Edit Scheduled:/ }).click();
+            await expect(scheduled).toHaveValue("2027-02-10T09:30");
+            const instant = await page.evaluate(() => new Date("2027-02-10T09:30").toISOString());
+            for (const width of [767, 768, 1280]) {
+              await page.setViewportSize({ width, height: 900 });
+              if (width < 768) {
+                await expect(scheduled).toHaveAttribute("type", "datetime-local");
+                await expect(scheduled).toHaveValue("2027-02-10T09:30");
+              } else {
+                await expect(scheduled).toHaveAttribute("type", "text");
+                await expect(scheduled).toHaveAttribute("placeholder", "2026-12-02T09:00:00+02:00");
+                await expect(scheduled).toHaveValue(instant);
+                await expect(
+                  dialog.getByText("Use an ISO date and time with a time-zone offset.", {
+                    exact: true,
+                  }),
+                ).toBeVisible();
+              }
+            }
+            await capture(page, "desktop-regression-table-datetime");
+            await page.setViewportSize({ width: 390, height: 844 });
+            await expect(scheduled).toHaveAttribute("type", "datetime-local");
+          }
+          await capture(page, `tables-cell-${column.name.toLowerCase()}`);
+          await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
         }
-      }
-      await capture(page, "desktop-regression-table-datetime");
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expect(scheduled).toHaveAttribute("type", "datetime-local");
-    }
-    await capture(page, `tables-cell-${column.name.toLowerCase()}`);
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  }
-  await page.getByRole("link", { name: "All tables", exact: true }).click();
-  await page.getByRole("button", { name: "New table", exact: true }).click();
-  const newTable = page.getByRole("dialog", { name: "New table", exact: true });
-  await newTable.getByLabel("Table name", { exact: true }).fill("Second mobile table");
-  await newTable.getByRole("button", { name: "Create table", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Second mobile table", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "All tables", exact: true }).click();
-  const firstTable = page.getByRole("link", { name: "All mobile cell editors", exact: true });
-  await expect(firstTable).toBeInViewport();
-  await expect(
-    page.getByRole("link", { name: "Second mobile table", exact: true }),
-  ).toBeInViewport();
-  await capture(page, "tables-navigation");
-  await firstTable.click();
-  await expect(
-    page.getByRole("heading", { name: "All mobile cell editors", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Columns", exact: true }).click();
-  await expect(page.getByText("Website", { exact: true }).last()).toBeVisible();
-  await capture(page, "tables-columns");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add column", exact: true }).click();
-  for (const type of [
-    "text",
-    "number",
-    "actor",
-    "checkbox",
-    "date",
-    "datetime",
-    "select",
-    "multi_select",
-    "url",
-  ]) {
-    await page.getByLabel("Type", { exact: true }).selectOption(type);
-    await capture(page, `tables-column-${type}`);
-  }
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("option", { name: "Budget", exact: true }).click();
-  await expect(page.getByLabel("Value", { exact: true })).toBeVisible();
-  await capture(page, "tables-number-filter");
+      },
+    ],
+    [
+      "table navigation, columns, column types, and number filter",
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await visit(user, undefined, "/tables", { tableId: table.entityId });
+        await page.getByRole("link", { name: "All tables", exact: true }).click();
+        await page.getByRole("button", { name: "New table", exact: true }).click();
+        const newTable = page.getByRole("dialog", { name: "New table", exact: true });
+        await newTable.getByLabel("Table name", { exact: true }).fill("Second mobile table");
+        await newTable.getByRole("button", { name: "Create table", exact: true }).click();
+        await expect(
+          page.getByRole("heading", { name: "Second mobile table", exact: true }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "All tables", exact: true }).click();
+        const firstTable = page.getByRole("link", { name: "All mobile cell editors", exact: true });
+        await expect(firstTable).toBeInViewport();
+        await expect(
+          page.getByRole("link", { name: "Second mobile table", exact: true }),
+        ).toBeInViewport();
+        await capture(page, "tables-navigation");
+        await firstTable.click();
+        await expect(
+          page.getByRole("heading", { name: "All mobile cell editors", exact: true }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Columns", exact: true }).click();
+        await expect(page.getByText("Website", { exact: true }).last()).toBeVisible();
+        await capture(page, "tables-columns");
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Add column", exact: true }).click();
+        for (const type of [
+          "text",
+          "number",
+          "actor",
+          "checkbox",
+          "date",
+          "datetime",
+          "select",
+          "multi_select",
+          "url",
+        ]) {
+          await page.getByLabel("Type", { exact: true }).selectOption(type);
+          await capture(page, `tables-column-${type}`);
+        }
+        await page.getByRole("button", { name: "Cancel", exact: true }).click();
+        await page.getByRole("button", { name: "Filter", exact: true }).click();
+        await page.getByRole("option", { name: "Budget", exact: true }).click();
+        await expect(page.getByLabel("Value", { exact: true })).toBeVisible();
+        await capture(page, "tables-number-filter");
+      },
+    ],
+  ]);
+});
+
+// Each flow has its own workspace, as each started from an empty workspace of its own.
+test("mobile audit: calendar empty, agenda, week, month and event", async ({ account, client }) => {
+  await calendarAudit(account, client);
+});
+
+test("mobile audit: task detail and editor", async ({ account, client }) => {
+  await taskAudit(account, client);
+});
+
+test("mobile audit: workspace search results, tabs, empty results and close", async ({
+  account,
+  client,
+}) => {
+  await searchAudit(account, client);
+});
+
+test("mobile audit: notifications empty, grouped, expanded and unread filter", async ({
+  account,
+  actors,
+  client,
+}) => {
+  await notificationsAudit(account, actors, client);
 });

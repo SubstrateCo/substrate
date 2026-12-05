@@ -13,7 +13,6 @@ test("routine approval links work from a channel and thread without approving on
   actors,
   client,
 }) => {
-  test.setTimeout(45_000);
   const owner = actors.sender;
   const agent = await createAgent(owner);
   const channel = await conversation(owner);

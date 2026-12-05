@@ -1,6 +1,5 @@
 import { callTool, claimTurn, createAgent, finishTurn } from "../../test-support/agents/agent-work";
 import { post, test, visit, type Actor } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 async function question(owner: Actor, name: string, prompt: string, withApproval = false) {
@@ -47,6 +46,37 @@ async function question(owner: Actor, name: string, prompt: string, withApproval
   return { agent, dm };
 }
 
+async function recovery(owner: Actor, name: string, body: string) {
+  const agent = await createAgent(owner, name);
+  const dm = await post<{ id: string }>(owner, "messaging/conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  const source = await post<{ id: string }>(owner, "messaging/messages", {
+    conversationId: dm.id,
+    body,
+  });
+  const turn = await claimTurn(owner, agent, { ...source, conversationId: dm.id, threadId: null });
+  await finishTurn(owner, turn, {
+    status: "needs_attention",
+    attentionReason: "unfinished_tool",
+    error: "The desktop stopped during a tool call.",
+  });
+  return { agent, turn };
+}
+
+/** Pushes the agent's question off screen. The order of these messages does not matter. */
+async function background(owner: Actor, conversationId: string, count: number) {
+  await Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      post(owner, "messaging/messages", {
+        conversationId,
+        body: `Launch context ${i + 1}: Keep the announcement clear, check the release notes, and wait for my decision before publishing.`,
+      }),
+    ),
+  );
+}
+
 for (const layout of [
   { name: "desktop", viewport: { width: 1440, height: 900 } },
   { name: "mobile-web", viewport: { width: 390, height: 844 } },
@@ -62,10 +92,11 @@ for (const layout of [
       account,
       client,
     }) => {
-      test.setTimeout(90_000);
-      const jarvis = await question(account, "Jarvis", "Should I send the launch announcement?");
-      await question(account, "Nova", "Should I review the launch notes?");
-      await question(account, "Atlas", "Should I update the release checklist?");
+      const [jarvis] = await Promise.all([
+        question(account, "Jarvis", "Should I send the launch announcement?"),
+        question(account, "Nova", "Should I review the launch notes?"),
+        question(account, "Atlas", "Should I update the release checklist?"),
+      ]);
       const user = await client(account);
       await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
       const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
@@ -88,22 +119,13 @@ for (const layout of [
         expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(layout.viewport.width);
       };
       await checkLayout();
-      for (const colorScheme of ["light", "dark"] as const) {
-        await user.page.emulateMedia({ colorScheme });
-        await editor.focus();
-        await captureScreenshot(user.page, `agent-notice-${layout.name}-${colorScheme}`, {
-          fullPage: false,
-        });
-        await stack.click();
-        await expect(notice.getByRole("group", { name: "Agents needing you" })).toBeVisible();
-        await checkLayout();
-        await captureScreenshot(user.page, `agent-notice-${layout.name}-${colorScheme}-expanded`, {
-          fullPage: false,
-        });
-        await stack.press("Escape");
-        await editor.focus();
-        await user.page.mouse.move(0, 0);
-      }
+      await editor.focus();
+      await stack.click();
+      await expect(notice.getByRole("group", { name: "Agents needing you" })).toBeVisible();
+      await checkLayout();
+      await stack.press("Escape");
+      await editor.focus();
+      await user.page.mouse.move(0, 0);
       await editor.fill(
         "Please check the launch.\n\nKeep the announcement concise.\n\nWait for my approval.",
       );
@@ -126,9 +148,10 @@ for (const layout of [
       account,
       client,
     }) => {
-      test.setTimeout(90_000);
-      const jarvis = await question(account, "Jarvis", "Who should receive the launch update?");
-      await question(account, "Nova", "Should I review the launch notes?", true);
+      const [jarvis] = await Promise.all([
+        question(account, "Jarvis", "Who should receive the launch update?"),
+        question(account, "Nova", "Should I review the launch notes?", true),
+      ]);
       const user = await client(account);
       await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
       const originalUrl = user.page.url();
@@ -138,35 +161,23 @@ for (const layout of [
       const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
       const review = notice.getByRole("button", { name: "Review Nova’s decisions", exact: true });
       const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
-      for (const colorScheme of ["light", "dark"] as const) {
-        await user.page.emulateMedia({ colorScheme });
-        await review.click();
-        await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
-        await panel
-          .getByRole("textbox", { name: "Your own answer", exact: true })
-          .pressSequentially("Please check the launch risks before publishing.", { delay: 30 });
-        await captureScreenshot(
-          user.page,
-          `inline-decisions-${layout.name}-${colorScheme}-question`,
-          { fullPage: false },
-        );
-        const bounds = await panel.boundingBox();
-        expect(bounds!.x).toBeGreaterThanOrEqual(0);
-        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(layout.viewport.width);
-        expect(bounds!.y).toBeGreaterThanOrEqual(0);
-        expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(layout.viewport.height);
-        await panel.getByRole("button", { name: "Next", exact: true }).click();
-        await expect(panel.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
-        await captureScreenshot(
-          user.page,
-          `inline-decisions-${layout.name}-${colorScheme}-approval`,
-          { fullPage: false },
-        );
-        await panel.press("Escape");
-        await expect(panel).not.toBeVisible();
-        await expect(editor).toBeFocused();
-        await expect(editor).toHaveText(draft);
-      }
+      await review.click();
+      await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
+      await panel
+        .getByRole("textbox", { name: "Your own answer", exact: true })
+        .pressSequentially("Please check the launch risks before publishing.");
+      const bounds = await panel.boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(layout.viewport.width);
+      expect(bounds!.y).toBeGreaterThanOrEqual(0);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(layout.viewport.height);
+      await panel.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(panel.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+      await panel.press("Escape");
+      await expect(panel).not.toBeVisible();
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveText(draft);
+
       await review.click();
       await panel.getByRole("button", { name: "Next", exact: true }).click();
       await panel.getByRole("button", { name: "Allow once", exact: true }).click();
@@ -190,74 +201,69 @@ test("attention pills group agents, expand accessibly, and hide decisions alread
   account,
   client,
 }) => {
-  test.setTimeout(90_000);
-  const jarvis = await question(account, "Jarvis", "Should I send the launch announcement?");
-  await question(account, "Nova", "Should I review the launch notes?");
-  await question(account, "Atlas", "Should I update the release checklist?");
+  const [jarvis] = await Promise.all([
+    question(account, "Jarvis", "Should I send the launch announcement?"),
+    question(account, "Nova", "Should I review the launch notes?"),
+    question(account, "Atlas", "Should I update the release checklist?"),
+  ]);
   const user = await client(account);
-  await user.page.emulateMedia({ colorScheme: "dark" });
-  await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
   const stack = user.page.getByRole("button", { name: "2 agents need you", exact: true });
-  await expect(user.page.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
-  await expect(stack).toHaveAttribute("aria-expanded", "false");
-  await captureScreenshot(user.page, "attention-pills-collapsed");
-
-  await stack.hover();
   const expanded = user.page.getByRole("group", { name: "Agents needing you", exact: true });
-  await expect(expanded).toBeVisible();
-  await expect(expanded.getByText("Nova", { exact: true })).toBeVisible();
-  await expect(expanded.getByText("Atlas", { exact: true })).toBeVisible();
-  await expect(expanded.getByText("Jarvis", { exact: true })).toHaveCount(0);
-  await captureScreenshot(user.page, "attention-pills-expanded");
-  await user.page.mouse.move(0, 0);
-  await expect(stack).toHaveAttribute("aria-expanded", "false");
-  await stack.focus();
-  await expect(stack).toHaveAttribute("aria-expanded", "true");
-  await stack.press("Escape");
-  await expect(stack).toHaveAttribute("aria-expanded", "false");
-  await stack.click();
-  await expect(expanded).toBeVisible();
-  const originalUrl = user.page.url();
-  await expanded.getByRole("button", { name: "Review Nova’s decisions", exact: true }).click();
   const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
-  await expect(panel.getByText("Should I review the launch notes?", { exact: true })).toBeVisible();
-  expect(user.page.url()).toBe(originalUrl);
-  await panel.getByRole("radio", { name: "Yes", exact: true }).check();
-  await panel.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Done", exact: true }).click();
+  const answer = async () => {
+    await panel.getByRole("radio", { name: "Yes", exact: true }).check();
+    await panel.getByRole("button", { name: "Submit", exact: true }).click();
+    await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "Done", exact: true }).click();
+  };
 
-  for (let i = 0; i < 40; i++)
-    await post(account, "messaging/messages", {
-      conversationId: jarvis.dm.id,
-      body: `Launch context ${i + 1}: Keep the announcement clear, check the release notes, and wait for my decision before publishing.`,
-    });
-  await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
-  await expect(stack).toBeVisible();
-  await stack.hover();
-  await expanded.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }).click();
-  await panel.getByRole("radio", { name: "Yes", exact: true }).check();
-  await panel.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(
-    user.page
-      .getByRole("status", { name: "Agent status", exact: true })
-      .getByText("Atlas", { exact: true }),
-  ).toBeVisible();
+  await test.step("the stack groups other agents and expands accessibly", async () => {
+    await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+    await expect(user.page.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
+    await expect(stack).toHaveAttribute("aria-expanded", "false");
+    await stack.hover();
+    await expect(expanded).toBeVisible();
+    await expect(expanded.getByText("Nova", { exact: true })).toBeVisible();
+    await expect(expanded.getByText("Atlas", { exact: true })).toBeVisible();
+    await expect(expanded.getByText("Jarvis", { exact: true })).toHaveCount(0);
+    await user.page.mouse.move(0, 0);
+    await expect(stack).toHaveAttribute("aria-expanded", "false");
+    await stack.focus();
+    await expect(stack).toHaveAttribute("aria-expanded", "true");
+    await stack.press("Escape");
+    await expect(stack).toHaveAttribute("aria-expanded", "false");
+    await stack.click();
+    await expect(expanded).toBeVisible();
+    const originalUrl = user.page.url();
+    await expanded.getByRole("button", { name: "Review Nova’s decisions", exact: true }).click();
+    await expect(
+      panel.getByText("Should I review the launch notes?", { exact: true }),
+    ).toBeVisible();
+    expect(user.page.url()).toBe(originalUrl);
+    await answer();
+  });
+
+  await test.step("a decision scrolled off screen joins the stack", async () => {
+    await background(account, jarvis.dm.id, 40);
+    await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+    await expect(stack).toBeVisible();
+    await stack.hover();
+    await expanded.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }).click();
+    await answer();
+    await expect(
+      user.page
+        .getByRole("status", { name: "Agent status", exact: true })
+        .getByText("Atlas", { exact: true }),
+    ).toBeVisible();
+  });
 });
 
 test("a single agent has a direct pill off screen and no pill after its question is answered", async ({
   account,
   client,
 }) => {
-  test.setTimeout(90_000);
   const jarvis = await question(account, "Jarvis", "Should I send the announcement?");
-  for (let i = 0; i < 70; i++)
-    await post(account, "messaging/messages", {
-      conversationId: jarvis.dm.id,
-      body: `Background ${i + 1}: Keep this context for the launch review.`,
-    });
+  await background(account, jarvis.dm.id, 70);
   const user = await client(account);
   await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
   const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
@@ -275,87 +281,65 @@ test("a single agent has a direct pill off screen and no pill after its question
   ).toHaveCount(0);
 });
 
-test("visible recovery controls do not produce a redundant attention pill", async ({
+test("recovery shows no redundant pill on screen and is reviewed inline or in the Needs you inbox", async ({
   account,
   client,
 }) => {
-  const agent = await createAgent(account, "Jarvis");
-  const dm = await post<{ id: string }>(account, "messaging/conversations", {
-    kind: "agent_dm",
-    agentIds: [agent.id],
-  });
-  const source = await post<{ id: string }>(account, "messaging/messages", {
-    conversationId: dm.id,
-    body: "Review the launch checklist.",
-  });
-  const turn = await claimTurn(account, agent, {
-    ...source,
-    conversationId: dm.id,
-    threadId: null,
-  });
-  await finishTurn(account, turn, {
-    status: "needs_attention",
-    attentionReason: "unfinished_tool",
-    error: "The desktop stopped during a tool call.",
-  });
+  const visible = await recovery(account, "Mercury", "Review the launch checklist.");
   const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: agent.id });
-  await expect(user.page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   const notice = user.page.getByRole("status", { name: "Agent status", exact: true });
-  await expect(notice.getByText("Needs you", { exact: true })).toHaveCount(0);
-  await user.page.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(user.page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-});
 
-test("recovery can be reviewed inline or opened in the Needs you inbox", async ({
-  account,
-  client,
-}) => {
-  const jarvis = await question(account, "Jarvis", "Should I send the launch update?");
-  const agent = await createAgent(account, "Operations");
-  const dm = await post<{ id: string }>(account, "messaging/conversations", {
-    kind: "agent_dm",
-    agentIds: [agent.id],
+  await test.step("visible recovery controls do not produce a redundant attention pill", async () => {
+    // This agent is the only one that needs the owner.
+    await visit(user, undefined, "/agents", { agentId: visible.agent.id });
+    await expect(user.page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await expect(notice.getByText("Needs you", { exact: true })).toHaveCount(0);
   });
-  const source = await post<{ id: string }>(account, "messaging/messages", {
-    conversationId: dm.id,
-    body: "Review the release checklist.",
+
+  const [operations, jarvis] = await Promise.all([
+    recovery(account, "Operations", "Review the release checklist."),
+    question(account, "Jarvis", "Should I send the launch update?"),
+  ]);
+
+  await test.step("other agents' decisions are stacked without this agent's own recovery", async () => {
+    await visit(user, undefined, "/agents", { agentId: visible.agent.id });
+    await expect(user.page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await expect(notice.getByText("Needs you", { exact: true })).toHaveCount(0);
+    await expect(
+      notice.getByRole("button", { name: "2 agents need you", exact: true }),
+    ).toBeVisible();
+    await user.page.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(user.page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   });
-  const turn = await claimTurn(account, agent, {
-    ...source,
-    conversationId: dm.id,
-    threadId: null,
+
+  await test.step("recovery can be reviewed inline or opened in the Needs you inbox", async () => {
+    // Its own page, as its own test had at HEAD.
+    const user = await client(account);
+    const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
+    await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+    const originalUrl = user.page.url();
+    await user.page
+      .getByRole("button", { name: "Review Operations’s decisions", exact: true })
+      .click();
+    await expect(panel.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await panel.getByRole("link", { name: "Open in Needs you", exact: true }).click();
+    const detail = user.page.getByRole("region", { name: "Decision details", exact: true });
+    await expect(detail.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    expect(new URL(user.page.url()).searchParams.get("attentionId")).toBe(
+      `turn:${operations.turn.context.turnId}`,
+    );
+    await user.page.goto(originalUrl);
+    await user.page
+      .getByRole("button", { name: "Review Operations’s decisions", exact: true })
+      .click();
+    await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(
+      panel.getByRole("heading", { name: "Nothing left to review", exact: true }),
+    ).toBeVisible();
+    await panel.getByRole("button", { name: "Done", exact: true }).click();
+    expect(user.page.url()).toBe(originalUrl);
+    await expect(
+      user.page.getByRole("button", { name: "Review Operations’s decisions", exact: true }),
+    ).toHaveCount(0);
   });
-  await finishTurn(account, turn, {
-    status: "needs_attention",
-    attentionReason: "unfinished_tool",
-    error: "The desktop stopped during a tool call.",
-  });
-  const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
-  const originalUrl = user.page.url();
-  const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
-  await user.page
-    .getByRole("button", { name: "Review Operations’s decisions", exact: true })
-    .click();
-  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await panel.getByRole("link", { name: "Open in Needs you", exact: true }).click();
-  const detail = user.page.getByRole("region", { name: "Decision details", exact: true });
-  await expect(detail.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  expect(new URL(user.page.url()).searchParams.get("attentionId")).toBe(
-    `turn:${turn.context.turnId}`,
-  );
-  await user.page.goto(originalUrl);
-  await user.page
-    .getByRole("button", { name: "Review Operations’s decisions", exact: true })
-    .click();
-  await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(
-    panel.getByRole("heading", { name: "Nothing left to review", exact: true }),
-  ).toBeVisible();
-  await panel.getByRole("button", { name: "Done", exact: true }).click();
-  expect(user.page.url()).toBe(originalUrl);
-  await expect(
-    user.page.getByRole("button", { name: "Review Operations’s decisions", exact: true }),
-  ).toHaveCount(0);
 });

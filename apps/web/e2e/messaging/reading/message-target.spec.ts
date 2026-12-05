@@ -1,4 +1,5 @@
 import { conversation, expectChange, post, test, visit } from "../../test-support/fixtures";
+import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
 test("a reply permalink in a short thread shows every reply without a jump to latest", async ({
@@ -60,14 +61,7 @@ test("root and reply permalinks retain root reactions outside the timeline and r
     await react(root.id);
     targets.push({ target, root, messageId: target === "root" ? root.id : reply.id });
   }
-  await Promise.all(
-    Array.from({ length: 51 }, (_, index) =>
-      post(actors.sender, "messaging/messages", {
-        conversationId: channel.id,
-        body: `Later message ${index}`,
-      }),
-    ),
-  );
+  await postAll(actors.sender, { conversationId: channel.id }, numbered("Later message", 0, 51));
   const viewer = await client(actors.sender);
   let live = false;
   await viewer.page.routeWebSocket("**/api/v1/realtime?*", (socket) => {

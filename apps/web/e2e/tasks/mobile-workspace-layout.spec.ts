@@ -1,6 +1,6 @@
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../server/integration/test-support/crm";
-import { post, visit } from "../test-support/fixtures";
+import { post, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
@@ -150,11 +150,7 @@ test("phone projects keep tasks near the top and support project tabs and task e
   await capturePhone(page, "mobile-project-task-edit");
 });
 
-test("phone CRM and Interactions expose their collections, records, editors, and settings", async ({
-  account,
-  client,
-}) => {
-  test.setTimeout(90_000);
+async function seedCustomer(account: Actor) {
   const customer = await createCrm(account, { action: "createCompany", name: "Northstar Labs" });
   const contact = await createCrm(account, { action: "createContact", displayName: "Maya Chen" });
   await createCrm(account, {
@@ -170,6 +166,14 @@ test("phone CRM and Interactions expose their collections, records, editors, and
     occurredAt: new Date().toISOString(),
     summary: "Reviewed the launch plan and agreed on next steps.",
   });
+  return { customer, contact, interaction };
+}
+
+test("phone CRM and Contacts expose their collections, records, editors, and settings", async ({
+  account,
+  client,
+}) => {
+  const { customer } = await seedCustomer(account);
   const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
   const deal = await createCrm(account, {
     action: "createDeal",
@@ -231,6 +235,16 @@ test("phone CRM and Interactions expose their collections, records, editors, and
   await expect(page.getByRole("dialog", { name: "Edit company", exact: true })).toBeVisible();
   await capturePhone(page, "mobile-contacts-company-edit");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("phone Interactions expose their views, profiles, records and editors", async ({
+  account,
+  client,
+}) => {
+  const { customer, contact, interaction } = await seedCustomer(account);
+  const user = await client(account);
+  const { page } = user;
+  await page.setViewportSize({ width: 390, height: 844 });
   await visit(user, undefined, "/interactions", {
     section: "dashboard",
     loggedBy: "anyone",

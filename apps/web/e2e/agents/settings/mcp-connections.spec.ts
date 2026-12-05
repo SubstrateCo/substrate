@@ -3,7 +3,7 @@ import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import { createAgent } from "../../test-support/agents/agent-work";
 import { test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
+import { captureScreenshot, capturingScreenshots } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 declare global {
@@ -27,7 +27,6 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
   account,
   client,
 }) => {
-  test.setTimeout(60_000);
   const agent = await createAgent(account, "Ops partner");
   const user = await client(account);
   await user.page.setExtraHTTPHeaders({ "x-substrate-installation": agent.installationId });
@@ -225,7 +224,8 @@ test("MCP connections are added from the catalog, signed in, tested and shared b
   await expect(custom).toBeVisible();
   await captureScreenshot(user.page, "mcp-custom-server-stdio");
   await custom.getByRole("radio", { name: "Remote (HTTP)" }).click();
-  await captureScreenshot(user.page, "mcp-custom-server-remote");
+  await expect(custom.getByRole("radio", { name: "Remote (HTTP)" })).toBeChecked();
+  if (capturingScreenshots) await captureScreenshot(user.page, "mcp-custom-server-remote");
   await user.page.keyboard.press("Escape");
 
   await user.page.setViewportSize({ width: 390, height: 900 });

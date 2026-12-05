@@ -21,7 +21,6 @@ test("long decision titles stay inside the inbox beside their details", async ({
   account,
   client,
 }) => {
-  test.setTimeout(60_000);
   const chief = await work(account, "ChiefBot", "Check my messages");
   const question = `Would you like a scheduled check of your messages and a summary of anything that needs a reply? Reference: ${"messages".repeat(20)}`;
   await callTool(account, chief.turn, "reply", {
@@ -86,7 +85,6 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   account,
   client,
 }) => {
-  test.setTimeout(60_000);
   const chief = await work(account, "ChiefBot", "Prepare the launch announcement");
   await callTool(account, chief.turn, "reply", {
     body: "One decision before I prepare the announcement.",

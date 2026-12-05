@@ -2,7 +2,7 @@ import { isolateContext, test, visit } from "../test-support/fixtures";
 import {
   captureMeetingScreen,
   meetingChannel,
-  meetingThemes,
+  reviewThemes,
   setMeetingTheme,
 } from "./test-support";
 import { expect } from "@playwright/test";
@@ -14,7 +14,7 @@ test.use({
   },
 });
 
-for (const theme of meetingThemes) {
+for (const theme of reviewThemes("light")) {
   test(`prejoin reports native camera absence with a synthetic device factory (${theme})`, async ({
     account,
     client,

@@ -108,51 +108,55 @@ test("archive a task from its details, find it under Archived, and restore it", 
   await expect(list.getByRole("button", { name: /^In progress: Draft launch/ })).toBeVisible();
 });
 
-test("viewers read archived tasks without restore controls", async ({ actors, client }) => {
-  const created = await project(actors.sender);
-  const task = await createTask(actors.sender, created.entityId, { title: "Old research notes" });
-  await archiveTask(actors.sender, created.entityId, task.id);
-  await share(actors.sender, created.entityId, actors.member.name, "view");
-
-  const viewer = await client(actors.member);
-  const { page } = viewer;
-  await visit(viewer, undefined, "/tasks", { projectId: created.entityId, tab: "archived" });
-  const archived = page.getByRole("region", { name: "Archived tasks", exact: true });
-  await expect(archived.getByRole("button", { name: /^Not started: Old research/ })).toBeVisible();
-  await expect(archived.getByRole("button", { name: /^Restore / })).toHaveCount(0);
-  await archived.getByRole("button", { name: /^Not started: Old research/ }).click();
-  const inspector = page.getByRole("region", { name: "Task details", exact: true });
-  await expect(inspector.getByRole("status").filter({ hasText: "read-only" })).toBeVisible();
-  await expect(inspector.getByRole("button", { name: "Restore task" })).toHaveCount(0);
-  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("archived");
-});
-
-test("empty states say when every task is archived and when nothing is", async ({
+test("viewers read archived tasks without restore controls, and empty states say when every task is archived and when nothing is", async ({
   actors,
   client,
 }) => {
-  const created = await project(actors.sender);
-  const only = await createTask(actors.sender, created.entityId, { title: "Wrap up Q3 review" });
-  await archiveTask(actors.sender, created.entityId, only.id);
-  const empty = await project(actors.sender);
+  await test.step("viewers read archived tasks without restore controls", async () => {
+    const created = await project(actors.sender);
+    const task = await createTask(actors.sender, created.entityId, { title: "Old research notes" });
+    await archiveTask(actors.sender, created.entityId, task.id);
+    await share(actors.sender, created.entityId, actors.member.name, "view");
 
-  const owner = await client(actors.sender);
-  const { page } = owner;
-  await visit(owner, undefined, "/tasks", { projectId: created.entityId });
-  await expect(page.getByText("No active tasks", { exact: true })).toBeVisible();
-  await expect(page.getByText("The only task in this project is archived.")).toBeVisible();
-  await captureScreenshot(page, "task-archive-05-all-archived");
+    const viewer = await client(actors.member);
+    const { page } = viewer;
+    await visit(viewer, undefined, "/tasks", { projectId: created.entityId, tab: "archived" });
+    const archived = page.getByRole("region", { name: "Archived tasks", exact: true });
+    await expect(
+      archived.getByRole("button", { name: /^Not started: Old research/ }),
+    ).toBeVisible();
+    await expect(archived.getByRole("button", { name: /^Restore / })).toHaveCount(0);
+    await archived.getByRole("button", { name: /^Not started: Old research/ }).click();
+    const inspector = page.getByRole("region", { name: "Task details", exact: true });
+    await expect(inspector.getByRole("status").filter({ hasText: "read-only" })).toBeVisible();
+    await expect(inspector.getByRole("button", { name: "Restore task" })).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("archived");
+  });
 
-  await visit(owner, undefined, "/tasks", { projectId: empty.entityId, tab: "archived" });
-  await expect(page.getByText("No archived tasks", { exact: true })).toBeVisible();
-  await captureScreenshot(page, "task-archive-06-archived-empty");
+  await test.step("empty states say when every task is archived and when nothing is", async () => {
+    const created = await project(actors.sender);
+    const only = await createTask(actors.sender, created.entityId, { title: "Wrap up Q3 review" });
+    await archiveTask(actors.sender, created.entityId, only.id);
+    const empty = await project(actors.sender);
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await visit(owner, undefined, "/tasks", { projectId: created.entityId, tab: "archived" });
-  await expect(
-    page
-      .getByRole("region", { name: "Archived tasks", exact: true })
-      .getByRole("button", { name: /^Not started: Wrap up Q3/ }),
-  ).toBeVisible();
-  await captureScreenshot(page, "task-archive-07-archived-tab-phone");
+    const owner = await client(actors.sender);
+    const { page } = owner;
+    await visit(owner, undefined, "/tasks", { projectId: created.entityId });
+    await expect(page.getByText("No active tasks", { exact: true })).toBeVisible();
+    await expect(page.getByText("The only task in this project is archived.")).toBeVisible();
+    await captureScreenshot(page, "task-archive-05-all-archived");
+
+    await visit(owner, undefined, "/tasks", { projectId: empty.entityId, tab: "archived" });
+    await expect(page.getByText("No archived tasks", { exact: true })).toBeVisible();
+    await captureScreenshot(page, "task-archive-06-archived-empty");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(owner, undefined, "/tasks", { projectId: created.entityId, tab: "archived" });
+    await expect(
+      page
+        .getByRole("region", { name: "Archived tasks", exact: true })
+        .getByRole("button", { name: /^Not started: Wrap up Q3/ }),
+    ).toBeVisible();
+    await captureScreenshot(page, "task-archive-07-archived-tab-phone");
+  });
 });

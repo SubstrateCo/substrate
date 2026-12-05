@@ -6,6 +6,7 @@ import {
   test,
   visit,
 } from "../../test-support/fixtures";
+import { numbered, postAll } from "../seed-messages";
 import { expect, type Locator } from "@playwright/test";
 
 const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? Number.NaN;
@@ -147,8 +148,9 @@ test("a conversation opens at a stable New divider and mentions show a badge unt
     .members.find((item: { name: string }) => item.name === member.name).actorId;
   const say = (actor: typeof sender, body: string) =>
     post<{ id: string }>(actor, "messaging/messages", { conversationId: channel.id, body });
-  let read = "";
-  for (let index = 1; index <= 10; index += 1) read = (await say(sender, `Earlier ${index}`)).id;
+  const target = { conversationId: channel.id };
+  await postAll(sender, target, numbered("Earlier", 1, 10));
+  const read = (await say(sender, "Earlier 10")).id;
   const marked = await member.request.post("/api/v1/messaging/read", {
     data: { organizationId: member.organizationId, conversationId: channel.id, messageId: read },
   });
@@ -156,7 +158,8 @@ test("a conversation opens at a stable New divider and mentions show a badge unt
   await say(member, "My own note");
   await say(sender, "First new message");
   await say(sender, `@[person:${memberActorId}] please review`);
-  for (let index = 1; index <= 30; index += 1) await say(sender, `New ${index}`);
+  await postAll(sender, target, numbered("New", 1, 30));
+  await say(sender, "New 30");
 
   const reader = await client(member);
   const { page } = reader;

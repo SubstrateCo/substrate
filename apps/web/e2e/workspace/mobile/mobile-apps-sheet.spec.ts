@@ -1,5 +1,5 @@
 import { test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
+import { captureScreenshot, capturingScreenshots } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
@@ -52,8 +52,10 @@ test("a long account and workspace name never pushes apps past the phone sheet",
   await expect(page.getByRole("menuitem", { name: "Manage workspaces" })).toBeVisible();
   await captureScreenshot(page, "mobile-apps-workspace-switcher-open-light");
   await page.keyboard.press("Escape");
-  await page.evaluate(() => document.documentElement.classList.add("dark"));
-  await captureScreenshot(page, "mobile-apps-workspace-switcher-dark");
+  if (capturingScreenshots) {
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await captureScreenshot(page, "mobile-apps-workspace-switcher-dark");
+  }
   await page.setViewportSize({ width: 320, height: 480 });
   const settings = sheet.getByRole("link", { name: "Settings", exact: true });
   await expect(settings).toBeInViewport();

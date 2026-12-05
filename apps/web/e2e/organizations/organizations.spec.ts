@@ -111,8 +111,18 @@ test("switching workspaces clears private messages, reconnects in the selected o
   expect(await activeOrganizationId()).toBe(second.id);
 
   await switchBack();
+  const readyBeforeReturn = user.events.length;
   await dialog.getByRole("button", { name: "Discard changes" }).click();
   await expect.poll(activeOrganizationId).toBe(firstId);
+  // The switch loads a new document; the test ends once it has opened the first workspace.
+  await expect(
+    user.page.getByRole("button", { name: `Switch workspace, current: ${firstName}`, exact: true }),
+  ).toBeVisible();
+  await user.waitForEvent(
+    readyBeforeReturn,
+    (event) => event.type === "ready",
+    "The WebSocket completes a new ready handshake in the first organization",
+  );
 });
 
 test("an owner invites a teammate, who accepts without receiving project access or owner controls", async ({

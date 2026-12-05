@@ -1,5 +1,6 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
+import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
 test("latest reactions stay fully visible without moving readers of older messages", async ({
@@ -7,11 +8,11 @@ test("latest reactions stay fully visible without moving readers of older messag
   client,
 }) => {
   const channel = await conversation(actors.sender, [actors.member.email]);
-  for (let index = 0; index < 40; index++)
-    await post(actors.sender, "messaging/messages", {
-      conversationId: channel.id,
-      body: `Reaction scroll message ${index}`,
-    });
+  await postAll(
+    actors.sender,
+    { conversationId: channel.id },
+    numbered("Reaction scroll message", 0, 40),
+  );
   const latest = await post<{ id: string }>(actors.sender, "messaging/messages", {
     conversationId: channel.id,
     body: "Latest message awaiting a reaction",

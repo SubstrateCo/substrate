@@ -1,4 +1,4 @@
-import { conversationButton, post, test, visit } from "../test-support/fixtures";
+import { conversationButton, inviteMember, post, test, visit } from "../test-support/fixtures";
 import { requestsOf } from "../test-support/measurement/request-measurement";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
@@ -15,11 +15,26 @@ const shell = [
 ];
 
 test("messaging stays within its request budget and reuses loaded data", async ({
+  account,
   actors,
   client,
+  freshSession,
 }) => {
   test.setTimeout(60_000);
-  const { sender, member } = actors;
+  // The shared worker actors gain agents in other specs, and a viewer with agents also reads
+  // their statuses. A new account has none, so the budget does not depend on earlier tests.
+  const sender = account;
+  const joined = await freshSession(actors.member);
+  const invitation = await inviteMember(sender, joined.email);
+  const accepted = await joined.request.post("/api/auth/organization/accept-invitation", {
+    data: { invitationId: invitation.id },
+  });
+  expect(accepted.ok()).toBe(true);
+  const activated = await joined.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: sender.organizationId },
+  });
+  expect(activated.ok()).toBe(true);
+  const member = { ...joined, organizationId: sender.organizationId };
   const channel = (name: string) =>
     post<{ id: string; name: string }>(sender, "messaging/conversations", {
       kind: "channel",

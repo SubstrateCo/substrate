@@ -1,4 +1,12 @@
-import { conversation, isolateContext, post, send, test, visit } from "../test-support/fixtures";
+import {
+  conversation,
+  conversationButton,
+  isolateContext,
+  post,
+  send,
+  test,
+  visit,
+} from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { project } from "../test-support/tasks";
 import { expect, type Page } from "@playwright/test";
@@ -11,11 +19,12 @@ async function withoutFetchedTitles(page: Page) {
   );
 }
 
-test("shared links use local product marks and follow the selected app theme", async ({
+test("shared links use local product marks and follow the selected app theme, and a conversation without links shows one centered empty state", async ({
   account,
   client,
 }) => {
-  const channel = await conversation(account);
+  const [channel, empty] = await Promise.all([conversation(account), conversation(account)]);
+  await post(account, "messaging/messages", { conversationId: empty.id, body: "No links here" });
   const products = [
     ["https://github.com/acme/work", "github"],
     ["https://x.com/acme/status/1", "x"],
@@ -35,6 +44,7 @@ test("shared links use local product marks and follow the selected app theme", a
   });
   const user = await client(account);
   const { page } = user;
+  await withoutFetchedTitles(page);
   await page.emulateMedia({ colorScheme: "light" });
   await visit(user, channel.id);
   let darkGithub: string | null = null;
@@ -69,27 +79,22 @@ test("shared links use local product marks and follow the selected app theme", a
     const unknown = sheet.locator('[data-slot="item"]').filter({
       has: page.locator('a[href="https://example.com/unknown"]'),
     });
+    await expect(unknown.getByRole("link")).toHaveText("example.com/unknown");
     await expect(unknown.locator("img")).toHaveCount(0);
     await expect(unknown.locator("svg").first()).toBeVisible();
     await captureScreenshot(page, `brand-links-${theme}`);
     await page.keyboard.press("Escape");
   }
-});
 
-test("a conversation without links shows one centered empty state and no pager", async ({
-  account,
-  client,
-}) => {
-  const channel = await conversation(account);
-  await post(account, "messaging/messages", { conversationId: channel.id, body: "No links here" });
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, channel.id);
-  await page.getByRole("button", { name: "Shared links", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
-  await expect(sheet.getByRole("heading", { name: "No shared links yet" })).toBeVisible();
-  await expect(sheet.getByRole("navigation")).toHaveCount(0);
-  await captureScreenshot(page, "shared-links-empty");
+  await test.step("a conversation without links shows one centered empty state and no pager", async () => {
+    await conversationButton(page, empty.name).click();
+    await expect(page.getByText("No links here", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Shared links", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
+    await expect(sheet.getByRole("heading", { name: "No shared links yet" })).toBeVisible();
+    await expect(sheet.getByRole("navigation")).toHaveCount(0);
+    await captureScreenshot(page, "shared-links-empty");
+  });
 });
 
 test("recognized previews can be hidden, and shared links jump to their source", async ({
@@ -210,41 +215,35 @@ test("public titles shorten raw links while custom labels and private fallbacks 
     }),
   );
   await visit(user, channel.id);
-  for (const mode of ["dark", "light"] as const) {
-    await page.getByRole("button", { name: `Signed in as ${account.name}`, exact: true }).click();
-    await page.getByLabel(mode === "dark" ? "Dark" : "Light", { exact: true }).click();
-    await page.keyboard.press("Escape");
-    const message = page
-      .getByRole("article")
-      .filter({ has: page.locator(`a[href="${repository}"]`) });
-    await expect(
-      message.getByRole("link", { name: "Bun — JavaScript runtime", exact: true }),
-    ).toHaveAttribute("href", repository);
-    await expect(
-      message.getByRole("link", { name: "RFC 9110: HTTP Semantics", exact: true }),
-    ).toHaveAttribute("href", specification);
-    await expect(message.getByRole("link", { name: "Read the spec", exact: true })).toHaveAttribute(
-      "href",
-      specification,
-    );
-    await expect(message.getByRole("link", { name: "File", exact: true })).toHaveAttribute(
-      "href",
-      privateFile,
-    );
-    await captureScreenshot(page, `public-link-titles-${mode}`);
-    await page.getByRole("button", { name: "Shared links", exact: true }).click();
-    const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
-    await expect(
-      sheet.getByRole("link", { name: "Bun — JavaScript runtime", exact: true }),
-    ).toBeVisible();
-    await expect(
-      sheet.getByRole("link", { name: "RFC 9110: HTTP Semantics", exact: true }),
-    ).toBeVisible();
-    await expect(sheet.getByRole("link", { name: "File", exact: true })).toHaveAttribute(
-      "href",
-      privateFile,
-    );
-    await captureScreenshot(page, `public-link-titles-shared-${mode}`);
-    await page.keyboard.press("Escape");
-  }
+  const message = page
+    .getByRole("article")
+    .filter({ has: page.locator(`a[href="${repository}"]`) });
+  await expect(
+    message.getByRole("link", { name: "Bun — JavaScript runtime", exact: true }),
+  ).toHaveAttribute("href", repository);
+  await expect(
+    message.getByRole("link", { name: "RFC 9110: HTTP Semantics", exact: true }),
+  ).toHaveAttribute("href", specification);
+  await expect(message.getByRole("link", { name: "Read the spec", exact: true })).toHaveAttribute(
+    "href",
+    specification,
+  );
+  await expect(message.getByRole("link", { name: "File", exact: true })).toHaveAttribute(
+    "href",
+    privateFile,
+  );
+  await captureScreenshot(page, "public-link-titles");
+  await page.getByRole("button", { name: "Shared links", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
+  await expect(
+    sheet.getByRole("link", { name: "Bun — JavaScript runtime", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("link", { name: "RFC 9110: HTTP Semantics", exact: true }),
+  ).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "File", exact: true })).toHaveAttribute(
+    "href",
+    privateFile,
+  );
+  await captureScreenshot(page, "public-link-titles-shared");
 });

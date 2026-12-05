@@ -1,7 +1,7 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("Messages reopens the last viewed conversation, and back and forward still step through each visit", async ({
+test("Messages reopens the last viewed conversation, back and forward still step through each visit, and collapsed sections stay collapsed", async ({
   actors,
   client,
 }) => {
@@ -37,25 +37,18 @@ test("Messages reopens the last viewed conversation, and back and forward still 
 
   await visit(user);
   await expect(page).toHaveURL(targetUrl);
-});
 
-test("collapsed conversation sections stay collapsed after a reload", async ({
-  actors,
-  client,
-}) => {
-  const channel = await conversation(actors.sender);
-  const user = await client(actors.sender);
-  const { page } = user;
-  await visit(user, channel.id);
-  const toggle = page
-    .getByRole("region", { name: "Channels", exact: true })
-    .getByRole("button", { name: /^Channels/ });
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await page.reload();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  await page.reload();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await test.step("collapsed conversation sections stay collapsed after a reload", async () => {
+    const toggle = page
+      .getByRole("region", { name: "Channels", exact: true })
+      .getByRole("button", { name: /^Channels/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
 });

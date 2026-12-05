@@ -23,28 +23,37 @@ for (const viewport of [
       isMobile: viewport.width < 768,
     });
 
-    test("loading, results, empty tabs and scrolling keep the footer anchored", async ({
+    test("loading rows stay inert, and loading, results, empty tabs and scrolling keep the footer anchored", async ({
       account,
       client,
     }, testInfo) => {
       test.setTimeout(45_000);
       const name = "Stable layout search customer";
       const scrollQuery = "Scrollable layout customer";
+      // Searched only once, so Enter acts on results that just replaced the loading rows.
+      const keyboardName = "Keyboard opened search customer";
       await createCrm(account, { action: "createCompany", name });
+      await createCrm(account, { action: "createCompany", name: keyboardName });
       await Promise.all(
         Array.from({ length: 12 }, (_, index) =>
           createCrm(account, { action: "createCompany", name: `${scrollQuery} ${index}` }),
         ),
       );
       const { page } = await client(account);
-      const responses = { all: heldResponse(), channel: heldResponse() };
+      const responses = { all: heldResponse(), channel: heldResponse(), keyboard: heldResponse() };
       await page.route("**/api/v1/context/search", async (route) => {
         const input = z
           .object({ query: z.string(), kind: z.string() })
           .parse(route.request().postDataJSON());
-        if (input.query !== name || (input.kind !== "all" && input.kind !== "channel"))
+        const keyboard = input.query === keyboardName && input.kind === "all";
+        if (
+          !keyboard &&
+          (input.query !== name || (input.kind !== "all" && input.kind !== "channel"))
+        )
           return route.continue();
-        const held = responses[input.kind];
+        let held = responses.channel;
+        if (keyboard) held = responses.keyboard;
+        else if (input.kind === "all") held = responses.all;
         const response = await route.fetch();
         expect(response.ok(), "The held search uses a real successful backend response").toBe(true);
         held.ready.resolve();
@@ -83,6 +92,10 @@ for (const viewport of [
         const status = panel.getByRole("status");
         await expect(status).toContainText("Searching workspace");
         await expect(status.locator('[data-slot="skeleton"]').first()).toBeVisible();
+        // Loading rows are inert until real results can be opened.
+        await expect(status.getByRole("link")).toHaveCount(0);
+        await expect(status.getByRole("button")).toHaveCount(0);
+        await expect(panel.getByRole("option")).toHaveCount(0);
         await page.evaluate(() => document.fonts.ready);
         const loading = await geometry();
         const firstLoadingRow = await status
@@ -152,9 +165,30 @@ for (const viewport of [
             firstResultRow,
           }),
         });
+        if (viewport.width >= 768) {
+          // The first real result opens from the keyboard right after it replaces the
+          // inert loading rows, and the panel closes.
+          await input.fill(keyboardName);
+          await responses.keyboard.ready.promise;
+          await expect(status).toContainText("Searching workspace");
+          await expect(status.locator('[data-slot="skeleton"]').first()).toBeVisible();
+          await expect(status.getByRole("link")).toHaveCount(0);
+          await expect(panel.getByRole("option")).toHaveCount(0);
+          responses.keyboard.release.resolve();
+          await responses.keyboard.delivered.promise;
+          await expect(
+            panel.getByRole("link", { name: `Company: ${keyboardName}`, exact: true }),
+          ).toBeVisible();
+          await input.press("Enter");
+          await expect(
+            page.getByRole("heading", { name: keyboardName, exact: true }),
+          ).toBeVisible();
+          await expect(panel).toBeHidden();
+        }
       } finally {
         responses.all.release.resolve();
         responses.channel.release.resolve();
+        responses.keyboard.release.resolve();
       }
     });
   });

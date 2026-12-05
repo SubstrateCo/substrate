@@ -1,12 +1,6 @@
 import { isolateContext, test, visit, type Client } from "../test-support/fixtures";
 import { installMediaProbe, readMediaDiagnostics } from "./media-probe";
-import {
-  enablePreview,
-  meetingChannel,
-  meetingThemes,
-  realMediaBrowserArgs,
-  setMeetingTheme,
-} from "./test-support";
+import { enablePreview, meetingChannel, realMediaBrowserArgs } from "./test-support";
 import { expect, type Page } from "@playwright/test";
 
 test.use({
@@ -94,105 +88,8 @@ async function joinWithMedia(host: Client, guest: Client, channelId: string) {
       .toBe(true);
 }
 
-for (const theme of meetingThemes) {
-  test(`PartyTracks restores duplex RTP after a real relay-session close (${theme})`, async ({
-    actors,
-    client,
-  }) => {
-    test.setTimeout(180_000);
-    const channel = await meetingChannel(actors.sender, [actors.member]);
-    const host = await client(actors.sender);
-    const guest = await client(actors.member);
-    for (const user of [host, guest]) {
-      isolateContext(user.page);
-      await user.page.context().grantPermissions(["camera", "microphone"]);
-      await setMeetingTheme(user.page, theme);
-      await installMediaProbe(user.page);
-    }
-    try {
-      await joinWithMedia(host, guest, channel.id);
-      const previous = (await connectedMedia(host.page))!;
-      const captureBefore = await cameraCapture(host.page);
-      expect(captureBefore.every((track) => track.readyState === "live")).toBe(true);
-      await injectLocalFault(host.page, previous.id, "close");
-      await expect
-        .poll(
-          async () => {
-            const peer = await connectedMedia(host.page);
-            return peer !== undefined && peer.id !== previous.id;
-          },
-          {
-            message: "SDK recovery replaces the closed relay session and resumes both directions",
-            timeout: 60_000,
-          },
-        )
-        .toBe(true);
-      expect(
-        await cameraCapture(host.page),
-        "Recovery retains the same live camera capture",
-      ).toEqual(captureBefore);
-      const resumed = (await connectedMedia(host.page))!;
-      const frames = resumed.current.inbound.reduce(
-        (sum, track) => sum + (track.framesDecoded ?? 0),
-        0,
-      );
-      const audio = resumed.current.inbound
-        .filter((track) => track.kind === "audio")
-        .reduce((sum, track) => sum + (track.packetsReceived ?? 0), 0);
-      await expect
-        .poll(
-          async () => {
-            const peer = await connectedMedia(host.page);
-            return (
-              (peer?.current.inbound.reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0) ??
-                0) - frames
-            );
-          },
-          { message: "Decoded video keeps advancing after recovery", timeout: 30_000 },
-        )
-        .toBeGreaterThan(0);
-      await expect
-        .poll(
-          async () => {
-            const peer = await connectedMedia(host.page);
-            return (
-              (peer?.current.inbound
-                .filter((track) => track.kind === "audio")
-                .reduce((sum, track) => sum + (track.packetsReceived ?? 0), 0) ?? 0) - audio
-            );
-          },
-          { message: "Fresh audio RTP also resumes", timeout: 30_000 },
-        )
-        .toBeGreaterThan(0);
-      const room = host.page.getByRole("region", {
-        name: "Meeting in Product review",
-        exact: true,
-      });
-      await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
-      await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
-      await host.page
-        .getByRole("dialog")
-        .getByRole("button", { name: "End meeting", exact: true })
-        .click();
-      await expect(guest.page.getByText("This meeting has ended", { exact: true })).toBeVisible();
-    } finally {
-      await test.info().attach(`real-webrtc-recovery-diagnostics-${theme}`, {
-        body: JSON.stringify({
-          host: await readMediaDiagnostics(host.page),
-          guest: await readMediaDiagnostics(guest.page),
-        }),
-        contentType: "application/json",
-      });
-    }
-  });
-}
-
-async function decodedFrames(page: Page) {
-  const peer = await connectedMedia(page);
-  return peer?.current.inbound.reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0) ?? 0;
-}
-
-test("a media session the server retired while the relay keeps it open recovers without Reconnect", async ({
+// Recovery does not depend on the theme, so it runs once.
+test("media recovers from a real relay-session close and from a session the server retired while the relay keeps it open", async ({
   actors,
   client,
 }) => {
@@ -208,26 +105,9 @@ test("a media session the server retired while the relay keeps it open recovers 
   try {
     await joinWithMedia(host, guest, channel.id);
     const previous = (await connectedMedia(host.page))!;
-    await injectLocalFault(host.page, previous.id, "fail-next");
-    // The guest's new camera publication makes the host pull it into the faulted session.
-    const guestRoom = guest.page.getByRole("region", {
-      name: "Meeting in Product review",
-      exact: true,
-    });
-    await guestRoom.getByRole("button", { name: "Turn camera off", exact: true }).click();
-    await guestRoom.getByRole("button", { name: "Turn camera on", exact: true }).click();
-    await expect
-      .poll(
-        async () =>
-          (await readMediaDiagnostics(host.page)).api.some(
-            (event) =>
-              event.phase === "response" &&
-              (event.status ?? 0) >= 400 &&
-              /\/partytracks\/sessions\/[^/]+\/tracks\/new$/.test(event.path),
-          ),
-        { message: "The relay fails the host's pull and the server rejects it", timeout: 30_000 },
-      )
-      .toBe(true);
+    const captureBefore = await cameraCapture(host.page);
+    expect(captureBefore.every((track) => track.readyState === "live")).toBe(true);
+    await injectLocalFault(host.page, previous.id, "close");
     await expect
       .poll(
         async () => {
@@ -235,23 +115,111 @@ test("a media session the server retired while the relay keeps it open recovers 
           return peer !== undefined && peer.id !== previous.id;
         },
         {
-          message: "The client replaces the retired session by itself",
-          timeout: 90_000,
+          message: "SDK recovery replaces the closed relay session and resumes both directions",
+          timeout: 60_000,
         },
       )
       .toBe(true);
-    for (const user of [host, guest]) {
-      const frames = await decodedFrames(user.page);
+    expect(await cameraCapture(host.page), "Recovery retains the same live camera capture").toEqual(
+      captureBefore,
+    );
+    const resumed = (await connectedMedia(host.page))!;
+    const frames = resumed.current.inbound.reduce(
+      (sum, track) => sum + (track.framesDecoded ?? 0),
+      0,
+    );
+    const audio = resumed.current.inbound
+      .filter((track) => track.kind === "audio")
+      .reduce((sum, track) => sum + (track.packetsReceived ?? 0), 0);
+    await expect
+      .poll(
+        async () => {
+          const peer = await connectedMedia(host.page);
+          return (
+            (peer?.current.inbound.reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0) ??
+              0) - frames
+          );
+        },
+        { message: "Decoded video keeps advancing after recovery", timeout: 30_000 },
+      )
+      .toBeGreaterThan(0);
+    await expect
+      .poll(
+        async () => {
+          const peer = await connectedMedia(host.page);
+          return (
+            (peer?.current.inbound
+              .filter((track) => track.kind === "audio")
+              .reduce((sum, track) => sum + (track.packetsReceived ?? 0), 0) ?? 0) - audio
+          );
+        },
+        { message: "Fresh audio RTP also resumes", timeout: 30_000 },
+      )
+      .toBeGreaterThan(0);
+    await test.step("a media session the server retired while the relay keeps it open recovers without Reconnect", async () => {
+      const retired = (await connectedMedia(host.page))!;
+      const rejectedPulls = async () =>
+        (await readMediaDiagnostics(host.page)).api.filter(
+          (event) =>
+            event.phase === "response" &&
+            (event.status ?? 0) >= 400 &&
+            /\/partytracks\/sessions\/[^/]+\/tracks\/new$/.test(event.path),
+        ).length;
+      // The first recovery may already have logged rejected pulls; only new ones count.
+      const rejectedBefore = await rejectedPulls();
+      await injectLocalFault(host.page, retired.id, "fail-next");
+      // The guest's new camera publication makes the host pull it into the faulted session.
+      const guestRoom = guest.page.getByRole("region", {
+        name: "Meeting in Product review",
+        exact: true,
+      });
+      await guestRoom.getByRole("button", { name: "Turn camera off", exact: true }).click();
+      await guestRoom.getByRole("button", { name: "Turn camera on", exact: true }).click();
       await expect
-        .poll(async () => (await decodedFrames(user.page)) - frames, {
-          message: "Decoded video advances in both directions after recovery",
+        .poll(rejectedPulls, {
+          message: "The relay fails the host's pull and the server rejects it",
           timeout: 30_000,
         })
-        .toBeGreaterThan(0);
-    }
-    await expect(host.page.getByRole("button", { name: "Reconnect", exact: true })).toHaveCount(0);
+        .toBeGreaterThan(rejectedBefore);
+      await expect
+        .poll(
+          async () => {
+            const peer = await connectedMedia(host.page);
+            return peer !== undefined && peer.id !== retired.id;
+          },
+          {
+            message: "The client replaces the retired session by itself",
+            timeout: 90_000,
+          },
+        )
+        .toBe(true);
+      for (const user of [host, guest]) {
+        const frames = await decodedFrames(user.page);
+        await expect
+          .poll(async () => (await decodedFrames(user.page)) - frames, {
+            message: "Decoded video advances in both directions after recovery",
+            timeout: 30_000,
+          })
+          .toBeGreaterThan(0);
+      }
+      await expect(host.page.getByRole("button", { name: "Reconnect", exact: true })).toHaveCount(
+        0,
+      );
+    });
+
+    const room = host.page.getByRole("region", {
+      name: "Meeting in Product review",
+      exact: true,
+    });
+    await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
+    await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
+    await host.page
+      .getByRole("dialog")
+      .getByRole("button", { name: "End meeting", exact: true })
+      .click();
+    await expect(guest.page.getByText("This meeting has ended", { exact: true })).toBeVisible();
   } finally {
-    await test.info().attach("retired-session-recovery-diagnostics", {
+    await test.info().attach("real-webrtc-recovery-diagnostics", {
       body: JSON.stringify({
         host: await readMediaDiagnostics(host.page),
         guest: await readMediaDiagnostics(guest.page),
@@ -260,3 +228,8 @@ test("a media session the server retired while the relay keeps it open recovers 
     });
   }
 });
+
+async function decodedFrames(page: Page) {
+  const peer = await connectedMedia(page);
+  return peer?.current.inbound.reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0) ?? 0;
+}

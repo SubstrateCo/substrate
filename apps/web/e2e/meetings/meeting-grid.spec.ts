@@ -8,7 +8,7 @@ import {
   captureMeetingScreen,
   expectMeetingControlsInView,
   meetingChannel,
-  meetingThemes,
+  reviewThemes,
   setMeetingTheme,
 } from "./test-support";
 import { expect, type APIRequestContext, type PlaywrightWorkerArgs } from "@playwright/test";
@@ -80,7 +80,7 @@ type GridEndpoint = {
   participantId: string;
 };
 
-for (const theme of meetingThemes) {
+for (const theme of reviewThemes("light")) {
   test(`real camera-off participant grids fit representative desktop sizes (${theme})`, async ({
     account,
     client,
@@ -118,14 +118,14 @@ for (const theme of meetingThemes) {
         });
     }, 5_000);
     try {
-      // Keep the number of expensive verified-account fixtures bounded. These are real
-      // participants with camera/microphone off, not media peers or proof of RTP.
-      for (let index = 0; index < names.length; index += 3) {
-        const batch = await Promise.all(
-          names.slice(index, index + 3).map((name) => gridMember(playwright, account, name)),
-        );
-        members.push(...batch);
-      }
+      // These are real participants with camera/microphone off, not media peers or proof of RTP.
+      const provisioned = await Promise.allSettled(
+        names.map((name) => gridMember(playwright, account, name)),
+      );
+      for (const result of provisioned)
+        if (result.status === "fulfilled") members.push(result.value);
+      const failed = provisioned.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
       const channel = await meetingChannel(account, members, "Product review");
       const host = await client(account);
       await setMeetingTheme(host.page, theme);
@@ -141,65 +141,88 @@ for (const theme of meetingThemes) {
       });
       await expect(room.getByText("You’re the first one here", { exact: true })).toBeVisible();
       await room.getByRole("button", { name: "Meeting chat", exact: true }).click();
-      for (let index = 0; index < members.length; index++) {
-        const member = members[index]!;
-        const response = await member.request.post("/api/v1/meetings/join", {
-          data: { organizationId: member.organizationId, conversationId: channel.id },
-        });
-        expect(response.ok(), "The real fixture participant joins the meeting").toBe(true);
-        const result: ServiceResult<MeetingJoinResult> = await response.json();
-        if (!result.success) throw new Error(result.error.message);
-        if (!result.data.snapshot.call) throw new Error("The grid meeting ended during setup.");
-        endpoints.push({
-          request: member.request,
-          organizationId: member.organizationId,
-          conversationId: channel.id,
-          callId: result.data.snapshot.call.id,
-          participantId: result.data.participantId,
-        });
-        const count = index + 2;
-        const sizes = gridLayouts.get(count);
-        if (!sizes) continue;
+      // Everyone joins at once; the smaller grids are reached by leaving, so one call covers all.
+      const joined = await Promise.all(
+        members.map(async (member) => {
+          const response = await member.request.post("/api/v1/meetings/join", {
+            data: { organizationId: member.organizationId, conversationId: channel.id },
+          });
+          expect(response.ok(), "The real fixture participant joins the meeting").toBe(true);
+          const result: ServiceResult<MeetingJoinResult> = await response.json();
+          if (!result.success) throw new Error(result.error.message);
+          if (!result.data.snapshot.call) throw new Error("The grid meeting ended during setup.");
+          return {
+            request: member.request,
+            organizationId: member.organizationId,
+            conversationId: channel.id,
+            callId: result.data.snapshot.call.id,
+            participantId: result.data.participantId,
+          } satisfies GridEndpoint;
+        }),
+      );
+      endpoints.push(...joined);
+      const grid = room.locator('[aria-label="Meeting participants"]');
+      for (const count of [...gridLayouts.keys()].sort((a, b) => b - a)) {
+        // Leave until the call has `count` people, including the host.
+        while (endpoints.length + 1 > count) {
+          // A heartbeat already in flight may still name this participant; let it finish first.
+          await heartbeat;
+          const { request, ...target } = endpoints.pop()!;
+          const left = await request.post("/api/v1/meetings/leave", { data: target });
+          expect(left.ok(), await left.text()).toBe(true);
+        }
         await expect(
           room.getByRole("button", { name: `Participants, ${count}`, exact: true }),
         ).toBeVisible({ timeout: 10_000 });
         await expect(room.getByRole("button", { name: /^Focus / })).toHaveCount(count);
-        for (const size of sizes) {
+        for (const size of gridLayouts.get(count)!) {
           await host.page.setViewportSize(size);
           for (const tile of await room.getByRole("button", { name: /^Focus / }).all())
             await expect(tile).toBeInViewport({ ratio: 1 });
           await expectMeetingControlsInView(room);
           await captureMeetingScreen(host.page, theme, `grid-${count}-${size.label}-camera-off`);
         }
+        if (count !== 12) continue;
+        expect(
+          heartbeatFailure,
+          "All real fixture participants stay admitted during captures",
+        ).toBeUndefined();
+        await host.page.setViewportSize({ width: 1440, height: 900 });
+        const people = room.getByRole("button", { name: "Participants, 12", exact: true });
+        await people.click();
+        await expect
+          .poll(
+            () =>
+              grid.evaluate((element) => {
+                const stage = element.parentElement!.getBoundingClientRect();
+                return [...element.querySelectorAll("[data-meeting-participant]")].flatMap(
+                  (tile) => {
+                    const bounds = tile.getBoundingClientRect();
+                    const outside =
+                      bounds.width <= 0 ||
+                      bounds.height <= 0 ||
+                      bounds.left < stage.left - 1 ||
+                      bounds.right > stage.right + 1 ||
+                      bounds.top < stage.top - 1 ||
+                      bounds.bottom > stage.bottom + 1;
+                    return outside ? [tile.getAttribute("data-meeting-participant")] : [];
+                  },
+                );
+              }),
+            { message: "Every participant tile fits the stage after the people panel opens" },
+          )
+          .toEqual([]);
+        await captureMeetingScreen(host.page, theme, "twelve-person-participants");
+        // The smaller grids are measured without a side panel, as when they were first reached.
+        await people.click();
+        await expect(people).toHaveAttribute("aria-pressed", "false");
       }
       expect(
         heartbeatFailure,
-        "All real fixture participants stay admitted during captures",
+        "The remaining real fixture participants stay admitted during captures",
       ).toBeUndefined();
       await host.page.setViewportSize({ width: 1440, height: 900 });
-      await room.getByRole("button", { name: "Participants, 12", exact: true }).click();
-      const grid = room.locator('[aria-label="Meeting participants"]');
-      await expect
-        .poll(
-          () =>
-            grid.evaluate((element) => {
-              const stage = element.parentElement!.getBoundingClientRect();
-              return [...element.querySelectorAll("[data-meeting-participant]")].flatMap((tile) => {
-                const bounds = tile.getBoundingClientRect();
-                const outside =
-                  bounds.width <= 0 ||
-                  bounds.height <= 0 ||
-                  bounds.left < stage.left - 1 ||
-                  bounds.right > stage.right + 1 ||
-                  bounds.top < stage.top - 1 ||
-                  bounds.bottom > stage.bottom + 1;
-                return outside ? [tile.getAttribute("data-meeting-participant")] : [];
-              });
-            }),
-          { message: "Every participant tile fits the stage after the people panel opens" },
-        )
-        .toEqual([]);
-      await captureMeetingScreen(host.page, theme, "twelve-person-participants");
+      await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
       await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
       await host.page
         .getByRole("dialog")

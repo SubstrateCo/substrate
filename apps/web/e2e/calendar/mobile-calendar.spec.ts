@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test("phone calendar settings fit the screen and keep every control reachable", async ({
+test("phone calendar settings fit the screen and keep every control reachable, and phone calendars expose every weekday and readable events without sideways scrolling", async ({
   account,
   client,
 }) => {
@@ -64,31 +64,8 @@ test("phone calendar settings fit the screen and keep every control reachable", 
   await picker.click();
   await page.getByRole("menuitem", { name: "Calendar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Calendars", exact: true })).toBeVisible();
-});
 
-test("phone calendars expose every weekday and readable events without sideways scrolling", async ({
-  account,
-  client,
-}) => {
-  const enabled = await account.request.patch("/api/v1/organizations/apps", {
-    data: {
-      organizationId: account.organizationId,
-      enabledApps: [
-        "messages",
-        "contacts",
-        "interactions",
-        "agents",
-        "files",
-        "tasks",
-        "crm",
-        "calendar",
-      ],
-    },
-  });
-  expect(enabled.ok()).toBe(true);
-  await seedCalendar(account);
-  const user = await client(account);
-  const { page } = user;
+  // Phone calendars expose every weekday and readable events without sideways scrolling.
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 700 });
     await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "week" });

@@ -109,7 +109,7 @@ export async function claimTurn(
         turn = data.turns.find((entry) => entry.turn.userAgentId === agent.id)?.turn;
         return !!turn;
       },
-      { intervals: [250] },
+      { intervals: [50, 100, 250] },
     )
     .toBe(true);
   const { id: turnId, attempt } = turn!;

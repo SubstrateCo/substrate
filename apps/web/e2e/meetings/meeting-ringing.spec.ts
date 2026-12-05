@@ -2,7 +2,7 @@ import { test, visit } from "../test-support/fixtures";
 import {
   captureMeetingScreen,
   meetingChannel,
-  meetingThemes,
+  reviewThemes,
   setMeetingTheme,
 } from "./test-support";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -44,7 +44,7 @@ async function callMembers(page: Page, room: Locator, phase: string) {
   expect(response.ok(), "The ring creation request succeeds").toBe(true);
 }
 
-for (const theme of meetingThemes) {
+for (const theme of reviewThemes("light")) {
   test(`a real incoming call stays actionable with suspended native audio and while busy (${theme})`, async ({
     actors,
     client,

@@ -2,8 +2,9 @@ import type { PresencePreferences } from "@substrate/contracts/presence";
 
 import { provisionWorkspaceSession } from "../../../../server/integration/test-support/organizations";
 import { conversation, test, visit, type Actor, type Client } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
-import { expect, type Page } from "@playwright/test";
+import { captureScreenshot, capturingScreenshots } from "../../test-support/screenshots";
+import { parallelSteps } from "../viewports";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 async function save(actor: Actor, change: Partial<PresencePreferences>) {
   const response = await actor.request.patch("/api/v1/presence/preferences", {
@@ -80,10 +81,12 @@ test("availability syncs across workspaces while each workspace keeps its own vi
   ).toHaveText("Automatic");
 });
 
-for (const viewport of [
+const viewports = [
   { name: "desktop", width: 1280, height: 900 },
   { name: "mobile-web", width: 390, height: 844 },
-]) {
+];
+
+for (const viewport of viewports) {
   test(`availability and workspace privacy persist on ${viewport.name}`, async ({
     account,
     client,
@@ -123,8 +126,10 @@ for (const viewport of [
     await expect(
       privacy.getByRole("switch", { name: "Share presence", exact: true }),
     ).not.toBeChecked();
-    await privacy.scrollIntoViewIfNeeded();
-    await captureScreenshot(user.page, `presence-privacy-settings-${viewport.name}`);
+    if (capturingScreenshots) {
+      await privacy.scrollIntoViewIfNeeded();
+      await captureScreenshot(user.page, `presence-privacy-settings-${viewport.name}`);
+    }
     privacy = await openPrivacy(user);
     await expect(
       privacy.getByRole("switch", { name: "Share presence", exact: true }),
@@ -156,55 +161,76 @@ for (const viewport of [
     await user.page.getByRole("option", { name: "Automatic", exact: true }).click();
     await expect(availability()).toHaveText("Automatic");
   });
-
-  test(`authorized partner availability updates in the member list on ${viewport.name}`, async ({
-    actors,
-    client,
-  }) => {
-    const reset = {
-      mode: "automatic",
-      expiresAt: null,
-      sharing: true,
-      partnerSharing: true,
-    } as const;
-    try {
-      await save(actors.partner, { ...reset, mode: "away" });
-      const channel = await conversation(
-        actors.sender,
-        [actors.member.email, actors.partner.email],
-        [actors.partner],
-      );
-      const viewer = await client(actors.sender);
-      const partner = await client(actors.partner);
-      await viewer.page.setViewportSize(viewport);
-      await visit(partner, channel.id);
-      await visit(viewer, channel.id);
-      await viewer.page.getByRole("button", { name: "Members, 3 members", exact: true }).click();
-      const members = viewer.page.getByRole("dialog", { name: "Members", exact: true });
-      const row = members.getByRole("listitem").filter({ hasText: actors.partner.name });
-      const badge = row.getByRole("img", { name: "Away", exact: true });
-      await expect(badge).toBeVisible();
-      const face = await row.locator('[data-slot="avatar"]').boundingBox();
-      const indicator = await badge.boundingBox();
-      if (!face || !indicator) throw new Error("Partner avatar and presence must be visible");
-      expect(indicator.width).toBe(viewport.name === "mobile-web" ? 10 : 12);
-      expect(indicator.x).toBeGreaterThanOrEqual(face.x);
-      expect(indicator.x + indicator.width).toBeLessThanOrEqual(face.x + face.width);
-      expect(indicator.y + indicator.height).toBeLessThanOrEqual(face.y + face.height);
-      await captureScreenshot(viewer.page, `presence-partner-members-${viewport.name}`);
-      const privacy = await openPrivacy(partner);
-      await privacy.getByRole("switch", { name: "With channel partners", exact: true }).click();
-      await expect(
-        privacy.getByRole("switch", { name: "With channel partners", exact: true }),
-      ).not.toBeChecked();
-      await expect(row.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
-      await expect(row.getByRole("img", { name: "Away", exact: true })).toHaveCount(0);
-      const profile = await openProfile(partner.page, actors.partner);
-      await profile.getByRole("combobox", { name: "Availability", exact: true }).click();
-      await partner.page.getByRole("option", { name: "Appear offline", exact: true }).click();
-      await expect(profile.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
-    } finally {
-      await save(actors.partner, reset);
-    }
-  });
 }
+
+// One partner changes availability; a desktop viewer and a phone viewer check the member list
+// side by side. The partner's own controls use the default desktop page.
+test("authorized partner availability updates in the member list on desktop and mobile-web", async ({
+  actors,
+  client,
+}) => {
+  const reset = {
+    mode: "automatic",
+    expiresAt: null,
+    sharing: true,
+    partnerSharing: true,
+  } as const;
+  try {
+    await save(actors.partner, { ...reset, mode: "away" });
+    const channel = await conversation(
+      actors.sender,
+      [actors.member.email, actors.partner.email],
+      [actors.partner],
+    );
+    const partner = await client(actors.partner);
+    await visit(partner, channel.id);
+    const rows = new Map<string, Locator>();
+    await parallelSteps(
+      viewports.map((viewport) => [
+        `authorized partner availability shows in the member list on ${viewport.name}`,
+        async () => {
+          const viewer = await client(actors.sender);
+          await viewer.page.setViewportSize(viewport);
+          await visit(viewer, channel.id);
+          await viewer.page
+            .getByRole("button", { name: "Members, 3 members", exact: true })
+            .click();
+          const members = viewer.page.getByRole("dialog", { name: "Members", exact: true });
+          const row = members.getByRole("listitem").filter({ hasText: actors.partner.name });
+          rows.set(viewport.name, row);
+          const badge = row.getByRole("img", { name: "Away", exact: true });
+          await expect(badge).toBeVisible();
+          const face = await row.locator('[data-slot="avatar"]').boundingBox();
+          const indicator = await badge.boundingBox();
+          if (!face || !indicator) throw new Error("Partner avatar and presence must be visible");
+          expect(indicator.width).toBe(viewport.name === "mobile-web" ? 10 : 12);
+          expect(indicator.x).toBeGreaterThanOrEqual(face.x);
+          expect(indicator.x + indicator.width).toBeLessThanOrEqual(face.x + face.width);
+          expect(indicator.y + indicator.height).toBeLessThanOrEqual(face.y + face.height);
+          await captureScreenshot(viewer.page, `presence-partner-members-${viewport.name}`);
+        },
+      ]),
+    );
+    const privacy = await openPrivacy(partner);
+    await privacy.getByRole("switch", { name: "With channel partners", exact: true }).click();
+    await expect(
+      privacy.getByRole("switch", { name: "With channel partners", exact: true }),
+    ).not.toBeChecked();
+    await parallelSteps(
+      viewports.map((viewport) => [
+        `withdrawn partner sharing shows the partner offline on ${viewport.name}`,
+        async () => {
+          const row = rows.get(viewport.name)!;
+          await expect(row.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
+          await expect(row.getByRole("img", { name: "Away", exact: true })).toHaveCount(0);
+        },
+      ]),
+    );
+    const profile = await openProfile(partner.page, actors.partner);
+    await profile.getByRole("combobox", { name: "Availability", exact: true }).click();
+    await partner.page.getByRole("option", { name: "Appear offline", exact: true }).click();
+    await expect(profile.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
+  } finally {
+    await save(actors.partner, reset);
+  }
+});

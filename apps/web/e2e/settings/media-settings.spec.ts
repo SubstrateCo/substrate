@@ -1,5 +1,5 @@
 import { isolateContext, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
+import { captureScreenshot, capturingScreenshots } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 declare global {
@@ -17,11 +17,12 @@ test.use({
   },
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`audio and video settings save without starting capture (${theme})`, async ({
-    account,
-    client,
-  }) => {
+test("audio and video settings save without starting capture, and blocked capture and unsupported output give clear guidance", async ({
+  account,
+  client,
+}) => {
+  const theme = "light";
+  await test.step("audio and video settings save without starting capture", async () => {
     const user = await client(account);
     const { page } = user;
     isolateContext(page);
@@ -97,8 +98,10 @@ for (const theme of ["light", "dark"] as const) {
           .evaluate((element: HTMLVideoElement) => element.readyState),
       )
       .toBeGreaterThanOrEqual(2);
-    await page.setViewportSize({ width: 1440, height: 1280 });
-    await captureScreenshot(page, `settings-audio-video-${theme}-camera-synthetic`);
+    if (capturingScreenshots) {
+      await page.setViewportSize({ width: 1440, height: 1280 });
+      await captureScreenshot(page, `settings-audio-video-${theme}-camera-synthetic`);
+    }
     await page.getByRole("button", { name: "Stop preview", exact: true }).click();
     await expect(page.getByLabel("Camera preview", { exact: true })).toHaveCount(0);
     expect(
@@ -116,29 +119,26 @@ for (const theme of ["light", "dark"] as const) {
       ),
     ).toBe(true);
   });
-}
 
-test("blocked capture and unsupported output give clear settings guidance", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  const { page } = user;
-  await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      throw new DOMException("Denied", "NotAllowedError");
-    };
-    Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", {
-      value: undefined,
-      configurable: true,
+  await test.step("blocked capture and unsupported output give clear settings guidance", async () => {
+    const user = await client(account);
+    const { page } = user;
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException("Denied", "NotAllowedError");
+      };
+      Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", {
+        value: undefined,
+        configurable: true,
+      });
     });
+    await visit(user, undefined, "/settings/user/media");
+    await expect(page.getByRole("combobox", { name: "Speaker", exact: true })).toBeDisabled();
+    await expect(
+      page.getByText("This app uses your system output. Change it in your system sound settings."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Test microphone", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText(/Permission is blocked.*restart the app/);
+    await expect(page.getByRole("button", { name: "Test microphone", exact: true })).toBeVisible();
   });
-  await visit(user, undefined, "/settings/user/media");
-  await expect(page.getByRole("combobox", { name: "Speaker", exact: true })).toBeDisabled();
-  await expect(
-    page.getByText("This app uses your system output. Change it in your system sound settings."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Test microphone", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(/Permission is blocked.*restart the app/);
-  await expect(page.getByRole("button", { name: "Test microphone", exact: true })).toBeVisible();
 });

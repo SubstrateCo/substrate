@@ -4,7 +4,6 @@ import {
   createAgent as createHomedAgent,
 } from "../test-support/agents/agent-work";
 import { conversation, post, test, visit, type Client } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 
@@ -80,7 +79,6 @@ test("selecting an agent opens its existing messages and settings keep the conve
   expect(name).not.toBeNull();
   expect(name!.x - avatar!.x - avatar!.width).toBeGreaterThanOrEqual(0);
   expect(name!.x - avatar!.x - avatar!.width).toBeLessThanOrEqual(12);
-  await captureScreenshot(user.page, "agent-page-working-header");
   await expect(
     user.page.getByRole("article").filter({ hasText: "Prepare the launch review" }),
   ).toBeVisible();
@@ -116,195 +114,196 @@ test("selecting an agent opens its existing messages and settings keep the conve
   ).toBeVisible();
 });
 
-test("an agent without a DM waits for Start conversation and then reuses it", async ({
+test("an agent without a DM waits for Start conversation, and a disabled agent asks to be enabled first", async ({
   account,
   client,
 }) => {
   const agent = await createHomedAgent(account);
-  const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: agent.id });
-  const list = async () => {
-    const response = await account.request.get("/api/v1/messaging/conversations", {
-      params: { organizationId: account.organizationId },
-    });
-    expect(response.ok()).toBe(true);
-    const { data } = z
-      .object({
-        data: z.array(z.object({ id: z.uuid(), kind: z.string() })),
-      })
-      .parse(await response.json());
-    return data.filter((item) => item.kind === "agent_dm");
-  };
-  const start = user.page.getByRole("button", { name: "Start conversation", exact: true });
-  await expect(start).toBeVisible();
-  expect(await list()).toHaveLength(0);
-  await openSettings(user.page);
-  await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
-  await closeSettings(user.page);
-  await expect(start).toBeVisible();
-  await user.page.reload();
-  await expect(start).toBeVisible();
-  expect(await list()).toHaveLength(0);
-  await start.click();
-  const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
-  await expect(editor).toBeVisible();
-  await expect(user.page.getByRole("article")).toHaveCount(0);
-  const created = await list();
-  expect(created).toHaveLength(1);
-  await user.page.reload();
-  await expect(editor).toBeVisible();
-  expect(await list()).toEqual(created);
-});
-
-test("a disabled agent directs the owner to enable it before starting a conversation", async ({
-  account,
-  client,
-}) => {
   const name = `Disabled helper ${crypto.randomUUID()}`;
   const saved = await account.request.post("/api/v1/agents/actors/save", {
     data: { name, instructions: "", harness: "opencode", enabled: false },
   });
   expect(saved.ok()).toBe(true);
-  const { data: agent } = z.object({ data: z.object({ id: z.uuid() }) }).parse(await saved.json());
-  const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: agent.id });
-  await expect(
-    user.page.getByRole("heading", { name: "Agent is disabled", exact: true }),
-  ).toBeVisible();
-  await expect(
-    user.page.getByRole("button", { name: "Start conversation", exact: true }),
-  ).toHaveCount(0);
-  await user.page.getByRole("button", { name: "Open settings", exact: true }).click();
-  const enabled = user.page.getByRole("switch", { name: "Enabled", exact: true });
-  await expect(enabled).not.toBeChecked();
-  await Promise.all([
-    user.page.waitForResponse(
-      (response) => response.url().endsWith("/actors/save") && response.ok(),
-    ),
-    enabled.click(),
-  ]);
-  await expect(enabled).toBeChecked();
-  await closeSettings(user.page);
-  await user.page.getByRole("button", { name: "Start conversation", exact: true }).click();
-  await expect(
-    user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
-  ).toBeVisible();
-  await user.page.reload();
-  await expect(
-    user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
-  ).toBeVisible();
-});
+  const { data: disabled } = z
+    .object({ data: z.object({ id: z.uuid() }) })
+    .parse(await saved.json());
+  let user = await client(account);
 
-test("an agent created without the Substrate guide keeps it off in its settings", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  await visit(user, undefined, "/agents");
-  await user.page.getByLabel("New agent", { exact: true }).first().click();
-  const dialog = user.page.getByRole("dialog");
-  await dialog.getByLabel("Agent name", { exact: true }).fill("Repo helper");
-  const guide = dialog.getByRole("switch", { name: "Substrate guide" });
-  const rules = dialog.getByRole("button", { name: "Built-in rules", exact: true });
-  await expect(guide).toBeChecked();
-  await expect(rules).toBeVisible();
-  await captureScreenshot(user.page, "agent-create-guide-on");
-  await guide.click();
-  await expect(rules).toHaveCount(0);
-  await captureScreenshot(user.page, "agent-create-guide-off");
-  await dialog.getByRole("button", { name: "Create agent", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await openSettings(user.page);
-  const savedGuide = settings(user.page).getByRole("switch", { name: "Substrate guide" });
-  await expect(savedGuide).not.toBeChecked();
-  await savedGuide.scrollIntoViewIfNeeded();
-  await captureScreenshot(user.page, "agent-settings-guide-off");
-  // The guide belongs to the instructions, so it saves with them.
-  await savedGuide.click();
-  const save = settings(user.page).getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeEnabled();
-  await Promise.all([
-    user.page.waitForResponse(
-      (response) => response.url().endsWith("/actors/save") && response.ok(),
-    ),
-    save.click(),
-  ]);
-  await user.page.reload();
-  await expect(savedGuide).toBeChecked();
-});
-
-test("agent definitions and run settings can be created, edited, persisted and deleted", async ({
-  account,
-  client,
-}) => {
-  test.setTimeout(30_000);
-  const user = await client(account);
-  const name = `Release helper ${crypto.randomUUID()}`;
-  await createAgent(user, name);
-  const save = user.page.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeDisabled();
-  await user.page.getByLabel("Agent name", { exact: true }).fill("");
-  await save.click();
-  await expect(user.page.getByText("Enter an agent name.", { exact: true })).toBeVisible();
-  await user.page.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(name);
-  await expect(save).toBeDisabled();
-  await expect(instructions(user.page)).toHaveValue(
-    "Review release tasks. Do not contact external services.",
-  );
-  await instructions(user.page).fill("Summarize release risks only.");
-  const updatedName = `${name} updated`;
-  await user.page.getByLabel("Agent name", { exact: true }).fill(updatedName);
-  await Promise.all([
-    user.page.waitForResponse(
-      (response) => response.url().endsWith("/actors/save") && response.ok(),
-    ),
-    save.click(),
-  ]);
-  const sidebar = user.page.getByRole("region", { name: "Your agents", exact: true });
-  await expect(sidebar.getByRole("link", { name: updatedName, exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("link", { name, exact: true })).toHaveCount(0);
-  await user.page.reload();
-  await expect(instructions(user.page)).toHaveValue("Summarize release risks only.");
-
-  await settingsPage(user.page, "When it runs");
-  const directMessage = user.page.getByRole("switch", { name: "Direct message", exact: true });
-  const enabled = await directMessage.isChecked();
-  await Promise.all([
-    user.page.waitForResponse(
-      (response) => response.url().endsWith("/actors/triggers") && response.ok(),
-    ),
-    directMessage.click(),
-  ]);
-  await user.page.reload();
-  await expect(directMessage).toBeChecked({ checked: !enabled });
-
-  await settingsPage(user.page, "General");
-  await instructions(user.page).fill("Unsaved draft");
-  await closeSettings(user.page);
-  const discard = user.page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true });
-  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(instructions(user.page)).toHaveValue("Unsaved draft");
-  await closeSettings(user.page);
-  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
-  await expect(settings(user.page)).toHaveCount(0);
-  await openSettings(user.page);
-  await expect(instructions(user.page)).toHaveValue("Summarize release risks only.");
-
-  await user.page.getByRole("button", { name: `Delete ${updatedName}`, exact: true }).click();
-  await user.page
-    .getByRole("dialog", { name: `Delete ${updatedName}?`, exact: true })
-    .getByRole("button", { name: "Delete agent", exact: true })
-    .click();
-  await expect(sidebar.getByRole("link", { name: updatedName, exact: true })).toHaveCount(0);
-  const firstAgent = user.page.getByRole("heading", {
-    name: "Create your first agent",
-    exact: true,
+  await test.step("an agent without a DM waits for Start conversation and then reuses it", async () => {
+    await visit(user, undefined, "/agents", { agentId: agent.id });
+    const list = async () => {
+      const response = await account.request.get("/api/v1/messaging/conversations", {
+        params: { organizationId: account.organizationId },
+      });
+      expect(response.ok()).toBe(true);
+      const { data } = z
+        .object({
+          data: z.array(z.object({ id: z.uuid(), kind: z.string() })),
+        })
+        .parse(await response.json());
+      return data.filter((item) => item.kind === "agent_dm");
+    };
+    const start = user.page.getByRole("button", { name: "Start conversation", exact: true });
+    await expect(start).toBeVisible();
+    expect(await list()).toHaveLength(0);
+    await openSettings(user.page);
+    await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
+    await closeSettings(user.page);
+    await expect(start).toBeVisible();
+    await user.page.reload();
+    await expect(start).toBeVisible();
+    expect(await list()).toHaveLength(0);
+    await start.click();
+    const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
+    await expect(editor).toBeVisible();
+    await expect(user.page.getByRole("article")).toHaveCount(0);
+    const created = await list();
+    expect(created).toHaveLength(1);
+    await user.page.reload();
+    await expect(editor).toBeVisible();
+    expect(await list()).toEqual(created);
   });
-  await expect(firstAgent).toBeVisible();
-  await user.page.reload();
-  await expect(sidebar.getByText("No agents yet", { exact: true })).toBeVisible();
-  await expect(firstAgent).toBeVisible();
+
+  await test.step("a disabled agent directs the owner to enable it before starting a conversation", async () => {
+    user = await client(account);
+    await visit(user, undefined, "/agents", { agentId: disabled.id });
+    await expect(
+      user.page.getByRole("heading", { name: "Agent is disabled", exact: true }),
+    ).toBeVisible();
+    await expect(
+      user.page.getByRole("button", { name: "Start conversation", exact: true }),
+    ).toHaveCount(0);
+    await user.page.getByRole("button", { name: "Open settings", exact: true }).click();
+    const enabled = user.page.getByRole("switch", { name: "Enabled", exact: true });
+    await expect(enabled).not.toBeChecked();
+    await Promise.all([
+      user.page.waitForResponse(
+        (response) => response.url().endsWith("/actors/save") && response.ok(),
+      ),
+      enabled.click(),
+    ]);
+    await expect(enabled).toBeChecked();
+    await closeSettings(user.page);
+    await user.page.getByRole("button", { name: "Start conversation", exact: true }).click();
+    await expect(
+      user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
+    ).toBeVisible();
+    await user.page.reload();
+    await expect(
+      user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
+    ).toBeVisible();
+  });
+});
+
+test("agents created in the app are edited, persisted and deleted, and keep the Substrate guide choice", async ({
+  account,
+  client,
+}) => {
+  let user = await client(account);
+
+  await test.step("agent definitions and run settings can be created, edited, persisted and deleted", async () => {
+    const name = `Release helper ${crypto.randomUUID()}`;
+    await createAgent(user, name);
+    const save = user.page.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeDisabled();
+    await user.page.getByLabel("Agent name", { exact: true }).fill("");
+    await save.click();
+    await expect(user.page.getByText("Enter an agent name.", { exact: true })).toBeVisible();
+    await user.page.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(name);
+    await expect(save).toBeDisabled();
+    await expect(instructions(user.page)).toHaveValue(
+      "Review release tasks. Do not contact external services.",
+    );
+    await instructions(user.page).fill("Summarize release risks only.");
+    const updatedName = `${name} updated`;
+    await user.page.getByLabel("Agent name", { exact: true }).fill(updatedName);
+    await Promise.all([
+      user.page.waitForResponse(
+        (response) => response.url().endsWith("/actors/save") && response.ok(),
+      ),
+      save.click(),
+    ]);
+    const sidebar = user.page.getByRole("region", { name: "Your agents", exact: true });
+    await expect(sidebar.getByRole("link", { name: updatedName, exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name, exact: true })).toHaveCount(0);
+    await user.page.reload();
+    await expect(instructions(user.page)).toHaveValue("Summarize release risks only.");
+
+    await settingsPage(user.page, "When it runs");
+    const directMessage = user.page.getByRole("switch", { name: "Direct message", exact: true });
+    const enabled = await directMessage.isChecked();
+    await Promise.all([
+      user.page.waitForResponse(
+        (response) => response.url().endsWith("/actors/triggers") && response.ok(),
+      ),
+      directMessage.click(),
+    ]);
+    await user.page.reload();
+    await expect(directMessage).toBeChecked({ checked: !enabled });
+
+    await settingsPage(user.page, "General");
+    await instructions(user.page).fill("Unsaved draft");
+    await closeSettings(user.page);
+    const discard = user.page.getByRole("dialog", {
+      name: "Discard unsaved changes?",
+      exact: true,
+    });
+    await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(instructions(user.page)).toHaveValue("Unsaved draft");
+    await closeSettings(user.page);
+    await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(settings(user.page)).toHaveCount(0);
+    await openSettings(user.page);
+    await expect(instructions(user.page)).toHaveValue("Summarize release risks only.");
+
+    await user.page.getByRole("button", { name: `Delete ${updatedName}`, exact: true }).click();
+    await user.page
+      .getByRole("dialog", { name: `Delete ${updatedName}?`, exact: true })
+      .getByRole("button", { name: "Delete agent", exact: true })
+      .click();
+    await expect(sidebar.getByRole("link", { name: updatedName, exact: true })).toHaveCount(0);
+    const firstAgent = user.page.getByRole("heading", {
+      name: "Create your first agent",
+      exact: true,
+    });
+    await expect(firstAgent).toBeVisible();
+    await user.page.reload();
+    await expect(sidebar.getByText("No agents yet", { exact: true })).toBeVisible();
+    await expect(firstAgent).toBeVisible();
+  });
+
+  await test.step("an agent created without the Substrate guide keeps it off in its settings", async () => {
+    // A new page, as at HEAD: the previous step left this one on a deleted agent.
+    user = await client(account);
+    await visit(user, undefined, "/agents");
+    await user.page.getByLabel("New agent", { exact: true }).first().click();
+    const dialog = user.page.getByRole("dialog");
+    await dialog.getByLabel("Agent name", { exact: true }).fill("Repo helper");
+    const guide = dialog.getByRole("switch", { name: "Substrate guide" });
+    const rules = dialog.getByRole("button", { name: "Built-in rules", exact: true });
+    await expect(guide).toBeChecked();
+    await expect(rules).toBeVisible();
+    await guide.click();
+    await expect(rules).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Create agent", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await openSettings(user.page);
+    const savedGuide = settings(user.page).getByRole("switch", { name: "Substrate guide" });
+    await expect(savedGuide).not.toBeChecked();
+    // The guide belongs to the instructions, so it saves with them.
+    await savedGuide.click();
+    const save = settings(user.page).getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeEnabled();
+    await Promise.all([
+      user.page.waitForResponse(
+        (response) => response.url().endsWith("/actors/save") && response.ok(),
+      ),
+      save.click(),
+    ]);
+    await user.page.reload();
+    await expect(savedGuide).toBeChecked();
+  });
 });
 
 test("a member adds and removes their own agent through people and members", async ({

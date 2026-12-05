@@ -2,7 +2,7 @@ import { post, test, visit } from "../test-support/fixtures";
 import {
   captureMeetingScreen,
   meetingChannel,
-  meetingThemes,
+  reviewThemes,
   setMeetingTheme,
 } from "./test-support";
 import { expect, type Page } from "@playwright/test";
@@ -24,7 +24,7 @@ async function acceptChannel(page: Page) {
   );
 }
 
-for (const theme of meetingThemes) {
+for (const theme of reviewThemes("dark")) {
   test(`channel with calls invites a connected organization then its member (${theme})`, async ({
     account,
     actors,

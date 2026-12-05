@@ -44,7 +44,7 @@ async function enable(actor: Actor) {
   expect(response.ok()).toBe(true);
 }
 
-test("an interface created from a message opens from its reply mention", async ({
+test("an interface created from a message opens from its reply mention, and a script error offers a retry", async ({
   account,
   client,
 }) => {
@@ -80,6 +80,22 @@ test("an interface created from a message opens from its reply mention", async (
   await expect(
     user.page.getByText("Launch work is ready to review.", { exact: true }),
   ).toBeVisible();
+
+  await test.step("a script error is shown to the viewer with a way to try again", async () => {
+    await interfaces(account, {
+      action: "createInterface",
+      requestId: randomUUID(),
+      name: "Broken feed",
+      definition: {
+        spec: { root: "page", elements: { page: { type: "Heading", props: { text: "Feed" } } } },
+        scripts: { load: 'throw new Error("The feed is unavailable right now.")' },
+      },
+    });
+    await visit(user, undefined, "/interfaces");
+    await user.page.getByRole("link", { name: /Broken feed/ }).click();
+    await expect(user.page.getByRole("alert")).toContainText("The feed is unavailable right now.");
+    await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  });
 });
 
 /** A table, and an intake form over it: a text field, a submit action and a live count. */
@@ -130,37 +146,6 @@ async function intakeForm(actor: Actor) {
   });
   return table;
 }
-
-test("an interface runs its scripts on the device and writes through the viewer's access", async ({
-  account,
-  client,
-}) => {
-  const table = await intakeForm(account);
-  const user = await client(account);
-  await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
-  await visit(user, undefined, "/interfaces");
-  await user.page.getByRole("link", { name: /Request intake/ }).click();
-  await expect(
-    user.page.getByRole("heading", { name: "Request intake", exact: true }),
-  ).toBeVisible();
-  const total = user.page.getByText("Open requests", { exact: true }).locator("..");
-  await expect(total).toContainText("0");
-  await expect(
-    user.page.getByRole("region", { name: "Request intake" }).locator("[aria-busy]").first(),
-  ).toHaveAttribute("aria-busy", "false");
-  await user.page.getByLabel("Request", { exact: true }).fill("Dark mode for exports");
-  await user.page.getByRole("button", { name: "Submit request", exact: true }).click();
-  await expect(total).toContainText("1");
-  await expect(user.page.getByLabel("Request", { exact: true })).toHaveValue("");
-  await expect(user.page.getByText("Dark mode for exports", { exact: true })).toBeVisible();
-  await captureScreenshot(user.page, "interfaces-dark-intake-form");
-  await user.page.getByRole("link", { name: "All interfaces" }).click();
-  await expect(user.page.getByRole("searchbox", { name: "Search interfaces" })).toBeVisible();
-  const rows = await send<{ rows: { values: Record<string, string> }[] }>(account, "tables/query", {
-    tableId: table.entityId,
-  });
-  expect(rows.rows.map((row) => Object.values(row.values))).toEqual([["Dark mode for exports"]]);
-});
 
 test("the interface page keeps stale content but removes it after access is lost", async ({
   account,
@@ -213,32 +198,11 @@ test("the interface page keeps stale content but removes it after access is lost
   await expect(user.page.getByRole("link", { name: "All interfaces", exact: true })).toBeVisible();
 });
 
-test("a script error is shown to the viewer with a way to try again", async ({
+test("the entry page lists interfaces and opens only the chosen view, and an interface runs its scripts", async ({
   account,
   client,
 }) => {
-  await enable(account);
-  await interfaces(account, {
-    action: "createInterface",
-    requestId: randomUUID(),
-    name: "Broken feed",
-    definition: {
-      spec: { root: "page", elements: { page: { type: "Heading", props: { text: "Feed" } } } },
-      scripts: { load: 'throw new Error("The feed is unavailable right now.")' },
-    },
-  });
-  const user = await client(account);
-  await visit(user, undefined, "/interfaces");
-  await user.page.getByRole("link", { name: /Broken feed/ }).click();
-  await expect(user.page.getByRole("alert")).toContainText("The feed is unavailable right now.");
-  await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
-});
-
-test("the entry page lists interfaces and opens only the chosen view", async ({
-  account,
-  client,
-}) => {
-  await intakeForm(account);
+  const table = await intakeForm(account);
   await interfaces(account, {
     action: "createInterface",
     requestId: randomUUID(),
@@ -279,4 +243,30 @@ test("the entry page lists interfaces and opens only the chosen view", async ({
   await user.page.getByRole("link", { name: "All interfaces" }).click();
   await expect(intake).toBeVisible();
   await expect(sales).toBeVisible();
+
+  await test.step("an interface runs its scripts on the device and writes through the viewer's access", async () => {
+    await user.page.getByRole("link", { name: /Request intake/ }).click();
+    await expect(
+      user.page.getByRole("heading", { name: "Request intake", exact: true }),
+    ).toBeVisible();
+    const total = user.page.getByText("Open requests", { exact: true }).locator("..");
+    await expect(total).toContainText("0");
+    await expect(
+      user.page.getByRole("region", { name: "Request intake" }).locator("[aria-busy]").first(),
+    ).toHaveAttribute("aria-busy", "false");
+    await user.page.getByLabel("Request", { exact: true }).fill("Dark mode for exports");
+    await user.page.getByRole("button", { name: "Submit request", exact: true }).click();
+    await expect(total).toContainText("1");
+    await expect(user.page.getByLabel("Request", { exact: true })).toHaveValue("");
+    await expect(user.page.getByText("Dark mode for exports", { exact: true })).toBeVisible();
+    await captureScreenshot(user.page, "interfaces-dark-intake-form");
+    await user.page.getByRole("link", { name: "All interfaces" }).click();
+    await expect(user.page.getByRole("searchbox", { name: "Search interfaces" })).toBeVisible();
+    const rows = await send<{ rows: { values: Record<string, string> }[] }>(
+      account,
+      "tables/query",
+      { tableId: table.entityId },
+    );
+    expect(rows.rows.map((row) => Object.values(row.values))).toEqual([["Dark mode for exports"]]);
+  });
 });

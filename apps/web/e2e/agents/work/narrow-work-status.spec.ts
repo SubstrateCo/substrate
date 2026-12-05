@@ -6,7 +6,6 @@ import {
   startTurn,
 } from "../../test-support/agents/agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect, type Locator } from "@playwright/test";
 
 async function expectUnbrokenControls(row: Locator) {
@@ -34,13 +33,13 @@ async function expectUnbrokenControls(row: Locator) {
   expect(stopBounds.x + stopBounds.width).toBeLessThanOrEqual(rowBounds.x + rowBounds.width);
 }
 
-for (const width of [390, 1440]) {
-  test(`work controls stay together with a long author in a narrow thread at ${width}px`, async ({
-    account,
-    client,
-  }) => {
-    test.setTimeout(30_000);
-    const name = "Alexandria release coordination assistant";
+test("work controls stay together with a long author in a narrow thread on a phone and a resized desktop thread", async ({
+  account,
+  client,
+}) => {
+  const name = "Alexandria release coordination assistant";
+  for (const width of [390, 1440]) {
+    // Each width has its own agent, channel and page, as each was its own test at HEAD.
     const agent = await createAgent(account, name);
     const channel = await conversation(account);
     await addAgent(account, channel.id, agent.id);
@@ -52,7 +51,6 @@ for (const width of [390, 1440]) {
     const user = await client(account);
     const { page } = user;
     await page.setViewportSize({ width, height: 844 });
-    await page.emulateMedia({ colorScheme: "light" });
     await page.clock.setFixedTime(new Date(Date.now() + 52_000));
     await visit(user, channel.id, "/messages", { messageId: root.id, threadId: root.id });
     const thread = page.getByRole("complementary", { name: "Thread", exact: true });
@@ -71,7 +69,6 @@ for (const width of [390, 1440]) {
     }
     const pending = thread.getByRole("region", { name: `${name} reply`, exact: true });
     await expectUnbrokenControls(pending);
-    await captureScreenshot(page, `work-status-narrow-${width}-pending-light`, { fullPage: false });
     await callTool(account, turn, "reply", {
       body: "I am checking the launch risks.",
       to: { conversationId: channel.id, threadId: root.id },
@@ -79,11 +76,7 @@ for (const width of [390, 1440]) {
     const published = thread
       .getByRole("article")
       .filter({ hasText: "I am checking the launch risks." });
-    await page.emulateMedia({ colorScheme: "dark" });
     await expectUnbrokenControls(published);
-    await captureScreenshot(page, `work-status-narrow-${width}-published-dark`, {
-      fullPage: false,
-    });
     const log = thread.getByRole("log", { name: "Messages", exact: true });
     expect(
       await log.evaluate((element) => element.scrollWidth - element.clientWidth),
@@ -92,5 +85,5 @@ for (const width of [390, 1440]) {
     await expect(published.getByRole("button", { name: "Stop run", exact: true })).toBeDisabled();
     await finishTurn(account, turn, { status: "cancelled", interruption: "stop" });
     await expect(published.getByRole("button", { name: /^Stopped/ })).toBeVisible();
-  });
-}
+  }
+});

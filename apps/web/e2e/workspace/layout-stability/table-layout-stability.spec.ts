@@ -2,6 +2,26 @@ import { createCrm } from "../../../../server/integration/test-support/crm";
 import { inviteMember } from "../../test-support/fixtures";
 import { test } from "../../test-support/workspace-fixtures";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+
+async function expectSkeletonCells(table: Locator) {
+  const headers = table.locator("thead th");
+  const rows = table.locator('tbody tr[aria-hidden="true"]');
+  await expect(rows).toHaveCount(3);
+  const headerCount = await headers.count();
+  expect(headerCount).toBeGreaterThan(0);
+  for (const row of await rows.all()) {
+    const cells = row.locator("td");
+    await expect(cells).toHaveCount(headerCount);
+    for (let index = 0; index < headerCount; index++) {
+      const header = await headers.nth(index).boundingBox();
+      const cell = await cells.nth(index).boundingBox();
+      expect(header).not.toBeNull();
+      expect(cell).not.toBeNull();
+      expect(Math.abs(header!.x - cell!.x)).toBeLessThan(1);
+      expect(Math.abs(header!.width - cell!.width)).toBeLessThan(1);
+    }
+  }
+}
 import { randomUUID } from "node:crypto";
 
 const baseline = process.env.LAYOUT_SHIFT_AUDIT_PHASE === "before";
@@ -121,88 +141,113 @@ function stableHeaders(loading: Geometry, loaded: Geometry) {
   );
 }
 
-for (const screen of [
-  { name: "desktop", viewport: { width: 1440, height: 900 } },
-  { name: "mobile", viewport: { width: 390, height: 844 } },
-] as const) {
-  test.describe(screen.name, () => {
-    test.use({ viewport: screen.viewport });
-
-    for (const kind of ["contacts", "companies"] as const) {
-      test(`${kind} preserve initial loading geometry`, async ({ account, client }, testInfo) => {
-        const names = Array.from({ length: 3 }, (_, index) => `Layout ${kind} ${index + 1}`);
-        for (const name of names) {
-          await createCrm(
-            account,
-            kind === "companies"
-              ? { action: "createCompany", name }
-              : { action: "createContact", displayName: name },
-          );
-        }
-        const user = await client(account);
-        const pattern =
-          kind === "companies" ? "**/api/v1/contacts/companies?**" : "**/api/v1/contacts?**";
-        const held = await holdResponse(user.page, pattern);
-        let loading: Geometry;
-        const results = user.page.locator('[data-slot="table-results"]');
-        try {
-          await user.page.goto(
-            `/contacts?workspaceId=${account.organizationId}&section=${kind === "companies" ? "companies" : "people"}`,
-          );
-          await held.ready;
-          await expect(
-            results.locator('[data-slot="skeleton"]').filter({ visible: true }).first(),
-          ).toBeVisible();
-          // Keep the held loading frame readable in the requested before/after videos.
-          await user.page.waitForTimeout(700);
-          loading = await geometry(results);
-        } finally {
-          await held.close();
-        }
-        for (const name of names) {
-          await expect(
-            user.page.getByRole("link", { name, exact: true }).filter({ visible: true }),
-          ).toBeVisible();
-        }
-        await expect(results.locator('[data-slot="skeleton"]')).toHaveCount(0);
-        const loaded = await geometry(results);
-        await user.page.waitForTimeout(700);
-        await report(testInfo, loading, loaded, [
-          {
-            name: "Loading uses the same responsive presentation as the loaded results",
-            passed: loading.presentation === loaded.presentation,
-          },
-          {
-            name: "The viewport chooses cards on mobile and a table on desktop",
-            passed: loaded.presentation === (screen.name === "mobile" ? "cards" : "table"),
-          },
-          {
-            name: "Loading does not introduce horizontal overflow",
-            passed: loading.scrollWidth <= loading.width + 1,
-          },
-          {
-            name: "The first skeleton row matches the loaded row height and top",
-            passed:
-              !!loading.rows[0] &&
-              !!loaded.rows[0] &&
-              close(loading.rows[0].height, loaded.rows[0].height) &&
-              close(loading.rows[0].y, loaded.rows[0].y),
-          },
-          ...(screen.name === "desktop"
-            ? [
-                {
-                  name: "Sortable headers keep their geometry and are disabled only during loading",
-                  passed: stableHeaders(loading, loaded),
-                },
-              ]
-            : []),
-        ]);
-      });
-    }
+async function painted(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
   });
 }
 
-test("desktop action rows keep their loading height", async ({ account, client }, testInfo) => {
+const screens = [
+  { name: "desktop", viewport: { width: 1440, height: 900 } },
+  { name: "mobile", viewport: { width: 390, height: 844 } },
+] as const;
+
+for (const kind of ["contacts", "companies"] as const) {
+  test(`${kind} preserve initial loading geometry`, async ({ account, client }, testInfo) => {
+    const names = Array.from({ length: 3 }, (_, index) => `Layout ${kind} ${index + 1}`);
+    for (const name of names) {
+      await createCrm(
+        account,
+        kind === "companies"
+          ? { action: "createCompany", name }
+          : { action: "createContact", displayName: name },
+      );
+    }
+    // Each screen has its own page, so the screens run side by side.
+    const results = await Promise.allSettled(
+      screens.map((screen) =>
+        test.step(`${screen.name} › ${kind} preserve initial loading geometry`, async () => {
+          const user = await client(account);
+          await user.page.setViewportSize(screen.viewport);
+          const pattern =
+            kind === "companies" ? "**/api/v1/contacts/companies?**" : "**/api/v1/contacts?**";
+          const held = await holdResponse(user.page, pattern);
+          let loading: Geometry;
+          const results = user.page.locator('[data-slot="table-results"]');
+          try {
+            await user.page.goto(
+              `/contacts?workspaceId=${account.organizationId}&section=${kind === "companies" ? "companies" : "people"}`,
+            );
+            await held.ready;
+            await expect(
+              results.locator('[data-slot="skeleton"]').filter({ visible: true }).first(),
+            ).toBeVisible();
+            if (screen.name === "desktop" && kind === "companies") {
+              // The desktop table keeps its columns while the initial list loads.
+              const table = user.page.getByRole("table", { name: "companies" });
+              await expect(table).toBeVisible();
+              await expectSkeletonCells(table);
+              await expect(table.getByRole("columnheader").getByRole("button")).toHaveCount(0);
+            }
+            // Measure the held frame 700 ms into the held request.
+            await user.page.waitForTimeout(700);
+            await painted(user.page);
+            loading = await geometry(results);
+          } finally {
+            await held.close();
+          }
+          for (const name of names) {
+            await expect(
+              user.page.getByRole("link", { name, exact: true }).filter({ visible: true }),
+            ).toBeVisible();
+          }
+          await expect(results.locator('[data-slot="skeleton"]')).toHaveCount(0);
+          await painted(user.page);
+          const loaded = await geometry(results);
+          await report(testInfo, loading, loaded, [
+            {
+              name: `${screen.name}: Loading uses the same responsive presentation as the loaded results`,
+              passed: loading.presentation === loaded.presentation,
+            },
+            {
+              name: `${screen.name}: The viewport chooses cards on mobile and a table on desktop`,
+              passed: loaded.presentation === (screen.name === "mobile" ? "cards" : "table"),
+            },
+            {
+              name: `${screen.name}: Loading does not introduce horizontal overflow`,
+              passed: loading.scrollWidth <= loading.width + 1,
+            },
+            {
+              name: `${screen.name}: The first skeleton row matches the loaded row height and top`,
+              passed:
+                !!loading.rows[0] &&
+                !!loaded.rows[0] &&
+                close(loading.rows[0].height, loaded.rows[0].height) &&
+                close(loading.rows[0].y, loaded.rows[0].y),
+            },
+            ...(screen.name === "desktop"
+              ? [
+                  {
+                    name: "desktop: Sortable headers keep their geometry and are disabled only during loading",
+                    passed: stableHeaders(loading, loaded),
+                  },
+                ]
+              : []),
+          ]);
+        }),
+      ),
+    );
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  });
+}
+
+test("desktop invitation rows keep their loading height and restore sorting after loading", async ({
+  account,
+  client,
+}, testInfo) => {
   const email = `layout-${randomUUID()}@example.test`;
   await inviteMember(account, email);
   const user = await client(account);
@@ -210,14 +255,28 @@ test("desktop action rows keep their loading height", async ({ account, client }
   const results = user.page.locator('[data-slot="table-results"]');
   let loading: Geometry;
   try {
+    const since = user.events.length;
     await user.page.goto(
       `/settings/organization/invitations?workspaceId=${account.organizationId}`,
+    );
+    await user.waitForEvent(
+      since,
+      (event) => event.type === "ready",
+      "The real authenticated WebSocket completes its ready handshake",
     );
     await held.ready;
     await expect(
       results.locator('[data-slot="skeleton"]').filter({ visible: true }).first(),
     ).toBeVisible();
+    const table = user.page.getByRole("table", { name: "Invitations" });
+    await expect(table).toBeVisible();
+    await expectSkeletonCells(table);
+    const sortButtons = table.getByRole("columnheader").getByRole("button");
+    await expect(sortButtons).not.toHaveCount(0);
+    for (const button of await sortButtons.all()) await expect(button).toBeDisabled();
+    // Measure the held frame 700 ms into the held request.
     await user.page.waitForTimeout(700);
+    await painted(user.page);
     loading = await geometry(results);
   } finally {
     await held.close();
@@ -226,8 +285,17 @@ test("desktop action rows keep their loading height", async ({ account, client }
   await expect(table.getByText(email, { exact: true })).toBeVisible();
   await expect(results.locator('[data-slot="skeleton"]')).toHaveCount(0);
   await expect(table.getByRole("button", { name: `Cancel invitation to ${email}` })).toBeAttached();
+  // The invitation table restores sorting after initial loading.
+  await expect(
+    user.page.getByText(
+      /Reconnecting to live updates|Live updates disconnected|some data failed to refresh/,
+    ),
+  ).toHaveCount(0);
+  await expect(
+    table.getByRole("columnheader").getByRole("button", { name: "Email" }),
+  ).toBeEnabled();
+  await painted(user.page);
   const loaded = await geometry(results);
-  await user.page.waitForTimeout(700);
   await report(testInfo, loading, loaded, [
     {
       name: "Sortable invitation headers retain their loading geometry",

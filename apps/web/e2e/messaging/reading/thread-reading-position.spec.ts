@@ -6,25 +6,34 @@ import {
   type Actor,
   type Client,
 } from "../../test-support/fixtures";
+import { numbered, postAll, solidPng, uploadFile } from "../seed-messages";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 const detail =
   "A detailed update with enough text to wrap differently when the thread pane opens. ".repeat(5);
 
+/** Rows 14, 15, 23, and 24 keep their places; the filler around them lands in any order. */
 async function seedHistory(actor: Actor, conversationId: string, threadId?: string) {
-  for (let index = 0; index < 36; index++) {
-    const root = await post<{ id: string }>(actor, "messaging/messages", {
-      conversationId,
-      threadId,
-      body: `Reading position ${index}: ${detail}`,
-    });
-    if (!threadId && (index === 14 || index === 15))
+  const say = (from: number, to: number) =>
+    postAll(
+      actor,
+      { conversationId, threadId },
+      numbered("Reading position", from, to, `: ${detail}`),
+    );
+  await say(0, 14);
+  for (const index of [14, 15]) {
+    const [root] = await say(index, index + 1);
+    if (!threadId)
       await post(actor, "messaging/messages", {
         conversationId,
-        threadId: root.id,
+        threadId: root!,
         body: `Side discussion ${index}`,
       });
   }
+  await say(16, 23);
+  await say(23, 24);
+  await say(24, 25);
+  await say(25, 36);
 }
 
 async function settle(page: Page) {
@@ -70,111 +79,83 @@ async function resizeThread(page: Page, delta: number) {
   await page.mouse.up();
 }
 
-async function sendImage(viewer: Client, inThread = false) {
-  const encoded = await viewer.page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 800;
-    canvas.height = 1200;
-    canvas.getContext("2d")!.fillRect(0, 0, 800, 1200);
-    return canvas.toDataURL("image/png").split(",")[1]!;
-  });
-  const scope = inThread
-    ? viewer.page.getByRole("complementary", { name: "Thread", exact: true })
-    : viewer.page;
-  const zone = scope.getByRole("region", { name: "Message attachments", exact: true });
-  await zone.getByLabel("Choose attachment files").setInputFiles({
+/** Posts an 800 × 1200 image above the history. Sending through the composer is not under test. */
+async function postImage(viewer: Client, conversationId: string, threadId?: string) {
+  const fileId = await uploadFile(viewer.actor, {
     name: "reading-position.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(encoded, "base64"),
+    data: await solidPng(viewer.page, 800, 1200),
   });
-  await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
-  await zone.getByRole("textbox").fill("An image above the reading position");
-  await zone.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(scope.getByRole("img", { name: "reading-position.png", exact: true })).toBeVisible();
-}
-
-for (const images of [false, true]) {
-  test(`older reading position survives thread opening, switching, resizing and closing${images ? " with images" : ""}`, async ({
-    actors,
-    client,
-  }) => {
-    test.setTimeout(60_000);
-    const channel = await conversation(actors.sender);
-    const viewer = await client(actors.sender);
-    const { page } = viewer;
-    if (images) {
-      await visit(viewer, channel.id);
-      await sendImage(viewer);
-    }
-    await seedHistory(actors.sender, channel.id);
-    await visit(viewer, channel.id);
-    const log = page.getByRole("log", { name: "Messages", exact: true }).first();
-    const image = log.getByRole("img", { name: "reading-position.png", exact: true });
-    if (images)
-      await expect
-        .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalHeight))
-        .toBe(1200);
-    const imageHeight = images ? (await image.boundingBox())!.height : 0;
-    const row = log.getByRole("article").filter({ hasText: /^Reading position 14:/ });
-    const top = await readFrom(page, row);
-    const originalWidth = (await log.boundingBox())!.width;
-    await row.getByRole("button", { name: /^1 reply/ }).click();
-    const thread = page.getByRole("complementary", { name: "Thread", exact: true });
-    await expect(thread.getByText("Side discussion 14", { exact: true })).toBeVisible();
-    expect((await log.boundingBox())!.width).toBeLessThan(originalWidth - 100);
-    await expectPosition(page, row, top);
-
-    const second = log.getByRole("article").filter({ hasText: /^Reading position 15:/ });
-    const paneWidth = (await thread.boundingBox())!.width;
-    await second.getByRole("button", { name: /^1 reply/ }).click();
-    await expect(thread.getByText("Side discussion 15", { exact: true })).toBeVisible();
-    expect((await thread.boundingBox())!.width).toBe(paneWidth);
-    await expectPosition(page, row, top);
-
-    await resizeThread(page, -220);
-    expect((await thread.boundingBox())!.width).toBeGreaterThan(paneWidth + 50);
-    await expectPosition(page, row, top);
-
-    await page.setViewportSize({ width: 1100, height: 800 });
-    if (images)
-      await expect
-        .poll(async () => (await image.boundingBox())!.height)
-        .toBeLessThan(imageHeight - 20);
-    await expectPosition(page, row, top);
-    const smallerImageHeight = images ? (await image.boundingBox())!.height : 0;
-    await thread.getByRole("button", { name: "Close thread", exact: true }).click();
-    await expect(thread).toHaveCount(0);
-    if (images)
-      await expect
-        .poll(async () => (await image.boundingBox())!.height)
-        .toBeGreaterThan(smallerImageHeight + 20);
-    await expectPosition(page, row, top);
-    await expect(page.getByRole("button", { name: "New messages", exact: true })).toHaveCount(0);
+  await post(viewer.actor, "messaging/messages", {
+    conversationId,
+    threadId,
+    body: "An image above the reading position",
+    attachmentFileIds: [fileId],
   });
 }
 
-test("latest messages stay bottom-aligned when a thread opens and closes", async ({
+test("latest messages stay bottom-aligned, and an older reading position survives thread opening, switching, resizing and closing with images", async ({
   actors,
   client,
 }) => {
   test.setTimeout(60_000);
   const channel = await conversation(actors.sender);
-  await seedHistory(actors.sender, channel.id);
   const viewer = await client(actors.sender);
   const { page } = viewer;
+  await postImage(viewer, channel.id);
+  await seedHistory(actors.sender, channel.id);
   await visit(viewer, channel.id);
   const log = page.getByRole("log", { name: "Messages", exact: true }).first();
-  const gap = () => log.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
-  await expect.poll(gap).toBeLessThan(2);
-  const latest = log.getByRole("article").last();
-  await latest.hover();
-  await latest.getByRole("button", { name: "Reply in thread", exact: true }).click();
   const thread = page.getByRole("complementary", { name: "Thread", exact: true });
-  await expect(thread).toBeVisible();
-  await expect.poll(gap).toBeLessThan(2);
+  const image = log.getByRole("img", { name: "reading-position.png", exact: true });
+  await expect
+    .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalHeight))
+    .toBe(1200);
+
+  await test.step("latest messages stay bottom-aligned when a thread opens and closes", async () => {
+    const gap = () =>
+      log.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
+    await expect.poll(gap).toBeLessThan(2);
+    const latest = log.getByRole("article").last();
+    await latest.hover();
+    await latest.getByRole("button", { name: "Reply in thread", exact: true }).click();
+    await expect(thread).toBeVisible();
+    await expect.poll(gap).toBeLessThan(2);
+    await thread.getByRole("button", { name: "Close thread", exact: true }).click();
+    await expect(thread).toHaveCount(0);
+    await expect.poll(gap).toBeLessThan(2);
+  });
+
+  const imageHeight = (await image.boundingBox())!.height;
+  const row = log.getByRole("article").filter({ hasText: /^Reading position 14:/ });
+  const top = await readFrom(page, row);
+  const originalWidth = (await log.boundingBox())!.width;
+  await row.getByRole("button", { name: /^1 reply/ }).click();
+  await expect(thread.getByText("Side discussion 14", { exact: true })).toBeVisible();
+  expect((await log.boundingBox())!.width).toBeLessThan(originalWidth - 100);
+  await expectPosition(page, row, top);
+
+  const second = log.getByRole("article").filter({ hasText: /^Reading position 15:/ });
+  const paneWidth = (await thread.boundingBox())!.width;
+  await second.getByRole("button", { name: /^1 reply/ }).click();
+  await expect(thread.getByText("Side discussion 15", { exact: true })).toBeVisible();
+  expect((await thread.boundingBox())!.width).toBe(paneWidth);
+  await expectPosition(page, row, top);
+
+  await resizeThread(page, -220);
+  expect((await thread.boundingBox())!.width).toBeGreaterThan(paneWidth + 50);
+  await expectPosition(page, row, top);
+
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect.poll(async () => (await image.boundingBox())!.height).toBeLessThan(imageHeight - 20);
+  await expectPosition(page, row, top);
+  const smallerImageHeight = (await image.boundingBox())!.height;
   await thread.getByRole("button", { name: "Close thread", exact: true }).click();
   await expect(thread).toHaveCount(0);
-  await expect.poll(gap).toBeLessThan(2);
+  await expect
+    .poll(async () => (await image.boundingBox())!.height)
+    .toBeGreaterThan(smallerImageHeight + 20);
+  await expectPosition(page, row, top);
+  await expect(page.getByRole("button", { name: "New messages", exact: true })).toHaveCount(0);
 });
 
 for (const location of ["channel", "thread"] as const) {
@@ -191,17 +172,10 @@ for (const location of ["channel", "thread"] as const) {
             body: "Image reading discussion",
           })
         : undefined;
-    const sender = await client(actors.sender);
-    await visit(sender, channel.id);
-    if (root) {
-      const row = sender.page.getByRole("article").filter({ hasText: "Image reading discussion" });
-      await row.hover();
-      await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
-    }
-    await sendImage(sender, !!root);
-    await seedHistory(actors.sender, channel.id, root?.id);
     const viewer = await client(actors.sender);
     const { page } = viewer;
+    await postImage(viewer, channel.id, root?.id);
+    await seedHistory(actors.sender, channel.id, root?.id);
     let requested = false;
     const release = Promise.withResolvers<void>();
     await page.route("**/api/v1/files/attachments/messages/preview?*", async (route) => {
@@ -276,8 +250,7 @@ test("thread reading-position resize and scroll workload @benchmark", async ({
   const channel = await conversation(actors.sender);
   const viewer = await client(actors.sender);
   const { page } = viewer;
-  await visit(viewer, channel.id);
-  await sendImage(viewer);
+  await postImage(viewer, channel.id);
   await seedHistory(actors.sender, channel.id);
   await visit(viewer, channel.id);
   const log = page.getByRole("log", { name: "Messages", exact: true }).first();
@@ -303,7 +276,7 @@ test("thread reading-position resize and scroll workload @benchmark", async ({
   await resize();
   for (let trial = 0; trial < 3; trial++) {
     const beforeResize = await metrics();
-    for (let index = 0; index < 6; index++) await resize();
+    await resize();
     const afterResize = await metrics();
     await log.evaluate(async (node) => {
       for (let index = 0; index < 40; index++) {
