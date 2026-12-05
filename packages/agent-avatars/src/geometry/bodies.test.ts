@@ -4,6 +4,49 @@ import { PROFILE_SAMPLES, LUMEN_FACE_SCALE, profileAngle, bodyGeometry } from ".
 import { describe, expect, test } from "bun:test";
 
 describe("bodyGeometry", () => {
+  test.each(["heart", "snowflake", "crystal"] as const)(
+    "%s keeps its face core inside every valley and tip",
+    (body) => {
+      const profile = bodyGeometry(body);
+      const core =
+        profile.faceRadius ?? Math.min(profile.extentX, profile.extentY) * (profile.faceScale ?? 1);
+      expect(core).toBeLessThan(Math.min(...profile.radii));
+      expect(core).toBeGreaterThan(0.5);
+    },
+  );
+  test("heart has two lobes, a top notch, and a downward tip", () => {
+    const { radii } = bodyGeometry("heart");
+    expect(radii[54]).toBeLessThan(radii[45] ?? 0);
+    expect(radii[54]).toBeLessThan(radii[63] ?? 0);
+    expect(radii[18]).toBeGreaterThan(radii[54] ?? 0);
+    radii.forEach((r, i) => {
+      expect(r).toBeCloseTo(radii[(36 - i + 72) % 72] ?? 0, 3);
+    });
+  });
+  test("heart eyes keep close to the regular eye size without enlarging the safe face area", () => {
+    const heart = bodyGeometry("heart");
+    expect(heart.faceScale).toBeGreaterThanOrEqual(0.9);
+    expect(heart.faceRadius).toBeLessThan(Math.min(...heart.radii));
+  });
+
+  test("snowflake has six broad arms with a safe face core", () => {
+    const { radii } = bodyGeometry("snowflake");
+    expect(Math.min(...radii)).toBeGreaterThan(0.55);
+    expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(0.25);
+    radii.forEach((r, i) => {
+      expect(r).toBeCloseTo(radii[(i + 12) % 72] ?? 0, 3);
+    });
+  });
+
+  test("crystal is upright, symmetric, and different from prism and hexagon", () => {
+    const crystal = bodyGeometry("crystal");
+    expect(crystal.extentY).toBeGreaterThan(crystal.extentX);
+    expect(crystal.radii).not.toEqual(bodyGeometry("prism").radii);
+    expect(crystal.radii).not.toEqual(bodyGeometry("hexagon").radii);
+    crystal.radii.forEach((r, i) => {
+      expect(r).toBeCloseTo(crystal.radii[(36 - i + 72) % 72] ?? 0, 3);
+    });
+  });
   test("the original six body geometries stay unchanged", () => {
     const fixtures = [
       ["circle", 2613968594],

@@ -1,18 +1,16 @@
 import {
-  BODIES,
+  AVAILABLE_BODIES,
   BODY_COLOR_NAMES,
   BODY_COLORS,
   decodeAvatarCode,
   EYE_COLOR_NAMES,
   EYE_COLORS,
   EYE_STYLES,
-  FILLS,
   randomAvatarCode,
   readableEyeColors,
   withAvatarChoices,
   type AvatarBody,
   type AvatarChoices,
-  type AvatarFill,
   type BodyColorName,
   type EyeColorName,
   type EyeStyle,
@@ -48,6 +46,9 @@ const bodyLabels: Record<AvatarBody, string> = {
   hexagon: "Hexagon",
   prism: "Prism",
   lumen: "Lumen",
+  heart: "Heart",
+  snowflake: "Snowflake",
+  crystal: "Crystal",
 };
 
 const colorLabels: Record<BodyColorName, string> = {
@@ -63,8 +64,6 @@ const colorLabels: Record<BodyColorName, string> = {
   clay: "Clay",
   cloud: "Cloud",
 };
-
-const fillLabels: Record<AvatarFill, string> = { gradient: "Gradient", solid: "Solid" };
 
 const eyeLabels: Record<EyeStyle, string> = {
   round: "Round",
@@ -200,7 +199,7 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
         <div className="grid min-w-0 flex-1 gap-6">
           <ChoiceGrid<AvatarBody>
             legend="Shape"
-            options={BODIES}
+            options={AVAILABLE_BODIES}
             value={look?.body}
             disabled={!look}
             onChoose={(body) => choose({ body })}
@@ -219,18 +218,6 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             renderOption={(color) => (
               <ChoiceTile key={color} value={color} label={colorLabels[color]}>
                 <Swatch color={BODY_COLORS[color].solid} />
-              </ChoiceTile>
-            )}
-          />
-          <ChoiceGrid<AvatarFill>
-            legend="Finish"
-            options={FILLS}
-            value={look?.fill}
-            disabled={!look}
-            onChoose={(fill) => choose({ fill })}
-            renderOption={(fill) => (
-              <ChoiceTile key={fill} value={fill} label={fillLabels[fill]}>
-                {preview({ fill })}
               </ChoiceTile>
             )}
           />

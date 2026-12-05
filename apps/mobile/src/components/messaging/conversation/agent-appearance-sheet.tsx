@@ -1,5 +1,5 @@
 import {
-  BODIES,
+  AVAILABLE_BODIES,
   BODY_COLOR_NAMES,
   decodeAvatarCode,
   withAvatarChoices,
@@ -111,7 +111,7 @@ export function AgentAppearanceSheet({
       <MutationError error={save.error} />
       <SheetSection title="Shape">
         <View className="flex-row flex-wrap gap-2 pt-1">
-          {BODIES.map((body) => (
+          {AVAILABLE_BODIES.map((body) => (
             <ChoiceTile
               key={body}
               label={`Shape: ${title(body)}`}

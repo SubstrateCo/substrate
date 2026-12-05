@@ -5,7 +5,7 @@ import {
   EYE_COLOR_NAMES,
   EYE_COLORS,
   EYE_STYLES,
-  BODIES,
+  AVAILABLE_BODIES,
   type AvatarBody,
   type BodyColorName,
   type EyeStyle,
@@ -81,9 +81,9 @@ export function generateAvatar(seed: string | number, options: GenerateOptions =
   const random = seededRandom(hashSeed(seed));
   const colors = options.colors ?? BODY_COLOR_NAMES;
   const config: AvatarConfig = {
-    body: pick(random, options.bodies ?? BODIES),
+    body: pick(random, options.bodies ?? AVAILABLE_BODIES),
     color: pick(random, colors),
-    fill: random() < 0.78 ? "gradient" : "solid",
+    fill: "solid",
     eyes: pick(random, options.eyes ?? EYE_STYLES),
     eyeColor: "white",
   };
@@ -109,7 +109,7 @@ export function agentAvatarLook(seed: string, choices: AgentLookChoices = {}): A
     body: choices.body ?? generated.body,
     color: choices.color ?? generated.color,
   };
-  if (config.color !== generated.color) {
+  if (config.color !== generated.color || config.body !== generated.body) {
     config.eyeColor = readableEyeColor(seededRandom(hashSeed(`${seed}:eyes`)), config);
   }
   return config;

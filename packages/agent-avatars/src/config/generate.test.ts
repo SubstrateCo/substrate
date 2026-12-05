@@ -1,12 +1,15 @@
 import { contrast } from "../color/color.ts";
 import { agentAvatarLook, generateAvatar } from "./generate.ts";
-import { BODIES, BODY_COLOR_NAMES } from "./presets.ts";
+import { AVAILABLE_BODIES, BODY_COLOR_NAMES } from "./presets.ts";
 import { eyeSurfaceColors, resolvePalette } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
 
 const seeds = Array.from({ length: 400 }, (_, i) => `agent-${i}`);
 
 describe("generateAvatar", () => {
+  test("new avatars use the flat solid treatment", () => {
+    expect(new Set(seeds.map((seed) => generateAvatar(seed).fill))).toEqual(new Set(["solid"]));
+  });
   test("gives the same avatar for the same seed", () => {
     expect(generateAvatar("support-bot")).toEqual(generateAvatar("support-bot"));
   });
@@ -22,7 +25,7 @@ describe("generateAvatar", () => {
 
   test("spreads seeds across shapes, eyes and invented colours", () => {
     const configs = seeds.map((seed) => generateAvatar(seed));
-    expect(new Set(configs.map((c) => c.body))).toEqual(new Set(BODIES));
+    expect(new Set(configs.map((c) => c.body))).toEqual(new Set(AVAILABLE_BODIES));
     expect(new Set(configs.map((c) => c.eyes)).size).toBe(6);
     expect(configs.some((c) => c.color.startsWith("#"))).toBe(true);
     expect(configs.some((c) => !c.color.startsWith("#"))).toBe(true);
@@ -57,7 +60,7 @@ describe("agentAvatarLook", () => {
 
   test("applies the owner's body and colour and keeps the eyes readable", () => {
     for (const seed of seeds.slice(0, 20)) {
-      for (const body of BODIES) {
+      for (const body of AVAILABLE_BODIES) {
         for (const color of BODY_COLOR_NAMES) {
           const look = agentAvatarLook(seed, { body, color });
           expect([look.body, look.color, readable(look)]).toEqual([body, color, true]);

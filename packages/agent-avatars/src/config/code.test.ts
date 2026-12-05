@@ -16,7 +16,7 @@ const readable = (config: AvatarConfig) => {
 };
 
 describe("avatar codes", () => {
-  test("original body digits and the two appended bodies retain their identities", () => {
+  test("body digits retain their identities except the retired Lumen, replaced by circle", () => {
     const bodies = [
       "circle",
       "squircle",
@@ -29,7 +29,7 @@ describe("avatar codes", () => {
     ] as const;
     bodies.forEach((body, index) => {
       expect(decodeAvatarCode(`1${index}0000`)).toEqual({
-        body,
+        body: body === "lumen" ? "circle" : body,
         color: "slate",
         fill: "gradient",
         eyes: "round",
@@ -57,7 +57,7 @@ describe("avatar codes", () => {
     expect(EYE_COLOR_NAMES.slice(0, 6)).toEqual(["white", "cream", "mint", "sky", "amber", "ink"]);
   });
 
-  test("every preset look survives a round trip", () => {
+  test("every preset look survives a round trip, replacing retired Lumen", () => {
     for (const body of BODIES) {
       for (const color of BODY_COLOR_NAMES) {
         for (const fill of FILLS) {
@@ -66,7 +66,10 @@ describe("avatar codes", () => {
               const look = { body, color, fill, eyes, eyeColor };
               const code = encodeAvatarCode(look);
               expect(code).toHaveLength(6);
-              expect(decodeAvatarCode(code)).toEqual(look);
+              expect(decodeAvatarCode(code)).toEqual({
+                ...look,
+                body: body === "lumen" ? "circle" : body,
+              });
             }
           }
         }
@@ -114,7 +117,12 @@ describe("withAvatarChoices", () => {
     for (const body of BODIES) {
       for (const color of BODY_COLOR_NAMES) {
         const after = decodeAvatarCode(withAvatarChoices(start, { body, color }) ?? "");
-        expect(after).toMatchObject({ body, color, fill: before?.fill, eyes: before?.eyes });
+        expect(after).toMatchObject({
+          body: body === "lumen" ? "circle" : body,
+          color,
+          fill: before?.fill,
+          eyes: before?.eyes,
+        });
         expect(after && readable(after)).toBe(true);
       }
     }

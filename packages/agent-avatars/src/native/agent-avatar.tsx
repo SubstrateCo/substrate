@@ -5,24 +5,14 @@ import { hashSeed } from "../config/generate.ts";
 import type { Palette } from "../config/resolve.ts";
 import { AvatarController, type ControllerInput, type Environment } from "../motion/controller.ts";
 import { VIEW_BOX, type EyeFrame, type Frame, type ParticleFrame } from "../motion/frame/frame.ts";
-import { compose, rotation, scaling, translation, type Matrix } from "../motion/frame/matrix.ts";
+import { compose, rotation, scaling, translation } from "../motion/frame/matrix.ts";
 import type { LumenFragment } from "../motion/lumen/lumen.ts";
 import { useAvatarModel, useControllerSync, useLiveRefs } from "../render/hooks.ts";
-import { DETAIL_SLOTS, detailPaint, gradients, LAYERS, PARTICLES } from "../render/paint.ts";
+import { LAYERS, PARTICLES } from "../render/paint.ts";
 import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
 import { appSignals, noteActivity, reduceMotion, subscribeAppSignals } from "./app-signals.ts";
 import { DEFAULT_OUTLINE, useMarkColor, type NativeAgentAvatarProps } from "./props.ts";
-import Svg, {
-  Circle,
-  ClipPath,
-  Defs,
-  Ellipse,
-  G,
-  LinearGradient,
-  Path,
-  RadialGradient,
-  Stop,
-} from "react-native-svg";
+import Svg, { G, Path } from "react-native-svg";
 
 /**
  * Drawing on React Native
@@ -37,8 +27,7 @@ import Svg, {
  * To keep that cheap:
  * - Every avatar shares one frame loop (`subscribeFrames`). All avatars that are due set their
  *   frame in the same animation frame, so React renders and commits them together.
- * - Each frame re-renders only the moving layers (about 20 elements). The wrapper, the `Svg` and
- *   the gradients do not re-render.
+ * - Each frame re-renders only the moving paths. The wrapper and the `Svg` do not re-render.
  * - Avatars of 32 px or less, and crowds of small ones, draw at 30 fps, as on the web.
  * - Drawing stops while the app is in the background, or when the avatar is still.
  */
@@ -72,80 +61,18 @@ interface LiveOptions {
   seed: string | number;
 }
 
-const EYE_SHADOW: Matrix = translation(0, LAYERS.eyeShadowOffset);
 const ROUND = { strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-const url = (id: string, name: string) => `url(#${id}-${name})`;
-
-const AvatarGradients = memo(function AvatarGradients({
-  id,
-  palette,
-}: {
-  id: string;
-  palette: Palette;
-}) {
+function Eye({ eye, palette }: { eye: EyeFrame; palette: Palette }) {
   return (
-    <Defs>
-      {gradients(palette).map((gradient) => {
-        const stops = gradient.stops.map((stop) => (
-          <Stop
-            key={stop.offset}
-            offset={stop.offset}
-            stopColor={stop.color}
-            stopOpacity={stop.opacity}
-          />
-        ));
-        const gradientId = `${id}-${gradient.name}`;
-        return gradient.kind === "linear" ? (
-          <LinearGradient
-            key={gradient.name}
-            id={gradientId}
-            x1={gradient.x1}
-            y1={gradient.y1}
-            x2={gradient.x2}
-            y2={gradient.y2}
-          >
-            {stops}
-          </LinearGradient>
-        ) : (
-          <RadialGradient key={gradient.name} id={gradientId}>
-            {stops}
-          </RadialGradient>
-        );
-      })}
-    </Defs>
-  );
-});
-
-function Eye({ eye, id, palette }: { eye: EyeFrame; id: string; palette: Palette }) {
-  const glint = eye.glint;
-  return (
-    <>
-      <Path
-        d={eye.d}
-        transform={EYE_SHADOW}
-        opacity={eye.opacity * LAYERS.eyeShadowOpacity}
-        fill={eye.stroked ? "none" : "#000"}
-        stroke={eye.stroked ? "#000" : "none"}
-        strokeWidth={eye.strokeWidth}
-        {...ROUND}
-      />
-      <Path
-        d={eye.d}
-        opacity={eye.opacity}
-        fill={eye.stroked ? "none" : url(id, "eye")}
-        stroke={eye.stroked ? palette.eye : "none"}
-        strokeWidth={eye.strokeWidth}
-        {...ROUND}
-      />
-      <Circle
-        cx={glint.x}
-        cy={glint.y}
-        r={glint.r}
-        opacity={glint.opacity * eye.opacity}
-        fill="#fff"
-      />
-    </>
+    <Path
+      d={eye.d}
+      opacity={eye.opacity}
+      fill={eye.stroked ? "none" : palette.eye}
+      stroke={eye.stroked ? palette.eye : "none"}
+      strokeWidth={eye.strokeWidth}
+      {...ROUND}
+    />
   );
 }
 
@@ -171,68 +98,18 @@ function Particle({ particle }: { particle: ParticleFrame | undefined }) {
 
 interface LayersProps {
   store: FrameStore;
-  id: string;
   palette: Palette;
   outline: string | null;
 }
 
-function Layers({ store, id, palette, outline }: LayersProps) {
+function Layers({ store, palette, outline }: LayersProps) {
   const frame = useSyncExternalStore(store.subscribe, store.get, store.get);
   if (!frame) return null;
-  const { shadow, spec } = frame;
   return (
     <>
-      <Defs>
-        <ClipPath id={`${id}-clip`}>
-          <Path d={frame.body} />
-        </ClipPath>
-      </Defs>
-      <Ellipse
-        cx={shadow.cx}
-        cy={shadow.cy}
-        rx={shadow.rx}
-        ry={shadow.ry}
-        opacity={shadow.opacity}
-        fill={url(id, "shadow")}
-      />
       <G transform={frame.matrix}>
-        <Fragments fragments={frame.fragments} front={false} id={id} />
-        <Path d={frame.body} fill={url(id, "fill")} />
-        <G clipPath={url(id, "clip")}>
-          <Circle
-            cx={frame.light.x}
-            cy={frame.light.y}
-            r={LAYERS.lightRadius}
-            fill={url(id, "light")}
-          />
-          <Ellipse
-            cx={frame.bounce.x}
-            cy={frame.bounce.y}
-            rx={LAYERS.bounce.rx}
-            ry={LAYERS.bounce.ry}
-            fill={url(id, "bounce")}
-          />
-          <Ellipse
-            rx={LAYERS.spec.rx}
-            ry={LAYERS.spec.ry}
-            transform={compose(translation(spec.x, spec.y), rotation(LAYERS.spec.rotate))}
-            fill={url(id, "spec")}
-          />
-          {DETAIL_SLOTS.map((i) => {
-            const detail = frame.details.at(i);
-            if (!detail) return <Path key={`detail-${i}`} d="" opacity={0} />;
-            const paint = detailPaint(palette);
-            return (
-              <Path
-                key={`detail-${i}`}
-                d={detail.d}
-                {...paint}
-                opacity={paint.opacity * frame.detailOpacity}
-                strokeLinecap="round"
-              />
-            );
-          })}
-        </G>
+        <Fragments fragments={frame.fragments} front={false} color={palette.from} />
+        <Path d={frame.body} fill={palette.from} />
         {outline ? (
           <Path
             d={frame.body}
@@ -242,23 +119,9 @@ function Layers({ store, id, palette, outline }: LayersProps) {
             vectorEffect="non-scaling-stroke"
           />
         ) : null}
-        {[0, 1].map((i) => {
-          const cheek = frame.cheeks.at(i);
-          return cheek ? (
-            <Ellipse
-              key={`cheek-${i}`}
-              cx={cheek.x}
-              cy={cheek.y}
-              rx={cheek.rx}
-              ry={cheek.ry}
-              opacity={cheek.opacity}
-              fill={url(id, "blush")}
-            />
-          ) : null;
-        })}
-        <Eye eye={frame.eyes[0]} id={id} palette={palette} />
-        <Eye eye={frame.eyes[1]} id={id} palette={palette} />
-        <Fragments fragments={frame.fragments} front id={id} />
+        <Eye eye={frame.eyes[0]} palette={palette} />
+        <Eye eye={frame.eyes[1]} palette={palette} />
+        <Fragments fragments={frame.fragments} front color={palette.from} />
       </G>
       {[0, 1, 2].map((i) => (
         <Particle key={`particle-${i}`} particle={frame.particles.at(i)} />
@@ -270,30 +133,15 @@ function Layers({ store, id, palette, outline }: LayersProps) {
 function Fragments({
   fragments,
   front,
-  id,
+  color,
 }: {
   fragments: readonly LumenFragment[];
   front: boolean;
-  id: string;
+  color: string;
 }) {
   return fragments
     .filter((fragment) => fragment.depth > 0 === front)
-    .map((fragment) => (
-      <G key={fragment.id}>
-        <Path d={fragment.body} fill={url(id, `fragment-${fragment.id}`)} />
-        <Path d={fragment.facet} fill={url(id, `fragment-${fragment.id}`)} />
-        <Path d={fragment.body} fill="#000" opacity={fragment.shade} />
-        <Path d={fragment.edge} fill="#fff" opacity={fragment.shine * 0.3} />
-        <Path
-          d={fragment.highlight}
-          fill="none"
-          stroke="#fff"
-          strokeWidth={0.65}
-          opacity={fragment.shine}
-          {...ROUND}
-        />
-      </G>
-    ));
+    .map((fragment) => <Path key={fragment.id} d={fragment.body} fill={color} />);
 }
 
 function AgentAvatarView(props: NativeAgentAvatarProps) {
@@ -408,8 +256,7 @@ function AgentAvatarView(props: NativeAgentAvatarProps) {
         pointerEvents="none"
         style={{ overflow: "visible" }}
       >
-        <AvatarGradients id={id} palette={palette} />
-        <Layers store={store} id={id} palette={palette} outline={outlineColor} />
+        <Layers store={store} palette={palette} outline={outlineColor} />
       </Svg>
     </View>
   );

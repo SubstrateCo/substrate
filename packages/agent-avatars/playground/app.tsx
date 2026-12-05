@@ -10,6 +10,7 @@ import { AppearancePanel } from "./components/appearance-panel.tsx";
 import { BehaviourPanel, type Behaviour } from "./components/behaviour-panel.tsx";
 import { Gallery } from "./components/gallery.tsx";
 import { MoodBoard } from "./components/mood-board.tsx";
+import { AvatarShowcase } from "./components/shape-showcase.tsx";
 import { SizeStrip } from "./components/size-strip.tsx";
 import { Stage } from "./components/stage.tsx";
 import { StressTest } from "./components/stress-test.tsx";
@@ -28,6 +29,14 @@ const INITIAL_BEHAVIOUR: Behaviour = {
 };
 
 export function App() {
+  return new URLSearchParams(window.location.search).get("view") === "shapes" ? (
+    <AvatarShowcase />
+  ) : (
+    <AvatarLab />
+  );
+}
+
+function AvatarLab() {
   const [config, setConfig] = useState<AvatarConfig>(DEFAULT_CONFIG);
   const [mood, setMood] = useState<Mood>("waiting");
   const [behaviour, setBehaviour] = useState(INITIAL_BEHAVIOUR);
@@ -37,6 +46,7 @@ export function App() {
     <div className={behaviour.dark ? "page dark" : "page"}>
       <header className="page-header">
         <h1>Agent avatars</h1>
+        <a href="?view=shapes">Compare shapes, finishes, and every animation ↗</a>
         <p>Poke the big one, stroke it, or leave the page alone and watch it fall asleep.</p>
       </header>
       <main className="layout">

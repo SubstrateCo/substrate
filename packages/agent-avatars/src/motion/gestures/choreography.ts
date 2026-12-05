@@ -44,7 +44,7 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
   waiting: {
     every: [6, 12],
     picks: [{ motion: "wink" }, { motion: "lookAround" }, { motion: "lookAround" }],
-    space: [{ motion: "swoop" }, { motion: "orbit" }, { motion: "flip" }],
+    space: [{ motion: "swoop" }, { motion: "flip" }],
   },
   listening: { every: [4, 7], picks: [{ motion: "nod" }] },
   searching: { every: [4, 7], picks: [{ motion: "spin" }] },
@@ -52,7 +52,6 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
   happy: {
     every: [4, 8],
     picks: [{ motion: "spinBounce" }, { motion: "wink" }],
-    space: [{ motion: "orbit" }],
   },
   love: { every: [5, 9], picks: [{ motion: "wiggle" }] },
   confused: {

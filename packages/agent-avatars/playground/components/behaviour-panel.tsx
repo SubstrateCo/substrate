@@ -1,6 +1,6 @@
 import {
   AMBIENT_LEVELS,
-  GESTURES,
+  AVAILABLE_GESTURES,
   MOODS,
   type AmbientLevel,
   type Gesture,
@@ -69,7 +69,7 @@ export function BehaviourPanel({
         ))}
       </div>
       <div className="gestures">
-        {GESTURES.map((name) => (
+        {AVAILABLE_GESTURES.map((name) => (
           <button key={name} type="button" className="gesture" onClick={() => onGesture(name)}>
             {label(name)}
           </button>

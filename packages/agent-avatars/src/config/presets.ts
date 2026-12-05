@@ -7,8 +7,12 @@ export const BODIES = [
   "hexagon",
   "prism",
   "lumen",
+  "heart",
+  "snowflake",
+  "crystal",
 ] as const;
 export type AvatarBody = (typeof BODIES)[number];
+export const AVAILABLE_BODIES = BODIES.filter((body) => body !== "lumen");
 
 export const EYE_STYLES = ["round", "tall", "wide", "dot", "square", "curious"] as const;
 export type EyeStyle = (typeof EYE_STYLES)[number];
@@ -50,6 +54,7 @@ export const GESTURES = [
   "orbit",
 ] as const;
 export type Gesture = (typeof GESTURES)[number];
+export const AVAILABLE_GESTURES = GESTURES.filter((gesture) => gesture !== "orbit");
 
 /** `floor` stands the avatar on a surface with a shadow; `space` floats it in 3D. */
 export const WORLDS = ["floor", "space"] as const;

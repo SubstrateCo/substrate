@@ -26,6 +26,8 @@ export {
 } from "./resolve.ts";
 export {
   AMBIENT_LEVELS,
+  AVAILABLE_BODIES,
+  AVAILABLE_GESTURES,
   BODIES,
   BODY_COLOR_NAMES,
   BODY_COLORS,

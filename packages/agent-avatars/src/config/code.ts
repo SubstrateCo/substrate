@@ -26,8 +26,8 @@ import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.t
  * | 4        | eyes       | `EYE_STYLES`       |
  * | 5        | eye colour | `EYE_COLOR_NAMES`  |
  *
- * Stored codes keep their meaning forever: only append to these lists, never reorder or
- * remove entries. A new layout needs a new version character.
+ * Preset slots are append-only and must never be reused. Retired Lumen codes display a circle.
+ * A new layout needs a new version character.
  */
 export const AVATAR_CODE_PATTERN = /^1[0-9a-z]{5}$/;
 
@@ -61,7 +61,7 @@ function complete(look: Partial<AvatarConfig>): AvatarConfig | null {
   const { body, color, fill, eyes, eyeColor } = look;
   if (!body || !color) return null;
   if (!fill || !eyes || !eyeColor) return null;
-  return { body, color, fill, eyes, eyeColor };
+  return { body: body === "lumen" ? "circle" : body, color, fill, eyes, eyeColor };
 }
 
 export function isAvatarCode(value: string): boolean {

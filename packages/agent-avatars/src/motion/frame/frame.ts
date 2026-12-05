@@ -359,7 +359,9 @@ export function buildFrame(input: FrameInput): Frame {
     };
     if (faceScale < 1) {
       // Keep the complete path and its stroke inside the smaller face-bearing core.
-      const core = R * Math.min(geometry.extentX, geometry.extentY) * faceScale - 0.03;
+      const core =
+        R * (geometry.faceRadius ?? Math.min(geometry.extentX, geometry.extentY) * faceScale) -
+        0.03;
       const available = Math.max(0, core - eyeReach(drawing));
       const distance = Math.hypot(drawing.cx, drawing.cy);
       if (distance > available) {

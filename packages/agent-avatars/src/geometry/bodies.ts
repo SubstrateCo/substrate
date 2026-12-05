@@ -16,6 +16,8 @@ export interface BodyGeometry {
   bottom: number;
   eyeY: number;
   faceScale?: number;
+  /** Radius of the safe face area, independent of eye size. */
+  faceRadius?: number;
 }
 
 function radialFromOutline(outline: readonly Point[]): number[] {
@@ -80,6 +82,52 @@ function superellipse(exponent: number): number[] {
   );
 }
 
+function cubicOutline(curves: readonly (readonly Point[])[], steps: number): Point[] {
+  return curves.flatMap(([a = ORIGIN, b = ORIGIN, c = ORIGIN, d = ORIGIN]) =>
+    Array.from({ length: steps }, (_, i): Point => {
+      const t = i / (steps - 1);
+      const s = 1 - t;
+      return [
+        s ** 3 * a[0] + 3 * s ** 2 * t * b[0] + 3 * s * t ** 2 * c[0] + t ** 3 * d[0],
+        s ** 3 * a[1] + 3 * s ** 2 * t * b[1] + 3 * s * t ** 2 * c[1] + t ** 3 * d[1],
+      ];
+    }),
+  );
+}
+
+function heart(): Point[] {
+  const curves: readonly (readonly Point[])[] = [
+    [
+      [0, -0.58],
+      [-0.6, -1.4],
+      [-1.4, -0.55],
+      [-0.78, 0.2],
+    ],
+    [
+      [-0.78, 0.2],
+      [-0.5, 0.52],
+      [-0.2, 0.82],
+      [0, 1],
+    ],
+  ];
+  const left = cubicOutline(curves, 40);
+  return [...left, ...left.toReversed().map(([x, y]): Point => [-x, y])];
+}
+
+function snowflake(): Point[] {
+  return Array.from({ length: 6 }, (_, arm) => {
+    const angle = -Math.PI / 2 + (arm * TAU) / 6;
+    return [
+      [-Math.PI / 6, 0.62],
+      [-0.14, 1],
+      [0.14, 1],
+    ].map(([offset = 0, radius = 1]): Point => [
+      Math.cos(angle + offset) * radius,
+      Math.sin(angle + offset) * radius,
+    ]);
+  }).flat();
+}
+
 function soften(radii: number[], passes: number): number[] {
   let out = radii;
   for (let p = 0; p < passes; p++) {
@@ -130,6 +178,15 @@ function blobRadii(t: number): number[] {
   );
 }
 
+function coreFace(profile: BodyGeometry, eyeScale?: number): BodyGeometry {
+  return {
+    ...profile,
+    faceScale:
+      eyeScale ?? (Math.min(...profile.radii) * 0.96) / Math.min(profile.extentX, profile.extentY),
+    faceRadius: Math.min(...profile.radii) * 0.96,
+  };
+}
+
 const BODY_PROFILES: Record<AvatarBody, BodyGeometry> = {
   circle: geometry(
     ANGLES.map(() => 1),
@@ -141,6 +198,21 @@ const BODY_PROFILES: Record<AvatarBody, BodyGeometry> = {
   drop: geometry(soften(radialFromOutline(teardrop()), 3), 0.24),
   hexagon: geometry(radialFromOutline(roundedPolygon(6, 1, 0.22, 0)), 0),
   prism: geometry(radialFromOutline(roundedPolygon(3, 1, 0.3, -Math.PI / 2)), 0.15),
+  heart: coreFace(geometry(radialFromOutline(heart()), -0.04), 0.96),
+  snowflake: coreFace(geometry(radialFromOutline(snowflake()), 0)),
+  crystal: coreFace(
+    geometry(
+      radialFromOutline([
+        [0, -1],
+        [0.65, -0.38],
+        [0.68, 0.42],
+        [0, 1],
+        [-0.68, 0.42],
+        [-0.65, -0.38],
+      ]),
+      0,
+    ),
+  ),
   lumen: {
     ...geometry(
       ANGLES.map(() => 1),

@@ -3,8 +3,7 @@ import {
   BODY_COLORS,
   EYE_COLORS,
   EYE_STYLES,
-  FILLS,
-  BODIES,
+  AVAILABLE_BODIES,
   type AvatarConfig,
 } from "../../src/index.ts";
 import { label } from "./label.ts";
@@ -25,7 +24,7 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
     <section className="card">
       <h2>Shape</h2>
       <div className="tiles">
-        {BODIES.map((body) => (
+        {AVAILABLE_BODIES.map((body) => (
           <button
             key={body}
             type="button"
@@ -47,7 +46,7 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
             type="button"
             title={label(name)}
             className={name === config.color ? "swatch selected" : "swatch"}
-            style={{ background: `linear-gradient(135deg, ${colors.from}, ${colors.to})` }}
+            style={{ background: colors.solid }}
             onClick={() => set({ color: name, secondaryColor: undefined })}
           />
         ))}
@@ -58,28 +57,7 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
             value={customBody ? config.color : "#7c5cff"}
             onChange={(event) => set({ color: event.target.value })}
           />
-          <input
-            type="color"
-            aria-label="Gradient end"
-            value={config.secondaryColor ?? "#2b1d7a"}
-            disabled={!customBody || config.fill === "solid"}
-            onChange={(event) => set({ secondaryColor: event.target.value })}
-          />
         </label>
-      </div>
-
-      <h2>Fill</h2>
-      <div className="segmented compact">
-        {FILLS.map((fill) => (
-          <button
-            key={fill}
-            type="button"
-            className={fill === config.fill ? "segment selected" : "segment"}
-            onClick={() => set({ fill })}
-          >
-            {label(fill)}
-          </button>
-        ))}
       </div>
 
       <h2>Eyes</h2>
