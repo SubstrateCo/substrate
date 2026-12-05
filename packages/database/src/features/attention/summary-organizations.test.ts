@@ -1,0 +1,27 @@
+import { attentionScenario, orgC } from "../../testing/agent-work/attention";
+import { setupDatabase } from "../../testing/database/database";
+import { accountAttention } from "./summary";
+import { expect, test } from "bun:test";
+
+const f = setupDatabase();
+
+test("each workspace counts under its own actor, access, apps and agent work", async () => {
+  await attentionScenario(f);
+  // A: 2 open requests + the retired agent's request + the newest 100 turns + Ops, whose turn
+  // is not listed + the item outside a listed turn + 1 message + 1 task notification.
+  // B: 1 turn + 1 message. C: nothing. D: Alice's actor is disabled.
+  const expected = {
+    count: 109,
+    organizations: [
+      { organizationId: f.orgA, count: 107 },
+      { organizationId: f.orgB, count: 2 },
+      { organizationId: orgC, count: 0 },
+    ],
+  };
+  expect(await accountAttention(f.db, "alice")).toEqual(expected);
+  // Bob's own request and turn only.
+  expect(await accountAttention(f.db, "bob")).toEqual({
+    count: 2,
+    organizations: [{ organizationId: f.orgA, count: 2 }],
+  });
+});

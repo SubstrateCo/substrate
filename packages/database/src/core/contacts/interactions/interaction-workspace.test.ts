@@ -1,3 +1,4 @@
+import { fourAtATime } from "../../../testing/concurrent";
 import { setupDatabase } from "../../../testing/database/database";
 import { describe, expect, test } from "bun:test";
 
@@ -110,13 +111,14 @@ describe("interaction workspace", () => {
   test("filters the whole timeline and paginates equal times without duplicates", async () => {
     const repo = f.forActor(f.bob);
     const contact = await repo.contacts.create({ displayName: "Maya Chen" });
-    for (let i = 0; i < 52; i++)
-      await repo.contactInteractions.createInteraction({
+    await fourAtATime(52, (i) =>
+      repo.contactInteractions.createInteraction({
         participants: [contact.entityId],
         kind: i === 0 ? "email" : "meeting",
         occurredAt: new Date("2026-11-10T12:00:00Z"),
         summary: i === 0 ? "Proposal 100% ready" : `Pilot review ${i}`,
-      });
+      }),
+    );
     const first = await repo.contactInteractions.workspaceTimeline(period);
     expect(first.items).toHaveLength(50);
     expect(first.nextCursor).not.toBeNull();

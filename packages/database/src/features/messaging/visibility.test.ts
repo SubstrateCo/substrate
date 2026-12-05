@@ -19,3 +19,16 @@ test("listing visible conversations computes the viewer's memberships once", asy
   const filter = plan.map((row) => row["QUERY PLAN"]).find((line) => line.includes("Filter:"));
   expect(filter).toMatch(/ANY \(id = \(hashed SubPlan \d+\)/);
 });
+
+test("conversation visibility checks apps once per record-access branch, in the same text for every viewer", () => {
+  const statement = (userId: string, organizationId: string) =>
+    f.db
+      .select({ id: messagingConversations.id })
+      .from(messagingConversations)
+      .where(visibleConversations(f.db, { userId, organizationId }))
+      .toSQL();
+  const query = statement("alice", f.orgA);
+  expect(query.sql.match(/organization_apps/g)).toHaveLength(2);
+  expect(query.params.length).toBeLessThanOrEqual(25);
+  expect(statement("outsider", f.orgB).sql).toBe(query.sql);
+});

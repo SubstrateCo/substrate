@@ -145,7 +145,9 @@ test("message targets retain timeline reaction and reply summaries for roots and
         (query) => query.includes('from "messaging_messages"') && query.includes("count(*)"),
       ),
     ).toHaveLength(1);
-    expect(queries).toHaveLength(5);
+    // Call messages show their call, which one batched read loads.
+    expect(queries.filter((query) => query.includes('from "meeting_calls"'))).toHaveLength(1);
+    expect(queries).toHaveLength(6);
   }
   await chat.toggleReaction(root.id, "👍");
   await bob.sendMessage(conversation.id, "Another reply", root.id);
@@ -185,7 +187,7 @@ test("batched message targets match single targets with constant reads and omit 
   const one = await reads(targets.slice(0, 1));
   const all = await reads([...targets, ...denied, targets[0]!]);
   expect(all.count).toBe(one.count);
-  expect(all.count).toBe(5);
+  expect(all.count).toBe(6);
   const singles = [];
   for (const target of targets)
     singles.push(await context().messageTarget(target.conversationId, target.messageId));

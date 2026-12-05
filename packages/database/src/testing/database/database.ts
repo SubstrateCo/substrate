@@ -5,10 +5,18 @@ import { ActorRepositories, createRepositories } from "../../repositories";
 import * as schema from "../../schema";
 import { createAcceptedMessagingService } from "../messaging";
 import { resetTestData, testDatabase } from "./connection";
-import { beforeEach } from "bun:test";
+import { beforeAll, beforeEach } from "bun:test";
 import { sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
-export function setupDatabase() {
+const dialect = new PgDialect();
+
+/**
+ * Resets the database and inserts the fixture before each test. With `once`, it does so once before
+ * all tests in the scope, which then share their rows: use it only for tests that read, or put the
+ * tests that write last.
+ */
+export function setupDatabase(options: { once?: boolean } = {}) {
   const fixture = {
     db: testDatabase,
     orgA: "org-a",
@@ -18,8 +26,7 @@ export function setupDatabase() {
     outsider: "",
   };
 
-  beforeEach(async () => {
-    await resetTestData();
+  (options.once ? beforeAll : beforeEach)(async () => {
     fixture.alice = crypto.randomUUID();
     fixture.bob = crypto.randomUUID();
     fixture.outsider = crypto.randomUUID();
@@ -68,13 +75,16 @@ export function setupDatabase() {
         level: "owner" as const,
       })),
     );
-    await testDatabase.execute(
-      sql`WITH ${sql.join(
-        inserts.map(
-          (insert, index) => sql`${sql.identifier(`fixture_${index}`)} AS (${insert.getSQL()})`,
-        ),
-        sql`, `,
-      )} ${grants.getSQL()}`,
+    // The values are inlined, so the reset and the fixture share one round trip and one commit.
+    await resetTestData(
+      dialect.sqlToQuery(
+        sql`WITH ${sql.join(
+          inserts.map(
+            (insert, index) => sql`${sql.identifier(`fixture_${index}`)} AS (${insert.getSQL()})`,
+          ),
+          sql`, `,
+        )} ${grants.getSQL()}`.inlineParams(),
+      ).sql,
     );
   });
 

@@ -12,20 +12,20 @@ type Turn = Pick<typeof agentTurns.$inferSelect, "id" | "organizationId">;
 /**
  * Records the messages a turn answers, as its host reports them. The first report wins. Only
  * messages that exist in the named conversation are kept; their thread and time come from the
- * message.
+ * message. Returns whether this report recorded any.
  */
 export async function recordTurnSources(
   db: DatabaseExecutor,
   turn: Turn,
   sources: readonly Pick<TurnSourceMessage, "messageId" | "conversationId">[],
 ) {
-  if (!sources.length) return;
+  if (!sources.length) return false;
   const [recorded] = await db
     .select({ id: agentTurnSourceMessages.id })
     .from(agentTurnSourceMessages)
     .where(eq(agentTurnSourceMessages.turnId, turn.id))
     .limit(1);
-  if (recorded) return;
+  if (recorded) return false;
   const messages = await db
     .select({ id: messagingMessages.id, conversationId: messagingMessages.conversationId })
     .from(messagingMessages)
@@ -41,8 +41,8 @@ export async function recordTurnSources(
         source.messageId === message.id && source.conversationId === message.conversationId,
     ),
   );
-  if (!named.length) return;
-  await db
+  if (!named.length) return false;
+  const inserted = await db
     .insert(agentTurnSourceMessages)
     .values(
       named.map((message) => ({
@@ -52,7 +52,9 @@ export async function recordTurnSources(
         messageId: message.id,
       })),
     )
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: agentTurnSourceMessages.id });
+  return inserted.length > 0;
 }
 
 /** The source messages of each turn, oldest first. */

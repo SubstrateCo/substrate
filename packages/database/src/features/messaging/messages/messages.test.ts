@@ -5,6 +5,7 @@ import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { user, member } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { messagingMessages, messagingReactions } from "../schema";
@@ -47,23 +48,23 @@ test("concurrent sends with one request create one message and both return it", 
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "retry" });
   const requestId = crypto.randomUUID();
-  const held = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
   const open = fixture.db.transaction(async (tx) => {
     const sent = await createMessagingService(tx, {
       userId: "alice",
       organizationId: fixture.orgA,
     }).sendMessage(channel.id, "hello", undefined, requestId);
-    held.resolve();
+    held.resolve(await backendOf(tx));
     await release.promise;
     return sent;
   });
-  await held.promise;
+  const holder = await held.promise;
   const retry = service("alice").sendMessage(channel.id, "hello", undefined, requestId);
   const changed = rejection(
     service("alice").sendMessage(channel.id, "changed", undefined, requestId),
   );
-  await Bun.sleep(100);
+  await untilBlockedBy(holder, retry, changed);
   release.resolve();
   const [first, second] = await Promise.all([open, retry]);
   expect(await changed).toBeInstanceOf(ConflictError);

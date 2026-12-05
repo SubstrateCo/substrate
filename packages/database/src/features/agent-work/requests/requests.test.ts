@@ -17,6 +17,7 @@ import {
 } from "../../../testing/agent-work/agent-work";
 import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { expect, spyOn, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -506,6 +507,38 @@ test("an approval fails when the target changes after its last check, before its
     title: "Draft",
     priority: "high",
   });
+});
+
+test("a proposal shows only while its target is visible, and the view checks conversations once", async () => {
+  const { dm, owner, alice, bob, propose } = await agentWorkFixture(f);
+  const open = await alice.createConversation({ kind: "channel", name: "open" });
+  const closed = await bob.createConversation({
+    kind: "channel",
+    name: "closed",
+    private: true,
+    emails: ["alice@example.com"],
+  });
+  const turn = dmTurn(dm.id, "unattended");
+  const toOpen = await propose("reply", reply(open.id, "One"), turn);
+  const toClosed = await propose("reply", reply(closed.id, "Two"), turn);
+  await alice.leaveConversation(closed.id);
+
+  const recorded = recordQueries();
+  const views = (await (await ownerAgentWork(recorded.db, owner)).listNeedsYou()).requests;
+  const byId = new Map(views.map((view) => [view.id, view]));
+  expect(byId.get(toOpen)).toMatchObject({
+    place: { access: "visible", conversationId: dm.id },
+    proposal: { action: { tool: "reply" } },
+  });
+  expect(byId.get(toClosed)).toMatchObject({
+    place: { access: "visible", conversationId: dm.id },
+    proposal: null,
+  });
+  const statement = recorded.queries.find((query) =>
+    query.includes('"agent_requests"."target_basis"'),
+  )!;
+  expect(statement.match(/"discussion_viewer_entity"\."deleted_at" is null/g)).toHaveLength(1);
+  expect(statement.length).toBeLessThan(17_000);
 });
 
 test("a request in a conversation the owner left shows no name or ID", async () => {

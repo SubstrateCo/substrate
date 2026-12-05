@@ -5,6 +5,7 @@ import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, AppDisabledError } from "../../errors";
 import { ActorRepositories, createRepositories } from "../../repositories";
+import { fourAtATime } from "../../testing/concurrent";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -149,8 +150,9 @@ test("export startup distinguishes authorized empty projects from denied project
 test("export startup stops at 100 and later pages keep the cursor and fresh access checks", async () => {
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Paged" });
-  for (let i = 0; i < 103; i++)
-    await alice.tasks.create({ projectEntityId: project.entityId, title: `Task ${i}` });
+  await fourAtATime(103, (i) =>
+    alice.tasks.create({ projectEntityId: project.entityId, title: `Task ${i}` }),
+  );
   await alice.projects.share(project.entityId, f.bob, "view");
   const { db, queries } = recordQueries();
   const bob = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.bob });

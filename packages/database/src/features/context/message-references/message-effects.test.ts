@@ -155,10 +155,12 @@ test("notification recipients use one conflict-safe insert-select for one or man
     requestId,
   );
   await sender.sendMessage(channel.id, `@[person:${f.bob}] @[person:${f.bob}]`, root.id, requestId);
+  // Reapplying the effects must leave these rows as they are, so both reads use one order.
   const notices = await f.db
     .select()
     .from(notifications)
-    .where(eq(notifications.messageId, mentioned.id));
+    .where(eq(notifications.messageId, mentioned.id))
+    .orderBy(notifications.id);
   expect(notices.map((row) => `${row.recipientActorEntityId}:${row.kind}`).sort()).toEqual(
     [`${f.bob}:mention`, `${bobB.entityId}:mention`, `${outsiderA.entityId}:reply`].sort(),
   );
@@ -175,7 +177,11 @@ test("notification recipients use one conflict-safe insert-select for one or man
     ),
   );
   expect(
-    await f.db.select().from(notifications).where(eq(notifications.messageId, mentioned.id)),
+    await f.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.messageId, mentioned.id))
+      .orderBy(notifications.id),
   ).toEqual(notices);
   await f.db
     .update(messagingConversations)

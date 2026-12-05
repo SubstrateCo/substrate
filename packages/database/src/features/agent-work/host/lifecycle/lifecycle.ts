@@ -202,10 +202,11 @@ export async function progressTurn(
         inArray(agentTurns.status, liveStatuses),
       ),
     );
-  if (input.sourceMessages) await recordTurnSources(db, turn, input.sourceMessages);
+  const sourced =
+    !!input.sourceMessages && (await recordTurnSources(db, turn, input.sourceMessages));
   await consumeEvidence(db, turn, input.consumedItemIds, now);
   if (input.state) changed(db, turn);
-  else if (input.activity !== undefined && input.activity !== turn.activity)
+  else if (sourced || (input.activity !== undefined && input.activity !== turn.activity))
     effectsFor(db).hint({
       audience: realtimeKeys.user(turn.ownerUserId),
       domain: "agent-work",

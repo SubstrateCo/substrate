@@ -46,7 +46,14 @@ async function seeded() {
 }
 
 const updates = async (entityId: string) =>
-  (await f.db.select().from(entityActivity).where(eq(entityActivity.entityId, entityId)))
+  // Each change commits on its own, so its transaction time orders the history.
+  (
+    await f.db
+      .select()
+      .from(entityActivity)
+      .where(eq(entityActivity.entityId, entityId))
+      .orderBy(entityActivity.createdAt)
+  )
     .filter((row) => row.action === "updated")
     .map((row) => row.changedFields);
 

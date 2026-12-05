@@ -1,5 +1,6 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { ActorRepositories } from "../../../repositories";
+import { fourAtATime } from "../../../testing/concurrent";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { dealHeader, dealHeaderOn } from "../deals/record";
@@ -16,7 +17,7 @@ test("report plan work on fifty deals and one hundred linked tasks and interacti
   const project = await a.projects.create({ name: "Follow-ups" });
   const [stage] = await a.crm.ensurePipeline();
   const asOf = new Date(Date.now() + 40 * 86400000).toISOString();
-  for (let i = 0; i < 50; i++) {
+  await fourAtATime(50, async (i) => {
     const deal = await a.crm.createDeal({
       title: `Sale ${i}`,
       contactEntityIds: [contact.entityId],
@@ -39,7 +40,7 @@ test("report plan work on fifty deals and one hundred linked tasks and interacti
       });
       await a.links.create({ entityId: deal.entityId, otherEntityId: interaction.entityId });
     }
-  }
+  });
   await f.db.execute(sql`analyze`);
   const tracked = recordQueries();
   const repos = new ActorRepositories(tracked.db, {

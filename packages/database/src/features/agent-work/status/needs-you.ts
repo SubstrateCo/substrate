@@ -11,11 +11,14 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy, requestViews } from "../requests/request-views";
+import { agentRequests } from "../requests/requests.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { statusViews, visibleAmong, workPlace } from "./status";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
+/** The Needs you list shows at most this many requests, turns and uncertain items. */
+const listLimit = sql.raw("100");
 
 async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
   return db
@@ -61,6 +64,73 @@ async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
     .limit(100);
 }
 
+/**
+ * The keys `needsYouItems(await queryNeedsYou(...))` counts, as `(organization_id, key)` rows for
+ * each of the owner's organizations, in one statement whose text does not depend on the work.
+ * It reads each table once and selects only IDs: the Needs you list's joins to sessions, actors
+ * and user agents always match through the provenance foreign keys, and redaction changes what a
+ * row shows, not whether it is listed.
+ * It repeats the rules of `queryNeedsYou` and `needsYouItems`; `needs-you.test.ts` checks that
+ * both give the same keys, so change them together.
+ */
+export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
+  const organizations = sql`${sql.param(organizationIds)}::text[]`;
+  const owned = (table: typeof agentRequests | typeof agentTurns | typeof agentWorkItems) =>
+    sql`${table.ownerUserId} = ${ownerUserId} AND ${table.organizationId} = ANY(${organizations})`;
+  // The list's order and limit, applied in each organization.
+  const position = (table: typeof agentRequests | typeof agentTurns | typeof agentWorkItems) =>
+    sql`row_number() OVER (PARTITION BY ${table.organizationId}
+      ORDER BY ${table.createdAt} DESC, ${table.id} DESC)`;
+  return sql`
+    WITH requests AS (
+      SELECT ${agentRequests.organizationId} AS organization_id, ${agentRequests.id} AS id,
+        ${agentRequests.userAgentId} AS user_agent_id, ${position(agentRequests)} AS position
+      FROM ${agentRequests}
+      WHERE ${owned(agentRequests)} AND ${answerableBy("answer")}
+    ), turns AS (
+      SELECT ${agentTurns.organizationId} AS organization_id, ${agentTurns.id} AS id,
+        ${agentTurns.userAgentId} AS user_agent_id, ${position(agentTurns)} AS position
+      FROM ${agentTurns}
+      WHERE ${owned(agentTurns)} AND ${agentTurns.status} = 'needs_attention'
+    ), items AS (
+      SELECT ${agentWorkItems.organizationId} AS organization_id, ${agentWorkItems.id} AS id,
+        ${agentWorkItems.userAgentId} AS user_agent_id, ${agentWorkItems.turnId} AS turn_id,
+        ${position(agentWorkItems)} AS position
+      FROM ${agentWorkItems}
+      WHERE ${owned(agentWorkItems)} AND ${agentWorkItems.status} = 'uncertain'
+    ), listed AS (
+      SELECT organization_id, 'request:' || id::text AS key, user_agent_id
+      FROM requests WHERE position <= ${listLimit}
+      UNION ALL
+      SELECT organization_id, 'turn:' || id::text, user_agent_id
+      FROM turns WHERE position <= ${listLimit}
+      UNION ALL
+      -- An uncertain item of a listed turn is shown with that turn.
+      SELECT organization_id, 'item:' || id::text, user_agent_id
+      FROM items WHERE position <= ${listLimit} AND NOT EXISTS (
+        SELECT 1 FROM turns WHERE turns.position <= ${listLimit}
+          AND turns.organization_id = items.organization_id AND turns.id = items.turn_id)
+    )
+    SELECT organization_id, key FROM listed
+    UNION ALL
+    -- An agent that needs the owner for work the list does not show.
+    SELECT ${actors.organizationId}, 'agent:' || ${userAgents.id}::text
+    FROM ${userAgents}
+    INNER JOIN ${actors} ON ${actors.userAgentId} = ${userAgents.id}
+      AND ${actors.organizationId} = ANY(${organizations})
+    WHERE ${userAgents.userId} = ${ownerUserId} AND ${userAgents.deletedAt} IS NULL
+      AND (EXISTS (SELECT 1 FROM requests WHERE requests.organization_id = ${actors.organizationId}
+          AND requests.user_agent_id = ${userAgents.id})
+        OR EXISTS (SELECT 1 FROM turns WHERE turns.organization_id = ${actors.organizationId}
+          AND turns.user_agent_id = ${userAgents.id}))
+      AND NOT EXISTS (SELECT 1 FROM listed WHERE listed.organization_id = ${actors.organizationId}
+        AND listed.user_agent_id = ${userAgents.id})`;
+}
+
+/**
+ * Attention counts this list through `needsYouKeys`, which repeats its rules in SQL;
+ * `needs-you.test.ts` checks that both give the same keys, so change them together.
+ */
 export async function queryNeedsYou(
   db: DatabaseExecutor,
   identity: SessionIdentity,

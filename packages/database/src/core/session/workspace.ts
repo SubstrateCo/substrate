@@ -11,16 +11,21 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQLWrapper } from "drizzle-orm";
 
 const actorSelection = { entityId: actors.entityId, name: actorDisplayName(), type: actors.type };
 const adminSelection = sql<boolean>`${adminRoleCondition(member.role)}`;
 
 export type ResolvedWorkspace = Awaited<ReturnType<typeof workspaceContext>>;
 
-function prepareHumanWorkspace(db: DatabaseExecutor) {
+function humanWorkspaces(
+  db: DatabaseExecutor,
+  userId: string | SQLWrapper,
+  organizationId?: SQLWrapper,
+) {
   return db
     .select({
+      organizationId: member.organizationId,
       userName: user.name,
       actor: { entityId: actors.entityId, type: actors.type },
       admin: adminSelection,
@@ -42,12 +47,48 @@ function prepareHumanWorkspace(db: DatabaseExecutor) {
     )
     .where(
       and(
-        eq(user.id, sql.placeholder("userId")),
+        eq(user.id, userId),
         eq(user.emailVerified, true),
-        eq(member.organizationId, sql.placeholder("organizationId")),
+        organizationId === undefined ? undefined : eq(member.organizationId, organizationId),
       ),
-    )
-    .prepare("human_workspace");
+    );
+}
+
+function prepareHumanWorkspace(db: DatabaseExecutor) {
+  return humanWorkspaces(db, sql.placeholder("userId"), sql.placeholder("organizationId")).prepare(
+    "human_workspace",
+  );
+}
+
+/**
+ * Resolves all of a verified human's workspaces in one read, keyed by organization, as
+ * `workspaceContext` resolves each one. Workspaces where the human's actor is disabled or deleted
+ * are left out. `null` marks a workspace without an actor yet: `workspaceContext` provisions it.
+ */
+export async function humanWorkspaceContexts(db: DatabaseExecutor, userId: string) {
+  const workspaces = new Map<string, ResolvedWorkspace | null>();
+  for (const row of await humanWorkspaces(db, userId)) {
+    if (row.disabledAt || row.deletedAt) continue;
+    if (!row.actor) {
+      workspaces.set(row.organizationId, null);
+      continue;
+    }
+    const { userName, admin } = row;
+    const actor = { ...row.actor, name: userName };
+    const scope: WorkspaceScope = {
+      userId,
+      organizationId: row.organizationId,
+      actorEntityId: actor.entityId,
+      admin,
+    };
+    workspaces.set(row.organizationId, {
+      context: new RepositoryContext(db, scope),
+      actor,
+      userName,
+      admin,
+    });
+  }
+  return workspaces;
 }
 
 const humanWorkspaceQueries = new WeakMap<

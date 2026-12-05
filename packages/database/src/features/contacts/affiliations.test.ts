@@ -11,6 +11,8 @@ import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+// Tests compare the whole history before and after a write, so both reads use one order.
+const activityRows = () => f.db.select().from(entityActivity).orderBy(entityActivity.id);
 
 async function records() {
   const a = f.forActor(f.alice);
@@ -103,14 +105,14 @@ test("primary selection resets the old primary without rewriting false rows", as
       order by company_entity_id`);
   const before = await version();
   await a.contacts.setAffiliation(input);
-  const events = await f.db.select().from(entityActivity);
+  const events = await activityRows();
   await a.contacts.setAffiliation(input);
   expect(await version()).toEqual(before);
   const rows = await f.db.select().from(contactAffiliations);
   expect(rows.filter((row) => row.isPrimary).map((row) => row.companyEntityId)).toEqual([
     input.companyEntityId,
   ]);
-  expect(await f.db.select().from(entityActivity)).toEqual(events);
+  expect(await activityRows()).toEqual(events);
 });
 
 for (const archived of ["contact", "company"] as const) {
@@ -165,7 +167,7 @@ for (const invalid of [
       ).entityId;
     if (invalid === "inactive")
       await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.alice));
-    const before = await f.db.select().from(entityActivity);
+    const before = await activityRows();
     for (const work of [
       () =>
         repos.contacts.setAffiliation({
@@ -177,7 +179,7 @@ for (const invalid of [
     ])
       expect(await rejection(work())).toMatchObject({ name: "AccessDeniedError" });
     expect((await f.db.select().from(contactAffiliations))[0]).toMatchObject(input);
-    expect(await f.db.select().from(entityActivity)).toEqual(before);
+    expect(await activityRows()).toEqual(before);
   });
 }
 
@@ -203,7 +205,7 @@ test("caller rollback restores primary selection and paired activities", async (
   const { a, input } = await records();
   const other = await a.companies.createCompany({ name: "Other" });
   await a.contacts.setAffiliation(input);
-  const before = await f.db.select().from(entityActivity);
+  const before = await activityRows();
   expect(
     await rejection(
       a.transaction(async (tx) => {
@@ -214,7 +216,7 @@ test("caller rollback restores primary selection and paired activities", async (
     ),
   ).toMatchObject({ message: "abort" });
   expect(await f.db.select().from(contactAffiliations)).toMatchObject([input]);
-  expect(await f.db.select().from(entityActivity)).toEqual(before);
+  expect(await activityRows()).toEqual(before);
 });
 
 test("concurrent primary selections leave one primary", async () => {

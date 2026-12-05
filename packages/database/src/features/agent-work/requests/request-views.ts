@@ -10,7 +10,7 @@ import { messagingConversations } from "../../messaging/schema";
 import { inStates } from "../machine-sql";
 import { toRequestView } from "../views";
 import { agentRequests } from "./requests.schema";
-import { and, desc, eq, exists, gt, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
 
 export function ownedRequests(identity: SessionIdentity) {
   return and(
@@ -19,24 +19,42 @@ export function ownedRequests(identity: SessionIdentity) {
   );
 }
 
+/**
+ * The owner's request views. The statement checks conversation visibility once, in a CTE that the
+ * join, the target check and `visibleConversationId` share. The CTE checks only the conversations
+ * that the selected requests name. With `visibleConversationId`, there are no rows unless the owner
+ * can see that conversation.
+ */
 export async function requestViews(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   where: SQL | undefined,
+  { visibleConversationId }: { visibleConversationId?: string } = {},
 ): Promise<AgentRequestView[]> {
-  const visibleIds = db
-    .select({ id: sql`${messagingConversations.id}::text` })
-    .from(messagingConversations)
-    .where(visibleConversations(db, identity));
+  const selected = and(ownedRequests(identity), where);
   const targets = sql`jsonb_object_keys(coalesce(${agentRequests.targetBasis}->'conversations', '{}'::jsonb))`;
+  // An OR of hashed subqueries: Postgres filters by it before it runs the costly visibility check.
+  const named = or(
+    sql`${messagingConversations.id} IN (SELECT ${agentRequests.conversationId} FROM ${agentRequests} WHERE ${selected})`,
+    sql`${messagingConversations.id}::text IN (SELECT ${targets} FROM ${agentRequests} WHERE ${selected})`,
+    visibleConversationId ? eq(messagingConversations.id, visibleConversationId) : undefined,
+  );
+  const visible = db.$with("visible_conversations").as(
+    db
+      .select({ id: messagingConversations.id })
+      .from(messagingConversations)
+      .where(and(named, visibleConversations(db, identity))),
+  );
+  const visibleIds = sql`(SELECT ${visible.id} FROM ${visible})`;
   const rows = await db
+    .with(visible)
     .select({
       request: agentRequests,
       agent: { actorId: actors.entityId, name: userAgents.name },
       conversationName: sql<
         string | null
       >`case when ${messagingConversations.id} is null then null else ${conversationDisplayName(db, identity)} end`,
-      targetVisible: sql<boolean>`NOT EXISTS (SELECT 1 FROM ${targets} AS target(id) WHERE NOT ${inArray(sql`target.id`, visibleIds)})`,
+      targetVisible: sql<boolean>`NOT EXISTS (SELECT 1 FROM ${targets} AS target(id) WHERE NOT target.id IN (SELECT ${visible.id}::text FROM ${visible}))`,
     })
     .from(agentRequests)
     .innerJoin(
@@ -51,10 +69,15 @@ export async function requestViews(
       messagingConversations,
       and(
         eq(messagingConversations.id, agentRequests.conversationId),
-        visibleConversations(db, identity),
+        sql`${messagingConversations.id} IN ${visibleIds}`,
       ),
     )
-    .where(and(ownedRequests(identity), where))
+    .where(
+      and(
+        selected,
+        visibleConversationId ? sql`${visibleConversationId}::uuid IN ${visibleIds}` : undefined,
+      ),
+    )
     .orderBy(desc(agentRequests.createdAt), desc(agentRequests.id))
     .limit(100);
   return rows.map(toRequestView);
@@ -72,30 +95,20 @@ export function queryConversationRequests(
   identity: SessionIdentity,
   conversationId: string,
 ) {
-  const visible = exists(
-    db
-      .select({ id: messagingConversations.id })
-      .from(messagingConversations)
-      .where(
-        and(eq(messagingConversations.id, conversationId), visibleConversations(db, identity)),
-      ),
-  );
   return requestViews(
     db,
     identity,
-    and(
-      visible,
-      or(
-        and(
-          eq(agentRequests.conversationId, conversationId),
-          or(answerableRequest, gt(agentRequests.createdAt, sql`now() - interval '1 day'`)),
-        ),
-        and(
-          eq(agentRequests.status, "executed"),
-          sql`${agentRequests.outcome}->'receipt'->>'kind' = 'message'`,
-          sql`${agentRequests.outcome}->'receipt'->>'conversationId' = ${conversationId}`,
-        ),
+    or(
+      and(
+        eq(agentRequests.conversationId, conversationId),
+        or(answerableRequest, gt(agentRequests.createdAt, sql`now() - interval '1 day'`)),
+      ),
+      and(
+        eq(agentRequests.status, "executed"),
+        sql`${agentRequests.outcome}->'receipt'->>'kind' = 'message'`,
+        sql`${agentRequests.outcome}->'receipt'->>'conversationId' = ${conversationId}`,
       ),
     ),
+    { visibleConversationId: conversationId },
   );
 }

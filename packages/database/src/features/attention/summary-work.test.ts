@@ -1,4 +1,8 @@
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { measureDatabaseWork } from "../../measurement";
+import { member, organization } from "../../schema";
+import { agentWorkFixture, deviceAgentWork } from "../../testing/agent-work/agent-work";
+import { dmTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { messagingMessages } from "../messaging/schema";
@@ -35,6 +39,55 @@ test("account attention counts a large unread backlog without transferring its k
   }
   console.log(JSON.stringify({ attention: { statements: measured.statements, rows } }));
   expect(measured.statements).toBe(recorded.queries.length);
-  expect(measured.statements).toBeLessThanOrEqual(7);
+  expect(measured.statements).toBeLessThanOrEqual(3);
   expect(rows).toBeLessThanOrEqual(4);
+});
+
+test("account attention reads any number of workspaces in the same statements", async () => {
+  await f.verifyEmails();
+  const one = recordQueries();
+  expect((await accountAttention(one.db, "bob")).organizations).toHaveLength(1);
+  await f.db.insert(organization).values({ id: "org-c", name: "C", slug: "c" });
+  await f.db.insert(member).values([
+    { id: "bob-b", userId: "bob", organizationId: f.orgB, role: "member" },
+    { id: "bob-c", userId: "bob", organizationId: "org-c", role: "admin" },
+  ]);
+  for (const organizationId of [f.orgB, "org-c"])
+    await ensureHumanActor(f.db, { userId: "bob", organizationId });
+  const three = recordQueries();
+  expect((await accountAttention(three.db, "bob")).organizations).toHaveLength(3);
+  expect(one.queries).toHaveLength(3);
+  expect(three.queries).toHaveLength(3);
+});
+
+test("the attention statement does not change with the agent work that needs the owner", async () => {
+  const fixture = await agentWorkFixture(f);
+  const device = await deviceAgentWork(f.db, fixture.agent.identity);
+  const turnId = (await fixture.turn(dmTurn(fixture.dm.id))).turnId;
+  const open = (nativeRequestId: string) =>
+    device.openRequest({
+      turnId,
+      epoch: 0,
+      kind: "permission",
+      mode: "blocking",
+      nativeRequestId,
+      conversationId: fixture.dm.id,
+      payload: {
+        type: "approval",
+        title: "Allow command?",
+        detail: "Run the requested command",
+        options: [{ id: "allow", label: "Approve", style: "approve" }],
+      },
+    });
+  const read = async () => {
+    const recorded = recordQueries();
+    const summary = await accountAttention(recorded.db, "alice");
+    return { count: summary.count, queries: recorded.queries };
+  };
+  await open("first");
+  const before = await read();
+  for (const id of ["second", "third", "fourth"]) await open(id);
+  const after = await read();
+  expect(after.count).toBe(before.count + 3);
+  expect(after.queries).toEqual(before.queries);
 });

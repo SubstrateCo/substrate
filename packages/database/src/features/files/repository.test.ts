@@ -5,6 +5,7 @@ import { AccessDeniedError, ConflictError } from "../../errors";
 import { createRepositories } from "../../repositories";
 import { member } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../testing/locks";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -361,18 +362,18 @@ test("cleanup that overlaps a publication cannot remove the published attachment
     .update(storedFiles)
     .set({ createdAt: new Date(0) })
     .where(eq(storedFiles.id, file.id));
-  const published = Promise.withResolvers<void>();
+  const published = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
   const publishing = f.db.transaction(async (tx) => {
     const workspace = await createRepositories(tx).forSession(scope());
     await workspace.files.add(target.taskEntityId, [file.id]);
-    published.resolve();
+    published.resolve(await backendOf(tx));
     await release.promise;
   });
-  await published.promise;
+  const holder = await published.promise;
   const storage = createStorageRepository(f.db, attachmentReferences);
   const pruning = storage.pruneUnusedFiles(new Date());
-  await Bun.sleep(50);
+  await untilBlockedBy(holder, pruning);
   release.resolve();
   await Promise.all([publishing, pruning]);
   expect((await f.db.select().from(storedFiles)).map((row) => row.id)).toEqual([file.id]);

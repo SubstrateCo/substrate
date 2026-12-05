@@ -192,8 +192,11 @@ test("batch row audits preserve sorted actors, omitted cells, empty assignments 
   const audit = await f.db
     .select()
     .from(entityActivity)
-    .where(eq(entityActivity.requestId, input.requestId));
+    .where(eq(entityActivity.requestId, input.requestId))
+    // Rows have no insertion order: a reset frees heap space that later inserts reuse.
+    .orderBy(entityActivity.action);
   expect(audit.map((item) => [item.action, item.changes])).toEqual([
+    ["row_deleted", { before: { [actor.id]: [f.bob], [text.id]: "Delete" }, after: null }],
     [
       "row_updated",
       {
@@ -201,7 +204,6 @@ test("batch row audits preserve sorted actors, omitted cells, empty assignments 
         after: result.rows[0]!.values,
       },
     ],
-    ["row_deleted", { before: { [actor.id]: [f.bob], [text.id]: "Delete" }, after: null }],
   ]);
   const clear = mutations(table.entityId, [
     {

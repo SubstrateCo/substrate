@@ -15,7 +15,7 @@ const f = setupDatabase();
 
 async function runningTurn() {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Summarize the week");
+  const source = await x.alice.sendMessage(x.dm.id, "Summarize the week");
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   expect((await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] })).result).toEqual({
@@ -36,7 +36,7 @@ async function runningTurn() {
       .where(eq(agentWorkItems.id, item.id));
     steered.push(item.id);
   }
-  return { ...x, host, claimed: claimed!, batch: claimed!.items[0]!.id, steered };
+  return { ...x, host, source, claimed: claimed!, batch: claimed!.items[0]!.id, steered };
 }
 
 test("finishing consumes the batch, requeues steered items still queued, and needs the owner for the rest", async () => {
@@ -249,4 +249,30 @@ test("progress hints say when only the activity text changed, and repeat nothing
   expect([await report(reading), await report(reading)]).toEqual([[activity], []]);
   expect(await report({ state: "waiting", activity: "Waiting for approval" })).toEqual([owner]);
   expect((await x.turnRow(x.claimed.turn.id)).activity).toBe("Waiting for approval");
+});
+
+test("progress hints when it first records the turn's source messages, and not again", async () => {
+  const x = await runningTurn();
+  const sourceMessages = [
+    {
+      messageId: x.source.id,
+      conversationId: x.dm.id,
+      threadId: null,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  const report = async () =>
+    (
+      await x.host.progress(x.claimed.turn.id, {
+        attempt: 1,
+        consumedItemIds: [],
+        sourceMessages,
+      })
+    ).hints;
+  const activity: RealtimeHint = {
+    audience: realtimeKeys.user("alice"),
+    domain: "agent-work",
+    scope: "activity",
+  };
+  expect([await report(), await report()]).toEqual([[activity], []]);
 });

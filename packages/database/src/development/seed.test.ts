@@ -7,14 +7,18 @@ import { createMessagingService } from "../features/messaging/service";
 import * as schema from "../schema";
 import { setupDatabase } from "../testing/database/database";
 import { seedDevelopmentDatabase } from "./seed";
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 
+// The seed is large, so one seed serves every test that reads it. The test that edits it runs last.
 describe("development seed", () => {
-  const fixture = setupDatabase();
+  const fixture = setupDatabase({ once: true });
+  let firstRun: boolean;
+  beforeAll(async () => {
+    firstRun = await seedDevelopmentDatabase(fixture.db, "development-password-hash");
+  });
 
   test("enables the seeded Tasks app without enabling unrelated optional apps", async () => {
-    await seedDevelopmentDatabase(fixture.db, "development-password-hash");
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
       const [owner] = await fixture.db
         .select()
@@ -32,7 +36,6 @@ describe("development seed", () => {
   });
 
   test("seeds connected work, task relationships, and contact identifiers", async () => {
-    await seedDevelopmentDatabase(fixture.db, "development-password-hash");
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
       const tasks = await fixture.db
         .select()
@@ -138,8 +141,87 @@ describe("development seed", () => {
     expect(await fixture.db.select().from(schema.agentWorkItems)).toHaveLength(0);
   });
 
+  test("seeds contact history every member reads without grants, and structured discussion and task context", async () => {
+    const contactGrants = await fixture.db
+      .select()
+      .from(schema.entityGrants)
+      .innerJoin(schema.contacts, eq(schema.contacts.entityId, schema.entityGrants.entityId));
+    expect(contactGrants).toEqual([]);
+    for (const organizationId of ["dev-northstar", "dev-orbit"]) {
+      const actors = await fixture.db
+        .select()
+        .from(schema.actors)
+        .where(eq(schema.actors.organizationId, organizationId));
+      for (const actor of actors) {
+        const repos = fixture.forActor(actor.entityId, organizationId);
+        const contacts = await repos.contacts.listContacts();
+        expect(contacts).toHaveLength(2);
+        for (const { contact } of contacts) {
+          const detail = await repos.contacts.getContact(contact.entityId);
+          expect(detail.profile.notes).toBeTruthy();
+          expect(new Set(detail.identifiers.map((identifier) => identifier.type))).toEqual(
+            new Set(["email", "phone"]),
+          );
+          expect(detail.urls).toHaveLength(1);
+          const history = await repos.contactInteractions.listInteractions(contact.entityId);
+          expect(new Set(history.map((interaction) => interaction.kind))).toEqual(
+            new Set(["email", "meeting", "call", "note", "message"]),
+          );
+          expect(history).toHaveLength(5);
+          for (const interaction of history) {
+            const entity = await repos.entities.get(interaction.entityId);
+            expect(entity.accessEntityId).toBe(interaction.entityId);
+          }
+          const publication = history.find(
+            (interaction) => interaction.origin === "message_publication",
+          )!;
+          const [source] = await fixture.db
+            .select()
+            .from(schema.messageEntityReferences)
+            .where(
+              and(
+                eq(schema.messageEntityReferences.entityId, publication.entityId),
+                eq(schema.messageEntityReferences.purpose, "source"),
+              ),
+            );
+          expect(source?.organizationId).toBe(organizationId);
+          const [taskLink] = await fixture.db
+            .select()
+            .from(schema.entityLinks)
+            .where(
+              or(
+                eq(schema.entityLinks.targetEntityId, publication.entityId),
+                eq(schema.entityLinks.sourceEntityId, publication.entityId),
+              ),
+            );
+          expect(taskLink).toBeDefined();
+          const taskId =
+            taskLink!.sourceEntityId === publication.entityId
+              ? taskLink!.targetEntityId
+              : taskLink!.sourceEntityId;
+          expect((await repos.entities.get(taskId)).entityType).toBe("task");
+          expect(taskLink?.organizationId).toBe(organizationId);
+        }
+      }
+    }
+    const [foreignInteraction] = await fixture.db
+      .select()
+      .from(schema.contactInteractions)
+      .where(eq(schema.contactInteractions.organizationId, "dev-orbit"));
+    const [alice] = await fixture.db
+      .select()
+      .from(schema.actors)
+      .where(eq(schema.actors.userId, "dev-alice"));
+    expect(
+      await fixture
+        .forActor(alice!.entityId, "dev-northstar")
+        .contactInteractions.get(foreignInteraction!.entityId)
+        .catch((error: Error) => error),
+    ).toBeInstanceOf(AccessDeniedError);
+  });
+
   test("creates usable teams, assigned projects, and shared conversations; reruns preserve edits without duplicating data or resetting passwords", async () => {
-    expect(await seedDevelopmentDatabase(fixture.db, "development-password-hash")).toBe(true);
+    expect(firstRun).toBe(true);
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
       const members = await fixture.db
         .select()
@@ -263,86 +345,10 @@ describe("development seed", () => {
       (await fixture.db.select().from(schema.user).where(eq(schema.user.id, "alice")))[0]!.email,
     ).toBe("alice@example.com");
   });
+});
 
-  test("seeds contact history every member reads without grants, and structured discussion and task context", async () => {
-    await seedDevelopmentDatabase(fixture.db, "development-password-hash");
-    const contactGrants = await fixture.db
-      .select()
-      .from(schema.entityGrants)
-      .innerJoin(schema.contacts, eq(schema.contacts.entityId, schema.entityGrants.entityId));
-    expect(contactGrants).toEqual([]);
-    for (const organizationId of ["dev-northstar", "dev-orbit"]) {
-      const actors = await fixture.db
-        .select()
-        .from(schema.actors)
-        .where(eq(schema.actors.organizationId, organizationId));
-      for (const actor of actors) {
-        const repos = fixture.forActor(actor.entityId, organizationId);
-        const contacts = await repos.contacts.listContacts();
-        expect(contacts).toHaveLength(2);
-        for (const { contact } of contacts) {
-          const detail = await repos.contacts.getContact(contact.entityId);
-          expect(detail.profile.notes).toBeTruthy();
-          expect(new Set(detail.identifiers.map((identifier) => identifier.type))).toEqual(
-            new Set(["email", "phone"]),
-          );
-          expect(detail.urls).toHaveLength(1);
-          const history = await repos.contactInteractions.listInteractions(contact.entityId);
-          expect(new Set(history.map((interaction) => interaction.kind))).toEqual(
-            new Set(["email", "meeting", "call", "note", "message"]),
-          );
-          expect(history).toHaveLength(5);
-          for (const interaction of history) {
-            const entity = await repos.entities.get(interaction.entityId);
-            expect(entity.accessEntityId).toBe(interaction.entityId);
-          }
-          const publication = history.find(
-            (interaction) => interaction.origin === "message_publication",
-          )!;
-          const [source] = await fixture.db
-            .select()
-            .from(schema.messageEntityReferences)
-            .where(
-              and(
-                eq(schema.messageEntityReferences.entityId, publication.entityId),
-                eq(schema.messageEntityReferences.purpose, "source"),
-              ),
-            );
-          expect(source?.organizationId).toBe(organizationId);
-          const [taskLink] = await fixture.db
-            .select()
-            .from(schema.entityLinks)
-            .where(
-              or(
-                eq(schema.entityLinks.targetEntityId, publication.entityId),
-                eq(schema.entityLinks.sourceEntityId, publication.entityId),
-              ),
-            );
-          expect(taskLink).toBeDefined();
-          const taskId =
-            taskLink!.sourceEntityId === publication.entityId
-              ? taskLink!.targetEntityId
-              : taskLink!.sourceEntityId;
-          expect((await repos.entities.get(taskId)).entityType).toBe("task");
-          expect(taskLink?.organizationId).toBe(organizationId);
-        }
-      }
-    }
-    const [foreignInteraction] = await fixture.db
-      .select()
-      .from(schema.contactInteractions)
-      .where(eq(schema.contactInteractions.organizationId, "dev-orbit"));
-    const [alice] = await fixture.db
-      .select()
-      .from(schema.actors)
-      .where(eq(schema.actors.userId, "dev-alice"));
-    expect(
-      await fixture
-        .forActor(alice!.entityId, "dev-northstar")
-        .contactInteractions.get(foreignInteraction!.entityId)
-        .catch((error: Error) => error),
-    ).toBeInstanceOf(AccessDeniedError);
-  });
+describe("development seed conflicts", () => {
+  const fixture = setupDatabase();
 
   test("a conflicting existing account rolls back the whole seed", async () => {
     await fixture.db.insert(schema.user).values({

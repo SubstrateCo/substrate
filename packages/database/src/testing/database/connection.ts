@@ -66,13 +66,29 @@ function childrenFirst(tables: PgTable[]) {
 }
 
 const tables = Object.values(schema).filter((value) => is(value, PgTable));
-const resetStatements = [
-  ...clearCycleKeys,
-  ...childrenFirst(tables).map((table) => {
-    const { name, schema: tableSchema } = getTableConfig(table);
-    return `DELETE FROM ${tableSchema ? `"${tableSchema}".` : ""}"${name}";`;
-  }),
+const deletes = childrenFirst(tables).map((table) => {
+  const { name, schema: tableSchema } = getTableConfig(table);
+  return `DELETE FROM ${tableSchema ? `"${tableSchema}".` : ""}"${name}";`;
+});
+// Each deleted row fires the foreign-key triggers of its children, which makes a reset after a
+// large fixture slow. A superuser can skip those triggers, and with them the cycle keys: every
+// table is emptied anyway. Other roles keep the ordered, checked reset.
+const fastReset = [
+  "SET LOCAL session_replication_role = replica;",
+  ...deletes,
+  "SET LOCAL session_replication_role = origin;",
 ].join("\n");
+const checkedReset = [...clearCycleKeys, ...deletes].join("\n");
+let resetStatements: Promise<string> | undefined;
 
-/** Removes all rows. The statements run as one simple query, which is one implicit transaction. */
-export const resetTestData = () => testDatabase.$client.unsafe(resetStatements).simple();
+/**
+ * Removes all rows, then runs `then`, a statement without parameters, with foreign keys checked.
+ * The statements run as one simple query, which is one implicit transaction.
+ */
+export const resetTestData = async (then = "") => {
+  resetStatements ??=
+    testDatabase.$client`SELECT current_setting('is_superuser') = 'on' AS superuser`.then(([row]) =>
+      row?.superuser ? fastReset : checkedReset,
+    );
+  return testDatabase.$client.unsafe(`${await resetStatements}\n${then}`).simple();
+};

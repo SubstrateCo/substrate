@@ -4,6 +4,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { member, notifications, entityActivity, user } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../testing/locks";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -355,21 +356,21 @@ test("a post racing a conversation deletion is denied and leaves no message", as
   await verified();
   const channel = await chat("alice").createConversation({ kind: "channel", name: "doomed" });
   await chat("bob").sendMessage(channel.id, "joined");
-  const held = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
   const open = f.db.transaction(async (tx) => {
     await createMessagingService(tx, {
       userId: "alice",
       organizationId: f.orgA,
     }).deleteConversation(channel.id);
-    held.resolve();
+    held.resolve(await backendOf(tx));
     await release.promise;
   });
   let posting: Promise<unknown> | undefined;
   try {
-    await held.promise;
+    const holder = await held.promise;
     posting = rejection(chat("bob").sendMessage(channel.id, "too late"));
-    await Bun.sleep(100);
+    await untilBlockedBy(holder, posting);
   } finally {
     release.resolve();
     await open;

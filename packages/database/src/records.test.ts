@@ -53,8 +53,36 @@ const createdTypes = Object.keys(recordFixtures) as CreatedType[];
 const synced = new Set<CreatedType>(["calendar_event"]);
 
 for (const type of createdTypes) {
-  test(`a ${type} header change hints only its entity audience`, async () => {
+  test(`a ${type} keeps its title, creator and origin turn on its entity`, async () => {
+    const turnId = crypto.randomUUID();
+    const made = await recordFixtures[type](context(turnId));
+    expect(await header(made.entityId)).toMatchObject({
+      entityType: type,
+      title: made.title,
+      createdByActorEntityId: f.alice,
+      originTurnId: synced.has(type) ? null : turnId,
+    });
+    if (!contextTargetTypes.some((target) => target === type)) return;
+    const labels = await recordLabels(context(), { userId: "alice", organizationId: f.orgA }, [
+      made.entityId,
+    ]);
+    expect(labels).toMatchObject([{ id: made.entityId, type, title: made.title }]);
+  });
+
+  // One record made outside a turn: reading its history changes nothing the header change sees.
+  test(`creating a ${type} records a created event by its creator, and a header change hints only its entity audience`, async () => {
     const { entityId } = await recordFixtures[type](context());
+
+    // Creating it records a created event by its creator.
+    const events = await f.db
+      .select({ action: entityActivity.action, actor: entityActivity.actorEntityId })
+      .from(entityActivity)
+      .where(eq(entityActivity.entityId, entityId));
+    expect(events.filter((event) => event.action === "created")).toEqual([
+      { action: "created", actor: f.alice },
+    ]);
+
+    // A header change hints only its entity audience.
     const { hints } = await commit(f.db, async (tx) => {
       const ctx = new RepositoryContext(tx, context().scope);
       await ctx.updateHeader(entityId, { title: "Updated" });
@@ -71,35 +99,6 @@ for (const type of createdTypes) {
             : (await header(entityId)).accessEntityId,
         aspects: ["detail"],
       },
-    ]);
-  });
-
-  test(`a ${type} keeps its title, creator and origin turn on its entity`, async () => {
-    const turnId = crypto.randomUUID();
-    const made = await recordFixtures[type](context(turnId));
-    expect(await header(made.entityId)).toMatchObject({
-      entityType: type,
-      title: made.title,
-      createdByActorEntityId: f.alice,
-      originTurnId: synced.has(type) ? null : turnId,
-    });
-    if (!contextTargetTypes.some((target) => target === type)) return;
-    const labels = await recordLabels(context(), { userId: "alice", organizationId: f.orgA }, [
-      made.entityId,
-    ]);
-    expect(labels).toMatchObject([{ id: made.entityId, type, title: made.title }]);
-  });
-}
-
-for (const type of createdTypes) {
-  test(`creating a ${type} records a created event by its creator`, async () => {
-    const made = await recordFixtures[type](context());
-    const events = await f.db
-      .select({ action: entityActivity.action, actor: entityActivity.actorEntityId })
-      .from(entityActivity)
-      .where(eq(entityActivity.entityId, made.entityId));
-    expect(events.filter((event) => event.action === "created")).toEqual([
-      { action: "created", actor: f.alice },
     ]);
   });
 }
@@ -143,19 +142,19 @@ test("records whose type does not archive cannot be archived", async () => {
 });
 
 const identity = { userId: "alice", organizationId: f.orgA };
+// Each type builds one record that is searched, then linked, then mentioned. Search and links run
+// before any email is verified; a record is built the same way either way.
 for (const type of contextEntityTypes) {
-  test(`a ${type} is found by its name`, async () => {
+  test(`a ${type} is found by its name, shows a link at both ends, and shows a message that mentions it`, async () => {
     const ctx = context();
     const made = await recordFixtures[type](ctx);
-    // A record without a title is found by the label views show for it.
+
+    // It is found by its name. A record without a title is found by the label views show for it.
     const query = made.title || made.entityId.slice(-8);
     const found = await contextSearch(ctx, identity, { query, kind: type });
     expect(found.map((row) => row.id)).toContain(made.entityId);
-  });
 
-  test(`a linked ${type} shows in the related records of both ends`, async () => {
-    const ctx = context();
-    const made = await recordFixtures[type](ctx);
+    // A linked record shows in the related records of both ends.
     const other = await recordFixtures.contact(ctx);
     await linkRepository(ctx).create({ entityId: made.entityId, otherEntityId: other.entityId });
     const links = async (entityId: string) =>
@@ -166,12 +165,9 @@ for (const type of contextEntityTypes) {
     expect(await links(other.entityId)).toMatchObject([
       { entityId: made.entityId, entityType: type, relation: "related_to" },
     ]);
-  });
 
-  test(`mentioning a ${type} in a message stores a mention and shows the message on it`, async () => {
+    // Mentioning it in a message stores a mention and shows the message on it.
     await f.verifyEmails();
-    const ctx = context();
-    const made = await recordFixtures[type](ctx);
     const chat = createAcceptedMessagingService(f.db, identity);
     const channel = await chat.createConversation({ kind: "channel", name: `${type} talk` });
     const message = await chat.sendMessage(channel.id, `See @[${type}:${made.entityId}]`);

@@ -2,6 +2,7 @@ import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { member, notifications, entityActivity, user } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../../testing/locks";
 import { createAcceptedMessagingService } from "../../../../testing/messaging";
 import { rejection } from "../../../../testing/rejection";
 import { messageEntityReferences } from "../../../context/schema";
@@ -12,6 +13,8 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+// Tests compare the notifications before and after a write, so both reads use one order.
+const notificationRows = () => f.db.select().from(notifications).orderBy(notifications.id);
 
 for (const kind of ["channel", "dm"] as const)
   test(`deleting a ${kind} root also deletes other authors' replies without changing other threads`, async () => {
@@ -33,7 +36,7 @@ for (const kind of ["channel", "dm"] as const)
     const sibling = await alice.sendMessage(conversation.id, "sibling", root.id);
     const otherRoot = await alice.sendMessage(conversation.id, "other root");
     const otherReply = await bob.sendMessage(conversation.id, "other reply", otherRoot.id);
-    const retainedNotifications = (await f.db.select().from(notifications)).filter(
+    const retainedNotifications = (await notificationRows()).filter(
       (item) => item.messageId === otherRoot.id || item.messageId === otherReply.id,
     );
     await alice.toggleReaction(reply.id, "👍");
@@ -62,7 +65,7 @@ for (const kind of ["channel", "dm"] as const)
       { id: otherReply.id, body: "other reply", deletedAt: null },
     ]);
     expect(await alice.listReactions(reply.id)).toMatchObject({ items: [] });
-    expect(await f.db.select().from(notifications)).toEqual(retainedNotifications);
+    expect(await notificationRows()).toEqual(retainedNotifications);
     expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
   });
 
@@ -72,21 +75,21 @@ test("a deletion racing an open reaction shows no reaction on the deleted messag
     .messaging("alice")
     .createConversation({ kind: "channel", name: "reacting" });
   const message = await f.messaging("alice").sendMessage(channel.id, "secret");
-  const held = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
   const open = f.db.transaction(async (tx) => {
     await createMessagingService(tx, { userId: "bob", organizationId: f.orgA }).toggleReaction(
       message.id,
       "👍",
     );
-    held.resolve();
+    held.resolve(await backendOf(tx));
     await release.promise;
   });
   let deleting: Promise<{ id: string }> | undefined;
   try {
-    await held.promise;
+    const holder = await held.promise;
     deleting = f.messaging("alice").deleteMessage(message.id);
-    await Bun.sleep(100);
+    await untilBlockedBy(holder, deleting);
   } finally {
     release.resolve();
     await Promise.all([open, deleting]);
@@ -108,20 +111,20 @@ test("an edit racing an open deletion cannot restore deleted message state", asy
     .messaging("alice")
     .createConversation({ kind: "channel", name: "deleting" });
   const message = await f.messaging("alice").sendMessage(channel.id, "secret");
-  const held = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
   const open = f.db.transaction(async (tx) => {
     await createMessagingService(tx, { userId: "alice", organizationId: f.orgA }).deleteMessage(
       message.id,
     );
-    held.resolve();
+    held.resolve(await backendOf(tx));
     await release.promise;
   });
   let pending: Promise<Error> | undefined;
   try {
-    await held.promise;
+    const holder = await held.promise;
     pending = rejection(f.messaging("alice").editMessage(message.id, `restore @[person:${f.bob}]`));
-    await Bun.sleep(100);
+    await untilBlockedBy(holder, pending);
   } finally {
     release.resolve();
     await open;
@@ -248,9 +251,9 @@ test("edits replace only derived references and do not redeliver notifications",
     );
   const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });
   await context.attach(sent.id, project.entityId);
-  const before = await f.db.select().from(notifications);
+  const before = await notificationRows();
   await f.messaging("alice").editMessage(sent.id, "revised");
-  expect(await f.db.select().from(notifications)).toEqual(before);
+  expect(await notificationRows()).toEqual(before);
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     { messageId: sent.id, purpose: "association" },
   ]);
