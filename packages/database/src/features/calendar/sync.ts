@@ -1,4 +1,5 @@
 import {
+  calendarProviders,
   calendarSyncIntervalMs,
   type CalendarProvider,
   type ProviderCalendarAttendee,
@@ -10,6 +11,7 @@ import { recordHint } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
+import { account } from "../../core/authentication/schema";
 import { normalizeEmail } from "../../core/contacts/email";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import { entities } from "../../core/entities/schema";
@@ -19,6 +21,7 @@ import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
+import { hasCalendarScope } from "./scope";
 import {
   and,
   asc,
@@ -439,6 +442,44 @@ async function writeCalendarSyncFailure(
   if (!row) return { committed: false };
   calendarChanged(db, claim.organizationId, claim.calendarEntityId);
   return { committed: true };
+}
+
+/**
+ * Resumes the calendars that stopped for lost access, in every organization, once their account
+ * is linked again with calendar access. Calendars the owner paused or disconnected stay as they are.
+ */
+export function resumeRelinkedCalendars(
+  db: DatabaseExecutor,
+  { credentialAccountId, now = new Date() }: { credentialAccountId: string; now?: Date },
+): Promise<Committed<{ resumed: number }>> {
+  return commit(db, async (tx) => {
+    const [linked] = await tx
+      .select({ userId: account.userId, providerId: account.providerId, scope: account.scope })
+      .from(account)
+      .where(eq(account.id, credentialAccountId));
+    const provider = calendarProviders.find((value) => value === linked?.providerId);
+    if (!linked || !provider || !hasCalendarScope(provider, linked.scope)) return { resumed: 0 };
+    const rows = await tx
+      .update(calendars)
+      .set({
+        syncStatus: "pending",
+        syncCursor: null,
+        syncErrorCode: null,
+        nextSyncAt: now,
+        syncLeaseToken: null,
+        syncLeaseExpiresAt: null,
+      })
+      .where(
+        and(
+          eq(calendars.credentialAccountId, credentialAccountId),
+          eq(calendars.ownerUserId, linked.userId),
+          eq(calendars.syncStatus, "reauth_required"),
+        ),
+      )
+      .returning({ organizationId: calendars.organizationId, entityId: calendars.entityId });
+    for (const row of rows) calendarChanged(tx, row.organizationId, row.entityId);
+    return { resumed: rows.length };
+  });
 }
 
 /** Records a failed sync run and releases its lease, if the lease is still held. */

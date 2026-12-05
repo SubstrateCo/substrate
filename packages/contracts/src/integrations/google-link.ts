@@ -12,6 +12,17 @@ export const googleProductSettingsPath = {
   calendar: "/calendar?section=settings",
 } as const satisfies Record<GoogleProduct, string>;
 
+export const googleLinkOutcomes = ["connected", "failed"] as const;
+export type GoogleLinkOutcome = (typeof googleLinkOutcomes)[number];
+
+/**
+ * The settings page a link returns to, marked with how it ended. Google's own error detail cannot
+ * cross the desktop handoff, so failure and success need their own destinations.
+ */
+export function googleLinkReturnPath(product: GoogleProduct, outcome: GoogleLinkOutcome) {
+  return `${googleProductSettingsPath[product]}&link=${outcome}`;
+}
+
 /** The public API page that turns a ticket into Google's consent screen in the system browser. */
 export const googleLinkStartPath = "/api/v1/integrations/google/link/start";
 /** Any value reaches the start page, which shows its expired page for a bad ticket. */

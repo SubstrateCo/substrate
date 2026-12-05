@@ -9,7 +9,6 @@ import {
   type CalendarAccountView,
   type CalendarEventDetail,
   type CalendarEventSummary,
-  type CalendarProvider,
   type CalendarSettingsView,
   type CalendarView,
   type InteractionSourceEvent,
@@ -21,7 +20,6 @@ import type {
   CalendarUpdateInput,
 } from "@substrate/contracts/calendar/input";
 import { qualifyMeeting } from "@substrate/contracts/calendar/qualification";
-import { hasGoogleProduct } from "@substrate/contracts/integrations/google";
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { requireAppEnabled } from "../../core/apps/access";
@@ -52,6 +50,7 @@ import {
   type CalendarRow,
 } from "./record";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
+import { hasCalendarScope } from "./scope";
 import { effectiveSyncStatus, presentCalendar, presentEventSummary } from "./views";
 import {
   and,
@@ -86,12 +85,6 @@ type CalendarChange = Partial<typeof calendars.$inferInsert> & { name?: string }
 const dayMs = 86_400_000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clearedLease = { syncLeaseToken: null, syncLeaseExpiresAt: null } as const;
-
-function hasCalendarScope(provider: CalendarProvider, scope: string | null) {
-  if (provider === "google") return hasGoogleProduct(scope, "calendar");
-  const scopes = (scope ?? "").split(/[\s,]+/);
-  return scopes.some((value) => value === "Calendars.Read" || value.endsWith("/Calendars.Read"));
-}
 
 const idTokenClaims = z.object({ email: z.string().min(1) });
 function idTokenEmail(idToken: string | null) {

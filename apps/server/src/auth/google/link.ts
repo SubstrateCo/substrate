@@ -1,10 +1,11 @@
 import { desktopHandoffURL } from "@substrate/contracts/desktop/links";
 import { googleProductScopes, type GoogleProduct } from "@substrate/contracts/integrations/google";
 import {
+  googleLinkReturnPath,
   googleLinkTicket,
   googleProduct,
-  googleProductSettingsPath,
   isGoogleConsentURL,
+  type GoogleLinkOutcome,
 } from "@substrate/contracts/integrations/google-link";
 
 import type { AuthSession } from "../../shared/scope/types";
@@ -102,10 +103,8 @@ export function createGoogleLinkTickets(auth: GoogleLinkAuth, options: { apiURL:
         context.authCookies.sessionToken.name,
         `${source.token}.${signature}`,
       );
-      const callbackURL = desktopHandoffURL(
-        googleProductSettingsPath[grant.product],
-        options.apiURL,
-      );
+      const returnURL = (outcome: GoogleLinkOutcome) =>
+        desktopHandoffURL(googleLinkReturnPath(grant.product, outcome), options.apiURL);
       let result: Awaited<ReturnType<GoogleLinkAuth["api"]["linkSocialAccount"]>>;
       try {
         result = await auth.api.linkSocialAccount({
@@ -113,8 +112,8 @@ export function createGoogleLinkTickets(auth: GoogleLinkAuth, options: { apiURL:
           body: {
             provider: "google",
             scopes: [...googleProductScopes[grant.product]],
-            callbackURL,
-            errorCallbackURL: callbackURL,
+            callbackURL: returnURL("connected"),
+            errorCallbackURL: returnURL("failed"),
             disableRedirect: true,
           },
           returnHeaders: true,

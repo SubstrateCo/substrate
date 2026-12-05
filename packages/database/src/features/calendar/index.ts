@@ -3,6 +3,7 @@ export {
   claimCalendarSync,
   commitCalendarSync,
   failCalendarSync,
+  resumeRelinkedCalendars,
   type CalendarSyncClaim,
   type CalendarSyncFailure,
 } from "./sync";

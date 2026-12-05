@@ -61,7 +61,13 @@ const sharingMail = createSharingMail({ db, mail, publish });
 const push = environment.push
   ? createPush({ db, config: environment.push, webURL: environment.webURL })
   : undefined;
-const auth = createAuth({ db, mail, publish, realtime: createAuthPublisher(db, publish) });
+const auth = createAuth({
+  db,
+  mail,
+  publish,
+  realtime: createAuthPublisher(db, publish),
+  calendarSync: { trigger: () => calendarSync.worker.trigger() },
+});
 const storage = createS3Storage();
 const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
 const calendarSync = createCalendarSync({ db, publish, providers: calendarProviders });

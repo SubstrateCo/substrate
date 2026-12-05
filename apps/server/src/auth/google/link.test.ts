@@ -7,7 +7,8 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 const apiURL = "https://api.example.test";
-const handoff = `${apiURL}/desktop/open?path=%2Fcalendar%3Fsection%3Dsettings`;
+const handoff = (outcome: string) =>
+  `${apiURL}/desktop/open?path=%2Fcalendar%3Fsection%3Dsettings%26link%3D${outcome}`;
 
 afterEach(() => setSystemTime());
 
@@ -53,8 +54,10 @@ test("a ticket starts one Google link as its session and sends the browser only 
   const stored = await context.internalAdapter.findVerificationValue(
     getAuthStateVerificationIdentifier(state),
   );
+  // Success and failure return to different pages, so the app can tell the owner which happened.
   expect(JSON.parse(stored?.value ?? "{}")).toMatchObject({
-    callbackURL: handoff,
+    callbackURL: handoff("connected"),
+    errorURL: handoff("failed"),
     link: { userId: user.id },
   });
 

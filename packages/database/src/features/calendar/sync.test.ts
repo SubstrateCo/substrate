@@ -1,3 +1,4 @@
+import { googleCalendarScope } from "@substrate/contracts/calendar";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import {
@@ -20,7 +21,12 @@ import {
 import { setupDatabase } from "../../testing/database/database";
 import { receivesChange } from "../../testing/realtime";
 import { rejection } from "../../testing/rejection";
-import { claimCalendarSync, commitCalendarSync, failCalendarSync } from "./sync";
+import {
+  claimCalendarSync,
+  commitCalendarSync,
+  failCalendarSync,
+  resumeRelinkedCalendars,
+} from "./sync";
 import { expect, test } from "bun:test";
 import { and, eq, getTableColumns } from "drizzle-orm";
 
@@ -321,6 +327,54 @@ test("a failed sync records its outcome and releases the lease", async () => {
   });
   expect(lost.result.committed).toBe(false);
   expect((await calendarRow(calendar.entityId)).syncErrorCode).toBeNull();
+});
+
+test("linking the account again with calendar access resumes its stopped calendars", async () => {
+  const { calendar, credentialAccountId } = await connectAlice();
+  const { calendar: paused } = await connectCalendar(f.db, {
+    userId: "alice",
+    organizationId: f.orgA,
+    credentialAccountId,
+    calendar: { providerCalendarId: "team@example.com", name: "Team", isPrimary: false },
+  });
+  await f.db
+    .update(calendars)
+    .set({ syncStatus: "reauth_required", syncErrorCode: "reauth_required", nextSyncAt: null })
+    .where(eq(calendars.entityId, calendar.entityId));
+  await f.db
+    .update(calendars)
+    .set({ syncStatus: "paused", nextSyncAt: null })
+    .where(eq(calendars.entityId, paused.entityId));
+  const now = new Date();
+
+  await f.db
+    .update(account)
+    .set({ scope: "openid,email" })
+    .where(eq(account.id, credentialAccountId));
+  const withoutAccess = await resumeRelinkedCalendars(f.db, { credentialAccountId, now });
+  expect(withoutAccess).toMatchObject({ result: { resumed: 0 }, hints: [] });
+  expect((await calendarRow(calendar.entityId)).syncStatus).toBe("reauth_required");
+
+  await f.db
+    .update(account)
+    .set({ scope: `openid,email,${googleCalendarScope}` })
+    .where(eq(account.id, credentialAccountId));
+  const { result, hints } = await resumeRelinkedCalendars(f.db, { credentialAccountId, now });
+  expect(result).toEqual({ resumed: 1 });
+  expect(hints.map((hint) => "entityId" in hint && hint.entityId)).toEqual([calendar.entityId]);
+  expect(await calendarRow(calendar.entityId)).toMatchObject({
+    syncStatus: "pending",
+    syncErrorCode: null,
+    syncCursor: null,
+    nextSyncAt: now,
+  });
+  // The owner's own pause stays.
+  expect((await calendarRow(paused.entityId)).syncStatus).toBe("paused");
+  const { result: claim } = await claimCalendarSync(f.db, {
+    leaseMs: 60_000,
+    now: new Date(now.getTime() + 1000),
+  });
+  expect(claim?.calendarEntityId).toBe(calendar.entityId);
 });
 
 test("unlinking the account of a connected calendar keeps it and its events, disconnected", async () => {

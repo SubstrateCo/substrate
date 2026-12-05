@@ -1,9 +1,11 @@
 import { ac, roles } from "@substrate/contracts/auth/permissions";
+import { calendarProviders } from "@substrate/contracts/calendar";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 import {
   getRememberedOrganization,
   rememberOrganization,
 } from "@substrate/database/authentication";
+import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
 import { ensureHumanActor } from "@substrate/database/trusted";
@@ -44,12 +46,14 @@ import { organization } from "better-auth/plugins";
 import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
+const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calendarProviders) });
 
 export function createAuth(deps: {
   db: Database;
   mail: MailService;
   publish: CommittedPublisher;
   realtime: ReturnType<typeof createAuthPublisher>;
+  calendarSync: { trigger: () => void };
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const {
@@ -165,6 +169,14 @@ export function createAuth(deps: {
           after: async (account: { userId: string } | number | null) => {
             const owner = accountOwner.safeParse(account);
             if (owner.success) await publishSessionChange(owner.data);
+            // A relink stores the new grant here; calendars stopped for lost access sync again.
+            const calendarAccount = calendarAccountRow.safeParse(account);
+            if (!calendarAccount.success) return;
+            const { resumed } = await publishCommitted(
+              await resumeRelinkedCalendars(db, { credentialAccountId: calendarAccount.data.id }),
+            );
+            // The first sync shows whether Google shares the calendars again.
+            if (resumed) deps.calendarSync.trigger();
           },
         },
         delete: { after: publishSessionChange },

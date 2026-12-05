@@ -35,6 +35,7 @@ async function fixture(mail: Partial<MailService> = {}) {
         invitationChanges.push(invitation);
       },
     },
+    calendarSync: { trigger: () => {} },
   });
   const context = await auth.$context;
   return { options: auth.options, context, hints, invitationChanges };
